@@ -81,3 +81,78 @@ test('evaluatePlayerClubDna applies division benchmark calibration bonus when pl
   assert.ok(withBench.divisionCalibrationBonus > 0);
   assert.ok(withBench.overallDnaScore > withoutBench.overallDnaScore);
 });
+
+test('evaluatePlayerClubDna scores elite goalkeepers with GK pillars and GK division benchmarks despite weak outfield stats', () => {
+  const eliteGkAttrs = {
+    // Weak outfield attributes
+    pace: 4,
+    acceleration: 5,
+    stamina: 6,
+    workRate: 6,
+    dribbling: 2,
+    heading: 3,
+    tackling: 2,
+    // Elite goalkeeper attributes
+    reflexes: 18,
+    handling: 17,
+    commandOfArea: 17,
+    aerialReach: 18,
+    oneOnOnes: 17,
+    agility: 16,
+    positioning: 17,
+    decisions: 16,
+    concentration: 17,
+    anticipation: 16,
+    communication: 16,
+    kicking: 15,
+    throwing: 15,
+    passing: 14,
+  };
+
+  const gkBenchmarks: DivisionBenchmarks = {
+    competitionName: 'Premier Division',
+    scope: 'Division',
+    clubCount: 18,
+    byPositionGroup: {
+      GK: {
+        sampleSize: 24,
+        medianWeeklyWage: 800,
+        medianAttributes: {
+          reflexes: 12,
+          handling: 11,
+          commandOfArea: 11,
+          aerialReach: 12,
+          positioning: 11,
+          decisions: 11,
+          // Deliberately high outfield medians that must NOT penalize a GK
+          pace: 16,
+          stamina: 16,
+          tackling: 16,
+        },
+      },
+      DEF: { sampleSize: 80, medianWeeklyWage: 700, medianAttributes: { pace: 12 } },
+      MID: { sampleSize: 80, medianWeeklyWage: 750, medianAttributes: { passing: 12 } },
+      FWD: { sampleSize: 60, medianWeeklyWage: 850, medianAttributes: { pace: 13 } },
+    },
+  };
+
+  const noBench = evaluatePlayerClubDna('GK', eliteGkAttrs, DEFAULT_CLUB_DNA_WEIGHTS, null);
+  assert.equal(noBench.bestArchetypeId, 'SWEEPER_KEEPER_WALL');
+  assert.ok(noBench.pillarScores.physicalIntensity >= 80);
+  assert.ok(noBench.pillarScores.technicalSecurity >= 75);
+  assert.ok(noBench.pillarScores.tacticalDiscipline >= 80);
+  assert.ok(noBench.pillarScores.aerialDominance >= 80);
+  assert.ok(noBench.vectorScore >= 80);
+
+  const withBench = evaluatePlayerClubDna(
+    'GK',
+    eliteGkAttrs,
+    DEFAULT_CLUB_DNA_WEIGHTS,
+    gkBenchmarks,
+  );
+  assert.ok(
+    withBench.divisionCalibrationBonus > 0,
+    `Expected positive GK benchmark bonus, got ${withBench.divisionCalibrationBonus}`,
+  );
+  assert.ok(withBench.overallDnaScore > noBench.overallDnaScore);
+});

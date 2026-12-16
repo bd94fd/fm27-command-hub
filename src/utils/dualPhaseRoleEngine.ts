@@ -11,6 +11,7 @@
 
 import fm27RolesJson from '../data/fm27Roles.json';
 import { PlayerRecord } from '../types/fm27';
+import { parseFmPositions } from './fmPositionParser';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -212,23 +213,22 @@ function inferPositionRatings(player: PlayerRecord): Record<string, number> {
     }
   }
   const map: Record<string, number> = {};
-  const primary = player.position.toUpperCase().replace(/[^A-Z,/\s]/g, '');
-  const tokens = primary.split(/[\s,/]+/).filter(Boolean);
-  for (const tok of tokens) {
-    if (tok === 'ST' || tok === 'STC') {
+  for (const code of parseFmPositions(player.position)) {
+    if (code === 'ST') {
       map['STC'] = 20;
       map['ST'] = 20;
     } else {
-      map[tok] = 20;
+      map[code] = 20;
     }
   }
   for (const sec of player.secondaryPositions ?? []) {
-    const up = sec.toUpperCase();
-    if (up === 'ST' || up === 'STC') {
-      if (!('STC' in map)) map['STC'] = 15;
-      if (!('ST' in map)) map['ST'] = 15;
-    } else if (!(up in map)) {
-      map[up] = 15;
+    for (const code of parseFmPositions(sec)) {
+      if (code === 'ST') {
+        if (!('STC' in map)) map['STC'] = 15;
+        if (!('ST' in map)) map['ST'] = 15;
+      } else if (!(code in map)) {
+        map[code] = 15;
+      }
     }
   }
   return map;

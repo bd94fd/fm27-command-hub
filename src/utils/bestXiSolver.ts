@@ -715,7 +715,7 @@ function getFlankAwareFamiliarity(
     }
   }
 
-  return getRolePositionFamiliarity(player, positionGroup, undefined, upper);
+  return getRolePositionFamiliarity(player, positionGroup, flank, upper);
 }
 
 function doesPlayerMatchFlankText(
@@ -1062,21 +1062,29 @@ function solveSingleLineup(
     }
   }
 
-  // Precompute natural candidate counts per slot once so the sort comparator runs in O(1)
+  // Precompute natural candidate counts and peak natural familiarity per slot once so the sort comparator runs in O(1)
   const naturalCountBySlotId = new Map<string, number>();
+  const maxNaturalFamBySlotId = new Map<string, number>();
   for (let i = 0; i < templates.length; i++) {
     const tpl = templates[i];
     if (tpl.positionGroup === 'Goalkeeper') continue;
     let count = 0;
+    let maxFam = 0;
     for (let j = 0; j < outfieldPool.length; j++) {
-      if (getNaturalForSlot(outfieldPool[j], tpl)) {
+      const p = outfieldPool[j];
+      if (getNaturalForSlot(p, tpl)) {
         count++;
+        const fam =
+          getFlankAwareFamiliarity(p, tpl.positionGroup, tpl.flank, getMeta(p).upperRatings) ?? 15;
+        if (fam > maxFam) maxFam = fam;
       }
     }
     naturalCountBySlotId.set(tpl.slotId, count);
+    maxNaturalFamBySlotId.set(tpl.slotId, maxFam);
   }
 
-  // Order slots by scarcity: GK first, then slots with fewest natural candidates
+  // Order slots by scarcity: GK first, then slots with fewest natural candidates (> 0 before 0),
+  // breaking ties by highest natural familiarity so primary 20/20 slots pick before secondary 18/20 slots
   const orderedTemplates = [...templates].sort((a, b) => {
     const aIsGk = a.positionGroup === 'Goalkeeper';
     const bIsGk = b.positionGroup === 'Goalkeeper';
@@ -1084,7 +1092,13 @@ function solveSingleLineup(
 
     const aNatCount = naturalCountBySlotId.get(a.slotId) ?? 0;
     const bNatCount = naturalCountBySlotId.get(b.slotId) ?? 0;
+    const aHasNatural = aNatCount > 0;
+    const bHasNatural = bNatCount > 0;
+    if (aHasNatural !== bHasNatural) return aHasNatural ? -1 : 1;
     if (aNatCount !== bNatCount) return aNatCount - bNatCount;
+    const aMaxFam = maxNaturalFamBySlotId.get(a.slotId) ?? 0;
+    const bMaxFam = maxNaturalFamBySlotId.get(b.slotId) ?? 0;
+    if (aMaxFam !== bMaxFam) return bMaxFam - aMaxFam;
     return a.slotId.localeCompare(b.slotId);
   });
 

@@ -109,8 +109,13 @@
     "name": "Line-Holding Keeper",
     "phase": "Out of Possession",
     "priorities": {
+      "reflexes": "primary",
       "positioning": "primary",
-      "concentration": "primary"
+      "handling": "primary",
+      "concentration": "primary",
+      "one_on_ones": "secondary",
+      "aerial_ability": "secondary",
+      "communication": "secondary"
     },
     "touchlinePriority": [
       "Reflexes",
@@ -134,7 +139,11 @@
     "priorities": {
       "rushing_out": "primary",
       "anticipation": "primary",
-      "decisions": "primary"
+      "decisions": "primary",
+      "acceleration": "primary",
+      "one_on_ones": "secondary",
+      "composure": "secondary",
+      "concentration": "secondary"
     },
     "touchlinePriority": [
       "Rushing Out",

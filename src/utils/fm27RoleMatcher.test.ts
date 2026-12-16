@@ -452,3 +452,92 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
   const customScore = scorePlayerForFm27Role(player, customRole);
   assert.ok(customScore >= 1 && customScore <= 99);
 });
+
+test('Line-Holding Keeper and Sweeper Keeper priorities align with Touchline shot-stopping and sweeping attributes', async () => {
+  const { scorePlayerForFm27Role } = await import('./fm27RoleMatcher');
+  const { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } = await import('./dualPhaseRoleEngine');
+
+  const lineHoldingRole = OUT_OF_POSSESSION_ROLES.find((r) => r.name === 'Line-Holding Keeper');
+  const lineHoldingTouchline = FM27_TOUCHLINE_ROLES.find((r) => r.name === 'Line-Holding Keeper');
+  const sweeperRole = OUT_OF_POSSESSION_ROLES.find((r) => r.name === 'Sweeper Keeper');
+  const sweeperTouchline = FM27_TOUCHLINE_ROLES.find((r) => r.name === 'Sweeper Keeper');
+
+  assert.ok(lineHoldingRole && lineHoldingTouchline);
+  assert.ok(sweeperRole && sweeperTouchline);
+
+  // Positioning-only GK with weak shot-stopping should NOT get a near-perfect Line-Holding Keeper score
+  const positioningOnlyGk = {
+    id: 'gk-pos-only',
+    number: 1,
+    name: 'Positioning Only GK',
+    position: 'GK',
+    positionRatings: { GK: 20 },
+    age: 26,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 500,
+    expires: '2028-06-30',
+    nation: 'BEL',
+    personality: 'Balanced',
+    status: 'Starter' as const,
+    ipRole: 'Goalkeeper',
+    oopRole: 'Line-Holding Keeper',
+    apps: '10',
+    minutes: 900,
+    rating: 6.8,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 0,
+    hdrPct: 0,
+    intPer90: 0,
+    tckPct: 0,
+    notes: '',
+    attributes: {
+      positioning: 18,
+      concentration: 18,
+      reflexes: 5,
+      handling: 5,
+      oneOnOnes: 5,
+      aerialReach: 5,
+      communication: 5,
+      rushingOut: 6,
+      anticipation: 14,
+      decisions: 14,
+      acceleration: 5,
+      composure: 6,
+      pace: 8,
+      stamina: 10,
+      jumpingReach: 10,
+      determination: 12,
+      passing: 10,
+      finishing: 1,
+      tackling: 2,
+      firstTouch: 8,
+      workRate: 10,
+      offTheBall: 5,
+    },
+  };
+
+  const matcherScore = scorePlayerForFm27Role(positioningOnlyGk, lineHoldingRole);
+  const touchlineScore = scoreTouchlineRole(lineHoldingTouchline, positioningOnlyGk);
+  assert.ok(touchlineScore !== null && touchlineScore.overall !== null);
+  assert.ok(
+    Math.abs(matcherScore - touchlineScore.overall) <= 15,
+    `Expected Line-Holding Keeper parity within 15 pts, got matcher=${matcherScore} vs touchline=${touchlineScore.overall}`,
+  );
+  assert.ok(matcherScore < 65, `Expected positioning-only GK to be penalized, got ${matcherScore}`);
+
+  // Verify Sweeper Keeper also aligns across engines
+  const skMatcher = scorePlayerForFm27Role(positioningOnlyGk, sweeperRole);
+  const skTouchline = scoreTouchlineRole(sweeperTouchline, positioningOnlyGk);
+  assert.ok(skTouchline !== null && skTouchline.overall !== null);
+  assert.ok(
+    Math.abs(skMatcher - skTouchline.overall) <= 15,
+    `Expected Sweeper Keeper parity within 15 pts, got matcher=${skMatcher} vs touchline=${skTouchline.overall}`,
+  );
+});

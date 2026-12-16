@@ -550,7 +550,7 @@ test('solveBestXi maintains exact slot score parity and deterministic outputs ac
   }
 });
 
-test('evaluatePlayerForSlot preserves getFlankAwareFamiliarity fallback when flank key is absent vs explicitly low', () => {
+test('evaluatePlayerForSlot isolates flanks when opposite-flank keys are omitted on populated positionRatings', () => {
   const omittedLeftKey = makePlayer('fb-omit', 'Omitted Left', 'DR', {
     positionRatings: { DR: 20 },
   });
@@ -558,12 +558,19 @@ test('evaluatePlayerForSlot preserves getFlankAwareFamiliarity fallback when fla
     positionRatings: { DR: 20, DL: 1 },
   });
 
-  const omitScore = evaluatePlayerForSlot(
+  const omitScoreLeft = evaluatePlayerForSlot(
     omittedLeftKey,
     'Full-Back / Wing-Back',
     'Full-Back',
     'Holding Full-Back',
     'L',
+  );
+  const omitScoreRight = evaluatePlayerForSlot(
+    omittedLeftKey,
+    'Full-Back / Wing-Back',
+    'Full-Back',
+    'Holding Full-Back',
+    'R',
   );
   const lowScore = evaluatePlayerForSlot(
     explicitLowLeft,
@@ -573,10 +580,70 @@ test('evaluatePlayerForSlot preserves getFlankAwareFamiliarity fallback when fla
     'L',
   );
 
-  // When DL/WBL is omitted, getFlankAwareFamiliarity falls back to un-flanked group familiarity (20/20 -> natural)
-  assert.equal(omitScore.isNaturalPosition, true);
+  // When DL/WBL is omitted on a populated { DR: 20 } map, flank-aware lookup must NOT leak DR -> DL
+  assert.equal(omitScoreLeft.isNaturalPosition, false);
+  assert.equal(omitScoreRight.isNaturalPosition, true);
   // When DL is explicitly 1/20, flank-aware lookup returns 1/20 -> not natural
   assert.equal(lowScore.isNaturalPosition, false);
+});
+
+test('solveBestXi picks a competent left-back ahead of a pure right-back with sparse { DR: 20 } ratings', () => {
+  const baseAttrs = makePlayer('base', 'Base', 'DR').attributes;
+  const squad = [
+    makePlayer('gk', 'Keeper', 'GK', { positionRatings: { GK: 20 } }),
+    makePlayer('rb-star', 'Elite Right Back', 'DR', {
+      ability: 4.5,
+      positionRatings: { DR: 20 },
+      attributes: {
+        ...baseAttrs,
+        pace: 18,
+        acceleration: 18,
+        stamina: 18,
+        tackling: 18,
+        positioning: 18,
+      },
+    }),
+    makePlayer('rb-spare', 'Spare Right Back', 'DR', {
+      ability: 4.0,
+      positionRatings: { DR: 20 },
+      attributes: {
+        ...baseAttrs,
+        pace: 17,
+        acceleration: 17,
+        stamina: 17,
+        tackling: 17,
+        positioning: 17,
+      },
+    }),
+    makePlayer('lb-competent', 'Competent Left Back', 'DL', {
+      ability: 3.0,
+      positionRatings: { DL: 16 },
+      attributes: {
+        ...baseAttrs,
+        pace: 13,
+        acceleration: 13,
+        stamina: 13,
+        tackling: 13,
+        positioning: 13,
+      },
+    }),
+    makePlayer('dc1', 'CB 1', 'DC', { positionRatings: { DC: 20 } }),
+    makePlayer('dc2', 'CB 2', 'DC', { positionRatings: { DC: 20 } }),
+    makePlayer('dm1', 'DM 1', 'DM', { positionRatings: { DM: 20 } }),
+    makePlayer('dm2', 'DM 2', 'DM', { positionRatings: { DM: 20 } }),
+    makePlayer('aml', 'LW', 'AML', { positionRatings: { AML: 20 } }),
+    makePlayer('amc', 'CAM', 'AMC', { positionRatings: { AMC: 20 } }),
+    makePlayer('amr', 'RW', 'AMR', { positionRatings: { AMR: 20 } }),
+    makePlayer('st', 'Striker', 'ST', { positionRatings: { ST: 20 } }),
+  ];
+
+  const result = solveBestXi(squad, { shape: '4-2-3-1 DM AM Wide' });
+  const lbSlot = result.startingXI.find(
+    (s) => s.positionGroup.includes('Full-Back') && s.flank === 'L',
+  );
+  assert.ok(lbSlot, 'Expected a left-back slot in 4-2-3-1');
+  assert.equal(lbSlot.player?.id, 'lb-competent');
+  assert.equal(lbSlot.isNaturalPosition, true);
 });
 
 test('solveBestXi indexes positionRatings at most once per player and memoizes (player, slot) evaluations across the swap loop', () => {
