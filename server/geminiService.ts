@@ -19,7 +19,8 @@ export const DEEP_MODEL_ID = 'gemini-3.6-flash';
 export const EMERGENCY_OVERLOAD_MODEL_ID = 'gemini-3.8-flash';
 export const EMERGENCY_LITE_MODEL_ID = 'gemini-3.1-flash-lite';
 
-export type ReasoningMode = 'fast_lite' | 'deep_high' | 'max_xhigh';
+export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'] as const;
+export type ReasoningMode = (typeof VALID_REASONING_MODES)[number];
 
 export interface UpstreamFailureDiagnostic {
   at: string;

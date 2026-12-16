@@ -61,13 +61,65 @@ jobs:
             }
             const data = JSON.parse(fs.readFileSync("eval-results.json", "utf8"));
             const stats = data?.results?.stats || {};
+            const prompts = Array.isArray(data?.results?.prompts) ? data.results.prompts : [];
+            const results = Array.isArray(data?.results?.results) ? data.results.results : [];
+
+            const byProvider = new Map();
+            const addRow = (label, passed, failed, errors) => {
+              const key = label || "Unknown Provider";
+              const entry = byProvider.get(key) || { passed: 0, failed: 0, errors: 0 };
+              entry.passed += passed;
+              entry.failed += failed;
+              entry.errors += errors;
+              byProvider.set(key, entry);
+            };
+
+            if (prompts.length > 0 && prompts.some((p) => p?.metrics)) {
+              for (const p of prompts) {
+                const m = p?.metrics || {};
+                addRow(
+                  p?.provider,
+                  Number(m.testPassCount ?? 0),
+                  Number(m.testFailCount ?? 0),
+                  Number(m.testErrorCount ?? 0),
+                );
+              }
+            } else {
+              for (const r of results) {
+                const label =
+                  typeof r?.provider === "string"
+                    ? r.provider
+                    : r?.provider?.label || r?.provider?.id;
+                const isError = Boolean(r?.error) || r?.failureReason === 2;
+                const isPass = Boolean(r?.success) && !isError;
+                addRow(label, isPass ? 1 : 0, !isPass && !isError ? 1 : 0, isError ? 1 : 0);
+              }
+            }
+
             const lines = [
               "## FM27 AI Analyst Eval Scorecard (Fast vs Deep)",
               "",
+              "### Combined Totals",
               `- **Passed:** ${stats.successes ?? 0}`,
               `- **Failed:** ${stats.failures ?? 0}`,
               `- **Errors:** ${stats.errors ?? 0}`,
             ];
+
+            if (byProvider.size > 0) {
+              lines.push(
+                "",
+                "### By Provider (Fast vs Deep)",
+                "",
+                "| Provider | Passed | Failed | Errors |",
+                "| :--- | ---: | ---: | ---: |",
+              );
+              for (const [provider, counts] of byProvider.entries()) {
+                lines.push(
+                  `| ${provider} | ${counts.passed} | ${counts.failed} | ${counts.errors} |`,
+                );
+              }
+            }
+
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
           '
 
