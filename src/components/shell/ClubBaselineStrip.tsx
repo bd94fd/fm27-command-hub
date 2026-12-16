@@ -141,7 +141,7 @@ export function ClubBaselineStrip({
               </strong>
             </span>
             <span
-              className="rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/70 px-1.5 py-0.5 font-mono text-2xs font-medium tracking-wide text-slate-600 dark:text-slate-400"
+              className="rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 font-mono type-meta font-medium tracking-wide text-slate-600 dark:text-slate-300"
               title="Active save currency"
             >
               {currencyBadge}

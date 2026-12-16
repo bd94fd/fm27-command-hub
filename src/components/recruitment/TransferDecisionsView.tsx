@@ -31,6 +31,7 @@ import { ContractExpiryCentre } from './ContractExpiryCentre';
 import { ContractHorizonView } from './ContractHorizonView';
 import { LoanStrategyView } from './LoanStrategyView';
 import { PositionalDepthView } from './PositionalDepthView';
+import { SectionHeading } from '../ui/SectionHeading';
 import { useCurrency } from '../../context/CurrencyContext';
 
 export interface TransferDecisionsViewProps {
@@ -227,36 +228,36 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
         const isOpen = openQueues[queue.id];
         return (
           <section key={queue.id} className="overflow-hidden">
-            <button
-              type="button"
-              onClick={() => toggleQueue(queue.id)}
-              aria-expanded={isOpen}
-              className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {queue.icon}
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {queue.title}
-                  </div>
-                  <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                    {queue.subtitle}
+            <SectionHeading level={2} scale="section" className="m-0">
+              <button
+                type="button"
+                onClick={() => toggleQueue(queue.id)}
+                aria-expanded={isOpen}
+                className="w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/70 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {queue.icon}
+                  <div className="min-w-0">
+                    <div className="text-slate-900 dark:text-white truncate">{queue.title}</div>
+                    <div className="type-meta font-sans font-normal tracking-normal text-slate-600 dark:text-slate-400 truncate">
+                      {queue.subtitle}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`rounded-lg border px-2 py-0.5 text-xs font-mono font-bold tabular-nums ${TONE_BADGE_CLS[queue.tone]}`}
-                >
-                  {queue.count}
-                </span>
-                {isOpen ? (
-                  <ChevronUp aria-hidden="true" className="h-4 w-4 text-slate-400" />
-                ) : (
-                  <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-400" />
-                )}
-              </div>
-            </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`rounded-lg border px-2 py-0.5 text-xs font-mono font-bold tabular-nums tracking-normal ${TONE_BADGE_CLS[queue.tone]}`}
+                  >
+                    {queue.count}
+                  </span>
+                  {isOpen ? (
+                    <ChevronUp aria-hidden="true" className="h-4 w-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown aria-hidden="true" className="h-4 w-4 text-slate-400" />
+                  )}
+                </div>
+              </button>
+            </SectionHeading>
 
             {isOpen && (
               <div className="border-t border-slate-200/70 dark:border-slate-800/70 px-3.5 py-3 sm:px-4 sm:py-3.5">

@@ -89,3 +89,49 @@ test('spacing uses the Tailwind scale, not pixel literals', () => {
     [],
   );
 });
+
+test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions against scripts/typography-baseline.json', async () => {
+  const { runTypographyAudit, scanSourceTypography } =
+    await import('../../scripts/lib/typography-audit.mjs');
+
+  const audit = runTypographyAudit({ repoRoot: process.cwd() });
+  assert.deepEqual(audit.violations, []);
+
+  // Verify the AST scanner catches JSX elements with arrow functions in props (which regex missed)
+  const arrowBtn = scanSourceTypography(
+    'src/components/FakeButton.tsx',
+    'export const Fake = () => <button onClick={() => doThing()} className="px-2 text-micro">Go</button>;',
+  );
+  assert.equal(arrowBtn.sub12Count, 1);
+
+  // Verify non-pitch .ts utility files cannot emit text-3xs
+  const tsHelper = scanSourceTypography(
+    'src/utils/fakeHelper.ts',
+    "export const cls = 'text-3xs';",
+  );
+  assert.equal(tsHelper.text3xsCount, 1);
+  assert.equal(tsHelper.violations.length, 1);
+  assert.match(tsHelper.violations[0], /forbidden non-pitch text-3xs/);
+
+  // Verify migrated Tier-1 files have zero baseline allowance
+  const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
+    files: Record<string, number>;
+  };
+  for (const migrated of [
+    'src/utils/mobileChartHelpers.ts',
+    'src/components/recruitment/SquadAdviceView.tsx',
+    'src/components/MatchLogCard.tsx',
+    'src/components/MatchSplitsBreakdown.tsx',
+    'src/components/squad/SquadFilterDrawer.tsx',
+    'src/components/staff/StaffActionPlanPanel.tsx',
+    'src/components/staff/StaffOrgChartView.tsx',
+    'src/components/StaffDirectory.tsx',
+    'src/components/shell/ClubBaselineStrip.tsx',
+  ]) {
+    assert.equal(
+      baseline.files[migrated] ?? 0,
+      0,
+      `${migrated} is migrated to 12px semantic utilities and must keep a 0 baseline cap`,
+    );
+  }
+});

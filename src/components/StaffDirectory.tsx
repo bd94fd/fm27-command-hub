@@ -267,7 +267,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         render: (s) => (
           <>
             <div className="text-sky-300">{s.role}</div>
-            <div className="text-micro uppercase tracking-wider text-slate-400">
+            <div className="type-label uppercase tracking-wider text-slate-400">
               {classifyStaffDepartment(s)}
             </div>
           </>
@@ -325,7 +325,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             <div className="inline-flex items-center justify-end gap-1.5">
               <span>{formatContractExpiry(s.expires)}</span>
               {expiringSoon && (
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 text-micro font-sans font-semibold text-amber-300">
+                <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 type-meta font-sans font-semibold text-amber-300">
                   <Clock className="h-2.5 w-2.5" />
                   Expiring
                 </span>
@@ -476,7 +476,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-micro min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 type-meta min-w-0">
                           <span className="text-emerald-700 dark:text-emerald-300 font-semibold truncate">
                             {s.role}
                           </span>
@@ -487,7 +487,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                             <span className="sr-only">Dept Role Rating: </span>· {headline.label}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 type-meta font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                           <span className="truncate">
                             {formatWeeklyWage(s.wagePw, currencySymbol)} · Exp{' '}
                             {formatContractExpiry(s.expires)}
@@ -569,7 +569,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                     Open Market Vacancies ({realVacancies.length})
                     <span className="font-normal text-slate-400">· Other clubs</span>
                   </span>
-                  <span className="text-micro font-mono text-sky-300">Show</span>
+                  <span className="type-meta font-mono text-sky-300">Show</span>
                 </summary>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {realVacancies.slice(0, 12).map((v, idx) => (
@@ -598,20 +598,20 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                 </p>
               </div>
               {overloadedLeads.length > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 type-meta font-semibold text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   {overloadedLeads.length === 1
                     ? `Overloaded: ${overloadedLeads[0].name} (${overloadedLeads[0].units} units)`
                     : `${overloadedLeads.length} coaches overloaded`}
                 </span>
               ) : overloadedCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 text-micro font-semibold text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 type-meta font-semibold text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5" />
                   {overloadedCount} Overloaded Unit
                   {overloadedCount === 1 ? '' : 's'}
                 </span>
               ) : (
-                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 text-micro font-semibold text-emerald-300">
+                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 type-meta font-semibold text-emerald-300">
                   Coaching Workload Balanced
                 </span>
               )}
@@ -638,14 +638,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                     key={row.key}
                     className="rounded-xl border border-slate-800 bg-slate-950/60 p-2 sm:p-2.5 space-y-1.5 min-w-0"
                   >
-                    <div className="text-micro uppercase tracking-wider text-slate-400 break-words">
-                      {row.group}
-                    </div>
+                    <div className="type-label text-slate-400 break-words">{row.group}</div>
                     <div className="flex items-start justify-between gap-1.5">
                       <span className="text-xs font-bold text-white break-words min-w-0">
                         {row.label}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 font-mono text-micro font-bold text-amber-300 shrink-0">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 font-mono type-meta font-bold text-amber-300 shrink-0">
                         <Star className="h-3 w-3" />
                         {formatStars(row.stars)}
                       </span>
@@ -658,12 +656,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-                      <span className="text-micro text-slate-400">
+                      <span className="type-meta text-slate-400">
                         {row.qualifiedCount} qualified ≥ 2.5★
                       </span>
                       {row.workload !== 'n/a' && (
                         <span
-                          className={`rounded-md border px-1.5 py-0.5 text-micro font-semibold shrink-0 ${workloadCls}`}
+                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold shrink-0 ${workloadCls}`}
                         >
                           {row.workload}
                         </span>

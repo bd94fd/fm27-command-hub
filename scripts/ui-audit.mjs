@@ -19,6 +19,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findChromeBinary } from './lib/browser.mjs';
+import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const MIN_TAP_PX = 36;
 const MIN_TYPOGRAPHY_PX = 12;
@@ -41,6 +42,14 @@ const VIEWPORTS = [
     enforceTargets: true,
   },
   {
+    name: 'desktop-1280',
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+    enforceTargets: false,
+  },
+  {
     name: 'desktop',
     width: 1920,
     height: 1080,
@@ -55,11 +64,14 @@ function parseArgs(argv) {
     url: 'http://localhost:12000',
     cdp: 'http://127.0.0.1:9222',
     seed: null,
+    seeded: false,
+    viewport: null,
     json: false,
   };
   for (const raw of argv.slice(2)) {
     const [key, value] = raw.replace(/^--/, '').split('=');
     if (key === 'json') args.json = true;
+    else if (key === 'seeded') args.seeded = true;
     else if (key in args && value !== undefined) args[key] = value;
     else throw new Error(`Unknown argument: ${raw}`);
   }
@@ -208,11 +220,43 @@ const PROBE = `(() => {
     }
   }
 
+  const hasDirectText = (el) => {
+    for (const child of el.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE && (child.textContent || '').trim().length > 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  let visibleUiTextCount = 0;
+  const sub12UiElements = [];
+  for (const el of document.querySelectorAll('div, span, button')) {
+    if (!isVisible(el)) continue;
+    if (el.closest('.type-pitch-chip')) continue;
+    if (!hasDirectText(el)) continue;
+    visibleUiTextCount += 1;
+    const fontSize = parseFloat(getComputedStyle(el).fontSize);
+    if (Number.isFinite(fontSize) && fontSize < ${MIN_TYPOGRAPHY_PX} - 0.05) {
+      sub12UiElements.push({
+        tag: el.tagName.toLowerCase(),
+        fontSize: Number(fontSize.toFixed(1)),
+        text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 48),
+      });
+    }
+  }
+
   return JSON.stringify({
     viewportWidth: window.innerWidth,
     overflowX: document.documentElement.scrollWidth - window.innerWidth,
     smallTargets: small,
     smallTypography,
+    visibleUiTextCount,
+    sub12UiElements,
+    sub12UiPct:
+      visibleUiTextCount > 0
+        ? Number(((sub12UiElements.length / visibleUiTextCount) * 100).toFixed(1))
+        : 0,
   });
 })()`;
 
@@ -341,7 +385,20 @@ async function measureDock(evaluate) {
 
 async function main() {
   const args = parseArgs(process.argv);
-  const seed = args.seed ? readFileSync(args.seed, 'utf8') : null;
+  const seed =
+    args.seeded || args.seed === 'builtin'
+      ? buildBuiltinCampaignSeed()
+      : args.seed
+        ? readFileSync(args.seed, 'utf8')
+        : null;
+  const activeViewports = args.viewport
+    ? VIEWPORTS.filter((v) => v.name === args.viewport)
+    : args.seeded || args.seed === 'builtin'
+      ? VIEWPORTS.filter((v) => v.name === 'desktop-1280')
+      : VIEWPORTS.filter((v) => v.name !== 'desktop-1280');
+  if (activeViewports.length === 0) {
+    throw new Error(`Unknown viewport: ${args.viewport}`);
+  }
   const stopBrowser = await ensureBrowser(args.cdp);
   const { send, evaluate, close } = await connect(args.cdp);
 
@@ -352,7 +409,7 @@ async function main() {
     await send('Runtime.enable');
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 
-    for (const viewport of VIEWPORTS) {
+    for (const viewport of activeViewports) {
       await send('Emulation.setDeviceMetricsOverride', {
         width: viewport.width,
         height: viewport.height,
@@ -453,8 +510,10 @@ async function main() {
             ? `  <-- ${result.smallTargets.map((t) => `${t.height}px ${t.label}`).join(', ')}`
             : '';
           const sub12 = result.smallTypography?.length ?? 0;
+          const sub12Ui = result.sub12UiElements?.length ?? 0;
+          const sub12UiPct = result.sub12UiPct ?? 0;
           console.log(
-            `  ${tab.padEnd(18)} overflowX=${String(result.overflowX).padStart(3)}px  under${MIN_TAP_PX}px=${result.smallTargets.length}  sub${MIN_TYPOGRAPHY_PX}px=${sub12}${targets}`,
+            `  ${tab.padEnd(18)} overflowX=${String(result.overflowX).padStart(3)}px  under${MIN_TAP_PX}px=${result.smallTargets.length}  sub${MIN_TYPOGRAPHY_PX}px=${sub12}  sub${MIN_TYPOGRAPHY_PX}ui=${sub12Ui}(${sub12UiPct}%)${targets}`,
           );
         }
       }

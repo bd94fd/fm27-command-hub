@@ -325,10 +325,10 @@ test('ShortlistView renders primary and near-miss cards as semantic articles wit
   assert.match(primaryArticle, /^<article\s+class="relative\b/);
   assert.match(nearMissArticle, /^<article\s+class="relative\b/);
 
-  // Primary card: native stretched button inside <h4> with focus-visible ring
+  // Primary card: native stretched button inside <h3> with focus-visible ring
   assert.match(
     primaryArticle,
-    /<h4\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h4>/,
+    /<h3\b[^>]*><button\s+type="button"[^>]*focus-visible:ring-2[^>]*after:content-\[(?:&#x27;&#x27;|'')\][^>]*after:absolute[^>]*after:inset-0[^>]*>Callum Vance<\/button><\/h3>/,
   );
 
   // Primary card: actions bar has relative z-10 and all four action buttons preserved

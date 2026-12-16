@@ -72,9 +72,9 @@ const PersonButton: React.FC<{
           <div className="text-sm font-semibold text-white truncate">{person.name}</div>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-sky-300">{person.role}</span>
-            <span className="text-micro text-slate-400">{person.age}y</span>
+            <span className="type-meta text-slate-400">{person.age}y</span>
             {person.secondaryJob && (
-              <span className="rounded-md bg-slate-800/70 px-1.5 py-0.5 text-micro text-slate-300">
+              <span className="rounded-md bg-slate-800/70 px-1.5 py-0.5 type-meta text-slate-300">
                 2nd: {person.secondaryJob}
               </span>
             )}
@@ -82,7 +82,7 @@ const PersonButton: React.FC<{
         </div>
         <StarsBadge stars={person.stars} />
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-micro text-slate-400 tabular-nums">
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono type-meta text-slate-400 tabular-nums">
         <span className="inline-flex items-center gap-1">
           <Wallet className="h-3 w-3" />
           {formatWeeklyWage(person.wagePw, currencySymbol)}
@@ -138,14 +138,14 @@ const DepartmentCard: React.FC<{
               ? MISSING_VALUE
               : formatWeeklyWage(department.wageWeekly, currencySymbol)}
           </div>
-          <div className="text-micro uppercase tracking-wider text-slate-400">weekly</div>
+          <div className="type-label text-slate-400">weekly</div>
         </div>
       </div>
 
       <div className="p-3 space-y-2">
         {department.lead ? (
           <div className="space-y-1">
-            <div className="text-micro uppercase tracking-wider text-sky-300 font-bold">
+            <div className="type-label text-sky-300">
               {department.id === 'board'
                 ? 'Club leadership'
                 : department.leadSource === 'title'
@@ -166,7 +166,7 @@ const DepartmentCard: React.FC<{
 
         {department.members.length > 0 && (
           <div className="space-y-1">
-            <div className="text-micro uppercase tracking-wider text-slate-400 font-bold">
+            <div className="type-label text-slate-400">
               {department.lead && department.id !== 'board'
                 ? `Reports to ${department.lead.name}`
                 : 'Department members'}
@@ -202,13 +202,11 @@ const DepartmentCard: React.FC<{
 
         {department.id !== 'board' && department.missingRoles.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-micro uppercase tracking-wider text-slate-400 font-bold">
-              Not filled
-            </span>
+            <span className="type-label text-slate-400">Not filled</span>
             {department.missingRoles.map((role) => (
               <span
                 key={role}
-                className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-micro font-semibold text-amber-200"
+                className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 type-meta font-semibold text-amber-200"
               >
                 {role}
               </span>
@@ -272,9 +270,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
             key={stat.label}
             className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 min-w-0"
           >
-            <div className="text-micro font-bold uppercase tracking-wider text-slate-400 leading-tight">
-              {stat.label}
-            </div>
+            <div className="type-label text-slate-400 leading-tight">{stat.label}</div>
             <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums break-words">
               {stat.value}
             </div>
@@ -283,7 +279,7 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
       </div>
 
       <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-3">
-        <h2 className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+        <h2 className="heading-card text-sky-300 flex items-center gap-1.5">
           <Network className="h-3.5 w-3.5 shrink-0" />
           How these reporting lines are worked out
         </h2>

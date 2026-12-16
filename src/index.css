@@ -158,28 +158,11 @@
 }
 
 /*
- * Semantic typography roles (R187).
- * Each role pairs font family, size, weight, and line height so headings, KPI
- * figures, body copy, labels, and metadata maintain clear visual hierarchy.
+ * Semantic typography roles (R187 / R235).
+ * Headings use the canonical `heading-*` scale above. Non-heading roles pair
+ * font family, size, weight, and line height for KPI figures, body copy,
+ * labels, and metadata.
  */
-@utility type-section-title {
-  font-family: 'Outfit Variable', 'Outfit', sans-serif;
-  font-size: 1rem;
-  line-height: 1.35;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  @media (min-width: 640px) {
-    font-size: 1.125rem;
-  }
-}
-
-@utility type-card-title {
-  font-family: 'Outfit Variable', 'Outfit', sans-serif;
-  font-size: 0.875rem;
-  line-height: 1.35;
-  font-weight: 700;
-}
-
 @utility type-kpi-value {
   font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
   font-variant-numeric: tabular-nums;

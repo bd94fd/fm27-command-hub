@@ -52,7 +52,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             <Wrench className="h-4 w-4 text-emerald-400 shrink-0" />
             <h2 className="text-sm sm:text-base font-bold text-white">Backroom Action Plan</h2>
             {plan.totalActionCount > 0 && (
-              <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-micro font-bold text-amber-300 tabular-nums">
+              <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono type-meta font-bold text-amber-300 tabular-nums">
                 {plan.totalActionCount}
               </span>
             )}
@@ -90,11 +90,11 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
           {plan.missingRoles.length > 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-amber-300">
+                <div className="flex items-center gap-1.5 type-label text-amber-300">
                   <UserPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>Missing Roles to Hire</span>
                 </div>
-                <span className="font-mono text-micro text-slate-400 tabular-nums">
+                <span className="font-mono type-meta text-slate-400 tabular-nums">
                   {plan.missingRoles.length}
                 </span>
               </div>
@@ -105,7 +105,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-200"
                   >
                     {item.role}{' '}
-                    <span className="text-micro text-slate-400">({item.department})</span>
+                    <span className="type-meta text-slate-400">({item.department})</span>
                   </span>
                 ))}
               </div>
@@ -115,7 +115,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
           {(plan.overloadedCoaches.length > 0 || plan.weakestUnits.length > 0) && (
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-rose-300">
+                <div className="flex items-center gap-1.5 type-label text-rose-300">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                   <span>Training Bottlenecks</span>
                 </div>
@@ -144,7 +144,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                     {plan.weakestUnits.map((unit) => (
                       <span
                         key={unit.key}
-                        className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 text-micro font-semibold text-rose-200"
+                        className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-0.5 type-meta font-semibold text-rose-200"
                       >
                         {unit.label} · {formatStars(unit.stars)}
                       </span>
@@ -157,7 +157,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
 
           {(plan.priorityRenewals.length > 0 || plan.letExpireOrUpgrade.length > 0) && (
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-sky-300">
+              <div className="flex items-center gap-1.5 type-label text-sky-300">
                 <Clock className="h-3.5 w-3.5 shrink-0" />
                 <span>Contract Calls (≤ 190d)</span>
               </div>
@@ -173,7 +173,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       <span className="font-semibold text-white">{call.member.name}</span>{' '}
                       <span className="text-slate-300">· {call.member.role}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-micro font-bold text-emerald-300">
+                    <span className="shrink-0 font-mono type-meta font-bold text-emerald-300">
                       Renew · {formatStars(call.stars ?? 0)}
                     </span>
                   </button>
@@ -189,7 +189,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       <span className="font-semibold text-white">{call.member.name}</span>{' '}
                       <span className="text-slate-300">· {call.member.role}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-micro font-bold text-amber-300">
+                    <span className="shrink-0 font-mono type-meta font-bold text-amber-300">
                       Upgrade · {formatStars(call.stars ?? 0)}
                     </span>
                   </button>
@@ -200,7 +200,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
 
           {plan.payrollWatch.length > 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-micro font-bold uppercase tracking-wider text-slate-300">
+              <div className="flex items-center gap-1.5 type-label text-slate-300">
                 <Wallet className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
                 <span>Payroll Watch (High Wage, &lt; 2.5★)</span>
               </div>
@@ -216,7 +216,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       <span className="font-semibold text-white">{item.member.name}</span>{' '}
                       <span className="text-slate-400">· {item.member.role}</span>
                     </span>
-                    <span className="shrink-0 font-mono text-micro text-slate-300 tabular-nums">
+                    <span className="shrink-0 font-mono type-meta text-slate-300 tabular-nums">
                       {formatWeeklyWage(item.wagePw, currencySymbol)} · {formatStars(item.stars)}
                     </span>
                   </button>

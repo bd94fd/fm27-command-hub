@@ -199,7 +199,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               {m.venue === 'H' ? 'Home' : 'Away'}
             </span>
             {normalizedFormation && (
-              <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 text-micro font-medium text-slate-700 dark:text-slate-200">
+              <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 type-meta font-medium text-slate-700 dark:text-slate-200">
                 {normalizedFormation}
               </span>
             )}
@@ -464,7 +464,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Opponent
               </span>
               <input
@@ -476,7 +476,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Score
               </span>
               <input
@@ -489,7 +489,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Venue
               </span>
               <select
@@ -505,7 +505,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Result
               </span>
               <select
@@ -525,7 +525,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1 col-span-2 sm:col-span-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Formation
               </span>
               <input
@@ -544,7 +544,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 xG For
               </span>
               <input
@@ -559,7 +559,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 xG Against
               </span>
               <input
@@ -574,7 +574,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Possession %
               </span>
               <input
@@ -590,7 +590,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Pass Acc. %
               </span>
               <input
@@ -606,7 +606,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Shots For
               </span>
               <input
@@ -619,7 +619,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </label>
 
             <label className="block space-y-1">
-              <span className="block text-micro font-medium text-slate-600 dark:text-slate-400">
+              <span className="block type-meta font-medium text-slate-600 dark:text-slate-400">
                 Shots Against
               </span>
               <input

@@ -5,6 +5,7 @@
 import React from 'react';
 import { ArrowDownLeft, ArrowUpRight, Eye, Sparkles } from 'lucide-react';
 import type { LoanWatchItem, LoanWatchSummary, LoanWatchTone } from '../../utils/loanWatch';
+import { SectionHeading } from '../ui/SectionHeading';
 
 interface LoanWatchSectionProps {
   summary: LoanWatchSummary;
@@ -88,10 +89,14 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
     className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3"
   >
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+      <SectionHeading
+        level={3}
+        scale="card"
+        className="text-slate-900 dark:text-white flex items-center gap-1.5"
+      >
         <Eye aria-hidden="true" className="h-4 w-4 text-sky-500" />
         Loan Watch · {summary.headline}
-      </h3>
+      </SectionHeading>
       {onAskAnalyst && summary.totalActive > 0 && (
         <button
           type="button"

@@ -174,18 +174,18 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       <span className="text-sm font-bold text-white group-hover:text-emerald-300 transition">
                         {p.name}
                       </span>
-                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                         {p.position}
                       </span>
-                      <span className="text-micro font-mono text-slate-400">
+                      <span className="type-meta font-mono text-slate-400">
                         {formatAge(p.age)}y
                       </span>
-                      <span className="text-micro font-mono font-bold text-amber-300 tabular-nums">
+                      <span className="type-meta font-mono font-bold text-amber-300 tabular-nums">
                         {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                       </span>
                     </div>
                     {!isMobileViewport && (
-                      <div className="text-micro text-emerald-400/80 mt-0.5">
+                      <div className="type-meta text-emerald-400/80 mt-0.5">
                         Tap for full Player Card →
                       </div>
                     )}
@@ -196,7 +196,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       /surplus/i.test(p.contractDetails?.promisedPlayingTime || '')) && (
                       <span
                         title="Player is marked Surplus To Requirements in your FM27 save"
-                        className="rounded-full border border-rose-500/60 bg-rose-500/20 px-2 py-0.5 text-2xs font-bold uppercase tracking-wide text-rose-200"
+                        className="rounded-full border border-rose-500/60 bg-rose-500/20 px-2 py-0.5 type-meta font-bold uppercase tracking-wide text-rose-200"
                       >
                         In-Game: Surplus
                       </span>
@@ -207,7 +207,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           ? 'App recommendation based on squad depth, wages, and age'
                           : undefined
                       }
-                      className={`rounded-full border px-2.5 py-0.5 text-micro font-bold ${verdictBadgeClass(
+                      className={`rounded-full border px-2.5 py-0.5 type-meta font-bold ${verdictBadgeClass(
                         item.verdict,
                       )}`}
                     >
@@ -218,7 +218,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
 
                 {isMobileViewport ? (
                   /* Compact 1-line mobile stat strip (wage, contract, mins, value) */
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
                     <span className="font-semibold text-slate-100">
                       {formatWeeklyWage(p.wagePw, currencySymbol)}
                     </span>
@@ -238,15 +238,13 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                   /* Complete 4-KPI Block (desktop/tablet sm+) */
                   <div className="grid grid-cols-4 gap-1.5">
                     <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="text-2xs uppercase tracking-wider text-slate-400">Wage</div>
+                      <div className="type-label text-slate-400">Wage</div>
                       <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
                         {formatWeeklyWage(p.wagePw, currencySymbol)}
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="text-2xs uppercase tracking-wider text-slate-400">
-                        Contract
-                      </div>
+                      <div className="type-label text-slate-400">Contract</div>
                       <div
                         className={`mt-0.5 font-mono text-xs font-bold tabular-nums truncate ${contractUrgencyCls}`}
                       >
@@ -255,9 +253,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="text-2xs uppercase tracking-wider text-slate-400">
-                        Season Mins
-                      </div>
+                      <div className="type-label text-slate-400">Season Mins</div>
                       <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums truncate">
                         {p.apps || 0} apps · {p.minutes}m
                         {typeof p.rating === 'number' && p.rating > 0
@@ -266,9 +262,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       </div>
                     </div>
                     <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-1.5 min-w-0">
-                      <div className="text-2xs uppercase tracking-wider text-slate-400">
-                        Market Value
-                      </div>
+                      <div className="type-label text-slate-400">Market Value</div>
                       <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums truncate">
                         {marketValueText}
                       </div>
@@ -278,7 +272,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
 
                 <div className="flex flex-wrap items-center gap-1">
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${
+                    className={`rounded-md border px-2 py-0.5 type-meta font-bold ${
                       item.abilityReadinessTier === 'squad_star'
                         ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
                         : item.abilityReadinessTier === 'starter_level'
@@ -303,7 +297,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                     return (
                       <span
                         key={idx}
-                        className={`rounded-md border px-2 py-0.5 text-2xs font-medium ${
+                        className={`rounded-md border px-2 py-0.5 type-meta font-medium ${
                           isBannedTag
                             ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 font-bold'
                             : isPromoteTag
@@ -346,12 +340,12 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                             In-Game Shortlist{' '}
                             {best.tier === 'direct_xi_upgrade' ? 'Direct Upgrade' : 'Replacement'}:{' '}
                             <span className="text-white">{best.target.name}</span>{' '}
-                            <span className="font-mono text-micro text-emerald-300">
+                            <span className="font-mono type-meta text-emerald-300">
                               ({best.target.primaryPosition}, {formatAge(best.target.age)}y)
                             </span>
                           </span>
                         </div>
-                        <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-semibold text-emerald-200">
+                        <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-semibold text-emerald-200">
                           {best.budget.feeLabel}
                         </span>
                       </div>
@@ -363,7 +357,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenShortlistTarget(best.target)}
-                            className="target-min lg:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 text-micro font-semibold text-emerald-200 transition cursor-pointer"
+                            className="target-min lg:min-h-[32px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2.5 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
                           >
                             Open Shortlist Profile →
                           </button>
@@ -372,7 +366,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onCompareShortlistTarget(best.target)}
-                            className="target-min lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                            className="target-min lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/15 hover:bg-sky-500/25 px-2.5 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                           >
                             <GitCompare className="h-3 w-3" />
                             Compare vs {p.name.split(' ').slice(-1)[0]}
@@ -391,7 +385,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
               const nextStep = Math.min(MOBILE_LIST_PAGE_SIZE, remaining);
               return (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-                  <span className="text-micro text-slate-400">
+                  <span className="type-meta text-slate-400">
                     Showing {visibleAdvice.length} of {filteredAdvice.length} players
                   </span>
                   <div className="flex items-center gap-2">

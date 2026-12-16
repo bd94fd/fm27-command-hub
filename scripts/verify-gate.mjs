@@ -12,8 +12,9 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { runTypographyAudit } from './lib/typography-audit.mjs';
 
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
@@ -173,68 +174,18 @@ function lastNonEmptyLine(text) {
 
 function runStaticTypographyCheck(index, total) {
   const started = Date.now();
-  const pitchFiles = new Set(['InteractivePitchBuilder.tsx', 'PitchBenchRail.tsx']);
-  const svgChartFiles = new Set(['OutputPercentilePizzaChart.tsx', 'RollingXgTrendChart.tsx']);
-  const offenders = [];
-
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!entry.name.endsWith('.tsx')) continue;
-      const rel = full.slice(REPO_ROOT.length + 1);
-      const src = readFileSync(full, 'utf8');
-
-      if (!pitchFiles.has(entry.name) && /\btext-3xs\b/.test(src)) {
-        offenders.push(`${rel}: contains forbidden non-pitch text-3xs`);
-      }
-
-      const tagRx = /<(h[1-4]|p|td)\b([^>]*?)>/gs;
-      let match;
-      while ((match = tagRx.exec(src)) !== null) {
-        if (/\b(?:(?:sm|md|lg|xl):)?text-(?:3xs|2xs|micro)\b/.test(match[2])) {
-          const lineNo = src.slice(0, match.index).split('\n').length;
-          offenders.push(`${rel}:${lineNo}: <${match[1]}> uses sub-12px typography token`);
-        }
-      }
-
-      if (!pitchFiles.has(entry.name)) {
-        const controlTagRx = /<(th|dt|label|button)\b([^>]*?)>/gs;
-        while ((match = controlTagRx.exec(src)) !== null) {
-          if (/\b(?:(?:sm|md|lg|xl):)?text-(?:3xs|2xs|micro)\b/.test(match[2])) {
-            const lineNo = src.slice(0, match.index).split('\n').length;
-            offenders.push(`${rel}:${lineNo}: <${match[1]}> uses sub-12px typography token`);
-          }
-        }
-      }
-
-      if (svgChartFiles.has(entry.name)) {
-        const fontRx = /fontSize=\{\s*([0-9]+(?:\.[0-9]+)?)\s*\}/g;
-        let fm;
-        while ((fm = fontRx.exec(src)) !== null) {
-          const size = Number(fm[1]);
-          if (size < 10) {
-            const lineNo = src.slice(0, fm.index).split('\n').length;
-            offenders.push(`${rel}:${lineNo}: SVG fontSize={${size}} is below 10px`);
-          }
-        }
-      }
-    }
-  };
-
-  walk(join(REPO_ROOT, 'src'));
+  const audit = runTypographyAudit({ repoRoot: REPO_ROOT });
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  if (offenders.length > 0) {
+  if (audit.violations.length > 0) {
     console.error(`\n[${index}/${total}] FAIL static typography audit (${elapsed}s)`);
-    for (const line of offenders.slice(0, 25)) console.error(`  - ${line}`);
-    if (offenders.length > 25) console.error(`  ...and ${offenders.length - 25} more`);
+    for (const line of audit.violations.slice(0, 25)) console.error(`  - ${line}`);
+    if (audit.violations.length > 25) {
+      console.error(`  ...and ${audit.violations.length - 25} more`);
+    }
     process.exit(1);
   }
   console.log(
-    `[${index}/${total}] ok   static typography audit (${elapsed}s) — 0 non-pitch text-3xs, 0 sub-12px headings/p/td and non-pitch th/dt/label/button`,
+    `[${index}/${total}] ok   static typography audit (${elapsed}s) — AST scanned ${audit.scannedFiles} files, 0 non-pitch text-3xs, 0 baseline regressions (${audit.totalSub12} legacy sub-12px tokens capped)`,
   );
 }
 

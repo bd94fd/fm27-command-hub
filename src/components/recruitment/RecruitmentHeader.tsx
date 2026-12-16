@@ -171,7 +171,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
     <div className="space-y-3">
       {layoutMode === 'rail' && (
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80 dark:border-slate-800/80">
-          <SectionHeading level={2} scale="eyebrow" className="text-slate-600 dark:text-slate-300">
+          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
             Club Strategy &amp; Finances
           </SectionHeading>
           <span className="type-meta font-mono text-slate-500 dark:text-slate-400">{saveDate}</span>
