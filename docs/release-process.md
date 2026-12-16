@@ -13,7 +13,8 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 - `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`
 - `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
 - `python3 -m py_compile` on staged `public/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `public/__pycache__`)
-- `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/`
+- `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
+- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, or `docs/upstream-fmsave-watch.md`)
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -27,20 +28,21 @@ Troubleshooting and local bypass:
 
 Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate` directly alongside `npm run audit:security` and `npm run licenses:check`.
 
-`npm run verify:gate` runs all 11 non-browser checks in order:
+`npm run verify:gate` runs all 12 non-browser checks in order:
 
 ```sh
 python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
-python -m unittest discover -s tests/python     # 2. Python unit tests (CI provisions Python 3.13 + fmsave==0.18.5)
+python -m unittest discover -s tests/python     # 2. Python unit tests (CI provisions Python 3.14 + fmsave==0.18.6)
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows and configs
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
-npm run check:formatting                        # 6. UI formatting contract check
-npm run test:coverage:quiet                     # 7. Unit tests and coverage floors
-npm run build                                   # 8. Production bundle
-npm run verify:bundle                           # 9. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
-npm run budget:check                            # 10. Bundle, first-load weight and memory budgets
-npm run verify:precache                         # 11. Service worker precache verification
+npm run check:formatting                        # 6. UI and utils formatting contract check
+npm run check:fmsave:sync                       # 7. Offline fmsave / FM27 release sync check
+npm run test:coverage:quiet                     # 8. Unit tests and coverage floors
+npm run build                                   # 9. Production bundle
+npm run verify:bundle                           # 10. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
+npm run budget:check                            # 11. Bundle, first-load weight and memory budgets
+npm run verify:precache                         # 12. Service worker precache verification
 ```
 
 For local CI parity on wheel-dependent Python tests, run:
@@ -88,14 +90,17 @@ The formatted surface covers:
 
 Generated or tabular data assets under `src/` (such as `src/data/fm27Roles.json` and fixture CSV files) remain outside the glob. The one-time mechanical `src/` reformat commit is recorded in `.git-blame-ignore-revs` so `git blame` preserves historical authorship.
 
-## Preview deploys
+## Vercel deployments
 
-Vercel is connected to the repository. Every pull request gets a preview URL,
-and the `Vercel` check appears on the PR. `main` deploys to production after a
-merge. `vercel.json` defines the static SPA rewrites (excluding `/api/*`), shell
-and SW `no-cache` headers, immutable `/assets/*` caching, and the same strict
-CSP and security headers tested against `server/contentSecurityPolicy.ts`
-(so browser Pyodide `.fm` decoding works cleanly on Vercel previews too).
+Vercel is connected to the repository and deploys production automatically when
+changes land on `main`. `vercel.json` sets `git.deploymentEnabled` (`"**": false`,
+`"main": true`) so feature-branch pull requests do not trigger Vercel preview
+builds or exhaust the daily build quota; pull requests are verified by GitHub
+Actions CI (`verify` and `roadmap`). `vercel.json` also defines the static SPA
+rewrites (excluding `/api/*`), shell and SW `no-cache` headers, immutable
+`/assets/*` caching, and the same strict CSP and security headers tested against
+`server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
+cleanly in production too).
 
 ## Releases
 

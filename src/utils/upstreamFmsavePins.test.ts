@@ -81,8 +81,48 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   assert.match(ci, /continue-on-error: true/);
 
   const weekly = read('../../.github/workflows/weekly-upstream-check.yml');
-  assert.match(weekly, /issues:\s*write/);
-  assert.match(weekly, /upstream-report\.json/);
+  const [topLevel, jobsSection = ''] = weekly.split(/^jobs:\s*$/m);
+  const [upstreamCheckJob = '', reportDriftJob = ''] = jobsSection.split(/^  report-drift:\s*$/m);
+
+  assert.match(topLevel, /permissions:\s*\n\s*contents:\s*read/);
+  assert.doesNotMatch(
+    topLevel,
+    /issues:\s*write/,
+    'top-level permissions must not grant issues: write',
+  );
+  assert.match(
+    topLevel,
+    /concurrency:\s*\n\s*group:\s*\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.ref\s*\}\}\s*\n\s*cancel-in-progress:\s*false/,
+  );
+
+  assert.match(upstreamCheckJob, /timeout-minutes:\s*15/);
+  assert.doesNotMatch(
+    upstreamCheckJob,
+    /issues:\s*write/,
+    'upstream-check job must not hold issues: write',
+  );
+  assert.match(
+    upstreamCheckJob,
+    /has_report:\s*\$\{\{\s*steps\.upstream\.outputs\.has_report\s*\}\}/,
+  );
+  assert.match(upstreamCheckJob, /uses:\s*actions\/upload-artifact@v7/);
+  assert.match(upstreamCheckJob, /retention-days:\s*1/);
+  assert.match(upstreamCheckJob, /upstream-report\.json/);
+  assert.match(
+    upstreamCheckJob,
+    /\[\s*"\$UPSTREAM_EXIT_CODE"\s*!=\s*"0"\s*\]\s*&&\s*\[\s*"\$UPSTREAM_EXIT_CODE"\s*!=\s*"1"\s*\]/,
+  );
+  assert.match(upstreamCheckJob, /exit "\$\{UPSTREAM_EXIT_CODE:-1\}"/);
+
+  assert.match(reportDriftJob, /needs:\s*upstream-check/);
+  assert.match(
+    reportDriftJob,
+    /if:\s*\$\{\{[^}]*!cancelled\(\)[^}]*needs\.upstream-check\.outputs\.has_report == 'true'/,
+  );
+  assert.match(reportDriftJob, /timeout-minutes:\s*5/);
+  assert.match(reportDriftJob, /permissions:\s*\n\s*issues:\s*write/);
+  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v7/);
+  assert.match(reportDriftJob, /upstream-report\.json/);
 
   const watchedRepos = readWatchlistRepos(process.cwd());
   assert.equal(watchedRepos.length, 13, 'Expected 12 FM27 ecosystem repos + pbakaus/impeccable');

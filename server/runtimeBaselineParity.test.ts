@@ -192,6 +192,23 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
 });
 
+test('vercel.json restricts automatic Git deployments to main only', () => {
+  const vercelConfig = JSON.parse(read('vercel.json')) as {
+    git?: {
+      deploymentEnabled?: boolean | Record<string, boolean>;
+    };
+  };
+
+  assert.deepEqual(
+    vercelConfig.git?.deploymentEnabled,
+    {
+      '**': false,
+      main: true,
+    },
+    'vercel.json must disable automatic Vercel deployments on non-main branches and keep main enabled',
+  );
+});
+
 test('Dockerfile caches prod-deps separately and keeps frontend packages and vite out of production dependencies', () => {
   const dockerfile = read('Dockerfile');
   assert.match(

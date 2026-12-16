@@ -7,11 +7,18 @@ on:
 
 permissions:
   contents: read
-  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   upstream-check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      has_report: ${{ steps.upstream.outputs.has_report }}
+      has_kb_report: ${{ steps.kb_sources.outputs.has_kb_report }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -28,6 +35,7 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Check fmsave, Steam FM27 patches, KB links, watched repos, and npm packages
+        id: upstream
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -35,16 +43,81 @@ jobs:
           npm run check:upstream -- --report-file=/tmp/upstream-report.json
           status=$?
           echo "check_exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [ -f /tmp/upstream-report.json ]; then
+            echo "has_report=true" >> "$GITHUB_OUTPUT"
+          fi
           exit 0
-        id: upstream
+
+      - name: Upload upstream report artifact
+        if: ${{ steps.upstream.outputs.has_report == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: upstream-report
+          path: /tmp/upstream-report.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Check FM27 Knowledge Base & Guidance source URLs
+        id: kb_sources
+        run: |
+          set +e
+          npm run check:kb-sources -- --report-file=/tmp/kb-sources-report.json
+          status=$?
+          echo "check_exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [ -f /tmp/kb-sources-report.json ]; then
+            echo "has_kb_report=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit 0
+
+      - name: Upload KB sources report artifact
+        if: ${{ steps.kb_sources.outputs.has_kb_report == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kb-sources-report
+          path: /tmp/kb-sources-report.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Run security and licence checks
+        run: |
+          npm run audit:security
+          npm run licenses:check
+
+      - name: Fail on upstream pin mismatch or unexpected check error
+        env:
+          UPSTREAM_EXIT_CODE: ${{ steps.upstream.outputs.check_exit_code }}
+          KB_SOURCES_EXIT_CODE: ${{ steps.kb_sources.outputs.check_exit_code }}
+        run: |
+          if [ "$UPSTREAM_EXIT_CODE" != "0" ] && [ "$UPSTREAM_EXIT_CODE" != "1" ]; then
+            echo "::error::Upstream check failed with exit code ${UPSTREAM_EXIT_CODE}"
+            exit "${UPSTREAM_EXIT_CODE:-1}"
+          fi
+          if [ -n "$KB_SOURCES_EXIT_CODE" ] && [ "$KB_SOURCES_EXIT_CODE" != "0" ] && [ "$KB_SOURCES_EXIT_CODE" != "1" ]; then
+            echo "::error::KB sources check failed with exit code ${KB_SOURCES_EXIT_CODE}"
+            exit "$KB_SOURCES_EXIT_CODE"
+          fi
+
+  report-drift:
+    needs: upstream-check
+    if: ${{ !cancelled() && (needs.upstream-check.outputs.has_report == 'true' || needs.upstream-check.outputs.has_kb_report == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Download upstream report artifact
+        if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: upstream-report
 
       - name: Upsert upstream drift and link-health alert issues
-        if: always() && hashFiles('/tmp/upstream-report.json') != ''
+        if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs');
-            const report = JSON.parse(fs.readFileSync('/tmp/upstream-report.json', 'utf8'));
+            const report = JSON.parse(fs.readFileSync('upstream-report.json', 'utf8'));
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
 
             const hasFmsaveDrift = Boolean(report.fmsave?.pinMismatch || report.fmsave?.behind);
@@ -184,22 +257,19 @@ jobs:
               await upsertIssue(title, lines.join('\n'));
             }
 
-      - name: Check FM27 Knowledge Base & Guidance source URLs
-        run: |
-          set +e
-          npm run check:kb-sources -- --report-file=/tmp/kb-sources-report.json
-          status=$?
-          echo "check_exit_code=$status" >> "$GITHUB_OUTPUT"
-          exit 0
-        id: kb_sources
+      - name: Download KB sources report artifact
+        if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
+        uses: actions/download-artifact@v7
+        with:
+          name: kb-sources-report
 
       - name: Upsert drift alert issue when KB source URLs fail liveness verification
-        if: always() && hashFiles('/tmp/kb-sources-report.json') != ''
+        if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('node:fs');
-            const report = JSON.parse(fs.readFileSync('/tmp/kb-sources-report.json', 'utf8'));
+            const report = JSON.parse(fs.readFileSync('kb-sources-report.json', 'utf8'));
             if (!report.hasFailures) {
               core.info('All KB citation URLs passed liveness verification; skipping issue alert.');
               return;
@@ -247,8 +317,3 @@ jobs:
               });
               core.info(`Created KB link alert issue #${created.data.number}`);
             }
-
-      - name: Run security and licence checks
-        run: |
-          npm run audit:security
-          npm run licenses:check
