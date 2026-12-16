@@ -254,6 +254,7 @@ test('R157: clubFinances, staffRatings, and matchAndTacticsData stay off entry s
 
   const pyPairs = [
     ['fm-save-mapper.py', true],
+    ['fm_fmsave_adapter.py', false],
     ['fm_layout_patcher.py', false],
   ] as const;
   if (requireDistBundleChecks) {

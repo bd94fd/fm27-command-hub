@@ -71,7 +71,7 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=58', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=59', origin || self.location.origin).href;
       try {
         const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
         if (patcherResp.ok) {
@@ -82,7 +82,15 @@ async function ensureBooted(reply, origin) {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=58', origin || self.location.origin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=59', origin || self.location.origin).href;
+      const adapterResp = await fetch(adapterUrl, { cache: 'no-cache' });
+      if (!adapterResp.ok) {
+        throw new Error(`Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`);
+      }
+      const adapterSource = await adapterResp.text();
+      instance.FS.writeFile('/home/pyodide/fm_fmsave_adapter.py', adapterSource);
+
+      const mapperUrl = new URL('/fm-save-mapper.py?v=59', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);

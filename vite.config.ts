@@ -74,6 +74,7 @@ export default defineConfig(({ command, mode }) => {
           globIgnores: [
             '**/fm-save-worker.js',
             '**/fm-save-mapper.py',
+            '**/fm_fmsave_adapter.py',
             '**/fm_layout_patcher.py',
             '**/__pycache__/**',
             '**/*.pyc',
@@ -83,7 +84,7 @@ export default defineConfig(({ command, mode }) => {
           runtimeCaching: [
             {
               urlPattern:
-                /\/(fm-save-worker\.js|fm-save-mapper\.py|fm_layout_patcher\.py)(\?.*)?$/i,
+                /\/(fm-save-worker\.js|fm-save-mapper\.py|fm_fmsave_adapter\.py|fm_layout_patcher\.py)(\?.*)?$/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'fm-runtime-assets',
@@ -164,7 +165,7 @@ export default defineConfig(({ command, mode }) => {
             return;
           }
           const distDir = path.resolve(import.meta.dirname, 'dist');
-          const targets = ['fm-save-mapper.py', 'fm_layout_patcher.py']
+          const targets = ['fm-save-mapper.py', 'fm_fmsave_adapter.py', 'fm_layout_patcher.py']
             .map((name) => path.join(distDir, name))
             .filter((filePath) => fs.existsSync(filePath));
           if (targets.length === 0) {
