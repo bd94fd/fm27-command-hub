@@ -22,6 +22,7 @@ import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
 import { searchFm27KnowledgeBase, type Fm27KnowledgeEntry } from '../data/fm27KnowledgeBase';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
+import { formatStarRating } from './formatting';
 
 export type OfflineBriefingIntent =
   | 'tactics_and_xi'
@@ -477,7 +478,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         );
       } else {
         tacticsLines.push(
-          `  - **${slot.label}** (${slot.player.name}, ${slot.player.ability.toFixed(1)}★): Fit ${Math.round(slot.combinedFitPct)}/100 for ${slot.ipRole} IP / ${slot.oopRole} OOP`,
+          `  - **${slot.label}** (${slot.player.name}, ${formatStarRating(slot.player.ability)}): Fit ${Math.round(slot.combinedFitPct)}/100 for ${slot.ipRole} IP / ${slot.oopRole} OOP`,
         );
       }
     }
@@ -497,7 +498,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       .slice(0, 5)
       .map(
         (p) =>
-          `${p.name} (${p.position}, ${p.ability.toFixed(1)}★, ${p.contractExpiryMonths}m left)`,
+          `${p.name} (${p.position}, ${formatStarRating(p.ability)}, ${p.contractExpiryMonths}m left)`,
       )
       .join(', ');
     contractLines.push(`- **Expiring Soon:** ${topExpiring}`);
@@ -513,7 +514,9 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     contractLines.push(
       `- **Promote to Backup (Do Not Loan Out):** ${promoteYouth
         .slice(0, 4)
-        .map((c) => `${c.player.name} (${c.player.position}, ${c.player.ability.toFixed(1)}★)`)
+        .map(
+          (c) => `${c.player.name} (${c.player.position}, ${formatStarRating(c.player.ability)})`,
+        )
         .join(', ')}`,
     );
   }

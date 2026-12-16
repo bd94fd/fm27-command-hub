@@ -17,6 +17,7 @@ import {
   buildMentoringOptimizationPlan,
   type DecodedMentoringGroup,
 } from '../utils/mentoringOptimizer';
+import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 
 export interface MentoringOptimizerCardProps {
   players: PlayerRecord[];
@@ -129,7 +130,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         </span>
                       </span>
                       <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-2xs font-semibold text-rose-200">
-                        {b.personality} · Det {b.determination}
+                        {b.personality} · Det {b.determination ?? MISSING_VALUE}
                       </span>
                     </div>
                     {b.inActiveGroup && (
@@ -214,7 +215,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             key={m.playerId}
                             className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-micro text-emerald-200"
                           >
-                            {m.name} · {m.personality} (Det {m.determination})
+                            {m.name} · {m.personality} (Det {m.determination ?? MISSING_VALUE})
                           </span>
                         ))}
                       </div>
@@ -229,7 +230,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             key={m.playerId}
                             className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-micro text-sky-200"
                           >
-                            {m.name} ({m.age}y · {m.potential.toFixed(1)}★ pot)
+                            {m.name} ({m.age}y · {formatStarRating(m.potential)} pot)
                           </span>
                         ))}
                       </div>

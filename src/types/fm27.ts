@@ -78,19 +78,19 @@ export interface PlayerRecord {
   statsSource?: 'Season Stats' | 'From Recent Matches';
   seasonHistory?: SeasonHistoryEntry[];
   attributes: {
-    // Core required outfield attributes
-    pace: number;
-    acceleration: number;
-    stamina: number;
-    jumpingReach: number;
-    determination: number;
-    passing: number;
-    finishing: number;
-    tackling: number;
-    firstTouch: number;
-    decisions: number;
-    workRate: number;
-    offTheBall: number;
+    // Core outfield attributes (optional for partial CSV/HTML/RTF imports)
+    pace?: number;
+    acceleration?: number;
+    stamina?: number;
+    jumpingReach?: number;
+    determination?: number;
+    passing?: number;
+    finishing?: number;
+    tackling?: number;
+    firstTouch?: number;
+    decisions?: number;
+    workRate?: number;
+    offTheBall?: number;
     // Technical (remaining of 14)
     heading?: number;
     corners?: number;

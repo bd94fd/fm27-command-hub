@@ -9,6 +9,15 @@ import {
 } from './fmFileImporter';
 import { SQUAD_PLAYERS } from '../data/squadData';
 import { IP_ROLE_NAMES, OOP_ROLE_NAMES } from './fm27RoleMatcher';
+import { analyzePlayerCard } from './playerCardAnalysis';
+import { buildPlayerCardModel } from './playerCardExport';
+import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
+import {
+  buildMentoringOptimizationPlan,
+  formatMentoringPlanForAnalyst,
+} from './mentoringOptimizer';
+import { buildSquadTransferAudit } from './transferAudit';
+import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
 
 test('parseFmStructuredExport parses real FM27 Attributes CSV with all 36 outfield attributes and merges into squad', () => {
   const csvPath = path.resolve(
@@ -288,4 +297,186 @@ test('R239: parseFmStructuredExport returns typed validation diagnostics for mis
   assert.equal(noPlayerRows.validation.status, 'no_player_rows');
   assert.deepEqual(noPlayerRows.validation.missingRequirements, ['at least 1 player row']);
   assert.match(noPlayerRows.validation.message ?? '', /no player rows were detected/i);
+});
+
+test('R262: parseWageToWeekly parses European dot/space/NBSP thousands and comma decimals with K/M suffixes', () => {
+  assert.equal(parseWageToWeekly('€1.200 p/w'), 1200);
+  assert.equal(parseWageToWeekly('€1 200 p/w'), 1200);
+  assert.equal(parseWageToWeekly('€1\u00A0200 p/w'), 1200);
+  assert.equal(parseWageToWeekly('€52,5K p/a'), 1010);
+  assert.equal(parseWageToWeekly('€1,5M p/a'), 28846);
+  assert.equal(parseWageToWeekly('€4.000 p/m'), 923);
+  assert.equal(parseWageToWeekly('€1.250.000 p/a'), 24038);
+});
+
+test('R262: parseFmStructuredExport parses European semicolon CSV stats, comma star ratings, and ignores contract Expires for detectedDate', () => {
+  const euroSemicolonCsv = [
+    'Name;Pos;Mins;Av Rat;xG;xA;Hdr %;Wage p/w;Ability;Potential;Expires',
+    'Koen De Vries;ST (C);1.240;7,45;1,82;0,95;64,5%;€1.200 p/w;3,5★;4,5★;30/6/2029',
+    'Luc Peeters;M (C);1 080;7,12;0,45;1,30;58,0%;€52,5K p/a;3,0★;4,0★;30/6/2028',
+  ].join('\n');
+
+  const parsed = parseFmStructuredExport(euroSemicolonCsv, 'euro-stats.csv');
+  assert.equal(parsed.format, 'CSV');
+  assert.equal(parsed.exportType, 'FM_STATS_TABLE');
+  assert.equal(parsed.parsedPlayers.length, 2);
+  assert.equal(parsed.detectedDate, null);
+
+  const koen = parsed.parsedPlayers[0];
+  assert.equal(koen.minutes, 1240);
+  assert.equal(koen.rating, 7.45);
+  assert.equal(koen.xG, 1.82);
+  assert.equal(koen.xA, 0.95);
+  assert.equal(koen.hdrPct, 64.5);
+  assert.equal(koen.wagePw, 1200);
+  assert.equal(koen.ability, 3.5);
+  assert.equal(koen.potential, 4.5);
+  assert.equal(koen.expires, '30/6/2029');
+
+  const luc = parsed.parsedPlayers[1];
+  assert.equal(luc.minutes, 1080);
+  assert.equal(luc.rating, 7.12);
+  assert.equal(luc.wagePw, 1010);
+  assert.equal(luc.ability, 3.0);
+  assert.equal(luc.potential, 4.0);
+});
+
+test('R262: detectedDate is scoped to schedule Date columns or explicit non-table metadata, never player Expires', () => {
+  const scheduleCsv = [
+    'Date,Time,Opponent,Venue,Competition',
+    '12/10/2027,15:00,KRC Genk,H,Pro League',
+    '19/10/2027,19:45,Club Brugge,A,Pro League',
+  ].join('\n');
+  const parsedSchedule = parseFmStructuredExport(scheduleCsv, 'fixtures.csv');
+  assert.equal(parsedSchedule.exportType, 'FM_SCHEDULE_TABLE');
+  assert.equal(parsedSchedule.detectedDate, '19/10/2027');
+
+  const htmlWithContractExpires = `
+    <html><body>
+      <table>
+        <tr><th>Name</th><th>Pos</th><th>Mins</th><th>Av Rat</th><th>Expires</th></tr>
+        <tr><td>Jan Peeters</td><td>D (C)</td><td>1.240</td><td>7,45</td><td>30/6/2029</td></tr>
+      </table>
+    </body></html>
+  `;
+  const parsedHtml = parseFmStructuredExport(htmlWithContractExpires, 'squad.html');
+  assert.equal(parsedHtml.detectedDate, null);
+  assert.equal(parsedHtml.parsedPlayers[0].expires, '30/6/2029');
+
+  const rtfWithExplicitDateMeta = [
+    'Game Date: 15/10/2027',
+    '| Name | Pos | Mins | Av Rat | Exp |',
+    '| Jan Peeters | D (C) | 1.240 | 7,45 | 30/6/2029 |',
+  ].join('\n');
+  const parsedRtf = parseFmStructuredExport(rtfWithExplicitDateMeta, 'squad.rtf');
+  assert.equal(parsedRtf.detectedDate, '15/10/2027');
+});
+
+test('R262: mergeParsedPlayersIntoSquad leaves absent attributes undefined, ability/potential NaN, and personality -- on empty-squad imports', () => {
+  const statsOnlyCsv = [
+    'Name;Pos;Mins;Av Rat;xG;Wage p/w;Expires',
+    'Bram Janssens;M (C);1.240;7,45;1,82;€1 200 p/w;30/6/2029',
+  ].join('\n');
+
+  const parsed = parseFmStructuredExport(statsOnlyCsv, 'partial-stats.csv');
+  const merged = mergeParsedPlayersIntoSquad([], parsed.parsedPlayers);
+  assert.equal(merged.updatedSquad.length, 1);
+
+  const player = merged.updatedSquad[0];
+  assert.equal(player.minutes, 1240);
+  assert.equal(player.rating, 7.45);
+  assert.equal(player.xG, 1.82);
+  assert.equal(player.wagePw, 1200);
+  assert.equal(player.personality, '--');
+  assert.ok(Number.isNaN(player.ability));
+  assert.ok(Number.isNaN(player.potential));
+  assert.equal(player.attributes.pace, undefined);
+  assert.equal(player.attributes.acceleration, undefined);
+  assert.equal(player.attributes.stamina, undefined);
+  assert.equal(player.attributes.jumpingReach, undefined);
+  assert.equal(player.attributes.determination, undefined);
+  assert.equal(player.attributes.passing, undefined);
+  assert.equal(player.attributes.finishing, undefined);
+  assert.equal(player.attributes.tackling, undefined);
+  assert.equal(player.attributes.firstTouch, undefined);
+  assert.equal(player.attributes.decisions, undefined);
+  assert.equal(player.attributes.workRate, undefined);
+  assert.equal(player.attributes.offTheBall, undefined);
+
+  // Incremental merge onto partial player formats star rating diff without NaN★
+  const starUpdate = parseFmStructuredExport(
+    'Name;Pos;Ability;Potential;Pac;Sta;Pas\nBram Janssens;M (C);3,5★;4,0★;14;15;13',
+    'stars-update.csv',
+  );
+  const updated = mergeParsedPlayersIntoSquad(merged.updatedSquad, starUpdate.parsedPlayers);
+  assert.equal(updated.updatedSquad[0].ability, 3.5);
+  assert.equal(updated.updatedSquad[0].potential, 4.0);
+  assert.equal(updated.updatedSquad[0].attributes.pace, 14);
+  assert.equal(updated.updatedSquad[0].attributes.finishing, undefined);
+  const diffLines = updated.changedPlayers[0]?.changes ?? [];
+  assert.ok(diffLines.some((line) => line === 'CA --→3.5★'));
+  assert.ok(diffLines.every((line) => !line.includes('NaN')));
+});
+
+test('R262: downstream analysis, set pieces, mentoring, transfer audit, and Analyst context handle partial players without NaN or undefined strings', () => {
+  const partialCsv = [
+    'Name;Pos;Mins;Av Rat;xG;Wage p/w;Expires',
+    'Bram Janssens;M (C);1.240;7,45;1,82;€1.200 p/w;30/6/2029',
+    'Niels Vermeer;D (C);900;7,05;0,12;€850 p/w;30/6/2028',
+    'Tom De Smet;ST (C);640;7,20;3,40;€1 100 p/w;30/6/2027',
+  ].join('\n');
+
+  const parsed = parseFmStructuredExport(partialCsv, 'euro-partial.csv');
+  const { updatedSquad } = mergeParsedPlayersIntoSquad([], parsed.parsedPlayers);
+  const first = updatedSquad[0];
+
+  const analysis = analyzePlayerCard(first, updatedSquad, null, undefined, '15/10/2027');
+  assert.ok(!analysis.scoutingVerdict.includes('NaN'));
+  assert.ok(!analysis.scoutingVerdict.includes('undefined'));
+
+  const cardModel = buildPlayerCardModel({
+    player: first,
+    analysis,
+    effectiveIpRole: first.ipRole,
+    effectiveOopRole: first.oopRole,
+    isGoalkeeper: false,
+    scoutBadges: [],
+  });
+  assert.ok(!cardModel.starLine.includes('NaN'));
+  assert.ok(cardModel.keyGrid.every((tile) => tile.value === null));
+
+  const setPieces = buildDynamicSetPieceRoutines(updatedSquad);
+  for (const routine of setPieces.routines) {
+    assert.ok(!routine.auditNote.includes('undefined'));
+    for (const assignment of routine.assignments) {
+      assert.ok(!assignment.player.includes('undefined'));
+    }
+  }
+
+  const mentoring = buildMentoringOptimizationPlan(updatedSquad);
+  const mentoringText = formatMentoringPlanForAnalyst(mentoring);
+  assert.ok(!mentoringText.includes('NaN'));
+  assert.ok(!mentoringText.includes('undefined'));
+
+  const audit = buildSquadTransferAudit(updatedSquad, '15/10/2027');
+  for (const advice of audit.playerAdvice) {
+    assert.ok(!advice.headline.includes('NaN'));
+    assert.ok(!advice.rationale.includes('NaN'));
+    assert.ok(!advice.rationale.includes('undefined'));
+  }
+
+  const analystContext = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'TBD',
+    leagueStandingSub: 'Pro League',
+    wageSpend: '€3.150 p/w',
+    balance: '€50.000',
+    players: updatedSquad,
+    matches: [],
+    hydratedFmSave: null,
+  });
+  assert.ok(!analystContext.includes('NaN★'));
+  assert.ok(!analystContext.includes('Pundefined'));
 });

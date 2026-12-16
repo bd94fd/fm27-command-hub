@@ -481,8 +481,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             parsed.parsedPlayers.length > 0 && onBulkMergePlayers
               ? await onBulkMergePlayers(parsed.parsedPlayers)
               : undefined;
-          if (parsed.detectedDate && onUpdateSaveDate) {
-            onUpdateSaveDate(parsed.detectedDate);
+          const validDetectedDate =
+            typeof parsed.detectedDate === 'string' && parsed.detectedDate.trim().length > 0
+              ? parsed.detectedDate.trim()
+              : null;
+          if (validDetectedDate && onUpdateSaveDate) {
+            onUpdateSaveDate(validDetectedDate);
           }
           if (parsed.parsedPlayers.length > 0 && onApplyExportMetadata) {
             const sumWages = (list: ReadonlyArray<{ wagePw?: number }>) =>
@@ -498,7 +502,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               sumWages(initialMergeResult?.updatedSquad ?? []) || sumWages(parsed.parsedPlayers);
             onApplyExportMetadata({
               clubName: parsed.detectedClubName,
-              detectedDate: parsed.detectedDate,
+              detectedDate: validDetectedDate,
               weeklyWageTotal: total > 0 ? total : null,
             });
           }

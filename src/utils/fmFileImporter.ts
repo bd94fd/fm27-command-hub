@@ -5,6 +5,7 @@ import { normalizePlayerName } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatStarRating,
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
@@ -70,8 +71,34 @@ export interface SquadMergeResult {
   }>;
 }
 
+function detectCsvDelimiter(cleanText: string): ',' | ';' {
+  const firstLine = cleanText.split(/\r?\n/).find((line) => line.trim().length > 0) ?? '';
+  let commas = 0;
+  let semicolons = 0;
+  let inQuotes = false;
+
+  for (let i = 0; i < firstLine.length; i++) {
+    const ch = firstLine[i];
+    if (inQuotes) {
+      if (ch === '"' && firstLine[i + 1] === '"') {
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      commas++;
+    } else if (ch === ';') {
+      semicolons++;
+    }
+  }
+
+  return semicolons > commas && semicolons > 0 ? ';' : ',';
+}
+
 /**
- * RFC-4180 compliant CSV line splitter supporting quoted fields with commas.
+ * RFC-4180 compliant CSV line splitter supporting quoted fields and comma or semicolon delimiters.
  */
 export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
@@ -80,6 +107,7 @@ export function parseCsvRows(text: string): string[][] {
   let inQuotes = false;
 
   const cleanText = text.replace(/^\uFEFF/, '');
+  const delimiter = detectCsvDelimiter(cleanText);
 
   for (let i = 0; i < cleanText.length; i++) {
     const ch = cleanText[i];
@@ -97,7 +125,7 @@ export function parseCsvRows(text: string): string[][] {
     } else {
       if (ch === '"') {
         inQuotes = true;
-      } else if (ch === ',') {
+      } else if (ch === delimiter) {
         currentRow.push(currentCell.trim());
         currentCell = '';
       } else if (ch === '\r' && next === '\n') {
@@ -184,18 +212,76 @@ export function parsePipeTableRows(text: string): string[][] {
   return rows;
 }
 
-function toNumber(val: string | undefined): number | undefined {
-  if (!val) return undefined;
-  const cleaned = val.replace(/[%,£€$,\s]/g, '').trim();
-  if (!cleaned || cleaned === '-' || cleaned.toLowerCase() === 'n/a') {
+type NumericParseMode = 'integer' | 'decimal' | 'auto';
+
+function normalizeLocaleNumericString(
+  raw: string,
+  mode: NumericParseMode = 'auto',
+): string | undefined {
+  const stripped = raw
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
+    .replace(/[%£€$]/g, '')
+    .trim();
+  if (!stripped || stripped === '-' || stripped === '—' || stripped.toLowerCase() === 'n/a') {
     return undefined;
   }
-  const num = Number(cleaned);
+
+  // Strip space thousands separators (e.g. "1 240", "1 240,50", "1 240.50")
+  const compact = stripped.replace(/\s+/g, '');
+  if (!/^[+-]?\d[\d.,]*$/.test(compact)) {
+    return undefined;
+  }
+
+  const hasDot = compact.includes('.');
+  const hasComma = compact.includes(',');
+
+  if (hasDot && hasComma) {
+    const lastDot = compact.lastIndexOf('.');
+    const lastComma = compact.lastIndexOf(',');
+    if (lastComma > lastDot) {
+      return compact.replace(/\./g, '').replace(',', '.');
+    }
+    return compact.replace(/,/g, '');
+  }
+
+  if (hasComma) {
+    const commaCount = (compact.match(/,/g) || []).length;
+    if (commaCount > 1) {
+      return compact.replace(/,/g, '');
+    }
+    if (mode === 'decimal') {
+      return compact.replace(',', '.');
+    }
+    if (/^[+-]?[1-9]\d{0,2},\d{3}$/.test(compact)) {
+      return compact.replace(',', '');
+    }
+    return compact.replace(',', '.');
+  }
+
+  if (hasDot) {
+    const dotCount = (compact.match(/\./g) || []).length;
+    if (dotCount > 1) {
+      return compact.replace(/\./g, '');
+    }
+    if ((mode === 'integer' || mode === 'auto') && /^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(compact)) {
+      return compact.replace('.', '');
+    }
+    return compact;
+  }
+
+  return compact;
+}
+
+function toNumber(val: string | undefined, mode: NumericParseMode = 'auto'): number | undefined {
+  if (!val) return undefined;
+  const normalized = normalizeLocaleNumericString(val, mode);
+  if (!normalized) return undefined;
+  const num = Number(normalized);
   return Number.isFinite(num) ? num : undefined;
 }
 
 /**
- * Parses FM27 wage strings (`£1,200 p/w`, `€52K p/a`, `$4,000 p/m`, `£1.5M/yr`)
+ * Parses FM27 wage strings (`£1,200 p/w`, `€1.200 p/w`, `€1 200 p/w`, `€52,5K p/a`, `$4,000 p/m`, `€1,5M p/a`)
  * into a weekly integer wage (`wagePw`), or `undefined` when absent/unparseable.
  */
 export function parseWageToWeekly(
@@ -225,14 +311,17 @@ export function parseWageToWeekly(
   else if (headerHint && annualRe.test(headerHint)) period = 'year';
   else if (headerHint && monthlyRe.test(headerHint)) period = 'month';
 
-  const stripped = trimmed.replace(/[£€$]/g, '').replace(/\b(?:gbp|eur|usd)\b/gi, '');
-  const match = stripped.match(/([0-9][0-9,]*(?:\.[0-9]+)?)\s*([km])?(?:\s|$|\/|p)/i);
+  const stripped = trimmed
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
+    .replace(/[£€$]/g, '')
+    .replace(/\b(?:gbp|eur|usd)\b/gi, '');
+  const match = stripped.match(/(\d+(?:[.,]\d+| \d{3})*)\s*([km])?(?=\s|$|\/|p)/i);
   if (!match) return undefined;
 
-  const base = Number(match[1].replace(/,/g, ''));
-  if (!Number.isFinite(base) || base < 0) return undefined;
-
   const suffix = (match[2] || '').toLowerCase();
+  const base = toNumber(match[1], suffix ? 'decimal' : 'integer');
+  if (base === undefined || base < 0) return undefined;
+
   const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
   const amount = base * multiplier;
 
@@ -242,14 +331,14 @@ export function parseWageToWeekly(
 }
 
 /**
- * Zero Raw CA/PA Guarantee: accepts only 1.0–5.0 star ratings and rejects raw 1–200 CA/PA integers.
+ * Zero Raw CA/PA Guarantee: accepts only 1.0–5.0 star ratings (English or European comma decimal)
+ * and rejects raw 1–200 CA/PA integers.
  */
 function parseStarRating(raw: string | undefined): number | undefined {
   if (!raw) return undefined;
   const cleaned = raw.replace(/[★⭐\s]|stars?/gi, '').trim();
-  if (!cleaned || cleaned === '-' || cleaned.toLowerCase() === 'n/a') return undefined;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num) || num < 1.0 || num > 5.0) return undefined;
+  const num = toNumber(cleaned, 'decimal');
+  if (num === undefined || num < 1.0 || num > 5.0) return undefined;
   return num;
 }
 
@@ -331,11 +420,56 @@ function columnContainsRawCaPa(dataRows: string[][], idx: number): boolean {
   if (idx === -1) return false;
   for (const row of dataRows) {
     const raw = row[idx]?.replace(/[★⭐\s]|stars?/gi, '').trim();
-    if (!raw || raw === '-' || raw.toLowerCase() === 'n/a') continue;
-    const n = Number(raw);
-    if (Number.isFinite(n) && n > 5.0) return true;
+    const n = toNumber(raw, 'decimal');
+    if (n !== undefined && n > 5.0) return true;
   }
   return false;
+}
+
+const DATE_TOKEN_RE = /\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g;
+const EXPLICIT_DATE_META_RE =
+  /(?:^|\n)\s*(?:save\s*date|game\s*date|in-game\s*date|export\s*date|date)\s*[:=]\s*(\d{1,2}\/\d{1,2}\/20\d{2})\b/gi;
+
+function detectScopedDate(
+  content: string,
+  format: 'CSV' | 'HTML' | 'RTF_TEXT',
+  exportType: ParsedFmExportResult['exportType'],
+  dataRows: string[][],
+  dateColIdx: number,
+): string | null {
+  if (exportType === 'FM_SCHEDULE_TABLE' && dateColIdx !== -1) {
+    let latest: string | null = null;
+    for (const row of dataRows) {
+      const cell = row[dateColIdx];
+      if (!cell) continue;
+      const matches = cell.match(DATE_TOKEN_RE);
+      if (matches && matches.length > 0) {
+        latest = matches[matches.length - 1];
+      }
+    }
+    return latest;
+  }
+
+  let nonTableText = '';
+  if (format === 'HTML') {
+    nonTableText = content.replace(/<table[\s\S]*?<\/table>/gi, '\n').replace(/<[^>]+>/g, ' ');
+  } else if (format === 'RTF_TEXT') {
+    nonTableText = content
+      .split(/\r?\n/)
+      .filter((line) => !line.includes('|'))
+      .join('\n');
+  } else {
+    nonTableText = content
+      .split(/\r?\n/)
+      .filter((line) => !line.includes(',') && !line.includes(';'))
+      .join('\n');
+  }
+
+  let latestMeta: string | null = null;
+  for (const match of nonTableText.matchAll(EXPLICIT_DATE_META_RE)) {
+    if (match[1]) latestMeta = match[1];
+  }
+  return latestMeta;
 }
 
 /**
@@ -473,7 +607,8 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
     colIndex(['rating', 'av rat', 'avr', 'avg rat']) !== -1 ||
     colIndex(['xg/90', 'xg']) !== -1 ||
     colIndex(['minutes', 'mins', 'mlg']) !== -1;
-  const hasSchedule = colIndex(['opponent', 'opposition']) !== -1 && colIndex(['date']) !== -1;
+  const dateIdx = colIndex(['date']);
+  const hasSchedule = colIndex(['opponent', 'opposition']) !== -1 && dateIdx !== -1;
 
   let exportType: ParsedFmExportResult['exportType'] = 'FM_GENERIC_TABLE';
   if (hasAttributes) exportType = 'FM_ATTRIBUTES_TABLE';
@@ -523,24 +658,24 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       const delta: ParsedPlayerDelta = { name: playerName };
       if (posIdx !== -1 && row[posIdx]) delta.position = row[posIdx];
       if (appsIdx !== -1 && row[appsIdx]) delta.apps = row[appsIdx];
-      if (minsIdx !== -1) delta.minutes = toNumber(row[minsIdx]);
+      if (minsIdx !== -1) delta.minutes = toNumber(row[minsIdx], 'integer');
       if (ratingIdx !== -1) {
-        const r = toNumber(row[ratingIdx]);
+        const r = toNumber(row[ratingIdx], 'decimal');
         delta.rating = r !== undefined ? r : null;
       }
-      if (goalsIdx !== -1) delta.goals = toNumber(row[goalsIdx]);
-      if (xgIdx !== -1) delta.xG = toNumber(row[xgIdx]);
-      if (xg90Idx !== -1) delta.xGPer90 = toNumber(row[xg90Idx]);
-      if (astIdx !== -1) delta.assists = toNumber(row[astIdx]);
-      if (xaIdx !== -1) delta.xA = toNumber(row[xaIdx]);
-      if (xa90Idx !== -1) delta.xAPer90 = toNumber(row[xa90Idx]);
-      if (drb90Idx !== -1) delta.drbPer90 = toNumber(row[drb90Idx]);
-      if (prPassIdx !== -1) delta.prPassesPer90 = toNumber(row[prPassIdx]);
-      if (hdrIdx !== -1) delta.hdrPct = toNumber(row[hdrIdx]);
-      if (intIdx !== -1) delta.intPer90 = toNumber(row[intIdx]);
-      if (tckRIdx !== -1) delta.tckPct = toNumber(row[tckRIdx]);
+      if (goalsIdx !== -1) delta.goals = toNumber(row[goalsIdx], 'integer');
+      if (xgIdx !== -1) delta.xG = toNumber(row[xgIdx], 'decimal');
+      if (xg90Idx !== -1) delta.xGPer90 = toNumber(row[xg90Idx], 'decimal');
+      if (astIdx !== -1) delta.assists = toNumber(row[astIdx], 'integer');
+      if (xaIdx !== -1) delta.xA = toNumber(row[xaIdx], 'decimal');
+      if (xa90Idx !== -1) delta.xAPer90 = toNumber(row[xa90Idx], 'decimal');
+      if (drb90Idx !== -1) delta.drbPer90 = toNumber(row[drb90Idx], 'decimal');
+      if (prPassIdx !== -1) delta.prPassesPer90 = toNumber(row[prPassIdx], 'decimal');
+      if (hdrIdx !== -1) delta.hdrPct = toNumber(row[hdrIdx], 'decimal');
+      if (intIdx !== -1) delta.intPer90 = toNumber(row[intIdx], 'decimal');
+      if (tckRIdx !== -1) delta.tckPct = toNumber(row[tckRIdx], 'decimal');
       if (persIdx !== -1 && row[persIdx]) delta.personality = row[persIdx];
-      if (ageIdx !== -1) delta.age = toNumber(row[ageIdx]);
+      if (ageIdx !== -1) delta.age = toNumber(row[ageIdx], 'integer');
       if (abilIdx !== -1) {
         const star = parseStarRating(row[abilIdx]);
         if (star !== undefined) delta.ability = star;
@@ -562,7 +697,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       if (hasAttributes) {
         const attrs: Partial<PlayerRecord['attributes']> = {};
         for (const [key, idx] of attrIndices.entries()) {
-          const parsedVal = toNumber(row[idx]);
+          const parsedVal = toNumber(row[idx], 'integer');
           if (parsedVal !== undefined) {
             attrs[key] = clampAttributeValue(parsedVal);
             populatedAttrKeys.add(key);
@@ -586,9 +721,8 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
     }
   }
 
-  // Attempt to detect latest date from export content
-  const dateMatches = content.match(/\b\d{1,2}\/\d{1,2}\/202\d\b/g) || [];
-  const detectedDate = dateMatches.length > 0 ? dateMatches[dateMatches.length - 1] : null;
+  // Scope detectedDate strictly to schedule Date columns or explicit non-table date metadata
+  const detectedDate = detectScopedDate(content, format, exportType, dataRows, dateIdx);
 
   const rawPreviewLines = rows.slice(0, 35).map((r) => r.join(' | '));
 
@@ -670,22 +804,7 @@ export function mergeParsedPlayersIntoSquad(
             : p.age && p.age <= 21
               ? 'Youth'
               : 'Surplus';
-      const defaultAttrs: PlayerRecord['attributes'] = {
-        pace: 10,
-        acceleration: 10,
-        stamina: 10,
-        jumpingReach: 10,
-        determination: 10,
-        passing: 10,
-        finishing: 10,
-        tackling: 10,
-        firstTouch: 10,
-        decisions: 10,
-        workRate: 10,
-        offTheBall: 10,
-      };
       const finalAttrs: PlayerRecord['attributes'] = {
-        ...defaultAttrs,
         ...(p.attributes || {}),
       };
       return {
@@ -707,10 +826,11 @@ export function mergeParsedPlayersIntoSquad(
         hdrPct: p.hdrPct || 0,
         intPer90: p.intPer90 || 0,
         tckPct: p.tckPct || 0,
-        personality: p.personality || 'Balanced',
+        personality: p.personality || MISSING_VALUE,
         age: typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0 ? p.age : NaN,
-        ability: p.ability || 3.0,
-        potential: p.potential || 3.5,
+        ability: typeof p.ability === 'number' && Number.isFinite(p.ability) ? p.ability : NaN,
+        potential:
+          typeof p.potential === 'number' && Number.isFinite(p.potential) ? p.potential : NaN,
         expires: p.expires || MISSING_VALUE,
         nation: p.nation || MISSING_VALUE,
         wagePw: typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
@@ -803,11 +923,11 @@ export function mergeParsedPlayersIntoSquad(
     if (delta.personality !== undefined) next.personality = delta.personality;
     if (delta.age !== undefined) next.age = delta.age;
     if (delta.ability !== undefined && delta.ability !== player.ability) {
-      changes.push(`CA ${player.ability}★→${delta.ability}★`);
+      changes.push(`CA ${formatStarRating(player.ability)}→${formatStarRating(delta.ability)}`);
       next.ability = delta.ability;
     }
     if (delta.potential !== undefined && delta.potential !== player.potential) {
-      changes.push(`PA ${player.potential}★→${delta.potential}★`);
+      changes.push(`PA ${formatStarRating(player.potential)}→${formatStarRating(delta.potential)}`);
       next.potential = delta.potential;
     }
     if (delta.expires !== undefined) next.expires = delta.expires;

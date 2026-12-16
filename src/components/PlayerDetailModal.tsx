@@ -37,6 +37,7 @@ import {
   MISSING_VALUE,
   formatCappedMarketValueLabel,
   formatCompactMoney,
+  formatStarRating,
   formatWeeklyWage,
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
@@ -457,10 +458,12 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     });
   }
 
+  const abilityLabel = formatStarRating(player.ability);
+  const potentialLabel = formatStarRating(player.potential);
   headerPills.push({
     id: 'star-rating',
-    label: `${player.ability.toFixed(1)}★ / ${player.potential.toFixed(1)}★`,
-    ariaLabel: `Current ability ${player.ability.toFixed(1)} stars, potential ${player.potential.toFixed(1)} stars`,
+    label: `${abilityLabel} / ${potentialLabel}`,
+    ariaLabel: `Current ability ${abilityLabel}, potential ${potentialLabel}`,
     title: 'Star rating relative to your current squad',
     tone: 'warning',
     priority: STATUS_PRIORITY.verdictOrFit,
@@ -608,7 +611,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 id: p.id,
                 name: p.name,
                 subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw, currencySymbol)} · exp ${formatContractExpiry(p.expires)}`,
-                badge: `${p.ability.toFixed(1)}★`,
+                badge: formatStarRating(p.ability),
               }))}
               currentId={player.id}
               contextHint={DETAIL_TAB_LABELS[activeTab]}

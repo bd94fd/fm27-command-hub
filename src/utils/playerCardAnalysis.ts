@@ -20,6 +20,7 @@ import {
 } from './clubDnaEngine';
 import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { readPlayerAttribute } from './attributeValidity';
+import { formatStarRating } from './formatting';
 
 export interface PlayerTraitInsight {
   attrKey: string;
@@ -758,9 +759,13 @@ export function evaluateSquadDepth(
     ST: 'Strikers',
   };
 
+  const safeNum = (v: number): number => (Number.isFinite(v) ? v : -1);
   const peers = squadPlayers
     .filter((p) => classifyPositionSlot(p.position) === targetSlot)
-    .sort((a, b) => b.ability - a.ability || b.potential - a.potential);
+    .sort(
+      (a, b) =>
+        safeNum(b.ability) - safeNum(a.ability) || safeNum(b.potential) - safeNum(a.potential),
+    );
 
   if (peers.length === 0) return null;
 
@@ -771,8 +776,9 @@ export function evaluateSquadDepth(
   } else {
     const insertIdx = peers.findIndex(
       (p) =>
-        player.ability > p.ability ||
-        (player.ability === p.ability && player.potential > p.potential),
+        safeNum(player.ability) > safeNum(p.ability) ||
+        (safeNum(player.ability) === safeNum(p.ability) &&
+          safeNum(player.potential) > safeNum(p.potential)),
     );
     rank = insertIdx >= 0 ? insertIdx + 1 : peers.length + 1;
   }
@@ -1017,7 +1023,7 @@ export function analyzePlayerCard(
           ? 'forward'
           : 'midfielder';
 
-  const scoutingVerdict = `${player.ability.toFixed(1)}★ ${posWord} whose standout traits are ${topStrengthText}. Best deployed as a ${bestRoleText}. ${watchpointText}`;
+  const scoutingVerdict = `${formatStarRating(player.ability)} ${posWord} whose standout traits are ${topStrengthText}. Best deployed as a ${bestRoleText}. ${watchpointText}`;
 
   return {
     bestIpRole,

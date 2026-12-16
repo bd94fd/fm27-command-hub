@@ -12,6 +12,7 @@ import React, { useMemo } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatStarRating } from '../../utils/formatting';
 import { buildPlayerCardSignals } from '../../utils/mobilePlayerCardSignals';
 import {
   STATUS_PILL_CAPS,
@@ -212,9 +213,9 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
                 )}
               </div>
               <div className="shrink-0 font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                {(p.ability || 0).toFixed(1)}★
+                {formatStarRating(p.ability)}
                 <span className="text-slate-600 dark:text-slate-400 font-normal">
-                  /{(p.potential || 0).toFixed(1)}★
+                  /{formatStarRating(p.potential)}
                 </span>
               </div>
             </div>

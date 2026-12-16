@@ -524,8 +524,12 @@ function CommandHubApp() {
       } else if (!hydratedFmSave) {
         setClubName((prev) => prev || 'Imported Squad');
       }
-      if (meta.detectedDate) {
-        setSaveDate(meta.detectedDate);
+      const trimmedDetectedDate =
+        typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
+          ? meta.detectedDate.trim()
+          : null;
+      if (trimmedDetectedDate) {
+        setSaveDate(trimmedDetectedDate);
       } else {
         setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
       }

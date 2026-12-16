@@ -5,13 +5,20 @@
 
 import { FM27_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher';
 import { formatAge, formatContractExpiry, formatNation } from './squadViewHelpers';
-import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatStarRating,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
+import { readValidAttribute } from './attributeValidity';
 import type { PlayerCardAnalysis } from './playerCardAnalysis';
 import type { PlayerRecord } from '../types/fm27';
 
 export interface PlayerCardKeyTile {
   label: string;
-  value: number;
+  value: number | null;
 }
 
 export interface PlayerCardModel {
@@ -74,38 +81,38 @@ export function buildPlayerCardModel({
 
   const keyGrid: PlayerCardKeyTile[] = isGoalkeeper
     ? [
-        { label: 'Reflexes', value: a.reflexes ?? 10 },
-        { label: 'Handling', value: a.handling ?? 10 },
-        { label: 'Command Area', value: a.commandOfArea ?? 10 },
-        { label: 'Aerial Reach', value: a.aerialReach ?? 10 },
-        { label: 'One on Ones', value: a.oneOnOnes ?? 10 },
-        { label: 'Kicking', value: a.kicking ?? 10 },
-        { label: 'Decisions', value: a.decisions },
-        { label: 'Positioning', value: a.positioning ?? 10 },
-        { label: 'Determination', value: a.determination },
-        { label: 'Agility', value: a.agility ?? 10 },
-        { label: 'Pace', value: a.pace },
-        { label: 'Passing', value: a.passing },
+        { label: 'Reflexes', value: readValidAttribute(a.reflexes) ?? 10 },
+        { label: 'Handling', value: readValidAttribute(a.handling) ?? 10 },
+        { label: 'Command Area', value: readValidAttribute(a.commandOfArea) ?? 10 },
+        { label: 'Aerial Reach', value: readValidAttribute(a.aerialReach) ?? 10 },
+        { label: 'One on Ones', value: readValidAttribute(a.oneOnOnes) ?? 10 },
+        { label: 'Kicking', value: readValidAttribute(a.kicking) ?? 10 },
+        { label: 'Decisions', value: readValidAttribute(a.decisions) },
+        { label: 'Positioning', value: readValidAttribute(a.positioning) ?? 10 },
+        { label: 'Determination', value: readValidAttribute(a.determination) },
+        { label: 'Agility', value: readValidAttribute(a.agility) ?? 10 },
+        { label: 'Pace', value: readValidAttribute(a.pace) },
+        { label: 'Passing', value: readValidAttribute(a.passing) },
       ]
     : [
-        { label: 'Pace', value: a.pace },
-        { label: 'Acceleration', value: a.acceleration },
-        { label: 'Stamina', value: a.stamina },
-        { label: 'Jumping Reach', value: a.jumpingReach },
-        { label: 'Passing', value: a.passing },
-        { label: 'First Touch', value: a.firstTouch },
-        { label: 'Finishing', value: a.finishing },
-        { label: 'Tackling', value: a.tackling },
-        { label: 'Decisions', value: a.decisions },
-        { label: 'Determination', value: a.determination },
-        { label: 'Work Rate', value: a.workRate },
-        { label: 'Off The Ball', value: a.offTheBall },
+        { label: 'Pace', value: readValidAttribute(a.pace) },
+        { label: 'Acceleration', value: readValidAttribute(a.acceleration) },
+        { label: 'Stamina', value: readValidAttribute(a.stamina) },
+        { label: 'Jumping Reach', value: readValidAttribute(a.jumpingReach) },
+        { label: 'Passing', value: readValidAttribute(a.passing) },
+        { label: 'First Touch', value: readValidAttribute(a.firstTouch) },
+        { label: 'Finishing', value: readValidAttribute(a.finishing) },
+        { label: 'Tackling', value: readValidAttribute(a.tackling) },
+        { label: 'Decisions', value: readValidAttribute(a.decisions) },
+        { label: 'Determination', value: readValidAttribute(a.determination) },
+        { label: 'Work Rate', value: readValidAttribute(a.workRate) },
+        { label: 'Off The Ball', value: readValidAttribute(a.offTheBall) },
       ];
 
   return {
     title: 'FM27 COMMAND HUB · DUAL-PHASE PLAYER CARD',
     name: player.name,
-    starLine: `${player.ability.toFixed(1)}★ / ${player.potential.toFixed(1)}★ Pot  ·  ${player.position}`,
+    starLine: `${formatStarRating(player.ability)} / ${formatStarRating(player.potential)} Pot  ·  ${player.position}`,
     metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${player.preferredFoot || 'Right'} Foot · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
     ipLine: `IN POSSESSION (IP): ${effectiveIpRole || player.ipRole} (${ipFitScore}% Fit)`,
     oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore}% Fit)`,
@@ -119,7 +126,8 @@ export function buildPlayerCardModel({
   };
 }
 
-function attributeColour(value: number): string {
+function attributeColour(value: number | null): string {
+  if (value === null) return '#64748b';
   return value >= 16 ? '#6ee7b7' : value >= 13 ? '#bef264' : value >= 10 ? '#fde68a' : '#94a3b8';
 }
 
@@ -197,7 +205,8 @@ export function drawPlayerCard(ctx: CanvasRenderingContext2D, model: PlayerCardM
 
     ctx.fillStyle = attributeColour(item.value);
     ctx.font = 'bold 15px monospace';
-    ctx.fillText(String(item.value).padStart(2, ' '), x + colWidth - 34, y + 22);
+    const displayVal = item.value !== null ? String(item.value) : MISSING_VALUE;
+    ctx.fillText(displayVal.padStart(2, ' '), x + colWidth - 34, y + 22);
   });
 
   ctx.fillStyle = '#34d399';

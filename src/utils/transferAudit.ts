@@ -6,12 +6,14 @@ import {
   WageComplianceSeverity,
 } from './clubFinances';
 import {
+  MISSING_VALUE,
   formatClubMoney,
   formatStarRating,
   formatWeeklyWage,
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
+import { readValidAttribute } from './attributeValidity';
 import { formatAge } from './squadViewHelpers';
 import {
   parseContractDate as parseContractDateShared,
@@ -1107,9 +1109,10 @@ export function buildSquadTransferAudit(
     if (youthSuccessor && (p.age >= 24 || isSurplus) && (!isTrueStarter || isSurplus)) {
       tags.push(`Youth Ready: ${youthSuccessor.name}`);
     }
-    if (isMentor) tags.push(`Mentor (Det ${p.attributes.determination})`);
-    else if (positivePers) tags.push(`${p.personality} (Det ${p.attributes.determination})`);
-    else if (weakPers) tags.push(`Low Det (${p.attributes.determination})`);
+    const detDisplay = readValidAttribute(p.attributes.determination) ?? MISSING_VALUE;
+    if (isMentor) tags.push(`Mentor (Det ${detDisplay})`);
+    else if (positivePers) tags.push(`${p.personality} (Det ${detDisplay})`);
+    else if (weakPers) tags.push(`Low Det (${detDisplay})`);
     if (isThinPositionCover && squadTier === 'senior') tags.push('Thin Depth');
     if (isOverstockedPos && squadTier === 'senior') tags.push('Overstocked Pos');
     if (p.morale) tags.push(`Morale: ${p.morale}`);
@@ -1136,13 +1139,13 @@ export function buildSquadTransferAudit(
         verdict = 'Protect Youth Asset';
         priority = 'High';
         headline = `Loaned U21 prospect expiring in ${monthsLeft}m — extend before return`;
-        rationale = `Currently out on loan (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★ → ${p.potential.toFixed(1)}★ ceiling). Protect club value before Bosman window opens.`;
+        rationale = `Currently out on loan (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)} → ${formatStarRating(p.potential)} ceiling). Protect club value before Bosman window opens.`;
         recommendedMove = `Offer an extension now while out on loan, then evaluate for first-team backup upon return.`;
       } else {
         verdict = 'Hold';
         priority = 'Low';
         headline = `Currently Out on Loan — monitor match minutes & development`;
-        rationale = `Age ${formatAge(p.age)} (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, exp ${p.expires}) is already gaining minutes away from the senior matchday squad.`;
+        rationale = `Age ${formatAge(p.age)} (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, exp ${p.expires}) is already gaining minutes away from the senior matchday squad.`;
         recommendedMove = `Track loan form and rating; reassess squad role when loan ends.`;
       }
     }
@@ -1151,7 +1154,7 @@ export function buildSquadTransferAudit(
       verdict = 'Hold';
       priority = 'Low';
       headline = `Currently On Trial — evaluate before trial ends`;
-      rationale = `Age ${formatAge(p.age)} (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, trial ends ${p.expires}) is on a temporary trial, not a permanent club contract.`;
+      rationale = `Age ${formatAge(p.age)} (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, trial ends ${p.expires}) is on a temporary trial, not a permanent club contract.`;
       recommendedMove = `Assess in training and friendlies; offer a £0 free transfer if he upgrades the squad, or end trial.`;
     }
     // 0b. Elite Young First-Team Starter (e.g. an 18-year-old who is ALREADY our #1 / best player at his position!)
@@ -1163,17 +1166,17 @@ export function buildSquadTransferAudit(
           isInDebt || isMateriallyOverWageBudget
             ? Math.max(p.wagePw || 100, 120)
             : Math.round(((p.wagePw || 120) * 1.15) / 10) * 10;
-        headline = `Key First-Team Starter (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★) expiring in ${monthsLeft}m — lock down immediately`;
-        rationale = `Already #${clubWidePositionRank} ${bestBucket?.code || p.position} in the entire club (${p.ability.toFixed(1)}★ current vs ${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor, ${p.potential.toFixed(1)}★ ceiling). Treat as a core First-Team Starter, not raw youth.`;
+        headline = `Key First-Team Starter (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}) expiring in ${monthsLeft}m — lock down immediately`;
+        rationale = `Already #${clubWidePositionRank} ${bestBucket?.code || p.position} in the entire club (${formatStarRating(p.ability)} current vs ${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor, ${formatStarRating(p.potential)} ceiling). Treat as a core First-Team Starter, not raw youth.`;
         recommendedMove = `Offer a long-term deal (+ optional club extension) around £${wageTarget}/wk immediately and start him in your First XI.`;
       } else {
         verdict = 'Hold';
         priority = squadTier === 'youth_reserve' ? 'High' : 'Low';
         headline =
           squadTier === 'youth_reserve'
-            ? `Promote to Starting XI immediately — #${clubWidePositionRank} ${bestBucket?.code || p.position} in club (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★)`
-            : `Core First-Team Starter (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★) — Build Around Him`;
-        rationale = `Current Ability (${p.ability.toFixed(1)}★) already meets/exceeds your First-Team starter standard (${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ floor, squad top-11 avg ${formatStarRating(tierBenchmarks.top11AvgAbility)}). Despite being Age ${formatAge(p.age)}, he belongs in the Starting XI — do NOT bury in U21s or loan out.`;
+            ? `Promote to Starting XI immediately — #${clubWidePositionRank} ${bestBucket?.code || p.position} in club (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)})`
+            : `Core First-Team Starter (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}) — Build Around Him`;
+        rationale = `Current Ability (${formatStarRating(p.ability)}) already meets/exceeds your First-Team starter standard (${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ floor, squad top-11 avg ${formatStarRating(tierBenchmarks.top11AvgAbility)}). Despite being Age ${formatAge(p.age)}, he belongs in the Starting XI — do NOT bury in U21s or loan out.`;
         recommendedMove =
           squadTier === 'youth_reserve'
             ? `Move into the Senior First Team squad immediately and start at ${p.ipRole} (IP) / ${p.oopRole} (OOP).`
@@ -1189,7 +1192,7 @@ export function buildSquadTransferAudit(
           ? Math.max(p.wagePw || 80, 100)
           : Math.round(((p.wagePw || 100) * 1.1) / 10) * 10;
       headline = `Lock down ${abilityReadinessTier === 'rotation_ready' ? 'First-Team Ready U21' : 'U21 prospect'} before Bosman window (${monthsLeft}m left)`;
-      rationale = `Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★ → ${p.potential.toFixed(1)}★ (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ first-team floor; ${p.personality}, Det ${p.attributes.determination}). High resale & first-team value for a ${clubTierLabel.toLowerCase()}.`;
+      rationale = `Age ${formatAge(p.age)}, ${formatStarRating(p.ability)} → ${formatStarRating(p.potential)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ first-team floor; ${p.personality}, Det ${detDisplay}). High resale & first-team value for a ${clubTierLabel.toLowerCase()}.`;
       recommendedMove = `Offer a 3-year deal (+ 1-yr optional club extension) around £${wageTarget}/wk and ${abilityReadinessTier === 'rotation_ready' ? 'integrate into senior rotation' : 'put in a 3-player mentoring group'}.`;
     }
     // 2. First-Team Ready U21 / Reserve Players (e.g. 22yo 3.5★ or 19yo 3.0★) covering a senior gap -> Promote Now!
@@ -1201,8 +1204,8 @@ export function buildSquadTransferAudit(
     ) {
       verdict = 'Hold';
       priority = 'High';
-      headline = `First-Team Ready (${p.ability.toFixed(1)}★, Age ${formatAge(p.age)}) — Promote into Senior ${bestBucket?.code || p.position} Rotation`;
-      rationale = `Current Ability (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★) already meets your First-Team rotation floor (${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★). Unlike raw academy teens, he is ready to fill your senior ${bestBucket?.label || p.position} gap at ${formatWeeklyWage(p.wagePw, resolvedCurrency)} with zero transfer fee.`;
+      headline = `First-Team Ready (${formatStarRating(p.ability)}, Age ${formatAge(p.age)}) — Promote into Senior ${bestBucket?.code || p.position} Rotation`;
+      rationale = `Current Ability (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}) already meets your First-Team rotation floor (${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★). Unlike raw academy teens, he is ready to fill your senior ${bestBucket?.label || p.position} gap at ${formatWeeklyWage(p.wagePw, resolvedCurrency)} with zero transfer fee.`;
       recommendedMove = `Promote from U21/Reserves to Senior First Team immediately (${p.ipRole} IP / ${p.oopRole} OOP) — removes need for an external signing.`;
     }
     // 3. Non-Expiring High-Potential Developing/Academy U21/U23 Prospects -> Loan Out (when blocked) vs Protect & Develop
@@ -1223,8 +1226,8 @@ export function buildSquadTransferAudit(
       if (abilityReadinessTier === 'academy_raw') {
         verdict = 'Protect Youth Asset';
         priority = 'Low';
-        headline = `Academy prospect (${p.ability.toFixed(1)}★ now → ${p.potential.toFixed(1)}★ ceiling) — long-term U18/U21 development`;
-        rationale = `Age ${formatAge(p.age)} academy player (${p.ability.toFixed(1)}★ current vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} first-team floor). Too raw for men's loan football yet — develop patiently in U18/U21 with mentoring.`;
+        headline = `Academy prospect (${formatStarRating(p.ability)} now → ${formatStarRating(p.potential)} ceiling) — long-term U18/U21 development`;
+        rationale = `Age ${formatAge(p.age)} academy player (${formatStarRating(p.ability)} current vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} first-team floor). Too raw for men's loan football yet — develop patiently in U18/U21 with mentoring.`;
         recommendedMove = `Keep in U18/U21 training & matches with a high-Determination mentor; consider a development loan once he reaches ${Math.max(2.0, tierBenchmarks.firstTeamRotationFloor - 1.0).toFixed(1)}★+.`;
       } else if (
         seniorDepthMet &&
@@ -1235,17 +1238,17 @@ export function buildSquadTransferAudit(
         verdict = 'Loan Out';
         priority = 'Medium';
         tags.push('Dev Loan Candidate');
-        headline = `Development Loan (${p.ability.toFixed(1)}★ → ${p.potential.toFixed(1)}★) — senior ${bestBucket?.code || p.position} pathway full`;
-        rationale = `Age ${formatAge(p.age)} developing prospect (${p.ability.toFixed(1)}★ current vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} rotation floor; ${p.potential.toFixed(1)}★ ceiling). Senior ${bestBucket?.label || p.position} depth is already met (${bestBucket?.currentCount}/${bestBucket?.idealMin}), so 25+ senior starts on loan will accelerate his growth far faster than reserve cameos.`;
+        headline = `Development Loan (${formatStarRating(p.ability)} → ${formatStarRating(p.potential)}) — senior ${bestBucket?.code || p.position} pathway full`;
+        rationale = `Age ${formatAge(p.age)} developing prospect (${formatStarRating(p.ability)} current vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} rotation floor; ${formatStarRating(p.potential)} ceiling). Senior ${bestBucket?.label || p.position} depth is already met (${bestBucket?.currentCount}/${bestBucket?.idealMin}), so 25+ senior starts on loan will accelerate his growth far faster than reserve cameos.`;
         recommendedMove = `Offer out for loan to a club one tier below ${resolvedLeagueName}: lock 'Regular Starter' playing time in ${p.ipRole} (IP), include a Recall Clause, and accept 0%–50% wage share (never sell).`;
       } else {
         verdict = 'Protect Youth Asset';
         priority = 'Medium';
         headline =
           abilityReadinessTier === 'rotation_ready'
-            ? `First-Team Ready U21 (${p.ability.toFixed(1)}★ → ${p.potential.toFixed(1)}★) — bridge into senior minutes`
-            : `Protect & develop U21 asset (${p.ability.toFixed(1)}★ → ${p.potential.toFixed(1)}★ ceiling)`;
-        rationale = `Age ${formatAge(p.age)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} first-team floor; ${p.personality}, Det ${p.attributes.determination}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)}). Aligns with ${clubTierLabel.toLowerCase()} strategy to develop youth into first-team starters.`;
+            ? `First-Team Ready U21 (${formatStarRating(p.ability)} → ${formatStarRating(p.potential)}) — bridge into senior minutes`
+            : `Protect & develop U21 asset (${formatStarRating(p.ability)} → ${formatStarRating(p.potential)} ceiling)`;
+        rationale = `Age ${formatAge(p.age)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} first-team floor; ${p.personality}, Det ${detDisplay}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)}). Aligns with ${clubTierLabel.toLowerCase()} strategy to develop youth into first-team starters.`;
         recommendedMove =
           abilityReadinessTier === 'rotation_ready'
             ? `Give cup starts & senior bench minutes now (${p.ipRole} IP / ${p.oopRole} OOP) — ready to step in when senior cover exits.`
@@ -1284,14 +1287,14 @@ export function buildSquadTransferAudit(
         const dynamicsNote =
           dynamicsReasons.length > 0 ? ` Protected for ${dynamicsReasons.join(' + ')}.` : '';
         headline = `Core #${clubWidePositionRank} ${bestBucket?.code || p.position} expiring in ${monthsLeft}m — renew on disciplined terms`;
-        rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${p.attributes.determination}).${dynamicsNote} ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
+        rationale = `${formatStarRating(p.ability)}/${formatStarRating(p.potential)} (${abilityReadinessLabel} for ${resolvedLeagueName}, ${p.personality}, Det ${detDisplay}).${dynamicsNote} ${isInDebt ? 'Because the club is in debt, hold wages flat.' : 'Prevent a free Bosman exit.'}`;
         recommendedMove = `Offer a ${p.age >= 29 ? '1-year' : '2-year'} extension capped at ≤ £${wageCap}/wk (no automatic yearly wage-rise clause).`;
       } else {
         verdict = 'Let Expire';
         priority =
           isSurplus || isHighEarner || isInDebt || isMateriallyOverWageBudget ? 'High' : 'Medium';
         headline = `Keep until contract ends in ${monthsLeft}m — free ${formatWeeklyWage(p.wagePw, resolvedCurrency)} exit`;
-        rationale = `#${bestRank} ${bestBucket?.code || p.position} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, ${formatWeeklyWage(p.wagePw, resolvedCurrency)} = ${annualWageLabel}${isSurplus ? ', marked Surplus To Requirements' : ''}). ${youthSuccessor ? `${youthSuccessor.name} (Age ${formatAge(youthSuccessor.age)}, ${youthSuccessor.ability.toFixed(1)}★/${youthSuccessor.potential.toFixed(1)}★, ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)}) is ready to step up.` : 'Not worth committing fresh wages while managing club finances.'}`;
+        rationale = `#${bestRank} ${bestBucket?.code || p.position} (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)} = ${annualWageLabel}${isSurplus ? ', marked Surplus To Requirements' : ''}). ${youthSuccessor ? `${youthSuccessor.name} (Age ${formatAge(youthSuccessor.age)}, ${formatStarRating(youthSuccessor.ability)}/${formatStarRating(youthSuccessor.potential)}, ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)}) is ready to step up.` : 'Not worth committing fresh wages while managing club finances.'}`;
         const succIsTrueYouth =
           youthSuccessor !== null &&
           (tierById.get(youthSuccessor.id) === 'youth_reserve' || youthSuccessor.age <= 21);
@@ -1320,7 +1323,7 @@ export function buildSquadTransferAudit(
         verdict = 'Replace Before Selling';
         priority = 'High';
         headline = `Sell ${formatWeeklyWage(p.wagePw, resolvedCurrency)} backup AFTER signing cheaper ${bestBucket?.code || p.position} cover`;
-        rationale = `Earning ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${annualWageLabel}) as #${bestRank} ${bestBucket?.code || p.position} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★), which strains ${isInDebt ? 'your negative balance' : 'your wage budget'} — but ready depth is thin here (${bestBucket?.effectiveReadyCount}/${bestBucket?.idealMin}) with no U21 ready.`;
+        rationale = `Earning ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${annualWageLabel}) as #${bestRank} ${bestBucket?.code || p.position} (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}), which strains ${isInDebt ? 'your negative balance' : 'your wage budget'} — but ready depth is thin here (${bestBucket?.effectiveReadyCount}/${bestBucket?.idealMin}) with no U21 ready.`;
         recommendedMove = `Line up a cheaper free-agent or zero-fee parent-club loan replacement at ${bestBucket?.code || p.position} first, then sell via TransferRoom to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)}.`;
       } else {
         verdict = 'Sell / Transfer List';
@@ -1333,9 +1336,9 @@ export function buildSquadTransferAudit(
             ? `Sell ${isSurplus ? 'surplus' : 'backup'} (${formatWeeklyWage(p.wagePw, resolvedCurrency)}) & promote youth ${youthSuccessor.name} (${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)})`
             : `Sell ${isSurplus ? 'surplus' : 'backup'} (${formatWeeklyWage(p.wagePw, resolvedCurrency)}) & back ${youthSuccessor.name} (${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)})`
           : `Transfer list ${isSurplus ? 'Surplus To Requirements player' : 'surplus senior depth'} to cut ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${annualWageLabel})`;
-        rationale = `${isSurplus ? 'Marked Surplus To Requirements in squad standing. ' : ''}#${bestRank} ${bestBucket?.code || p.position} ${isTrueStarter ? 'option' : 'backup'} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★${weakPers ? `, Det ${p.attributes.determination}` : ''}). ${isOverstockedPos ? `${bestBucket?.label} senior primary depth is overstocked (${bestBucket?.currentCount} vs ideal ${bestBucket?.idealMin}–${bestBucket?.idealMax}). ` : ''}${isInDebt || isMateriallyOverWageBudget ? 'Offloading these wages directly reduces club debt & monthly burn without weakening your Starting XI.' : 'Frees wage budget for priority upgrades.'}`;
+        rationale = `${isSurplus ? 'Marked Surplus To Requirements in squad standing. ' : ''}#${bestRank} ${bestBucket?.code || p.position} ${isTrueStarter ? 'option' : 'backup'} (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}/${formatStarRating(p.potential)}${weakPers ? `, Det ${detDisplay}` : ''}). ${isOverstockedPos ? `${bestBucket?.label} senior primary depth is overstocked (${bestBucket?.currentCount} vs ideal ${bestBucket?.idealMin}–${bestBucket?.idealMax}). ` : ''}${isInDebt || isMateriallyOverWageBudget ? 'Offloading these wages directly reduces club debt & monthly burn without weakening your Starting XI.' : 'Frees wage budget for priority upgrades.'}`;
         recommendedMove = youthSuccessor
-          ? `Transfer list & offer via TransferRoom (or loan out at 50%–100% wage share if cash bids stall at ${resolvedLeagueName} level); hand his backup minutes to ${youthSuccessor.name} (${youthSuccessor.ability.toFixed(1)}★/${youthSuccessor.potential.toFixed(1)}★, already on payroll at ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)}) to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${annualWageLabel}) with no replacement fee.`
+          ? `Transfer list & offer via TransferRoom (or loan out at 50%–100% wage share if cash bids stall at ${resolvedLeagueName} level); hand his backup minutes to ${youthSuccessor.name} (${formatStarRating(youthSuccessor.ability)}/${formatStarRating(youthSuccessor.potential)}, already on payroll at ${formatWeeklyWage(youthSuccessor.wagePw, resolvedCurrency)}) to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${annualWageLabel}) with no replacement fee.`
           : `Transfer list & offer via TransferRoom (if permanent buyers stall, accept a 50%–100% wage-contribution loan to clear ${formatWeeklyWage(p.wagePw, resolvedCurrency)} once completed).`;
       }
     }
@@ -1362,11 +1365,11 @@ export function buildSquadTransferAudit(
           : isMentor
             ? `Senior mentor (#${bestRank} ${bestBucket?.code || p.position} · ${p.personality})`
             : isFirstTeamReadyU21
-              ? `First-Team Ready U21/Reserve (${p.ability.toFixed(1)}★, Age ${formatAge(p.age)}) — ready for senior bench/rotation`
+              ? `First-Team Ready U21/Reserve (${formatStarRating(p.ability)}, Age ${formatAge(p.age)}) — ready for senior bench/rotation`
               : squadTier === 'youth_reserve'
-                ? `${abilityReadinessLabel} U21/Academy (${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★, Age ${formatAge(p.age)})`
+                ? `${abilityReadinessLabel} U21/Academy (${formatStarRating(p.ability)}/${formatStarRating(p.potential)}, Age ${formatAge(p.age)})`
                 : `Balanced senior depth (#${bestRank} ${bestBucket?.code || p.position} · exp ${p.expires})`;
-      rationale = `${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★ (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} floor), Age ${formatAge(p.age)}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${p.personality}, Det ${p.attributes.determination})${
+      rationale = `${formatStarRating(p.ability)}/${formatStarRating(p.potential)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ ${resolvedLeagueName} floor), Age ${formatAge(p.age)}, ${formatWeeklyWage(p.wagePw, resolvedCurrency)} (${p.personality}, Det ${detDisplay})${
         isTrueStarter
           ? ' — first-choice starter protected for squad stability.'
           : isProtectedDynamicsAnchor && dynamicsHighlights.length > 0
@@ -1447,7 +1450,7 @@ export function buildSquadTransferAudit(
       item.headline = expiringSoon
         ? `Keep & extend backup (replacing ${departingNames.join(', ')}) — do NOT sell or loan out`
         : `Promote to first-team backup (replacing ${departingNames.join(', ')}) — do NOT loan out`;
-      item.rationale = `Age ${formatAge(item.player.age)} (${item.player.ability.toFixed(1)}★/${item.player.potential.toFixed(1)}★, ${formatWeeklyWage(item.player.wagePw, resolvedCurrency)}). Designated to step up into the backup minutes freed by moving on from ${departingNames.join(', ')}, keeping positional depth intact while clearing their wages.`;
+      item.rationale = `Age ${formatAge(item.player.age)} (${formatStarRating(item.player.ability)}/${formatStarRating(item.player.potential)}, ${formatWeeklyWage(item.player.wagePw, resolvedCurrency)}). Designated to step up into the backup minutes freed by moving on from ${departingNames.join(', ')}, keeping positional depth intact while clearing their wages.`;
       item.recommendedMove = expiringSoon
         ? `Keep in the first-team squad (do NOT sell or loan out), offer a disciplined renewal, and hand them the rotation minutes vacated by ${departingNames.join(', ')}.`
         : `Keep in the first-team squad as backup (do NOT sell or loan out) and give them the rotation/sub minutes vacated by ${departingNames.join(', ')}.`;

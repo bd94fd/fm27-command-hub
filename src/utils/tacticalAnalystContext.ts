@@ -107,6 +107,7 @@ import {
   hasPlayerMatchStats,
 } from './squadViewHelpers';
 import { analyzePlayerCard } from './playerCardAnalysis';
+import { readValidAttribute } from './attributeValidity';
 
 export function formatCompactPositionRatings(player: PlayerRecord): string {
   const ratings = player.positionRatings;
@@ -972,7 +973,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       .filter((s) => s.player)
       .map(
         (s) =>
-          `${s.label}:${s.player!.name}(${s.player!.ability.toFixed(1)}★,${s.combinedFitPct}%)`,
+          `${s.label}:${s.player!.name}(${formatStarRating(s.player!.ability)},${s.combinedFitPct}%)`,
       )
       .join(' | ');
     const bTeamLine = fullFitSolved.rotatedBTeam
@@ -1087,13 +1088,16 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       .map((n) => {
         const ranked = n.seniorPrimaryPlayers
           .slice(0, 3)
-          .map((p, idx) => `#${idx + 1} ${p.name}(${p.ability.toFixed(1)}★,${formatAge(p.age)}y)`)
+          .map(
+            (p, idx) =>
+              `#${idx + 1} ${p.name}(${formatStarRating(p.ability)},${formatAge(p.age)}y)`,
+          )
           .join(', ');
         const readyU21Note =
           n.firstTeamReadyYouthPlayers.length > 0
             ? `, +${n.firstTeamReadyYouthPlayers.length} ready U21 (${n.firstTeamReadyYouthPlayers
                 .slice(0, 2)
-                .map((p) => `${p.name} ${p.ability.toFixed(1)}★/${formatAge(p.age)}y`)
+                .map((p) => `${p.name} ${formatStarRating(p.ability)}/${formatAge(p.age)}y`)
                 .join(', ')})`
             : '';
         const academyNote =
@@ -1213,7 +1217,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Promote to Backup (DO NOT LOAN OUT): ${promoteYouthList
         .map((a) => {
           const tag = a.tags.find((t) => t.startsWith('Promote to Backup'))!;
-          return `${a.player.name}(${a.player.position},${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${formatWeeklyWage(a.player.wagePw, currencySymbol)},${tag})`;
+          return `${a.player.name}(${a.player.position},${formatStarRating(a.player.ability)}/${formatStarRating(a.player.potential)},${formatWeeklyWage(a.player.wagePw, currencySymbol)},${tag})`;
         })
         .join(' | ')}`,
     );
@@ -1261,7 +1265,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       `Loan Out (Dev Loans — Lock Regular Starter + Recall Clause): ${loanList
         .map(
           (a) =>
-            `${a.player.name}(${formatAge(a.player.age)}y,${a.player.ability.toFixed(1)}★/${a.player.potential.toFixed(1)}★,${a.primaryBucketCode})`,
+            `${a.player.name}(${formatAge(a.player.age)}y,${formatStarRating(a.player.ability)}/${formatStarRating(a.player.potential)},${a.primaryBucketCode})`,
         )
         .join(' | ')}`,
     );
@@ -1885,7 +1889,11 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const captainTag = p.isCaptain ? '|C' : p.isViceCaptain ? '|VC' : '';
     const trainingPlan = formatPlayerTrainingPlanBadge(p);
     const trainingStr = trainingPlan ? `|Tr:${trainingPlan}` : '';
-    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${p.ability.toFixed(1)}★/${p.potential.toFixed(1)}★|${standing}|${formatWeeklyWage(p.wagePw, currencySymbol)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${a.pace}S${a.stamina}J${a.jumpingReach}Pa${a.passing}F${a.finishing}T${a.tackling}D${a.decisions}W${a.workRate}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${trialTag}${banTag}${injTag}`;
+    const fmtAttr = (raw: number | undefined): string => {
+      const val = readValidAttribute(raw);
+      return val !== null ? String(val) : MISSING_VALUE;
+    };
+    return `${p.name}${unitTag}|${p.position}|${formatAge(p.age)}y|${formatStarRating(p.ability)}/${formatStarRating(p.potential)}|${standing}|${formatWeeklyWage(p.wagePw, currencySymbol)}|${formatShortContractExpiry(p.expires)}|C${p.condition ?? '?'}%|${bestFitStr}|${posFamStr ? `${posFamStr}|` : ''}${statsStr}${gkXgpStr}${pressingStr}${trainingStr}|P${fmtAttr(a.pace)}S${fmtAttr(a.stamina)}J${fmtAttr(a.jumpingReach)}Pa${fmtAttr(a.passing)}F${fmtAttr(a.finishing)}T${fmtAttr(a.tackling)}D${fmtAttr(a.decisions)}W${fmtAttr(a.workRate)}${badgeStr}${traitStr}${formStr}${hgStr}${shortVerdict}${captainTag}${trialTag}${banTag}${injTag}`;
   });
 
   const hasTrialistsInPool = profiledSquad.some((p) => p.onTrial);

@@ -16,6 +16,7 @@ import type { LastMatchTacticBlueprint } from '../types/fmSave';
 import { type CanonicalFmPositionCode, parseFmPositionSet } from './fmPositionParser';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
+import { formatStarRating } from './formatting';
 
 export type InstructionCheckStatus = 'aligned' | 'drifting' | 'mismatch';
 
@@ -550,13 +551,13 @@ export function formatPlayVsInstructionsForAnalyst(report: PlayVsInstructionsRep
 export function formatThreeTierDepthForAnalyst(summary: ThreeTierSquadDepthSummary): string {
   const lines = summary.rows.map((r) => {
     const fc = r.firstChoice
-      ? `${r.firstChoice.name} (${r.firstChoice.position}, ${r.firstChoice.ability.toFixed(1)}★)`
+      ? `${r.firstChoice.name} (${r.firstChoice.position}, ${formatStarRating(r.firstChoice.ability)})`
       : 'NONE';
     const bk = r.backup
-      ? `${r.backup.name} (${r.backup.position}, ${r.backup.ability.toFixed(1)}★)`
+      ? `${r.backup.name} (${r.backup.position}, ${formatStarRating(r.backup.ability)})`
       : 'NONE';
     const dv = r.development
-      ? `${r.development.name} (${r.development.position}, ${r.development.age}y, ${r.development.potential.toFixed(1)}★ pot)`
+      ? `${r.development.name} (${r.development.position}, ${r.development.age}y, ${formatStarRating(r.development.potential)} pot)`
       : 'None';
     return `- ${r.code} [${r.verdictLabel}]: 1st=${fc} | Backup=${bk} | Dev=${dv}`;
   });

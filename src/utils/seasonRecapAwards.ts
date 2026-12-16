@@ -12,6 +12,7 @@ import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatStarRating,
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
@@ -159,7 +160,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       winnerName: ypots.name,
       position: ypots.position,
       statHighlight: `${ypots.age}y · ${ypots.rating.toFixed(2)} avg`,
-      rationale: `Standout U21 performer (${ypots.position}) logging ${ypots.minutes} minutes with ${ypots.potential.toFixed(1)}★ potential.`,
+      rationale: `Standout U21 performer (${ypots.position}) logging ${ypots.minutes} minutes with ${formatStarRating(ypots.potential)} potential.`,
       playerId: ypots.id,
     });
   }
