@@ -59,7 +59,7 @@ export const FM27_SECTION_KNOWLEDGE_TOPICS = {
     ariaLabel: 'Open FM27 Knowledge Base for Recruitment, SCR & Contracts',
   },
   matches: {
-    query: 'match engine attacking 27.1.1',
+    query: 'match engine attacking 27.2.1',
     label: 'FM27 Why',
     ariaLabel: 'Open FM27 Knowledge Base for Match Engine & Patch Notes',
   },
@@ -155,7 +155,7 @@ export function buildLiveKnowledgeGroundingBlock({
   const header = `=== VERIFIED FM27 KNOWLEDGE BASE (LIVE GROUNDING${buildTag}) ===`;
   const untestedNote =
     compatibilityLevel === 'untested'
-      ? `Note: Active save build (${activeBuild || 'unknown'}) is untested; 27.1 mechanics below are unconfirmed on newer builds.`
+      ? `Note: Active save build (${activeBuild || 'unknown'}) is untested; verified mechanics below are unconfirmed on newer builds.`
       : null;
 
   const prefix = untestedNote ? `${header}\n${untestedNote}` : header;

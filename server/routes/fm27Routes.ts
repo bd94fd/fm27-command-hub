@@ -25,10 +25,12 @@ import {
 } from '../schemas.ts';
 import {
   MAX_CLUB_NAME_CHARS,
-  MAX_COMPACT_PAYLOAD_CHARS,
   MAX_HISTORY_TOTAL_CHARS,
   MAX_HISTORY_TURN_CHARS,
+  MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
+  MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
 } from '../config.ts';
+import { compactJourneySummaryPayload, compactMatchDebriefPayload } from '../payloadCompactor.ts';
 import {
   createPayloadSecurityGuard,
   createPreBodySecurityGuard,
@@ -499,16 +501,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
         const systemPrompt = buildMatchDebriefSystemPrompt(targetClub);
-        const compactPayload = JSON.stringify(
+        const compactPayload = compactMatchDebriefPayload(
           {
             clubName: targetClub,
             activeShape: activeShape || '4-3-3 DM Wide',
             activeTacticRoles: activeTacticSummary || undefined,
             match: matchSummary || {},
           },
-          null,
-          2,
-        ).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
+          MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
+        );
 
         const debriefContents: PromptTurn[] = [
           {
@@ -598,7 +599,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
         const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
-        const compactPayload = JSON.stringify(journeySummary).slice(0, MAX_COMPACT_PAYLOAD_CHARS);
+        const compactPayload = compactJourneySummaryPayload(
+          journeySummary,
+          MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
+        );
 
         const journeyContents: PromptTurn[] = [
           {

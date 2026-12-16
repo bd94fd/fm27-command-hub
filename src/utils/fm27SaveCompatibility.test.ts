@@ -141,7 +141,7 @@ test('unsupported saves say FM27 fields are not trusted', () => {
   assert.equal(notFm27.level, 'unsupported');
   assert.equal(notFm27.rowId, 'unsupported');
   assert.match(notFm27.message, /does not trust any FM27 field/i);
-  assert.match(notFm27.message, /Import a save from a supported FM27 27\.0 or 27\.1 build/);
+  assert.match(notFm27.message, /Import a save from a supported FM27 27\.0, 27\.1, or 27\.2 build/);
 
   const unknownBuild = resolveSaveCompatibility({
     build: 'garbage',
@@ -170,7 +170,9 @@ test('the compatibility panel renders the current state and known-build matrix',
     '27.1.0+2505117',
     'Staff Preferred Jobs (job_ratings)',
     'Known builds and changed fields',
+    'FM27 27.2.0 / 27.2.1',
     'FM27 27.0.x',
+    'Import a supported 27.0, 27.1, or 27.2 save.',
     'Unsupported',
   ]) {
     assert.ok(html.includes(label), `compatibility panel is missing ${label}`);

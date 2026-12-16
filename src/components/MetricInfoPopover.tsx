@@ -13,7 +13,11 @@ import { HelpCircle, X } from 'lucide-react';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { IconButton } from './IconButton';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
-import { getMetricExplainer, type MetricExplainerId } from '../utils/metricExplainers';
+import {
+  getMetricExplainer,
+  VERIFICATION_TIER_META,
+  type MetricExplainerId,
+} from '../utils/metricExplainers';
 
 export interface MetricInfoPopoverProps {
   metricId: MetricExplainerId;
@@ -27,6 +31,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
   className = '',
 }) => {
   const entry = getMetricExplainer(metricId);
+  const tierMeta = entry.verificationTier ? VERIFICATION_TIER_META[entry.verificationTier] : null;
   const baseId = useId();
   const dialogId = `${baseId}-dialog`;
   const headingId = `${baseId}-heading`;
@@ -78,6 +83,22 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                   </h4>
                 }
               >
+                {(tierMeta || entry.patchNote) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {tierMeta && (
+                      <span
+                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
+                      >
+                        {tierMeta.label}
+                      </span>
+                    )}
+                    {entry.patchNote && (
+                      <span className="type-meta text-slate-400 leading-snug">
+                        {entry.patchNote}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <p className="text-xs text-slate-200 leading-relaxed">{entry.short}</p>
                 <p className="type-body text-emerald-300 leading-relaxed pt-2 border-t border-slate-800">
                   {entry.howToRead}
@@ -111,6 +132,22 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
+                {(tierMeta || entry.patchNote) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {tierMeta && (
+                      <span
+                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
+                      >
+                        {tierMeta.label}
+                      </span>
+                    )}
+                    {entry.patchNote && (
+                      <span className="type-meta text-slate-400 leading-snug">
+                        {entry.patchNote}
+                      </span>
+                    )}
+                  </div>
+                )}
                 <p className="type-body text-slate-200 leading-relaxed">{entry.short}</p>
                 <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
                   {entry.howToRead}

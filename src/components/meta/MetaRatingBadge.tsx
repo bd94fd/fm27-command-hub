@@ -13,9 +13,11 @@ import { HelpCircle, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   evaluatePlayerMetaScore,
-  FM_ARENA_OUTFIELD_META_WEIGHTS,
+  getTopMetaWeights,
+  META_SCORE_PROVENANCE,
   type PlayerMetaEvaluation,
 } from '../../utils/metaScoreEngine';
+import { VERIFICATION_TIER_META } from '../../utils/metricExplainers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { getMetaTierTone, getStatusInteractiveBadgeClass } from '../../design/statusTokens';
@@ -30,13 +32,18 @@ const META_TIER_LEGEND: Array<{
   { tier: 'Below Par', range: 'under 10.5' },
 ];
 
-const OUTSIDE_TOP_WEIGHTS = [
-  'pace',
-  'acceleration',
-  'jumpingReach',
-  'dribbling',
-  'balance',
-] as const;
+const OUTFIELD_TOP_WEIGHTS = getTopMetaWeights(false, 5);
+const GK_TOP_WEIGHTS = getTopMetaWeights(true, 5);
+
+const formatWeightSummary = (entries: ReturnType<typeof getTopMetaWeights>): string => {
+  const parts = entries.map((entry) => `${entry.label} (${entry.weight.toFixed(1)})`);
+  return parts.length > 1
+    ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+    : (parts[0] ?? '');
+};
+
+const OUTFIELD_WEIGHT_SUMMARY = formatWeightSummary(OUTFIELD_TOP_WEIGHTS);
+const GK_WEIGHT_SUMMARY = formatWeightSummary(GK_TOP_WEIGHTS);
 
 interface MetaRatingBadgeProps {
   player: PlayerRecord;
@@ -66,14 +73,17 @@ const MetaExplainer: React.FC<{
   const potential = meta.paMetaScore ?? current;
   const topWeights = useMemo(
     () =>
-      OUTSIDE_TOP_WEIGHTS.map((key) => ({
-        key,
-        label: key.replace(/([A-Z])/g, ' $1').toLowerCase(),
-        weight: FM_ARENA_OUTFIELD_META_WEIGHTS[key] ?? 0,
-        value: player.attributes[key],
-      })).filter((entry) => typeof entry.value === 'number'),
-    [player],
+      getTopMetaWeights(meta.isGoalkeeper, 5)
+        .map((entry) => ({
+          ...entry,
+          value: player.attributes[entry.key],
+        }))
+        .filter((entry) => typeof entry.value === 'number'),
+    [player, meta.isGoalkeeper],
   );
+  const metaTierStyle = VERIFICATION_TIER_META[META_SCORE_PROVENANCE.metaWeights.verificationTier];
+  const potTierStyle =
+    VERIFICATION_TIER_META[META_SCORE_PROVENANCE.projectedPotential.verificationTier];
 
   return (
     <div className="space-y-3 text-slate-200">
@@ -105,19 +115,29 @@ const MetaExplainer: React.FC<{
       </div>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
-          What the score measures
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h4 className="type-label font-bold uppercase tracking-wider text-slate-300">
+            What the score measures
+          </h4>
+          <span
+            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${metaTierStyle.badgeClass}`}
+          >
+            {META_SCORE_PROVENANCE.metaWeights.tierLabel}
+          </span>
+        </div>
+        <p className="mt-1 type-meta text-slate-400">
+          {META_SCORE_PROVENANCE.metaWeights.patchStatus} · Source:{' '}
+          {META_SCORE_PROVENANCE.metaWeights.source}
+        </p>
         <p className="mt-1 type-body leading-snug text-slate-300">
           A single 1 to 20 score for how much a player adds in the match engine. We weight the
           attributes that FM-Arena match testing rates as most influential, then average the result.
         </p>
         <p className="mt-1.5 type-body leading-snug text-slate-400">
-          Outfield weights lead with pace (20.5), acceleration (20.4), jumping reach (11.6),
-          dribbling (9.8) and balance (5.3). Keepers lead with reflexes (12.8), agility (8.0),
-          acceleration (4.7), pace (3.5) and aerial reach (3.4).
+          Outfield weights lead with {OUTFIELD_WEIGHT_SUMMARY}. Keepers lead with{' '}
+          {GK_WEIGHT_SUMMARY}.
         </p>
-        {!meta.isGoalkeeper && topWeights.length > 0 && (
+        {topWeights.length > 0 && (
           <ul className="mt-1.5 space-y-0.5 text-micro text-slate-400">
             {topWeights.map((entry) => (
               <li key={entry.key} className="flex items-center justify-between gap-2">
@@ -129,11 +149,21 @@ const MetaExplainer: React.FC<{
             ))}
           </ul>
         )}
-        <p className="mt-1.5 type-body leading-snug text-slate-400">
-          Pot is the ceiling if the player reaches full potential. We take the gap between current
-          and potential ability stars, multiply by 1.15, and scale it by age: full uplift to 21, 65%
-          to 24, then 25%. The result stops at 20.
-        </p>
+        <div className="mt-2 pt-2 border-t border-slate-800 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="type-meta font-semibold text-slate-200">Pot projection</span>
+            <span
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${potTierStyle.badgeClass}`}
+            >
+              {META_SCORE_PROVENANCE.projectedPotential.tierLabel}
+            </span>
+          </div>
+          <p className="type-body leading-snug text-slate-400">
+            Pot is the ceiling if the player reaches full potential. We take the gap between current
+            and potential ability stars, multiply by 1.15, and scale it by age: full uplift to 21,
+            65% to 24, then 25%. The result stops at 20.
+          </p>
+        </div>
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
