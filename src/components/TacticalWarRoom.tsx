@@ -382,7 +382,14 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
   const tacticsShellHeader = (
     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
-      <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+        <SectionHeading
+          level={1}
+          scale="section"
+          className="sr-only sm:not-sr-only text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
+        >
+          {tacticsSectionTitle}
+        </SectionHeading>
         <MobileSubTabBar
           idPrefix="tactics-views"
           ariaLabel="Tactics views"
@@ -428,13 +435,11 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
       </div>
 
       {hasSquad && (
-        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 text-xs">
-          <div className="hidden xl:block text-slate-600 dark:text-slate-400 truncate">
-            <strong className="text-slate-900 dark:text-slate-100">{displayClub}:</strong>{' '}
-            {includeYouthInWarRoom || youthReservesCount === 0
-              ? `All ${players.length}`
-              : `First Team (${firstTeamPlayers.length})`}
-          </div>
+        <div
+          className={`${
+            youthReservesCount > 0 || subTab === 'prep' ? 'flex' : 'hidden sm:flex'
+          } flex-wrap items-center justify-between lg:justify-end gap-2 text-xs`}
+        >
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
             {youthReservesCount > 0 && (
               <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
@@ -467,7 +472,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <button
                 type="button"
                 onClick={onOpenShareTactics}
-                className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
               >
                 <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Export Tactic</span>
@@ -496,9 +501,6 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
-      <SectionHeading level={1} scale="page" className="sr-only">
-        {tacticsSectionTitle}
-      </SectionHeading>
       <WorkspaceViewShell header={tacticsShellHeader} bareContent>
         {/* SUB-TAB 1: INTERACTIVE PITCH XI */}
         <div
@@ -706,6 +708,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     preSolvedResult={memoizedBestXi}
                     onSelectPlayer={onSelectPlayer}
                     onAskAnalyst={onAskAnalyst}
+                    onOpenShareTactics={onOpenShareTactics}
                   />
                 </div>
               </div>
