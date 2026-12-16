@@ -446,3 +446,48 @@ test('createGuardedAsyncRunner toggles busy state, blocks concurrent re-entry, a
   );
   assert.deepEqual(busyStates, [true, false, true, false]);
 });
+
+test('runBackupExport fallback path bundles companionStores when stored JSON is unavailable', async () => {
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  const snapshotWithData: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Bristol City',
+    players: [
+      {
+        id: 'p1',
+        name: 'Test Player',
+        position: 'MC',
+      } as PersistableSnapshot['players'][number],
+    ],
+  };
+
+  const ok = await runBackupExport(snapshotWithData, () => {}, {
+    exportStoredJson: async () => null,
+    loadSaveHistory: async () => [],
+    loadTrackedTargets: () => [],
+    loadCompanionStores: () => ({
+      clubDnaWeights: {
+        physicalIntensity: 40,
+        technicalSecurity: 30,
+        tacticalDiscipline: 20,
+        aerialDominance: 10,
+      },
+    }),
+    downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+    notifyFeedback: (input) => ({
+      id: 1,
+      tone: input.tone ?? 'info',
+      text: input.text,
+      durationMs: 5000,
+    }),
+  });
+
+  assert.equal(ok, true);
+  assert.equal(downloads.length, 1);
+  const parsed = JSON.parse(downloads[0].json) as {
+    backupFormatVersion: number;
+    companionStores: { clubDnaWeights?: { physicalIntensity: number } };
+  };
+  assert.equal(parsed.backupFormatVersion, 3);
+  assert.equal(parsed.companionStores.clubDnaWeights?.physicalIntensity, 40);
+});

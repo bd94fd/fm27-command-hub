@@ -110,6 +110,7 @@ interface TacticalWarRoomProps {
   onAskAnalyst?: (prompt: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
+  snapshotResetNonce?: number;
 }
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
@@ -150,6 +151,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onAskAnalyst,
   onSelectPlayer,
   onOpenKnowledgeBase,
+  snapshotResetNonce = 0,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
   const subTabNavRef = useRef<HTMLDivElement | null>(null);
@@ -160,6 +162,13 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
     loadMatchdayCompanionState(),
   );
+  const lastCompanionResetNonceRef = useRef<number>(snapshotResetNonce);
+  useEffect(() => {
+    if (snapshotResetNonce !== lastCompanionResetNonceRef.current) {
+      lastCompanionResetNonceRef.current = snapshotResetNonce;
+      setCompanionState(loadMatchdayCompanionState());
+    }
+  }, [snapshotResetNonce]);
   const handleSubTabChange = useCallback(
     (next: TacticsSubTab) => {
       setSubTab(next);

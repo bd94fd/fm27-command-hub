@@ -29,6 +29,7 @@ export interface HubFinancesPanelProps {
   data: ClubFinancesPanelData;
   players: PlayerRecord[];
   saveDate?: string | null;
+  snapshotResetNonce?: number;
 }
 
 /** Cash, payroll, 12-month cashflow ledger, and sponsorship decoded from the save. */
@@ -36,6 +37,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   data: financesPanel,
   players,
   saveDate,
+  snapshotResetNonce = 0,
 }) => {
   const [showFullLedger, setShowFullLedger] = useState(false);
   const ledger = financesPanel.cashflowLedger;
@@ -360,6 +362,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         />
         <div className="border-t border-slate-200 dark:border-slate-800 pt-3">
           <TransferPlanSandbox
+            key={snapshotResetNonce}
             squad={players}
             finance={{
               balance: financesPanel.cash.balanceAmount,

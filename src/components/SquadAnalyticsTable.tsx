@@ -125,6 +125,7 @@ interface SquadAnalyticsTableProps {
     initialPlayerIds?: readonly string[],
   ) => void;
   onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
+  snapshotResetNonce?: number;
 }
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
@@ -134,6 +135,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   shortlists = [],
   onCreateShortlist,
   onAddPlayersToShortlist,
+  snapshotResetNonce = 0,
   players,
   matches = [],
   clubName,
@@ -487,7 +489,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   const progressionArchive = useMemo(
     () => (needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE),
-    [needsProgression, players, progressionRefreshNonce],
+    [needsProgression, players, progressionRefreshNonce, snapshotResetNonce],
   );
 
   const hasFinances = finances !== null && finances !== undefined;
