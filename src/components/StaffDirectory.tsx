@@ -421,7 +421,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         ) : activeView === 'directory' ? (
           <div className="space-y-2 sm:space-y-3">
             <CompactListToolbar
-              accent="sky"
+              accent="emerald"
               search={search}
               onSearchChange={setSearch}
               searchPlaceholder="Filter staff name or role…"
@@ -438,7 +438,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
               chips={FILTER_ORDER.map((id) => ({
                 id,
                 label: filterLabels[id],
-                activeTone: id === 'expiring' ? 'amber' : 'sky',
+                activeTone: id === 'expiring' ? 'amber' : 'emerald',
               }))}
               activeChip={directoryFilter}
               onChipChange={setDirectoryFilter}

@@ -14,7 +14,6 @@ import {
   BookOpen,
   Calendar,
   ChevronRight,
-  ClipboardCheck,
   MessageSquare,
   Share2,
   Sparkles,
@@ -392,7 +391,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
         </div>
       )}
 
-      {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Tactics) + Quick Tools */}
+      {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Analyst) + Quick Tools */}
       {(() => {
         const adminTiles = buildTodayAdminTiles({
           hasSave,
@@ -407,7 +406,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
           if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
           if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-          return <ClipboardCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+          return <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
         };
         const tileToneBorder = (tone: TodayAdminTile['tone']) => {
           if (tone === 'rose') return 'border-rose-500/35';
@@ -449,7 +448,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <button
                 type="button"
                 onClick={onOpenKnowledgeBase}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span className="whitespace-nowrap">{CANONICAL_LABELS.knowledgeBase}</span>
@@ -457,7 +456,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <button
                 type="button"
                 onClick={onOpenShare}
-                className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <Share2
                   aria-hidden="true"

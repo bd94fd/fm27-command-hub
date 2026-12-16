@@ -5,6 +5,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
+import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
 import { useRovingTablist } from '../hooks/useRovingTablist';
@@ -876,6 +877,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })}
           </div>
 
+          {/* Compact Mobile Pitch Lens Picker (replaces stacked lens tablist on < md) */}
+          <MobileViewLensPicker
+            options={pitchLensTabs}
+            activeId={pitchLens}
+            onChange={setPitchLens}
+            prefix="Lens"
+            dialogTitle="Pitch View Lens"
+            dialogSubtitle="Switch pitch overlay without leaving your XI."
+            className="md:hidden"
+          />
+
           {/* Mobile Setup Drawer Toggle (always expanded on md+ desktop) */}
           <button
             type="button"
@@ -1352,11 +1364,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2.5">
-          {/* 4-Mode Pitch Lens Bar directly above the grass */}
+          {/* 4-Mode Pitch Lens Bar directly above the grass (md+ desktop; mobile uses toolbar MobileViewLensPicker) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               {...pitchLensTablist.getTablistProps()}
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1"
+              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;

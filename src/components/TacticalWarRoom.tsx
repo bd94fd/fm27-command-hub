@@ -1,5 +1,6 @@
 import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary } from './LazyBoundary';
+import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { ToggleButton } from './ToggleButton';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import {
@@ -13,7 +14,7 @@ import {
   Shield,
   Smartphone,
 } from 'lucide-react';
-import { useAutoCenterActiveChip, useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
@@ -156,7 +157,6 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   snapshotResetNonce = 0,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
-  const subTabNavRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
@@ -185,7 +185,6 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     ariaLabel: 'Tactics views',
     idPrefix: 'tactics-views',
   });
-  useAutoCenterActiveChip(subTabNavRef, subTab);
   useInnerTabSwipe(
     ['pitch', 'prep', 'setpieces'] as const,
     subTab,
@@ -384,37 +383,38 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   const tacticsShellHeader = (
     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
       <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-        <div
-          ref={subTabNavRef}
-          {...tacticsTablist.getTablistProps()}
-          className="grid grid-cols-3 gap-1 sm:gap-1.5 min-w-0 flex-1 md:flex-initial"
-        >
-          {(
-            [
-              { id: 'pitch' as const, label: 'Pitch XI', icon: Shield },
-              { id: 'prep' as const, label: 'Match Prep', icon: ClipboardList },
-              { id: 'setpieces' as const, label: 'Set Pieces', icon: Crosshair },
-            ] as const
-          ).map((tab, index) => {
-            const Icon = tab.icon;
-            const active = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                {...tacticsTablist.getTabProps(tab.id, index)}
-                data-active-chip={active ? 'true' : undefined}
-                className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                  active
-                    ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                    : 'bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <Icon aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+        <MobileSubTabBar
+          idPrefix="tactics-views"
+          ariaLabel="Tactics views"
+          layout="grid3"
+          activeId={subTab}
+          onChange={handleSubTabChange}
+          className="min-w-0 flex-1 md:flex-initial"
+          items={[
+            {
+              id: 'pitch',
+              label: 'Pitch XI',
+              icon: <Shield aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />,
+            },
+            {
+              id: 'prep',
+              label: 'Match Prep',
+              icon: (
+                <ClipboardList
+                  aria-hidden="true"
+                  className="hidden sm:block w-3.5 h-3.5 shrink-0"
+                />
+              ),
+            },
+            {
+              id: 'setpieces',
+              label: 'Set Pieces',
+              icon: (
+                <Crosshair aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+              ),
+            },
+          ]}
+        />
         {onOpenKnowledgeBase && (
           <button
             type="button"
@@ -441,7 +441,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={!includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(false)}
-                  className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     !includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -452,7 +452,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(true)}
-                  className={`min-h-[36px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'

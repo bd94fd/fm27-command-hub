@@ -133,10 +133,10 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, o
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
         onClick={togglePopover}
-        className="min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 type-meta font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 type-meta font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span className="truncate">{active.label}</span>
-        <span className="font-mono text-2xs text-emerald-700 dark:text-emerald-300 tabular-nums">
+        <span className="hidden sm:inline font-mono text-2xs text-emerald-700 dark:text-emerald-300 tabular-nums">
           {active.speedLabel}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />

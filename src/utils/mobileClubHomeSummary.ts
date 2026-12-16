@@ -265,7 +265,7 @@ export function buildMobileClubHomeSummary({
 }
 
 export interface TodayAdminTile {
-  id: 'finances' | 'staff' | 'journey' | 'tactics';
+  id: 'finances' | 'staff' | 'journey' | 'analyst';
   label: string;
   headline: string;
   sublabel: string;
@@ -284,8 +284,9 @@ export interface TodayAdminTilesInput {
 }
 
 /**
- * Builds the 4 live club-admin visual tiles for the Today mobile hub (R135/R185):
- * Finances, Staff, Season Journey, and Tactics. Never invents data.
+ * Builds the 4 live secondary-screen tiles for the Hub mobile home (R135/R246):
+ * Finances, Staff, Season Journey, and Analyst. Primary top-bar tabs (Tactics)
+ * never duplicate here. Never invents data.
  */
 export function buildTodayAdminTiles({
   hasSave,
@@ -323,12 +324,13 @@ export function buildTodayAdminTiles({
         hubPanel: 'journey',
       },
       {
-        id: 'tactics',
-        label: CANONICAL_LABELS.tactics,
+        id: 'analyst',
+        label: CANONICAL_LABELS.analyst,
         headline: '--',
         sublabel: 'Awaiting save',
         tone: 'neutral',
-        tab: 'tactics',
+        tab: 'sync',
+        hubPanel: 'analyst',
       },
     ];
   }
@@ -365,9 +367,11 @@ export function buildTodayAdminTiles({
   const journeyHeadline = compMatches.length > 0 ? `${compW}W-${compD}D-${compL}L` : 'Season Recap';
   const journeySub = compPpg ? `${compPpg} PPG · Awards` : 'Recap & history';
 
-  // 4. Tactics tile
-  const tacticHeadline = hydrated?.tacticHeadlineLabel || 'Tactical Plan';
-  const tacticSub = hydrated?.tacticSubLabel || 'Formation, roles & prep';
+  // 4. AI Analyst tile (secondary screen; Tactics lives in primary 5-tab bar)
+  const analystHeadline = 'AI Analyst';
+  const analystSub = hydrated?.tacticHeadlineLabel
+    ? `${hydrated.tacticHeadlineLabel} · Ask AI`
+    : 'Tactics, squad & match AI';
 
   return [
     {
@@ -397,12 +401,13 @@ export function buildTodayAdminTiles({
       hubPanel: 'journey',
     },
     {
-      id: 'tactics',
-      label: CANONICAL_LABELS.tactics,
-      headline: tacticHeadline,
-      sublabel: tacticSub,
+      id: 'analyst',
+      label: CANONICAL_LABELS.analyst,
+      headline: analystHeadline,
+      sublabel: analystSub,
       tone: 'emerald',
-      tab: 'tactics',
+      tab: 'sync',
+      hubPanel: 'analyst',
     },
   ];
 }

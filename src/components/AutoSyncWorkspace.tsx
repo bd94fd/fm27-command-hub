@@ -1279,7 +1279,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               title="AI Analyst"
               headingLevel={ownsPrimaryHeading && isMobileMd ? 1 : 2}
               onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
-              className="border-0 bg-transparent dark:bg-transparent p-0"
+              flush
               rightSlot={
                 <>
                   <LazyBoundary
@@ -1704,7 +1704,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   : CANONICAL_LABELS.diagnostics
             }
             onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
-            className="border-0 bg-transparent dark:bg-transparent p-0"
+            flush
           />
         </div>
       )}
@@ -1721,9 +1721,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           {hasLoadedSave && turns.length === 0 && !dismissedFirstTasks && onNavigate && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                <SectionHeading
+                  level={isMobileMd ? 2 : 3}
+                  scale="card"
+                  className="text-slate-700 dark:text-slate-200"
+                >
                   Start with your squad
-                </h3>
+                </SectionHeading>
                 <IconButton
                   aria-label="Dismiss quick-start tasks"
                   onClick={() => setDismissedFirstTasks(true)}
@@ -1865,7 +1869,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                         setDecodeTarget('local');
                         void processIncomingFiles([localFallbackFile], { forceLocal: true });
                       }}
-                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+                      className="min-h-[44px] sm:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50"
                     >
                       Decode on this device
                     </button>
@@ -1882,7 +1886,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                         setFastSync(true);
                         void processIncomingFiles([fastSyncFile], { fastSyncOverride: true });
                       }}
-                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-50"
+                      className="min-h-[44px] sm:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50"
                     >
                       Try Fast Sync
                     </button>

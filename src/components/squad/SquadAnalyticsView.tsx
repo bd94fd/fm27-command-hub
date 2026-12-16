@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord } from '../../types/fm27';
 import type {
   ClubGovernanceState,
@@ -23,6 +23,7 @@ import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
 import { PressingLeadersCard } from '../charts/PressingLeadersCard';
 import { AgeMinutesCurveChart } from '../charts/AgeMinutesCurveChart';
 import { WageValueChart } from '../charts/WageValueAndPulseCharts';
+import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { SquadDepthVerdictCard } from './SquadDepthVerdictCard';
 
 interface SquadAnalyticsViewProps {
@@ -53,76 +54,60 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
     resolveInitialAnalyticsDeckTab(matches.length >= 2),
   );
-  const [isMobileDeck, setIsMobileDeck] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return false;
-    }
-    return window.matchMedia('(max-width: 767px)').matches;
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(max-width: 767px)');
-    const update = () => setIsMobileDeck(mq.matches);
-    update();
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', update);
-      return () => mq.removeEventListener('change', update);
-    }
-    mq.addListener(update);
-    return () => mq.removeListener(update);
-  }, []);
-
-  const deckTablist = useRovingTablist<AnalyticsDeckTabId>({
-    items: ANALYTICS_DECK_TABS.map((tab) => tab.id),
-    activeId: activeDeckTab,
-    onChange: setActiveDeckTab,
-    ariaLabel: 'Squad analytics deck',
-  });
-
-  const panelPropsFor = (id: AnalyticsDeckTabId) =>
-    isMobileDeck ? deckTablist.getPanelProps(id) : {};
+  const activeDeckIndex = Math.max(
+    0,
+    ANALYTICS_DECK_TABS.findIndex((tab) => tab.id === activeDeckTab),
+  );
+  const stepDeckTab = (delta: -1 | 1) => {
+    const nextIndex =
+      (activeDeckIndex + delta + ANALYTICS_DECK_TABS.length) % ANALYTICS_DECK_TABS.length;
+    const nextTab = ANALYTICS_DECK_TABS[nextIndex];
+    if (nextTab) setActiveDeckTab(nextTab.id);
+  };
 
   return (
     <div className="space-y-4 mt-3">
-      {/* Focused 5-Slide Squad Analytics Deck Switcher (R128: zero duplicate xG Trend or single-player Radar) */}
-      <div
-        {...deckTablist.getTablistProps()}
-        className="md:hidden flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5 pb-1"
-      >
-        {ANALYTICS_DECK_TABS.map((tab, index) => {
-          const active = activeDeckTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              {...deckTablist.getTabProps(tab.id, index)}
-              className={`shrink-0 whitespace-nowrap min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                active
-                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
-              }`}
-            >
-              {tab.shortLabel}
-            </button>
-          );
-        })}
+      {/* Compact mobile Chart Picker (replaces stacked tablist on < md; md+ stacks all 5 charts) */}
+      <div className="md:hidden flex items-center justify-between gap-2">
+        <MobileViewLensPicker
+          options={ANALYTICS_DECK_TABS.map((tab) => ({
+            id: tab.id,
+            label: tab.shortLabel,
+          }))}
+          activeId={activeDeckTab}
+          onChange={setActiveDeckTab}
+          prefix="View"
+          dialogTitle="Squad Analytics View"
+          dialogSubtitle="Choose which squad chart to inspect."
+          className="flex-1 min-w-0"
+        />
+        <div className="inline-flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            aria-label="Previous analytics view"
+            onClick={() => stepDeckTab(-1)}
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <ChevronLeft aria-hidden="true" className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next analytics view"
+            onClick={() => stepDeckTab(1)}
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <ChevronRight aria-hidden="true" className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* 1. Pitch Zone Strength Heatmap */}
-      <div
-        {...panelPropsFor('pitch')}
-        className={activeDeckTab === 'pitch' ? 'block' : 'hidden md:block'}
-      >
+      <div className={activeDeckTab === 'pitch' ? 'block' : 'hidden md:block'}>
         <PitchZoneHeatmap players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* 2. Finishing Dumbbell & Squad Scatter Explorer */}
-      <div
-        {...panelPropsFor('finishing')}
-        className={activeDeckTab === 'finishing' ? 'space-y-4' : 'hidden md:block space-y-4'}
-      >
+      <div className={activeDeckTab === 'finishing' ? 'space-y-4' : 'hidden md:block space-y-4'}>
         <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
         <InteractiveScatterExplorer
           players={players}
@@ -135,27 +120,18 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
       </div>
 
       {/* 3. Pressing Leaders Per 90 */}
-      <div
-        {...panelPropsFor('pressing')}
-        className={activeDeckTab === 'pressing' ? 'block' : 'hidden md:block'}
-      >
+      <div className={activeDeckTab === 'pressing' ? 'block' : 'hidden md:block'}>
         <PressingLeadersCard players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* 4. Age-Curve, Minutes & Wage Value-for-Money */}
-      <div
-        {...panelPropsFor('age')}
-        className={activeDeckTab === 'age' ? 'space-y-4' : 'hidden md:block space-y-4'}
-      >
+      <div className={activeDeckTab === 'age' ? 'space-y-4' : 'hidden md:block space-y-4'}>
         <AgeMinutesCurveChart players={players} onSelectPlayer={onSelectPlayer} />
         <WageValueChart players={players} onSelectPlayer={onSelectPlayer} />
       </div>
 
       {/* 5. 3-Tier Depth Verdicts & FM27 Squad Planner */}
-      <div
-        {...panelPropsFor('depth')}
-        className={activeDeckTab === 'depth' ? 'space-y-4' : 'hidden md:block space-y-4'}
-      >
+      <div className={activeDeckTab === 'depth' ? 'space-y-4' : 'hidden md:block space-y-4'}>
         <SquadDepthVerdictCard players={players} onSelectPlayer={onSelectPlayer} />
         <SquadDepthAndPlannerChart
           positionalNeeds={squadTransferAudit.positionalNeeds}

@@ -6,6 +6,7 @@ import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+import { MobileViewLensPicker } from '../mobile/MobileViewLensPicker';
 import { DataTable, type DataTableColumn } from '../DataTable';
 import { COMPARE_ROWS, GK_COMPARE_ROWS } from './squadTableConfig';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
@@ -194,7 +195,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     type="button"
                     onClick={handleAddThirdPlayer}
                     aria-label="Add 3rd player to comparison"
-                    className="min-h-[36px] sm:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 type-meta font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                    className="min-h-[44px] desktop-shell:min-h-[26px] inline-flex items-center gap-0.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 type-meta font-semibold text-amber-300 hover:bg-amber-500/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                   >
                     <Plus aria-hidden="true" className="h-3 w-3" />
                     3rd
@@ -238,7 +239,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   type="button"
                   aria-label={`Change Player C: ${comparePlayerC.name}`}
                   onClick={() => handleOpenPicker('c')}
-                  className="flex-1 min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
+                  className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
                 >
                   <div className="min-w-0 flex items-center gap-2">
                     <span className="text-2xs font-bold uppercase tracking-wider text-amber-300 shrink-0">
@@ -261,7 +262,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     setCompareCId('');
                     setH2hPairKey('ab');
                   }}
-                  className="min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
                   <X aria-hidden="true" className="h-3.5 w-3.5" />
                   Remove
@@ -272,10 +273,18 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
           {comparePlayerA && comparePlayerB && (
             <>
+              <MobileViewLensPicker
+                options={COMPARE_TABS}
+                activeId={activeTab}
+                onChange={setActiveTab}
+                prefix="View"
+                dialogTitle="Player Comparison View"
+                className="md:hidden w-full"
+              />
               {/* Streamlined 3-Tab Switcher (Head-to-Head · Charts · Attributes) */}
               <div
                 {...compareTablist.getTablistProps()}
-                className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
+                className="hidden md:grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
               >
                 {COMPARE_TABS.map((tab, index) => {
                   const isActive = activeTab === tab.id;
@@ -328,7 +337,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                           type="button"
                           aria-pressed={h2hPairKey === pair.id}
                           onClick={() => setH2hPairKey(pair.id)}
-                          className={`min-h-[36px] px-2.5 rounded-lg border font-semibold cursor-pointer transition ${
+                          className={`min-h-[44px] desktop-shell:min-h-[36px] px-2.5 rounded-lg border font-semibold cursor-pointer transition ${
                             h2hPairKey === pair.id
                               ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
                               : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'

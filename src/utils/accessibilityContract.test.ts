@@ -405,19 +405,21 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
     /import\s*\{\s*useRovingTablist\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
   );
   assert.match(tactics, /useRovingTablist<TacticsSubTab>\(/);
-  assert.match(tactics, /tacticsTablist\.getTablistProps\(\)/);
-  assert.match(tactics, /tacticsTablist\.getTabProps\(/);
+  assert.match(
+    tactics,
+    /<MobileSubTabBar[\s\S]*?idPrefix="tactics-views"[\s\S]*?ariaLabel="Tactics views"/,
+  );
   assert.match(tactics, /tacticsTablist\.getPanelProps\('pitch'\)/);
   assert.match(tactics, /tacticsTablist\.getPanelProps\('prep'\)/);
   assert.match(tactics, /tacticsTablist\.getPanelProps\('setpieces'\)/);
   // Knowledge Base button must sit outside the role="tablist" container
-  const tablistBlockStart = tactics.indexOf('tacticsTablist.getTablistProps()');
+  const tablistBlockStart = tactics.indexOf('<MobileSubTabBar');
   const kbButtonIdx = tactics.indexOf('CANONICAL_LABELS.knowledgeBase');
   assert.ok(tablistBlockStart > -1 && kbButtonIdx > tablistBlockStart);
   const betweenTablistAndKb = tactics.slice(tablistBlockStart, kbButtonIdx);
   assert.match(
     betweenTablistAndKb,
-    /\}\)\}\s*<\/div>\s*\{onOpenKnowledgeBase\s*&&/,
+    /\/>\s*\{onOpenKnowledgeBase\s*&&/,
     'Knowledge Base button must be rendered outside the tactics role="tablist" wrapper',
   );
 
