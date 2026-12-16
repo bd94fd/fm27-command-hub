@@ -19,14 +19,18 @@ const a11yAuditSource = readFileSync(
   'utf8',
 );
 
-test('TacticalWarRoom renders a persistent sr-only h1 via SectionHeading driven by subTab while preserving mobile drawers', () => {
+test('TacticalWarRoom renders a visible desktop SectionHeading h1 driven by subTab while preserving mobile drawers', () => {
   assert.match(tacticalWarRoomSource, /const tacticsSectionTitle =/);
   assert.match(tacticalWarRoomSource, /'Tactics: Match Prep'/);
   assert.match(tacticalWarRoomSource, /'Tactics: Set Pieces'/);
   assert.match(tacticalWarRoomSource, /'Tactics: Pitch XI'/);
   assert.match(
     tacticalWarRoomSource,
-    /<SectionHeading level=\{1\} scale="page" className="sr-only">\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/,
+    /<SectionHeading[\s\S]*?level=\{1\}[\s\S]*?scale="section"[\s\S]*?>\s*\{tacticsSectionTitle\}\s*<\/SectionHeading>/,
+  );
+  assert.doesNotMatch(
+    tacticalWarRoomSource,
+    /<SectionHeading level=\{1\} scale="page" className="sr-only">/,
   );
   assert.match(
     tacticalWarRoomSource,
