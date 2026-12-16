@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   clearPersistedFmState,
   exportFmStateBackupJson,
+  FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
   importFmStateBackupJson,
   loadPersistedFmState,
@@ -1033,6 +1034,168 @@ test('backup and restore drill restores full hub state, tracked targets, and sav
       delete (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
     } else {
       (globalThis as unknown as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R228: split IndexedDB key skips rewriting unchanged hydratedFmSave, reads legacy and split records identically, and reuses one handle', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydratedV1 = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const hydratedV2 = { ...hydratedV1, balanceLabel: '€1.25M' };
+
+  const hubStore = new Map<string, unknown>();
+  const putKeys: string[] = [];
+  const deleteKeys: string[] = [];
+  let openCount = 0;
+  let closeCount = 0;
+  let lastDbHandle: Record<string, unknown> | null = null;
+
+  const instrumentedIdb = {
+    open: () => {
+      openCount += 1;
+      const db: Record<string, unknown> = {
+        objectStoreNames: { contains: () => true },
+        createObjectStore: () => {},
+        onversionchange: null as (() => void) | null,
+        onclose: null as (() => void) | null,
+        close: () => {
+          closeCount += 1;
+          if (typeof db.onclose === 'function') (db.onclose as () => void)();
+        },
+        transaction: () => {
+          const tx: Record<string, unknown> = {
+            objectStore: () => ({
+              put: (val: unknown, key: string) => {
+                putKeys.push(key);
+                hubStore.set(key, val);
+                queueMicrotask(() => {
+                  if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                });
+              },
+              get: (key: string) => {
+                const getReq: Record<string, unknown> = {};
+                queueMicrotask(() => {
+                  getReq.result = hubStore.get(key);
+                  if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                });
+                return getReq;
+              },
+              delete: (key: string) => {
+                deleteKeys.push(key);
+                hubStore.delete(key);
+                queueMicrotask(() => {
+                  if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                });
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      lastDbHandle = db;
+      const req: Record<string, unknown> = { result: db };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const localMap = new Map<string, string>();
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+      clear: () => localMap.clear(),
+    },
+    indexedDB: instrumentedIdb,
+  };
+
+  try {
+    const baseState = {
+      saveDate: hydratedV1.saveDateLabel || '--',
+      nextFixture: 'vs Lommel',
+      leagueStandingSub: '#2',
+      wageSpend: hydratedV1.wageComplianceLabel || '--',
+      balance: hydratedV1.balanceLabel || '--',
+      clubName: decoded.meta.clubName,
+      players: hydratedV1.updatedSquad,
+      matches: hydratedV1.updatedMatches,
+      staff: hydratedV1.updatedStaff,
+      hydratedFmSave: hydratedV1,
+    };
+
+    // 1. Initial save writes both FM27_STORAGE_KEY and FM27_HYDRATED_SAVE_KEY.
+    assert.equal(await savePersistedFmState(baseState), true);
+    assert.deepEqual(putKeys, [FM27_STORAGE_KEY, FM27_HYDRATED_SAVE_KEY]);
+    assert.equal(
+      (hubStore.get(FM27_STORAGE_KEY) as FmHubPersistedState).hydratedFmSave,
+      null,
+      'campaign record in IndexedDB must not duplicate hydratedFmSave inline',
+    );
+    assert.ok(hubStore.get(FM27_HYDRATED_SAVE_KEY));
+
+    // 2. Minor UI edit with unchanged hydratedFmSave reference writes ONLY FM27_STORAGE_KEY.
+    putKeys.length = 0;
+    assert.equal(await savePersistedFmState({ ...baseState, nextFixture: 'vs Patro' }), true);
+    assert.deepEqual(putKeys, [FM27_STORAGE_KEY]);
+
+    // 3. Replacing hydratedFmSave with a new reference writes both keys atomically.
+    putKeys.length = 0;
+    assert.equal(await savePersistedFmState({ ...baseState, hydratedFmSave: hydratedV2 }), true);
+    assert.deepEqual(putKeys, [FM27_STORAGE_KEY, FM27_HYDRATED_SAVE_KEY]);
+
+    // 4. Clearing hydratedFmSave to null deletes FM27_HYDRATED_SAVE_KEY atomically.
+    putKeys.length = 0;
+    deleteKeys.length = 0;
+    assert.equal(await savePersistedFmState({ ...baseState, hydratedFmSave: null }), true);
+    assert.deepEqual(putKeys, [FM27_STORAGE_KEY]);
+    assert.deepEqual(deleteKeys, [FM27_HYDRATED_SAVE_KEY]);
+    assert.equal(hubStore.has(FM27_HYDRATED_SAVE_KEY), false);
+
+    // 5. All prior operations reused ONE cached IndexedDB connection.
+    assert.equal(openCount, 1);
+    assert.equal(closeCount, 0);
+
+    // 6. Legacy single-record DB and split-key DB load into identical FmHubPersistedState objects.
+    assert.equal(await savePersistedFmState(baseState), true);
+    const splitLoaded = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(splitLoaded?.hydratedFmSave);
+
+    const inlineLegacyRecord: FmHubPersistedState = {
+      ...(hubStore.get(FM27_STORAGE_KEY) as FmHubPersistedState),
+      hydratedFmSave: hubStore.get(FM27_HYDRATED_SAVE_KEY) as FmHubPersistedState['hydratedFmSave'],
+    };
+    hubStore.delete(FM27_HYDRATED_SAVE_KEY);
+    hubStore.set(FM27_STORAGE_KEY, inlineLegacyRecord);
+
+    const legacyLoaded = await loadPersistedFmStateFromIndexedDb();
+    assert.deepEqual(legacyLoaded, splitLoaded);
+
+    // 7. onversionchange evicts and closes the cached handle; the next call reopens cleanly.
+    const dbBefore = lastDbHandle as { onversionchange?: () => void } | null;
+    assert.ok(typeof dbBefore?.onversionchange === 'function');
+    dbBefore?.onversionchange?.();
+    assert.equal(closeCount, 1);
+
+    const afterReopen = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(afterReopen);
+    assert.equal(openCount, 2, 'must reopen cleanly after onversionchange evicts cached handle');
+
+    // 8. onclose also evicts the cached handle cleanly.
+    const dbAfter = lastDbHandle as { onclose?: () => void } | null;
+    dbAfter?.onclose?.();
+    const afterCloseReopen = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(afterCloseReopen);
+    assert.equal(openCount, 3, 'must reopen cleanly after onclose evicts cached handle');
+  } finally {
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
     }
   }
 });

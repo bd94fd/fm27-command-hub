@@ -718,6 +718,45 @@ test('AppMainContent memoizes finances and leagueContext across unrelated shell 
   );
 });
 
+test('R228: AppMainContent defers AutoSyncWorkspace mount on non-sync tabs and keeps it mounted once opened', () => {
+  const harness = createComponentHarness(AppMainContent);
+  const findAutoSync = (tree: unknown) =>
+    findElementProps(tree, (el) => 'pendingPrompt' in el.props && 'externalFmFile' in el.props);
+
+  // 1. Landing on a non-sync tab without prompt or file skips mounting AutoSyncWorkspace.
+  const initialTree = harness.render(makeAppMainProps({ activeTab: 'matches' }));
+  assert.equal(findAutoSync(initialTree), null);
+
+  // 2. Switching to Hub mounts AutoSyncWorkspace with isActive=true.
+  const syncTree = harness.render(makeAppMainProps({ activeTab: 'sync' }));
+  const syncProps = findAutoSync(syncTree);
+  assert.ok(syncProps);
+  assert.equal(syncProps.isActive, true);
+
+  // 3. Switching away keeps AutoSyncWorkspace mounted (hidden) so Analyst chat history persists.
+  const afterLeaveTree = harness.render(makeAppMainProps({ activeTab: 'tactics' }));
+  const hiddenSyncProps = findAutoSync(afterLeaveTree);
+  assert.ok(hiddenSyncProps);
+  assert.equal(hiddenSyncProps.isActive, false);
+
+  // 4. Supplying pendingAnalystPrompt on a non-sync tab mounts AutoSyncWorkspace immediately.
+  const promptHarness = createComponentHarness(AppMainContent);
+  const promptTree = promptHarness.render(
+    makeAppMainProps({ activeTab: 'tactics', pendingAnalystPrompt: 'Review my press' }),
+  );
+  assert.ok(findAutoSync(promptTree));
+
+  // 5. Supplying externalFmFile on a non-sync tab mounts AutoSyncWorkspace immediately.
+  const fileHarness = createComponentHarness(AppMainContent);
+  const fileTree = fileHarness.render(
+    makeAppMainProps({
+      activeTab: 'matches',
+      externalFmFile: new File(['fm'], 'club.fm'),
+    }),
+  );
+  assert.ok(findAutoSync(fileTree));
+});
+
 test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits across unchanged re-renders', () => {
   const shellHarness = createComponentHarness(AppMainContent);
   const recruitmentHarness = createComponentHarness(

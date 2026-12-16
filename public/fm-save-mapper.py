@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=54"
+MAPPER_CACHE_BUSTER = "?v=55"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -367,6 +367,7 @@ _STATE: dict[str, Any] = {
     "step_timings_ms": {},
     "comp_name_by_id": {},
     "nation_lookup": {},
+    "_scrubbed_section_ids": {},
 }
 
 # Verified Football Manager canonical competition database_id -> Competition Name lookup
@@ -461,6 +462,70 @@ def deep_scrub_ca_pa(node: Any) -> Any:
     if isinstance(node, tuple):
         return [deep_scrub_ca_pa(item) for item in node]
     return node
+
+
+def deep_scrub_ca_pa_in_place(node: Any) -> Any:
+    """Recursively strips any raw CA/PA or raw hidden integer keys in-place without cloning containers."""
+    if isinstance(node, dict):
+        to_delete: list[Any] | None = None
+        to_rekey: list[tuple[Any, str, Any]] | None = None
+        for k, v in node.items():
+            ks = k if isinstance(k, str) else str(k)
+            if _PROHIBITED_CA_PA_KEY_RE.match(ks):
+                if to_delete is None:
+                    to_delete = []
+                to_delete.append(k)
+                continue
+            scrubbed_v = deep_scrub_ca_pa_in_place(v)
+            if not isinstance(k, str):
+                if to_rekey is None:
+                    to_rekey = []
+                to_rekey.append((k, ks, scrubbed_v))
+            elif scrubbed_v is not v:
+                node[k] = scrubbed_v
+        if to_delete is not None:
+            for k in to_delete:
+                del node[k]
+        if to_rekey is not None:
+            for old_k, new_k, val in to_rekey:
+                del node[old_k]
+                node[new_k] = val
+        return node
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            scrubbed_item = deep_scrub_ca_pa_in_place(item)
+            if scrubbed_item is not item:
+                node[i] = scrubbed_item
+        return node
+    if isinstance(node, tuple):
+        return [deep_scrub_ca_pa_in_place(item) for item in node]
+    return node
+
+
+def _mark_section_dirty(state_key: str) -> None:
+    """Invalidate the in-place scrub cache for a _STATE section mutated after an earlier snapshot."""
+    scrubbed_ids = _STATE.get("_scrubbed_section_ids")
+    if isinstance(scrubbed_ids, dict):
+        scrubbed_ids.pop(state_key, None)
+
+
+def _scrub_state_section(state_key: str, default: Any = None, *, force: bool = False) -> Any:
+    """Scrub a _STATE section in-place at most once per object identity unless marked dirty or forced."""
+    val = _STATE.get(state_key, default)
+    if val is None or isinstance(val, (str, int, float, bool)):
+        return val
+    scrubbed_ids = _STATE.get("_scrubbed_section_ids")
+    if not isinstance(scrubbed_ids, dict):
+        scrubbed_ids = {}
+        _STATE["_scrubbed_section_ids"] = scrubbed_ids
+    obj_id = id(val)
+    if not force and scrubbed_ids.get(state_key) == obj_id:
+        return val
+    scrubbed = deep_scrub_ca_pa_in_place(val)
+    if scrubbed is not val and state_key in _STATE:
+        _STATE[state_key] = scrubbed
+    scrubbed_ids[state_key] = id(scrubbed)
+    return scrubbed
 
 
 # Verified Football Manager canonical nation database_id -> Country Name lookup
@@ -1244,6 +1309,7 @@ def step_close() -> None:
     _STATE["step_timings_ms"] = {}
     _STATE["comp_name_by_id"] = {}
     _STATE["nation_lookup"] = {}
+    _STATE["_scrubbed_section_ids"] = {}
     gc.collect()
 
 
@@ -8549,6 +8615,8 @@ def step_4_1_season_stats(fast_sync: bool | None = None) -> str:
     squad_uids = _STATE["squad_uids"]
     players_out = _STATE["players_out"]
     loans_out = _STATE.get("loans_out") or []
+    _mark_section_dirty("players_out")
+    _mark_section_dirty("loans_out")
     loans_out_uids = _STATE.get("loans_out_uids") or set()
     all_stat_uids = set(squad_uids or ()) | set(loans_out_uids)
     loan_club_uid_by_uid = {
@@ -9045,6 +9113,7 @@ def step_4_2_player_match_stats(fast_sync: bool | None = None) -> str:
 
     _STATE["player_match_stats_raw"] = player_match_stats
     cleaned = _reconcile_player_match_stats_with_season_stats()
+    _mark_section_dirty("loans_out")
     for lo in _STATE.get("loans_out") or []:
         if (lo.get("minutes") or 0) == 0:
             rows = cleaned.get(str(lo["uid"])) or []
@@ -9093,6 +9162,7 @@ def step_4_3_season_history(fast_sync: bool | None = None) -> str:
     club_uid = _STATE["club_uid"]
     squad_uids = _STATE["squad_uids"]
     players_out = _STATE["players_out"]
+    _mark_section_dirty("players_out")
     t0 = time.monotonic()
     if not squad_uids or save is None:
         return json.dumps({"skipped": False, "historyPlayers": 0, "elapsedSec": 0.0, "timedOut": False})
@@ -9229,6 +9299,7 @@ def step_4_4_contracts_and_suspensions(fast_sync: bool | None = None) -> str:
     club_uid = _STATE["club_uid"]
     squad_uids = _STATE["squad_uids"]
     players_out = _STATE["players_out"]
+    _mark_section_dirty("players_out")
     t0 = time.monotonic()
     if not squad_uids or save is None:
         return json.dumps({
@@ -10291,46 +10362,47 @@ def _build_current_payload() -> dict[str, Any]:
         str(meta_out.get("build") or "unknown"), _collect_patch_section_status()
     )
 
+    warnings_out = deep_scrub_ca_pa_in_place(list(_STATE["warnings"]))
     raw_payload = {
-        "meta": meta_out,
+        "meta": deep_scrub_ca_pa_in_place(meta_out),
         "clubUid": _STATE["club_uid"],
-        "players": players_out,
-        "loansOut": _STATE.get("loans_out", []),
-        "staff": staff_out,
-        "playedMatches": _STATE["played_matches"],
-        "upcomingFixtures": _STATE["upcoming_fixtures"],
-        "leagueStanding": _STATE["league_standing"],
-        "finances": _STATE["finances"],
-        "monthlyFinances": _STATE["monthly_finances"],
-        "activeInjuries": _STATE["active_injuries"],
-        "activeSuspensions": _STATE["active_suspensions"],
-        "divisionBenchmarks": _STATE["division_benchmarks"],
-        "tactics": _STATE["tactics"],
-        "governance": _STATE.get("governance"),
-        "binaryForensics": _STATE.get("binary_forensics"),
-        "mentoring": _STATE["mentoring"],
+        "players": _scrub_state_section("players_out", []),
+        "loansOut": _scrub_state_section("loans_out", []),
+        "staff": _scrub_state_section("staff_out", []),
+        "playedMatches": _scrub_state_section("played_matches", [], force=True),
+        "upcomingFixtures": _scrub_state_section("upcoming_fixtures", []),
+        "leagueStanding": _scrub_state_section("league_standing", None),
+        "finances": _scrub_state_section("finances", None),
+        "monthlyFinances": _scrub_state_section("monthly_finances", []),
+        "activeInjuries": _scrub_state_section("active_injuries", []),
+        "activeSuspensions": _scrub_state_section("active_suspensions", []),
+        "divisionBenchmarks": _scrub_state_section("division_benchmarks", None),
+        "tactics": _scrub_state_section("tactics", []),
+        "governance": _scrub_state_section("governance", None, force=True),
+        "binaryForensics": _scrub_state_section("binary_forensics", None),
+        "mentoring": _scrub_state_section("mentoring", []),
         # Pass 0 Groups 2–4 extended blocks
-        "playerMatchStats": _STATE["player_match_stats"],
-        "teamMatchStats": _STATE["team_match_stats"],
-        "playerSeasonHistory": _STATE["player_season_history"],
-        "facilities": _STATE["facilities"],
-        "sponsorships": _STATE["sponsorships"],
-        "transferWindows": _STATE["transfer_windows"],
-        "activeTransferOffers": _STATE.get("active_transfer_offers", []),
-        "competitionRules": _STATE["competition_rules"],
-        "selections": _STATE["selections"],
-        "setPieces": _STATE["set_pieces"],
-        "training": _STATE["training"],
-        "squadPlanner": _STATE.get("squad_planner", []),
-        "jobVacancies": _STATE["job_vacancies"],
-        "recruitmentTargets": _STATE["recruitment_targets"],
-        "extractionManifest": extraction_manifest,
+        "playerMatchStats": _scrub_state_section("player_match_stats", {}),
+        "teamMatchStats": _scrub_state_section("team_match_stats", []),
+        "playerSeasonHistory": _scrub_state_section("player_season_history", {}),
+        "facilities": _scrub_state_section("facilities", {}),
+        "sponsorships": _scrub_state_section("sponsorships", []),
+        "transferWindows": _scrub_state_section("transfer_windows", {"isOpen": False}),
+        "activeTransferOffers": _scrub_state_section("active_transfer_offers", []),
+        "competitionRules": _scrub_state_section("competition_rules", {}),
+        "selections": _scrub_state_section("selections", {}),
+        "setPieces": _scrub_state_section("set_pieces", {}),
+        "training": _scrub_state_section("training", {}, force=True),
+        "squadPlanner": _scrub_state_section("squad_planner", []),
+        "jobVacancies": _scrub_state_section("job_vacancies", []),
+        "recruitmentTargets": _scrub_state_section("recruitment_targets", []),
+        "extractionManifest": deep_scrub_ca_pa_in_place(extraction_manifest),
         "fastSync": bool(_STATE.get("fast_sync", False)),
-        "warnings": list(_STATE["warnings"]),
-        "extractionWarnings": list(_STATE["warnings"]),
-        "stepTimingsMs": dict(_STATE["step_timings_ms"]),
+        "warnings": warnings_out,
+        "extractionWarnings": list(warnings_out),
+        "stepTimingsMs": deep_scrub_ca_pa_in_place(dict(_STATE["step_timings_ms"])),
     }
-    return deep_scrub_ca_pa(raw_payload)
+    return raw_payload
 
 
 def _build_checkpoint_payload_dict(stage: str = "") -> dict[str, Any]:
@@ -10666,6 +10738,9 @@ def step_league_table() -> str:
 
         if isinstance(_STATE.get("competition_rules"), dict) and not _STATE["competition_rules"].get("competitionName"):
             _STATE["competition_rules"]["competitionName"] = league_comp_name
+            _mark_section_dirty("competition_rules")
+        _mark_section_dirty("played_matches")
+        _mark_section_dirty("upcoming_fixtures")
 
         ambiguous_labels = ("League / Cup", "Unclassified Match", "Cup / Friendly")
         # Group unclassified non-league competition IDs to distinguish friendlies from knockout cups.

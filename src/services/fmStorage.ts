@@ -19,6 +19,7 @@ import { FormationPresetKey } from '../utils/bestXiSolver';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
+export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 export const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 export const CURRENT_SCHEMA_VERSION = 3;
@@ -614,19 +615,27 @@ export async function savePersistedFmState(
     };
   };
 
-  const fullPayload = buildPayload();
-
-  // Enqueue full-fidelity IndexedDB persistence immediately before writing the
-  // synchronous localStorage shell so both share `syncedAt` and IDB writes start
-  // without waiting on multi-megabyte localStorage serialization.
-  const idbWritePromise = enqueueIndexedDbStateWrite(fullPayload);
-
   let hasIndexedDb = false;
   try {
     hasIndexedDb = Boolean('indexedDB' in window && window.indexedDB);
   } catch {
     hasIndexedDb = false;
   }
+
+  // Enqueue full-fidelity IndexedDB persistence immediately before writing the
+  // synchronous localStorage shell so both share `syncedAt` and IDB writes start
+  // without waiting on multi-megabyte localStorage serialization.
+  // When IndexedDB is available, store the lightweight campaign record without
+  // duplicating hydratedFmSave inline; hydratedFmSave is written to its own key
+  // only when the object reference changes.
+  const idbStateRecord = hasIndexedDb ? buildPayload({ dropHydrated: true }) : buildPayload();
+  const idbWritePromise = hasIndexedDb
+    ? enqueueIndexedDbStateWrite(
+        idbStateRecord,
+        state.hydratedFmSave ?? null,
+        () => buildPayload().hydratedFmSave,
+      )
+    : Promise.resolve(false);
 
   let localSaved = false;
   if (window.localStorage) {
@@ -636,15 +645,13 @@ export async function savePersistedFmState(
     const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
     const localTiers: Array<() => FmHubPersistedState> = useCompactShellOnly
       ? [
-          () =>
-            buildPayload({
-              maxTargets: 0,
-              dropHydrated: true,
-              localStorageCompacted: true,
-            }),
+          () => ({
+            ...idbStateRecord,
+            localStorageCompacted: true,
+          }),
         ]
       : [
-          () => fullPayload,
+          () => idbStateRecord,
           () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
           () =>
             buildPayload({
@@ -687,28 +694,66 @@ export async function savePersistedFmState(
 const IDB_DB_NAME = 'fm27_command_hub_idb';
 const IDB_STORE_NAME = 'hub_state';
 
+// Cached IndexedDB connection and last-persisted hydratedFmSave reference,
+// both scoped to the active window.indexedDB instance so test mocks stay isolated.
+let cachedIdbFactory: IDBFactory | null = null;
+let cachedIdbPromise: Promise<IDBDatabase | null> | null = null;
+let lastPersistedHydratedRef: HydratedSaveState | null | undefined = undefined;
+
+function syncIdbFactoryCache(): IDBFactory | null {
+  if (typeof window === 'undefined' || !('indexedDB' in window) || !window.indexedDB) {
+    cachedIdbFactory = null;
+    cachedIdbPromise = null;
+    lastPersistedHydratedRef = undefined;
+    return null;
+  }
+  const factory = window.indexedDB;
+  if (cachedIdbFactory !== factory) {
+    cachedIdbFactory = factory;
+    cachedIdbPromise = null;
+    lastPersistedHydratedRef = undefined;
+  }
+  return factory;
+}
+
+function evictCachedIdbConnection(expectedPromise?: Promise<IDBDatabase | null>): void {
+  if (!expectedPromise || cachedIdbPromise === expectedPromise) {
+    cachedIdbPromise = null;
+  }
+}
+
+interface QueuedIdbWrite {
+  stateRecord: FmHubPersistedState;
+  hydratedRef: HydratedSaveState | null;
+  buildHydratedForIdb?: () => HydratedSaveState | null;
+}
+
 // Latest-wins serialized IndexedDB write queue so rapid UI state changes never
 // race overlapping IDB transactions or write stale snapshots out of order.
 let activeIdbWritePromise: Promise<void> | null = null;
-let queuedIdbPayload: FmHubPersistedState | null = null;
+let queuedIdbWrite: QueuedIdbWrite | null = null;
 let queuedIdbPayloadGeneration = 0;
 let queuedIdbWaiters: Array<(ok: boolean) => void> = [];
 let idbWriteGeneration = 0;
 
-function enqueueIndexedDbStateWrite(payload: FmHubPersistedState): Promise<boolean> {
+function enqueueIndexedDbStateWrite(
+  stateRecord: FmHubPersistedState,
+  hydratedRef: HydratedSaveState | null,
+  buildHydratedForIdb?: () => HydratedSaveState | null,
+): Promise<boolean> {
   const gen = idbWriteGeneration;
-  queuedIdbPayload = payload;
+  queuedIdbWrite = { stateRecord, hydratedRef, buildHydratedForIdb };
   queuedIdbPayloadGeneration = gen;
   return new Promise<boolean>((resolve) => {
     queuedIdbWaiters.push(resolve);
     if (activeIdbWritePromise) return;
 
     const drain = async () => {
-      while (queuedIdbPayload !== null) {
-        const nextPayload = queuedIdbPayload;
+      while (queuedIdbWrite !== null) {
+        const nextWrite = queuedIdbWrite;
         const nextGeneration = queuedIdbPayloadGeneration;
         const waiters = queuedIdbWaiters;
-        queuedIdbPayload = null;
+        queuedIdbWrite = null;
         queuedIdbWaiters = [];
 
         // Compare the payload's own generation: a save enqueued after a clear
@@ -717,7 +762,11 @@ function enqueueIndexedDbStateWrite(payload: FmHubPersistedState): Promise<boole
           for (const w of waiters) w(false);
           continue;
         }
-        const ok = await savePersistedFmStateToIndexedDb(nextPayload);
+        const ok = await saveSplitFmStateToIndexedDb(
+          nextWrite.stateRecord,
+          nextWrite.hydratedRef,
+          nextWrite.buildHydratedForIdb,
+        );
         for (const w of waiters) w(ok);
       }
     };
@@ -730,7 +779,7 @@ function enqueueIndexedDbStateWrite(payload: FmHubPersistedState): Promise<boole
 
 async function cancelAndDrainQueuedIdbWrites(): Promise<void> {
   idbWriteGeneration += 1;
-  queuedIdbPayload = null;
+  queuedIdbWrite = null;
   const waiters = queuedIdbWaiters.splice(0);
   for (const w of waiters) w(false);
   if (activeIdbWritePromise) {
@@ -739,23 +788,102 @@ async function cancelAndDrainQueuedIdbWrites(): Promise<void> {
 }
 
 function openFm27IndexedDb(): Promise<IDBDatabase | null> {
-  if (typeof window === 'undefined' || !('indexedDB' in window) || !window.indexedDB) {
+  const factory = syncIdbFactoryCache();
+  if (!factory) {
     return Promise.resolve(null);
   }
-  return new Promise((resolve) => {
+  if (cachedIdbPromise) {
+    return cachedIdbPromise;
+  }
+  const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
     try {
-      const req = window.indexedDB.open(IDB_DB_NAME, 1);
+      const req = factory.open(IDB_DB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
           db.createObjectStore(IDB_STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
-      req.onblocked = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (db) {
+          db.onversionchange = () => {
+            evictCachedIdbConnection(openPromise);
+            try {
+              db.close();
+            } catch {
+              // ignore close errors
+            }
+          };
+          db.onclose = () => {
+            evictCachedIdbConnection(openPromise);
+          };
+        }
+        resolve(db);
+      };
+      req.onerror = () => {
+        evictCachedIdbConnection(openPromise);
+        resolve(null);
+      };
+      req.onblocked = () => {
+        evictCachedIdbConnection(openPromise);
+        resolve(null);
+      };
     } catch {
+      evictCachedIdbConnection(openPromise);
       resolve(null);
+    }
+  });
+  cachedIdbPromise = openPromise;
+  return openPromise;
+}
+
+async function saveSplitFmStateToIndexedDb(
+  stateRecord: FmHubPersistedState,
+  hydratedRef: HydratedSaveState | null,
+  buildHydratedForIdb?: () => HydratedSaveState | null,
+): Promise<boolean> {
+  const db = await openFm27IndexedDb();
+  if (!db) return false;
+  const hydratedChanged =
+    lastPersistedHydratedRef === undefined || hydratedRef !== lastPersistedHydratedRef;
+  const hydratedToWrite = hydratedChanged
+    ? hydratedRef
+      ? buildHydratedForIdb
+        ? buildHydratedForIdb()
+        : hydratedRef
+      : null
+    : undefined;
+  const recordWithoutInlineHydrated: FmHubPersistedState =
+    stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (ok && hydratedChanged) {
+        lastPersistedHydratedRef = hydratedRef;
+      }
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(IDB_STORE_NAME);
+      store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
+      if (hydratedChanged) {
+        if (hydratedToWrite) {
+          store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
+        } else {
+          store.delete(FM27_HYDRATED_SAVE_KEY);
+        }
+      }
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      evictCachedIdbConnection();
+      finish(false);
     }
   });
 }
@@ -763,30 +891,7 @@ function openFm27IndexedDb(): Promise<IDBDatabase | null> {
 export async function savePersistedFmStateToIndexedDb(
   payload: FmHubPersistedState,
 ): Promise<boolean> {
-  const db = await openFm27IndexedDb();
-  if (!db) return false;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      try {
-        db.close();
-      } catch {
-        // ignore close errors
-      }
-      resolve(ok);
-    };
-    try {
-      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-      tx.objectStore(IDB_STORE_NAME).put(payload, FM27_STORAGE_KEY);
-      tx.oncomplete = () => finish(true);
-      tx.onerror = () => finish(false);
-      tx.onabort = () => finish(false);
-    } catch {
-      finish(false);
-    }
-  });
+  return saveSplitFmStateToIndexedDb(payload, payload.hydratedFmSave ?? null);
 }
 
 export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersistedState | null> {
@@ -797,20 +902,55 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
     const finish = (val: FmHubPersistedState | null) => {
       if (settled) return;
       settled = true;
-      try {
-        db.close();
-      } catch {
-        // ignore close errors
-      }
       resolve(val);
     };
     try {
       const tx = db.transaction(IDB_STORE_NAME, 'readonly');
-      const req = tx.objectStore(IDB_STORE_NAME).get(FM27_STORAGE_KEY);
-      req.onsuccess = () => finish(req.result ? migratePersistedState(req.result) : null);
-      req.onerror = () => finish(null);
+      const store = tx.objectStore(IDB_STORE_NAME);
+      const stateReq = store.get(FM27_STORAGE_KEY);
+      const hydratedReq = store.get(FM27_HYDRATED_SAVE_KEY);
+
+      let stateDone = false;
+      let hydratedDone = false;
+      let rawState: unknown = undefined;
+      let rawHydrated: unknown = undefined;
+
+      const tryComplete = () => {
+        if (!stateDone || !hydratedDone) return;
+        if (!rawState || typeof rawState !== 'object') {
+          finish(null);
+          return;
+        }
+        const mergedRecord =
+          rawHydrated !== undefined && rawHydrated !== null
+            ? { ...(rawState as Record<string, unknown>), hydratedFmSave: rawHydrated }
+            : rawState;
+        const migrated = migratePersistedState(mergedRecord);
+        if (migrated) {
+          lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
+        }
+        finish(migrated);
+      };
+
+      stateReq.onsuccess = () => {
+        stateDone = true;
+        rawState = stateReq.result;
+        tryComplete();
+      };
+      hydratedReq.onsuccess = () => {
+        hydratedDone = true;
+        rawHydrated = hydratedReq.result;
+        tryComplete();
+      };
+      stateReq.onerror = () => finish(null);
+      hydratedReq.onerror = () => {
+        hydratedDone = true;
+        rawHydrated = undefined;
+        tryComplete();
+      };
       tx.onabort = () => finish(null);
     } catch {
+      evictCachedIdbConnection();
       finish(null);
     }
   });
@@ -819,26 +959,25 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
 export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
   await cancelAndDrainQueuedIdbWrites();
   const db = await openFm27IndexedDb();
+  lastPersistedHydratedRef = undefined;
   if (!db) return;
   return new Promise((resolve) => {
     let settled = false;
     const finish = () => {
       if (settled) return;
       settled = true;
-      try {
-        db.close();
-      } catch {
-        // ignore close errors
-      }
       resolve();
     };
     try {
       const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-      tx.objectStore(IDB_STORE_NAME).delete(FM27_STORAGE_KEY);
+      const store = tx.objectStore(IDB_STORE_NAME);
+      store.delete(FM27_STORAGE_KEY);
+      store.delete(FM27_HYDRATED_SAVE_KEY);
       tx.oncomplete = () => finish();
       tx.onerror = () => finish();
       tx.onabort = () => finish();
     } catch {
+      evictCachedIdbConnection();
       finish();
     }
   });

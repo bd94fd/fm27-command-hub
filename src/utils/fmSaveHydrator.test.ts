@@ -587,8 +587,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=54 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=54');
+test('Worker cache-buster is bumped to ?v=55 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=55');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1352,10 +1352,10 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8',
   );
 
-  // Worker, mapper, and client cache-buster synced to ?v=54
-  assert.equal(WORKER_CACHE_BUSTER, '?v=54');
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=54/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=54"/);
+  // Worker, mapper, and client cache-buster synced to ?v=55
+  assert.equal(WORKER_CACHE_BUSTER, '?v=55');
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=55/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=55"/);
   assert.match(clientSrc, /WORKER_CACHE_BUSTER/);
   assert.match(clientSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(clientSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
@@ -1657,7 +1657,7 @@ test('Progressive Checkpoint Recovery: resolves with latest valid squad checkpoi
     new ArrayBuffer(8),
   )) as DecodedFmSavePayload;
 
-  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=54');
+  assert.equal(capturedWorkerUrl, '/fm-save-worker.js?v=55');
   assert.equal(terminatedAfterStage3, true);
   assert.equal(recovered.players.length, 1);
   assert.equal(recovered.players[0].name, 'Quinten Boudry');
@@ -2160,21 +2160,27 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
     'Expected browser fallback progress update',
   );
 
-  // Case 2: Status reports serverDecodeAvailable: false -> skips /init and falls back directly
+  // Case 2: R228 direct-init skips /decode-status and falls back cleanly on HTTP 503 without flashing upload progress
+  let statusProbed = false;
   let initAttempted = false;
   let fallbackInvoked = false;
+  const stagesDisabled: FmSaveProgressStage[] = [];
   const fetchDisabled = (async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.includes('/decode-status')) statusProbed = true;
     if (url.includes('/decode-save/init')) initAttempted = true;
-    return new Response(JSON.stringify({ serverDecodeAvailable: false }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({ error: 'Native Python unavailable', serverDecodeAvailable: false }),
+      {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }) as typeof fetch;
 
   await decodeFmSaveWithServerFirst(
     new Blob([new Uint8Array([1, 2, 3])]),
-    undefined,
+    (s) => stagesDisabled.push(s),
     { fileName: 'disabled.fm', viewportWidth: 1440 },
     {
       fetchImpl: fetchDisabled,
@@ -2185,8 +2191,20 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
       },
     },
   );
-  assert.equal(initAttempted, false);
+  assert.equal(statusProbed, false, 'decodeFmSaveWithServerFirst must not call /decode-status');
+  assert.equal(
+    initAttempted,
+    true,
+    'decodeFmSaveWithServerFirst must call /decode-save/init directly',
+  );
   assert.equal(fallbackInvoked, true);
+  assert.equal(
+    stagesDisabled.some(
+      (s) => s.transport === 'server_upload' || /uploading save to server/i.test(s.label),
+    ),
+    false,
+    'Unavailable server fallback must not flash upload progress before init succeeds',
+  );
 
   // Case 3: Job returns { status: 'error', error: 'not a valid Football Manager (.fm) save file' } -> rejects cleanly WITHOUT triggering browser fallback
   let fallbackOnJobError = false;
@@ -3097,7 +3115,8 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
 
   // 4. Mapper: a 0-minute row can never overwrite active season stats
   assert.match(mapperSrc, /if new_mins < 1 and old_mins >= 1:/);
-  assert.match(mapperSrc, /return deep_scrub_ca_pa\(raw_payload\)/);
+  assert.match(mapperSrc, /def deep_scrub_ca_pa_in_place\(/);
+  assert.match(mapperSrc, /_scrub_state_section\("players_out"/);
 
   // 5. Squad table resets the mobile DOM cap whenever search/filters change
   assert.match(squadTableSrc, /setVisibleRowLimit\(35\)/);

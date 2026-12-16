@@ -403,3 +403,220 @@ test('R214: server HTTP 500 or missing uploadId failure stores structured failed
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R228: normal import forwards remembered layoutBase hint while forceRefresh omits layoutBase and still refreshes cache', async () => {
+  const { recordFm27BuildRun } = await import('../utils/fm27BuildMemory.ts');
+  const { buildFingerprintSaveCacheKey, SAVE_CACHE_STORE } =
+    await import('../services/saveCache.ts');
+  const { computeSaveFileFingerprint } = await import('../utils/saveFileFingerprint.ts');
+
+  const originalFetch = globalThis.fetch;
+  const originalWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalIndexedDbDesc = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+
+  const lsMap = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => lsMap.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      lsMap.set(key, value);
+    },
+    removeItem: (key: string) => {
+      lsMap.delete(key);
+    },
+    clear: () => {
+      lsMap.clear();
+    },
+    key: (index: number) => Array.from(lsMap.keys())[index] ?? null,
+    get length() {
+      return lsMap.size;
+    },
+  } as Storage;
+
+  const idbStore = new Map<string, unknown>();
+  const makeRequest = <T>(result: T) => {
+    const req: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
+    queueMicrotask(() => req.onsuccess?.());
+    return req;
+  };
+  const mockIdb = {
+    open: () => {
+      const db = {
+        objectStoreNames: { contains: (name: string) => name === SAVE_CACHE_STORE },
+        createObjectStore: () => ({}),
+        close: () => {},
+        transaction: () => {
+          const tx: {
+            oncomplete?: () => void;
+            onerror?: () => void;
+            onabort?: () => void;
+            objectStore: () => unknown;
+          } = {
+            objectStore: () => ({
+              get: (key: string) => makeRequest(idbStore.get(key)),
+              put: (value: { key: string }) => {
+                idbStore.set(value.key, value);
+                queueMicrotask(() => tx.oncomplete?.());
+                return makeRequest(undefined);
+              },
+              getAllKeys: () => makeRequest(Array.from(idbStore.keys())),
+              delete: (key: string) => {
+                idbStore.delete(key);
+                return makeRequest(undefined);
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: { result: unknown; onsuccess?: () => void; onupgradeneeded?: () => void } = {
+        result: db,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { localStorage: mockLocalStorage },
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: mockLocalStorage,
+  });
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    writable: true,
+    value: mockIdb,
+  });
+
+  try {
+    const decodedPayload = {
+      meta: {
+        game: 'FM27',
+        build: '27.2.0',
+        knownBuild: true,
+        patchCompatibility: {
+          detectedBuild: '27.2.0',
+          layoutStatus: 'known',
+          layoutBase: '27.1',
+          sections: [{ id: 'players', label: 'Players', status: 'clean', fallbacks: 0 }],
+        },
+        saveName: 'hint_test.fm',
+        gameDateIso: '2027-11-15',
+        gameDateDmy: '15/11/2027',
+        clubUid: 1,
+        clubName: 'KVV Zelzate',
+        managerName: 'Bobby Dean',
+        balance: 150000,
+        fmsaveVersion: '0.16.0',
+        fastSync: false,
+      },
+      players: [
+        {
+          uid: 1,
+          name: 'Player One',
+          position: 'ST',
+          attributes: { finishing: 13 },
+        },
+      ],
+      playedMatches: [],
+      upcomingFixtures: [],
+      tactics: [],
+      activeInjuries: [],
+      mentoring: [],
+    };
+
+    // Seed build memory so getLatestRememberedLayoutBase() returns '26.1.1'
+    recordFm27BuildRun(decodedPayload as never, mockLocalStorage);
+
+    const finishBodies: Array<Record<string, unknown>> = [];
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.endsWith('/decode-save/init')) {
+        return new Response(
+          JSON.stringify({
+            uploadId: '99999999-2222-4333-8444-555555555555',
+            supportsParallelChunks: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true, bytesReceived: 9 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/decode-save/finish')) {
+        finishBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+        return new Response(JSON.stringify({ jobId: '88888888-2222-4333-8444-555555555555' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/decode-save/job/')) {
+        return new Response(
+          JSON.stringify({
+            status: 'done',
+            progress: 'Complete',
+            payload: decodedPayload,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    const save = makeFile('hint_test.fm');
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'server',
+        fastSync: false,
+      }),
+    );
+
+    // 1. Normal import forwards remembered layoutBase '27.1' and never probes /decode-status
+    await ingest([save]);
+    assert.equal(
+      requestedUrls.some((u) => u.includes('/decode-status')),
+      false,
+      'Normal server import must not probe /decode-status',
+    );
+    assert.equal(finishBodies.length, 1);
+    assert.equal(finishBodies[0].layoutBase, '27.1');
+
+    // Clear cache to confirm forceRefresh writes a fresh r16: entry
+    idbStore.clear();
+
+    // 2. forceRefresh omits layoutBase and still refreshes the r16: cache entry
+    await ingest([save], { forceRefresh: true });
+    assert.equal(finishBodies.length, 2);
+    assert.equal(finishBodies[1].layoutBase, undefined);
+
+    // Wait a tick for the fire-and-forget cache write promise
+    await new Promise((r) => setTimeout(r, 25));
+    const expectedFp = await computeSaveFileFingerprint(save);
+    assert.ok(expectedFp?.startsWith('r16:'));
+    const expectedKey = buildFingerprintSaveCacheKey(expectedFp!, 'club_and_division', false);
+    assert.ok(idbStore.has(expectedKey), 'forceRefresh must still refresh the r16: cache entry');
+  } finally {
+    globalThis.fetch = originalFetch;
+    const restoreProp = (key: string, desc: PropertyDescriptor | undefined) => {
+      if (desc) {
+        Object.defineProperty(globalThis, key, desc);
+      } else {
+        delete (globalThis as Record<string, unknown>)[key];
+      }
+    };
+    restoreProp('window', originalWindowDesc);
+    restoreProp('localStorage', originalLocalStorageDesc);
+    restoreProp('indexedDB', originalIndexedDbDesc);
+  }
+});

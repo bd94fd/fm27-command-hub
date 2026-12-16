@@ -499,3 +499,68 @@ test('decodeFmSaveViaServer treats hung job polls as reconnectable timeouts rath
     },
   );
 });
+
+test('R228: decodeFmSaveWithServerFirst posts directly to /decode-save/init without /decode-status and falls back on 503, 404, and network errors without flashing upload progress', async () => {
+  const scenarios: Array<{
+    name: string;
+    respond: () => Promise<Response>;
+  }> = [
+    {
+      name: 'HTTP 503',
+      respond: async () => new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 }),
+    },
+    {
+      name: 'HTTP 404',
+      respond: async () => new Response('Not Found', { status: 404 }),
+    },
+    {
+      name: 'network error',
+      respond: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const requestedUrls: string[] = [];
+    const stages: Array<{ stage: string; transport?: string }> = [];
+    let fallbackCalled = false;
+
+    const mockFetch = (async (input: RequestInfo | URL) => {
+      requestedUrls.push(String(input));
+      return scenario.respond();
+    }) as typeof fetch;
+
+    const res = await decodeFmSaveWithServerFirst(
+      new Blob([new Uint8Array(12)]),
+      (s) => stages.push({ stage: s.stage, transport: s.transport }),
+      {
+        fileName: 'direct-init.fm',
+        chunkSizeBytes: 12,
+        pollIntervalMs: 10,
+        retryBaseDelayMs: 10,
+        enableOfflineAutoPause: false,
+      },
+      {
+        fetchImpl: mockFetch,
+        browserFallback: async () => {
+          fallbackCalled = true;
+          return makeDecodedPayload(`Fallback (${scenario.name})`);
+        },
+      },
+    );
+
+    assert.equal(fallbackCalled, true, `${scenario.name}: expected browserFallback`);
+    assert.equal(res.meta.clubName, `Fallback (${scenario.name})`);
+    assert.deepEqual(
+      requestedUrls,
+      ['/api/fm27/decode-save/init'],
+      `${scenario.name}: must hit /decode-save/init directly with zero /decode-status calls`,
+    );
+    assert.equal(
+      stages.some((s) => s.stage === 'upload' || s.transport === 'server_upload'),
+      false,
+      `${scenario.name}: must not emit upload progress before init succeeds`,
+    );
+  }
+});
