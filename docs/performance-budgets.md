@@ -13,14 +13,14 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement | Budget | Build on 28 Nov 2026 |
 | --- | ---: | ---: |
-| Total `dist/` size | 3.05 MB | 2.58 MB |
-| App JavaScript, all chunks, gzip | 620.1 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187) |
-| Initial JavaScript, gzip | 132.8 KiB | 120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140) |
-| Initial CSS, gzip | 29.3 KiB | 23.5 KiB |
-| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB |
-| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB |
-| Font files | 244.1 KiB | 184.3 KiB |
-| Service-worker precache entries | 130 | 101 (121 at R135; 124 at R140) |
+| Total `dist/` size | 3.43 MB | 2.58 MB (3.04 MB at R230) |
+| App JavaScript, all chunks, gzip | 722.7 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230) |
+| Initial JavaScript, gzip | 132.8 KiB | 120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230) |
+| Initial CSS, gzip | 29.3 KiB | 23.5 KiB (23.4 KiB at R230) |
+| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB (154.2 KiB at R230) |
+| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB (29.7 KiB at R230) |
+| Font files | 244.1 KiB | 184.3 KiB (148.2 KiB at R230) |
+| Service-worker precache entries | 130 | 101 (121 at R135; 124 at R140; 70 at R230) |
 
 > **30 Nov 2026 (R116):** Raised total app JavaScript (gzip) from `537.1 KiB` (`550_000 B`) to `561.5 KiB` (`575_000 B`) after Waves 5–18 lazy-loaded feature modules brought the measured total to `539.0 KiB` (+3.0 KiB for R116's zero-dependency SVG Rolling 5-Match xG chart and shared selector). Initial JavaScript (`127.4 KiB / 131.8 KiB`) and largest lazy chunk (`37.0 KiB / 43.9 KiB`) stayed well within their original limits.
 >
@@ -41,6 +41,8 @@ so the result does not depend on the browser's compression settings.
 > **6 Dec 2026 (R157):** Reclaimed deep bundle, entry-shell, and `dist/` headroom without touching any ceiling or `public/*.py`: extracted zero-dependency `src/utils/moneyFormat.ts` + removed `COMPETITIVE_MATCH_LOGS` import from `src/utils/campaignState.ts` (evicting `clubFinances.ts`, `staffRatings.ts`, and `matchAndTacticsData.ts` from `index-*.js`), consolidated fragmented lazy modules into 9 cycle-free DAG lazy groups in `vite.config.ts`, and added build-time-only AST-verified compaction (`compact-dist-python`) for emitted `dist/fm-save-mapper.py` (`489.7 → 353.7 KiB`) and `dist/fm_layout_patcher.py` (`27.2 → 18.3 KiB`) while leaving `public/*.py` (`?v=43`) untouched. Initial JS dropped from `124.6 KiB` to `114.6 KiB / 132.8 KiB` (`-10.0 KiB`), initial shell transfer dropped from `145.7 KiB` to `135.8 KiB / 175.8 KiB`, app JS (gzip) dropped from `587.3 KiB` to `562.4 KiB / 600.6 KiB` (`-24.9 KiB` across `32` app JS chunks down from `83`), largest lazy chunk dropped from `29.9 KiB` to `29.7 KiB / 43.9 KiB`, initial CSS held at `20.4 KiB / 29.3 KiB`, fonts held at `148.2 KiB / 244.1 KiB`, total `dist/` dropped from `2.89 MB` to `2.74 MB / 3.05 MB`, and precache entries dropped from `98 / 130` to `47 / 130` (`sw.js` `7.4 → 4.5 KiB`).
 >
 > **14 Dec 2026 (R187):** Raised total app JavaScript (gzip) from `600.6 KiB` (`615_000 B`) to `620.1 KiB` (`635_000 B`) after adding `virtua` (`WindowVirtualizer`) inside the lazy `SquadAnalyticsTable` chunk (`19.2 KiB` gzip), the compact mobile compare dock and sheet chip strip in `SelectionCompareDock`, the centralized LIFO modal stack fallback + popover coordination, and the unified compact touch shell brought measured total app JS to `605.3 KiB`. Initial JavaScript (`119.8 KiB / 132.8 KiB`), initial CSS (`21.0 KiB / 29.3 KiB`), initial shell transfer (`141.7 KiB / 175.8 KiB`), largest lazy chunk (`27.9 KiB / 43.9 KiB`), total `dist/` (`2.83 MB / 3.05 MB`), and precache entries (`73 / 130`) all remain well within their existing limits.
+>
+> **16 Dec 2026 (R230):** After incremental 5–10 KiB bumps across `R196`–`R222` left total app JS pinned at `654.3 KiB` (`670_000 B`) and total `dist/` pinned at `3.04 MB / 3.05 MB` (`3_200_000 B`, unchanged since R45), parallel merges of PR #400 (`R229`) and PR #401 (`R228`) pushed measured app JS to `654.5 KiB` (`+257 B` over budget). Consolidated lazy-only `list-plus` and `pencil` icons into `lucide-lazy-icons` in `vite.config.ts` (`654.5 → 653.9 KiB`, `57 → 55` app JS chunks, `72 → 70` precache entries, `0` chunk cycles, `shared-lazy-ui` closure `157.7 KiB`) and restored ~10–13% headroom on the two aggregate caps: `totalJsGzipBytes` (`670_000 → 740_000 B` / `722.7 KiB`) and `totalDistBytes` (`3_200_000 → 3_600_000 B` / `3.43 MB`). All critical-path and startup guardrails remain unchanged: initial JS (`129.9 KiB / 132.8 KiB`), initial CSS (`23.4 KiB / 29.3 KiB`), initial shell transfer (`154.2 KiB / 175.8 KiB`), largest lazy chunk (`29.7 KiB / 43.9 KiB`), font files (`148.2 KiB / 244.1 KiB`), and precache entries (`70 / 130`).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

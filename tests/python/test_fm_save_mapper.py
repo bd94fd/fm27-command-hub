@@ -13,7 +13,8 @@ import struct
 import sys
 import types
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
+from unittest import mock
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -155,12 +156,24 @@ class TestFmSaveMapperHardening(unittest.TestCase):
                 }
             ]
 
-        _seed()
-        dict_payload = mapper._finalize_payload_dict()
-        _seed()
-        step_payload = json.loads(mapper.step_finalize())
+        fixed_now = datetime(2027, 2, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz: timezone | None = None) -> datetime:
+                return fixed_now if tz is None else fixed_now.astimezone(tz)
+
+        with mock.patch.object(layout_patcher, "datetime", _FixedDateTime):
+            _seed()
+            dict_payload = mapper._finalize_payload_dict()
+            _seed()
+            step_payload = json.loads(mapper.step_finalize())
 
         self.assertEqual(dict_payload, step_payload)
+        self.assertEqual(
+            step_payload["meta"]["patchCompatibility"]["generatedAtIso"],
+            "2027-02-15T12:00:00+00:00",
+        )
         p0 = step_payload["players"][0]
         self.assertNotIn("ca", p0)
         self.assertNotIn("pa", p0)
