@@ -268,14 +268,15 @@ export function normalizeImportedTrainingSchedule(
 }
 
 /**
- * Validates raw persisted or imported JSON against the FM27 Command Hub v1/v2 schema.
+ * Validates the core required structure (root object, players array, matches array)
+ * needed to safely migrate or salvage persisted FM27 Command Hub state.
  */
-export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
-  const errors: string[] = [];
+export function validateCoreStateSchema(raw: unknown): StateSchemaValidationResult {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { valid: false, errors: ['Root payload must be a JSON object'] };
   }
 
+  const errors: string[] = [];
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.players)) {
     errors.push('Missing or invalid "players" array');
@@ -283,6 +284,21 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
   if (!Array.isArray(obj.matches)) {
     errors.push('Missing or invalid "matches" array');
   }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Validates raw persisted or imported JSON against the FM27 Command Hub v1/v2 schema.
+ */
+export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
+  const coreValidation = validateCoreStateSchema(raw);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return coreValidation;
+  }
+
+  const errors: string[] = [...coreValidation.errors];
+  const obj = raw as Record<string, unknown>;
   if (
     obj.schemaVersion !== undefined &&
     (typeof obj.schemaVersion !== 'number' ||
@@ -390,12 +406,20 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
  * without losing any existing fields including customSlotsByShape.
  */
 export function migratePersistedState(raw: unknown): FmHubPersistedState | null {
-  const validation = validateStateSchema(raw);
-  if (!validation.valid) return null;
+  const coreValidation = validateCoreStateSchema(raw);
+  if (!coreValidation.valid) return null;
+
+  const strictValidation = validateStateSchema(raw);
+  if (!strictValidation.valid) {
+    console.warn(
+      'Persisted FM27 state had malformed optional fields; salvaging core campaign state:',
+      strictValidation.errors,
+    );
+  }
 
   const parsed = raw as Partial<FmHubPersistedState>;
   const activeShape: FormationPresetKey =
-    parsed.activeShape && VALID_SHAPES.has(parsed.activeShape)
+    typeof parsed.activeShape === 'string' && VALID_SHAPES.has(parsed.activeShape)
       ? parsed.activeShape
       : '4-3-3 DM Wide';
 
@@ -428,7 +452,11 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
   const archivedSaveSnapshots: ArchivedSaveSnapshot[] = Array.isArray(parsed.archivedSaveSnapshots)
     ? parsed.archivedSaveSnapshots.filter(
         (snap): snap is ArchivedSaveSnapshot =>
-          Boolean(snap) && typeof snap.id === 'string' && typeof snap.saveDate === 'string',
+          Boolean(snap) &&
+          typeof snap === 'object' &&
+          !Array.isArray(snap) &&
+          typeof snap.id === 'string' &&
+          typeof snap.saveDate === 'string',
       )
     : [];
 
@@ -443,7 +471,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
       typeof parsed.leagueStandingSub === 'string' ? parsed.leagueStandingSub : '--',
     wageSpend: typeof parsed.wageSpend === 'string' ? parsed.wageSpend : '--',
     balance: typeof parsed.balance === 'string' ? parsed.balance : '--',
-    clubName: parsed.clubName,
+    clubName: typeof parsed.clubName === 'string' ? parsed.clubName : undefined,
     players: Array.isArray(parsed.players) ? parsed.players : [],
     matches: Array.isArray(parsed.matches) ? parsed.matches : [],
     staff: Array.isArray(parsed.staff) ? parsed.staff : [],

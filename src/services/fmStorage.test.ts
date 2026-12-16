@@ -3,14 +3,17 @@ import assert from 'node:assert/strict';
 import {
   savePersistedFmState,
   loadPersistedFmState,
+  loadPersistedFmStateFromIndexedDb,
   clearPersistedFmState,
   loadTrackedScoutTargets,
   saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
   isScoutTargetTracked,
   CURRENT_SCHEMA_VERSION,
+  FM27_STORAGE_KEY,
   FM27_TRACKED_TARGETS_KEY,
   migratePersistedState,
+  validateCoreStateSchema,
   validateStateSchema,
 } from './fmStorage';
 import {
@@ -20,7 +23,7 @@ import {
   parseFmStateBackupJson,
 } from './fmBackup';
 import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores';
-import { PlayerRecord, MatchLogEntry } from '../types/fm27';
+import { PlayerRecord, MatchLogEntry, ShortlistRecord } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
 
 // Mock localStorage for Node test runner
@@ -1009,5 +1012,199 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
       null,
       `Expected legacy restore to clear ${entry.storageKey}`,
     );
+  }
+});
+
+test('R267: migratePersistedState, storage loaders, and backup parser salvage core state when optional fields are malformed while validateStateSchema stays strict', async () => {
+  mockLocalStorage.clear();
+
+  const sampleShortlist: ShortlistRecord = {
+    id: 'sl-1',
+    name: 'Summer Priority ST',
+    description: 'Free transfer strikers',
+    createdAt: '2027-09-18T12:00:00.000Z',
+    playerIds: [samplePlayer.id],
+  };
+
+  const malformedOptionalPayload = {
+    version: 1,
+    schemaVersion: 0, // invalid positive integer
+    lastSyncedAt: '2027-09-18T12:00:00.000Z',
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    clubName: 12345, // non-string should normalize to undefined
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    shortlists: [sampleShortlist],
+    hydratedFmSave: null,
+    activeShape: '9-0-1-Invalid',
+    customSlots: [
+      { slotId: 999 },
+      { slotId: 'ST', ipRole: 'Poacher', oopRole: 'Pressing Forward' },
+    ],
+    customSlotsByShape: {
+      'Invalid-Shape': [{ slotId: 'ST', ipRole: 'Poacher', oopRole: 'Pressing Forward' }],
+      '4-4-2': [{ slotId: 'GK', ipRole: 'Sweeper Keeper', oopRole: 'Sweeper Keeper' }],
+    },
+    customTacticPresets: [
+      { id: '', name: 'Broken', shape: '9-9-9', slots: 'bad' },
+      {
+        id: 'away-counter',
+        name: 'Away Counter',
+        shape: '4-4-2',
+        slots: [{ slotId: 'ST', ipRole: 'Poacher', oopRole: 'Pressing Forward' }],
+      },
+    ],
+    activeTacticPresetId: 42,
+    importedTrainingSchedule: { sourceLabel: 'Broken', days: [] },
+    applyToAnalystOnly: 'yes',
+    archivedSaveSnapshots: [
+      ['array-not-object'],
+      null,
+      'string-entry',
+      {
+        id: 'snap-valid',
+        saveDate: '18/09/2027',
+        clubName: 'KVV Zelzate',
+        savedAt: '2027-09-18T12:00:00.000Z',
+        playersCount: 1,
+        matchesCount: 1,
+      },
+    ],
+  };
+
+  // Strict schema validator must still reject malformed optional fields
+  const strictResult = validateStateSchema(malformedOptionalPayload);
+  assert.equal(strictResult.valid, false);
+  assert.ok(strictResult.errors.length >= 5);
+
+  // Core schema validator accepts the payload because root, players, and matches are valid
+  const coreResult = validateCoreStateSchema(malformedOptionalPayload);
+  assert.equal(coreResult.valid, true);
+  assert.deepEqual(coreResult.errors, []);
+
+  // migratePersistedState salvages core data, normalizes optional fields, and logs a warning
+  const warnings: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args);
+  };
+
+  const win = (
+    globalThis as unknown as {
+      window: { localStorage: typeof mockLocalStorage; indexedDB?: unknown };
+    }
+  ).window;
+
+  try {
+    const migrated = migratePersistedState(malformedOptionalPayload);
+    assert.ok(migrated);
+    assert.equal(warnings.length, 1);
+    assert.equal(migrated.schemaVersion, CURRENT_SCHEMA_VERSION);
+    assert.equal(migrated.clubName, undefined);
+    assert.equal(migrated.players.length, 1);
+    assert.equal(migrated.players[0].name, 'Mbey Epolo');
+    assert.equal(migrated.matches.length, 1);
+    assert.equal(migrated.matches[0].opponent, 'Jong Cercle');
+    assert.equal(migrated.shortlists?.length, 1);
+    assert.equal(migrated.shortlists?.[0].name, 'Summer Priority ST');
+    assert.equal(migrated.activeShape, '4-3-3 DM Wide');
+    assert.equal(migrated.customSlots?.length, 1);
+    assert.equal(migrated.customSlots?.[0].slotId, 'ST');
+    assert.equal(migrated.customSlotsByShape?.['4-4-2']?.length, 1);
+    assert.equal(migrated.customTacticPresets?.length, 1);
+    assert.equal(migrated.customTacticPresets?.[0].id, 'away-counter');
+    assert.equal(migrated.activeTacticPresetId, 'away-counter');
+    assert.equal(migrated.importedTrainingSchedule, undefined);
+    assert.equal(migrated.applyToAnalystOnly, true);
+    assert.equal(migrated.archivedSaveSnapshots?.length, 1);
+    assert.equal(migrated.archivedSaveSnapshots?.[0].id, 'snap-valid');
+
+    // When all customTacticPresets entries are broken, normalizer falls back to default presets
+    const allBrokenPresets = migratePersistedState({
+      ...malformedOptionalPayload,
+      customTacticPresets: [{ id: '', name: 'Broken', shape: '9-9-9', slots: 'bad' }],
+    });
+    assert.ok(allBrokenPresets);
+    assert.equal(allBrokenPresets.customTacticPresets?.length, 3);
+    assert.equal(allBrokenPresets.activeTacticPresetId, 'home');
+
+    // loadPersistedFmState (localStorage) salvages the same payload
+    mockLocalStorage.setItem(FM27_STORAGE_KEY, JSON.stringify(malformedOptionalPayload));
+    const loadedLocal = loadPersistedFmState();
+    assert.ok(loadedLocal);
+    assert.equal(loadedLocal.players[0].name, 'Mbey Epolo');
+    assert.equal(loadedLocal.matches[0].opponent, 'Jong Cercle');
+    assert.equal(loadedLocal.shortlists?.[0].name, 'Summer Priority ST');
+    assert.equal(loadedLocal.clubName, undefined);
+
+    // loadPersistedFmStateFromIndexedDb salvages the same payload
+    win.indexedDB = {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            transaction: () => ({
+              objectStore: () => ({
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {
+                    result: key === FM27_STORAGE_KEY ? malformedOptionalPayload : null,
+                  };
+                  setTimeout(() => {
+                    if (typeof getReq.onsuccess === 'function') {
+                      (getReq.onsuccess as () => void)();
+                    }
+                  }, 0);
+                  return getReq;
+                },
+              }),
+            }),
+            close: () => {},
+          },
+        };
+        setTimeout(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        }, 0);
+        return req;
+      },
+    };
+    const loadedIdb = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(loadedIdb);
+    assert.equal(loadedIdb.players[0].name, 'Mbey Epolo');
+    assert.equal(loadedIdb.matches[0].opponent, 'Jong Cercle');
+    assert.equal(loadedIdb.shortlists?.[0].name, 'Summer Priority ST');
+    assert.equal(loadedIdb.clubName, undefined);
+
+    // parseFmStateBackupJson salvages the same payload
+    const parsedBackup = parseFmStateBackupJson(JSON.stringify(malformedOptionalPayload));
+    assert.equal(parsedBackup.ok, true);
+    if (parsedBackup.ok) {
+      assert.equal(parsedBackup.backup.state.players[0].name, 'Mbey Epolo');
+      assert.equal(parsedBackup.backup.state.matches[0].opponent, 'Jong Cercle');
+      assert.equal(parsedBackup.backup.state.shortlists?.[0].name, 'Summer Priority ST');
+      assert.equal(parsedBackup.backup.state.clubName, undefined);
+    }
+
+    // Core schema failures still return null / invalid_schema
+    assert.equal(validateCoreStateSchema(null).valid, false);
+    assert.equal(validateCoreStateSchema([]).valid, false);
+    assert.equal(validateCoreStateSchema({ players: 'bad', matches: [] }).valid, false);
+    assert.equal(validateCoreStateSchema({ players: [], matches: 'bad' }).valid, false);
+
+    assert.equal(migratePersistedState(null), null);
+    assert.equal(migratePersistedState([]), null);
+    assert.equal(migratePersistedState({ players: 'bad', matches: [] }), null);
+    assert.equal(migratePersistedState({ players: [], matches: 'bad' }), null);
+
+    assert.deepEqual(
+      parseFmStateBackupJson(JSON.stringify({ players: [], matches: 'not-an-array' })),
+      { ok: false, error: 'invalid_schema' },
+    );
+  } finally {
+    console.warn = originalWarn;
+    delete win.indexedDB;
   }
 });
