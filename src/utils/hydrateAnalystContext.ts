@@ -7,11 +7,13 @@ import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isSuspensionActiveForCompetition } from './bestXiSolver';
 import { buildSaveDataQualityReport, formatSaveDataQualityForAnalyst } from './saveDataQuality';
 import { normalizeJobVacancy } from './jobVacancies';
+import { buildSponsorshipPanelRows, filterUsableSponsorshipDeals } from './clubFinances';
 import {
-  buildSponsorshipPanelRows,
-  filterUsableSponsorshipDeals,
+  DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
-} from './clubFinances';
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 import { formatAge, formatNation } from './squadViewHelpers';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import { formatContractClauseSummary } from './recruitmentHelpers';
@@ -38,6 +40,7 @@ export interface AnalystSaveContextInput {
   newlyAddedCount: number;
   recruitmentTargets: RecruitmentTarget[];
   suspensions: ActiveSuspensionRecord[];
+  currencySymbol?: CurrencySymbol;
 }
 
 /**
@@ -119,7 +122,12 @@ export function buildAnalystSaveContext({
   newlyAddedCount,
   recruitmentTargets,
   suspensions: activeSuspensionsList,
+  currencySymbol: explicitCurrencySymbol,
 }: AnalystSaveContextInput): string {
+  const currencySymbol =
+    explicitCurrencySymbol ??
+    resolveCurrencySymbol(balanceLabel, wageComplianceLabel) ??
+    DEFAULT_CURRENCY_SYMBOL;
   const nextFixtureCompetition = decoded.upcomingFixtures[0]?.competition || null;
 
   const playedLines = decoded.playedMatches
@@ -278,7 +286,7 @@ export function buildAnalystSaveContext({
         parts.push(`Club Opt +${cd.optionalExtensionYears}y`);
       }
       for (const rc of cd.releaseClauses || []) {
-        parts.push(`${rc.type} ${formatClubMoney(rc.amount)}`);
+        parts.push(`${rc.type} ${formatClubMoney(rc.amount, currencySymbol)}`);
       }
       for (const oc of cd.otherClauses || []) {
         parts.push(formatContractClauseSummary(oc));

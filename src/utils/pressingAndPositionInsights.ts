@@ -9,6 +9,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { PlayerMatchRating } from '../types/fmSave';
+import { MISSING_VALUE } from './displayValue';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 
 export interface PressingLeaderRow {
@@ -86,7 +87,7 @@ export function buildSquadPressingLeaderboard(
     candidates.push({
       playerId: p.id,
       name: p.name,
-      position: p.position || '—',
+      position: p.position || MISSING_VALUE,
       minutes: typeof p.minutes === 'number' && Number.isFinite(p.minutes) ? p.minutes : 0,
       pressuresAttempted: attempted,
       pressuresCompleted: completed,

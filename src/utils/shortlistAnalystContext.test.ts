@@ -132,7 +132,7 @@ test('readShortlistTargetAttribute & formatShortlistTargetAttributes never inven
     attributes: {},
   });
   assert.equal(readShortlistTargetAttribute(emptyAttrsTarget, 'stamina'), null);
-  assert.equal(formatShortlistTargetAttributes(emptyAttrsTarget), 'Attrs:N/A');
+  assert.equal(formatShortlistTargetAttributes(emptyAttrsTarget), 'Attrs:--');
 
   const legacyKeyTarget = makeShortlistTarget(9002, 'Legacy Keys', {
     attributes: { keyPace: 14, keyStamina: 16, keyDecision: 13 },

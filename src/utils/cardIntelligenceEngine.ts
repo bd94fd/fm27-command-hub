@@ -5,7 +5,7 @@ import {
   LastMatchTacticBlueprint,
   RecruitmentTarget,
 } from '../types/fmSave';
-import { formatClubMoney } from './clubFinances';
+import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { evaluatePlayerClubDna } from './clubDnaEngine';
 import {
   buildScoutTargetPlayerRecord,
@@ -338,8 +338,10 @@ export function evaluateScoutTargetCard(
     activeTactic?: LastMatchTacticBlueprint | null;
     governance?: ClubGovernanceState | null;
     clubDnaWeights?: Parameters<typeof evaluatePlayerClubDna>[2];
+    currencySymbol?: CurrencySymbol;
   },
 ): ScoutCardIntelligenceSummary {
+  const currencySymbol = options?.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
   const synthetic = buildScoutTargetPlayerRecord(target);
   const dna = evaluatePlayerClubDna(
     synthetic.position,
@@ -411,7 +413,8 @@ export function evaluateScoutTargetCard(
 
   const weeklyWage = Math.max(0, Math.round(target.demandedWageEur || 0));
   const annual3Yr = weeklyWage * 52 * 3;
-  const cost3YrLabel = weeklyWage === 0 ? 'Wage TBD' : `${formatClubMoney(annual3Yr)} / 3y`;
+  const cost3YrLabel =
+    weeklyWage === 0 ? 'Wage TBD' : `${formatClubMoney(annual3Yr, currencySymbol)} / 3y`;
 
   const valueTag = target.isFreeAgent
     ? 'Free Agent'

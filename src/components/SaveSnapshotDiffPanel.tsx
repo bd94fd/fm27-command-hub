@@ -36,10 +36,12 @@ import {
   MISSING_VALUE,
   formatExactMoney,
   formatExactWeeklyWage,
+  formatSignedWeeklyWageDelta,
+  formatStarRating,
   formatWeeklyWage,
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
-import { deriveFootballSeasonLabel, formatSignedCurrency } from '../utils/matchScopeHelpers';
+import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -353,8 +355,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     });
 
     const formatVal = (v: number) => {
-      if (timelineMetric === 'avgAbility') return `${v.toFixed(2)}★`;
-      if (timelineMetric === 'totalWagePw') return formatExactMoney(v, currencySymbol);
+      if (timelineMetric === 'avgAbility') return formatStarRating(v);
+      if (timelineMetric === 'totalWagePw') return formatExactWeeklyWage(v, currencySymbol);
       if (timelineMetric === 'xgDiff') return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
       return `#${Math.round(v)}`;
     };
@@ -364,10 +366,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     const netDelta = lastVal - firstVal;
     const netDeltaLabel = (() => {
       if (timelineMetric === 'avgAbility') {
-        return `${netDelta >= 0 ? '+' : ''}${netDelta.toFixed(2)}★`;
+        return formatStarRating(netDelta, { signed: true });
       }
       if (timelineMetric === 'totalWagePw') {
-        return `${formatSignedCurrency(netDelta)}/wk`;
+        return formatSignedWeeklyWageDelta(netDelta, currencySymbol);
       }
       if (timelineMetric === 'xgDiff') {
         return `${netDelta >= 0 ? '+' : ''}${netDelta.toFixed(2)} xGD`;
@@ -656,7 +658,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
-                      {diff.kpiDeltas.toAvgAbility.toFixed(2)}★
+                      {formatStarRating(diff.kpiDeltas.toAvgAbility)}
                     </span>
                     <span
                       className={
@@ -667,8 +669,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             : 'text-slate-400'
                       }
                     >
-                      {diff.kpiDeltas.avgAbilityDelta >= 0 ? '+' : ''}
-                      {diff.kpiDeltas.avgAbilityDelta.toFixed(2)}★
+                      {formatStarRating(diff.kpiDeltas.avgAbilityDelta, { signed: true })}
                     </span>
                   </div>
                 </div>
@@ -677,14 +678,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   <div className="type-label text-slate-400">Player Wages (Basic)</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
-                      {formatExactMoney(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
+                      {formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
                     </span>
                     <span
                       className={
                         diff.kpiDeltas.totalWageDeltaPw <= 0 ? 'text-emerald-400' : 'text-amber-400'
                       }
                     >
-                      {formatSignedCurrency(diff.kpiDeltas.totalWageDeltaPw)}
+                      {formatSignedWeeklyWageDelta(diff.kpiDeltas.totalWageDeltaPw, currencySymbol)}
                     </span>
                   </div>
                   {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&

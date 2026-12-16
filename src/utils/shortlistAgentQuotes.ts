@@ -11,8 +11,12 @@
 
 import type { RecruitmentTarget } from '../types/fmSave';
 import { resolveBrowserStorage } from './browserStorage';
-import { formatClubMoney } from './clubFinances';
-import { formatWeeklyWage } from './squadViewHelpers';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 
 export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
 
@@ -302,7 +306,10 @@ export function applyAgentQuotesToTargets(
   });
 }
 
-export function formatAgentQuoteBadge(quote: ShortlistAgentQuote): {
+export function formatAgentQuoteBadge(
+  quote: ShortlistAgentQuote,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): {
   label: string;
   tone: 'emerald' | 'amber' | 'rose';
 } {
@@ -316,11 +323,11 @@ export function formatAgentQuoteBadge(quote: ShortlistAgentQuote): {
       : quote.dealType === 'loan_1yr'
         ? '1-Yr Loan'
         : quote.quotedFee !== null && quote.quotedFee > 0
-          ? formatClubMoney(quote.quotedFee)
+          ? formatClubMoney(quote.quotedFee, currencySymbol)
           : 'Perm';
   const wageText =
     quote.quotedWagePw !== null && quote.quotedWagePw > 0
-      ? ` · ${formatWeeklyWage(quote.quotedWagePw)}`
+      ? ` · ${formatWeeklyWage(quote.quotedWagePw, currencySymbol)}`
       : '';
   return {
     label: `Agent: ${interestText} · ${dealText}${wageText}`,
@@ -336,6 +343,7 @@ export function formatAgentQuotesForAnalyst(
   targets: readonly RecruitmentTarget[],
   quotes: ShortlistAgentQuoteMap,
   maxChars = 650,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string | null {
   const entries: string[] = [];
   const targetByUid = new Map(targets.map((t) => [String(t.uid), t]));
@@ -343,10 +351,10 @@ export function formatAgentQuotesForAnalyst(
   for (const [uidStr, quote] of Object.entries(quotes)) {
     const target = targetByUid.get(uidStr);
     if (!target) continue;
-    const badge = formatAgentQuoteBadge(quote);
+    const badge = formatAgentQuoteBadge(quote, currencySymbol);
     const feeBit =
       quote.dealType === 'loan_1yr' && quote.quotedFee !== null && quote.quotedFee > 0
-        ? ` (loan fee ${formatClubMoney(quote.quotedFee)})`
+        ? ` (loan fee ${formatClubMoney(quote.quotedFee, currencySymbol)})`
         : '';
     const noteBit = quote.notes ? ` — "${quote.notes}"` : '';
     entries.push(`- ${target.name} (${target.primaryPosition}): ${badge.label}${feeBit}${noteBit}`);

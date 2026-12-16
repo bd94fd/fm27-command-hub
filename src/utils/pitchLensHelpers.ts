@@ -15,11 +15,15 @@ import {
   isSuspensionActiveForCompetition,
   type SolvedSlot,
 } from './bestXiSolver';
-import { formatClubMoney } from './clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
 import { buildScoutTargetPlayerRecord } from './recruitmentHelpers';
 import type { RestDefenseSlotNode } from './restDefenseEngine';
 import { formatAgentQuoteBadge, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
-import { formatWeeklyWage } from './squadViewHelpers';
 
 export type PitchLensMode = 'roles' | 'status' | 'rest-defense' | 'form';
 export type PitchPhaseToggle = 'ip' | 'oop';
@@ -245,6 +249,7 @@ export function findShortlistCoverTargets(
   slot: SolvedSlot,
   quotes: ShortlistAgentQuoteMap = {},
   limit = 3,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): ShortlistCoverCandidate[] {
   if (!targets.length || limit <= 0) return [];
 
@@ -265,15 +270,15 @@ export function findShortlistCoverTargets(
     );
     if (!score.isNaturalPosition && score.combinedFitPct < 60) continue;
 
-    const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
+    const quoteBadge = quote ? formatAgentQuoteBadge(quote, currencySymbol) : null;
 
     let wageLabel = 'Wage unverified';
     if (quote?.quotedWagePw && quote.quotedWagePw > 0) {
-      wageLabel = `${formatWeeklyWage(quote.quotedWagePw)} (Agent)`;
+      wageLabel = `${formatWeeklyWage(quote.quotedWagePw, currencySymbol)} (Agent)`;
     } else if (target.currentWagePw && target.currentWagePw > 0) {
-      wageLabel = `Now ${formatWeeklyWage(target.currentWagePw)} · ask agent`;
+      wageLabel = `Now ${formatWeeklyWage(target.currentWagePw, currencySymbol)} · ask agent`;
     } else if (target.demandedWageEur && target.demandedWageEur > 0) {
-      wageLabel = `${formatWeeklyWage(target.demandedWageEur)} (Est.)`;
+      wageLabel = `${formatWeeklyWage(target.demandedWageEur, '€')} (Est.)`;
     }
 
     let dealLabel = 'Check Availability';
@@ -286,7 +291,7 @@ export function findShortlistCoverTargets(
             : 'Permanent';
       dealLabel =
         quote.quotedFee && quote.quotedFee > 0
-          ? `${baseDeal} · ${formatClubMoney(quote.quotedFee)}`
+          ? `${baseDeal} · ${formatClubMoney(quote.quotedFee, currencySymbol)}`
           : baseDeal;
     } else if (target.isFreeAgent) {
       dealLabel = 'Free Agent';

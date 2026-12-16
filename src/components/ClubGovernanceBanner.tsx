@@ -17,7 +17,9 @@ import {
   formatCaptaincySummary,
   formatPendingContractRenewalsSummary,
 } from '../utils/clubGovernanceAndTactics';
-import { formatContractExpiry, formatWeeklyWage } from '../utils/squadViewHelpers';
+import { formatContractExpiry } from '../utils/squadViewHelpers';
+import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
+import { useCurrency } from '../context/CurrencyContext';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 
 interface ClubGovernanceBannerProps {
@@ -34,6 +36,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
   developerDiagnosticsEnabled = false,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [showPromises, setShowPromises] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
   const panelIdPrefix = useId();
@@ -55,8 +58,14 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
     playerPromiseAudits,
   } = governance;
   const boardRequestsSummary = formatBoardRequestsSummary(boardRequests);
-  const pendingRenewalsSummary = formatPendingContractRenewalsSummary(pendingContractRenewals);
-  const agentDiscussionsSummary = formatAgentContractDiscussionsSummary(agentContractDiscussions);
+  const pendingRenewalsSummary = formatPendingContractRenewalsSummary(
+    pendingContractRenewals,
+    currencySymbol,
+  );
+  const agentDiscussionsSummary = formatAgentContractDiscussionsSummary(
+    agentContractDiscussions,
+    currencySymbol,
+  );
   const captaincySummary = formatCaptaincySummary(captaincy);
 
   const atRiskAudits = playerPromiseAudits.filter(
@@ -106,12 +115,12 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           {managerContract.available ? (
             <div className="font-mono text-micro tabular-nums text-emerald-300">
               {managerContract.wagePw != null
-                ? formatWeeklyWage(managerContract.wagePw)
-                : 'Wage N/A'}
+                ? formatWeeklyWage(managerContract.wagePw, currencySymbol)
+                : MISSING_VALUE}
               {' · '}
               {managerContract.expires
                 ? formatContractExpiry(managerContract.expires)
-                : 'Expiry N/A'}
+                : MISSING_VALUE}
               {managerContract.contractExpiryMonths != null && (
                 <span className="text-slate-400"> ({managerContract.contractExpiryMonths}m)</span>
               )}

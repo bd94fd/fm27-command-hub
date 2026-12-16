@@ -8,9 +8,13 @@
  */
 
 import {
+  DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
   formatCompactCurrency,
   formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
+import {
   readSquadSortNumericValue,
   type EnrichedSquadRow,
   type SquadSortKey,
@@ -219,6 +223,7 @@ const ALWAYS_VISIBLE_ON_CARD: ReadonlySet<SquadSortKey> = new Set([
 export function formatActiveSortBadge(
   row: EnrichedSquadRow,
   sortKey: SquadSortKey,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): { label: string; value: string } | null {
   if (ALWAYS_VISIBLE_ON_CARD.has(sortKey)) return null;
   const meta = OPTION_BY_KEY.get(sortKey);
@@ -237,7 +242,7 @@ export function formatActiveSortBadge(
     if (p.marketValueCapped || p.marketValueState === 'capped') {
       return { label: meta.shortLabel, value: 'Not for sale' };
     }
-    return { label: meta.shortLabel, value: formatCompactCurrency(p.marketValue) };
+    return { label: meta.shortLabel, value: formatCompactCurrency(p.marketValue, currencySymbol) };
   }
   if (num === null) {
     return { label: meta.shortLabel, value: MISSING_VALUE };
@@ -288,7 +293,7 @@ export function formatActiveSortBadge(
     default:
       return {
         label: meta.shortLabel,
-        value: sortKey === 'wage' ? formatWeeklyWage(p.wagePw) : String(num),
+        value: sortKey === 'wage' ? formatWeeklyWage(p.wagePw, currencySymbol) : String(num),
       };
   }
 }

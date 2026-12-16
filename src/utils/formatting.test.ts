@@ -17,6 +17,7 @@ import {
   formatSignedClubMoney,
   formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
+  formatStarRating,
   formatWeeklyAmount,
   formatWeeklyWage,
   getCurrencyCode,
@@ -58,6 +59,10 @@ test('formatExactMoney and formatAnnualMoney format whole numbers with symbol an
 });
 
 test('formatCompactWeeklyWage / formatWeeklyWage formats weekly wages with /wk and respects currency symbol', () => {
+  assert.equal(formatCompactWeeklyWage(1_357_000, '£'), '£1.36M/wk');
+  assert.equal(formatCompactWeeklyWage(1_357_000, '€'), '€1.36M/wk');
+  assert.equal(formatCompactWeeklyWage(1_000_000, '$'), '$1.00M/wk');
+  assert.equal(formatWeeklyWage(1_357_000, '€'), '€1.36M/wk');
   assert.equal(formatWeeklyWage(248_000, '€'), '€248.0K/wk');
   assert.equal(formatCompactWeeklyWage(4_500, '€'), '€4.50K/wk');
   assert.equal(formatWeeklyWage(12_500, '€'), '€12.5K/wk');
@@ -66,6 +71,20 @@ test('formatCompactWeeklyWage / formatWeeklyWage formats weekly wages with /wk a
   assert.equal(formatWeeklyWage(-50, '£'), MISSING_VALUE);
   assert.equal(formatWeeklyWage(null, '£'), MISSING_VALUE);
   assert.equal(formatWeeklyWage(undefined), MISSING_VALUE);
+});
+
+test('formatStarRating formats canonical 1dp star ratings, signed deltas, and missing values', () => {
+  assert.equal(formatStarRating(3.5), '3.5★');
+  assert.equal(formatStarRating(4), '4.0★');
+  assert.equal(formatStarRating(3.76), '3.8★');
+  assert.equal(formatStarRating(0.5, { signed: true }), '+0.5★');
+  assert.equal(formatStarRating(-0.5, { signed: true }), '-0.5★');
+  assert.equal(formatStarRating(0, { signed: true }), '0.0★');
+  assert.equal(formatStarRating(-0.01, { signed: true }), '0.0★');
+  assert.equal(formatStarRating(null), MISSING_VALUE);
+  assert.equal(formatStarRating(undefined), MISSING_VALUE);
+  assert.equal(formatStarRating(Number.NaN), MISSING_VALUE);
+  assert.equal(formatStarRating(Number.POSITIVE_INFINITY), MISSING_VALUE);
 });
 
 test('formatExactWeeklyWage and formatSignedWeeklyWageDelta format exact, compact, and signed weekly amounts', () => {

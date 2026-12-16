@@ -4,12 +4,8 @@
  */
 
 import { FM27_ROLES, scorePlayerForFm27Role } from './fm27RoleMatcher';
-import {
-  formatAge,
-  formatContractExpiry,
-  formatNation,
-  formatWeeklyWage,
-} from './squadViewHelpers';
+import { formatAge, formatContractExpiry, formatNation } from './squadViewHelpers';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 import type { PlayerCardAnalysis } from './playerCardAnalysis';
 import type { PlayerRecord } from '../types/fm27';
 
@@ -38,6 +34,7 @@ export interface PlayerCardModelInput {
   effectiveOopRole: string;
   isGoalkeeper: boolean;
   scoutBadges: string[];
+  currencySymbol?: CurrencySymbol;
 }
 
 export const PLAYER_CARD_WIDTH = 760;
@@ -63,6 +60,7 @@ export function buildPlayerCardModel({
   effectiveOopRole,
   isGoalkeeper,
   scoutBadges,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL,
 }: PlayerCardModelInput): PlayerCardModel {
   const a = player.attributes;
   const ipRoleObj = FM27_ROLES.find(
@@ -108,7 +106,7 @@ export function buildPlayerCardModel({
     title: 'FM27 COMMAND HUB · DUAL-PHASE PLAYER CARD',
     name: player.name,
     starLine: `${player.ability.toFixed(1)}★ / ${player.potential.toFixed(1)}★ Pot  ·  ${player.position}`,
-    metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${player.preferredFoot || 'Right'} Foot · ${player.personality} · ${formatWeeklyWage(player.wagePw)} (exp ${formatContractExpiry(player.expires)})`,
+    metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${player.preferredFoot || 'Right'} Foot · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
     ipLine: `IN POSSESSION (IP): ${effectiveIpRole || player.ipRole} (${ipFitScore}% Fit)`,
     oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore}% Fit)`,
     engineSummary: `Physical ${analysis.physical.score}/100 (${analysis.physical.tier}) · Speed ${analysis.physical.speedIndex}/100 · Aerial ${analysis.physical.aerialIndex}/100 · Durability: ${analysis.physical.durability.tier}`,

@@ -20,7 +20,12 @@ import {
   TacticSlotAssignment,
   TacticTeamInstructions,
 } from '../types/fmSave';
-import { formatClubMoney, formatWeeklyAmount } from './clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyAmount,
+  type CurrencySymbol,
+} from './formatting';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { classifyMatchCompetitionBucket, deriveFootballSeasonLabel } from './matchScopeHelpers';
 import { filterMeaningfulInstructions } from './squadPlannerHelper';
@@ -703,6 +708,7 @@ export function formatBoardRequestsSummary(
  */
 export function formatPendingContractRenewalsSummary(
   renewals: PendingContractRenewalRecord[] | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string | null {
   if (!Array.isArray(renewals) || renewals.length === 0) return null;
   return renewals
@@ -711,7 +717,7 @@ export function formatPendingContractRenewalsSummary(
       const who = r.playerName || (r.playerUid ? `Player #${r.playerUid}` : 'Player');
       const terms: string[] = [];
       if (typeof r.weeklyWage === 'number' && r.weeklyWage > 0) {
-        terms.push(formatWeeklyAmount(r.weeklyWage));
+        terms.push(formatWeeklyAmount(r.weeklyWage, currencySymbol));
       }
       if (r.proposedEnd) {
         terms.push(`to ${r.proposedEnd}`);
@@ -729,6 +735,7 @@ export function formatPendingContractRenewalsSummary(
  */
 export function formatAgentContractDiscussionsSummary(
   discussions: AgentContractDiscussionRecord[] | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string | null {
   if (!Array.isArray(discussions) || discussions.length === 0) return null;
   return discussions
@@ -740,12 +747,12 @@ export function formatAgentContractDiscussionsSummary(
       const hasMax = typeof d.weeklyWageMax === 'number' && d.weeklyWageMax > 0;
       if (hasMin && hasMax && d.weeklyWageMin !== d.weeklyWageMax) {
         terms.push(
-          `${formatWeeklyAmount(d.weeklyWageMin!)}–${formatWeeklyAmount(d.weeklyWageMax!)}`,
+          `${formatWeeklyAmount(d.weeklyWageMin!, currencySymbol)}–${formatWeeklyAmount(d.weeklyWageMax!, currencySymbol)}`,
         );
       } else if (hasMax) {
-        terms.push(formatWeeklyAmount(d.weeklyWageMax!));
+        terms.push(formatWeeklyAmount(d.weeklyWageMax!, currencySymbol));
       } else if (hasMin) {
-        terms.push(formatWeeklyAmount(d.weeklyWageMin!));
+        terms.push(formatWeeklyAmount(d.weeklyWageMin!, currencySymbol));
       }
       if (d.proposedEnd) {
         terms.push(`to ${d.proposedEnd}`);
@@ -763,6 +770,7 @@ export function formatAgentContractDiscussionsSummary(
  */
 export function formatActiveTransferOffersSummary(
   offers: ActiveTransferOffer[] | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string | null {
   if (!Array.isArray(offers) || offers.length === 0) return null;
   return offers
@@ -783,10 +791,10 @@ export function formatActiveTransferOffersSummary(
       if (o.isLoan) {
         const feeParts: string[] = [];
         if (typeof o.playingMonthlyFee === 'number' && o.playingMonthlyFee > 0) {
-          feeParts.push(`${formatClubMoney(o.playingMonthlyFee)}/mo playing fee`);
+          feeParts.push(`${formatClubMoney(o.playingMonthlyFee, currencySymbol)}/mo playing fee`);
         }
         if (typeof o.unusedMonthlyFee === 'number' && o.unusedMonthlyFee > 0) {
-          feeParts.push(`${formatClubMoney(o.unusedMonthlyFee)}/mo unused fee`);
+          feeParts.push(`${formatClubMoney(o.unusedMonthlyFee, currencySymbol)}/mo unused fee`);
         }
         if (typeof o.playingWagePercent === 'number' && o.playingWagePercent > 0) {
           feeParts.push(`${Math.round(o.playingWagePercent)}% playing wage`);
@@ -800,9 +808,9 @@ export function formatActiveTransferOffersSummary(
       const totalAddOns = (o.installmentsTotal ?? 0) + (o.appearanceFeesTotal ?? 0);
       const feeText =
         o.fee > 0
-          ? `${formatClubMoney(o.fee)}${totalAddOns > 0 ? ` + ${formatClubMoney(totalAddOns)} add-ons` : ''}`
+          ? `${formatClubMoney(o.fee, currencySymbol)}${totalAddOns > 0 ? ` + ${formatClubMoney(totalAddOns, currencySymbol)} add-ons` : ''}`
           : totalAddOns > 0
-            ? `${formatClubMoney(totalAddOns)} add-ons`
+            ? `${formatClubMoney(totalAddOns, currencySymbol)} add-ons`
             : 'Free/Unspecified';
       return `${dir} ${o.playerName}${club} (${feeText}, ${o.status})`;
     })

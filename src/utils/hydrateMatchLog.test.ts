@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildMatchLog } from './hydrateMatchLog.ts';
+import { MISSING_VALUE } from './formatting';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import type { MatchLogEntry } from '../types/fm27';
 
@@ -185,11 +186,32 @@ test('a new match with no numbers says so rather than inventing them', () => {
     currentMatches: [],
   });
   assert.equal(matches[0].xGFor, null);
-  assert.equal(matches[0].shotsFor, '—');
+  assert.equal(matches[0].shotsFor, MISSING_VALUE);
   assert.equal(matches[0].shotsAgainst, '12');
   assert.equal(matches[0].cccFor, 2);
-  assert.equal(matches[0].defensiveWatchpoints, '—');
+  assert.equal(matches[0].defensiveWatchpoints, MISSING_VALUE);
   assert.match(matches[0].tacticalAudit, /\(W 2-1\)\.$/);
+});
+
+test('R234: a legacy em-dash shotsFor placeholder upgrades when the save provides real shot stats', () => {
+  const { matches } = buildMatchLog({
+    decoded: decodedWith(withFillers(played()), {
+      teamMatchStats: [
+        {
+          matchId: null,
+          date: '2027-02-08',
+          opponent: 'Club Brugge',
+          isHome: true,
+          shots: 15,
+          shotsOnTarget: 6,
+        },
+      ],
+    }),
+    currentMatches: [logEntry({ shotsFor: '—' })],
+  });
+  const merged = matches.find((m) => m.id === 'match-1');
+  assert.ok(merged);
+  assert.equal(merged.shotsFor, '15 (6)');
 });
 
 test('four or more played matches replace the log, newest first', () => {
