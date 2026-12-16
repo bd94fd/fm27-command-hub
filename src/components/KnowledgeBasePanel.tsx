@@ -42,6 +42,8 @@ import {
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
 import { LabeledInput, LabeledTextarea } from './form/FormField';
+import { IconButton } from './IconButton';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 
 interface KnowledgeBasePanelProps {
   isOpen: boolean;
@@ -53,6 +55,8 @@ interface KnowledgeBasePanelProps {
 }
 
 type DrawerTab = 'mechanics' | 'roles' | 'playbook';
+
+const DRAWER_TAB_ORDER: readonly DrawerTab[] = ['mechanics', 'roles', 'playbook'] as const;
 
 const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGORIES];
 
@@ -180,6 +184,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     return verifyFm27Accuracy(verifyInput);
   }, [verifyInput]);
 
+  const drawerTablist = useRovingTablist<DrawerTab>({
+    items: DRAWER_TAB_ORDER,
+    activeId: drawerTab,
+    onChange: setDrawerTab,
+    ariaLabel: 'Knowledge base sections',
+    idPrefix: 'kb-drawer',
+  });
+
   if (!isOpen) return null;
 
   return (
@@ -216,57 +228,54 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 </p>
               </div>
             </div>
-            <button
+            <IconButton
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+              className="min-h-[44px] min-w-[44px] rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
               aria-label="Close knowledge base"
             >
-              <X className="h-5 w-5" />
-            </button>
+              <X aria-hidden="true" className="h-5 w-5" />
+            </IconButton>
           </div>
 
           {/* Drawer Tab Switcher */}
-          <div className="grid grid-cols-3 gap-1.5">
+          <div {...drawerTablist.getTablistProps()} className="grid grid-cols-3 gap-1.5">
             <button
-              type="button"
-              onClick={() => setDrawerTab('mechanics')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              {...drawerTablist.getTabProps('mechanics', 0)}
+              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'mechanics'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Mechanics &amp; Fact-Checker
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Mechanics</span>
             </button>
             <button
-              type="button"
-              onClick={() => setDrawerTab('roles')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              {...drawerTablist.getTabProps('roles', 1)}
+              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'roles'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
-              <Compass className="h-3.5 w-3.5" />
-              Roles ({FM27_ROLE_CATALOG.length})
+              <Compass aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Roles</span>
             </button>
             <button
-              type="button"
-              onClick={() => setDrawerTab('playbook')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
+              {...drawerTablist.getTabProps('playbook', 2)}
+              className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5" />
-              Personal Playbook
+              <BookOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Playbook</span>
             </button>
           </div>
         </div>
 
-        <div className="p-5 space-y-5 flex-1">
+        <div {...drawerTablist.getPanelProps(drawerTab)} className="p-5 space-y-5 flex-1">
           {drawerTab === 'mechanics' ? (
             <>
               {/* Search & Category Filter */}
@@ -328,64 +337,6 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     );
                   })}
                 </div>
-              </div>
-
-              {/* Fact-Checker Box */}
-              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-2.5">
-                <div
-                  id={accuracyCheckerHeadingId}
-                  className="flex items-center gap-2 text-xs font-bold text-sky-300"
-                >
-                  <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-                  FM27 Accuracy Checker (Verify any tactic or AI reply)
-                </div>
-                <LabeledTextarea
-                  label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
-                  labelledById={accuracyCheckerHeadingId}
-                  rows={2}
-                  value={verifyInput}
-                  onChange={(e) => setVerifyInput(e.target.value)}
-                  placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-                />
-                {verification && (
-                  <div
-                    className={`rounded-lg border p-2.5 text-xs ${
-                      verification.passed
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                        : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      {verification.passed ? (
-                        <>
-                          <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                          Verified FM27-Compliant
-                        </>
-                      ) : (
-                        <>
-                          <AlertTriangle className="h-4 w-4 text-amber-400" />
-                          {verification.warnings.length} FM27 Accuracy Warning(s)
-                        </>
-                      )}
-                    </div>
-                    {verification.warnings.length > 0 && (
-                      <ul className="mt-1.5 list-disc pl-4 space-y-0.5 text-micro">
-                        {verification.warnings.map((w, idx) => (
-                          <li key={idx}>{w}</li>
-                        ))}
-                      </ul>
-                    )}
-                    {verification.citedVerifiedRoles.length > 0 && (
-                      <div className="mt-1.5 text-micro text-slate-300">
-                        Verified FM27 roles detected:{' '}
-                        <span className="font-mono text-emerald-300">
-                          {verification.citedVerifiedRoles.join(', ')}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
               </div>
 
               {/* Single "How Ratings & Scores Work" Reference Card (R130) */}
@@ -547,6 +498,74 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   })
                 )}
               </div>
+
+              {/* Collapsible FM27 Accuracy Checker (closed by default below player guides) */}
+              <details className="group rounded-xl border border-sky-500/30 bg-sky-950/20">
+                <summary
+                  id={accuracyCheckerHeadingId}
+                  className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-sky-300 [&::-webkit-details-marker]:hidden"
+                >
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    FM27 Accuracy Checker (Verify any tactic or AI reply)
+                  </span>
+                  <span className="type-meta font-normal text-slate-400 group-open:hidden">
+                    Open checker
+                  </span>
+                  <span className="type-meta font-normal text-slate-400 hidden group-open:inline">
+                    Hide checker
+                  </span>
+                </summary>
+                <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-sky-500/20">
+                  <LabeledTextarea
+                    label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
+                    labelledById={accuracyCheckerHeadingId}
+                    rows={2}
+                    value={verifyInput}
+                    onChange={(e) => setVerifyInput(e.target.value)}
+                    placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                  />
+                  {verification && (
+                    <div
+                      className={`rounded-lg border p-3 text-xs ${
+                        verification.passed
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                          : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        {verification.passed ? (
+                          <>
+                            <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-400" />
+                            Verified FM27-Compliant
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle aria-hidden="true" className="h-4 w-4 text-amber-400" />
+                            {verification.warnings.length} FM27 Accuracy Warning(s)
+                          </>
+                        )}
+                      </div>
+                      {verification.warnings.length > 0 && (
+                        <ul className="mt-1.5 list-disc pl-4 space-y-0.5 type-meta">
+                          {verification.warnings.map((w, idx) => (
+                            <li key={idx}>{w}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {verification.citedVerifiedRoles.length > 0 && (
+                        <div className="mt-1.5 type-meta text-slate-300">
+                          Verified FM27 roles detected:{' '}
+                          <span className="font-mono text-emerald-300">
+                            {verification.citedVerifiedRoles.join(', ')}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </details>
             </>
           ) : drawerTab === 'roles' ? (
             <div className="space-y-4">
