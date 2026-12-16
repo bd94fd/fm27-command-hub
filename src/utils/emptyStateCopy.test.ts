@@ -7,6 +7,8 @@ import {
   EMPTY_STATE_ACTION,
   EMPTY_STATE_ACTION_HINT,
   EMPTY_STATES,
+  PARTIAL_IMPORT_EMPTY_STATES,
+  resolveImportCoverage,
   type EmptyStateId,
 } from './emptyStateCopy';
 
@@ -55,7 +57,29 @@ test('the empty states speak the same language as the first-run screen', () => {
 
 test('the empty state offers one honest action that leads to the import screen', () => {
   assert.equal(EMPTY_STATE_ACTION, 'Open Hub to import');
-  assert.equal(EMPTY_STATE_ACTION_HINT, 'Choose Import .fm Save File in the Hub.');
+  assert.equal(EMPTY_STATE_ACTION_HINT, 'Choose Import .fm Save or Squad View in the Hub.');
+});
+
+test('R239: resolveImportCoverage distinguishes none, squad_view, and full_save and partial empty states avoid backticks', () => {
+  assert.equal(resolveImportCoverage({ hasHydratedFmSave: false, playerCount: 0 }), 'none');
+  assert.equal(resolveImportCoverage({ hasHydratedFmSave: false, playerCount: 24 }), 'squad_view');
+  assert.equal(resolveImportCoverage({ hasHydratedFmSave: true, playerCount: 24 }), 'full_save');
+  assert.equal(resolveImportCoverage({ hasHydratedFmSave: true, playerCount: 0 }), 'full_save');
+
+  for (const [key, copy] of Object.entries(PARTIAL_IMPORT_EMPTY_STATES)) {
+    assert.match(copy.title, /Squad view loaded/i, key);
+    assert.match(copy.detail, /full \.fm save/i, key);
+    assert.doesNotMatch(`${copy.title} ${copy.detail}`, /`/, key);
+  }
+
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.doesNotMatch(workspace, /Import a `\.fm` save file/);
+  const matchesArchive = readSrc('src/components/MatchLogArchive.tsx');
+  assert.match(matchesArchive, /PARTIAL_IMPORT_EMPTY_STATES\.matches/);
+  const matchPrep = readSrc('src/components/MatchPrepCard.tsx');
+  assert.match(matchPrep, /PARTIAL_IMPORT_EMPTY_STATES\.matchPrep/);
+  const staff = readSrc('src/components/StaffDirectory.tsx');
+  assert.match(staff, /PARTIAL_IMPORT_EMPTY_STATES\.staff/);
 });
 
 test('every tab renders the shared panel instead of its own wording', () => {

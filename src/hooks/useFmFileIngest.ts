@@ -30,6 +30,7 @@ import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
+import { emitFeedback } from '../utils/feedbackBus';
 import type {
   FmImportScope,
   FmSaveProgressStage,
@@ -511,29 +512,57 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               weeklyWageTotal: total > 0 ? total : null,
             });
           }
-          const playerLabel =
-            parsed.parsedPlayers.length === 1
-              ? '1 player'
-              : `${parsed.parsedPlayers.length} players`;
-          const countDesc =
-            parsed.parsedPlayers.length > 0
-              ? `${playerLabel} · ${parsed.attributeCoverageCount}/47 attrs · ${
-                  parsed.hasWagesSynced ? 'wages synced' : 'no wages'
-                }`
-              : `${parsed.rowCount} rows parsed`;
+          if (parsed.parsedPlayers.length === 0) {
+            const headersHint =
+              parsed.validation.detectedHeaders.length > 0
+                ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
+                : '';
+            const baseMessage =
+              parsed.validation.message ??
+              `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
+            setChatError(`${baseMessage}${headersHint}`);
+            emitFeedback({
+              tone: 'error',
+              text: baseMessage,
+            });
+            setAttachedFmFiles((prev) => [
+              ...prev,
+              {
+                id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                name: file.name,
+                kind: 'FM_EXPORT',
+                badgeLabel: `${file.name} · 0 players imported`,
+                promptContext: parsed.promptContext,
+                parsedExport: parsed,
+                isWarning: true,
+              },
+            ]);
+          } else {
+            const playerLabel =
+              parsed.parsedPlayers.length === 1
+                ? '1 player'
+                : `${parsed.parsedPlayers.length} players`;
+            const wageLabel = parsed.hasWagesSynced ? 'wages synced' : 'no wages';
+            const countDesc = `${playerLabel} · ${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}`;
 
-          setAttachedFmFiles((prev) => [
-            ...prev,
-            {
-              id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              name: file.name,
-              kind: 'FM_EXPORT',
-              badgeLabel: `${file.name} (${countDesc})`,
-              promptContext: parsed.promptContext,
-              parsedExport: parsed,
-              initialMergeResult,
-            },
-          ]);
+            emitFeedback({
+              tone: 'success',
+              text: `Imported ${playerLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
+            });
+
+            setAttachedFmFiles((prev) => [
+              ...prev,
+              {
+                id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                name: file.name,
+                kind: 'FM_EXPORT',
+                badgeLabel: `${file.name} (${countDesc})`,
+                promptContext: parsed.promptContext,
+                parsedExport: parsed,
+                initialMergeResult,
+              },
+            ]);
+          }
         } catch {
           setChatError(`Could not parse ${file.name}.`);
         }
@@ -549,7 +578,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         }
       } else {
         setChatError(
-          `Unsupported file "${file.name}". Drop a .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot image.`,
+          `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
         );
       }
     }

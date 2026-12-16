@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import { getStatusTextClass } from '../../design/statusTokens';
+import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 
 export interface AnalystComposerProps {
   messageInput: string;
@@ -101,9 +102,9 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           ref={fileInputRef}
           id="chat-multi-file-upload"
           name="analystAttachments"
-          aria-label="Import .fm save, Ctrl+P squad view (.html, .rtf, .csv), or image"
+          aria-label="Import .fm save, exported squad view (.html, .rtf, .csv), or image"
           type="file"
-          accept=".fm,image/*,.csv,.html,.htm,.rtf,.txt"
+          accept={FM_IMPORT_ACCEPT}
           multiple
           onChange={onFilesSelected}
           className="hidden"
@@ -116,7 +117,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
             type="button"
             onClick={() => setAttachMenuOpen((prev) => !prev)}
             aria-label="Attach .fm save, squad view, image, or paste"
-            title="Attach .fm save, Ctrl+P squad view (.html, .rtf, .csv), image, or paste"
+            title="Attach .fm save, exported squad view (.html, .rtf, .csv), image, or paste"
             aria-haspopup="menu"
             aria-expanded={attachMenuOpen}
             aria-controls="analyst-composer-attach-menu"
@@ -184,7 +185,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           type="button"
           onClick={handleImportClick}
           aria-label="Import .fm / View / Image"
-          title="Import .fm save, Ctrl+P squad view (.html, .rtf, .csv), or screenshot"
+          title="Import .fm save, exported squad view (.html, .rtf, .csv), or screenshot"
           className="hidden sm:inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl cursor-pointer transition shrink-0"
         >
           <Upload className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -208,7 +209,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           name="analystMessage"
           rows={2}
           aria-label="Message your FM27 Tactical Analyst"
-          placeholder="Ask tactics, drop a .fm save or Ctrl+P view (.html, .rtf, .csv), or paste screenshots…"
+          placeholder="Ask tactics, drop a .fm save or squad view (.html, .rtf, .csv), or paste screenshots…"
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
           onPaste={onTextareaPaste}

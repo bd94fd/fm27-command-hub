@@ -6,7 +6,9 @@
  * One place, so every tab explains itself the same way.
  */
 
-import { CANONICAL_LABELS } from './sectionLabels';
+import { CANONICAL_LABELS, resolveImportCoverage, type ImportCoverage } from './sectionLabels';
+
+export { resolveImportCoverage, type ImportCoverage };
 
 export type EmptyStateId =
   'squad' | 'tactics' | 'setpieces' | 'recruitment' | 'matches' | 'matchPrep' | 'staff';
@@ -55,7 +57,28 @@ export const EMPTY_STATES: Record<EmptyStateId, EmptyStateCopy> = {
   },
 };
 
+export const PARTIAL_IMPORT_EMPTY_STATES: Record<
+  'matches' | 'matchPrep' | 'staff',
+  EmptyStateCopy
+> = {
+  matches: {
+    title: 'Squad view loaded · no matches yet',
+    detail:
+      'Your squad view is loaded, but match logs, results and scorers require a full .fm save. Import your save to unlock match history.',
+  },
+  matchPrep: {
+    title: 'Squad view loaded · no fixture yet',
+    detail:
+      'Your squad view is loaded, but next opponent intel and league standings require a full .fm save. Import your save to unlock matchday prep.',
+  },
+  staff: {
+    title: 'Squad view loaded · no staff yet',
+    detail:
+      'Your squad view is loaded, but coaches, scouts and medical staff require a full .fm save. Import your save to unlock the staff directory.',
+  },
+};
+
 /** The one action offered by an empty state. It opens the Hub, where the file is chosen. */
 export const EMPTY_STATE_ACTION = `Open ${CANONICAL_LABELS.hub} to import`;
 
-export const EMPTY_STATE_ACTION_HINT = `Choose Import .fm Save File in the ${CANONICAL_LABELS.hub}.`;
+export const EMPTY_STATE_ACTION_HINT = `Choose Import .fm Save or Squad View in the ${CANONICAL_LABELS.hub}.`;
