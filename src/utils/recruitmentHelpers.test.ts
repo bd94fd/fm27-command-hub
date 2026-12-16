@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PlayerRecord } from '../types/fm27';
 import { RecruitmentTarget } from '../types/fmSave';
 import {
+  buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
   classifyExactPositionSlot,
   evaluatePlaybookArchetype,
@@ -431,4 +432,61 @@ test('Unknown target age stays an explicit gap instead of becoming a fake age', 
 
   const cmp = buildTargetVsStarterComparison(target, starter);
   assert.equal(cmp.ageDelta, null);
+});
+
+test('R229: buildTargetVsStarterComparison produces identical output when precomputed syntheticTarget and targetArchetype are supplied', () => {
+  const starter = makePlayer({
+    id: 'starter-dc',
+    name: 'Starter CB',
+    position: 'DC',
+    age: 27,
+    wagePw: 900,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 13,
+      jumpingReach: 15,
+      determination: 13,
+      passing: 12,
+      finishing: 8,
+      tackling: 14,
+      firstTouch: 11,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 10,
+      positioning: 14,
+      anticipation: 13,
+      concentration: 14,
+      leadership: 12,
+    },
+  });
+  const target: RecruitmentTarget = {
+    uid: 889,
+    name: 'Precomputed Target',
+    age: 22,
+    nationality: 'BEL',
+    primaryPosition: 'DC',
+    isFreeAgent: false,
+    contractExpiryMonths: 10,
+    demandedWageEur: 650,
+    attributes: {
+      positioning: 15,
+      anticipation: 14,
+      concentration: 13,
+      jumpingReach: 16,
+      tackling: 15,
+      leadership: 14,
+    },
+  };
+
+  const syntheticTarget = buildScoutTargetPlayerRecord(target);
+  const targetArchetype = evaluatePlaybookArchetype(target.primaryPosition, target.attributes);
+
+  const baseline = buildTargetVsStarterComparison(target, starter);
+  const reused = buildTargetVsStarterComparison(target, starter, {
+    syntheticTarget,
+    targetArchetype,
+  });
+
+  assert.deepEqual(reused, baseline);
 });

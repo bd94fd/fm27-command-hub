@@ -729,3 +729,134 @@ test('evaluateInGameShortlist preserves exact parity across multiple posRefs in 
     assert.deepEqual(batchItem, single.items[0]);
   }
 });
+
+test('R229: evaluateInGameShortlist preserves sparse-attribute archetype parity, fallback role fit, and runs fast on 300 targets', () => {
+  const squad: PlayerRecord[] = [
+    makeSquadPlayer({
+      id: 'dc-starter',
+      name: 'Base Centre-Back',
+      position: 'DC',
+      wagePw: 500,
+      attributes: {
+        positioning: 13,
+        anticipation: 13,
+        concentration: 13,
+        jumpingReach: 13,
+        leadership: 12,
+        tackling: 13,
+        marking: 13,
+      },
+    }),
+    makeSquadPlayer({
+      id: 'mc-starter',
+      name: 'Base Midfielder',
+      position: 'MC',
+      wagePw: 500,
+    }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '01/07/2027', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 5_000,
+    wageBudgetWeekly: 8_000,
+    transferBudgetRemaining: 250_000,
+  });
+
+  // Sparse DC missing positioning/anticipation/concentration/jumpingReach/leadership but with high decisions:
+  // target.attributes fallback would score decisions=18 while synthetic.attributes fills missing attrs with 10.
+  const sparseDc = makeShortlistTarget({
+    uid: 9101,
+    name: 'Sparse Defender',
+    primaryPosition: 'DC',
+    isFreeAgent: true,
+    demandedWageEur: 400,
+    attributes: {
+      decisions: 18,
+      tackling: 15,
+    },
+  });
+
+  // Unusual / empty position profile exercises fallback role resolution without crashing
+  const emptyPosTarget = makeShortlistTarget({
+    uid: 9102,
+    name: 'Unknown Position Target',
+    primaryPosition: '',
+    isFreeAgent: true,
+    demandedWageEur: 350,
+    attributes: {
+      passing: 14,
+      stamina: 14,
+      workRate: 14,
+      decisions: 14,
+      positioning: 13,
+      firstTouch: 14,
+    },
+  });
+
+  const edgeResult = evaluateInGameShortlist({
+    shortlistTargets: [sparseDc, emptyPosTarget],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 250_000,
+  });
+  assert.equal(edgeResult.items.length, 2);
+
+  const sparseItem = edgeResult.items.find((i) => i.target.uid === 9101);
+  assert.ok(sparseItem);
+  assert.ok(sparseItem.comparison !== null);
+  assert.equal(sparseItem.comparison.archetype.name, 'Defensive Organiser');
+
+  const emptyPosItem = edgeResult.items.find((i) => i.target.uid === 9102);
+  assert.ok(emptyPosItem);
+  assert.ok(emptyPosItem.bestIpRole.length > 0);
+  assert.ok(emptyPosItem.ipRoleFitPct > 0);
+
+  // 300-target full-attribute shortlist sanity benchmark
+  const positions = ['GK', 'DC', 'DL', 'DR', 'DM', 'MC', 'AMC', 'AML', 'AMR', 'STC'];
+  const fullTargets: RecruitmentTarget[] = Array.from({ length: 300 }, (_, i) =>
+    makeShortlistTarget({
+      uid: 20_000 + i,
+      name: `Full Target ${i}`,
+      primaryPosition: positions[i % positions.length],
+      age: 19 + (i % 12),
+      isFreeAgent: i % 3 === 0,
+      demandedWageEur: 350 + (i % 6) * 100,
+      attributes: {
+        pace: 12 + (i % 5),
+        acceleration: 12 + (i % 4),
+        stamina: 13 + (i % 4),
+        strength: 12 + (i % 4),
+        agility: 12 + (i % 4),
+        jumpingReach: 11 + (i % 5),
+        passing: 12 + (i % 5),
+        finishing: 11 + (i % 5),
+        tackling: 11 + (i % 5),
+        firstTouch: 12 + (i % 4),
+        dribbling: 12 + (i % 4),
+        crossing: 11 + (i % 4),
+        decisions: 12 + (i % 4),
+        workRate: 13 + (i % 4),
+        offTheBall: 12 + (i % 4),
+        positioning: 12 + (i % 4),
+        anticipation: 12 + (i % 4),
+        composure: 12 + (i % 4),
+        concentration: 12 + (i % 4),
+        leadership: 11 + (i % 5),
+        reflexes: 12 + (i % 4),
+      },
+    }),
+  );
+
+  const start = performance.now();
+  const largeResult = evaluateInGameShortlist({
+    shortlistTargets: fullTargets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 250_000,
+  });
+  const elapsedMs = performance.now() - start;
+  assert.equal(largeResult.items.length, 300);
+  assert.ok(
+    elapsedMs < 1000,
+    `Expected 300-target shortlist eval <1000ms, got ${elapsedMs.toFixed(1)}ms`,
+  );
+});

@@ -6,13 +6,17 @@ import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import { isScoutTargetTracked } from '../services/fmStorage';
 import {
+  buildTrackedTargetKeySet,
   countShortlistQuickFilters,
   findShortlistNearMisses,
+  isScoutTargetTrackedInSet,
   isShortlistExpiring12m,
   isShortlistFreeAgent,
   matchesShortlistSearch,
   matchesShortlistTierFilter,
+  normalizeShortlistSearchQuery,
 } from './shortlistFilterEngine';
 
 function makeAdvice(
@@ -298,4 +302,110 @@ test('R145: ShortlistView wires Small-Club Quick Searches and Closest Near Misse
   assert.match(src, /Expiring ≤12m/);
   assert.match(src, /Closest Near Misses/);
   assert.match(src, /findShortlistNearMisses/);
+  assert.match(src, /useDeferredValue/);
+  assert.match(src, /buildTrackedTargetKeySet/);
+  assert.match(src, /isScoutTargetTrackedInSet/);
+});
+
+test('R229: buildTrackedTargetKeySet & isScoutTargetTrackedInSet match isScoutTargetTracked across uid, uid===0 name fallback, and whitespace', () => {
+  const tracked: RecruitmentTarget[] = [
+    {
+      uid: 42,
+      name: '  Joris Peeters  ',
+      age: 22,
+      nationality: 'BEL',
+      primaryPosition: 'MC',
+      isFreeAgent: false,
+      contractExpiryMonths: 12,
+      demandedWageEur: 500,
+      attributes: {},
+    },
+    {
+      uid: 0,
+      name: 'Manual Scout',
+      age: 20,
+      nationality: 'NED',
+      primaryPosition: 'ST',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      demandedWageEur: 300,
+      attributes: {},
+    },
+  ];
+  const keySet = buildTrackedTargetKeySet(tracked);
+
+  const probes: Array<Pick<RecruitmentTarget, 'uid' | 'name'>> = [
+    { uid: 42, name: 'Different Name Same UID' },
+    { uid: 999, name: 'joris peeters' },
+    { uid: 0, name: '  manual scout ' },
+    { uid: 0, name: 'Unknown Player' },
+    { uid: 100, name: 'Another Unknown' },
+  ];
+
+  for (const probe of probes) {
+    assert.equal(
+      isScoutTargetTrackedInSet(keySet, probe),
+      isScoutTargetTracked(tracked, probe),
+      `Parity mismatch for probe ${JSON.stringify(probe)}`,
+    );
+  }
+  assert.equal(isScoutTargetTrackedInSet(keySet, probes[0]), true);
+  assert.equal(isScoutTargetTrackedInSet(keySet, probes[1]), true);
+  assert.equal(isScoutTargetTrackedInSet(keySet, probes[2]), true);
+  assert.equal(isScoutTargetTrackedInSet(keySet, probes[3]), false);
+});
+
+test('R229: indexed PINNED filtering and near misses preserve exact parity and scale cleanly', () => {
+  const items: ShortlistTargetAdvice[] = Array.from({ length: 400 }, (_, i) =>
+    makeAdvice({
+      bucketCode: i === 200 ? 'ST' : i % 2 === 0 ? 'CM' : 'CB',
+      priorityScore: 50 + (i % 40),
+      ipRoleFitPct: 60 + (i % 30),
+      targetOverrides: {
+        uid: i === 0 ? 0 : 10_000 + i,
+        name: `Target Player ${i}`,
+        primaryPosition: i === 200 ? 'ST' : i % 2 === 0 ? 'MC' : 'DC',
+        currentClub: i % 5 === 0 ? 'Antwerp' : 'Lokeren',
+      },
+    }),
+  );
+  const trackedTargets = items.slice(0, 120).map((item) => item.target);
+  const trackedTargetKeys = buildTrackedTargetKeySet(trackedTargets);
+
+  for (const item of items) {
+    assert.equal(
+      matchesShortlistTierFilter(item, 'PINNED', trackedTargets, trackedTargetKeys),
+      matchesShortlistTierFilter(item, 'PINNED', trackedTargets),
+    );
+  }
+
+  const normalizedQuery = normalizeShortlistSearchQuery('  ANTWERP  ');
+  for (const item of items.slice(0, 20)) {
+    assert.equal(
+      matchesShortlistSearch(item, '  ANTWERP  ', normalizedQuery),
+      matchesShortlistSearch(item, '  ANTWERP  '),
+    );
+  }
+
+  const nearWithoutSet = findShortlistNearMisses({
+    allItems: items,
+    matchedItems: [],
+    tierFilter: 'PINNED',
+    posFilter: 'ST',
+    search: 'Target Player 200',
+    trackedTargets,
+  });
+  const nearWithSet = findShortlistNearMisses({
+    allItems: items,
+    matchedItems: [],
+    tierFilter: 'PINNED',
+    posFilter: 'ST',
+    search: 'Target Player 200',
+    trackedTargets,
+    trackedTargetKeys,
+  });
+  assert.deepEqual(nearWithSet, nearWithoutSet);
+  assert.equal(nearWithSet.length, 1);
+  assert.equal(nearWithSet[0].item.target.name, 'Target Player 200');
+  assert.deepEqual(nearWithSet[0].missedReasons, ['Not pinned yet']);
 });

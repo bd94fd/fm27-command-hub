@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE, formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
 import {
@@ -16,7 +16,6 @@ import type {
   ShortlistAuditSummary,
   ShortlistTargetAdvice,
 } from '../../utils/shortlistAdviceEngine';
-import { isScoutTargetTracked } from '../../services/fmStorage';
 import {
   buildCompareTargetFromSquadPlayer,
   getPositionRelevantAttributes,
@@ -32,10 +31,13 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import {
+  buildTrackedTargetKeySet,
   countShortlistQuickFilters,
   findShortlistNearMisses,
+  isScoutTargetTrackedInSet,
   matchesShortlistSearch,
   matchesShortlistTierFilter,
+  normalizeShortlistSearchQuery,
   type ShortlistFilterKey,
   type ShortlistRelaxAction,
 } from '../../utils/shortlistFilterEngine';
@@ -234,9 +236,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   );
   const [posFilter, setPosFilter] = useState<string>(drilldown?.position ?? 'ALL');
   const [search, setSearch] = useState<string>('');
+  const deferredSearch = useDeferredValue(search);
   const [sortBy, setSortBy] = useState<ShortlistSortKey>('upgrade');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
   const selection = useRowSelection();
+
+  const trackedTargetKeys = useMemo(
+    () => buildTrackedTargetKeySet(trackedTargets),
+    [trackedTargets],
+  );
+  const compareTrayUidSet = useMemo(
+    () => new Set<string>(compareTrayTargets.map((t) => String(t.uid))),
+    [compareTrayTargets],
+  );
 
   const activeCustomShortlist = useMemo(
     () => shortlists.find((list) => list.id === activeListId) ?? null,
@@ -291,7 +303,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const customListEntries = useMemo(() => {
     if (!activeCustomShortlist) return [];
-    const query = search.trim().toLowerCase();
+    const query = normalizeShortlistSearchQuery(deferredSearch);
     return activeCustomShortlist.playerIds
       .map((entryId) => {
         const advice = adviceByKey.get(entryId) ?? null;
@@ -300,7 +312,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       })
       .filter(({ entryId, advice, player }) => {
         if (!query) return true;
-        if (advice) return matchesShortlistSearch(advice, search);
+        if (advice) return matchesShortlistSearch(advice, deferredSearch, query);
         if (player) {
           return (
             player.name.toLowerCase().includes(query) ||
@@ -310,7 +322,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         }
         return entryId.toLowerCase().includes(query);
       });
-  }, [activeCustomShortlist, adviceByKey, playersByKey, search]);
+  }, [activeCustomShortlist, adviceByKey, playersByKey, deferredSearch]);
 
   useEffect(() => {
     if (!drilldown || drilldown.requestId === 0) return;
@@ -320,14 +332,28 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }, [drilldown?.requestId, drilldown?.tier, drilldown?.position]);
 
   const filteredItems = useMemo(() => {
+    const normalizedSearch = normalizeShortlistSearchQuery(deferredSearch);
     const matching = shortlistAudit.items.filter((item) => {
-      if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets)) return false;
+      if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets, trackedTargetKeys)) {
+        return false;
+      }
       if (posFilter !== 'ALL' && item.bucketCode !== posFilter) return false;
-      if (!matchesShortlistSearch(item, search)) return false;
+      if (normalizedSearch && !matchesShortlistSearch(item, deferredSearch, normalizedSearch)) {
+        return false;
+      }
       return true;
     });
     return sortShortlistItems(matching, sortBy, sortDir);
-  }, [shortlistAudit.items, tierFilter, posFilter, search, trackedTargets, sortBy, sortDir]);
+  }, [
+    shortlistAudit.items,
+    tierFilter,
+    posFilter,
+    deferredSearch,
+    trackedTargets,
+    trackedTargetKeys,
+    sortBy,
+    sortDir,
+  ]);
 
   const nearMisses = useMemo(
     () =>
@@ -336,8 +362,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         matchedItems: filteredItems,
         tierFilter,
         posFilter,
-        search,
+        search: deferredSearch,
         trackedTargets,
+        trackedTargetKeys,
         agentQuotes,
         limit: 3,
       }),
@@ -346,8 +373,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       filteredItems,
       tierFilter,
       posFilter,
-      search,
+      deferredSearch,
       trackedTargets,
+      trackedTargetKeys,
       agentQuotes,
     ],
   );
@@ -363,7 +391,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(SHORTLIST_PAGE_SIZE);
   useEffect(() => {
     setVisibleLimit(SHORTLIST_PAGE_SIZE);
-  }, [tierFilter, posFilter, search, sortBy, sortDir]);
+  }, [tierFilter, posFilter, deferredSearch, sortBy, sortDir]);
   const visibleItems = useMemo(
     () => takeLeadingWindow(filteredItems, visibleLimit),
     [filteredItems, visibleLimit],
@@ -420,8 +448,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const allSelectedInGamePinned = useMemo(
     () =>
       selectedInGameItems.length > 0 &&
-      selectedInGameItems.every((item) => isScoutTargetTracked(trackedTargets, item.target)),
-    [selectedInGameItems, trackedTargets],
+      selectedInGameItems.every((item) =>
+        isScoutTargetTrackedInSet(trackedTargetKeys, item.target),
+      ),
+    [selectedInGameItems, trackedTargetKeys],
   );
 
   const handleExportActiveCsv = () => {
@@ -497,7 +527,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       onSetTargetsTrackedBulk(targets, true);
     } else {
       for (const target of targets) {
-        if (!isScoutTargetTracked(trackedTargets, target)) handleToggleTrack(target);
+        if (!isScoutTargetTrackedInSet(trackedTargetKeys, target)) handleToggleTrack(target);
       }
     }
     selection.clear();
@@ -510,7 +540,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       onSetTargetsTrackedBulk(targets, false);
     } else {
       for (const target of targets) {
-        if (isScoutTargetTracked(trackedTargets, target)) handleToggleTrack(target);
+        if (isScoutTargetTrackedInSet(trackedTargetKeys, target)) handleToggleTrack(target);
       }
     }
     selection.clear();
@@ -660,7 +690,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               const isCardSelected = selection.isSelected(entryId);
               if (advice) {
                 const { target } = advice;
-                const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
+                const inCompareTray = compareTrayUidSet.has(String(target.uid));
                 const linkedCase =
                   casesByPlayerKey.get(String(target.uid)) ??
                   casesByPlayerKey.get(target.name.trim().toLowerCase()) ??
@@ -797,7 +827,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
               if (player) {
                 const compareTarget = buildCompareTargetFromSquadPlayer(player, clubName);
-                const inCompareTray = compareTrayTargets.some((t) => t.uid === compareTarget.uid);
+                const inCompareTray = compareTrayUidSet.has(String(compareTarget.uid));
                 return (
                   <article
                     key={entryId}
@@ -998,8 +1028,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
               {visibleItems.map((item) => {
                 const { target } = item;
-                const isPinned = isScoutTargetTracked(trackedTargets, target);
-                const inCompareTray = compareTrayTargets.some((t) => t.uid === target.uid);
+                const isPinned = isScoutTargetTrackedInSet(trackedTargetKeys, target);
+                const inCompareTray = compareTrayUidSet.has(String(target.uid));
                 const relevantAttributes = getPositionRelevantAttributes(target);
                 const wageLabel =
                   item.budget.expectedWagePw > 0
