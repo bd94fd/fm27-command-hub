@@ -89,3 +89,107 @@ test('loaded Transfers KPI cards keep a decoded zero', () => {
   assert.ok(html.includes('0 U21 protected'));
   assert.ok(html.includes('0 Senior · 0 U21/Res'));
 });
+
+const renderCompactHeader = (overrides: {
+  players?: PlayerRecord[];
+  firstTeamPlayers?: PlayerRecord[];
+  youthReservesCount?: number;
+  includeYouthInAudit?: boolean;
+  onOpenKnowledgeBase?: (topicQuery?: string) => void;
+}) => {
+  const players = overrides.players ?? [
+    {} as unknown as PlayerRecord,
+    {} as unknown as PlayerRecord,
+    {} as unknown as PlayerRecord,
+  ];
+  return renderToStaticMarkup(
+    React.createElement(RecruitmentHeader, {
+      saveDate: '16/12/2026',
+      youthReservesCount: overrides.youthReservesCount ?? 2,
+      includeYouthInAudit: overrides.includeYouthInAudit ?? false,
+      setIncludeYouthInAudit: () => {},
+      firstTeamPlayers: overrides.firstTeamPlayers ?? players.slice(0, 1),
+      players,
+      transferWindows: null,
+      financialRunway: null,
+      audit: emptyAudit,
+      registrationCheck: null,
+      competitionRules: null,
+      thinPositions: [],
+      successionGapPositions: [],
+      view: 'decisions',
+      setView: () => {},
+      scopedPlayerAdvice: [],
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      scoutedTargets: [],
+      trackedTargets: [],
+      onOpenKnowledgeBase: overrides.onOpenKnowledgeBase,
+      layoutMode: 'header',
+    }),
+  );
+};
+
+test('R251: layoutMode="header" renders scope toggle and FM27 Why outside hidden desktop-shell:flex with 44px touch targets and aria-pressed', () => {
+  const firstTeamHtml = renderCompactHeader({
+    youthReservesCount: 2,
+    includeYouthInAudit: false,
+    onOpenKnowledgeBase: () => {},
+  });
+
+  // SectionHeading remains inside hidden desktop-shell:flex, while controls sit in their own visible wrapper
+  const hiddenHeadingMatch = firstTeamHtml.match(
+    /<div class="hidden desktop-shell:flex[^"]*">([\s\S]*?)<\/div>/,
+  );
+  assert.ok(hiddenHeadingMatch, 'desktop-shell heading wrapper should exist');
+  assert.ok(
+    !hiddenHeadingMatch[1].includes('First Team'),
+    'scope toggle must not be inside hidden desktop-shell:flex',
+  );
+  assert.ok(
+    !hiddenHeadingMatch[1].includes('FM27 Why'),
+    'FM27 Why button must not be inside hidden desktop-shell:flex',
+  );
+
+  assert.match(firstTeamHtml, /data-purpose="transfers-scope-controls"/);
+  assert.match(firstTeamHtml, /role="group" aria-label="Squad audit scope"/);
+  assert.match(
+    firstTeamHtml,
+    /<button type="button" aria-pressed="true" class="min-h-\[44px\] desktop-shell:min-h-\[32px\][^"]*">First Team \(1\)<\/button>/,
+  );
+  assert.match(
+    firstTeamHtml,
+    /<button type="button" aria-pressed="false" class="min-h-\[44px\] desktop-shell:min-h-\[32px\][^"]*">All Squad \(3\)<\/button>/,
+  );
+  assert.match(
+    firstTeamHtml,
+    /aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR &amp; Contracts" class="min-h-\[44px\] desktop-shell:min-h-\[32px\]/,
+  );
+
+  const allSquadHtml = renderCompactHeader({
+    youthReservesCount: 2,
+    includeYouthInAudit: true,
+    onOpenKnowledgeBase: () => {},
+  });
+  assert.match(
+    allSquadHtml,
+    /<button type="button" aria-pressed="false" class="min-h-\[44px\] desktop-shell:min-h-\[32px\][^"]*">First Team \(1\)<\/button>/,
+  );
+  assert.match(
+    allSquadHtml,
+    /<button type="button" aria-pressed="true" class="min-h-\[44px\] desktop-shell:min-h-\[32px\][^"]*">All Squad \(3\)<\/button>/,
+  );
+});
+
+test('R251: layoutMode="header" hides scope toggle when youthReservesCount is 0 while keeping FM27 Why visible', () => {
+  const html = renderCompactHeader({
+    players: [],
+    firstTeamPlayers: [],
+    youthReservesCount: 0,
+    onOpenKnowledgeBase: () => {},
+  });
+
+  assert.doesNotMatch(html, /Squad audit scope/);
+  assert.doesNotMatch(html, /First Team \(/);
+  assert.match(html, /FM27 Why/);
+});
