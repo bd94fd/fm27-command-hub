@@ -20,6 +20,17 @@ import {
 } from './clubGovernanceAndTactics';
 import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import { searchFm27KnowledgeBase, type Fm27KnowledgeEntry } from '../data/fm27KnowledgeBase';
+import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
+
+export type OfflineBriefingIntent =
+  | 'tactics_and_xi'
+  | 'contracts_and_transfers'
+  | 'injuries_and_availability'
+  | 'set_pieces'
+  | 'form_and_finances'
+  | 'playbook_guide'
+  | 'full_briefing';
 
 export interface OfflineBriefingInput {
   clubName: string;
@@ -48,34 +59,203 @@ export interface OfflineBriefingResponse {
   chronicleOutcomeMetric: string;
 }
 
+function sanitizeFallbackReason(reason?: string): string {
+  const trimmed = (reason || '').trim().replace(/\.+$/, '');
+  if (!trimmed) return '';
+  if (
+    /zero-api-key|api\s*key|gemini_api_key|static\s+(?:preview|host)|http\s+\d{3}|network\s+error/i.test(
+      trimmed,
+    )
+  ) {
+    return 'Live AI Analyst is unavailable right now';
+  }
+  return trimmed;
+}
+
+function extractSafePlaybookFacts(entry: Fm27KnowledgeEntry): string[] {
+  const safeFacts = entry.keyFacts.filter((fact) => checkFm27ResponseWarnings(fact).passed);
+  if (safeFacts.length > 0) return safeFacts.slice(0, 3);
+  return checkFm27ResponseWarnings(entry.summary).passed ? [entry.summary] : [];
+}
+
 /**
- * Deterministic, 100% offline FM27 Director of Football & Tactical Briefing engine.
- * Requires zero external LLM API keys, never fabricates data, and never exposes raw CA/PA.
+ * Classifies a manager's question so offline replies lead with the exact topic
+ * requested instead of always printing a fixed 5-section dump.
+ */
+export function classifyOfflineBriefingIntent(userQuery?: string): OfflineBriefingIntent {
+  const q = (userQuery || '').trim().toLowerCase();
+  if (!q) return 'full_briefing';
+  if (
+    /^imported\s+.+analyse my squad/i.test(q) ||
+    /\b(full\s+briefing|full\s+overview|overall\s+summary|audit\s+everything)\b/i.test(q)
+  ) {
+    return 'full_briefing';
+  }
+
+  // Playbook / FM27 rules / tactical guides
+  if (
+    /\b(playbook|bobby\s+dean|62m|75m|sub(?:stitution)?\s*(?:script|window)|patch\s*27|tactical\s+effectiveness|mentoring|counter(?:ing)?\s+(?:a\s+)?\d-\d-\d|how\s+(?:does|do)\b|explain\s+how\b|fm27\s+(?:rule|guide|mechanic|meta|attribute))\b/i.test(
+      q,
+    )
+  ) {
+    return 'playbook_guide';
+  }
+
+  // Set pieces
+  if (
+    /\b(set[- ]?pieces?|corners?|free[- ]?kicks?|penalt(?:y|ies)|throw[- ]?ins?|aerial\s+threat|near\s+post|inswing|takers?)\b/i.test(
+      q,
+    )
+  ) {
+    return 'set_pieces';
+  }
+
+  // Lineup / Best XI requests take priority even when mentioning "without injured or suspended players"
+  if (
+    /\b(best\s*xi|starting\s*xi|strongest\s+(?:ip\/oop\s+)?(?:xi|lineup|line-up)|who\s+should\s+start|lineup|line-up)\b/i.test(
+      q,
+    )
+  ) {
+    return 'tactics_and_xi';
+  }
+
+  // Injuries & availability
+  if (
+    /\b(injur(?:y|ies|ed)|suspend(?:ed|s)?|suspensions?|ban(?:s|ned)?|availab(?:le|ility)|fitness|medical|fatigue|concussion|recovery|double[- ]?gw|rotation\s+risk)\b/i.test(
+      q,
+    )
+  ) {
+    return 'injuries_and_availability';
+  }
+
+  // Contracts & transfers
+  if (
+    /\b(contracts?|expir(?:ing|es|y)|renew(?:al|s)?|release|sell|surplus|transfer(?:s|\s+list)?|loan(?:s|\s+out)?|shortlist|recruit(?:ment|ing)?|promote\s+youth)\b/i.test(
+      q,
+    )
+  ) {
+    return 'contracts_and_transfers';
+  }
+
+  // Form & finances
+  if (
+    /\b(financ(?:e|es|ial)|balance|wage(?:s|\s+spend|\s+budget)?|budget|runway|burn\s+rate|\bscr\b|form|results?|standing|league\s+table|points|\bxg\b|record|promise(?:s)?|board)\b/i.test(
+      q,
+    )
+  ) {
+    return 'form_and_finances';
+  }
+
+  // Broader tactics & role questions
+  if (
+    /\b(tactics?|tactical|\bxi\b|formation|4-3-3|4-2-3-1|3-5-2|4-4-2|ip\/oop|dual[- ]?phase|roles?|weak\s*spots?|pitch|flank|midfield|defence|defense|striker|goalkeeper|wing(?:er|back))\b/i.test(
+      q,
+    )
+  ) {
+    return 'tactics_and_xi';
+  }
+
+  if (searchFm27KnowledgeBase(q, 1).length > 0) {
+    return 'playbook_guide';
+  }
+
+  return 'full_briefing';
+}
+
+function buildPlaybookOnlyBriefing(
+  query: string,
+  saveDate: string,
+  fallbackReason?: string,
+): OfflineBriefingResponse | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+
+  let entries = searchFm27KnowledgeBase(trimmed, 3);
+  if (entries.length === 0 && classifyOfflineBriefingIntent(trimmed) === 'playbook_guide') {
+    entries = searchFm27KnowledgeBase('dual phase tactics', 2);
+  }
+  if (entries.length === 0) return null;
+
+  const primary = entries[0];
+  const safeReason = sanitizeFallbackReason(fallbackReason);
+  const lines: string[] = [];
+  lines.push(`### ${primary.title}`);
+  if (safeReason) {
+    lines.push(`> *Local Tactical Briefing — ${safeReason}.*`);
+  }
+  lines.push('');
+
+  for (const entry of entries) {
+    const facts = extractSafePlaybookFacts(entry);
+    if (entries.length > 1 && entry.id !== primary.id) {
+      lines.push(`#### ${entry.title}`);
+    }
+    for (const fact of facts) {
+      lines.push(`- ${fact}`);
+    }
+    lines.push('');
+  }
+
+  lines.push(
+    "Import your `.fm` save file anytime to apply this guidance to your club's real squad and numbers.",
+  );
+
+  const citations = Array.from(new Set(entries.map((e) => `FM27 Playbook · ${e.category}`)));
+
+  return {
+    screenDetected: `Local Briefing — ${primary.category}`,
+    inGameDate: saveDate,
+    analysisMarkdown: lines.join('\n').trim(),
+    immediateClicks: [
+      'Open Tactics to test your IP / OOP role pairings',
+      'Import your .fm save to match your players to these roles',
+    ],
+    followUpQuestions: [
+      'How does Tactical Effectiveness work in FM27?',
+      'Show corner routine roles',
+    ],
+    sourceCitations: citations,
+    chronicleTitle: `Local Playbook — ${primary.category}`,
+    chronicleOutcomeMetric: 'Local Playbook',
+  };
+}
+
+/**
+ * Deterministic, 100% local FM27 Director of Football & Tactical Briefing engine.
+ * Works fully offline, never fabricates data, and never exposes raw CA/PA.
  */
 export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): OfflineBriefingResponse {
   const club = input.clubName && input.clubName !== '--' ? input.clubName : 'Your Club';
   const saveDate = input.saveDate && input.saveDate !== '--' ? input.saveDate : '--';
+  const intent = classifyOfflineBriefingIntent(input.userQuery);
 
-  // Zero fake/mock data guarantee: clean awaiting-save response when no squad is loaded.
+  // Zero fake/mock data guarantee: answer Playbook questions when asked, or return clean awaiting-save response.
   if (!input.players || input.players.length === 0) {
+    const playbookReply = input.userQuery
+      ? buildPlaybookOnlyBriefing(input.userQuery, saveDate, input.fallbackReason)
+      : null;
+    if (playbookReply) {
+      return playbookReply;
+    }
+
     return {
       screenDetected: 'Offline Briefing — Awaiting .fm Save',
       inGameDate: saveDate,
       analysisMarkdown: [
-        '### Offline Tactical Briefing (Zero-API-Key Mode)',
+        '### Local Tactical Briefing',
         '',
-        'No `.fm` save or squad export is loaded yet. Import your FM27 `.fm` save (or CSV/HTML export) above to unlock the full offline Director of Football briefing, Dual-Phase IP/OOP Best XI solver, contract audit, and matchday prep.',
+        'No `.fm` save or squad export is loaded yet. Import your FM27 `.fm` save (or CSV/HTML export) above to unlock the full local Director of Football briefing, Dual-Phase IP/OOP Best XI solver, contract audit, and matchday prep.',
       ].join('\n'),
       immediateClicks: [
         'Drop your FM27 .fm save file into the Auto-Sync dropzone',
-        'Or import a squad CSV/HTML view export for instant offline analysis',
+        'Or import a squad CSV/HTML view export for instant local analysis',
       ],
       followUpQuestions: [
-        'Run an offline squad & contract audit after loading my save',
-        'Build my FM27 IP/OOP Best XI for the next fixture',
+        'Explain how Dual-Phase IP/OOP tactics work in FM27',
+        'Run a local squad & contract audit after loading my save',
       ],
       sourceCitations: ['Hub · Auto-Sync'],
-      chronicleTitle: 'Offline Mode — Awaiting .fm Save',
+      chronicleTitle: 'Local Briefing — Awaiting .fm Save',
       chronicleOutcomeMetric: 'Offline',
     };
   }
@@ -227,19 +407,15 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     (audit.countsByVerdict['Renew Now'] ?? 0) +
     (audit.countsByVerdict['Protect Youth Asset'] ?? 0);
 
-  const lines: string[] = [];
-  lines.push(`### ${club} — Offline Director of Football & Tactical Briefing`);
-  if (input.fallbackReason) {
-    lines.push(`> *Running in deterministic Zero-API-Key offline mode (${input.fallbackReason}).*`);
-  }
-  lines.push('');
+  const safeFallbackReason = sanitizeFallbackReason(input.fallbackReason);
+  const briefingSubtitle = safeFallbackReason
+    ? `> *Local Tactical Briefing — ${safeFallbackReason}.*`
+    : null;
 
-  // 1. Club & Form Snapshot
-  lines.push('#### 1. Club & Season Snapshot');
-  lines.push(`- **Save Date:** ${saveDate} | **Standing:** ${input.leagueStandingSub || '--'}`);
-  lines.push(
+  const snapshotLines: string[] = [
+    `- **Save Date:** ${saveDate} | **Standing:** ${input.leagueStandingSub || '--'}`,
     `- **Finances:** Balance ${input.balance || '--'} | Wage Spend ${input.wageSpend || '--'}`,
-  );
+  ];
   if (scopeBreakdown.competitive.played > 0) {
     const parts: string[] = [];
     if (scopeBreakdown.league.played > 0) {
@@ -251,18 +427,18 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     if (scopeBreakdown.friendly.played > 0) {
       parts.push(`Friendlies (excluded): ${scopeBreakdown.friendly.played}GP`);
     }
-    lines.push(
+    snapshotLines.push(
       `- **Competitive Record (${activeSeasonScope !== 'Unknown Season' ? activeSeasonScope : 'Current'}):** ${parts.join(' | ')}`,
     );
   } else if (compSummary.played > 0) {
-    lines.push(
+    snapshotLines.push(
       `- **Competitive Record:** ${compSummary.wins}W-${compSummary.draws}D-${compSummary.losses}L (${compSummary.played} played, ${compSummary.points} pts, xG Diff ${compSummary.xgDiff >= 0 ? '+' : ''}${compSummary.xgDiff.toFixed(2)})`,
     );
   } else {
-    lines.push('- **Competitive Record:** No competitive matches logged yet');
+    snapshotLines.push('- **Competitive Record:** No competitive matches logged yet');
   }
   if (lastTactic) {
-    lines.push(
+    snapshotLines.push(
       `- **Active Save Tactic (${lastTactic.tacticName}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
     );
   }
@@ -271,7 +447,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       (a) => a.status === 'breached' || a.status === 'at_risk',
     );
     if (atRisk.length > 0) {
-      lines.push(
+      snapshotLines.push(
         `- **Playing-Time Promise Risks (${atRisk.length}):** ${atRisk
           .slice(0, 4)
           .map(
@@ -281,50 +457,40 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       );
     }
   }
-  lines.push('');
 
-  // 2. FM27 Dual-Phase IP/OOP Best XI & Weak Spots
-  lines.push(`#### 2. FM27 Dual-Phase IP/OOP Best XI (${shape})`);
-  lines.push(
+  const tacticsLines: string[] = [
     `- **Projected XI Role Fit:** ${Math.round(bestXi.averageFitPct)}/100 across ${effectiveStartingXi.filter((s) => s.player).length}/11 filled slots (First-Team fit & available)`,
-  );
+  ];
   const xiLine = effectiveStartingXi
     .filter((s) => s.player)
     .map((s) => `${s.label}: ${s.player!.name} (${s.ipRole} / ${s.oopRole})`)
     .join(' · ');
   if (xiLine) {
-    lines.push(`- **Starting XI:** ${xiLine}`);
+    tacticsLines.push(`- **Starting XI:** ${xiLine}`);
   }
   if (weakSlots.length > 0) {
-    lines.push('- **Positional Weak Spots:**');
+    tacticsLines.push('- **Positional Weak Spots:**');
     for (const slot of weakSlots) {
       if (!slot.player) {
-        lines.push(
+        tacticsLines.push(
           `  - **${slot.label}** (${slot.ipRole} IP / ${slot.oopRole} OOP): Unfilled — recruitment priority`,
         );
       } else {
-        lines.push(
+        tacticsLines.push(
           `  - **${slot.label}** (${slot.player.name}, ${slot.player.ability.toFixed(1)}★): Fit ${Math.round(slot.combinedFitPct)}/100 for ${slot.ipRole} IP / ${slot.oopRole} OOP`,
         );
       }
     }
   } else {
-    lines.push('- **Positional Weak Spots:** None — all 11 slots meet ≥ 60/100 role fit.');
+    tacticsLines.push('- **Positional Weak Spots:** None — all 11 slots meet ≥ 60/100 role fit.');
   }
-  lines.push('');
 
-  // 3. Contract, Loan & League-Calibrated Transfer Audit
-  lines.push(
-    `#### 3. Contract, Loan & Transfer Audit (${audit.leagueLevelCalibration.standingContextLabel})`,
-  );
-  lines.push(
+  const contractLines: string[] = [
     `- **Club & League Level Standard:** ${audit.leagueLevelCalibration.clubTierLabel} · Starter Floor ${audit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Key Attrs ≥ ${audit.leagueLevelCalibration.starterAttrBaseline}/20)`,
-  );
-  lines.push(
     `- **Squad Health:** ${keepCount} Core/Renew | ${sellCandidates.length} Sell/Release Candidates | ${audit.loanAdvice.developmentLoansOut.length} Dev Loans Out | ${expiringSoon.length} Expiring ≤ 6 Months`,
-  );
+  ];
   for (const loanNote of audit.loanAdvice.strategyNotes.slice(0, 2)) {
-    lines.push(`- **Loan Strategy:** ${loanNote}`);
+    contractLines.push(`- **Loan Strategy:** ${loanNote}`);
   }
   if (expiringSoon.length > 0) {
     const topExpiring = expiringSoon
@@ -334,36 +500,29 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           `${p.name} (${p.position}, ${p.ability.toFixed(1)}★, ${p.contractExpiryMonths}m left)`,
       )
       .join(', ');
-    lines.push(`- **Expiring Soon:** ${topExpiring}`);
+    contractLines.push(`- **Expiring Soon:** ${topExpiring}`);
   }
   if (sellCandidates.length > 0) {
     const topSell = sellCandidates
       .slice(0, 4)
       .map((c) => `${c.player.name} (${c.player.position}, ${c.headline})`)
       .join('; ');
-    lines.push(`- **Wage / Surplus Review:** ${topSell}`);
+    contractLines.push(`- **Wage / Surplus Review:** ${topSell}`);
   }
   if (promoteYouth.length > 0) {
-    lines.push(
+    contractLines.push(
       `- **Promote to Backup (Do Not Loan Out):** ${promoteYouth
         .slice(0, 4)
         .map((c) => `${c.player.name} (${c.player.position}, ${c.player.ability.toFixed(1)}★)`)
         .join(', ')}`,
     );
   }
-  lines.push('');
 
-  // 4. Availability, Set Pieces & Next Match Prep
-  lines.push('#### 4. Availability & Next Match Prep');
-  lines.push(
+  const availabilityLines: string[] = [
     `- **Next Fixture:** ${input.nextFixture || '--'}${nextCompetitionName ? ` (${nextCompetitionName})` : ''}`,
-  );
-  lines.push(
     `- **Injuries (${injuredCount}):** ${
       injuredLabels.length > 0 ? injuredLabels.join(', ') : 'None reported'
     }`,
-  );
-  lines.push(
     `- **Suspended for Next Match (${nextMatchBanned.length}):** ${
       nextMatchBanned.length > 0
         ? nextMatchBanned
@@ -379,10 +538,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
             .join(', ')}*`
         : ''
     }`,
-  );
+  ];
+
+  const setPieceLines: string[] = [];
   if (setPiecePlan.aerialThreats.length > 0) {
     const aerialStr = setPiecePlan.aerialThreats
-      .slice(0, 2)
+      .slice(0, 3)
       .map((a) => `${a.name} (JR ${a.jumpingReach})`)
       .join(', ');
     const ltStr = setPiecePlan.leftFootTakers
@@ -393,19 +554,232 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       .slice(0, 2)
       .map((t) => `${t.name} (Cor ${t.corners})`)
       .join(', ');
-    lines.push(
+    setPieceLines.push(
       `- **Set-Piece Specialists:** Aerial: ${aerialStr} | L-Foot: ${ltStr || '--'} | R-Foot: ${rtStr || '--'}`,
     );
+  } else {
+    setPieceLines.push(
+      '- **Set-Piece Specialists:** No detailed Jumping Reach or Corner attributes detected yet.',
+    );
+  }
+
+  const trainingLine =
+    weakSlots.length > 0
+      ? '- **Tactical Understanding & Player Ability:** Schedule *Match Tactics* + *Positional Role* sessions targeting your weakest IP/OOP slots.'
+      : '- **Next Match Info & Player Buy-In:** Keep *Match Preview* + *Team Bonding* active to maintain cohesion ahead of the next fixture.';
+
+  if (intent === 'tactics_and_xi') {
+    const lines = [`### ${club} — Dual-Phase IP/OOP Best XI (${shape})`];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('', ...tacticsLines);
+    if (lastTactic) {
+      lines.push(
+        `- **Active Save Tactic (${lastTactic.tacticName}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
+      );
+    }
+    lines.push(trainingLine);
+    return {
+      screenDetected: `Local Briefing — Tactics & XI (${shape})`,
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n'),
+      immediateClicks: [
+        weakSlots.length > 0
+          ? `Inspect ${weakSlots[0].label} (${weakSlots[0].ipRole} IP / ${weakSlots[0].oopRole} OOP) in Tactical War Room`
+          : 'Open Tactical War Room to review your IP/OOP Best XI for the next match',
+        `Check availability ahead of ${input.nextFixture || 'the next fixture'}`,
+      ],
+      followUpQuestions: [
+        'Who is injured or suspended for the next match?',
+        'Who should take our corners and set pieces?',
+      ],
+      sourceCitations: ['Squad · Best XI', 'Tactics & Corners · Pitch XI'],
+      chronicleTitle: `${club} Local Briefing — Tactics & XI`,
+      chronicleOutcomeMetric: `XI Fit ${Math.round(bestXi.averageFitPct)}/100`,
+    };
+  }
+
+  if (intent === 'contracts_and_transfers') {
+    const lines = [
+      `### ${club} — Contract, Loan & Transfer Audit (${audit.leagueLevelCalibration.standingContextLabel})`,
+    ];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('', ...contractLines);
+    const immediateClicks: string[] = [];
+    if (expiringSoon.length > 0) {
+      immediateClicks.push(
+        `Review ${expiringSoon.length} expiring contract(s) (top priority: ${expiringSoon[0].name})`,
+      );
+    }
+    if (sellCandidates.length > 0) {
+      immediateClicks.push(
+        `Audit ${sellCandidates.length} surplus/sell candidate(s) to free wage budget`,
+      );
+    }
+    if (immediateClicks.length === 0) {
+      immediateClicks.push('Open Transfers to review squad depth and contract horizons');
+    }
+    return {
+      screenDetected: 'Local Briefing — Contracts & Transfers',
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n'),
+      immediateClicks,
+      followUpQuestions: [
+        'How are our finances and wage spend looking?',
+        'Show my strongest IP/OOP lineup without injured or suspended players',
+      ],
+      sourceCitations: ['Transfers · Decisions', 'Squad · Roster'],
+      chronicleTitle: `${club} Local Briefing — Contracts & Transfers`,
+      chronicleOutcomeMetric: `${expiringSoon.length} Expiring`,
+    };
+  }
+
+  if (intent === 'injuries_and_availability') {
+    const lines = [`### ${club} — Availability & Next Match Prep`];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('', ...availabilityLines);
+    lines.push(
+      `- **Available XI Fit (${shape}):** ${Math.round(bestXi.averageFitPct)}/100 excluding injured and next-match suspended players.`,
+    );
+    return {
+      screenDetected: 'Local Briefing — Injuries & Availability',
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n'),
+      immediateClicks: [
+        'Verify your rotated XI in Tactical War Room before matchday',
+        'Review player match load and recovery sessions ahead of the next fixture',
+      ],
+      followUpQuestions: [
+        'Show my strongest IP/OOP lineup without injured or suspended players',
+        'How do I manage double-gameweek fatigue and substitutions?',
+      ],
+      sourceCitations: ['Squad · Roster', 'Hub · Live Club Snapshot'],
+      chronicleTitle: `${club} Local Briefing — Availability`,
+      chronicleOutcomeMetric: `${injuredCount} Injured · ${nextMatchBanned.length} Banned`,
+    };
+  }
+
+  if (intent === 'set_pieces') {
+    const kbSetPieces = searchFm27KnowledgeBase('set pieces corners', 1)[0];
+    const lines = [`### ${club} — Set-Piece Specialists & Routines`];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('', ...setPieceLines);
+    if (kbSetPieces) {
+      for (const fact of extractSafePlaybookFacts(kbSetPieces).slice(0, 2)) {
+        lines.push(`- **FM27 Playbook:** ${fact}`);
+      }
+    }
+    return {
+      screenDetected: 'Local Briefing — Set Pieces',
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n'),
+      immediateClicks: [
+        'Open Tactics & Corners → Set Pieces to assign inswinging corner takers',
+        'Pair your top Jumping Reach targets at Near Post and central 6-yard zones',
+      ],
+      followUpQuestions: [
+        'Show my strongest IP/OOP lineup without injured or suspended players',
+        'Who is injured or suspended for the next match?',
+      ],
+      sourceCitations: ['Tactics & Corners · Set Pieces', 'FM27 Playbook · Set Pieces'],
+      chronicleTitle: `${club} Local Briefing — Set Pieces`,
+      chronicleOutcomeMetric: `${setPiecePlan.aerialThreats.length} Aerial Threats`,
+    };
+  }
+
+  if (intent === 'form_and_finances') {
+    const lines = [`### ${club} — Form, Standing & Finances Snapshot`];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('', ...snapshotLines);
+    return {
+      screenDetected: 'Local Briefing — Form & Finances',
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n'),
+      immediateClicks: [
+        'Open Hub → Finances to inspect wage room and financial runway',
+        'Review recent competitive xG trends in Matches',
+      ],
+      followUpQuestions: [
+        'Which expiring contracts should I renew vs. release?',
+        'Show my strongest IP/OOP lineup without injured or suspended players',
+      ],
+      sourceCitations: ['Hub · Live Club Snapshot', 'Hub · Finances', 'Matches · Log'],
+      chronicleTitle: `${club} Local Briefing — Form & Finances`,
+      chronicleOutcomeMetric: input.leagueStandingSub || 'Updated',
+    };
+  }
+
+  if (intent === 'playbook_guide') {
+    const entries = searchFm27KnowledgeBase(input.userQuery || 'dual phase tactics', 3);
+    const primary = entries[0] ?? searchFm27KnowledgeBase('dual phase tactics', 1)[0];
+    const lines = [`### ${primary ? primary.title : 'FM27 Playbook Guidance'}`];
+    if (briefingSubtitle) lines.push(briefingSubtitle);
+    lines.push('');
+    for (const entry of entries.slice(0, 2)) {
+      if (entries.length > 1 && primary && entry.id !== primary.id) {
+        lines.push(`#### ${entry.title}`);
+      }
+      for (const fact of extractSafePlaybookFacts(entry)) {
+        lines.push(`- ${fact}`);
+      }
+      lines.push('');
+    }
+    lines.push(
+      `**Applied to ${club}:** Current ${shape} projected XI fit is ${Math.round(bestXi.averageFitPct)}/100${lastTactic ? ` (active save tactic: ${lastTactic.tacticName}, effectiveness ${lastTactic.tacticalEffectivenessScore}/100)` : ''}.`,
+    );
+    const citations = Array.from(
+      new Set([...entries.map((e) => `FM27 Playbook · ${e.category}`), 'Squad · Best XI']),
+    );
+    return {
+      screenDetected: `Local Briefing — ${primary ? primary.category : 'FM27 Playbook'}`,
+      inGameDate: saveDate,
+      analysisMarkdown: lines.join('\n').trim(),
+      immediateClicks: [
+        `Open Tactics to apply this Playbook rule to ${club}'s ${shape} setup`,
+        weakSlots.length > 0
+          ? `Inspect ${weakSlots[0].label} (${weakSlots[0].ipRole} IP / ${weakSlots[0].oopRole} OOP) in Tactical War Room`
+          : 'Review Match Prep ahead of the next fixture',
+      ],
+      followUpQuestions: [
+        'Show my strongest IP/OOP lineup without injured or suspended players',
+        'Which expiring contracts should I renew vs. release?',
+      ],
+      sourceCitations: citations,
+      chronicleTitle: `${club} Local Playbook Briefing`,
+      chronicleOutcomeMetric: 'Local Playbook',
+    };
+  }
+
+  // Full 5-section briefing (default when no specific intent is asked)
+  const lines: string[] = [];
+  lines.push(`### ${club} — Local Director of Football & Tactical Briefing`);
+  if (briefingSubtitle) {
+    lines.push(briefingSubtitle);
   }
   lines.push('');
 
-  // 5. FM27 Tactical Effectiveness Training Focus
-  lines.push('#### 5. FM27 Tactical Effectiveness Weekly Focus');
+  // 1. Club & Form Snapshot
+  lines.push('#### 1. Club & Season Snapshot', ...snapshotLines, '');
+
+  // 2. FM27 Dual-Phase IP/OOP Best XI & Weak Spots
+  lines.push(`#### 2. FM27 Dual-Phase IP/OOP Best XI (${shape})`, ...tacticsLines, '');
+
+  // 3. Contract, Loan & League-Calibrated Transfer Audit
   lines.push(
-    weakSlots.length > 0
-      ? '- **Tactical Understanding & Player Ability:** Schedule *Match Tactics* + *Positional Role* sessions targeting your weakest IP/OOP slots.'
-      : '- **Next Match Info & Player Buy-In:** Keep *Match Preview* + *Team Bonding* active to maintain cohesion ahead of the next fixture.',
+    `#### 3. Contract, Loan & Transfer Audit (${audit.leagueLevelCalibration.standingContextLabel})`,
+    ...contractLines,
+    '',
   );
+
+  // 4. Availability, Set Pieces & Next Match Prep
+  lines.push(
+    '#### 4. Availability & Next Match Prep',
+    ...availabilityLines,
+    ...(setPiecePlan.aerialThreats.length > 0 ? setPieceLines : []),
+    '',
+  );
+
+  // 5. FM27 Tactical Effectiveness Training Focus
+  lines.push('#### 5. FM27 Tactical Effectiveness Weekly Focus', trainingLine);
 
   const immediateClicks: string[] = [];
   if (expiringSoon.length > 0) {
@@ -442,7 +816,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       'Squad · Best XI',
       'Tactics & Corners · Set Pieces',
     ],
-    chronicleTitle: `${club} Offline Briefing`,
+    chronicleTitle: `${club} Local Briefing`,
     chronicleOutcomeMetric: `XI Fit ${Math.round(bestXi.averageFitPct)}/100`,
   };
 }

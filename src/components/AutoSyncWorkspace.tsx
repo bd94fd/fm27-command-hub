@@ -579,15 +579,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   }, [decodeTarget]);
 
   useEffect(() => {
-    if (decodeTarget === 'local') {
-      setServerDecodeAvailable(null);
+    if (!isDeviceOnline) {
+      setServerDecodeAvailable(false);
       return;
     }
     let active = true;
     void probeServerDecodeAvailability().then((available) => {
       if (!active) return;
       setServerDecodeAvailable(available);
-      if (!fastSyncManuallyToggledRef.current) {
+      if (decodeTarget === 'server' && !fastSyncManuallyToggledRef.current) {
         if (available) {
           setFastSync(false);
         } else if (typeof window !== 'undefined') {
@@ -598,7 +598,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     return () => {
       active = false;
     };
-  }, [decodeTarget]);
+  }, [decodeTarget, isDeviceOnline]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1251,6 +1251,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onChangeDecodeTarget={setDecodeTarget}
               localDecodeLabel={localDecodeLabel}
               isDeviceOnline={isDeviceOnline}
+              serverDecodeAvailable={serverDecodeAvailable}
               fastSync={fastSync}
               headingLevel={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
               onToggleFastSync={(checked) => {
