@@ -563,3 +563,218 @@ test('R279: chat match logging uses MISSING_VALUE instead of literal U+2014 when
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R287: offline fallback forwards staff, recruitmentCases, trackedTargets, liveGovernance, and liveLastMatchTactic', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('Not Found', { status: 404 })) as typeof fetch;
+
+  const basePlayer = {
+    id: 'st-1',
+    number: 9,
+    name: 'Mbey Epolo',
+    position: 'ST',
+    apps: '12',
+    minutes: 1000,
+    rating: 7.3,
+    goals: 7,
+    xG: 5.5,
+    xGPer90: 0.5,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.14,
+    drbPer90: 1.2,
+    prPassesPer90: 2.1,
+    hdrPct: 50,
+    intPer90: 0.5,
+    tckPct: 60,
+    personality: 'Professional',
+    age: 23,
+    ability: 4.0,
+    potential: 4.5,
+    expires: '2027-06-30',
+    nation: 'BEL',
+    wagePw: 1200,
+    status: 'Starter' as const,
+    attributes: {
+      pace: 15,
+      acceleration: 15,
+      stamina: 14,
+      jumpingReach: 13,
+      determination: 14,
+      passing: 12,
+      finishing: 15,
+      tackling: 8,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 14,
+      offTheBall: 15,
+    },
+    ipRole: 'Channel Forward',
+    oopRole: 'Centre Forward',
+    notes: '',
+  };
+
+  try {
+    // 1. Shortlist + recruitmentCases forwarded
+    const shortlistCaptured: ChatTurnPayload[] = [];
+    const shortlistDispatch = useAnalystDispatch(
+      makeOptions(shortlistCaptured, {
+        clubName: 'KVV Zelzate',
+        players: [basePlayer],
+        trackedTargets: [
+          {
+            uid: 501,
+            name: 'Niels Shortlist',
+            primaryPosition: 'MC',
+            secondaryPositions: [],
+            age: 21,
+            nationality: 'BEL',
+            currentClub: 'Free Agent',
+            isFreeAgent: true,
+            currentWagePw: 400,
+            demandedWageEur: 400,
+            transferValue: 0,
+            expires: '2027-06-30',
+            contractExpiryMonths: 0,
+            personality: 'Professional',
+            attributes: { stamina: 16, pace: 14, passing: 13, workRate: 15 },
+          },
+        ],
+        recruitmentCases: [
+          {
+            id: 'rc-1',
+            playerName: 'Niels Shortlist',
+            position: 'MC',
+            age: 21,
+            currentClub: 'Free Agent',
+            targetIpRole: 'Central Midfielder',
+            targetOopRole: 'Central Midfielder',
+            interest: 'Interested',
+            stage: 'Agent Enquiry',
+            estimatedFee: 'Free',
+            estimatedWagePw: 450,
+            expiresOn: '2027-06-30',
+            notes: '',
+            updatedAt: '2027-08-11',
+          },
+        ],
+      }),
+    );
+
+    const shortlistOutcome = await shortlistDispatch({
+      promptText: 'Who on my shortlist has high stamina?',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(shortlistOutcome.status, 'offline_fallback');
+    const shortlistReply = shortlistCaptured.find((t) => t.role === 'assistant');
+    assert.match(shortlistReply?.analysisMarkdown ?? '', /Niels Shortlist/);
+    assert.match(shortlistReply?.analysisMarkdown ?? '', /Active Recruitment Cases/);
+
+    // 2. Staff forwarded
+    const staffCaptured: ChatTurnPayload[] = [];
+    const staffDispatch = useAnalystDispatch(
+      makeOptions(staffCaptured, {
+        clubName: 'KVV Zelzate',
+        players: [basePlayer],
+        staff: [
+          {
+            id: 'stf-1',
+            name: 'Pieter Backroom',
+            role: 'Coach',
+            age: 40,
+            nation: 'BEL',
+            club: 'KVV Zelzate',
+            wagePw: 500,
+            expires: '2027-09-30',
+            attributes: {
+              attacking: 12,
+              defending: 12,
+              fitness: 10,
+              goalkeeping: 5,
+              mental: 11,
+              possession: 12,
+              set_pieces: 10,
+              tactical: 12,
+              technical: 11,
+              working_with_youngsters: 12,
+              adaptability: 10,
+              authority: 12,
+              determination: 13,
+              judging_player_ability: 11,
+              judging_player_potential: 11,
+              judging_staff_ability: 10,
+              man_management: 11,
+              motivating: 12,
+              negotiating: 8,
+              physiotherapy: 4,
+              sports_science: 4,
+              tactical_knowledge: 12,
+              analysing_data: 10,
+            },
+          },
+        ],
+      }),
+    );
+    const staffOutcome = await staffDispatch({
+      promptText: 'Review my backroom coaching staff',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(staffOutcome.status, 'offline_fallback');
+    const staffReply = staffCaptured.find((t) => t.role === 'assistant');
+    assert.match(staffReply?.analysisMarkdown ?? '', /Pieter Backroom/);
+
+    // 3. liveGovernance + liveLastMatchTactic forwarded
+    const overviewCaptured: ChatTurnPayload[] = [];
+    const overviewDispatch = useAnalystDispatch(
+      makeOptions(overviewCaptured, {
+        clubName: 'KVV Zelzate',
+        players: [basePlayer],
+        liveLastMatchTactic: {
+          source: 'active_save_tactic',
+          tacticName: 'Live Custom Press',
+          inPossessionFormation: '4-3-3 DM Wide',
+          outOfPossessionFormation: '4-4-2 Mid Block',
+          mentality: 'Positive',
+          styleName: 'Gegenpress',
+          teamInstructions: {},
+          starters: [],
+          substitutes: [],
+          hasDecodedInstructions: false,
+          tacticalEffectivenessScore: 84,
+          tacticalEffectivenessNotes: [],
+        } as never,
+        liveGovernance: {
+          managerContract: { available: false },
+          boardConfidence: { available: false, label: 'Not exposed' },
+          supporterConfidence: { available: false, label: 'Not exposed' },
+          boardObjectives: [],
+          clubPromises: [],
+          playerPromiseAudits: [
+            {
+              playerName: 'Mbey Epolo',
+              promisedPlayingTime: 'Star Player',
+              actualMinutesSharePct: 40,
+              status: 'at_risk',
+            },
+          ],
+          promisesAtRiskCount: 1,
+          binaryProbedFields: [],
+          unavailableNotes: [],
+        } as never,
+      }),
+    );
+    const overviewOutcome = await overviewDispatch({
+      promptText: 'How are our finances and league standing?',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(overviewOutcome.status, 'offline_fallback');
+    const overviewReply = overviewCaptured.find((t) => t.role === 'assistant');
+    assert.match(overviewReply?.analysisMarkdown ?? '', /Live Custom Press/);
+    assert.match(overviewReply?.analysisMarkdown ?? '', /Playing-Time Promise Risks/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

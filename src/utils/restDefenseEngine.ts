@@ -49,37 +49,23 @@ export interface RestDefenseAnalysis {
   alerts: string[];
 }
 
-const HIGH_ATTACKING_FB_ROLES = new Set([
+const HIGH_ATTACKING_FB_IP_ROLES = new Set([
   'wing-back',
   'advanced wing-back',
-  'attacking wing-back',
-  'overlapping full-back',
   'playmaking wing-back',
 ]);
 
-const INVERTED_OR_HOLDING_FB_ROLES = new Set([
-  'inverted full-back',
-  'inside full-back',
-  'inverted wing-back',
-  'inside wing-back',
-  'holding full-back',
-  'holding wing-back',
-  'full-back',
-]);
+const CONSERVATIVE_FB_IP_ROLES = new Set(['inside full-back', 'inside wing-back', 'full-back']);
 
-const HOLDING_MID_IP_ROLES = new Set([
-  'defensive midfielder',
-  'half-back',
-  'deep-lying playmaker',
-  'holding midfielder',
-  'anchor',
-]);
+const HOLDING_FB_OOP_ROLES = new Set(['holding full-back', 'holding wing-back']);
+
+const HOLDING_MID_IP_ROLES = new Set(['defensive midfielder', 'half-back', 'deep-lying playmaker']);
 
 const HOLDING_MID_OOP_ROLES = new Set([
   'screening defensive midfielder',
   'dropping defensive midfielder',
   'screening central midfielder',
-  'holding central midfielder',
+  'defensive midfielder',
 ]);
 
 function clampCoord(val: number, min = 8, max = 92): number {
@@ -164,10 +150,10 @@ export function classifySlotRestDefenseCategory(slot: SolvedSlot): {
   }
 
   if (grp.includes('full-back') || grp.includes('wing-back')) {
-    const isAuxiliaryThirdCb = ip.includes('inverted full-back') || ip.includes('inside full-back');
+    const isAuxiliaryThirdCb = ip.includes('inside full-back');
     if (
       isAuxiliaryThirdCb ||
-      (oop.includes('holding full-back') && !HIGH_ATTACKING_FB_ROLES.has(ip))
+      (HOLDING_FB_OOP_ROLES.has(oop) && !HIGH_ATTACKING_FB_IP_ROLES.has(ip))
     ) {
       if (isAuxiliaryThirdCb) {
         return {
@@ -177,7 +163,7 @@ export function classifySlotRestDefenseCategory(slot: SolvedSlot): {
           isMidfieldScreenBase: false,
         };
       }
-      if (INVERTED_OR_HOLDING_FB_ROLES.has(ip)) {
+      if (CONSERVATIVE_FB_IP_ROLES.has(ip)) {
         return {
           category: 'BASE_ANCHOR',
           categoryLabel: 'Tucked Rest-Defense FB',
@@ -186,7 +172,7 @@ export function classifySlotRestDefenseCategory(slot: SolvedSlot): {
         };
       }
     }
-    if (HIGH_ATTACKING_FB_ROLES.has(ip)) {
+    if (HIGH_ATTACKING_FB_IP_ROLES.has(ip)) {
       return {
         category: 'ATTACKING_OUTLET',
         categoryLabel: 'High Flank Overlapper',
@@ -305,7 +291,7 @@ export function analyzeRestDefenseMatrix(
     // IP coordinates: reflect attacking progression
     let ipX = slot.x;
     let ipY = slot.y;
-    if (HIGH_ATTACKING_FB_ROLES.has(ipLower)) {
+    if (HIGH_ATTACKING_FB_IP_ROLES.has(ipLower)) {
       ipY = clampCoord(slot.y - 18, 24, 88);
     } else if (ipLower.includes('inside forward') || ipLower.includes('inside winger')) {
       ipX =
@@ -315,7 +301,7 @@ export function analyzeRestDefenseMatrix(
             ? clampCoord(slot.x - 11)
             : slot.x;
       ipY = clampCoord(slot.y - 6, 14, 88);
-    } else if (ipLower.includes('inverted') || ipLower.includes('inside')) {
+    } else if (ipLower.includes('inside')) {
       ipX =
         slot.flank === 'L'
           ? clampCoord(slot.x + 14)

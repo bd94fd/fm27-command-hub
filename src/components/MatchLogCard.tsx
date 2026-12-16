@@ -4,7 +4,15 @@
  */
 
 import React, { useEffect, useId, useState } from 'react';
-import { BookOpen, Sparkles, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import {
+  BookOpen,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import { DisclosureButton } from './DisclosureButton';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
@@ -690,6 +698,15 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               retryDisabled={isLoadingAi}
               onDismiss={onDismissAiError ?? (() => {})}
             />
+          )}
+
+          {debrief.accuracyWarnings && debrief.accuracyWarnings.length > 0 && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">
+                Notice: {debrief.accuracyWarnings.join(' · ')}
+              </span>
+            </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">

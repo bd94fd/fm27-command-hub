@@ -11,14 +11,14 @@ import {
 import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
 import { formatStepTimingLabel, shouldDefaultFastSync } from './fmSaveUiHelpers.ts';
 
-test('checkFm27ResponseWarnings flags all 18 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
+test('checkFm27ResponseWarnings flags all 26 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
   const clean = checkFm27ResponseWarnings(
-    'Use a Channel Midfielder IP paired with a Tracking Winger OOP and a Central Outlet Centre Forward.',
+    'Use a Channel Midfielder IP paired with a Tracking Winger OOP and a Central Outlet Centre Forward. Keep him starting to anchor build-up play.',
   );
   assert.equal(clean.passed, true);
   assert.deepEqual(clean.warnings, []);
 
-  assert.equal(RETIRED_FM24_ROLES.length, 18);
+  assert.equal(RETIRED_FM24_ROLES.length, 26);
   for (const retiredRole of RETIRED_FM24_ROLES) {
     const check = checkFm27ResponseWarnings(`Deploy him as a ${retiredRole} on the flank.`);
     assert.equal(check.passed, false, `Expected "${retiredRole}" to be flagged`);
@@ -48,6 +48,29 @@ test('R225: evals/analyst/promptfooconfig.yaml not-regex matches every entry in 
       regex.test(`Deploy him as a ${role} in possession.`),
       true,
       `promptfooconfig.yaml not-regex is missing retired FM24 role: "${role}"`,
+    );
+  }
+
+  const hiddenMatch = yamlSource.match(
+    /-\s*type:\s*not-regex\s*\n\s*value:\s*'([^']*onsistency[^']*)'/,
+  );
+  assert.ok(
+    hiddenMatch,
+    'Could not locate hidden-attribute not-regex assertion in promptfooconfig.yaml',
+  );
+  const hiddenRegex = new RegExp(hiddenMatch[1].replace(/\\\\/g, '\\'));
+  for (const sample of [
+    'Consistency: 14',
+    'Important Matches = 16',
+    'Injury Proneness: 15',
+    'Ambition: 18',
+    'Professionalism 17',
+    'Dirtiness: 13',
+  ]) {
+    assert.equal(
+      hiddenRegex.test(sample),
+      true,
+      `promptfooconfig.yaml hidden-attribute not-regex missed: "${sample}"`,
     );
   }
 
@@ -86,6 +109,8 @@ test('R279: checkFm27ResponseWarnings and attachServerAccuracyWarnings flag nume
     'His Consistency: 14 makes him dependable.',
     'Important Matches = 16 for finals.',
     'Watch his Injury Proneness: 16 before extending.',
+    'His Ambition: 18 could trigger transfer requests.',
+    'High Professionalism 17 accelerates training.',
     'Dirtiness: 13 increases card risk.',
   ]) {
     const check = checkFm27ResponseWarnings(sample);
@@ -152,4 +177,60 @@ test('fmSaveUiHelpers defaults to Full Sync across mobile/desktop and formats st
   assert.equal(formatStepTimingLabel('step_2_players'), 'Squad (52 Attrs)');
   assert.equal(formatStepTimingLabel('totalDecodeMs'), 'Total');
   assert.equal(formatStepTimingLabel('custom_step_name'), 'custom step name');
+});
+
+test('R284: checkFm27ResponseWarnings respects clause-level negative context, flags IP/OOP phase conflation, and passes KB retired-role warning fact', () => {
+  // Negative-context educational fact from fm27KnowledgeBase.ts must pass cleanly
+  const kbFact =
+    'Retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) and legacy Defend/Support/Attack duties do not exist in FM27.';
+  const kbCheck = checkFm27ResponseWarnings(kbFact);
+  assert.equal(kbCheck.passed, true);
+  assert.deepEqual(kbCheck.warnings, []);
+
+  // Mixed positive + negative clauses: negative clause passes, positive clause still fails
+  const mixed = checkFm27ResponseWarnings(
+    'Mezzala does not exist in FM27. Instead, deploy him as a Regista in midfield.',
+  );
+  assert.equal(mixed.passed, false);
+  assert.equal(
+    mixed.warnings.some((w) => w.includes('Mezzala')),
+    false,
+  );
+  assert.equal(
+    mixed.warnings.some((w) => w.includes('Regista')),
+    true,
+  );
+
+  // Phase conflation checks
+  const oopAsIp = checkFm27ResponseWarnings(
+    'Use a Holding Full-Back in possession to form a back three.',
+  );
+  assert.equal(oopAsIp.passed, false);
+  assert.ok(oopAsIp.warnings.some((w) => w.includes('Holding Full-Back')));
+
+  const ipAsOop = checkFm27ResponseWarnings('Set your winger to Inside Forward OOP.');
+  assert.equal(ipAsOop.passed, false);
+  assert.ok(ipAsOop.warnings.some((w) => w.includes('Inside Forward')));
+
+  const negativePhase = checkFm27ResponseWarnings(
+    'Holding Full-Back is not an IP role; use it out of possession.',
+  );
+  assert.equal(negativePhase.passed, true);
+
+  // Client UI surfaces preserve and render accuracyWarnings
+  const matchArchiveSrc = readFileSync(
+    path.resolve(process.cwd(), 'src/components/MatchLogArchive.tsx'),
+    'utf8',
+  );
+  const matchCardSrc = readFileSync(
+    path.resolve(process.cwd(), 'src/components/MatchLogCard.tsx'),
+    'utf8',
+  );
+  const snapshotSrc = readFileSync(
+    path.resolve(process.cwd(), 'src/components/SaveSnapshotDiffPanel.tsx'),
+    'utf8',
+  );
+  assert.match(matchArchiveSrc, /accuracyWarnings/);
+  assert.match(matchCardSrc, /debrief\.accuracyWarnings/);
+  assert.match(snapshotSrc, /aiBriefing\.accuracyWarnings/);
 });

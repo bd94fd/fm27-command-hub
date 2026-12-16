@@ -6,6 +6,8 @@ import {
   decodeFm27RoleFromBinary,
   decodeFm27StyleFourCC,
   decodeFm27TeamInstructionsFromBytes,
+  FM27_IP_ROLE_BY_BIT,
+  FM27_OOP_ROLE_BY_BIT,
 } from './fm27NativeBinaryDecoder';
 import { buildLastMatchTacticBlueprint } from './clubGovernanceAndTactics';
 import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary';
@@ -384,4 +386,50 @@ test('Python fm-save-mapper.py contains native 64-bit role decoder, 19-byte TI d
   assert.match(mapperSrc, /is_human_mgr/);
   assert.match(mapperSrc, /Play Through Press/);
   assert.match(mapperSrc, /Prevent Short GK Distribution/);
+});
+
+test('R284: every entry in FM27_IP_ROLE_BY_BIT and FM27_OOP_ROLE_BY_BIT matches canonical fm27Roles.json name/phase and Python mapper parity', () => {
+  const catalog = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'src/data/fm27Roles.json'), 'utf8'),
+  ) as Array<{ name: string; phase: string }>;
+  const ipCanonical = new Set(
+    catalog.filter((r) => r.phase === 'In Possession').map((r) => r.name),
+  );
+  const oopCanonical = new Set(
+    catalog.filter((r) => r.phase === 'Out of Possession').map((r) => r.name),
+  );
+
+  for (const [bit, roleName] of Object.entries(FM27_IP_ROLE_BY_BIT)) {
+    assert.equal(
+      ipCanonical.has(roleName),
+      true,
+      `FM27_IP_ROLE_BY_BIT[${bit}] = "${roleName}" is not a canonical In Possession role in fm27Roles.json`,
+    );
+  }
+  for (const [bit, roleName] of Object.entries(FM27_OOP_ROLE_BY_BIT)) {
+    assert.equal(
+      oopCanonical.has(roleName),
+      true,
+      `FM27_OOP_ROLE_BY_BIT[${bit}] = "${roleName}" is not a canonical Out of Possession role in fm27Roles.json`,
+    );
+  }
+
+  const mapperSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'public/fm-save-mapper.py'),
+    'utf8',
+  );
+  const parsePyDict = (varName: string): Record<number, string> => {
+    const match = mapperSrc.match(
+      new RegExp(`${varName}:\\s*dict\\[int,\\s*str\\]\\s*=\\s*\\{([\\s\\S]*?)\\n\\}`),
+    );
+    assert.ok(match, `Could not locate ${varName} in public/fm-save-mapper.py`);
+    const out: Record<number, string> = {};
+    for (const entry of match[1].matchAll(/(\d+)\s*:\s*"([^"]+)"/g)) {
+      out[Number(entry[1])] = entry[2];
+    }
+    return out;
+  };
+
+  assert.deepEqual(parsePyDict('_FM27_IP_ROLE_BY_BIT'), FM27_IP_ROLE_BY_BIT);
+  assert.deepEqual(parsePyDict('_FM27_OOP_ROLE_BY_BIT'), FM27_OOP_ROLE_BY_BIT);
 });

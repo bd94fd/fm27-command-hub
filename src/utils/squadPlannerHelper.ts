@@ -176,14 +176,14 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
   // Full-Backs / Wing-Backs
   [
     /holding full-back/i,
-    'Tucks narrow to form a 3-man rest-defence base in possession; presses aggressively on the flank in FM27.',
+    'Holds a conservative wide defensive position out of possession to protect the flank and preserve back-line shape; presses aggressively on the flank in FM27.',
   ],
   [
-    /inverted wing-back|inside wing-back|inside full-back/i,
+    /inside wing-back|inside full-back/i,
     'Moves into central midfield/half-spaces in possession to create central overloads and protect transitions.',
   ],
   [
-    /attacking wing-back|wing-back/i,
+    /advanced wing-back|playmaking wing-back|wing-back/i,
     'Bombs down the touchline to hold maximum width, deliver crosses, and stretch the opposition block.',
   ],
   [
@@ -233,7 +233,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
     'Holds compact central spacing out of possession to funnel opponents wide.',
   ],
   [
-    /playmaking midfielder|advanced playmaker/i,
+    /midfield playmaker|advanced playmaker/i,
     'Finds pockets between the lines to thread final-third through-balls and control tempo.',
   ],
   [
@@ -254,7 +254,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
     'Holds high on the touchline out of possession to stay poised for immediate counter-attack switches.',
   ],
   [
-    /inverted winger/i,
+    /inside winger|playmaking winger/i,
     'Drives inside with the ball to open overlapping lanes for the full-back and thread diagonals.',
   ],
   [
@@ -263,7 +263,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
   ],
   // Attacking Midfielders
   [
-    /shadow striker/i,
+    /second striker/i,
     'Surges beyond the centre-forward into the box as a primary goalscoring runner from deep.',
   ],
   [
@@ -280,7 +280,7 @@ const FM27_ROLE_DESCRIPTIONS: Array<[RegExp, string]> = [
     'Stays high centrally out of possession to pin opposing centre-backs and provide a direct counter-attack outlet.',
   ],
   [
-    /pressing centre forward|pressing forward/i,
+    /tracking centre forward/i,
     'Leads the first line of press out of possession, hurrying centre-backs and forcing errors.',
   ],
   [
