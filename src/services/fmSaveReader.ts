@@ -609,12 +609,13 @@ export async function decodeFmSaveViaServer(
   try {
     throwIfCancelledOrFallback();
 
-    // 1. Initialize chunked upload session
-    emitUploadProgress(0, `Uploading save to server (0.0 / ${totalMbLabel} MB — 0%)…`);
-
+    // 1. Initialize chunked upload session before emitting upload progress so
+    //    unavailable-server fallback (503/404/network/timeout) does not flash upload UI.
     const initialized = await initUploadSession();
     uploadId = initialized.uploadId;
     supportsParallelChunks = initialized.supportsParallelChunks;
+
+    emitUploadProgress(0, `Uploading save to server (0.0 / ${totalMbLabel} MB — 0%)…`);
 
     // Build ordered chunk descriptors
     const chunks: Array<{ offset: number; end: number }> = [];
@@ -1683,65 +1684,59 @@ export async function decodeFmSaveWithServerFirst(
   const fallbackUpgradedToFastSync = options.fastSync === false && fallbackFastSync;
 
   if (!options.forceBrowserWorker && !options.uploadControl?.isLocalFallbackRequested()) {
-    const status = await checkServerDecodeStatus(fetchImpl, deps.signal);
-    if (deps.signal?.aborted) {
-      throw new Error('CANCELLED_BY_USER');
-    }
-    if (status.serverDecodeAvailable && !options.uploadControl?.isLocalFallbackRequested()) {
-      try {
-        return await decodeFmSaveViaServer(
-          file,
-          {
-            fileName: options.fileName,
-            clubHint,
-            scope,
-            fastSync: serverFastSync,
-            layoutBase: options.layoutBase,
-            chunkSizeBytes: options.chunkSizeBytes,
-            pollIntervalMs: options.pollIntervalMs,
-            pollTimeoutMs: options.pollTimeoutMs,
-            maxPollDurationMs: options.maxPollDurationMs,
-            retryBaseDelayMs: options.retryBaseDelayMs,
-            uploadConcurrency: options.uploadConcurrency,
-            uploadControl: options.uploadControl,
-            enableOfflineAutoPause: options.enableOfflineAutoPause,
-            stallTipThresholdMs: options.stallTipThresholdMs,
-            isOffline: options.isOffline,
-            networkEvents: options.networkEvents,
-            onCheckpoint: options.onCheckpoint,
-            benchmarkId: options.benchmarkId,
-          },
-          onProgress,
-          fetchImpl,
-          deps.signal,
-        );
-      } catch (err: unknown) {
-        if (!(err instanceof ServerDecodeUnavailableError)) {
-          throw err;
-        }
-        if (deps.signal?.aborted) {
-          throw new Error('CANCELLED_BY_USER');
-        }
-        const manualFallback = Boolean(options.uploadControl?.isLocalFallbackRequested());
-        onProgress?.({
-          stage: 'boot',
-          stageCode: manualFallback
-            ? 'fallback_on_device'
-            : fallbackUpgradedToFastSync
-              ? 'fallback_fast_sync'
-              : 'fallback_browser',
-          step: manualFallback ? 'On-Device Decode' : 'Browser Fallback',
-          transport: 'browser_worker',
-          canPause: false,
-          canFallbackToLocal: false,
-          label: manualFallback
-            ? `Switched to on-device decoder (${fallbackSyncLabel}) — starting local browser reader…`
-            : fallbackUpgradedToFastSync
-              ? 'Server decoder unavailable — switching to on-device Fast Sync to protect phone memory…'
-              : `Server decoder unavailable or restarted — switching automatically to local browser decoder (${fallbackSyncLabel})…`,
-          technicalDetail: err instanceof Error ? err.message : undefined,
-        });
+    try {
+      return await decodeFmSaveViaServer(
+        file,
+        {
+          fileName: options.fileName,
+          clubHint,
+          scope,
+          fastSync: serverFastSync,
+          layoutBase: options.layoutBase,
+          chunkSizeBytes: options.chunkSizeBytes,
+          pollIntervalMs: options.pollIntervalMs,
+          pollTimeoutMs: options.pollTimeoutMs,
+          maxPollDurationMs: options.maxPollDurationMs,
+          retryBaseDelayMs: options.retryBaseDelayMs,
+          uploadConcurrency: options.uploadConcurrency,
+          uploadControl: options.uploadControl,
+          enableOfflineAutoPause: options.enableOfflineAutoPause,
+          stallTipThresholdMs: options.stallTipThresholdMs,
+          isOffline: options.isOffline,
+          networkEvents: options.networkEvents,
+          onCheckpoint: options.onCheckpoint,
+          benchmarkId: options.benchmarkId,
+        },
+        onProgress,
+        fetchImpl,
+        deps.signal,
+      );
+    } catch (err: unknown) {
+      if (!(err instanceof ServerDecodeUnavailableError)) {
+        throw err;
       }
+      if (deps.signal?.aborted) {
+        throw new Error('CANCELLED_BY_USER');
+      }
+      const manualFallback = Boolean(options.uploadControl?.isLocalFallbackRequested());
+      onProgress?.({
+        stage: 'boot',
+        stageCode: manualFallback
+          ? 'fallback_on_device'
+          : fallbackUpgradedToFastSync
+            ? 'fallback_fast_sync'
+            : 'fallback_browser',
+        step: manualFallback ? 'On-Device Decode' : 'Browser Fallback',
+        transport: 'browser_worker',
+        canPause: false,
+        canFallbackToLocal: false,
+        label: manualFallback
+          ? `Switched to on-device decoder (${fallbackSyncLabel}) — starting local browser reader…`
+          : fallbackUpgradedToFastSync
+            ? 'Server decoder unavailable — switching to on-device Fast Sync to protect phone memory…'
+            : `Server decoder unavailable or restarted — switching automatically to local browser decoder (${fallbackSyncLabel})…`,
+        technicalDetail: err instanceof Error ? err.message : undefined,
+      });
     }
   }
 

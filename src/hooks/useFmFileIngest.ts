@@ -235,58 +235,76 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
           const { assertValidDecodedFmSavePayload } = await import('../utils/fmSaveValidation');
           let fingerprint: string | null = null;
+          let fingerprintPromise: Promise<string | null> | null = null;
           let decoded: DecodedFmSavePayload | null = null;
-          const fingerprintStartedAt = performance.now();
-          try {
-            const [{ computeSaveFileFingerprint }, { getCachedDecodedSavePayload }] =
-              await Promise.all([
-                import('../utils/saveFileFingerprint'),
-                import('../services/saveCache'),
-              ]);
-            fingerprint = await computeSaveFileFingerprint(file);
-            recordSaveLoadDetails(benchmarkId, {
-              fingerprintMs: performance.now() - fingerprintStartedAt,
-            });
-            if (fingerprint && !forceRefresh) {
-              const cached = await getCachedDecodedSavePayload<DecodedFmSavePayload>(
-                fingerprint,
-                importScope,
-                effectiveFastSync,
-              );
-              if (
-                cached &&
-                isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, effectiveFastSync)
-              ) {
-                decoded = assertValidDecodedFmSavePayload(cached);
-                markSaveLoadCacheHit(benchmarkId);
-                markSaveLoadStage(benchmarkId, 'upload_complete');
-                markSaveLoadStage(benchmarkId, 'decode_start');
-                markSaveLoadStage(benchmarkId, 'decode_complete');
-                setFmDecodeStage({
-                  stage: 'read',
-                  step: 'Local cache hit',
-                  progressPct: 100,
-                  totalBytes: file.size || 0,
-                  bytesUploaded: file.size || 0,
-                  label: 'Reusing the saved decode from this device — no .fm decode needed.',
-                });
-                onBackgroundSyncStatusChange?.({
-                  label: 'Reusing saved decode from this device…',
-                  clubCoreReady: true,
-                  progressPct: 100,
-                  paused: false,
-                });
-                setCacheHitFile?.(file);
-                setCacheHitNotice(
-                  `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`,
+          if (!forceRefresh) {
+            const fingerprintStartedAt = performance.now();
+            try {
+              const [{ computeSaveFileFingerprint }, { getCachedDecodedSavePayload }] =
+                await Promise.all([
+                  import('../utils/saveFileFingerprint'),
+                  import('../services/saveCache'),
+                ]);
+              fingerprint = await computeSaveFileFingerprint(file);
+              recordSaveLoadDetails(benchmarkId, {
+                fingerprintMs: performance.now() - fingerprintStartedAt,
+              });
+              if (fingerprint) {
+                const cached = await getCachedDecodedSavePayload<DecodedFmSavePayload>(
+                  fingerprint,
+                  importScope,
+                  effectiveFastSync,
                 );
+                if (
+                  cached &&
+                  isDecodedCacheSyncModeCompatible(cached.meta?.fastSync, effectiveFastSync)
+                ) {
+                  decoded = assertValidDecodedFmSavePayload(cached);
+                  markSaveLoadCacheHit(benchmarkId);
+                  markSaveLoadStage(benchmarkId, 'upload_complete');
+                  markSaveLoadStage(benchmarkId, 'decode_start');
+                  markSaveLoadStage(benchmarkId, 'decode_complete');
+                  setFmDecodeStage({
+                    stage: 'read',
+                    step: 'Local cache hit',
+                    progressPct: 100,
+                    totalBytes: file.size || 0,
+                    bytesUploaded: file.size || 0,
+                    label: 'Reusing the saved decode from this device — no .fm decode needed.',
+                  });
+                  onBackgroundSyncStatusChange?.({
+                    label: 'Reusing saved decode from this device…',
+                    clubCoreReady: true,
+                    progressPct: 100,
+                    paused: false,
+                  });
+                  setCacheHitFile?.(file);
+                  setCacheHitNotice(
+                    `${file.name} was already decoded with the current decoder on this device. Reused the saved decode — your Save Journey history is unchanged.`,
+                  );
+                }
               }
+            } catch (cacheErr) {
+              console.warn('Save fingerprint cache lookup skipped:', cacheErr);
             }
-          } catch (cacheErr) {
-            console.warn('Save fingerprint cache lookup skipped:', cacheErr);
+          } else {
+            // R228: On forceRefresh, start decoding immediately and compute the
+            // sampled fingerprint concurrently so the cache entry still updates.
+            fingerprintPromise = import('../utils/saveFileFingerprint')
+              .then(({ computeSaveFileFingerprint }) => computeSaveFileFingerprint(file))
+              .catch(() => null);
           }
 
           if (!decoded) {
+            let rememberedLayoutBase: '27.0' | '27.1' | undefined;
+            if (!forceRefresh) {
+              try {
+                const { getLatestRememberedLayoutBase } = await import('../utils/fm27BuildMemory');
+                rememberedLayoutBase = getLatestRememberedLayoutBase()?.layoutBase;
+              } catch {
+                rememberedLayoutBase = undefined;
+              }
+            }
             decoded = assertValidDecodedFmSavePayload(
               await decodeFmSaveFile(
                 file,
@@ -313,6 +331,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 {
                   scope: importScope,
                   fastSync: effectiveFastSync,
+                  layoutBase: rememberedLayoutBase,
                   uploadControl,
                   benchmarkId,
                   forceBrowserWorker: routeTarget === 'local',
@@ -347,11 +366,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             markSaveLoadStage(benchmarkId, 'decode_complete');
 
             const decodedPayload = decoded;
+            if (!fingerprint && fingerprintPromise) {
+              fingerprint = await fingerprintPromise;
+            }
             if (fingerprint) {
+              const resolvedFingerprint = fingerprint;
               void import('../services/saveCache')
                 .then(({ putCachedDecodedSavePayload }) =>
                   putCachedDecodedSavePayload(
-                    fingerprint,
+                    resolvedFingerprint,
                     importScope,
                     resolveDecodedPayloadFastSync(decodedPayload.meta?.fastSync, effectiveFastSync),
                     decodedPayload,

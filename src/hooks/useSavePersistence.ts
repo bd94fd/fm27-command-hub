@@ -107,6 +107,9 @@ export function useSavePersistence({
   // Closed until the IndexedDB recency check settles, so an older localStorage
   // restore can never be written back over a newer IndexedDB snapshot.
   const autosaveGateRef = useRef(true);
+  // Set before calling onRestore(idbSaved) so the restored commit is skipped
+  // once React applies the snapshot instead of scheduling a redundant writeback.
+  const pendingRestoreSkipRef = useRef(false);
   const persistFailureNotifiedRef = useRef(false);
 
   const callbacksRef = useRef({
@@ -144,6 +147,7 @@ export function useSavePersistence({
         if (restoreCancelledRef.current) return saved;
         if (!hasPersistedContent(idbSaved)) return saved;
         if (!isIndexedDbSnapshotNewer(idbSaved, saved)) return saved;
+        pendingRestoreSkipRef.current = true;
         callbacksRef.current.onRestore(idbSaved);
         return idbSaved;
       })
@@ -178,6 +182,10 @@ export function useSavePersistence({
   // Debounced so a burst of edits does not stringify the whole save on every
   // keystroke; flushed immediately when the tab is hidden or unloaded.
   useEffect(() => {
+    if (pendingRestoreSkipRef.current) {
+      pendingRestoreSkipRef.current = false;
+      return;
+    }
     if (autosaveGateRef.current || autosavePausedRef.current) return;
     if (!hasPersistableContent(snapshot)) return;
 

@@ -1309,6 +1309,83 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
                     except ProcessLookupError:
                         pass
 
+    def test_deep_scrub_ca_pa_in_place_matches_pure_and_preserves_purity(self) -> None:
+        import copy
+
+        sample = {
+            "players": [
+                {
+                    "uid": 1,
+                    "name": "A. Striker",
+                    "ca": 140,
+                    "PA": 165,
+                    "currentAbility": 140,
+                    "potential_ability": 165,
+                    "internalReliability": 99,
+                    "hidden_personality": {"ambition": 18},
+                    "nestedTuple": ({"ca": 120, "ok": True}, {42: {"pa": 150, "keep": "yes"}}),
+                }
+            ],
+            7: {"current_ability": 100, "value": 12},
+            "meta": {"build": "27.1.0", "ca": 999},
+        }
+        pure_input = copy.deepcopy(sample)
+        pure_before = copy.deepcopy(sample)
+        pure_out = mapper.deep_scrub_ca_pa(pure_input)
+        # Pure helper must not mutate caller input
+        self.assertEqual(pure_input, pure_before)
+
+        in_place_input = copy.deepcopy(sample)
+        in_place_out = mapper.deep_scrub_ca_pa_in_place(in_place_input)
+        self.assertIs(in_place_out, in_place_input)
+        self.assertEqual(in_place_out, pure_out)
+        self.assertNotIn("ca", in_place_out["players"][0])
+        self.assertNotIn("PA", in_place_out["players"][0])
+        self.assertIn("7", in_place_out)
+        self.assertNotIn(7, in_place_out)
+        self.assertIsInstance(in_place_out["players"][0]["nestedTuple"], list)
+
+    def test_snapshot_and_finalize_scrub_unchanged_sections_once_and_rescrub_dirty(self) -> None:
+        mapper.step_close()
+        mapper._STATE["meta"] = {"saveName": "snap.fm", "clubName": "KVV Zelzate", "build": "27.1.0"}
+        mapper._STATE["players_out"] = [{"uid": 1, "name": "P1", "ca": 130, "ability": 3.0}]
+        mapper._STATE["staff_out"] = [{"uid": 10, "name": "S1", "pa": 140}]
+
+        scrub_calls: list[int] = []
+        original_in_place = mapper.deep_scrub_ca_pa_in_place
+
+        def _counting_scrub(node):
+            scrub_calls.append(id(node))
+            return original_in_place(node)
+
+        players_id = id(mapper._STATE["players_out"])
+        staff_id = id(mapper._STATE["staff_out"])
+
+        mapper.deep_scrub_ca_pa_in_place = _counting_scrub
+        try:
+            snap1 = json.loads(mapper.step_snapshot_payload("stage_1_squad"))
+            self.assertNotIn("ca", snap1["players"][0])
+            self.assertNotIn("pa", snap1["staff"][0])
+            self.assertEqual(scrub_calls.count(players_id), 1)
+            self.assertEqual(scrub_calls.count(staff_id), 1)
+
+            # Second snapshot without mutating players_out or staff_out must NOT re-scrub them
+            snap2 = json.loads(mapper.step_snapshot_payload("stage_2_club_core"))
+            self.assertEqual(scrub_calls.count(players_id), 1)
+            self.assertEqual(scrub_calls.count(staff_id), 1)
+            self.assertEqual(snap2["players"][0]["name"], "P1")
+
+            # Mutating players_out in-place and marking dirty forces a fresh scrub on finalize
+            mapper._STATE["players_out"][0]["currentAbility"] = 145
+            mapper._mark_section_dirty("players_out")
+            final_payload = json.loads(mapper.step_finalize())
+            self.assertNotIn("currentAbility", final_payload["players"][0])
+            self.assertEqual(scrub_calls.count(players_id), 2)
+            self.assertEqual(scrub_calls.count(staff_id), 1)
+        finally:
+            mapper.deep_scrub_ca_pa_in_place = original_in_place
+            mapper.step_close()
+
 
 if __name__ == "__main__":
     unittest.main()

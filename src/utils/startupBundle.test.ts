@@ -454,3 +454,95 @@ test('R178: VitePWA defers registerSW.js off the render-blocking critical path',
   const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
   assert.match(viteConfigSource, /injectRegister:\s*'script-defer'/);
 });
+
+const FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS = [
+  /^shared-lazy-core-utils-/,
+  /^shared-lazy-analysis-engines-/,
+  /^shared-lazy-tactics-data-/,
+  /^shared-lazy-save-utils-/,
+  /^shared-lazy-finances-staff-/,
+  /^squadViewHelpers-/,
+  /^transferAudit-/,
+  /^fm27-roles-data-/,
+];
+
+function computeStaticImportClosure(distAssetsDir: string, startChunk: string): Set<string> {
+  const adj = new Map<string, string[]>();
+  const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  for (const file of jsAssets) {
+    const code = readFileSync(path.join(distAssetsDir, file), 'utf8');
+    const deps = [
+      ...code.matchAll(/from\s*["']\.\/([^"']+)["']/g),
+      ...code.matchAll(/import\s*["']\.\/([^"']+)["']/g),
+    ].map((m) => m[1]);
+    adj.set(file, [...new Set(deps)]);
+  }
+  const visited = new Set<string>();
+  const stack = [startChunk];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    for (const next of adj.get(current) ?? []) {
+      if (!visited.has(next)) stack.push(next);
+    }
+  }
+  return visited;
+}
+
+test('R228: shared-lazy-ui stays domain-free and AppMainContent defers AutoSyncWorkspace mount', () => {
+  const mainContentSource = readFileSync(
+    new URL('../components/shell/AppMainContent.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(mainContentSource, /hasMountedSync/);
+  assert.match(
+    mainContentSource,
+    /activeTab === 'sync'\s*\|\|\s*Boolean\(pendingAnalystPrompt\)\s*\|\|\s*Boolean\(externalFmFile\)/,
+  );
+  assert.match(mainContentSource, /\{shouldMountSync\s*&&\s*\(/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const sharedLazyUiChunk = jsAssets.find((name) => name.startsWith('shared-lazy-ui-'));
+  assert.ok(sharedLazyUiChunk, 'Expected shared-lazy-ui-*.js inside dist/assets');
+
+  const uiClosure = [...computeStaticImportClosure(distAssetsDir, sharedLazyUiChunk)];
+  const uiViolations = uiClosure.filter((chunk) =>
+    FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS.some((pattern) => pattern.test(chunk)),
+  );
+  assert.deepEqual(
+    uiViolations,
+    [],
+    `shared-lazy-ui transitive closure must exclude domain engines: ${uiViolations.join(', ')}`,
+  );
+
+  const matchLogChunk = jsAssets.find((name) => name.startsWith('MatchLogArchive-'));
+  assert.ok(matchLogChunk, 'Expected MatchLogArchive-*.js inside dist/assets');
+  const matchClosure = [...computeStaticImportClosure(distAssetsDir, matchLogChunk)];
+  const matchForbidden = [
+    /^shared-lazy-core-utils-/,
+    /^shared-lazy-analysis-engines-/,
+    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-finances-staff-/,
+    /^squadViewHelpers-/,
+    /^transferAudit-/,
+    /^fm27-roles-data-/,
+  ];
+  const matchViolations = matchClosure.filter((chunk) =>
+    matchForbidden.some((pattern) => pattern.test(chunk)),
+  );
+  assert.deepEqual(
+    matchViolations,
+    [],
+    `MatchLogArchive transitive closure must exclude unrelated domain chunks: ${matchViolations.join(', ')}`,
+  );
+});

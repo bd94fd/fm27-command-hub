@@ -19,6 +19,7 @@ export interface TelemetryConfig {
   sentryRelease?: string;
   posthogKey?: string;
   posthogHost?: string;
+  posthogEnableReplay?: boolean;
 }
 
 export interface SentryInitOptions {
@@ -69,6 +70,7 @@ export interface TelemetryInitResult {
 let sentryInitialized = false;
 let posthogInitialized = false;
 let posthogInitializing = false;
+let posthogReplayEnabled = false;
 let posthogClient: PostHogClientLike | null = null;
 let pendingPostHogInit: {
   config: TelemetryConfig;
@@ -93,7 +95,9 @@ function syncPostHogPrivacyPreference(): void {
   if (posthogInitialized && posthogClient) {
     try {
       posthogClient.opt_in_capturing?.();
-      posthogClient.startSessionRecording?.();
+      if (posthogReplayEnabled) {
+        posthogClient.startSessionRecording?.();
+      }
     } catch {
       // Opt-in sync must never interrupt the user's preference change.
     }
@@ -180,13 +184,14 @@ async function initPostHogIfConfigured(
       return false;
     }
     const apiHost = normalizeEnvValue(config.posthogHost) ?? DEFAULT_POSTHOG_HOST;
+    const enableReplay = config.posthogEnableReplay === true;
     posthog.init(key, {
       api_host: apiHost,
       autocapture: true,
       capture_pageview: true,
       capture_pageleave: true,
-      enable_heatmaps: true,
-      disable_session_recording: false,
+      enable_heatmaps: enableReplay,
+      disable_session_recording: !enableReplay,
       // Error tracking: autocapture uncaught errors and unhandled promise rejections.
       capture_exceptions: {
         capture_unhandled_errors: true,
@@ -195,6 +200,7 @@ async function initPostHogIfConfigured(
       },
     });
     posthogClient = posthog;
+    posthogReplayEnabled = enableReplay;
     posthogInitialized = true;
     pendingPostHogInit = null;
     return true;
@@ -231,12 +237,17 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
     return { sentry: false, posthog: false };
   }
 
+  const posthogEnableReplay =
+    hasEnv &&
+    normalizeEnvValue(import.meta.env.VITE_POSTHOG_ENABLE_REPLAY)?.toLowerCase() === 'true';
+
   const config: TelemetryConfig = {
     sentryDsn,
     sentryEnvironment: hasEnv ? normalizeEnvValue(import.meta.env.MODE) : undefined,
     sentryRelease: hasEnv ? normalizeEnvValue(import.meta.env.VITE_APP_VERSION) : undefined,
     posthogKey,
     posthogHost: hasEnv ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_HOST) : undefined,
+    posthogEnableReplay,
   };
 
   const loaders: TelemetryLoaders = {};
@@ -254,7 +265,11 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   }
   if (hasEnv && import.meta.env.VITE_POSTHOG_KEY) {
     loaders.loadPostHog = async () => {
-      const mod = await import('posthog-js');
+      if (posthogEnableReplay) {
+        const mod = await import('posthog-js');
+        return mod.default;
+      }
+      const mod = await import('posthog-js/dist/module.no-external');
       return mod.default;
     };
   }
@@ -266,6 +281,7 @@ export function resetTelemetryStateForTests(): void {
   sentryInitialized = false;
   posthogInitialized = false;
   posthogInitializing = false;
+  posthogReplayEnabled = false;
   posthogClient = null;
   pendingPostHogInit = null;
   unsubscribePreferenceListener?.();

@@ -503,8 +503,15 @@ test('fmStorage writes a single compact shell to localStorage and full targets t
           transaction: () => {
             const tx: Record<string, unknown> = {
               objectStore: () => ({
-                put: (payload: { hydratedFmSave?: { recruitmentTargets?: unknown[] } }) => {
-                  storedTargetCountInIdb = payload.hydratedFmSave?.recruitmentTargets?.length ?? 0;
+                put: (payload: {
+                  hydratedFmSave?: { recruitmentTargets?: unknown[] };
+                  recruitmentTargets?: unknown[];
+                }) => {
+                  const count =
+                    payload.hydratedFmSave?.recruitmentTargets?.length ??
+                    payload.recruitmentTargets?.length ??
+                    0;
+                  if (count > 0) storedTargetCountInIdb = count;
                   setTimeout(() => {
                     idbPutCompleted = true;
                     if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();

@@ -9,7 +9,6 @@ import './index.css';
 
 installGlobalErrorReporting();
 installUsageSignalLifecycle();
-void initClientTelemetry();
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary scopeLabel="FM27 Command Hub Shell">
@@ -17,3 +16,25 @@ createRoot(document.getElementById('root')!).render(
     <SpeedInsights />
   </AppErrorBoundary>,
 );
+
+function scheduleDeferredClientTelemetry(): void {
+  const startTelemetry = () => {
+    void initClientTelemetry();
+  };
+  const scheduleIdle = () => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(startTelemetry, { timeout: 2000 });
+    } else {
+      window.setTimeout(startTelemetry, 2000);
+    }
+  };
+  if (typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      scheduleIdle();
+    });
+  } else {
+    scheduleIdle();
+  }
+}
+
+scheduleDeferredClientTelemetry();

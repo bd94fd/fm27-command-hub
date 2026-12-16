@@ -103,6 +103,58 @@ for (const [name, value, limit, unit] of rows) {
 }
 
 const violations = evaluateBundleBudget(measurement);
+
+const assetsDir = path.join(distDir, 'assets');
+if (fs.existsSync(assetsDir)) {
+  const assetJsNames = fs.readdirSync(assetsDir).filter((name) => name.endsWith('.js'));
+  const staticAdj = new Map();
+  for (const name of assetJsNames) {
+    const code = fs.readFileSync(path.join(assetsDir, name), 'utf8');
+    const deps = [
+      ...[...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+      ...[...code.matchAll(/import\s*["']\.\/([^"']+)["']/g)].map((m) => m[1]),
+    ];
+    staticAdj.set(name, [...new Set(deps)]);
+  }
+  const getClosure = (start) => {
+    const visited = new Set();
+    const stack = [start];
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const next of staticAdj.get(current) ?? []) {
+        if (!visited.has(next)) stack.push(next);
+      }
+    }
+    return [...visited];
+  };
+  const sharedLazyUiChunk = assetJsNames.find((name) => name.startsWith('shared-lazy-ui-'));
+  if (sharedLazyUiChunk) {
+    const forbiddenInUi = [
+      /^shared-lazy-core-utils-/,
+      /^shared-lazy-analysis-engines-/,
+      /^shared-lazy-tactics-data-/,
+      /^shared-lazy-save-utils-/,
+      /^shared-lazy-finances-staff-/,
+      /^squadViewHelpers-/,
+      /^transferAudit-/,
+      /^fm27-roles-data-/,
+    ];
+    const uiClosure = getClosure(sharedLazyUiChunk);
+    const uiGzip = uiClosure.reduce((sum, name) => sum + gzipBytes(path.join(assetsDir, name)), 0);
+    console.log(
+      `${'shared-lazy-ui transitive closure'.padEnd(38)} ${format(uiGzip, 'bytes').padStart(10)} (${uiClosure.length} chunks)`,
+    );
+    const leaked = uiClosure.filter((name) => forbiddenInUi.some((re) => re.test(name)));
+    if (leaked.length > 0) {
+      violations.push(
+        `shared-lazy-ui transitive closure pulled domain chunks: ${leaked.join(', ')}`,
+      );
+    }
+  }
+}
+
 if (violations.length > 0) {
   console.error('\nPerformance budget exceeded:');
   for (const violation of violations) console.error(`  ${violation}`);

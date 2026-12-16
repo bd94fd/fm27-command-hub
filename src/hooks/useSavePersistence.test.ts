@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import React from 'react';
 import {
   DEFAULT_PERSIST_FAILED_REASON,
   hasPersistableContent,
   persistSnapshotWithFeedback,
+  useSavePersistence,
   type PersistableSnapshot,
 } from './useSavePersistence.ts';
+import {
+  FM27_HYDRATED_SAVE_KEY,
+  FM27_STORAGE_KEY,
+  type FmHubPersistedState,
+} from '../services/fmStorage.ts';
 
 const empty = (): PersistableSnapshot => ({
   saveDate: '--',
@@ -145,5 +152,251 @@ test('persistSnapshotWithFeedback surfaces rejected storage writes and ignores c
     assert.equal(failureReasons.length, 1);
   } finally {
     console.warn = originalWarn;
+  }
+});
+
+test('R228: cold-start IndexedDB restore over compacted localStorage triggers zero writebacks until a user edit changes snapshot', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const hooks: Array<
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+    | { kind: 'effect'; entry: EffectEntry }
+  > = [];
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  let pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+  const renderHook = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    pendingEffects = [];
+    const dispatcher = {
+      useRef<T>(initial: T): { current: T } {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx] as { current: T };
+      },
+      useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          const entry: EffectEntry = { effect, deps: nextDeps };
+          pendingEffects.push({ idx, entry });
+        }
+      },
+    };
+    const prev = internals.H;
+    internals.H = dispatcher;
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  const syncedAt = '2026-12-15T12:00:00.000Z';
+  const hydratedSave = {
+    saveDateLabel: '15/01/2027',
+    updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+  };
+  const compactedLocal: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: syncedAt,
+    saveDate: '15/01/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+    localStorageCompacted: true,
+  };
+  const idbStateRecord: FmHubPersistedState = {
+    ...compactedLocal,
+    localStorageCompacted: undefined,
+  };
+
+  const localMap = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(compactedLocal)]]);
+  const idbStore = new Map<string, unknown>([
+    [FM27_STORAGE_KEY, idbStateRecord],
+    [FM27_HYDRATED_SAVE_KEY, hydratedSave],
+  ]);
+  let localWriteCount = 0;
+  let idbPutCount = 0;
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localWriteCount += 1;
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    idbPutCount += 1;
+                    idbStore.set(key, val);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                  delete: (key: string) => {
+                    idbStore.delete(key);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                }),
+              };
+              return tx;
+            },
+            close: () => {},
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  try {
+    const restoredSnapshots: FmHubPersistedState[] = [];
+    let currentSnapshot: PersistableSnapshot = empty();
+    const baseHandlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        restoredSnapshots.push(saved);
+        currentSnapshot = {
+          ...currentSnapshot,
+          saveDate: saved.saveDate,
+          players: saved.players,
+          hydratedFmSave: saved.hydratedFmSave,
+        };
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+    };
+
+    // 1. Mount: synchronously restores compacted localStorage shell and kicks off IDB read.
+    renderHook({ ...baseHandlers, snapshot: currentSnapshot });
+    // Commit localStorage restore while autosave gate is still closed.
+    renderHook({ ...baseHandlers, snapshot: currentSnapshot });
+
+    // Wait for IDB restore + gate unlock microtasks to settle.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(restoredSnapshots.length, 2, 'should restore localStorage then upgrade from IDB');
+    assert.ok(currentSnapshot.hydratedFmSave, 'restored snapshot must include IDB hydratedFmSave');
+
+    // 2. React commits the IDB-restored snapshot after autosaveGateRef opened.
+    renderHook({ ...baseHandlers, snapshot: currentSnapshot });
+    assert.equal(
+      scheduledTimers.size,
+      0,
+      'restored IndexedDB commit must not schedule a redundant autosave timer',
+    );
+    assert.equal(localWriteCount, 0);
+    assert.equal(idbPutCount, 0);
+
+    // 3. A real user edit after restore DOES schedule and flush autosave.
+    const editedSnapshot: PersistableSnapshot = {
+      ...currentSnapshot,
+      nextFixture: 'vs Beerschot',
+    };
+    renderHook({ ...baseHandlers, snapshot: editedSnapshot });
+    assert.equal(scheduledTimers.size, 1, 'real user edit must schedule autosave');
+    for (const cb of scheduledTimers.values()) cb();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(localWriteCount, 1);
+    assert.equal(idbPutCount, 1, 'unchanged hydratedFmSave ref must only write FM27_STORAGE_KEY');
+  } finally {
+    for (const hook of hooks) {
+      if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+        hook.entry.cleanup();
+      }
+    }
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
   }
 });

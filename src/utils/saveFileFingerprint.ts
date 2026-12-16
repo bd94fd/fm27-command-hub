@@ -1,12 +1,13 @@
 /**
  * Content fingerprint for an uploaded .fm file.
  *
- * Hashing 250 MB in one ArrayBuffer would double mobile memory pressure before
- * decode, so the file is hashed in 4 MB chunks with a chained SHA-256 digest.
- * The chain is stable for identical bytes and changes when any chunk changes.
+ * Files up to 4 MB are hashed in full with SHA-256. Larger saves hash a size
+ * header plus three 1 MB slices (head, middle, tail) so 100–250 MB saves
+ * fingerprint in a few milliseconds while keeping peak memory under 4 MB.
  */
 
-const CHUNK_BYTES = 4 * 1024 * 1024;
+const FULL_HASH_MAX_BYTES = 4 * 1024 * 1024;
+const SAMPLE_SLICE_BYTES = 1024 * 1024;
 
 function toHex(bytes: Uint8Array): string {
   let out = '';
@@ -16,49 +17,45 @@ function toHex(bytes: Uint8Array): string {
   return out;
 }
 
-async function sha256Concat(previous: Uint8Array, chunk: Uint8Array): Promise<Uint8Array> {
-  const input = new Uint8Array(previous.byteLength + chunk.byteLength);
-  input.set(previous, 0);
-  input.set(chunk, previous.byteLength);
-  const digest = await crypto.subtle.digest('SHA-256', input);
-  return new Uint8Array(digest);
+function encodeSizeHeader(size: number): Uint8Array {
+  const text = `r16:${size}:`;
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i += 1) {
+    bytes[i] = text.charCodeAt(i);
+  }
+  return bytes;
 }
 
 export async function computeSaveFileFingerprint(file: Blob): Promise<string | null> {
   if (!(file.size > 0) || !globalThis.crypto?.subtle) return null;
-  if (typeof file.stream !== 'function') return null;
 
-  const reader = file.stream().getReader();
-  let digest: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
-  let buffered = new Uint8Array(CHUNK_BYTES);
-  let filled = 0;
+  let digestBuffer: ArrayBuffer;
+  if (file.size <= FULL_HASH_MAX_BYTES) {
+    const fullBytes = new Uint8Array(await file.arrayBuffer());
+    digestBuffer = await crypto.subtle.digest('SHA-256', fullBytes);
+  } else {
+    const sizeHeader = encodeSizeHeader(file.size);
+    const midStart = Math.floor((file.size - SAMPLE_SLICE_BYTES) / 2);
+    const tailStart = file.size - SAMPLE_SLICE_BYTES;
+    const slices = [
+      file.slice(0, SAMPLE_SLICE_BYTES),
+      file.slice(midStart, midStart + SAMPLE_SLICE_BYTES),
+      file.slice(tailStart, file.size),
+    ];
 
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value || value.byteLength === 0) continue;
-
-      let offset = 0;
-      while (offset < value.byteLength) {
-        const take = Math.min(CHUNK_BYTES - filled, value.byteLength - offset);
-        buffered.set(value.subarray(offset, offset + take), filled);
-        filled += take;
-        offset += take;
-
-        if (filled === CHUNK_BYTES) {
-          digest = await sha256Concat(digest, buffered);
-          filled = 0;
-        }
-      }
+    const combined = new Uint8Array(sizeHeader.byteLength + SAMPLE_SLICE_BYTES * slices.length);
+    combined.set(sizeHeader, 0);
+    let offset = sizeHeader.byteLength;
+    for (const slice of slices) {
+      const sliceBytes = new Uint8Array(await slice.arrayBuffer());
+      combined.set(sliceBytes, offset);
+      offset += sliceBytes.byteLength;
     }
-    if (filled > 0) {
-      digest = await sha256Concat(digest, buffered.subarray(0, filled));
-    }
-  } finally {
-    buffered = new Uint8Array(0);
-    reader.releaseLock();
+    digestBuffer = await crypto.subtle.digest(
+      'SHA-256',
+      offset === combined.byteLength ? combined : combined.subarray(0, offset),
+    );
   }
 
-  return `r15:${file.size}:${toHex(digest)}`;
+  return `r16:${file.size}:${toHex(new Uint8Array(digestBuffer))}`;
 }

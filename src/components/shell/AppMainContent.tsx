@@ -7,7 +7,7 @@
  * everything down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy, useMemo } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
@@ -312,6 +312,13 @@ export function AppMainContent(props: AppMainContentProps) {
   } = props;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
+  const needsSyncMount =
+    activeTab === 'sync' || Boolean(pendingAnalystPrompt) || Boolean(externalFmFile);
+  const [hasMountedSync, setHasMountedSync] = useState(needsSyncMount);
+  if (needsSyncMount && !hasMountedSync) {
+    setHasMountedSync(true);
+  }
+  const shouldMountSync = hasMountedSync || needsSyncMount;
   const gatedOpenCalibrationLab = developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined;
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
@@ -461,7 +468,7 @@ export function AppMainContent(props: AppMainContentProps) {
         }
       />
 
-      {/* Active View Area (AutoSyncWorkspace stays mounted so chat history persists across views) */}
+      {/* Active View Area (AutoSyncWorkspace mounts on first Hub/prompt/file use and stays mounted so chat history persists across views) */}
       <div
         className={
           mobileHomeOpen
@@ -469,57 +476,59 @@ export function AppMainContent(props: AppMainContentProps) {
             : 'space-y-2.5 sm:space-y-5'
         }
       >
-        <div className={activeTab === 'sync' ? '' : 'hidden'}>
-          <AppErrorBoundary scopeLabel="Hub & AI Analyst">
-            <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
-              <AutoSyncWorkspace
-                isActive={activeTab === 'sync'}
-                isMobileHomeOpen={mobileHomeOpen}
-                panel={hubPanel}
-                onPanelChange={onPanelChange}
-                onNavigate={onSelectTab}
-                matches={matches}
-                players={players}
-                staff={staff}
-                recruitmentCases={recruitmentCases}
-                trackedTargets={trackedTargets}
-                latestJourneyReport={latestJourneyReport}
-                onJourneyReportChange={onJourneyReportChange}
-                getLatestJourneyReportAsync={getLatestJourneyReportAsync}
-                snapshotResetNonce={snapshotResetNonce}
-                currentSaveDate={saveDate}
-                clubName={clubName}
-                managerName={managerName}
-                nextFixture={nextFixture}
-                leagueStandingSub={leagueStandingSub}
-                wageSpend={wageSpend}
-                balance={balance}
-                hydratedFmSave={hydratedFmSave}
-                activeShape={activeShape}
-                customSlots={customSlots}
-                applyToAnalystOnly={applyToAnalystOnly}
-                liveGovernance={liveGovernance}
-                liveLastMatchTactic={liveLastMatchTactic}
-                onUpdateSaveDate={onUpdateSaveDate}
-                onApplyExportMetadata={onApplyExportMetadata}
-                onAddMatch={onAddMatch}
-                onApplyPlayerUpdates={onApplyPlayerUpdates}
-                onBulkMergePlayers={onBulkMergePlayers}
-                onApplyDecodedFmSave={onApplyDecodedFmSave}
-                onRollbackInterimSave={onRollbackInterimSave}
-                onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
-                pendingPrompt={pendingAnalystPrompt}
-                onClearPendingPrompt={onClearPendingPrompt}
-                externalFmFile={externalFmFile}
-                onClearExternalFmFile={onClearExternalFmFile}
-                onBusyStateChange={onBusyStateChange}
-                developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-                onOpenCalibrationLab={gatedOpenCalibrationLab}
-                onOpenHome={onOpenHome}
-              />
-            </Suspense>
-          </AppErrorBoundary>
-        </div>
+        {shouldMountSync && (
+          <div className={activeTab === 'sync' ? '' : 'hidden'}>
+            <AppErrorBoundary scopeLabel="Hub & AI Analyst">
+              <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
+                <AutoSyncWorkspace
+                  isActive={activeTab === 'sync'}
+                  isMobileHomeOpen={mobileHomeOpen}
+                  panel={hubPanel}
+                  onPanelChange={onPanelChange}
+                  onNavigate={onSelectTab}
+                  matches={matches}
+                  players={players}
+                  staff={staff}
+                  recruitmentCases={recruitmentCases}
+                  trackedTargets={trackedTargets}
+                  latestJourneyReport={latestJourneyReport}
+                  onJourneyReportChange={onJourneyReportChange}
+                  getLatestJourneyReportAsync={getLatestJourneyReportAsync}
+                  snapshotResetNonce={snapshotResetNonce}
+                  currentSaveDate={saveDate}
+                  clubName={clubName}
+                  managerName={managerName}
+                  nextFixture={nextFixture}
+                  leagueStandingSub={leagueStandingSub}
+                  wageSpend={wageSpend}
+                  balance={balance}
+                  hydratedFmSave={hydratedFmSave}
+                  activeShape={activeShape}
+                  customSlots={customSlots}
+                  applyToAnalystOnly={applyToAnalystOnly}
+                  liveGovernance={liveGovernance}
+                  liveLastMatchTactic={liveLastMatchTactic}
+                  onUpdateSaveDate={onUpdateSaveDate}
+                  onApplyExportMetadata={onApplyExportMetadata}
+                  onAddMatch={onAddMatch}
+                  onApplyPlayerUpdates={onApplyPlayerUpdates}
+                  onBulkMergePlayers={onBulkMergePlayers}
+                  onApplyDecodedFmSave={onApplyDecodedFmSave}
+                  onRollbackInterimSave={onRollbackInterimSave}
+                  onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
+                  pendingPrompt={pendingAnalystPrompt}
+                  onClearPendingPrompt={onClearPendingPrompt}
+                  externalFmFile={externalFmFile}
+                  onClearExternalFmFile={onClearExternalFmFile}
+                  onBusyStateChange={onBusyStateChange}
+                  developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+                  onOpenCalibrationLab={gatedOpenCalibrationLab}
+                  onOpenHome={onOpenHome}
+                />
+              </Suspense>
+            </AppErrorBoundary>
+          </div>
+        )}
 
         {activeTab === 'tactics' && (
           <AppErrorBoundary scopeLabel="Tactical War Room">

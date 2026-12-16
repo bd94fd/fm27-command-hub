@@ -384,7 +384,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|clubFinances|financeScenarios|projectedWageRoom)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -454,7 +454,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|CompareTrayToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|ScrollableTableRegion|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|listSortHelpers|metricExplainers|mobilePitchLayout|squadPoolSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|ScrollableTableRegion|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/]WorkspaceViewShell\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar)\.tsx|components[\\/]charts[\\/]chartScaleHelpers\.ts|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -557,6 +557,20 @@ for arg in sys.argv[1:]:
                     )
                   ) {
                     return 'lazy-analyst-panels';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-hub-cards',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-hub-cards';
                   }
                   return null;
                 },

@@ -168,7 +168,7 @@ describe('telemetry', () => {
     ]);
   });
 
-  test('initTelemetry initializes PostHog with default host, replay/heatmap, and exception capture options', async () => {
+  test('initTelemetry initializes PostHog with default host, replay/heatmap off by default, and exception capture options', async () => {
     const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
     let sentryLoads = 0;
 
@@ -199,8 +199,8 @@ describe('telemetry', () => {
           autocapture: true,
           capture_pageview: true,
           capture_pageleave: true,
-          enable_heatmaps: true,
-          disable_session_recording: false,
+          enable_heatmaps: false,
+          disable_session_recording: true,
           capture_exceptions: {
             capture_unhandled_errors: true,
             capture_unhandled_rejections: true,
@@ -209,6 +209,28 @@ describe('telemetry', () => {
         },
       },
     ]);
+  });
+
+  test('initTelemetry enables PostHog replay and heatmaps only when posthogEnableReplay is true', async () => {
+    const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
+
+    const result = await initTelemetry(
+      {
+        posthogKey: 'phc_replay_key',
+        posthogEnableReplay: true,
+      },
+      {
+        loadPostHog: async () => ({
+          init: (key, options) => {
+            posthogCalls.push({ key, options });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(posthogCalls[0]?.options?.enable_heatmaps, true);
+    assert.equal(posthogCalls[0]?.options?.disable_session_recording, false);
   });
 
   test('initTelemetry initializes both Sentry and PostHog with custom host and stays idempotent', async () => {
@@ -364,14 +386,42 @@ describe('telemetry', () => {
     captureEvent('all_data_cleared');
     assert.equal(captured.length, 1);
 
-    // Toggle back ON at runtime
+    // Toggle back ON at runtime (replay is off by default, so startSessionRecording stays skipped)
     setUsageSignalsEnabled(true);
     assert.equal(optInCalls, 1);
-    assert.equal(startRecordingCalls, 1);
+    assert.equal(startRecordingCalls, 0);
 
     captureEvent('campaign_backup_exported');
     assert.equal(captured.length, 2);
     assert.deepEqual(captured[1], { event: 'campaign_backup_exported', properties: undefined });
+  });
+
+  test('runtime privacy toggle restarts session recording on opt-in when posthogEnableReplay is enabled', async () => {
+    let stopRecordingCalls = 0;
+    let startRecordingCalls = 0;
+
+    await initTelemetry(
+      { posthogKey: 'phc_replay_toggle', posthogEnableReplay: true },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          opt_out_capturing: () => {},
+          opt_in_capturing: () => {},
+          stopSessionRecording: () => {
+            stopRecordingCalls += 1;
+          },
+          startSessionRecording: () => {
+            startRecordingCalls += 1;
+          },
+        }),
+      },
+    );
+
+    setUsageSignalsEnabled(false);
+    assert.equal(stopRecordingCalls, 1);
+
+    setUsageSignalsEnabled(true);
+    assert.equal(startRecordingCalls, 1);
   });
 
   test('runtime opt-in lazily initializes PostHog when user started opted out, unless DNT/GPC is active', async () => {
@@ -427,19 +477,26 @@ describe('telemetry', () => {
     assert.doesNotThrow(() => captureEvent('fm_save_imported', { transport: 'phone' }));
   });
 
-  test('telemetry uses dynamic imports and main.tsx wires SpeedInsights without Vercel Web Analytics', () => {
+  test('telemetry uses dynamic imports (no-external PostHog by default) and main.tsx defers initClientTelemetry after createRoot', () => {
     const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
     const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
 
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]@sentry\/react['"]/m);
-    assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js['"]/m);
+    assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js/m);
     assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
-    assert.match(telemetrySource, /import\(['"]posthog-js['"]\)/);
+    assert.match(telemetrySource, /import\(['"]posthog-js\/dist\/module\.no-external['"]\)/);
 
     assert.doesNotMatch(mainSource, /@vercel\/analytics/);
     assert.doesNotMatch(mainSource, /<Analytics\b/);
     assert.match(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
     assert.match(mainSource, /<SpeedInsights\s*\/>/);
     assert.match(mainSource, /initClientTelemetry\(\)/);
+    assert.match(mainSource, /requestAnimationFrame/);
+    assert.match(mainSource, /requestIdleCallback/);
+    assert.match(mainSource, /setTimeout\([^,]+,\s*2000\)/);
+    assert.ok(
+      mainSource.indexOf('createRoot(') < mainSource.indexOf('initClientTelemetry()'),
+      'initClientTelemetry() must be deferred after createRoot().render()',
+    );
   });
 });
