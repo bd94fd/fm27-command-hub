@@ -191,3 +191,20 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'auto-merge.yml must not use --auto so non-required checks like Vercel cannot block merging',
   );
 });
+
+test('vercel.json restricts automatic Git deployments to main only', () => {
+  const vercelConfig = JSON.parse(read('vercel.json')) as {
+    git?: {
+      deploymentEnabled?: boolean | Record<string, boolean>;
+    };
+  };
+
+  assert.deepEqual(
+    vercelConfig.git?.deploymentEnabled,
+    {
+      '**': false,
+      main: true,
+    },
+    'vercel.json must disable automatic Vercel deployments on non-main branches and keep main enabled',
+  );
+});

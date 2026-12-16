@@ -88,14 +88,17 @@ The formatted surface covers:
 
 Generated or tabular data assets under `src/` (such as `src/data/fm27Roles.json` and fixture CSV files) remain outside the glob. The one-time mechanical `src/` reformat commit is recorded in `.git-blame-ignore-revs` so `git blame` preserves historical authorship.
 
-## Preview deploys
+## Vercel deployments
 
-Vercel is connected to the repository. Every pull request gets a preview URL,
-and the `Vercel` check appears on the PR. `main` deploys to production after a
-merge. `vercel.json` defines the static SPA rewrites (excluding `/api/*`), shell
-and SW `no-cache` headers, immutable `/assets/*` caching, and the same strict
-CSP and security headers tested against `server/contentSecurityPolicy.ts`
-(so browser Pyodide `.fm` decoding works cleanly on Vercel previews too).
+Vercel is connected to the repository and deploys production automatically when
+changes land on `main`. `vercel.json` sets `git.deploymentEnabled` (`"**": false`,
+`"main": true`) so feature-branch pull requests do not trigger Vercel preview
+builds or exhaust the daily build quota; pull requests are verified by GitHub
+Actions CI (`verify` and `roadmap`). `vercel.json` also defines the static SPA
+rewrites (excluding `/api/*`), shell and SW `no-cache` headers, immutable
+`/assets/*` caching, and the same strict CSP and security headers tested against
+`server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
+cleanly in production too).
 
 ## Releases
 
