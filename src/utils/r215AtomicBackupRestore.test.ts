@@ -60,18 +60,38 @@ test('R215: App.tsx performs atomic overlay cleanup, trackedTargets + journey hy
   assert.match(app, /buildDeepJourneyReport\(/);
 
   // Handles persisted true vs false without showing a clean success toast on storage failure
-  assert.match(app, /if \(result\.persisted\)/);
-  assert.match(app, /setIsRestoredFromMemory\(false\);\s*setStorageWarningOpen\(true\);/);
-  assert.match(app, /getBackupImportErrorMessage\('storage_write_failed'\)/);
+  assert.match(app, /if \(!result\.ok \|\| !result\.persisted\)/);
+  assert.match(app, /setStorageWarningOpen\(true\);/);
+  assert.match(app, /getBackupImportErrorMessage\(result\.error \?\? 'storage_write_failed'\)/);
   assert.match(
     app,
-    /onImportFailed:\s*\(reason\)\s*=>\s*emitFeedback\(\{\s*text:\s*getBackupImportErrorMessage\(reason\),\s*tone:\s*'error'\s*\}\)/,
+    /onImportFailed:\s*\(reason\)\s*=>\s*\{[\s\S]*?if \(reason === 'storage_write_failed'\)\s*\{\s*setStorageWarningOpen\(true\);\s*\}[\s\S]*?emitFeedback\(\{\s*text:\s*getBackupImportErrorMessage\(reason\),\s*tone:\s*'error'\s*\}\);/,
   );
 
   // Passes pauseAutosave, cancelPendingRestore, resumeAutosave to useBackupTransfer
   assert.match(app, /pauseAutosave:\s*persistence\.pauseAutosave/);
   assert.match(app, /cancelPendingRestore:\s*persistence\.cancelPendingRestore/);
   assert.match(app, /resumeAutosave:\s*persistence\.resumeAutosave/);
+});
+
+test('R271: App.tsx gates restoreBackup, snapshotResetNonce, and clearJourneyReport behind commit success', () => {
+  const app = read('../App.tsx');
+  const onImportStart = app.indexOf('onImport: (result) => {');
+  assert.ok(onImportStart > 0, 'Expected onImport callback in App.tsx');
+  const onImportSlice = app.slice(onImportStart, onImportStart + 900);
+  const guardIdx = onImportSlice.indexOf('if (!result.ok || !result.persisted)');
+  const returnIdx = onImportSlice.indexOf('return;', guardIdx);
+  const restoreIdx = onImportSlice.indexOf('restoreBackup(result.state');
+  const nonceIdx = onImportSlice.indexOf('setSnapshotResetNonce(');
+  const clearJourneyIdx = onImportSlice.indexOf('clearJourneyReport()');
+
+  assert.ok(guardIdx > 0 && returnIdx > guardIdx, 'Expected early return guard in onImport');
+  assert.ok(restoreIdx > returnIdx, 'restoreBackup must run only after commit-success guard');
+  assert.ok(nonceIdx > returnIdx, 'setSnapshotResetNonce must run only after commit-success guard');
+  assert.ok(
+    clearJourneyIdx > returnIdx,
+    'clearJourneyReport must run only after commit-success guard',
+  );
 });
 
 test('R215: AppOverlays lazy-loads BackupRestoreConfirmModal and AppHeader + MobileMoreSheet expose aria-busy during restore', () => {

@@ -26,7 +26,7 @@ export const BACKUP_IMPORT_ERROR_MESSAGES: Record<BackupImportErrorCode, string>
   invalid_json: 'This file is not valid JSON. Choose an FM27 Command Hub backup file.',
   invalid_schema: 'This file does not match the FM27 Command Hub backup format.',
   storage_write_failed:
-    'Campaign restored in memory, but browser storage is full or blocked. Changes will not persist after reload.',
+    'Could not restore campaign because browser storage is full or blocked. Your previous campaign remains intact.',
 };
 
 export function getBackupImportErrorMessage(reason: BackupImportErrorCode): string {
@@ -213,7 +213,9 @@ export async function commitBackupWithGuards(
   backup: ParsedFmStateBackup,
   guards: BackupCommitGuards,
   onImport: (result: CommitFmStateBackupResult) => void,
-  deps: Pick<BackupImportDeps, 'commitBackup' | 'scheduleResume'> = {},
+  deps: Pick<BackupImportDeps, 'commitBackup' | 'scheduleResume'> & {
+    onImportFailed?: (reason: BackupImportErrorCode) => void;
+  } = {},
 ): Promise<CommitFmStateBackupResult> {
   const {
     commitBackup = (item) =>
@@ -221,13 +223,18 @@ export async function commitBackupWithGuards(
     scheduleResume = (fn) => {
       globalThis.setTimeout(fn, 0);
     },
+    onImportFailed,
   } = deps;
 
   guards.pauseAutosave();
   guards.cancelPendingRestore();
   try {
     const result = await commitBackup(backup);
-    onImport(result);
+    if (result.ok && result.persisted) {
+      onImport(result);
+    } else {
+      onImportFailed?.(result.error ?? 'storage_write_failed');
+    }
     return result;
   } finally {
     scheduleResume(guards.resumeAutosave);
@@ -317,7 +324,7 @@ export async function runBackupImportFile(
         resumeAutosave: callbacks.resumeAutosave ?? (() => {}),
       },
       callbacks.onImport,
-      { commitBackup, scheduleResume },
+      { commitBackup, scheduleResume, onImportFailed: callbacks.onImportFailed },
     );
   } catch (err) {
     console.warn('Failed to commit FM27 backup:', err);
@@ -501,9 +508,17 @@ export function useBackupTransfer({
             setPendingRestore(null);
             handleImported(result);
           },
+          {
+            onImportFailed: (reason) => {
+              setPendingRestore(null);
+              captureEvent('campaign_backup_restore_failed');
+              handleFailed(reason);
+            },
+          },
         );
       } catch (err) {
         console.warn('Failed to confirm FM27 backup restore:', err);
+        setPendingRestore(null);
         captureEvent('campaign_backup_restore_failed');
         handleFailed('storage_write_failed');
       }

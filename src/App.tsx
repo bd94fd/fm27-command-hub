@@ -577,6 +577,15 @@ function CommandHubApp() {
       showGlobalToast('Campaign backup exported');
     },
     onImport: (result) => {
+      if (!result.ok || !result.persisted) {
+        setStorageWarningOpen(true);
+        emitFeedback({
+          text: getBackupImportErrorMessage(result.error ?? 'storage_write_failed'),
+          tone: 'error',
+        });
+        return;
+      }
+
       captureEvent('campaign_backup_restored', {
         player_count: result.state.players.length,
       });
@@ -606,21 +615,16 @@ function CommandHubApp() {
         });
       }
 
-      if (result.persisted) {
-        setIsRestoredFromMemory(true);
-        setStorageWarningOpen(false);
-        showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
-      } else {
-        setIsRestoredFromMemory(false);
-        setStorageWarningOpen(true);
-        emitFeedback({
-          text: getBackupImportErrorMessage('storage_write_failed'),
-          tone: 'error',
-        });
-      }
+      setIsRestoredFromMemory(true);
+      setStorageWarningOpen(false);
+      showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
-    onImportFailed: (reason) =>
-      emitFeedback({ text: getBackupImportErrorMessage(reason), tone: 'error' }),
+    onImportFailed: (reason) => {
+      if (reason === 'storage_write_failed') {
+        setStorageWarningOpen(true);
+      }
+      emitFeedback({ text: getBackupImportErrorMessage(reason), tone: 'error' });
+    },
   });
   overlaysOpenRef.current = anyOverlayOpen || Boolean(pendingRestore);
   const handleExportBackup = useCallback(() => {
