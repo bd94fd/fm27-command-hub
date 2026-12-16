@@ -16,6 +16,7 @@ import { checkFm27ResponseWarnings } from '../utils/fm27AccuracyCheck';
 import { BUILT_IN_PLAYBOOK_TEMPLATES } from '../utils/personalPlaybook';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
+import { getTopMetaWeights } from '../utils/metaScoreEngine';
 import { PlayerRecord } from '../types/fm27';
 
 test('FM27 Knowledge Base contains verified Patch 27.1.0 entries across core categories', () => {
@@ -454,4 +455,25 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
   assert.ok(
     searchFm27KnowledgeBase('holding full back', 4).some((e) => e.id === 'patch-27-1-0-defending'),
   );
+});
+
+test('R274: engine-attribute-weights keyFacts match metaScoreEngine top-5 outfield weights and flag Pot as personal-heuristic', () => {
+  const entry = FM27_KNOWLEDGE_BASE.find((item) => item.id === 'engine-attribute-weights');
+  assert.ok(entry, 'Expected engine-attribute-weights entry in FM27_KNOWLEDGE_BASE');
+
+  const topFiveLabels = getTopMetaWeights(false, 5).map((item) => item.label);
+  const topWeightsFact = entry.keyFacts[0]?.toLowerCase() ?? '';
+  for (const label of topFiveLabels) {
+    assert.ok(
+      topWeightsFact.includes(label),
+      `Expected engine-attribute-weights first keyFact to include "${label}"`,
+    );
+  }
+  assert.ok(
+    entry.keyFacts.some((fact) => fact.includes('personal-heuristic')),
+    'Expected engine-attribute-weights keyFacts to note that projected potential is a personal-heuristic',
+  );
+  for (const fact of entry.keyFacts) {
+    assert.doesNotMatch(fact, /\b(?:CA|PA)\b/);
+  }
 });

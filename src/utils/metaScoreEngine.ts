@@ -11,43 +11,28 @@
 import { PlayerRecord } from '../types/fm27';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
 import { readValidAttribute } from './attributeValidity';
+import {
+  FM_ARENA_GK_META_WEIGHTS,
+  FM_ARENA_OUTFIELD_META_WEIGHTS,
+  formatMetaAttributeLabel,
+  getTopMetaWeights,
+  META_SCORE_PROVENANCE,
+  type MetaScoreMetricProvenance,
+  type MetaWeightEntry,
+} from './metaScoreMetadata';
 
-export { isGoalkeeperPlayer };
+export {
+  FM_ARENA_GK_META_WEIGHTS,
+  FM_ARENA_OUTFIELD_META_WEIGHTS,
+  formatMetaAttributeLabel,
+  getTopMetaWeights,
+  isGoalkeeperPlayer,
+  META_SCORE_PROVENANCE,
+  type MetaScoreMetricProvenance,
+  type MetaWeightEntry,
+};
 
 export const MIN_META_WEIGHT_COVERAGE_RATIO = 0.5;
-
-export const FM_ARENA_OUTFIELD_META_WEIGHTS: Partial<
-  Record<keyof PlayerRecord['attributes'], number>
-> = {
-  pace: 20.5,
-  acceleration: 20.4,
-  jumpingReach: 11.6,
-  dribbling: 9.8,
-  balance: 5.3,
-  concentration: 4.5,
-  anticipation: 4.3,
-  determination: 2.7,
-  agility: 2.7,
-  stamina: 2.5,
-  strength: 1.9,
-  firstTouch: 1.5,
-  composure: 1.2,
-  workRate: 1.1,
-  finishing: 1.1,
-  flair: 1.1,
-  longShots: 1.0,
-  aggression: 1.0,
-  heading: 0.6,
-  offTheBall: 0.5,
-};
-
-export const FM_ARENA_GK_META_WEIGHTS: Partial<Record<keyof PlayerRecord['attributes'], number>> = {
-  reflexes: 12.8,
-  agility: 8.0,
-  acceleration: 4.7,
-  pace: 3.5,
-  aerialReach: 3.4,
-};
 
 export interface PlayerMetaEvaluation {
   metaScore: number | null; // 1.0 - 20.0

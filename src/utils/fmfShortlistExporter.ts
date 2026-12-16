@@ -11,7 +11,7 @@ import {
   recommendTrainingFromEffectiveness,
   TacticalEffectivenessFactor,
 } from './dualPhaseRoleEngine';
-import { evaluatePlayerMetaScore } from './metaScoreEngine';
+import { evaluatePlayerMetaScore, META_SCORE_PROVENANCE } from './metaScoreEngine';
 import { formatAge } from './squadViewHelpers';
 
 /**
@@ -41,7 +41,7 @@ export function buildAiResearchContextBlock(params: {
 
   if (params.includeMeta !== false) {
     lines.push(
-      `**Top Squad Meta Scores (FM-Arena weighted, ranked across all ${params.players.length} players in the pool):**`,
+      `**Top Squad Meta Scores (${META_SCORE_PROVENANCE.metaWeights.tierLabel}: ${META_SCORE_PROVENANCE.metaWeights.patchStatus}; Pot = ${META_SCORE_PROVENANCE.projectedPotential.tierLabel}; ranked across all ${params.players.length} players in the pool):**`,
     );
     for (const item of topMeta) {
       const m = item.meta.metaScore != null ? item.meta.metaScore.toFixed(1) : '--';

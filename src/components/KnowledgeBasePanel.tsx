@@ -38,6 +38,7 @@ import {
   METRIC_EXPLAINER_ORDER,
   METRIC_EXPLAINERS,
   shouldAutoOpenRatingsGuide,
+  VERIFICATION_TIER_META,
 } from '../utils/metricExplainers';
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
@@ -60,31 +61,7 @@ const DRAWER_TAB_ORDER: readonly DrawerTab[] = ['mechanics', 'roles', 'playbook'
 
 const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGORIES];
 
-const TIER_META: Record<
-  VerificationTier,
-  { label: string; shortLabel: string; badgeClass: string }
-> = {
-  'developer-primary': {
-    label: 'Developer Primary',
-    shortLabel: 'Developer Primary',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  },
-  'reproducible-test': {
-    label: 'Reproducible Test',
-    shortLabel: 'Reproducible Test',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  },
-  'community-benchmark': {
-    label: 'Community Benchmark',
-    shortLabel: 'Community Benchmark',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
-  },
-  'personal-heuristic': {
-    label: 'Personal Heuristic',
-    shortLabel: 'Personal Heuristic',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/40',
-  },
-};
+const TIER_META = VERIFICATION_TIER_META;
 
 const TIER_FILTERS: Array<'All' | VerificationTier> = ['All', ...VERIFICATION_TIERS];
 
@@ -367,12 +344,29 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {METRIC_EXPLAINER_ORDER.map((id) => {
                       const item = METRIC_EXPLAINERS[id];
+                      const itemTier = item.verificationTier
+                        ? TIER_META[item.verificationTier]
+                        : null;
                       return (
                         <div
                           key={item.id}
                           className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1"
                         >
-                          <div className="text-xs font-bold text-white">{item.title}</div>
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="text-xs font-bold text-white">{item.title}</div>
+                            {itemTier && (
+                              <span
+                                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${itemTier.badgeClass}`}
+                              >
+                                {itemTier.label}
+                              </span>
+                            )}
+                          </div>
+                          {item.patchNote && (
+                            <p className="type-meta text-slate-400 leading-snug">
+                              {item.patchNote}
+                            </p>
+                          )}
                           <p className="type-body text-slate-300 leading-snug">{item.short}</p>
                           <p className="type-body text-emerald-300 leading-snug">
                             {item.howToRead}

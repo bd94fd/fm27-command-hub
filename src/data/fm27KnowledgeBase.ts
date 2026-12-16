@@ -6,6 +6,16 @@ import {
   RETIRED_FM24_DUTY_PATTERNS,
   RETIRED_FM24_ROLES,
 } from '../utils/fm27AccuracyCheck';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreEngine';
+
+const TOP_OUTFIELD_META_FACT_LIST = (() => {
+  const names = getTopMetaWeights(false, 5).map((entry) =>
+    entry.label.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+  );
+  return names.length > 1
+    ? `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`
+    : (names[0] ?? '');
+})();
 
 export { RETIRED_FM24_ROLES, RETIRED_FM24_DUTY_PATTERNS, RAW_CA_PA_LEAK_PATTERNS };
 
@@ -494,7 +504,8 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     summary:
       'Community match-engine benchmarks on 27.1.x show physical attributes, condition, and sharpness outweigh raw star labels or minor slider tweaks.',
     keyFacts: [
-      'Top outfield match-engine drivers: Pace, Acceleration, Jumping Reach, Stamina, and Dribbling/Work Rate.',
+      `Top outfield Meta Score weights (${META_SCORE_PROVENANCE.metaWeights.tierLabel}, ${META_SCORE_PROVENANCE.metaWeights.source}): ${TOP_OUTFIELD_META_FACT_LIST}.`,
+      `Projected potential (Pot) uplift is a ${META_SCORE_PROVENANCE.projectedPotential.tierLabel} (${META_SCORE_PROVENANCE.projectedPotential.verificationTier}) based on remaining star headroom and age taper, not an official FM27 formula.`,
       'Match Condition and Match Sharpness exert massive influence over duel win rates and late-game error rates.',
       'Always evaluate players via relative Star Ratings plus custom FM27 Engine Metrics (Speed Index, Aerial Index, Role Fit Score, Stamina Load Risk) rather than hidden internal numbers.',
       'High Pace + Acceleration on wide forwards and full-backs creates disproportionate xG and recovery-tackle value across all tiers.',
@@ -504,6 +515,8 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'pace',
       'acceleration',
       'jumping reach',
+      'dribbling',
+      'balance',
       'stamina',
       'condition',
       'sharpness',
