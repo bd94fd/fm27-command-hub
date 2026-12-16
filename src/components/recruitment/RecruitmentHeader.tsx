@@ -408,6 +408,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         {hasPlayers && (
           <div className="lg:hidden space-y-2">
             <MobileSummaryBar
+              hideAt="lg"
               expanded={showMobileStrategy}
               onToggle={() => setShowMobileStrategy((prev) => !prev)}
               tone={

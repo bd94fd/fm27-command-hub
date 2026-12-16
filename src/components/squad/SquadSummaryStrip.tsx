@@ -15,8 +15,8 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
 }) => {
   const { currencySymbol } = useCurrency();
   return (
-    <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center justify-between gap-x-3 gap-y-1 type-meta text-slate-500 dark:text-slate-400 px-0.5">
-      <div className="flex items-center gap-x-2.5 font-mono whitespace-nowrap shrink-0">
+    <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between gap-x-3 type-meta text-slate-500 dark:text-slate-400 px-0.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono tabular-nums">
         <span>
           <strong className="text-slate-800 dark:text-slate-200">{summary.count}</strong>{' '}
           {summary.count === 1 ? 'player' : 'players'}
@@ -36,39 +36,41 @@ export const SquadSummaryStrip: React.FC<SquadSummaryStripProps> = ({
         )}
       </div>
 
-      <div className="flex items-center gap-1.5 shrink-0">
-        {summary.bannedCount > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
-            }
-            className="min-h-[36px] px-2 rounded-md bg-rose-500/15 border border-rose-500/35 type-meta font-semibold inline-flex items-center text-rose-300 cursor-pointer"
-          >
-            {summary.bannedCount} Banned
-          </button>
-        )}
-        {summary.injuredCount > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
-            }
-            className="min-h-[36px] px-2 rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-300 cursor-pointer"
-          >
-            {summary.injuredCount} Injured
-          </button>
-        )}
-        {summary.expiringSoonCount > 0 && (
-          <button
-            type="button"
-            onClick={() => setAvailabilityFilter((v) => (v === 'EXPIRING' ? 'ALL' : 'EXPIRING'))}
-            className="min-h-[36px] px-2 rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-200 cursor-pointer"
-          >
-            {summary.expiringSoonCount} Expiring ≤6m
-          </button>
-        )}
-      </div>
+      {(summary.bannedCount > 0 || summary.injuredCount > 0 || summary.expiringSoonCount > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {summary.bannedCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
+              }
+              className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-rose-500/15 border border-rose-500/35 type-meta font-semibold inline-flex items-center text-rose-300 cursor-pointer whitespace-nowrap"
+            >
+              {summary.bannedCount} Banned
+            </button>
+          )}
+          {summary.injuredCount > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setAvailabilityFilter((v) => (v === 'UNAVAILABLE' ? 'ALL' : 'UNAVAILABLE'))
+              }
+              className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-300 cursor-pointer whitespace-nowrap"
+            >
+              {summary.injuredCount} Injured
+            </button>
+          )}
+          {summary.expiringSoonCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setAvailabilityFilter((v) => (v === 'EXPIRING' ? 'ALL' : 'EXPIRING'))}
+              className="min-h-11 desktop-shell:min-h-[30px] px-3 desktop-shell:px-2 rounded-lg desktop-shell:rounded-md bg-amber-500/15 border border-amber-500/35 type-meta font-semibold inline-flex items-center text-amber-200 cursor-pointer whitespace-nowrap"
+            >
+              {summary.expiringSoonCount} Expiring ≤6m
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

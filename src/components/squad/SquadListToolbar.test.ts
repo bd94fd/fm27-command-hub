@@ -85,3 +85,33 @@ test('SquadListToolbar omits Export CSV button when onExportCsv is undefined', (
 
   assert.doesNotMatch(html, /Export CSV/);
 });
+
+test('R250: SquadListToolbar uses role="group" with aria-pressed for presets, min-w-40 mobile sort select, and renders optional summarySlot', () => {
+  const html = renderToolbar({
+    activeColumnCount: 7,
+    summarySlot: React.createElement('div', { 'data-testid': 'summary-slot' }, '20 players'),
+  });
+
+  assert.match(html, /role="group" aria-label="Squad view presets"/);
+  assert.doesNotMatch(html, /role="tablist"/);
+  assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /min-w-40/);
+  assert.match(html, /data-testid="summary-slot"/);
+  assert.match(html, /\(7\)/);
+});
+
+test('R250: squadBadges roles cell exposes full dual-phase role in title attribute and widens desktop cap to lg:max-w-72', async () => {
+  const { renderColumnValue } = await import('./squadBadges');
+  const { buildEnrichedSquadRows } = await import('../../utils/squadViewHelpers');
+  const [row] = buildEnrichedSquadRows([
+    makePlayer({
+      ipRole: 'Inside Forward',
+      oopRole: 'Tracking Winger',
+    }),
+  ]);
+  const html = renderToStaticMarkup(
+    React.createElement('div', null, renderColumnValue(row, 'roles')),
+  );
+  assert.match(html, /title="Inside Forward \/ Tracking Winger"/);
+  assert.match(html, /lg:max-w-72/);
+});

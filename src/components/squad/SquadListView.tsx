@@ -32,7 +32,6 @@ import { SquadStatsNotice } from './SquadStatsNotice';
 import { SquadCardsList } from './SquadCardsList';
 import { SquadDataTable } from './SquadDataTable';
 import { SquadListFooter } from './SquadListFooter';
-import { getTabPanelProps } from '../../hooks/useRovingTablist';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { BulkSelectionBar } from '../BulkSelectionBar';
 import { useCompareTray } from '../../context/CompareTrayContext';
@@ -251,7 +250,7 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
   };
 
   return (
-    <div className="mt-3 space-y-2.5">
+    <div className="space-y-2">
       <SquadListToolbar
         youthReservesCount={youthReservesCount}
         firstTeamCount={firstTeamCount}
@@ -275,9 +274,12 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         displayMode={displayMode}
         setDisplayMode={setDisplayMode}
         setDisplayManuallySet={setDisplayManuallySet}
-        presetTabIdPrefix="squad-view-presets"
         onExportCsv={handleExportFilteredCsv}
         filteredCount={filteredRows.length}
+        activeColumnCount={activeColumns.length}
+        summarySlot={
+          <SquadSummaryStrip summary={summary} setAvailabilityFilter={setAvailabilityFilter} />
+        }
       />
 
       <SquadFilterDrawer
@@ -340,11 +342,9 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
         setAttributeRules={setAttributeRules}
       />
 
-      <SquadSummaryStrip summary={summary} setAvailabilityFilter={setAvailabilityFilter} />
-
       <SquadStatsNotice showStatsNotice={showStatsNotice} statsNoticeMode={statsNoticeMode} />
 
-      <div {...getTabPanelProps('squad-view-presets', activePresetId)} className="space-y-2.5">
+      <div className="space-y-2.5">
         {filteredRows.length === 0 ? (
           <div className="py-10 text-center space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
             <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -372,6 +372,11 @@ export const SquadListView: React.FC<SquadListViewProps> = ({
             cardMetricColumns={cardMetricColumns}
             activePresetId={activePresetId}
             sortBy={sortBy}
+            selectedIds={selection.selectedIds}
+            onToggleSelect={selection.toggle}
+            onToggleSelectAll={selection.toggleAll}
+            allSelected={selection.isAllSelected(visibleRowIds)}
+            someSelected={selection.isIndeterminate(visibleRowIds)}
           />
         ) : (
           <SquadDataTable

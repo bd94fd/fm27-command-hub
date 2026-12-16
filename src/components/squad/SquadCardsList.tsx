@@ -50,6 +50,11 @@ interface SquadCardsListProps {
   cardMetricColumns: SquadColumnId[];
   activePresetId?: SquadViewPresetId;
   sortBy?: SquadSortKey;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  onToggleSelectAll?: (ids: readonly string[]) => void;
+  allSelected?: boolean;
+  someSelected?: boolean;
 }
 
 export const SquadCardsList: React.FC<SquadCardsListProps> = ({
@@ -64,6 +69,8 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
   cardMetricColumns,
   activePresetId = 'overview',
   sortBy = 'position',
+  selectedIds,
+  onToggleSelect,
 }) => {
   const isMobileViewport = useIsMobileViewport('sm');
   const { currencySymbol } = useCurrency();
@@ -118,6 +125,8 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
                   activeSortBadge={activeSortBadge}
                   onSelect={(player) => onSelectPlayer?.(player)}
                   onCompare={onComparePlayer}
+                  selected={Boolean(selectedIds?.has(p.id))}
+                  onToggleSelect={onToggleSelect ? () => onToggleSelect(p.id) : undefined}
                 />
               </div>
             );
@@ -227,49 +236,70 @@ export const SquadCardsList: React.FC<SquadCardsListProps> = ({
           });
         }
 
+        const isCardSelected = Boolean(selectedIds?.has(p.id));
+
         return (
           <div
             key={p.id}
-            className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70 transition overflow-hidden"
+            className={`rounded-xl border transition overflow-hidden ${
+              isCardSelected
+                ? 'border-emerald-500/70 bg-emerald-950/20 dark:bg-emerald-950/20'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 hover:border-emerald-500/50 dark:hover:bg-slate-800/70'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => onSelectPlayer?.(p)}
-              className="w-full min-h-[44px] text-left px-3 pt-3 pb-1.5 sm:px-3.5 sm:pt-3.5 sm:pb-1.5 cursor-pointer"
-            >
-              {/* Top line: Shirt #, Name, Pos, Age, Stars */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                  {row.shirtNumber !== null && (
-                    <span className="font-mono text-micro font-bold text-slate-400">
-                      #{row.shirtNumber}
-                    </span>
-                  )}
-                  <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
-                    {p.name}
-                  </span>
-                  <span className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:text-slate-200">
-                    {p.position}
-                  </span>
-                  {p.age > 0 && (
-                    <span className="text-micro font-mono text-slate-400">{formatAge(p.age)}y</span>
-                  )}
-                </div>
-                <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
-                  {(p.ability || 0).toFixed(1)}★
-                  <span className="text-slate-600 dark:text-slate-400 font-normal">
-                    /{(p.potential || 0).toFixed(1)}★
-                  </span>
-                </div>
-              </div>
-
-              {(p.ipRole || p.oopRole) && (
-                <div className="mt-1 text-micro text-slate-500 dark:text-slate-400 truncate max-w-full">
-                  {p.ipRole}
-                  {p.oopRole ? ` / ${p.oopRole}` : ''}
-                </div>
+            <div className="flex items-start">
+              {onToggleSelect && (
+                <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] ml-1.5 mt-1.5 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isCardSelected}
+                    onChange={() => onToggleSelect(p.id)}
+                    aria-label={`Select ${p.name}`}
+                    className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  />
+                </label>
               )}
-            </button>
+              <button
+                type="button"
+                onClick={() => onSelectPlayer?.(p)}
+                className="flex-1 min-w-0 min-h-[44px] text-left px-3 pt-3 pb-1.5 sm:px-3.5 sm:pt-3.5 sm:pb-1.5 cursor-pointer"
+              >
+                {/* Top line: Shirt #, Name, Pos, Age, Stars */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                    {row.shirtNumber !== null && (
+                      <span className="font-mono text-micro font-bold text-slate-400">
+                        #{row.shirtNumber}
+                      </span>
+                    )}
+                    <span className="font-bold text-sm text-slate-900 dark:text-slate-100 truncate">
+                      {p.name}
+                    </span>
+                    <span className="rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:text-slate-200">
+                      {p.position}
+                    </span>
+                    {p.age > 0 && (
+                      <span className="text-micro font-mono text-slate-400">
+                        {formatAge(p.age)}y
+                      </span>
+                    )}
+                  </div>
+                  <div className="shrink-0 font-mono text-xs font-bold text-amber-500 tabular-nums">
+                    {(p.ability || 0).toFixed(1)}★
+                    <span className="text-slate-600 dark:text-slate-400 font-normal">
+                      /{(p.potential || 0).toFixed(1)}★
+                    </span>
+                  </div>
+                </div>
+
+                {(p.ipRole || p.oopRole) && (
+                  <div className="mt-1 text-micro text-slate-500 dark:text-slate-400 truncate max-w-full">
+                    {p.ipRole}
+                    {p.oopRole ? ` / ${p.oopRole}` : ''}
+                  </div>
+                )}
+              </button>
+            </div>
 
             {/* Line 2: Priority-capped status pills (max 2 visible + "+N more" overflow) */}
             <div className="px-3 pb-2 sm:px-3.5 sm:pb-2.5 space-y-1.5">

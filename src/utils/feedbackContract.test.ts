@@ -89,9 +89,11 @@ test('the toast host announces errors assertively and everything else politely',
   assert.match(toast, /onDismiss\(id\);[\s\S]{0,120}await message\.action\.run\(\)/);
 });
 
-test('the toast clears the bottom nav and stays keyboard reachable', () => {
+test('the toast clears mobile bottom docks at the top safe area and anchors bottom-right on desktop', () => {
   const toast = read('src/components/FeedbackToast.tsx');
-  assert.match(toast, /bottom-\[calc\(5rem\+env\(safe-area-inset-bottom,0px\)\)\]/);
+  assert.match(toast, /top-\[calc\(0\.75rem\+env\(safe-area-inset-top,0px\)\)\]/);
+  assert.match(toast, /bottom-auto/);
+  assert.match(toast, /md:top-auto\s+md:bottom-6\s+md:justify-end/);
   assert.match(toast, /min-h-\[44px\]/);
   assert.match(toast, /aria-label="Dismiss message"/);
   assert.match(toast, /motion-safe:animate-feedback-in/);

@@ -12,6 +12,8 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export type MobileSummaryTone = 'neutral' | 'emerald' | 'amber' | 'rose';
 
+export type MobileSummaryHideAt = 'md' | 'lg' | 'none';
+
 export interface MobileSummaryBarProps {
   summaryContent: React.ReactNode;
   expanded: boolean;
@@ -19,7 +21,14 @@ export interface MobileSummaryBarProps {
   tone?: MobileSummaryTone;
   ariaLabel?: string;
   className?: string;
+  hideAt?: MobileSummaryHideAt;
 }
+
+const HIDE_AT_CLASSES: Record<MobileSummaryHideAt, string> = {
+  md: 'md:hidden',
+  lg: 'lg:hidden',
+  none: '',
+};
 
 const TONE_CLASSES: Record<MobileSummaryTone, string> = {
   neutral:
@@ -38,6 +47,7 @@ export function MobileSummaryBar({
   tone = 'neutral',
   ariaLabel,
   className = '',
+  hideAt = 'md',
 }: MobileSummaryBarProps) {
   return (
     <button
@@ -45,7 +55,7 @@ export function MobileSummaryBar({
       onClick={onToggle}
       aria-expanded={expanded}
       aria-label={ariaLabel}
-      className={`md:hidden w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
+      className={`${HIDE_AT_CLASSES[hideAt]} w-full min-h-[44px] rounded-xl border px-3 py-1.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${TONE_CLASSES[tone]} ${className}`.trim()}
     >
       <span className="flex items-center gap-1.5 min-w-0 truncate">{summaryContent}</span>
       <span className="inline-flex items-center gap-1 text-micro font-mono shrink-0 text-emerald-700 dark:text-emerald-300">
