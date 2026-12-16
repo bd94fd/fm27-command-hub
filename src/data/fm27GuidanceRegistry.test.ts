@@ -293,3 +293,61 @@ test('R283: prompt builders, routes, schemas, and tactical context derive dynami
   assert.ok(journeySchemaStr.includes(VERIFIED_FM27_PATCH_BASELINE_LABEL));
   assert.doesNotMatch(chatSchemaStr, /docEventBulletBlock|sheetRowValues/);
 });
+
+test('R286: analyst system prompts and secondary prompt builders use neutral active-playbook wording with zero hardcoded Bobby Dean / Playbook v2.0 rules', () => {
+  const prompts = [
+    ['tacticalChat', buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate' })],
+    ['analyzeScreenshot', buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 7)],
+    ['matchDebrief', buildMatchDebriefSystemPrompt('KVV Zelzate')],
+  ] as const;
+
+  for (const [name, prompt] of prompts) {
+    assert.ok(
+      prompt.includes('ACTIVE MANAGER PLAYBOOK'),
+      `${name} prompt must designate ACTIVE MANAGER PLAYBOOK as authoritative when present`,
+    );
+    assert.doesNotMatch(prompt, /Bobby Dean/i, `${name} prompt must not hardcode Bobby Dean`);
+    assert.doesNotMatch(
+      prompt,
+      /Playbook\s+v2\.0/i,
+      `${name} prompt must not hardcode Playbook v2.0`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /4-3-3\s+Counter\s+Positive/i,
+      `${name} prompt must not hardcode 4-3-3 Counter Positive`,
+    );
+    assert.doesNotMatch(
+      prompt,
+      /Tracking\s+Winger/i,
+      `${name} prompt must not mandate Tracking Winger OOP rules`,
+    );
+  }
+
+  const secondaryModules = [
+    {
+      relPath: 'server/routes/fm27Routes.ts',
+      expectedPattern: /active manager playbook/i,
+    },
+    {
+      relPath: 'server/schemas.ts',
+      expectedPattern: /active manager playbook/i,
+    },
+    {
+      relPath: 'src/utils/hydrateAnalystContext.ts',
+      expectedPattern: /manager's active playbook and club rules/i,
+    },
+    {
+      relPath: 'src/hooks/useAnalystDispatch.ts',
+      expectedPattern: /getActivePlaybook\(\)\.name/,
+    },
+  ] as const;
+
+  for (const { relPath, expectedPattern } of secondaryModules) {
+    const src = readFileSync(path.join(process.cwd(), relPath), 'utf8');
+    assert.match(src, expectedPattern, `${relPath} must reference the manager's active playbook`);
+    assert.doesNotMatch(src, /Playbook\s+v2\.0/i, `${relPath} must not hardcode Playbook v2.0`);
+    assert.doesNotMatch(src, /Bobby Dean/i, `${relPath} must not hardcode Bobby Dean`);
+    assert.doesNotMatch(src, /Club Rules #1/i, `${relPath} must not hardcode Club Rules #1-#6`);
+  }
+});
