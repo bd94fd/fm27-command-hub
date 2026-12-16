@@ -719,6 +719,12 @@ function mapNativeDecoderError(rawMsg: string): string {
   return GENERIC_SERVER_DECODE_ERROR;
 }
 
+type ServerLayoutBase = '27.0' | '27.1' | '27.2';
+
+function isValidServerLayoutBase(value: unknown): value is ServerLayoutBase {
+  return value === '27.0' || value === '27.1' || value === '27.2';
+}
+
 function startAsyncNativeFmDecodeJob(
   jobId: string,
   pythonBin: string,
@@ -730,7 +736,7 @@ function startAsyncNativeFmDecodeJob(
     clubHint: string;
     displayFilename: string;
     autoTryLayout: boolean;
-    layoutBase?: '27.0' | '27.1';
+    layoutBase?: ServerLayoutBase;
   },
 ): void {
   const job: DecodeJobEntry = {
@@ -770,12 +776,11 @@ function startAsyncNativeFmDecodeJob(
   if (args.clubHint) {
     cliArgs.push('--club-hint', args.clubHint);
   }
-  const useAutoTryLayout =
-    args.layoutBase !== '27.0' && args.layoutBase !== '27.1' && args.autoTryLayout;
+  const useAutoTryLayout = !isValidServerLayoutBase(args.layoutBase) && args.autoTryLayout;
   const tmpAutoTryDir = useAutoTryLayout
     ? path.resolve(tmpBaseDir, `fm27-auto-try-${jobId}`)
     : null;
-  if (args.layoutBase === '27.0' || args.layoutBase === '27.1') {
+  if (isValidServerLayoutBase(args.layoutBase)) {
     cliArgs.push('--layout-base', args.layoutBase);
   } else if (useAutoTryLayout) {
     cliArgs.push('--auto-try-layout');
@@ -1644,8 +1649,7 @@ export function createFmDecodeRouter(options?: {
     const scope = normalizeServerScope(body.scope);
     const fastSync = normalizeServerFastSync(body.fastSync);
     const clubHint = sanitizeClubHint(body.clubHint);
-    const layoutBase =
-      body.layoutBase === '27.0' || body.layoutBase === '27.1' ? body.layoutBase : undefined;
+    const layoutBase = isValidServerLayoutBase(body.layoutBase) ? body.layoutBase : undefined;
     const jobId = crypto.randomUUID();
 
     startAsyncNativeFmDecodeJob(jobId, runtime.pythonBin, resolvedMapperPath, entry.filePath, {

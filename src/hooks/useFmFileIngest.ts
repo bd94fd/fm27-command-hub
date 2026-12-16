@@ -297,15 +297,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           }
 
           if (!decoded) {
-            let rememberedLayoutBase: '27.0' | '27.1' | undefined;
-            if (!forceRefresh) {
-              try {
-                const { getLatestRememberedLayoutBase } = await import('../utils/fm27BuildMemory');
-                rememberedLayoutBase = getLatestRememberedLayoutBase()?.layoutBase;
-              } catch {
-                rememberedLayoutBase = undefined;
-              }
-            }
             decoded = assertValidDecodedFmSavePayload(
               await decodeFmSaveFile(
                 file,
@@ -332,7 +323,6 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 {
                   scope: importScope,
                   fastSync: effectiveFastSync,
-                  layoutBase: rememberedLayoutBase,
                   uploadControl,
                   benchmarkId,
                   forceBrowserWorker: routeTarget === 'local',

@@ -161,14 +161,14 @@ export function recordFm27BuildRun(
   return profile;
 }
 
-export type Fm27LayoutBase = '27.0' | '27.1';
+export type Fm27LayoutBase = '27.0' | '27.1' | '27.2';
 
 function normalizeLayoutBase(value: string | null | undefined): Fm27LayoutBase | null {
-  return value === '27.0' || value === '27.1' ? value : null;
+  return value === '27.0' || value === '27.1' || value === '27.2' ? value : null;
 }
 
 /**
- * Return the remembered layout base ('27.0' or '27.1') for a given FM27 build
+ * Return the remembered layout base ('27.0', '27.1', or '27.2') for a given FM27 build
  * when a previous decode completed with zero unavailable sections, so repeat
  * imports do not pay a double-decode auto-try penalty (R104).
  */

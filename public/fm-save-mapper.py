@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=57"
+MAPPER_CACHE_BUSTER = "?v=58"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -10659,41 +10659,55 @@ def _run_auto_try_layout_cli(
                             f"{chosen_base} base without a second attempt\n"
                         )
                         sys.stderr.flush()
-                        alternate_base = None
                     else:
-                        alternate_base = "27.0" if chosen_base != "27.0" else "27.1"
-                    if alternate_base is not None:
-                        second_out = os.path.join(tmp_dir, "second.json")
-                        second_compat_path = os.path.join(tmp_dir, "second-compat.json")
-                        second_checkpoint = os.path.join(tmp_dir, "second-cp.json")
-                        second_code = _run_layout_attempt(
-                            base_cmd,
-                            alternate_base,
-                            second_out,
-                            second_compat_path,
-                            checkpoint_file=second_checkpoint,
-                            relay_checkpoints=False,
-                        )
-                        second_compat = _read_compat_file(second_compat_path)
-                        if second_code == 0 and second_compat:
-                            if choose_better_layout_compat(first_compat, second_compat):
-                                chosen_out = second_out
-                                chosen_base = alternate_base
-                                penalty = _layout_compat_penalty(second_compat)
-                                if checkpoint_file:
-                                    for stage in _copy_stage_checkpoints(
-                                        second_checkpoint, checkpoint_file
-                                    ):
-                                        sys.stderr.write(f"CHECKPOINT: {stage}\n")
-                                        sys.stderr.flush()
-                            sys.stderr.write(
-                                "PROGRESS: Auto-tried 27.0 and 27.1 layouts; kept "
-                                f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
+                        best_compat = first_compat
+                        tried_bases = [chosen_base]
+                        alternate_candidates = [
+                            base for base in ("27.2", "27.1", "27.0") if base != chosen_base
+                        ]
+                        for attempt_idx, alternate_base in enumerate(alternate_candidates, start=2):
+                            if not should_try_alternate_layout(best_compat):
+                                break
+                            if (time.monotonic() - first_started) >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC * 2:
+                                break
+                            alt_out = os.path.join(tmp_dir, f"attempt-{attempt_idx}.json")
+                            alt_compat_path = os.path.join(
+                                tmp_dir, f"attempt-{attempt_idx}-compat.json"
                             )
-                            sys.stderr.flush()
-                        else:
+                            alt_checkpoint = os.path.join(
+                                tmp_dir, f"attempt-{attempt_idx}-cp.json"
+                            )
+                            alt_code = _run_layout_attempt(
+                                base_cmd,
+                                alternate_base,
+                                alt_out,
+                                alt_compat_path,
+                                checkpoint_file=alt_checkpoint,
+                                relay_checkpoints=False,
+                            )
+                            alt_compat = _read_compat_file(alt_compat_path)
+                            if alt_code == 0 and alt_compat:
+                                tried_bases.append(alternate_base)
+                                if choose_better_layout_compat(best_compat, alt_compat):
+                                    chosen_out = alt_out
+                                    chosen_base = alternate_base
+                                    best_compat = alt_compat
+                                    penalty = _layout_compat_penalty(alt_compat)
+                                    if checkpoint_file:
+                                        for stage in _copy_stage_checkpoints(
+                                            alt_checkpoint, checkpoint_file
+                                        ):
+                                            sys.stderr.write(f"CHECKPOINT: {stage}\n")
+                                            sys.stderr.flush()
+                            else:
+                                sys.stderr.write(
+                                    f"PROGRESS: Alternate {alternate_base} layout attempt failed; kept {chosen_base} base\n"
+                                )
+                                sys.stderr.flush()
+                        if len(tried_bases) > 1:
                             sys.stderr.write(
-                                "PROGRESS: Alternate layout attempt failed; kept the first result\n"
+                                f"PROGRESS: Auto-tried {', '.join(tried_bases)} layouts; kept "
+                                f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
                             )
                             sys.stderr.flush()
 
@@ -10738,7 +10752,7 @@ def _run_cli(argv: list[str] | None = None) -> int:
         parser.add_argument("--club-hint", default="", help="Optional club name hint")
         parser.add_argument(
             "--layout-base",
-            choices=("27.0", "27.1"),
+            choices=("27.0", "27.1", "27.2"),
             default=None,
             help="Force a 27.x layout base for diagnostics and auto-try runs",
         )

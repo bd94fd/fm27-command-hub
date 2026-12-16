@@ -230,3 +230,85 @@ print(json.dumps({
   assert.deepEqual(parsed.attempts, ['27.0']);
   assert.equal(parsed.chosen, '27.0');
 });
+
+test('R259: CLI accepts --layout-base 27.2 and auto-try selects from 27.2, 27.1, 27.0 candidates', () => {
+  const pyScript = `
+import importlib.util, io, json, sys, types
+
+stub = types.ModuleType("fmsave")
+stub.__version__ = "0.18.6"
+sys.modules["fmsave"] = stub
+
+spec = importlib.util.spec_from_file_location("fm_save_mapper", "public/fm-save-mapper.py")
+mapper = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mapper)
+
+calls = []
+def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_file=None, relay_checkpoints=True):
+    base = layout_base or "27.0"
+    calls.append(base)
+    with open(output_path, "w", encoding="utf-8") as fh:
+        json.dump({"meta": {"layoutBase": base}}, fh)
+    sections = (
+        [{"id": "players", "status": "clean"}]
+        if base == "27.2"
+        else [{"id": "players", "status": "unavailable"}]
+    )
+    with open(compat_path, "w", encoding="utf-8") as fh:
+        json.dump({
+            "isUntestedBuild": True,
+            "layoutBase": base,
+            "sections": sections,
+        }, fh)
+    return 0
+
+mapper._run_layout_attempt = fake_attempt
+parsed = types.SimpleNamespace(file="test.fm", club_hint="", layout_base=None)
+buf = io.BytesIO()
+class Capture:
+    buffer = buf
+    def flush(self):
+        pass
+real_stdout = sys.stdout
+sys.stdout = Capture()
+rc = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "test.fm")
+sys.stdout = real_stdout
+
+# Also verify --layout-base 27.2 is accepted by argparse in _run_cli
+seen_cli_layout_base = []
+def fake_extract(*args, **kwargs):
+    seen_cli_layout_base.append(kwargs.get("layout_base"))
+    return {"meta": {}, "players": [], "recruitmentTargets": []}
+mapper.extract_fm_save_payload = fake_extract
+cli_stdout = io.StringIO()
+sys.stdout = cli_stdout
+cli_rc = mapper._run_cli(["--file", "test.fm", "--layout-base", "27.2"])
+sys.stdout = real_stdout
+
+print(json.dumps({
+    "rc": rc,
+    "attempts": calls,
+    "chosen": json.loads(buf.getvalue()).get("meta", {}).get("layoutBase"),
+    "cliRc": cli_rc,
+    "cliLayoutBase": seen_cli_layout_base[0] if seen_cli_layout_base else None,
+}))
+`;
+  const rawOut = execFileSync('python3', ['-c', pyScript], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  const parsed = JSON.parse(rawOut.trim()) as {
+    rc: number;
+    attempts: string[];
+    chosen: string;
+    cliRc: number;
+    cliLayoutBase: string | null;
+  };
+
+  assert.equal(parsed.rc, 0);
+  assert.deepEqual(parsed.attempts, ['27.0', '27.2']);
+  assert.equal(parsed.chosen, '27.2');
+  assert.equal(parsed.cliRc, 0);
+  assert.equal(parsed.cliLayoutBase, '27.2');
+});

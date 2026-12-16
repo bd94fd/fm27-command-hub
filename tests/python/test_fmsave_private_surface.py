@@ -263,8 +263,10 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             (clubs_reader, "find_club_layouts", clubs_reader.find_club_layouts),
             (context_mod, "find_club_layouts", getattr(context_mod, "find_club_layouts", None)),
             (layouts_mod, "_build_modules", layouts_mod._build_modules),
+            (layouts_mod, "registered_fm27_builds", layouts_mod.registered_fm27_builds),
         ]
         had_orig_fn = hasattr(layouts_mod, "_orig_build_modules_fn")
+        had_orig_lenders_fn = hasattr(layouts_mod, "_orig_registered_fm27_builds_fn")
         had_registry = hasattr(layouts_mod, "_synthetic_modules_registry")
         orig_2720_tactics = getattr(fm27_27_2_0, "TACTICS", None)
         had_2720_tactics = hasattr(fm27_27_2_0, "TACTICS")
@@ -276,6 +278,8 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                 setattr(obj, attr, val)
             if not had_orig_fn and hasattr(layouts_mod, "_orig_build_modules_fn"):
                 delattr(layouts_mod, "_orig_build_modules_fn")
+            if not had_orig_lenders_fn and hasattr(layouts_mod, "_orig_registered_fm27_builds_fn"):
+                delattr(layouts_mod, "_orig_registered_fm27_builds_fn")
             if not had_registry and hasattr(layouts_mod, "_synthetic_modules_registry"):
                 delattr(layouts_mod, "_synthetic_modules_registry")
             if had_2720_tactics:
@@ -332,6 +336,76 @@ class TestFmsavePrivateSurface(unittest.TestCase):
 
         synth_tactics = _resolve_fm27(type(fm27_27_0_0.TACTICS), "tactics_man", synthetic_build)
         self.assertEqual(len(synth_tactics.taker_markers), 63)
+
+        # R259: Numeric (major, minor) layout base defaults (27.3+ -> 27.2)
+        self.assertEqual(patcher._layout_base_for_build("27.0.1+2486695"), "27.0")
+        self.assertEqual(patcher._layout_base_for_build("27.1.2+9999999"), "27.1")
+        self.assertEqual(patcher._layout_base_for_build("27.2.9+9999999"), "27.2")
+        self.assertEqual(patcher._layout_base_for_build("27.3.0+9999999"), "27.2")
+
+        # R259: Unseen 27.2.9+9999999 resolves ClubTableLayout cleanly BEFORE dynamic registration
+        self.assertEqual(layouts_mod.registered_fm27_builds(), ("27.0.0+2486695",))
+        unseen_club = layouts_mod.find_layout(
+            type(fm27_27_0_0.CLUB_TABLE), "game_db", 4000, "27.2.9+9999999"
+        )
+        self.assertIsNotNone(unseen_club.layout)
+
+        # R259: Explicit layout_base override on known build 27.2.0+2531741 shadows upstream cleanly
+        native_stadium = _resolve_fm27(
+            type(fm27_27_2_0.STADIUM_TABLE), "game_db", "27.2.0+2531741"
+        )
+        self.assertEqual(native_stadium.row_bytes, 184)
+        self.assertTrue(
+            patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.0")
+        )
+        overridden_stadium = _resolve_fm27(
+            type(fm27_27_2_0.STADIUM_TABLE), "game_db", "27.2.0+2531741"
+        )
+        self.assertEqual(overridden_stadium.row_bytes, 181)
+        overridden_summary = patcher.build_patch_compatibility_summary(
+            "27.2.0+2531741", {"players": True}, layout_base="27.0"
+        )
+        self.assertEqual(overridden_summary["layoutStatus"], "dynamic")
+        self.assertEqual(overridden_summary["layoutBase"], "27.0")
+        # Restoring native 27.2 base clears override and returns layoutStatus to known
+        self.assertTrue(
+            patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.2")
+        )
+        restored_stadium = _resolve_fm27(
+            type(fm27_27_2_0.STADIUM_TABLE), "game_db", "27.2.0+2531741"
+        )
+        self.assertEqual(restored_stadium.row_bytes, 184)
+        restored_summary = patcher.build_patch_compatibility_summary(
+            "27.2.0+2531741", {"players": True}, layout_base="27.2"
+        )
+        self.assertEqual(restored_summary["layoutStatus"], "known")
+        self.assertEqual(restored_summary["layoutBase"], "27.2")
+
+        # R259: _patched_read_planner_selectors raises CorruptSaveError on missing lead or truncated buffer
+        import fmsave
+
+        with self.assertRaises(fmsave.CorruptSaveError):
+            planner_reader.read_planner_selectors(
+                b"\x00" * 32, 0, fm27_27_0_0.SQUAD_PLANNER, b"\x00", "missing_lead.fm"
+            )
+        # Construct a buffer whose fallback anchor matches lead_tail + group_marker but truncates mid-slot
+        layout_sp = fm27_27_0_0.SQUAD_PLANNER
+        # Valid FM date at offset 4 (marker_at - 12 where marker_at = 16): day=1, year=2027 (little-endian)
+        date_bytes = (1).to_bytes(2, "little") + (2027).to_bytes(2, "little")
+        truncated_humans = (
+            b"\x00" * 4
+            + date_bytes
+            + b"\x00" * 12  # marker_at = 16, hit = 20
+            + b"\x0f\x2d\x07\x64"  # core_lead_tail_needle at offset 20 (marker_at + 4)
+            + b"\x00" * 19  # pad to marker_at + 27 = 43
+            + layout_sp.lead_tail
+            + layout_sp.group_marker  # marker_at + 31 = 47 -> group_marker starts here
+            + b"\x05\x01"  # claims 5 entries (20 bytes) but only 1 byte follows
+        )
+        with self.assertRaises(fmsave.CorruptSaveError):
+            planner_reader.read_planner_selectors(
+                truncated_humans, 0, layout_sp, b"\x00", "truncated_planner.fm"
+            )
 
     def test_season_stats_fast_path_decodes_on_fmsave_0186_without_fallback(self) -> None:
         """Verify _extract_club_season_stats_fast handles fmsave 0.18.6's 3-arg _decode cleanly."""

@@ -194,4 +194,20 @@ test('R104: getRememberedLayoutBase returns verified 27.0/27.1 base and refuses 
     build: '27.1.0+2505117',
     layoutBase: '27.1',
   });
+
+  recordFm27BuildRun(
+    makePayload(
+      '27.2.0+2531741',
+      '0.18.6',
+      makeCompat({
+        detectedBuild: '27.2.0+2531741',
+        layoutStatus: 'known',
+        layoutBase: '27.2',
+        isUntestedBuild: false,
+        sections: [{ id: 'players', label: 'Players', status: 'clean', fallbacks: 0 }],
+      }),
+    ),
+    storage,
+  );
+  assert.equal(getRememberedLayoutBase('27.2.0+2531741', '0.18.6', storage), '27.2');
 });

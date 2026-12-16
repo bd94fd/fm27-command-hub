@@ -30,6 +30,8 @@ from typing import Any
 
 _PATCH_APPLIED = False
 _REGISTERED_SYNTHETIC_BUILDS: set[str] = set()
+_ACTIVE_BUILD_OVERRIDES: dict[str, str] = {}
+_SHADOWED_UPSTREAM_BUILDS: set[str] = set()
 _U32 = struct.Struct("<I")
 _U16 = struct.Struct("<H")
 _U8 = struct.Struct("<B")
@@ -93,18 +95,34 @@ def normalize_layout_base(layout_base: str | None) -> str | None:
     return normalized if normalized in ("27.0", "27.1", "27.2") else None
 
 
+def _parse_fm27_major_minor(build_str: str) -> tuple[int, int] | None:
+    core = _build_core(build_str)
+    parts = core.split(".")
+    if len(parts) < 2:
+        return None
+    try:
+        major = int(parts[0])
+        minor = int(parts[1])
+    except ValueError:
+        return None
+    if major != 27 or minor < 0:
+        return None
+    return (major, minor)
+
+
 def _layout_base_for_build(build_str: str, layout_base: str | None = None) -> str | None:
-    normalized = str(build_str or "").strip()
-    if not normalized.startswith("27."):
+    parsed = _parse_fm27_major_minor(build_str)
+    if parsed is None:
         return None
     override = normalize_layout_base(layout_base)
     if override:
         return override
-    if normalized.startswith("27.0."):
+    _, minor = parsed
+    if minor == 0:
         return "27.0"
-    if normalized.startswith("27.2."):
-        return "27.2"
-    return "27.1"
+    if minor == 1:
+        return "27.1"
+    return "27.2"
 
 
 def is_tested_fm27_build(build_str: str) -> bool:
@@ -151,9 +169,23 @@ def build_patch_compatibility_summary(
     normalized = str(build_str or "unknown").strip() or "unknown"
     is_fm27 = normalized.startswith("27.")
     forced_base = normalize_layout_base(layout_base)
-    layout_status = "dynamic" if (is_fm27 and forced_base) else _layout_status(normalized)
-    is_untested = is_fm27 and not is_tested_fm27_build(normalized)
+    default_base = _layout_base_for_build(normalized)
+    active_override = _ACTIVE_BUILD_OVERRIDES.get(normalized)
     patches_applied = bool(_PATCH_TELEMETRY["patchesApplied"])
+    if patches_applied:
+        if is_fm27 and (normalized in _REGISTERED_SYNTHETIC_BUILDS or active_override is not None):
+            layout_status = "dynamic"
+            effective_base = active_override or _layout_base_for_build(normalized, forced_base)
+        else:
+            layout_status = _layout_status(normalized)
+            effective_base = default_base
+    elif is_fm27 and forced_base and (not is_tested_fm27_build(normalized) or forced_base != default_base):
+        layout_status = "dynamic"
+        effective_base = forced_base
+    else:
+        layout_status = _layout_status(normalized)
+        effective_base = _layout_base_for_build(normalized, forced_base)
+    is_untested = is_fm27 and not is_tested_fm27_build(normalized)
     sections: list[dict[str, Any]] = []
 
     for section_id, label in _PATCH_SECTION_LABELS.items():
@@ -197,7 +229,7 @@ def build_patch_compatibility_summary(
 
     layout_descriptor = {
         "known": "known layout",
-        "dynamic": f"dynamic layout ({_layout_base_for_build(normalized, layout_base)} base)",
+        "dynamic": f"dynamic layout ({effective_base} base)",
         "unknown": "unverified layout",
         "not-fm27": "non-FM27 build",
     }[layout_status]
@@ -219,7 +251,7 @@ def build_patch_compatibility_summary(
         "detectedBuild": normalized,
         "isFm27": is_fm27,
         "layoutStatus": layout_status,
-        "layoutBase": _layout_base_for_build(normalized, layout_base),
+        "layoutBase": effective_base,
         "isUntestedBuild": is_untested,
         "runtimePatchesApplied": patches_applied,
         "dynamicBuildRegistered": normalized in _REGISTERED_SYNTHETIC_BUILDS,
@@ -258,6 +290,7 @@ def apply_fmsave_runtime_patches() -> bool:
         return True
 
     try:
+        import fmsave
         import fmsave._layouts as layouts_mod
         from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
         try:
@@ -281,6 +314,40 @@ def apply_fmsave_runtime_patches() -> bool:
     except Exception:
         # Running under unit-test fmsave stub without internal submodules
         return False
+
+    # Capture baseline lender builds before extending KNOWN_BUILDS on 27.1.x / 27.2.x modules.
+    # fmsave._layouts.registered_fm27_builds() derives lender builds from known_builds(), so
+    # adding multiple conflicting 27.x modules to KNOWN_BUILDS would otherwise cause
+    # _find_fm27_layout to raise UnsupportedGameError on unseen 27.x builds before dynamic
+    # registration runs.
+    if callable(getattr(layouts_mod, "registered_fm27_builds", None)):
+        if not hasattr(layouts_mod, "_orig_registered_fm27_builds_fn"):
+            layouts_mod._orig_registered_fm27_builds_fn = layouts_mod.registered_fm27_builds
+        try:
+            orig_lender_builds = tuple(
+                str(b)
+                for b in layouts_mod._orig_registered_fm27_builds_fn()
+                if str(b).startswith("27.")
+            )
+        except Exception:
+            orig_lender_builds = ()
+        if not orig_lender_builds:
+            _base_27_0 = str(getattr(fm27_27_0_0, "BUILD", "") or "")
+            if _base_27_0.startswith("27."):
+                orig_lender_builds = (_base_27_0,)
+        if len(orig_lender_builds) > 1:
+            _base_27_0 = str(getattr(fm27_27_0_0, "BUILD", "") or "")
+            if _base_27_0 in orig_lender_builds:
+                orig_lender_builds = (_base_27_0,)
+            else:
+                orig_lender_builds = (orig_lender_builds[0],)
+
+        def _patched_registered_fm27_builds(
+            _lenders: tuple[str, ...] = orig_lender_builds,
+        ) -> tuple[str, ...]:
+            return _lenders
+
+        layouts_mod.registered_fm27_builds = _patched_registered_fm27_builds
 
     # Capture the exact 27.x builds fmsave already understands before we extend KNOWN_BUILDS
     try:
@@ -471,6 +538,8 @@ def apply_fmsave_runtime_patches() -> bool:
             raise orig_exc
         return None
 
+    corrupt_save_error_cls = getattr(fmsave, "CorruptSaveError", None)
+
     def _patched_read_planner_selectors(
         humans: bytes,
         search_start: int,
@@ -483,30 +552,47 @@ def apply_fmsave_runtime_patches() -> bool:
             return orig_read_planner_selectors(
                 humans, search_start, layout, scouting_marker, file_name, **kwargs
             )
-        except Exception:
+        except Exception as orig_exc:
+            def _raise_corrupt(reason: str) -> Any:
+                if corrupt_save_error_cls is not None and isinstance(orig_exc, corrupt_save_error_cls):
+                    raise orig_exc
+                if corrupt_save_error_cls is not None:
+                    raise corrupt_save_error_cls(f"{file_name}: {reason}") from orig_exc
+                raise orig_exc
+
             planner_fallbacks_before = _fallback_count("squad_planner")
             offset = _patched_planner_start(humans, search_start, layout, file_name)
+            humans_len = len(humans)
+            if offset is None or offset < 0 or offset > humans_len:
+                _raise_corrupt("missing or invalid squad planner lead")
             groups: list[tuple[tuple[int, ...], ...]] = []
             for group in range(4):
                 for set_index, marker in enumerate(
                     (layout.group_marker, layout.set_marker, layout.set_marker)
                 ):
-                    if not humans.startswith(marker, offset):
-                        raise
+                    if offset + len(marker) > humans_len or not humans.startswith(marker, offset):
+                        _raise_corrupt("truncated or unexpected squad planner marker")
                     offset += len(marker)
                     keep = group < 3 and set_index == 0
                     slots: list[tuple[int, ...]] = []
                     for _ in range(27):
+                        if offset >= humans_len:
+                            _raise_corrupt("truncated squad planner slot count")
                         count = humans[offset]
                         offset += 1
                         end = offset + 4 * count
+                        if end > humans_len:
+                            _raise_corrupt("truncated squad planner slot entries")
                         if keep:
                             slots.append(struct.unpack_from(f"<{count}I", humans, offset))
                         offset = end
                     if keep:
                         groups.append(tuple(slots))
-            if not humans.startswith(layout.footer_marker, offset + 26):
-                raise
+            footer_offset = offset + 26
+            if footer_offset + len(layout.footer_marker) > humans_len or not humans.startswith(
+                layout.footer_marker, footer_offset
+            ):
+                _raise_corrupt("truncated or missing squad planner footer")
             if _fallback_count("squad_planner") == planner_fallbacks_before:
                 _note_fallback("squad_planner")
             return tuple(groups)
@@ -631,7 +717,30 @@ def apply_fmsave_runtime_patches() -> bool:
     synthetic_modules: list[SyntheticFM27BuildModule] = []
 
     def _patched_build_modules() -> tuple[Any, ...]:
-        return (*synthetic_modules, *orig_build_modules())
+        if not _SHADOWED_UPSTREAM_BUILDS:
+            return (*synthetic_modules, *orig_build_modules())
+        filtered_upstream: list[Any] = []
+        for mod in orig_build_modules():
+            mod_layouts = getattr(mod, "LAYOUTS", ())
+            mod_known = getattr(mod, "KNOWN_BUILDS", ())
+            needs_shadow = any(
+                getattr(entry, "build", None) in _SHADOWED_UPSTREAM_BUILDS for entry in mod_layouts
+            ) or any(b in _SHADOWED_UPSTREAM_BUILDS for b in mod_known)
+            if needs_shadow:
+                filtered_upstream.append(
+                    SyntheticFM27BuildModule(
+                        build=str(getattr(mod, "BUILD", "") or ""),
+                        known_builds=tuple(b for b in mod_known if b not in _SHADOWED_UPSTREAM_BUILDS),
+                        layouts=tuple(
+                            e
+                            for e in mod_layouts
+                            if getattr(e, "build", None) not in _SHADOWED_UPSTREAM_BUILDS
+                        ),
+                    )
+                )
+            else:
+                filtered_upstream.append(mod)
+        return (*synthetic_modules, *filtered_upstream)
 
     layouts_mod._build_modules = _patched_build_modules
     layouts_mod._synthetic_modules_registry = synthetic_modules
@@ -642,7 +751,7 @@ def apply_fmsave_runtime_patches() -> bool:
 
 
 def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) -> bool:
-    """Dynamically register an unseen FM27 27.x.y+z build to inherit matching 27.0 or 27.1 layouts."""
+    """Dynamically register an FM27 build or apply an explicit 27.0/27.1/27.2 layout override."""
     if not build_str or not build_str.startswith("27."):
         return False
     apply_fmsave_runtime_patches()
@@ -664,10 +773,44 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     except Exception:
         return False
 
-    if build_str in layouts_mod.known_builds() or build_str in _REGISTERED_SYNTHETIC_BUILDS:
+    registry = getattr(layouts_mod, "_synthetic_modules_registry", None)
+    if not isinstance(registry, list):
+        return False
+
+    forced_base = normalize_layout_base(layout_base)
+    default_base = _layout_base_for_build(build_str)
+    selected_base = forced_base or default_base
+    if selected_base is None:
+        return False
+
+    orig_build_modules_fn = getattr(layouts_mod, "_orig_build_modules_fn", None)
+    upstream_known_builds: set[str] = set()
+    if callable(orig_build_modules_fn):
+        try:
+            for upstream_mod in orig_build_modules_fn():
+                for kb in getattr(upstream_mod, "KNOWN_BUILDS", ()):
+                    upstream_known_builds.add(str(kb))
+        except Exception:
+            pass
+    else:
+        try:
+            upstream_known_builds.update(str(kb) for kb in layouts_mod.known_builds())
+        except Exception:
+            pass
+
+    is_native_known = build_str in upstream_known_builds
+
+    # Remove any prior synthetic module for this build so repeated or changed overrides never collide.
+    registry[:] = [mod for mod in registry if getattr(mod, "BUILD", None) != build_str]
+
+    if is_native_known and (forced_base is None or forced_base == default_base):
+        _SHADOWED_UPSTREAM_BUILDS.discard(build_str)
+        _REGISTERED_SYNTHETIC_BUILDS.discard(build_str)
+        _ACTIVE_BUILD_OVERRIDES.pop(build_str, None)
+        if build_str in _PATCH_TELEMETRY["dynamicBuilds"]:
+            _PATCH_TELEMETRY["dynamicBuilds"].remove(build_str)
         return True
 
-    selected_base = _layout_base_for_build(build_str, layout_base)
     if selected_base == "27.0":
         base_mod = fm27_27_0_0
     elif selected_base == "27.2":
@@ -683,32 +826,37 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     else:
         base_mod = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
 
-    # Never duplicate (region, type(layout)) entries that an upstream module already registers
-    # for this build — _find_fm27_layout raises UnsupportedGameError on conflicting duplicates.
-    existing_for_build: set[tuple[str, type[Any]]] = set()
-    try:
-        for existing_mod in layouts_mod._build_modules():
-            for entry in getattr(existing_mod, "LAYOUTS", ()):
-                if getattr(entry, "build", None) == build_str:
-                    existing_for_build.add((entry.region, type(entry.layout)))
-    except Exception:
-        pass
+    if is_native_known or forced_base is not None:
+        _SHADOWED_UPSTREAM_BUILDS.add(build_str)
+        synthetic_layouts = tuple(
+            LayoutEntry(e.region, e.schema, build_str, e.layout) for e in base_mod.LAYOUTS
+        )
+    else:
+        _SHADOWED_UPSTREAM_BUILDS.discard(build_str)
+        # Never duplicate (region, type(layout)) entries that an upstream module already registers
+        # for this build — _find_fm27_layout raises UnsupportedGameError on conflicting duplicates.
+        existing_for_build: set[tuple[str, type[Any]]] = set()
+        try:
+            for existing_mod in layouts_mod._build_modules():
+                for entry in getattr(existing_mod, "LAYOUTS", ()):
+                    if getattr(entry, "build", None) == build_str:
+                        existing_for_build.add((entry.region, type(entry.layout)))
+        except Exception:
+            pass
+        synthetic_layouts = tuple(
+            LayoutEntry(e.region, e.schema, build_str, e.layout)
+            for e in base_mod.LAYOUTS
+            if (e.region, type(e.layout)) not in existing_for_build
+        )
 
-    synthetic_layouts = tuple(
-        LayoutEntry(e.region, e.schema, build_str, e.layout)
-        for e in base_mod.LAYOUTS
-        if (e.region, type(e.layout)) not in existing_for_build
-    )
     mod = SyntheticFM27BuildModule(
         build=build_str,
         known_builds=(build_str,),
         layouts=synthetic_layouts,
     )
-    registry = getattr(layouts_mod, "_synthetic_modules_registry", None)
-    if isinstance(registry, list):
-        registry.append(mod)
-        _REGISTERED_SYNTHETIC_BUILDS.add(build_str)
-        if build_str not in _PATCH_TELEMETRY["dynamicBuilds"]:
-            _PATCH_TELEMETRY["dynamicBuilds"].append(build_str)
-        return True
-    return False
+    registry.append(mod)
+    _REGISTERED_SYNTHETIC_BUILDS.add(build_str)
+    _ACTIVE_BUILD_OVERRIDES[build_str] = selected_base
+    if build_str not in _PATCH_TELEMETRY["dynamicBuilds"]:
+        _PATCH_TELEMETRY["dynamicBuilds"].append(build_str)
+    return True

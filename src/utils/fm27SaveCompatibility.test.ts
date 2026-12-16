@@ -235,3 +235,58 @@ test('formatSaveCompatibilityForAnalyst states level, fields and behavior', () =
   assert.match(text, /Fields changed: .*Staff Preferred Jobs/);
   assert.match(text, /Behavior: Verified\./);
 });
+
+test('R259: matchRow boundary checks exclude 27.1.2+ and 27.10.0, verify 27.2.0/27.2.1 on 27.2, and downgrade dynamic 27.0.x', () => {
+  const unseen2712 = resolveSaveCompatibility({
+    build: '27.1.2+9999999',
+    game: 'FM27',
+    fmsaveVersion: '0.18.6',
+  });
+  assert.equal(unseen2712.level, 'untested');
+  assert.equal(unseen2712.needsAttention, true);
+
+  const unseen2710 = resolveSaveCompatibility({
+    build: '27.10.0+9999999',
+    game: 'FM27',
+    fmsaveVersion: '0.18.6',
+  });
+  assert.equal(unseen2710.level, 'untested');
+  assert.equal(unseen2710.needsAttention, true);
+
+  const verified2720 = resolveSaveCompatibility({
+    build: '27.2.0+2531741',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.6',
+    patchCompatibility: compat('27.2.0+2531741', { layoutStatus: 'known', layoutBase: '27.2' }),
+  });
+  assert.equal(verified2720.rowId, '27.2');
+  assert.equal(verified2720.level, 'verified');
+  assert.equal(verified2720.layoutBase, '27.2');
+  assert.equal(verified2720.needsAttention, false);
+
+  const verified2721 = resolveSaveCompatibility({
+    build: '27.2.1+2536568',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.6',
+    patchCompatibility: compat('27.2.1+2536568', { layoutStatus: 'known', layoutBase: '27.2' }),
+  });
+  assert.equal(verified2721.rowId, '27.2');
+  assert.equal(verified2721.level, 'verified');
+  assert.equal(verified2721.layoutBase, '27.2');
+
+  const dynamic270 = resolveSaveCompatibility({
+    build: '27.0.1+2500001',
+    game: 'FM27',
+    fmsaveVersion: '0.18.6',
+    patchCompatibility: compat('27.0.1+2500001', {
+      layoutStatus: 'dynamic',
+      layoutBase: '27.0',
+      isUntestedBuild: true,
+    }),
+  });
+  assert.equal(dynamic270.rowId, '27.0');
+  assert.equal(dynamic270.level, 'untested');
+  assert.equal(dynamic270.needsAttention, true);
+});
