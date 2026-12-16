@@ -14,7 +14,7 @@ import type { SharedReportView as SharedReportViewComponent } from '../SharedRep
 import { FeedbackToast } from '../FeedbackToast';
 import { OverlayBoundary } from '../LazyBoundary';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
-import type { HubPanel } from '../../utils/navigationUrl';
+import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { usePwaLifecycle } from '../../hooks/usePwaLifecycle';
 import { formatManualUpdateCheckToast } from '../../utils/pwaUpdateCheck';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
@@ -118,7 +118,7 @@ export interface AppOverlaysProps {
   onSetCalibrationLabOpen: (open: boolean) => void;
   onSetSelectedPlayer: (player: PlayerRecord | null) => void;
   onSetSelectedStaff: (staff: StaffRecord | null) => void;
-  onSelectTab: (tab: ActiveTab) => void;
+  onSelectTab: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
   onOpenMobileHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onScrollToTop: () => void;

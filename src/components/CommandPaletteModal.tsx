@@ -29,6 +29,7 @@ import {
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
+import type { HubPanel, TacticsPanel } from '../utils/navigationUrl';
 
 export type CommandTabId =
   'sync' | 'tactics' | 'squad' | 'recruitment' | 'staff' | 'setpieces' | 'matches';
@@ -58,7 +59,7 @@ export interface CommandPaletteModalProps {
   saveDate?: string;
   scoutTargets: RecruitmentTarget[];
   activeShape: FormationPresetKey;
-  onSelectTab: (tab: CommandTabId) => void;
+  onSelectTab: (tab: CommandTabId, panel?: HubPanel | TacticsPanel) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onSelectStaff: (staffMember: StaffRecord) => void;
   onChangeShape: (shape: FormationPresetKey) => void;
@@ -70,6 +71,166 @@ export interface CommandPaletteModalProps {
   /** Most recent sections, newest first. Shown when nothing is typed. */
   recentViews?: RecentView[];
   onOpenRecentView?: (href: string) => void;
+}
+
+export interface BuildCommandPaletteNavItemsParams {
+  playersCount: number;
+  staffCount: number;
+  scoutTargetsCount: number;
+  onSelectTab: (tab: CommandTabId, panel?: HubPanel | TacticsPanel) => void;
+  onOpenKnowledgeBase: () => void;
+  onClose: () => void;
+}
+
+export function buildCommandPaletteNavItems({
+  playersCount,
+  staffCount,
+  scoutTargetsCount,
+  onSelectTab,
+  onOpenKnowledgeBase,
+  onClose,
+}: BuildCommandPaletteNavItemsParams): CommandPaletteItem[] {
+  return [
+    {
+      id: 'nav-sync',
+      category: 'Navigation',
+      title: 'Hub & AI Tactical Analyst',
+      subtitle: 'Import your .fm save or chat with the AI Tactical Co-Pilot',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('sync', 'analyst');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-squad',
+      category: 'Navigation',
+      title: `Squad Analytics (${playersCount} Players)`,
+      subtitle: 'Inspect player attributes, role fit scores, and season output',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('squad');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-tactics',
+      category: 'Navigation',
+      title: 'Tactical War Room & Matchday Companion',
+      subtitle: 'Dual-Phase IP/OOP Best XI, Rest Defence Matrix, and Touchline Companion',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('tactics');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-recruitment',
+      category: 'Navigation',
+      title:
+        scoutTargetsCount > 0
+          ? `Transfers, Contracts & Scout Pool (${scoutTargetsCount})`
+          : 'Transfers, Contracts & Scout Pool',
+      subtitle: 'Club DNA scouting, contract horizon monitor, and squad depth audit',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('recruitment');
+        onClose();
+      },
+    },
+    ...(staffCount > 0
+      ? [
+          {
+            id: 'nav-staff',
+            category: 'Navigation' as const,
+            title: `Staff Directory (${staffCount})`,
+            subtitle: '8-department coaching, medical, and recruitment efficiency audit',
+            badge: 'Tab',
+            onSelect: () => {
+              onSelectTab('staff');
+              onClose();
+            },
+          },
+        ]
+      : []),
+    {
+      id: 'nav-setpieces',
+      category: 'Navigation',
+      title: 'Set Pieces & Training',
+      subtitle: 'Aerial corner routines, penalty takers, and training schedules',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('setpieces');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-matches',
+      category: 'Navigation',
+      title: 'Match Log Archive & 1-Click AI Debriefs',
+      subtitle: 'Review fixtures, xG trends, and post-match tactical audits',
+      badge: 'Tab',
+      onSelect: () => {
+        onSelectTab('matches');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-finances',
+      category: 'Navigation',
+      title: 'Club Finances, Wages & Runway',
+      subtitle: 'Hub · Bank balance, wage cap, sponsorships, and what-if budget sandbox',
+      badge: 'Hub',
+      onSelect: () => {
+        onSelectTab('sync', 'finances');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-journey',
+      category: 'Navigation',
+      title: 'Save-to-Save Journey & AI Briefing',
+      subtitle: 'Hub · Compare career saves, stat risers/fallers, and season narrative',
+      badge: 'Hub',
+      onSelect: () => {
+        onSelectTab('sync', 'journey');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-contracts',
+      category: 'Navigation',
+      title: 'Contract Expiry & Renewals',
+      subtitle: 'Transfers · Expiring deals, renewal priorities, and wage savings',
+      badge: 'Transfers',
+      onSelect: () => {
+        onSelectTab('recruitment');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-loans',
+      category: 'Navigation',
+      title: 'Loan Strategy & Positional Depth',
+      subtitle: 'Transfers · Incoming loans, U21 development loans, and squad depth gaps',
+      badge: 'Transfers',
+      onSelect: () => {
+        onSelectTab('recruitment');
+        onClose();
+      },
+    },
+    {
+      id: 'nav-kb',
+      category: 'Navigation',
+      title: 'FM27 Patch 27.1.0 Verified Knowledge Base',
+      subtitle: 'Open Dual-Phase IP/OOP role definitions and Playbook v2.0 laws',
+      badge: 'Modal',
+      onSelect: () => {
+        onOpenKnowledgeBase();
+        onClose();
+      },
+    },
+  ];
 }
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
@@ -114,145 +275,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   const allItems = useMemo<CommandPaletteItem[]>(() => {
     const items: CommandPaletteItem[] = [
-      {
-        id: 'nav-sync',
-        category: 'Navigation',
-        title: 'Hub & AI Tactical Analyst',
-        subtitle: 'Import your .fm save or chat with the AI Tactical Co-Pilot',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('sync');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-squad',
-        category: 'Navigation',
-        title: `Squad Analytics (${players.length} Players)`,
-        subtitle: 'Inspect player attributes, role fit scores, and season output',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('squad');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-tactics',
-        category: 'Navigation',
-        title: 'Tactical War Room & Matchday Companion',
-        subtitle: 'Dual-Phase IP/OOP Best XI, Rest Defence Matrix, and Touchline Companion',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('tactics');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-recruitment',
-        category: 'Navigation',
-        title:
-          scoutTargets.length > 0
-            ? `Transfers, Contracts & Scout Pool (${scoutTargets.length})`
-            : 'Transfers, Contracts & Scout Pool',
-        subtitle: 'Club DNA scouting, contract horizon monitor, and squad depth audit',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('recruitment');
-          onClose();
-        },
-      },
-      ...(staff.length > 0
-        ? [
-            {
-              id: 'nav-staff',
-              category: 'Navigation' as const,
-              title: `Staff Directory (${staff.length})`,
-              subtitle: '8-department coaching, medical, and recruitment efficiency audit',
-              badge: 'Tab',
-              onSelect: () => {
-                onSelectTab('staff');
-                onClose();
-              },
-            },
-          ]
-        : []),
-      {
-        id: 'nav-setpieces',
-        category: 'Navigation',
-        title: 'Set Pieces & Training',
-        subtitle: 'Aerial corner routines, penalty takers, and training schedules',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('setpieces');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-matches',
-        category: 'Navigation',
-        title: 'Match Log Archive & 1-Click AI Debriefs',
-        subtitle: 'Review fixtures, xG trends, and post-match tactical audits',
-        badge: 'Tab',
-        onSelect: () => {
-          onSelectTab('matches');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-finances',
-        category: 'Navigation',
-        title: 'Club Finances, Wages & Runway',
-        subtitle: 'Hub · Bank balance, wage cap, sponsorships, and what-if budget sandbox',
-        badge: 'Hub',
-        onSelect: () => {
-          onSelectTab('sync');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-journey',
-        category: 'Navigation',
-        title: 'Save-to-Save Journey & AI Briefing',
-        subtitle: 'Hub · Compare career saves, stat risers/fallers, and season narrative',
-        badge: 'Hub',
-        onSelect: () => {
-          onSelectTab('sync');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-contracts',
-        category: 'Navigation',
-        title: 'Contract Expiry & Renewals',
-        subtitle: 'Transfers · Expiring deals, renewal priorities, and wage savings',
-        badge: 'Transfers',
-        onSelect: () => {
-          onSelectTab('recruitment');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-loans',
-        category: 'Navigation',
-        title: 'Loan Strategy & Positional Depth',
-        subtitle: 'Transfers · Incoming loans, U21 development loans, and squad depth gaps',
-        badge: 'Transfers',
-        onSelect: () => {
-          onSelectTab('recruitment');
-          onClose();
-        },
-      },
-      {
-        id: 'nav-kb',
-        category: 'Navigation',
-        title: 'FM27 Patch 27.1.0 Verified Knowledge Base',
-        subtitle: 'Open Dual-Phase IP/OOP role definitions and Playbook v2.0 laws',
-        badge: 'Modal',
-        onSelect: () => {
-          onOpenKnowledgeBase();
-          onClose();
-        },
-      },
+      ...buildCommandPaletteNavItems({
+        playersCount: players.length,
+        staffCount: staff.length,
+        scoutTargetsCount: scoutTargets.length,
+        onSelectTab,
+        onOpenKnowledgeBase,
+        onClose,
+      }),
       {
         id: 'settings-usage-signals',
         category: 'Settings',
