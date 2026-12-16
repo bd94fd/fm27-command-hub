@@ -1,5 +1,5 @@
 import express from 'express';
-import { VERIFIED_FM27_PATCH_LABEL } from '../../src/data/fm27GuidanceRegistry.ts';
+import { resolveFm27PatchLabel } from '../../src/utils/fm27SaveCompatibility.ts';
 import {
   AnalystOverloadError,
   AnalystTimeoutError,
@@ -51,6 +51,13 @@ const AI_KEY_MISSING_RESPONSE = {
   code: 'AI_KEY_MISSING',
   error: 'Live AI briefings are unavailable on this server right now.',
 } as const;
+
+function sanitizeOptionalBuildField(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 40) return undefined;
+  return trimmed;
+}
 
 export interface Fm27RoutesOptions {
   geminiService?: GeminiService;
@@ -278,13 +285,15 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     payloadGuard,
     async (req, res) => {
       try {
-        const { imageBase64, mimeType, notes, nextEventNumber, clubName } = req.body as {
-          imageBase64?: string;
-          mimeType?: string;
-          notes?: string;
-          nextEventNumber?: number;
-          clubName?: string;
-        };
+        const { imageBase64, mimeType, notes, nextEventNumber, clubName, activeBuild } =
+          req.body as {
+            imageBase64?: string;
+            mimeType?: string;
+            notes?: string;
+            nextEventNumber?: number;
+            clubName?: string;
+            activeBuild?: unknown;
+          };
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -293,7 +302,9 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const eventNum = nextEventNumber || 1;
         const targetClub = clubName || 'the managed club';
-        const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum);
+        const systemPrompt = buildAnalyzeScreenshotSystemPrompt(targetClub, eventNum, {
+          activeBuild: sanitizeOptionalBuildField(activeBuild),
+        });
 
         const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> =
           [];
@@ -382,6 +393,8 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           nextEventNumber,
           currentSaveDate,
           clubName,
+          activeBuild,
+          fmsaveVersion,
         } = req.body as {
           message?: string;
           history?: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -393,6 +406,8 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           nextEventNumber?: number;
           currentSaveDate?: string;
           clubName?: string;
+          activeBuild?: unknown;
+          fmsaveVersion?: unknown;
         };
 
         const validatedReasoningMode = validateReasoningMode(reasoningMode);
@@ -414,6 +429,8 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           persona: normalizePersona(persona),
           reasoningMode: resolvedReasoningMode,
           liveAppContext,
+          activeBuild: sanitizeOptionalBuildField(activeBuild),
+          fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
         });
 
         const contents: Array<{
@@ -521,12 +538,14 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     payloadGuard,
     async (req, res) => {
       try {
-        const { clubName, matchSummary, activeShape, activeTacticSummary } = req.body as {
-          clubName?: string;
-          matchSummary?: Record<string, unknown>;
-          activeShape?: string;
-          activeTacticSummary?: string;
-        };
+        const { clubName, matchSummary, activeShape, activeTacticSummary, activeBuild } =
+          req.body as {
+            clubName?: string;
+            matchSummary?: Record<string, unknown>;
+            activeShape?: string;
+            activeTacticSummary?: string;
+            activeBuild?: unknown;
+          };
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -534,7 +553,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         }
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
-        const systemPrompt = buildMatchDebriefSystemPrompt(targetClub);
+        const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
+        const patchLabel = resolveFm27PatchLabel(resolvedBuild);
+        const systemPrompt = buildMatchDebriefSystemPrompt(targetClub, {
+          activeBuild: resolvedBuild,
+        });
         const compactPayload = compactMatchDebriefPayload(
           {
             clubName: targetClub,
@@ -550,7 +573,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             role: 'user',
             parts: [
               {
-                text: `Generate a structured FM27 ${VERIFIED_FM27_PATCH_LABEL} Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
+                text: `Generate a structured FM27 ${patchLabel} Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
               },
             ],
           },
@@ -619,6 +642,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           clubName?: string;
           journeySummary?: Record<string, unknown>;
           journeyData?: Record<string, unknown>;
+          activeBuild?: unknown;
         };
         const journeySummary = body.journeySummary ?? body.journeyData;
         const rawClubName =
@@ -639,7 +663,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         }
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
-        const systemPrompt = buildJourneyReportSystemPrompt(targetClub);
+        const resolvedBuild = sanitizeOptionalBuildField(body.activeBuild);
+        const patchLabel = resolveFm27PatchLabel(resolvedBuild);
+        const systemPrompt = buildJourneyReportSystemPrompt(targetClub, {
+          activeBuild: resolvedBuild,
+        });
         const compactPayload = compactJourneySummaryPayload(
           journeySummary,
           MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
@@ -650,7 +678,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             role: 'user',
             parts: [
               {
-                text: `Generate a structured FM27 ${VERIFIED_FM27_PATCH_LABEL} Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
+                text: `Generate a structured FM27 ${patchLabel} Executive Save-to-Save Journey Briefing from this verified career diff payload:\n${compactPayload}`,
               },
             ],
           },

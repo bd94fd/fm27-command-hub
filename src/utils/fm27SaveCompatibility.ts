@@ -119,6 +119,89 @@ export function compareFm27Builds(
   return 0;
 }
 
+export interface VerifiedBaselineSummary {
+  patch: string;
+  fmsaveVersion: string;
+}
+
+const FMSAVE_NOTE_VERSION_RE = /\bfmsave\s+(\d+\.\d+\.\d+)\b/i;
+
+/**
+ * Derives the latest verified FM27 patch and fmsave decoder baseline directly
+ * from a compatibility matrix (picking the highest semver verified build).
+ */
+export function deriveVerifiedBaselinesFromMatrix(
+  matrix: readonly SaveCompatibilityMatrixRow[],
+): VerifiedBaselineSummary {
+  let latestPatch: string | null = null;
+  let latestPatchNote: string | null = null;
+  let fallbackFmsave: string | null = null;
+
+  for (const row of matrix) {
+    if (row.level !== 'verified') continue;
+    const noteMatch = row.note.match(FMSAVE_NOTE_VERSION_RE);
+    if (noteMatch && !fallbackFmsave) {
+      fallbackFmsave = noteMatch[1];
+    }
+    const candidates = row.buildPrefixes.length > 0 ? row.buildPrefixes : [row.id];
+    for (const candidate of candidates) {
+      if (!parseFm27BuildSemver(candidate)) continue;
+      if (!latestPatch || compareFm27Builds(candidate, latestPatch) === 1) {
+        latestPatch = candidate;
+        latestPatchNote = row.note;
+      }
+    }
+  }
+
+  const winningNoteFmsave = latestPatchNote?.match(FMSAVE_NOTE_VERSION_RE)?.[1] ?? null;
+  return {
+    patch: latestPatch ?? '27.2.1',
+    fmsaveVersion: winningNoteFmsave ?? fallbackFmsave ?? '0.18.6',
+  };
+}
+
+const DERIVED_VERIFIED_BASELINES = deriveVerifiedBaselinesFromMatrix(
+  FM27_SAVE_COMPATIBILITY_MATRIX,
+);
+
+/** Canonical latest verified FM27 patch derived directly from FM27_SAVE_COMPATIBILITY_MATRIX. */
+export const VERIFIED_FM27_PATCH_BASELINE: string = DERIVED_VERIFIED_BASELINES.patch;
+
+/** Human-readable verified FM27 patch label derived from VERIFIED_FM27_PATCH_BASELINE. */
+export const VERIFIED_FM27_PATCH_BASELINE_LABEL: string = `Patch ${VERIFIED_FM27_PATCH_BASELINE}`;
+
+/** Canonical verified fmsave decoder version derived directly from FM27_SAVE_COMPATIBILITY_MATRIX. */
+export const VERIFIED_FMSAVE_BASELINE: string = DERIVED_VERIFIED_BASELINES.fmsaveVersion;
+
+/**
+ * Formats an active FM27 save build (e.g. "27.1.0+2505117" or "27.1.0") as a
+ * "Patch ..." label, falling back to VERIFIED_FM27_PATCH_BASELINE_LABEL when omitted or unknown.
+ */
+export function resolveFm27PatchLabel(activeBuild?: string | null): string {
+  const trimmed = typeof activeBuild === 'string' ? activeBuild.trim() : '';
+  if (!trimmed || /^unknown$/i.test(trimmed)) {
+    return VERIFIED_FM27_PATCH_BASELINE_LABEL;
+  }
+  const stripped = trimmed.replace(/^patch\s+/i, '').trim();
+  if (!stripped || /^unknown$/i.test(stripped)) {
+    return VERIFIED_FM27_PATCH_BASELINE_LABEL;
+  }
+  return `Patch ${stripped}`;
+}
+
+/**
+ * Resolves the active fmsave decoder version string, falling back to
+ * VERIFIED_FMSAVE_BASELINE when omitted or unknown.
+ */
+export function resolveFmsaveVersion(fmsaveVersion?: string | null): string {
+  const trimmed = typeof fmsaveVersion === 'string' ? fmsaveVersion.trim() : '';
+  const stripped = trimmed.replace(/^fmsave\s+/i, '').trim();
+  if (!stripped || /^unknown$/i.test(stripped)) {
+    return VERIFIED_FMSAVE_BASELINE;
+  }
+  return stripped;
+}
+
 /**
  * Returns true when `activeBuild` is equal to or newer than `targetBuild`.
  * Accepts either a raw build string or a SaveCompatibilityResolution.
