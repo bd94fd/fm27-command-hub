@@ -165,10 +165,10 @@ export function useAutoCenterActiveChip(
 function isSwipeExcludedTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
 
-  // Ignore interactive form inputs, sliders, canvases, dialogs, or explicit opt-outs.
+  // Ignore interactive form inputs, sliders, canvases, dialogs, draggable tiles, or explicit opt-outs.
   if (
     target.closest(
-      'input, textarea, select, canvas, [role="dialog"], [role="slider"], [data-swipe-ignore="true"]',
+      'input, textarea, select, canvas, [role="dialog"], [role="slider"], [data-swipe-ignore="true"], [draggable="true"]',
     )
   ) {
     return true;

@@ -85,56 +85,65 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
       }`}
     >
       {/* Compact Mobile Summary Bar (< lg) */}
-      <div className="flex lg:hidden items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex lg:hidden flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-1.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300 shrink-0">
               {slot.label}
             </span>
-            <span className="text-xs font-bold text-white truncate">
+            <span
+              title={player ? player.name : 'Unassigned Slot'}
+              className="text-xs font-bold text-white truncate"
+            >
               {player ? player.name : 'Unassigned Slot'}
             </span>
-            {player && (
-              <span
-                className={`rounded-md px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums border shrink-0 ${fitToneClass}`}
-              >
-                {slot.combinedFitPct}% Fit
-              </span>
-            )}
           </div>
-          <p className="mt-1 text-xs text-slate-400 truncate">
-            IP: {slot.ipRole} · OOP: {slot.oopRole}
-          </p>
+          {player && (
+            <span
+              className={`rounded-md px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums border shrink-0 ${fitToneClass}`}
+            >
+              {slot.combinedFitPct}% Fit
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsMobileExpanded((prev) => !prev)}
-            aria-expanded={isMobileExpanded}
-            aria-controls={detailsId}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 min-h-[44px] text-xs font-semibold text-slate-200 transition cursor-pointer whitespace-nowrap"
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <p
+            title={`IP: ${slot.ipRole} · OOP: ${slot.oopRole}`}
+            className="text-xs text-slate-400 truncate min-w-0 flex-1"
           >
-            <span>{isMobileExpanded ? 'Hide' : 'Details'}</span>
-            {isMobileExpanded ? (
-              <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            )}
-          </button>
-          {onJumpToEditor && (
+            IP: {slot.ipRole} · OOP: {slot.oopRole}
+          </p>
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={onJumpToEditor}
-              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-950/60 hover:bg-emerald-900/60 px-2.5 min-h-[44px] text-xs font-semibold text-emerald-300 transition cursor-pointer whitespace-nowrap"
+              onClick={() => setIsMobileExpanded((prev) => !prev)}
+              aria-expanded={isMobileExpanded}
+              aria-controls={detailsId}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 min-h-[44px] text-xs font-semibold text-slate-200 transition cursor-pointer whitespace-nowrap"
             >
-              <SlidersHorizontal
-                aria-hidden="true"
-                className="w-3.5 h-3.5 text-emerald-400 shrink-0"
-              />
-              <span>Edit Role</span>
+              <span>{isMobileExpanded ? 'Hide' : 'Details'}</span>
+              {isMobileExpanded ? (
+                <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              )}
             </button>
-          )}
+            {onJumpToEditor && (
+              <button
+                type="button"
+                onClick={onJumpToEditor}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-950/60 hover:bg-emerald-900/60 px-2.5 min-h-[44px] text-xs font-semibold text-emerald-300 transition cursor-pointer whitespace-nowrap"
+              >
+                <SlidersHorizontal
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 text-emerald-400 shrink-0"
+                />
+                <span>Edit Role</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -145,7 +154,10 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
             <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300">
               {slot.label}
             </span>
-            <span className="text-sm font-bold text-white truncate">
+            <span
+              title={player ? player.name : 'Unassigned Slot'}
+              className="text-sm font-bold text-white truncate"
+            >
               {player ? player.name : 'Unassigned Slot'}
             </span>
             {player && (

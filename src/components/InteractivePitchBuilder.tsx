@@ -3,11 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DisclosureButton } from './DisclosureButton';
 import { ToggleButton } from './ToggleButton';
 import { SectionHeading } from './ui/SectionHeading';
-import { useRovingTablist } from '../hooks/useRovingTablist';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -20,9 +19,9 @@ import {
   Pencil,
   RefreshCw,
   RotateCcw,
+  Share2,
   Shield,
   SlidersHorizontal,
-  Sparkles,
   Undo2,
   Users,
   X,
@@ -259,6 +258,7 @@ export interface InteractivePitchBuilderProps {
   preSolvedResult?: BestXiResult | null;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenShareTactics?: () => void;
 }
 
 const PRESET_KEYS: FormationPresetKey[] = [
@@ -267,6 +267,9 @@ const PRESET_KEYS: FormationPresetKey[] = [
   '4-4-2',
   '3-4-2-1',
 ];
+
+const TOUCH_DRAG_THRESHOLD_PX = 10;
+const TOUCH_DRAG_HOLD_MS = 220;
 
 const EMPTY_SUSPENSIONS: ActiveSuspensionRecord[] = [];
 const EMPTY_SAVED_TACTICS: DeepTacticRecord[] = [];
@@ -328,6 +331,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   preSolvedResult = null,
   onSelectPlayer,
   onAskAnalyst,
+  onOpenShareTactics,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
@@ -360,8 +364,45 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const [swapSourceSlotId, setSwapSourceSlotId] = useState<string | null>(null);
   const [dragSourceSlotId, setDragSourceSlotId] = useState<string | null>(null);
   const [dragOverSlotId, setDragOverSlotId] = useState<string | null>(null);
+  const [pointerDragPreview, setPointerDragPreview] = useState<{
+    slotId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const pointerDragRef = useRef<{
+    slotId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    holdTimer: ReturnType<typeof setTimeout> | null;
+    targetEl: HTMLElement | null;
+  } | null>(null);
+  const suppressNextClickRef = useRef(false);
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+
+  const clearPointerDrag = useCallback(() => {
+    const current = pointerDragRef.current;
+    if (current) {
+      if (current.holdTimer !== null) {
+        clearTimeout(current.holdTimer);
+      }
+      if (current.targetEl && current.targetEl.hasPointerCapture?.(current.pointerId)) {
+        try {
+          current.targetEl.releasePointerCapture(current.pointerId);
+        } catch {
+          // Ignore release errors when pointer is already detached.
+        }
+      }
+    }
+    pointerDragRef.current = null;
+    setPointerDragPreview(null);
+    setDragSourceSlotId(null);
+    setDragOverSlotId(null);
+  }, []);
+
+  useEffect(() => clearPointerDrag, [clearPointerDrag]);
 
   const hasSavedTactic =
     savedTactics.length > 0 &&
@@ -381,8 +422,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     setUndoResetDraft(null);
     setUndoSwapDraft(null);
     setSwapSourceSlotId(null);
-    setDragSourceSlotId(null);
-    setDragOverSlotId(null);
+    clearPointerDrag();
   }, [activeShape, activeTacticPresetId, selectedSavedTacticIndex]);
   useEffect(() => {
     if (!swapMode && !swapSourceSlotId) return;
@@ -403,20 +443,43 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     { id: 'rest-defense', label: 'Rest Def' },
     { id: 'form', label: 'Form' },
   ];
-  const pitchLensTablist = useRovingTablist<PitchLensMode>({
-    items: pitchLensTabs.map((lens) => lens.id),
-    activeId: pitchLens,
-    onChange: setPitchLens,
-    ariaLabel: 'Pitch view lens',
-  });
+  const pitchLensRadioRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const handlePitchLensKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = pitchLensTabs.length;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % count;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + count) % count;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = count - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    setPitchLens(pitchLensTabs[nextIndex].id);
+    pitchLensRadioRefs.current[nextIndex]?.focus();
+  };
   const [phaseToggle, setPhaseToggle] = useState<PitchPhaseToggle>('ip');
-  const [showMobileSetup, setShowMobileSetup] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const disclosureIdPrefix = useId();
+  const setupDrawerId = `${disclosureIdPrefix}-setup-drawer`;
   const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
   const laneDetailPanelId = `${disclosureIdPrefix}-lane-detail`;
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showSetup) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !renamingPresetId) {
+        setShowSetup(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showSetup, renamingPresetId]);
   const pitchPhaseMode: PitchPhaseMode =
     pitchLens === 'rest-defense' ? 'rest-defense' : phaseToggle;
 
@@ -806,17 +869,195 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     return 'bg-slate-800 text-slate-300';
   };
 
+  const findPitchSlotAtPoint = useCallback((clientX: number, clientY: number): string | null => {
+    const canvas = pitchCanvasRef.current;
+    if (!canvas) return null;
+    const hitPadPx = 6;
+    const nodes = canvas.querySelectorAll<HTMLElement>('[data-pitch-slot-id]');
+    for (const node of nodes) {
+      const rect = node.getBoundingClientRect();
+      if (
+        clientX >= rect.left - hitPadPx &&
+        clientX <= rect.right + hitPadPx &&
+        clientY >= rect.top - hitPadPx &&
+        clientY <= rect.bottom + hitPadPx
+      ) {
+        return node.dataset.pitchSlotId ?? null;
+      }
+    }
+    return null;
+  }, []);
+
+  const computeCanvasRelativePoint = useCallback(
+    (clientX: number, clientY: number): { x: number; y: number } | null => {
+      const canvas = pitchCanvasRef.current;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(24, Math.min(rect.width - 24, clientX - rect.left)),
+        y: Math.max(24, Math.min(rect.height - 24, clientY - rect.top)),
+      };
+    },
+    [],
+  );
+
+  const activateTouchDrag = useCallback(
+    (clientX: number, clientY: number) => {
+      const current = pointerDragRef.current;
+      if (!current || current.active) return;
+      if (current.holdTimer !== null) {
+        clearTimeout(current.holdTimer);
+        current.holdTimer = null;
+      }
+      current.active = true;
+      try {
+        current.targetEl?.setPointerCapture?.(current.pointerId);
+      } catch {
+        // Ignore capture errors on synthetic pointer events.
+      }
+      setDragSourceSlotId(current.slotId);
+      const pt = computeCanvasRelativePoint(clientX, clientY);
+      if (pt) {
+        setPointerDragPreview({ slotId: current.slotId, x: pt.x, y: pt.y });
+      }
+    },
+    [computeCanvasRelativePoint],
+  );
+
+  const handleTilePointerDown = (event: React.PointerEvent<HTMLButtonElement>, slotId: string) => {
+    if (effectiveLineupMode === 'bteam') return;
+    if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    clearPointerDrag();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const holdTimer = setTimeout(() => {
+      activateTouchDrag(startX, startY);
+    }, TOUCH_DRAG_HOLD_MS);
+    pointerDragRef.current = {
+      slotId,
+      pointerId: event.pointerId,
+      startX,
+      startY,
+      active: false,
+      holdTimer,
+      targetEl: event.currentTarget,
+    };
+  };
+
+  const handleTilePointerMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const current = pointerDragRef.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!current.active) {
+      const dist = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
+      if (dist >= TOUCH_DRAG_THRESHOLD_PX) {
+        activateTouchDrag(event.clientX, event.clientY);
+      } else {
+        return;
+      }
+    }
+    const pt = computeCanvasRelativePoint(event.clientX, event.clientY);
+    if (pt) {
+      setPointerDragPreview({ slotId: current.slotId, x: pt.x, y: pt.y });
+    }
+    const hoveredSlotId = findPitchSlotAtPoint(event.clientX, event.clientY);
+    const nextOver = hoveredSlotId && hoveredSlotId !== current.slotId ? hoveredSlotId : null;
+    if (dragOverSlotId !== nextOver) {
+      setDragOverSlotId(nextOver);
+    }
+  };
+
+  const handleTilePointerUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const current = pointerDragRef.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (!current.active) {
+      if (current.holdTimer !== null) {
+        clearTimeout(current.holdTimer);
+      }
+      pointerDragRef.current = null;
+      return;
+    }
+    suppressNextClickRef.current = true;
+    setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 80);
+    const dropTarget = findPitchSlotAtPoint(event.clientX, event.clientY) ?? dragOverSlotId;
+    const sourceSlotId = current.slotId;
+    clearPointerDrag();
+    if (dropTarget && dropTarget !== sourceSlotId) {
+      handleSwapSlots(sourceSlotId, dropTarget);
+    }
+  };
+
+  const handleTilePointerCancel = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const current = pointerDragRef.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    clearPointerDrag();
+  };
+
   return (
-    <div className="p-3.5 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3.5">
-      {/* Compact Tactic Pulse Strip (keeps the Pitch above the fold on phones) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
-            <Sparkles aria-hidden="true" className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="truncate">{activeShape}</span>
-          </span>
+    <div className="p-3 sm:p-3.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-1.5 sm:space-y-2">
+      {/* Unified Single-Row Command / Pulse Bar (two compact rows on < sm phones) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 pb-1.5 sm:pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
+          {/* Interactive Formation Selector */}
+          <select
+            aria-label="Formation preset shape"
+            value={activeShape}
+            onChange={(e) => {
+              const nextShape = e.target.value as FormationPresetKey;
+              onChangeShape(nextShape);
+              setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
+            }}
+            className="min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 shrink-0 cursor-pointer"
+          >
+            {PRESET_KEYS.map((key) => {
+              const savedCount =
+                key === activeShape ? customSlots.length : (customSlotsByShape[key]?.length ?? 0);
+              return (
+                <option key={key} value={key}>
+                  {savedCount > 0 ? `${key} (${savedCount} saved)` : key}
+                </option>
+              );
+            })}
+          </select>
+
+          {/* Named Custom Presets (Home / Away / Hold Lead) — inline on sm+, inside Setup drawer on < sm */}
+          {customTacticPresets.length > 0 && onSelectTacticPreset && (
+            <div
+              role="group"
+              aria-label="Named tactic presets"
+              className="hidden sm:flex items-center gap-1 shrink-0"
+            >
+              {customTacticPresets.map((preset) => {
+                const isActive = preset.id === activeTacticPresetId;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      onSelectTacticPreset(preset.id);
+                      if (lineupMode === 'best' || lineupMode === 'bteam') {
+                        setLineupMode(savedTacticLineup ? 'save' : 'custom');
+                      }
+                      setRenamingPresetId(null);
+                    }}
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 font-semibold'
+                        : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Compact Rest Defence Score Pill */}
           <span
-            className={`rounded-md px-2 py-0.5 font-mono type-meta font-bold border ${
+            className={`hidden sm:inline-flex rounded-full px-2.5 py-1 font-mono type-meta font-semibold border whitespace-nowrap shrink-0 ${
               restDefenseMatrix.stabilityScore >= 75
                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
                 : restDefenseMatrix.stabilityScore >= 58
@@ -827,25 +1068,41 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
             {restDefenseMatrix.stabilityScore}
           </span>
-          {customSlots.length > 0 && (
-            <span className="inline-flex items-center rounded-md border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
-              {customSlots.length} Custom {customSlots.length === 1 ? 'Slot' : 'Slots'} Saved
-            </span>
-          )}
+
           {guardrails.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300">
+            <span className="hidden xl:inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
               <AlertTriangle aria-hidden="true" className="w-3 h-3 shrink-0" />
               {guardrails.length} {guardrails.length === 1 ? 'Alert' : 'Alerts'}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+          <ToggleButton
+            pressed={swapMode}
+            disabled={effectiveLineupMode === 'bteam'}
+            onClick={() => {
+              setSwapMode((prev) => {
+                const next = !prev;
+                if (!next) setSwapSourceSlotId(null);
+                return next;
+              });
+            }}
+            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[32px] px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+              swapMode
+                ? 'bg-amber-500/15 border-amber-400/60 text-amber-700 dark:text-amber-300'
+                : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
+            }`}
+          >
+            <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>{swapMode ? 'Cancel Swap' : 'Swap Players'}</span>
+          </ToggleButton>
+
           {/* Compact [IP | OOP] Phase Coordinate Toggle */}
           <div
             role="group"
             aria-label="In Possession or Out of Possession shape"
-            className="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5"
+            className="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 shrink-0"
           >
             {(
               [
@@ -864,7 +1121,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setPitchLens('roles');
                     }
                   }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -876,19 +1133,20 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })}
           </div>
 
-          {/* Mobile Setup Drawer Toggle (always expanded on md+ desktop) */}
+          {/* Setup Drawer Toggle (collapsed by default on all viewports) */}
           <button
             type="button"
-            onClick={() => setShowMobileSetup((v) => !v)}
-            aria-expanded={showMobileSetup}
-            className="md:hidden min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+            onClick={() => setShowSetup((v) => !v)}
+            aria-expanded={showSetup}
+            aria-controls={setupDrawerId}
+            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer whitespace-nowrap shrink-0"
           >
             <SlidersHorizontal
               aria-hidden="true"
               className="w-3.5 h-3.5 text-emerald-500 shrink-0"
             />
             <span>Setup</span>
-            {showMobileSetup ? (
+            {showSetup ? (
               <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             ) : (
               <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
@@ -897,8 +1155,268 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         </div>
       </div>
 
-      {/* Compact Saved Tactic Slots & Named Custom Presets Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
+      {/* Collapsible Tactic Setup Drawer (collapsed by default on desktop and mobile) */}
+      <div
+        id={setupDrawerId}
+        className={
+          showSetup
+            ? 'block space-y-2.5 pb-2 border-b border-slate-200 dark:border-slate-800'
+            : 'hidden'
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Mobile-only Presets, Rest Def pill & Export Tactic inside Setup Drawer */}
+          <div className="flex sm:hidden flex-wrap items-center gap-1.5 w-full">
+            {customTacticPresets.length > 0 && onSelectTacticPreset && (
+              <div
+                role="group"
+                aria-label="Saved tactic presets"
+                className="flex flex-wrap items-center gap-1"
+              >
+                {customTacticPresets.map((preset) => {
+                  const isActive = preset.id === activeTacticPresetId;
+                  return (
+                    <button
+                      key={`mobile-preset-${preset.id}`}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        onSelectTacticPreset(preset.id);
+                        if (lineupMode === 'best' || lineupMode === 'bteam') {
+                          setLineupMode(savedTacticLineup ? 'save' : 'custom');
+                        }
+                        setRenamingPresetId(null);
+                      }}
+                      className={`min-h-[44px] px-3 py-1 rounded-md border text-xs transition cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500 font-semibold'
+                          : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <span
+              className={`inline-flex rounded-full px-3 py-1 font-mono type-meta font-semibold border whitespace-nowrap ${
+                restDefenseMatrix.stabilityScore >= 75
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                  : restDefenseMatrix.stabilityScore >= 58
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
+                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35'
+              }`}
+            >
+              {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
+              {restDefenseMatrix.stabilityScore}
+            </span>
+            {onOpenShareTactics && (
+              <button
+                type="button"
+                onClick={onOpenShareTactics}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+              >
+                <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                <span>Export Tactic</span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              {effectiveLineupMode === 'save'
+                ? `Live .fm save lineup (${activeSavedTactic?.name || 'Active Tactic'}) — drag any two tiles or use Swap Players.`
+                : effectiveLineupMode === 'custom'
+                  ? `Custom ${activeShape} lineup with ${customSlots.length} saved slot ${customSlots.length === 1 ? 'edit' : 'edits'} — drag any two tiles or tap a player to adjust roles.`
+                  : effectiveLineupMode === 'bteam'
+                    ? 'Rotated B-Team XI for cup fixtures and double-gameweek rotation.'
+                    : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
+            </p>
+            {customSlots.length > 0 && (
+              <span className="inline-flex items-center rounded-md border border-sky-500/35 bg-sky-500/15 px-2 py-0.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
+                {customSlots.length} Custom {customSlots.length === 1 ? 'Slot' : 'Slots'} Saved
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 3-Way Lineup Mode Switcher */}
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+              {savedTacticLineup ? (
+                <ToggleButton
+                  pressed={effectiveLineupMode === 'save'}
+                  onClick={() => setLineupMode('save')}
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                    effectiveLineupMode === 'save'
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Last Match XI
+                </ToggleButton>
+              ) : customSlots.length > 0 ? (
+                <ToggleButton
+                  pressed={effectiveLineupMode === 'custom'}
+                  onClick={() => setLineupMode('custom')}
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                    effectiveLineupMode === 'custom'
+                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Custom XI
+                </ToggleButton>
+              ) : null}
+              <ToggleButton
+                pressed={effectiveLineupMode === 'best'}
+                onClick={handlePreviewBestXi}
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  effectiveLineupMode === 'best'
+                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <RefreshCw className="w-3 h-3" />
+                Best XI
+              </ToggleButton>
+              <ToggleButton
+                pressed={effectiveLineupMode === 'bteam'}
+                onClick={() => setLineupMode('bteam')}
+                className={`inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  effectiveLineupMode === 'bteam'
+                    ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                B-Team
+              </ToggleButton>
+            </div>
+
+            {effectiveLineupMode !== 'save' && (
+              <ToggleButton
+                pressed={sharpnessFilter}
+                onClick={() => setSharpnessFilter((v) => !v)}
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                  sharpnessFilter
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
+                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
+              </ToggleButton>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetSlots}
+              disabled={customSlots.length === 0}
+              className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Reset Slots</span>
+            </button>
+
+            <label
+              title="Test role or player changes with the AI Analyst without changing your saved club roles"
+              className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={applyToAnalystOnly}
+                onChange={(e) => onChangeApplyToAnalystOnly(e.target.checked)}
+                className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span>Analyst Sandbox Only</span>
+            </label>
+
+            <DisclosureButton
+              expanded={showRestDefenseGuide}
+              controlsId={restDefenseGuideId}
+              onClick={() => setShowRestDefenseGuide((v) => !v)}
+              className="inline-flex min-h-[44px] desktop-shell:min-h-[34px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 type-meta font-semibold text-emerald-300 transition cursor-pointer"
+            >
+              <HelpCircle className="w-3 h-3 shrink-0" />
+              <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
+            </DisclosureButton>
+
+            {/* Preset Rename & Duplicate Controls */}
+            {customTacticPresets.length > 0 &&
+              (onRenameTacticPreset || onDuplicateTacticPreset) && (
+                <div className="inline-flex items-center gap-1.5">
+                  {onRenameTacticPreset &&
+                    (renamingPresetId === activeTacticPresetId ? (
+                      <form
+                        className="inline-flex items-center gap-1"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (renameDraft.trim()) {
+                            onRenameTacticPreset(activeTacticPresetId, renameDraft.trim());
+                          }
+                          setRenamingPresetId(null);
+                        }}
+                      >
+                        <input
+                          type="text"
+                          aria-label="Rename active preset"
+                          value={renameDraft}
+                          maxLength={32}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          className="min-h-[44px] desktop-shell:min-h-[34px] w-28 px-2 rounded-md border border-emerald-500/50 bg-slate-950/60 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                        />
+                        <button
+                          type="submit"
+                          aria-label="Save preset name"
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
+                        >
+                          <Check aria-hidden="true" className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Cancel preset rename"
+                          onClick={() => setRenamingPresetId(null)}
+                          className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white cursor-pointer"
+                        >
+                          <X aria-hidden="true" className="w-3.5 h-3.5" />
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label="Rename active preset"
+                        title="Rename active preset"
+                        onClick={() => {
+                          const activePreset = customTacticPresets.find(
+                            (p) => p.id === activeTacticPresetId,
+                          );
+                          setRenameDraft(activePreset?.name ?? '');
+                          setRenamingPresetId(activeTacticPresetId);
+                        }}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+                      >
+                        <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
+                      </button>
+                    ))}
+
+                  {onDuplicateTacticPreset &&
+                    customTacticPresets.length < MAX_CUSTOM_TACTIC_PRESETS && (
+                      <button
+                        type="button"
+                        aria-label="Duplicate active preset"
+                        title="Duplicate active preset"
+                        onClick={() => onDuplicateTacticPreset(activeTacticPresetId)}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+                      >
+                        <Copy aria-hidden="true" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                </div>
+              )}
+          </div>
+        </div>
+
+        {/* Decoded Save Tactic Slots Switcher */}
         {savedTactics.length > 0 && (
           <div
             role="group"
@@ -919,7 +1437,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   type="button"
                   aria-pressed={active}
                   onClick={() => handleSelectSavedTactic(idx)}
-                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer ${
                     active
                       ? 'bg-sky-500/15 border-sky-400/50 text-sky-700 dark:text-sky-300 font-semibold'
                       : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
@@ -931,267 +1449,6 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             })}
           </div>
         )}
-
-        <div className="flex flex-wrap items-center gap-2 ml-auto">
-          {customTacticPresets.length > 0 && onSelectTacticPreset && (
-            <div
-              role="group"
-              aria-label="Named tactic presets"
-              className="flex flex-wrap items-center gap-1.5 pr-2 border-r border-slate-200 dark:border-slate-800"
-            >
-              {customTacticPresets.map((preset) => {
-                const isActive = preset.id === activeTacticPresetId;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => {
-                      onSelectTacticPreset(preset.id);
-                      if (lineupMode === 'best' || lineupMode === 'bteam') {
-                        setLineupMode(savedTacticLineup ? 'save' : 'custom');
-                      }
-                      setRenamingPresetId(null);
-                    }}
-                    className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md border text-xs transition cursor-pointer ${
-                      isActive
-                        ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300 font-semibold'
-                        : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-medium'
-                    }`}
-                  >
-                    {preset.name}
-                  </button>
-                );
-              })}
-
-              {onRenameTacticPreset &&
-                (renamingPresetId === activeTacticPresetId ? (
-                  <form
-                    className="inline-flex items-center gap-1"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (renameDraft.trim()) {
-                        onRenameTacticPreset(activeTacticPresetId, renameDraft.trim());
-                      }
-                      setRenamingPresetId(null);
-                    }}
-                  >
-                    <input
-                      type="text"
-                      aria-label="Rename active preset"
-                      value={renameDraft}
-                      maxLength={32}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      className="min-h-[44px] sm:min-h-[36px] w-28 px-2 rounded-md border border-emerald-500/50 bg-slate-950/60 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-400"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Save preset name"
-                      className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
-                    >
-                      <Check aria-hidden="true" className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Cancel preset rename"
-                      onClick={() => setRenamingPresetId(null)}
-                      className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white cursor-pointer"
-                    >
-                      <X aria-hidden="true" className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label="Rename active preset"
-                    title="Rename active preset"
-                    onClick={() => {
-                      const activePreset = customTacticPresets.find(
-                        (p) => p.id === activeTacticPresetId,
-                      );
-                      setRenameDraft(activePreset?.name ?? '');
-                      setRenamingPresetId(activeTacticPresetId);
-                    }}
-                    className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-                  >
-                    <Pencil aria-hidden="true" className="w-3.5 h-3.5" />
-                  </button>
-                ))}
-
-              {onDuplicateTacticPreset &&
-                customTacticPresets.length < MAX_CUSTOM_TACTIC_PRESETS && (
-                  <button
-                    type="button"
-                    aria-label="Duplicate active preset"
-                    title="Duplicate active preset"
-                    onClick={() => onDuplicateTacticPreset(activeTacticPresetId)}
-                    className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-                  >
-                    <Copy aria-hidden="true" className="w-3.5 h-3.5" />
-                  </button>
-                )}
-            </div>
-          )}
-
-          <ToggleButton
-            pressed={swapMode}
-            disabled={effectiveLineupMode === 'bteam'}
-            onClick={() => {
-              setSwapMode((prev) => {
-                const next = !prev;
-                if (!next) setSwapSourceSlotId(null);
-                return next;
-              });
-            }}
-            className={`inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-              swapMode
-                ? 'bg-amber-500/15 border-amber-400/60 text-amber-700 dark:text-amber-300'
-                : 'bg-slate-100 dark:bg-slate-800/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-amber-400/50'
-            }`}
-          >
-            <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            <span>{swapMode ? 'Cancel Swap' : 'Swap Players'}</span>
-          </ToggleButton>
-        </div>
-      </div>
-
-      {/* Collapsible Tactic Setup Controls (collapsed by default on mobile < md, open on desktop md+) */}
-      <div className={`${showMobileSetup ? 'block' : 'hidden md:block'} space-y-3`}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            {effectiveLineupMode === 'save'
-              ? `Live .fm save lineup (${activeSavedTactic?.name || 'Active Tactic'}) — drag any two tiles or use Swap Players.`
-              : effectiveLineupMode === 'custom'
-                ? `Custom ${activeShape} lineup with ${customSlots.length} saved slot ${customSlots.length === 1 ? 'edit' : 'edits'} — tap any player to adjust roles or overrides.`
-                : effectiveLineupMode === 'bteam'
-                  ? 'Rotated B-Team XI for cup fixtures and double-gameweek rotation.'
-                  : 'Familiarity-gated Suggested Best XI based on role fit & star ability.'}
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 3-Way Lineup Mode Switcher */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
-              {savedTacticLineup ? (
-                <ToggleButton
-                  pressed={effectiveLineupMode === 'save'}
-                  onClick={() => setLineupMode('save')}
-                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                    effectiveLineupMode === 'save'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Last Match XI
-                </ToggleButton>
-              ) : customSlots.length > 0 ? (
-                <ToggleButton
-                  pressed={effectiveLineupMode === 'custom'}
-                  onClick={() => setLineupMode('custom')}
-                  className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                    effectiveLineupMode === 'custom'
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Custom XI
-                </ToggleButton>
-              ) : null}
-              <ToggleButton
-                pressed={effectiveLineupMode === 'best'}
-                onClick={handlePreviewBestXi}
-                className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  effectiveLineupMode === 'best'
-                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <RefreshCw className="w-3 h-3" />
-                Best XI
-              </ToggleButton>
-              <ToggleButton
-                pressed={effectiveLineupMode === 'bteam'}
-                onClick={() => setLineupMode('bteam')}
-                className={`inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  effectiveLineupMode === 'bteam'
-                    ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                B-Team
-              </ToggleButton>
-            </div>
-
-            {/* Shape Selector */}
-            <select
-              aria-label="Formation preset shape"
-              value={activeShape}
-              onChange={(e) => {
-                const nextShape = e.target.value as FormationPresetKey;
-                onChangeShape(nextShape);
-                setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
-              }}
-              className="min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-            >
-              {PRESET_KEYS.map((key) => {
-                const savedCount =
-                  key === activeShape ? customSlots.length : (customSlotsByShape[key]?.length ?? 0);
-                return (
-                  <option key={key} value={key}>
-                    {savedCount > 0 ? `${key} (${savedCount} saved)` : key}
-                  </option>
-                );
-              })}
-            </select>
-
-            {effectiveLineupMode !== 'save' && (
-              <ToggleButton
-                pressed={sharpnessFilter}
-                onClick={() => setSharpnessFilter((v) => !v)}
-                className={`min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                  sharpnessFilter
-                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-700 dark:text-sky-300'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Sharp Only {sharpnessFilter ? '(≥70%)' : '(Off)'}
-              </ToggleButton>
-            )}
-
-            <button
-              type="button"
-              onClick={handleResetSlots}
-              disabled={customSlots.length === 0}
-              className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <RotateCcw aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-              <span>Reset Slots</span>
-            </button>
-
-            <label
-              title="Test role or player changes with the AI Analyst without changing your saved club roles"
-              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400 ml-1 cursor-pointer"
-            >
-              <input
-                type="checkbox"
-                checked={applyToAnalystOnly}
-                onChange={(e) => onChangeApplyToAnalystOnly(e.target.checked)}
-                className="rounded-md border-slate-400 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>Analyst Sandbox Only</span>
-            </label>
-
-            <DisclosureButton
-              expanded={showRestDefenseGuide}
-              controlsId={restDefenseGuideId}
-              onClick={() => setShowRestDefenseGuide((v) => !v)}
-              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1 rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1 type-meta font-semibold text-emerald-300 transition cursor-pointer"
-            >
-              <HelpCircle className="w-3 h-3 shrink-0" />
-              <span>{showRestDefenseGuide ? 'Hide Guide' : 'Rest Defence Guide'}</span>
-            </DisclosureButton>
-          </div>
-        </div>
 
         {/* Live Decoded FM27 Save Dual-Phase IP -> OOP Slot Shape */}
         {activeSavedTactic && activeSavedTactic.slots && activeSavedTactic.slots.length > 0 && (
@@ -1349,22 +1606,31 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         )}
 
       {/* Main Grid: Pitch Canvas + Selected Slot Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         {/* Visual Pitch */}
-        <div className="lg:col-span-7 space-y-2.5">
-          {/* 4-Mode Pitch Lens Bar directly above the grass */}
+        <div className="lg:col-span-7 space-y-2">
+          {/* 4-Mode Semantic Pitch Lens Radiogroup directly above the grass */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              {...pitchLensTablist.getTablistProps()}
-              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1"
+              role="radiogroup"
+              aria-label="Pitch view lens"
+              className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 sm:flex-initial sm:min-w-[280px]"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;
                 return (
                   <button
                     key={lens.id}
-                    {...pitchLensTablist.getTabProps(lens.id, index)}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                    ref={(el) => {
+                      pitchLensRadioRefs.current[index] = el;
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
+                    onClick={() => setPitchLens(lens.id)}
+                    onKeyDown={(e) => handlePitchLensKeyDown(e, index)}
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                       active
                         ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                         : 'text-slate-400 hover:text-slate-200'
@@ -1422,9 +1688,24 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
           <div
             ref={pitchCanvasRef}
-            {...pitchLensTablist.getPanelProps(pitchLens)}
+            data-swipe-ignore="true"
             className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none"
           >
+            {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
+            {pointerDragPreview && (
+              <div
+                role="status"
+                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950 border border-emerald-400/60 text-emerald-200 text-xs font-semibold shadow-lg whitespace-nowrap"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
+                <span>
+                  Dragging{' '}
+                  {activeSlots.find((s) => s.slotId === pointerDragPreview.slotId)?.label ??
+                    pointerDragPreview.slotId}{' '}
+                  — drop to swap
+                </span>
+              </div>
+            )}
             {/* Pitch Markings */}
             <div className="absolute inset-3 border border-emerald-400/25 rounded-lg pointer-events-none">
               <div className="absolute top-1/2 left-0 right-0 h-px bg-emerald-400/25" />
@@ -1586,10 +1867,13 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 nextCompetitionName,
               );
 
+              const isTouchDraggingThis = pointerDragPreview?.slotId === slot.slotId;
+
               return (
                 <button
                   key={slot.slotId}
                   type="button"
+                  data-pitch-slot-id={slot.slotId}
                   draggable={effectiveLineupMode !== 'bteam'}
                   aria-label={
                     swapMode && swapSourceSlotId && swapSourceSlotId !== slot.slotId
@@ -1601,6 +1885,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ? `${slot.label}: ${slot.player.name} — ${rawNodeRole}`
                       : `${slot.label}: ${rawNodeRole}`
                   }
+                  onPointerDown={(event) => handleTilePointerDown(event, slot.slotId)}
+                  onPointerMove={handleTilePointerMove}
+                  onPointerUp={handleTilePointerUp}
+                  onPointerCancel={handleTilePointerCancel}
                   onDragStart={(event) => {
                     if (effectiveLineupMode === 'bteam') return;
                     event.dataTransfer.effectAllowed = 'move';
@@ -1636,6 +1924,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     setDragOverSlotId(null);
                   }}
                   onClick={() => {
+                    if (suppressNextClickRef.current) {
+                      suppressNextClickRef.current = false;
+                      return;
+                    }
                     if (swapMode && effectiveLineupMode !== 'bteam') {
                       if (!swapSourceSlotId) {
                         setSwapSourceSlotId(slot.slotId);
@@ -1650,23 +1942,30 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     setSelectedSlotId(slot.slotId);
                   }}
                   style={{ left: `${displayX}%`, top: `${displayY}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-1 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
-                    isNarrowMobilePitch ? 'w-[60px]' : 'w-[66px]'
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-0.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-center transition-[transform,background-color,border-color,box-shadow] duration-300 ${
+                    effectiveLineupMode !== 'bteam' ? 'touch-none' : ''
+                  } ${
+                    isNarrowMobilePitch ? 'w-[60px]' : 'w-[68px]'
                   } min-h-[48px] sm:w-auto sm:min-h-[36px] sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
-                    isSwapSource || isSwapTarget
-                      ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
-                      : isSelected
+                    isTouchDraggingThis
+                      ? 'bg-emerald-950/60 text-emerald-200 border-dashed border-emerald-400 opacity-50 z-10'
+                      : isSwapSource || isSwapTarget
                         ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
-                        : hasWarning
-                          ? 'bg-amber-950/90 text-amber-100 border-amber-400/70 hover:bg-amber-900 z-10'
-                          : 'bg-slate-950/85 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
+                        : isSelected
+                          ? 'bg-emerald-500 text-slate-950 border-white shadow-lg scale-105 z-20'
+                          : hasWarning
+                            ? 'bg-amber-950/90 text-amber-100 border-amber-400/70 hover:bg-amber-900 z-10'
+                            : 'bg-slate-950/85 text-slate-100 border-emerald-400/40 hover:border-emerald-300 z-10'
                   }`}
                 >
                   <div className="type-pitch-chip sm:text-2xs font-bold leading-tight whitespace-nowrap truncate">
                     {slot.label}
                     {slot.player ? ` ${slot.combinedFitPct}%` : ' --'}
                   </div>
-                  <div className="text-2xs sm:text-micro font-semibold leading-tight truncate">
+                  <div
+                    title={slot.player ? slot.player.name : 'Empty'}
+                    className="text-2xs sm:text-micro font-semibold leading-tight truncate"
+                  >
                     {slot.player ? formatMobileSurname(slot.player.name) : 'Empty'}
                   </div>
                   <div className="sm:hidden flex justify-center">
@@ -1688,6 +1987,32 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 </button>
               );
             })}
+
+            {/* Floating Lifted Preview Tile during Active Touch Pointer Drag */}
+            {pointerDragPreview &&
+              (() => {
+                const draggedSlot = activeSlots.find((s) => s.slotId === pointerDragPreview.slotId);
+                if (!draggedSlot) return null;
+                return (
+                  <div
+                    aria-hidden="true"
+                    data-testid="pitch-pointer-drag-preview"
+                    style={{
+                      left: `${pointerDragPreview.x}px`,
+                      top: `${pointerDragPreview.y}px`,
+                    }}
+                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 w-[72px] min-h-[48px] px-1 py-1 rounded-lg border-2 border-white bg-emerald-500 text-slate-950 shadow-2xl scale-110 z-30 flex flex-col justify-center gap-0.5 text-center"
+                  >
+                    <div className="type-pitch-chip font-bold leading-tight whitespace-nowrap truncate">
+                      {draggedSlot.label}
+                      {draggedSlot.player ? ` ${draggedSlot.combinedFitPct}%` : ' --'}
+                    </div>
+                    <div className="type-pitch-chip font-semibold leading-tight truncate">
+                      {draggedSlot.player ? formatMobileSurname(draggedSlot.player.name) : 'Empty'}
+                    </div>
+                  </div>
+                );
+              })()}
           </div>
 
           {/* Docked Tap-to-Inspect IP/OOP Strip with View Card & Position Cover */}
