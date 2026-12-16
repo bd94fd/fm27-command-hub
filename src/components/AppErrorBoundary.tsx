@@ -41,6 +41,39 @@ function getOverlayFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+function TechnicalDetailsDisclosure({
+  errorMessage,
+  expanded,
+  onToggle,
+  detailsClassName,
+}: {
+  errorMessage: string;
+  expanded: boolean;
+  onToggle: () => void;
+  detailsClassName: string;
+}) {
+  if (!errorMessage) return null;
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={onToggle}
+        className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+      >
+        <span>{expanded ? 'Hide technical details' : 'Technical details'}</span>
+      </button>
+      {expanded && <div className={detailsClassName}>{errorMessage}</div>}
+    </div>
+  );
+}
+
+const COPY_REPORT_LABELS: Record<'idle' | 'copied' | 'failed', string> = {
+  idle: 'Copy Error Report',
+  copied: 'Copied Error Report',
+  failed: 'Copy Failed — Try Again',
+};
+
 interface OverlayErrorDialogProps {
   label: string;
   errorMessage: string;
@@ -216,23 +249,12 @@ function OverlayErrorDialog({
             keep using the Hub.
           </p>
 
-          {errorMessage && (
-            <div className="space-y-2">
-              <button
-                type="button"
-                aria-expanded={showTechnicalDetails}
-                onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-              >
-                <span>{showTechnicalDetails ? 'Hide technical details' : 'Technical details'}</span>
-              </button>
-              {showTechnicalDetails && (
-                <div className="px-3.5 py-2.5 rounded-lg bg-slate-950/85 border border-slate-800/90 font-mono text-xs text-rose-300 break-words select-all">
-                  {errorMessage}
-                </div>
-              )}
-            </div>
-          )}
+          <TechnicalDetailsDisclosure
+            errorMessage={errorMessage}
+            expanded={showTechnicalDetails}
+            onToggle={() => setShowTechnicalDetails((prev) => !prev)}
+            detailsClassName="px-3.5 py-2.5 rounded-lg bg-slate-950/85 border border-slate-800/90 font-mono text-xs text-rose-300 break-words select-all"
+          />
         </div>
 
         <div className="px-5 sm:px-6 py-4 bg-slate-950/60 border-t border-slate-800/80 flex flex-wrap items-center gap-2.5">
@@ -255,11 +277,7 @@ function OverlayErrorDialog({
             ) : (
               <ClipboardCopy className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             )}
-            {copyState === 'copied'
-              ? 'Copied Error Report'
-              : copyState === 'failed'
-                ? 'Copy Failed — Try Again'
-                : 'Copy Error Report'}
+            {COPY_REPORT_LABELS[copyState]}
           </button>
 
           {onClose && (
@@ -298,29 +316,29 @@ interface AppErrorBoundaryState {
   showTechnicalDetails: boolean;
 }
 
+const IDLE_ERROR_STATE: Omit<AppErrorBoundaryState, 'retryCount'> = {
+  hasError: false,
+  errorMessage: '',
+  lastReport: null,
+  copyState: 'idle',
+  confirmResetPending: false,
+  isResetting: false,
+  showTechnicalDetails: false,
+};
+
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
   private confirmResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   public override state: AppErrorBoundaryState = {
-    hasError: false,
-    errorMessage: '',
-    lastReport: null,
-    copyState: 'idle',
+    ...IDLE_ERROR_STATE,
     retryCount: 0,
-    confirmResetPending: false,
-    isResetting: false,
-    showTechnicalDetails: false,
   };
 
   public static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return {
+      ...IDLE_ERROR_STATE,
       hasError: true,
       errorMessage: error?.message || 'Unexpected rendering error occurred.',
-      lastReport: null,
-      copyState: 'idle',
-      confirmResetPending: false,
-      isResetting: false,
-      showTechnicalDetails: false,
     };
   }
 
@@ -354,14 +372,8 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   private handleRetry = (): void => {
     this.clearConfirmResetTimer();
     this.setState((prev) => ({
-      hasError: false,
-      errorMessage: '',
-      lastReport: null,
-      copyState: 'idle',
+      ...IDLE_ERROR_STATE,
       retryCount: prev.retryCount + 1,
-      confirmResetPending: false,
-      isResetting: false,
-      showTechnicalDetails: false,
     }));
     if (this.props.onResetTab) {
       this.props.onResetTab();
@@ -370,15 +382,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
   private handleClose = (): void => {
     this.clearConfirmResetTimer();
-    this.setState({
-      hasError: false,
-      errorMessage: '',
-      lastReport: null,
-      copyState: 'idle',
-      confirmResetPending: false,
-      isResetting: false,
-      showTechnicalDetails: false,
-    });
+    this.setState(IDLE_ERROR_STATE);
     this.props.onClose?.();
   };
 
@@ -471,27 +475,14 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
           </div>
         </div>
 
-        {this.state.errorMessage && (
-          <div className="space-y-2">
-            <button
-              type="button"
-              aria-expanded={this.state.showTechnicalDetails}
-              onClick={() =>
-                this.setState((prev) => ({ showTechnicalDetails: !prev.showTechnicalDetails }))
-              }
-              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-            >
-              <span>
-                {this.state.showTechnicalDetails ? 'Hide technical details' : 'Technical details'}
-              </span>
-            </button>
-            {this.state.showTechnicalDetails && (
-              <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 font-mono text-xs text-rose-300 break-words">
-                {this.state.errorMessage}
-              </div>
-            )}
-          </div>
-        )}
+        <TechnicalDetailsDisclosure
+          errorMessage={this.state.errorMessage}
+          expanded={this.state.showTechnicalDetails}
+          onToggle={() =>
+            this.setState((prev) => ({ showTechnicalDetails: !prev.showTechnicalDetails }))
+          }
+          detailsClassName="rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 font-mono text-xs text-rose-300 break-words"
+        />
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
@@ -513,11 +504,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             ) : (
               <ClipboardCopy className="h-3.5 w-3.5" />
             )}
-            {this.state.copyState === 'copied'
-              ? 'Copied Error Report'
-              : this.state.copyState === 'failed'
-                ? 'Copy Failed — Try Again'
-                : 'Copy Error Report'}
+            {COPY_REPORT_LABELS[this.state.copyState]}
           </button>
 
           <button

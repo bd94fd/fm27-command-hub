@@ -400,3 +400,97 @@ test('R220: screenshot match logging populates formation only when parsed from a
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R244: fallback notices stay plain-language across 404, missing-key, 429, 503, 504, and offline failures', async () => {
+  const forbidden = /\bHTTP\b|Network error|API key|static preview|Zero-API-Key|GEMINI_API_KEY/i;
+  const originalFetch = globalThis.fetch;
+
+  const scenarios: Array<{
+    name: string;
+    mockFetch: () => Promise<Response>;
+  }> = [
+    {
+      name: 'HTTP 404 static host',
+      mockFetch: async () => new Response('Not Found', { status: 404 }),
+    },
+    {
+      name: 'missing API key',
+      mockFetch: async () =>
+        new Response(
+          JSON.stringify({
+            code: 'AI_KEY_MISSING',
+            error: 'GEMINI_API_KEY is not configured',
+          }),
+          { status: 500, headers: { 'Content-Type': 'application/json' } },
+        ),
+    },
+    {
+      name: 'HTTP 429 rate limit',
+      mockFetch: async () =>
+        new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    },
+    {
+      name: 'HTTP 503 overload',
+      mockFetch: async () =>
+        new Response(JSON.stringify({ error: 'Service unavailable' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    },
+    {
+      name: 'HTTP 504 timeout',
+      mockFetch: async () => new Response('', { status: 504 }),
+    },
+    {
+      name: 'network offline failure',
+      mockFetch: async () => {
+        throw new TypeError('Failed to fetch');
+      },
+    },
+  ];
+
+  try {
+    for (const scenario of scenarios) {
+      const captured: ChatTurnPayload[] = [];
+      const notices: string[] = [];
+      globalThis.fetch = scenario.mockFetch as typeof fetch;
+
+      const dispatch = useAnalystDispatch(
+        makeOptions(captured, {
+          setChatFallbackNotice: (value) => {
+            const next = typeof value === 'function' ? value(notices.at(-1) ?? null) : value;
+            if (next) notices.push(next);
+          },
+        }),
+      );
+
+      const outcome = await dispatch({
+        promptText: 'Explain how Dual-Phase 4-3-3 tactics work in FM27',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      assert.equal(outcome.status, 'offline_fallback', `${scenario.name} should fall back locally`);
+      assert.ok(notices.length > 0, `${scenario.name} should set a fallback notice`);
+      for (const notice of notices) {
+        assert.doesNotMatch(
+          notice,
+          forbidden,
+          `${scenario.name} leaked jargon in notice: "${notice}"`,
+        );
+      }
+      const assistantTurn = captured.find((t) => t.role === 'assistant');
+      assert.ok(assistantTurn, `${scenario.name} should append a local assistant turn`);
+      assert.doesNotMatch(
+        assistantTurn.analysisMarkdown ?? '',
+        forbidden,
+        `${scenario.name} leaked jargon in offline reply`,
+      );
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

@@ -3,6 +3,32 @@ import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'luci
 import { getStatusTextClass } from '../../design/statusTokens';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 
+export interface ComposerKeyDownGuardInput {
+  key: string;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+  isSending: boolean;
+  isDecoding: boolean;
+  isCoarsePointer: boolean;
+}
+
+/**
+ * Returns true when pressing Enter inside the Analyst composer should submit
+ * the message (plain Enter on non-coarse pointers while not composing or busy).
+ */
+export function shouldSubmitComposerOnKeyDown(input: ComposerKeyDownGuardInput): boolean {
+  if (input.key !== 'Enter') return false;
+  if (input.shiftKey || input.ctrlKey || input.altKey || input.metaKey) return false;
+  if (input.isComposing || input.keyCode === 229) return false;
+  if (input.isSending || input.isDecoding) return false;
+  if (input.isCoarsePointer) return false;
+  return true;
+}
+
 export interface AnalystComposerProps {
   messageInput: string;
   onMessageInputChange: (value: string) => void;
@@ -90,6 +116,30 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
       void import('../../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
     }
     fileInputRef.current?.click();
+  };
+
+  const handleTextareaKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+    if (
+      shouldSubmitComposerOnKeyDown({
+        key: event.key,
+        shiftKey: event.shiftKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        isComposing: event.nativeEvent?.isComposing ?? false,
+        keyCode: event.keyCode,
+        isSending,
+        isDecoding,
+        isCoarsePointer,
+      })
+    ) {
+      event.preventDefault();
+      onSubmit();
+    }
   };
 
   return (
@@ -212,6 +262,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           placeholder="Ask tactics, drop a .fm save or squad view (.html, .rtf, .csv), or paste screenshots…"
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
+          onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
           className="flex-1 min-w-0 min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
@@ -219,6 +270,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         <button
           type="submit"
           aria-label="Send message"
+          title="Send message (Enter)"
           disabled={isSending || isDecoding}
           className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer shrink-0 disabled:opacity-50"
         >

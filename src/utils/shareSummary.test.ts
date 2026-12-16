@@ -194,3 +194,82 @@ test('R234: share summaries preserve currencySymbol across €, $, £ and defaul
   assert.ok(decodedInvalid);
   assert.equal(decodedInvalid.currencySymbol, '£');
 });
+
+test('R242: share summaries encode validated currency from context or finances.currencySymbol and preserve legacy v1 omission', () => {
+  // Explicit currency field round-trips for EUR, USD, GBP
+  for (const symbol of ['€', '$', '£'] as const) {
+    const summary = buildShareSummary({ ...sources, currency: symbol });
+    assert.equal(summary.currency, symbol);
+    assert.equal(summary.currencySymbol, symbol);
+    const token = encodeShareSummary(summary);
+    assert.ok(token);
+    assert.ok(token!.length <= SHARE_TOKEN_MAX_LENGTH);
+    const decoded = decodeShareSummary(token);
+    assert.equal(decoded?.currency, symbol);
+    assert.equal(decoded?.currencySymbol, symbol);
+  }
+
+  // Resolves currency from finances.currencySymbol when context.currency is omitted
+  const fromFinancesEur = buildShareSummary({
+    ...sources,
+    finances: {
+      ...sources.finances!,
+      currencySymbol: '€',
+    },
+  });
+  assert.equal(fromFinancesEur.currency, '€');
+
+  const fromFinancesUsd = buildShareSummary({
+    ...sources,
+    finances: {
+      ...sources.finances!,
+      currencySymbol: 'USD',
+    },
+  });
+  assert.equal(fromFinancesUsd.currency, '$');
+
+  // Legacy v1 link with no currency or currencySymbol decodes with currency omitted so UI can show a fallback note
+  const legacyV1Token = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      club: 'Legacy FC',
+      saveDate: '11/08/2027',
+      squad: 24,
+      staff: 12,
+      wageBillPw: 120_000,
+      wageBudgetPw: 150_000,
+      balance: 1_500_000,
+      runway: '12 months',
+      top: [],
+      created: '2026-10-01',
+    }),
+    'utf8',
+  ).toString('base64url');
+  const decodedLegacy = decodeShareSummary(legacyV1Token);
+  assert.ok(decodedLegacy);
+  assert.equal(decodedLegacy.currency, undefined);
+  assert.equal(decodedLegacy.currencySymbol, '£');
+
+  // Legacy token with currency-only field (no currencySymbol) decodes both
+  const currencyOnlyToken = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      club: 'Bayer 04 Leverkusen',
+      saveDate: '14 Feb 2027',
+      squad: 26,
+      staff: 19,
+      wageBillPw: 1_420_000,
+      wageBudgetPw: 1_650_000,
+      balance: 42_800_000,
+      runway: '18 months',
+      top: [],
+      currency: '€',
+      created: '2026-12-15',
+    }),
+    'utf8',
+  ).toString('base64url');
+  const decodedCurrencyOnly = decodeShareSummary(currencyOnlyToken);
+  assert.ok(decodedCurrencyOnly);
+  assert.equal(decodedCurrencyOnly.currency, '€');
+  assert.equal(decodedCurrencyOnly.currencySymbol, '€');
+});

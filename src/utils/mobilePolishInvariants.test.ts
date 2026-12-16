@@ -125,7 +125,6 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   const requiredOverlays = [
     'MobileMoreSheet',
     'ShareReportModal',
-    'SharedReportView',
     'PlayerDetailModal',
     'StaffDetailModal',
     'KnowledgeBasePanel',
@@ -142,6 +141,12 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
       `${overlayName} in AppOverlays.tsx must be wrapped in <OverlayBoundary onClose={...}>`,
     );
   }
+  const appSrc = readSrc('src/App.tsx');
+  assert.match(
+    appSrc,
+    /<LazyBoundary\b[^>]*onClose=\{openOwnHub\}[^>]*>[\s\S]*?<SharedReportView\b[\s\S]*?<\/LazyBoundary>/,
+    'SharedReportView in App.tsx must be wrapped in <LazyBoundary onClose={openOwnHub}>',
+  );
 
   const diffPanelSrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
   assert.match(
