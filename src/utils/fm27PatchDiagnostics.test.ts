@@ -132,19 +132,25 @@ spec.loader.exec_module(patcher)
 known = patcher.build_patch_compatibility_summary(
     "27.1.0+2505117", {"players": True, "fixtures": False}
 )
+known_272 = patcher.build_patch_compatibility_summary(
+    "27.2.1+2536568", {"players": True, "fixtures": False}
+)
 new = patcher.build_patch_compatibility_summary(
-    "27.2.0+2506012", {"players": True, "fixtures": False}
+    "27.2.2+9999999", {"players": True, "fixtures": False}
 )
 forced = patcher.build_patch_compatibility_summary(
-    "27.2.0+2506012", {"players": True, "fixtures": False}, "27.0"
+    "27.2.2+9999999", {"players": True, "fixtures": False}, "27.0"
 )
-invalid = patcher.normalize_layout_base("27.2")
+valid_272 = patcher.normalize_layout_base("27.2")
+invalid = patcher.normalize_layout_base("27.3")
 print(json.dumps({
     "known": known,
+    "known_272": known_272,
     "new": new,
     "forced": forced,
+    "valid_272": valid_272,
     "invalid": invalid,
-    "registered": patcher.register_dynamic_fm27_build("27.2.0+2506012"),
+    "registered": patcher.register_dynamic_fm27_build("27.2.2+9999999"),
 }))
 `;
   const rawOut = execFileSync('python3', ['-c', pyScript], {
@@ -154,8 +160,10 @@ print(json.dumps({
   });
   const parsed = JSON.parse(rawOut.trim()) as {
     known: PatchCompatibilitySummary;
+    known_272: PatchCompatibilitySummary;
     new: PatchCompatibilitySummary;
     forced: PatchCompatibilitySummary;
+    valid_272: string | null;
     invalid: string | null;
     registered: boolean;
   };
@@ -165,9 +173,15 @@ print(json.dumps({
   assert.equal(parsed.known.isUntestedBuild, false);
   assert.equal(parsed.known.layoutStatus, 'known');
 
-  assert.equal(parsed.new.detectedBuild, '27.2.0+2506012');
+  assert.equal(parsed.known_272.detectedBuild, '27.2.1+2536568');
+  assert.equal(parsed.known_272.isFm27, true);
+  assert.equal(parsed.known_272.isUntestedBuild, false);
+  assert.equal(parsed.known_272.layoutStatus, 'known');
+  assert.equal(parsed.known_272.layoutBase, '27.2');
+
+  assert.equal(parsed.new.detectedBuild, '27.2.2+9999999');
   assert.equal(parsed.new.isUntestedBuild, true);
-  assert.equal(parsed.new.layoutBase, '27.1');
+  assert.equal(parsed.new.layoutBase, '27.2');
   assert.ok(parsed.new.advisory);
   assert.equal(parsed.registered, false);
 
@@ -175,10 +189,11 @@ print(json.dumps({
   const fixtures = parsed.new.sections.find((section) => section.id === 'fixtures');
   assert.equal(players?.status, 'clean');
   assert.equal(fixtures?.status, 'unavailable');
-  assert.match(parsed.new.summary, /27\.2\.0\+2506012/);
+  assert.match(parsed.new.summary, /27\.2\.2\+9999999/);
 
   assert.equal(parsed.forced.layoutBase, '27.0');
   assert.match(parsed.forced.summary, /dynamic layout \(27\.0 base\)/);
+  assert.equal(parsed.valid_272, '27.2');
   assert.equal(parsed.invalid, null);
 });
 

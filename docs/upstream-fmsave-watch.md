@@ -45,3 +45,9 @@ When a release is relevant:
 - Decoded `27.1.1+` / `fmsave 0.18.0+` fields verified end-to-end: `individualTrainingIntensity`, `weakerFootTraining`, `scoutingKnowledge`, `captaincy`, `boardObjectives` (`competition_objectives`), and plain-integer `1..20` facility grades.
 - Added offline CI sync gate (`npm run check:fmsave:sync` via `scripts/check-fmsave-sync.mjs`) inside `npm run verify:gate` to prevent future drift between pins, compatibility matrix, knowledge base, and docs.
 
+## 15 December 2026
+
+- `fmsave 0.18.6` pinned across all active pin sites (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`) with Python 3.14 aligned across CI and production.
+- Extended `public/fm_layout_patcher.py` with native `27.2` layout routing (`27.2.0+2531741`, `27.2.1+2536568`, and dynamic `27.2.x` inheritance) plus 63-marker `TACTICS` patching, and adapted `_extract_club_season_stats_fast` in `public/fm-save-mapper.py` for `0.18.6`'s 3-argument `_decode` signature while keeping `0.18.5` compatibility (`?v=54`).
+- Enforced `FM27_REQUIRE_FMSAVE=1` in CI `verify` and expanded `tests/python/test_fmsave_private_surface.py` to AST-scan both `public/fm-save-mapper.py` and `public/fm_layout_patcher.py` with `inspect.signature` checks.
+

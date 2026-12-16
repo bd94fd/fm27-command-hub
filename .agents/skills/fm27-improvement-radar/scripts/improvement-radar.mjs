@@ -25,6 +25,7 @@ import {
   parseWatchlistEntries,
   rankRadarShortlist,
 } from '../../../../src/utils/improvementRadar.ts';
+import { readWatchlistRepos } from '../../../../scripts/lib/watchlist.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..', '..', '..');
@@ -41,16 +42,6 @@ const shortlistLimit = Math.max(
   1,
   Math.min(5, Number.parseInt(limitArg ? limitArg.slice('--limit='.length) : '5', 10) || 5),
 );
-
-const WATCHED_GITHUB_REPOS = [
-  'rhiever/fmsave',
-  'mavarobli/FMSuperScout',
-  'PolygonPhaseAbyss/fm27-contract-hunter-2026',
-  'osnsyc/FMMatchLens',
-  'caiograco289/Fm-Match-Lab',
-  'barak14/fm-editor',
-  'pbakaus/impeccable',
-];
 
 const GITHUB_SEARCH_QUERIES = [
   {
@@ -197,10 +188,11 @@ async function main() {
   const watchlistPath = path.join(repoRoot, 'TOOLING-WATCHLIST.md');
   const watchlistMd = fs.existsSync(watchlistPath) ? fs.readFileSync(watchlistPath, 'utf8') : '';
   const watchlist = parseWatchlistEntries(watchlistMd);
+  const watchedRepos = readWatchlistRepos(repoRoot);
   const headers = getGithubHeaders();
 
   const watchedPulses = await Promise.all(
-    WATCHED_GITHUB_REPOS.map((slug) => checkWatchedRepo(slug, headers, nowMs)),
+    watchedRepos.map((slug) => checkWatchedRepo(slug, headers, nowMs)),
   );
 
   const searchBatches = await Promise.all(

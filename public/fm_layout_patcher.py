@@ -36,7 +36,7 @@ _U8 = struct.Struct("<B")
 
 # Exact 27.x builds whose layouts ship verified with this patcher. Populated from
 # fmsave's upstream KNOWN_BUILDS when available, otherwise from these version cores.
-_VERIFIED_FM27_BUILD_CORES = ("27.0.0", "27.1.0", "27.1.1")
+_VERIFIED_FM27_BUILD_CORES = ("27.0.0", "27.1.0", "27.1.1", "27.2.0", "27.2.1")
 _TESTED_FM27_BUILDS: set[str] = set()
 
 # Runtime sections the patcher can recover with a bounded structural fallback.
@@ -88,9 +88,9 @@ def _build_core(build_str: str) -> str:
 
 
 def normalize_layout_base(layout_base: str | None) -> str | None:
-    """Accept an explicit 27.0/27.1 base override for layout experiments."""
+    """Accept an explicit 27.0/27.1/27.2 base override for layout experiments."""
     normalized = str(layout_base or "").strip()
-    return normalized if normalized in ("27.0", "27.1") else None
+    return normalized if normalized in ("27.0", "27.1", "27.2") else None
 
 
 def _layout_base_for_build(build_str: str, layout_base: str | None = None) -> str | None:
@@ -100,7 +100,11 @@ def _layout_base_for_build(build_str: str, layout_base: str | None = None) -> st
     override = normalize_layout_base(layout_base)
     if override:
         return override
-    return "27.0" if normalized.startswith("27.0.") else "27.1"
+    if normalized.startswith("27.0."):
+        return "27.0"
+    if normalized.startswith("27.2."):
+        return "27.2"
+    return "27.1"
 
 
 def is_tested_fm27_build(build_str: str) -> bool:
@@ -260,6 +264,14 @@ def apply_fmsave_runtime_patches() -> bool:
             from fmsave._layouts import fm27_27_1_1
         except Exception:
             fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
+        try:
+            from fmsave._layouts import fm27_27_2_0
+        except Exception:
+            fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
+        try:
+            from fmsave._layouts import fm27_27_2_1
+        except Exception:
+            fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
         import fmsave._context as context_mod
         import fmsave.readers.clubs as clubs_reader
         import fmsave.readers.tactics as tactics_reader
@@ -284,7 +296,7 @@ def apply_fmsave_runtime_patches() -> bool:
                 _TESTED_FM27_BUILDS.add(_mod_build)
     except Exception:
         pass
-    for _base_mod in (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1):
+    for _base_mod in (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1, fm27_27_2_0, fm27_27_2_1):
         if _base_mod is None:
             continue
         _base_build = str(getattr(_base_mod, "BUILD", "") or "")
@@ -332,6 +344,31 @@ def apply_fmsave_runtime_patches() -> bool:
         fm27_27_1_1.LAYOUTS = tuple(list(fm27_27_1_1.LAYOUTS) + inherited_27_1_1)
         if fm27_27_1_1.BUILD not in fm27_27_1_1.KNOWN_BUILDS:
             fm27_27_1_1.KNOWN_BUILDS = (*fm27_27_1_1.KNOWN_BUILDS, fm27_27_1_1.BUILD)
+
+    # Register full FM27 27.2.0 and 27.2.1 layouts with patched 63-marker TACTICS
+    # while preserving their native STADIUM_TABLE, TRAINING, COMPETITION_ID_PAIRS, and MatchRecordLayout.
+    parent_for_27_2 = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
+    for _mod_27_2 in (fm27_27_2_0, fm27_27_2_1):
+        if _mod_27_2 is None:
+            continue
+        if hasattr(_mod_27_2, "TACTICS"):
+            _mod_27_2.TACTICS = patched_tactics_layout
+        replaced_layouts = [
+            LayoutEntry(entry.region, entry.schema, entry.build, patched_tactics_layout)
+            if entry.region == "tactics_man"
+            else entry
+            for entry in _mod_27_2.LAYOUTS
+        ]
+        existing_27_2_regions = {(e.region, type(e.layout)) for e in replaced_layouts}
+        inherited_27_2 = [
+            LayoutEntry(e.region, e.schema, _mod_27_2.BUILD, e.layout)
+            for e in parent_for_27_2.LAYOUTS
+            if (e.region, type(e.layout)) not in existing_27_2_regions
+        ]
+        _mod_27_2.LAYOUTS = tuple(replaced_layouts + inherited_27_2)
+        if _mod_27_2.BUILD not in _mod_27_2.KNOWN_BUILDS:
+            _mod_27_2.KNOWN_BUILDS = (*_mod_27_2.KNOWN_BUILDS, _mod_27_2.BUILD)
+        parent_for_27_2 = _mod_27_2
 
     # ── 2. Wrap tactics._read_selection_part with bounded taker-marker recovery ──
     orig_read_selection_part = tactics_reader._read_selection_part
@@ -402,11 +439,11 @@ def apply_fmsave_runtime_patches() -> bool:
     core_lead_tail_needle = b"\x0f\x2d\x07\x64"
 
     def _patched_planner_start(
-        humans: bytes, search_start: int, layout: Any, file_name: str
+        humans: bytes, search_start: int, layout: Any, file_name: str, **kwargs: Any
     ) -> int | None:
         orig_exc: Exception | None = None
         try:
-            res = orig_planner_start(humans, search_start, layout, file_name)
+            res = orig_planner_start(humans, search_start, layout, file_name, **kwargs)
             if res is not None:
                 return res
         except Exception as exc:
@@ -616,6 +653,14 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
             from fmsave._layouts import fm27_27_1_1
         except Exception:
             fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
+        try:
+            from fmsave._layouts import fm27_27_2_0
+        except Exception:
+            fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
+        try:
+            from fmsave._layouts import fm27_27_2_1
+        except Exception:
+            fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
     except Exception:
         return False
 
@@ -625,6 +670,16 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     selected_base = _layout_base_for_build(build_str, layout_base)
     if selected_base == "27.0":
         base_mod = fm27_27_0_0
+    elif selected_base == "27.2":
+        base_mod = (
+            fm27_27_2_1
+            if fm27_27_2_1 is not None
+            else (
+                fm27_27_2_0
+                if fm27_27_2_0 is not None
+                else (fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0)
+            )
+        )
     else:
         base_mod = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
 

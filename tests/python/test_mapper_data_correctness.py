@@ -165,7 +165,9 @@ class TestPositionRatings(unittest.TestCase):
         }
         try:
             from fmsave.models.players import Positions
-        except Exception:
+        except Exception as exc:
+            if os.environ.get("FM27_REQUIRE_FMSAVE", "").strip().lower() in ("1", "true", "yes"):
+                self.fail(f"FM27_REQUIRE_FMSAVE=1 is set, but real fmsave is not installed: {exc}")
             self.skipTest("real fmsave not installed")
         import dataclasses
 

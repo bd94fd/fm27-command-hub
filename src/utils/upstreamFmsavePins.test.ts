@@ -1,24 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { readPins } from '../../scripts/check-fmsave-upstream.mjs';
+import { readWatchlistRepos } from '../../scripts/lib/watchlist.mjs';
 
 function read(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
 
-test('fmsave pins agree across native, browser and CI paths', () => {
+test('fmsave pins agree across all 5 active pin sites and release workflow', async () => {
   const dockerfile = read('../../Dockerfile').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
-  const worker = read('../../public/fm-save-worker.js').match(
-    /FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/,
+  const workerSrc = read('../../public/fm-save-worker.js');
+  const workerVersion = workerSrc.match(/FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/)?.[1];
+  const workerWheel = workerSrc.match(
+    /FMSAVE_WHEEL_URL\s*=\s*[\s\S]*?fmsave-(\d+\.\d+\.\d+)-py3-none-any\.whl/,
   )?.[1];
-  const ci = read('../../.github/workflows/ci.yml').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
+  const ciPins = [
+    ...read('../../.github/workflows/ci.yml').matchAll(/fmsave==(\d+\.\d+\.\d+)/g),
+  ].map((m) => m[1]);
+  const smokeE2e = read('../../.github/workflows/smoke-e2e.yml').match(
+    /fmsave==(\d+\.\d+\.\d+)/,
+  )?.[1];
+  const release = read('../../.github/workflows/release.yml').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
 
   assert.ok(dockerfile, 'Dockerfile must pin fmsave');
-  assert.equal(worker, dockerfile);
-  assert.equal(ci, dockerfile);
+  assert.equal(workerVersion, dockerfile, 'FMSAVE_VERSION must match Dockerfile');
+  assert.equal(workerWheel, dockerfile, 'FMSAVE_WHEEL_URL must match Dockerfile');
+  assert.ok(ciPins.length >= 2, 'ci.yml must pin fmsave in verify and real-save-regression');
+  for (const ciPin of ciPins) {
+    assert.equal(ciPin, dockerfile, 'ci.yml fmsave pins must match Dockerfile');
+  }
+  assert.equal(smokeE2e, dockerfile, 'smoke-e2e.yml fmsave pin must match Dockerfile');
+  assert.equal(release, dockerfile, 'release.yml fmsave pin must match Dockerfile');
+
+  const audit = await readPins(process.cwd());
+  assert.equal(audit.pinMismatch, false);
+  assert.deepEqual(audit.missingSites, []);
+  assert.deepEqual(audit.uniquePinned, [dockerfile]);
+  assert.equal(audit.pins.length, 5);
 });
 
-test('upstream check script is wired into npm and CI', () => {
+test('readPins flags divergence when any single pin site drifts', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fm27-pin-audit-'));
+  const files = [
+    'Dockerfile',
+    'public/fm-save-worker.js',
+    '.github/workflows/ci.yml',
+    '.github/workflows/smoke-e2e.yml',
+  ];
+  try {
+    for (const rel of files) {
+      const dest = path.join(tmpDir, rel);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.copyFile(path.join(process.cwd(), rel), dest);
+    }
+
+    const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
+    const original = await fs.readFile(smokePath, 'utf8');
+    await fs.writeFile(smokePath, original.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'));
+
+    const drifted = await readPins(tmpDir);
+    assert.equal(drifted.pinMismatch, true);
+    assert.equal(drifted.uniquePinned.length, 2);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('upstream check script and weekly workflow are wired with watchlist parser and alerts', () => {
   const packageJson = JSON.parse(read('../../package.json')) as {
     scripts?: Record<string, string>;
   };
@@ -27,4 +79,22 @@ test('upstream check script is wired into npm and CI', () => {
   const ci = read('../../.github/workflows/ci.yml');
   assert.match(ci, /npm run check:fmsave/);
   assert.match(ci, /continue-on-error: true/);
+
+  const weekly = read('../../.github/workflows/weekly-upstream-check.yml');
+  assert.match(weekly, /issues:\s*write/);
+  assert.match(weekly, /upstream-report\.json/);
+
+  const watchedRepos = readWatchlistRepos(process.cwd());
+  assert.equal(watchedRepos.length, 13, 'Expected 12 FM27 ecosystem repos + pbakaus/impeccable');
+  assert.ok(watchedRepos.includes('rhiever/fmsave'));
+  assert.ok(watchedRepos.includes('pbakaus/impeccable'));
+  assert.ok(watchedRepos.includes('iinatee/half-space'));
+  assert.ok(watchedRepos.includes('tmdavid/dugout'));
+
+  const checkUpstreamSrc = read('../../scripts/check-upstream.mjs');
+  const radarSrc = read(
+    '../../.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
+  );
+  assert.doesNotMatch(checkUpstreamSrc, /const\s+WATCHED_GITHUB_REPOS\s*=/);
+  assert.doesNotMatch(radarSrc, /const\s+WATCHED_GITHUB_REPOS\s*=/);
 });

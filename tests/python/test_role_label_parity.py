@@ -177,6 +177,8 @@ class TestTacticRoleLabelParity(unittest.TestCase):
     def test_frozen_upstream_table_matches_installed_fmsave(self) -> None:
         live = _real_upstream_tables()
         if live is None:
+            if os.environ.get("FM27_REQUIRE_FMSAVE", "").strip().lower() in ("1", "true", "yes"):
+                self.fail("FM27_REQUIRE_FMSAVE=1 is set, but real fmsave wheel is not importable")
             self.skipTest("fmsave wheel not importable here; frozen 0.14.4 snapshot is the CI gate")
         live_ip, live_oop = live
         self.assertEqual(live_ip, FMSAVE_0144_IP_ROLES)

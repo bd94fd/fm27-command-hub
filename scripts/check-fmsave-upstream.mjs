@@ -1,21 +1,62 @@
 #!/usr/bin/env node
 /**
- * Reports whether the Hub's pinned fmsave decoder is behind PyPI.
+ * Reports whether the Hub's pinned fmsave decoder is behind PyPI and enforces
+ * internal parity across all 5 active pin sites:
+ *   1. Dockerfile (`fmsave==<version>`)
+ *   2. public/fm-save-worker.js (`FMSAVE_VERSION`)
+ *   3. public/fm-save-worker.js (`FMSAVE_WHEEL_URL`)
+ *   4. .github/workflows/ci.yml (`fmsave==<version>`, all jobs)
+ *   5. .github/workflows/smoke-e2e.yml (`fmsave==<version>`)
  *
- * The check is read-only. It reads the pins from Dockerfile, public/fm-save-worker.js
- * and the CI workflow, then compares them with the latest PyPI release.
+ * Exit codes:
+ *   0 — All 5 pin sites agree and (when `--strict` is set) PyPI is up to date.
+ *   1 — `--strict` was passed and PyPI is ahead or unreachable.
+ *   2 — One or more expected pin sites are missing, or internal pins diverge.
  *
  * Usage:
  *   npm run check:fmsave
  *   node scripts/check-fmsave-upstream.mjs --strict
+ *   node scripts/check-fmsave-upstream.mjs --json
  */
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const strict = process.argv.includes('--strict');
+const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+export const EXPECTED_PIN_SITES = [
+  {
+    id: 'Dockerfile',
+    relativePath: 'Dockerfile',
+    pattern: /fmsave==(\d+\.\d+\.\d+)/g,
+    minMatches: 1,
+  },
+  {
+    id: 'public/fm-save-worker.js (FMSAVE_VERSION)',
+    relativePath: 'public/fm-save-worker.js',
+    pattern: /FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/g,
+    minMatches: 1,
+  },
+  {
+    id: 'public/fm-save-worker.js (FMSAVE_WHEEL_URL)',
+    relativePath: 'public/fm-save-worker.js',
+    pattern: /FMSAVE_WHEEL_URL\s*=\s*[\s\S]*?fmsave-(\d+\.\d+\.\d+)-py3-none-any\.whl/g,
+    minMatches: 1,
+  },
+  {
+    id: '.github/workflows/ci.yml',
+    relativePath: '.github/workflows/ci.yml',
+    pattern: /fmsave==(\d+\.\d+\.\d+)/g,
+    minMatches: 2,
+  },
+  {
+    id: '.github/workflows/smoke-e2e.yml',
+    relativePath: '.github/workflows/smoke-e2e.yml',
+    pattern: /fmsave==(\d+\.\d+\.\d+)/g,
+    minMatches: 1,
+  },
+];
 
 function versionTuple(version) {
   return version
@@ -24,7 +65,7 @@ function versionTuple(version) {
     .map((part) => (Number.isFinite(part) ? part : 0));
 }
 
-function compareVersions(a, b) {
+export function compareVersions(a, b) {
   const left = versionTuple(a);
   const right = versionTuple(b);
   const length = Math.max(left.length, right.length);
@@ -35,19 +76,34 @@ function compareVersions(a, b) {
   return 0;
 }
 
-async function readPins() {
-  const files = {
-    Dockerfile: /fmsave==(\d+\.\d+\.\d+)/,
-    'public/fm-save-worker.js': /FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/,
-    '.github/workflows/ci.yml': /fmsave==(\d+\.\d+\.\d+)/,
-  };
+export async function readPins(rootDir = defaultRepoRoot) {
   const pins = [];
-  for (const [relativePath, pattern] of Object.entries(files)) {
-    const source = await fs.readFile(path.join(repoRoot, relativePath), 'utf8');
-    const match = source.match(pattern);
-    if (match) pins.push({ relativePath, version: match[1] });
+  const missingSites = [];
+
+  for (const site of EXPECTED_PIN_SITES) {
+    let source;
+    try {
+      source = await fs.readFile(path.join(rootDir, site.relativePath), 'utf8');
+    } catch {
+      missingSites.push(`${site.id} (file missing)`);
+      continue;
+    }
+
+    const matches = [...source.matchAll(site.pattern)].map((m) => m[1]);
+    if (matches.length < site.minMatches) {
+      missingSites.push(`${site.id} (expected >= ${site.minMatches}, found ${matches.length})`);
+      continue;
+    }
+
+    const uniqueForSite = [...new Set(matches)];
+    for (const version of uniqueForSite) {
+      pins.push({ site: site.id, relativePath: site.relativePath, version });
+    }
   }
-  return pins;
+
+  const uniquePinned = [...new Set(pins.map((pin) => pin.version))];
+  const pinMismatch = missingSites.length > 0 || uniquePinned.length !== 1;
+  return { pins, missingSites, uniquePinned, pinMismatch };
 }
 
 async function latestFmsaveVersion() {
@@ -62,30 +118,97 @@ async function latestFmsaveVersion() {
   return version;
 }
 
-const pins = await readPins();
-if (pins.length === 0) {
-  console.error('No fmsave pins found.');
-  process.exit(2);
-}
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-const uniquePinned = [...new Set(pins.map((pin) => pin.version))];
-console.log(`Pinned fmsave: ${uniquePinned.join(', ')}`);
-for (const pin of pins) console.log(`  ${pin.relativePath}: ${pin.version}`);
+if (isDirectExecution) {
+  const strict = process.argv.includes('--strict');
+  const jsonMode = process.argv.includes('--json');
 
-let latest;
-try {
-  latest = await latestFmsaveVersion();
-} catch (error) {
-  console.warn(`Could not check PyPI: ${error.message}`);
-  process.exit(strict ? 1 : 0);
-}
+  const { pins, missingSites, uniquePinned, pinMismatch } = await readPins(defaultRepoRoot);
 
-console.log(`Latest fmsave on PyPI: ${latest}`);
-const behind = uniquePinned.some((version) => compareVersions(version, latest) < 0);
-if (!behind) {
-  console.log('Up to date.');
+  if (!jsonMode) {
+    console.log(`Pinned fmsave: ${uniquePinned.join(', ') || '(none)'}`);
+    for (const pin of pins) console.log(`  ${pin.site}: ${pin.version}`);
+  }
+
+  if (pinMismatch) {
+    const payload = {
+      pins,
+      missingSites,
+      uniquePinned,
+      pinMismatch: true,
+      latest: null,
+      behind: false,
+      pypiError: null,
+    };
+    if (jsonMode) {
+      console.log(JSON.stringify(payload, null, 2));
+    } else {
+      if (missingSites.length > 0) {
+        console.error(`Missing fmsave pin site(s): ${missingSites.join(', ')}`);
+      }
+      if (uniquePinned.length > 1) {
+        console.error(`Internal fmsave pin mismatch across sites: ${uniquePinned.join(' vs ')}`);
+      }
+    }
+    process.exit(2);
+  }
+
+  let latest = null;
+  let pypiError = null;
+  try {
+    latest = await latestFmsaveVersion();
+  } catch (error) {
+    pypiError = error?.message || String(error);
+    if (jsonMode) {
+      console.log(
+        JSON.stringify(
+          {
+            pins,
+            missingSites,
+            uniquePinned,
+            pinMismatch: false,
+            latest: null,
+            behind: false,
+            pypiError,
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.warn(`Could not check PyPI: ${pypiError}`);
+    }
+    process.exit(strict ? 1 : 0);
+  }
+
+  const behind = uniquePinned.some((version) => compareVersions(version, latest) < 0);
+  if (jsonMode) {
+    console.log(
+      JSON.stringify(
+        {
+          pins,
+          missingSites,
+          uniquePinned,
+          pinMismatch: false,
+          latest,
+          behind,
+          pypiError: null,
+        },
+        null,
+        2,
+      ),
+    );
+  } else {
+    console.log(`Latest fmsave on PyPI: ${latest}`);
+    if (!behind) {
+      console.log('Up to date.');
+    } else {
+      console.warn('A newer fmsave release is available. Review the release notes before bumping.');
+    }
+  }
+
+  if (behind && strict) process.exit(1);
   process.exit(0);
 }
-
-console.warn('A newer fmsave release is available. Review the release notes before bumping.');
-if (strict) process.exit(1);

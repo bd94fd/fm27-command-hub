@@ -1,6 +1,6 @@
 """FM27 Command Hub — Pass 0 Deep .fm Save Extractor (Groups 1–4).
 
-Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.18.5
+Runs inside Pyodide 3.14 (with native Python 3.14 zstd support) + fmsave==0.18.6
 inside a browser Web Worker or via CLI.
 - Mounts save directly with zero-copy WORKERFS (no memory copying).
 - Holds ONE shared game_db section borrow across Steps 2-3 (including Group 4
@@ -49,7 +49,7 @@ try:
 except Exception:
     _layout_patcher = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=53"
+MAPPER_CACHE_BUSTER = "?v=54"
 
 _MATCH_POSITION_SHORT_CODES: dict[str, str] = {
     "GOALKEEPER": "GK",
@@ -7962,6 +7962,7 @@ def _extract_club_season_stats_fast(save: Any) -> list[Any] | None:
             container_index, layout, wanted_keys
         )
         outfield_reader, goalkeeper_reader = _line_readers(layout)
+        decode_params = len(inspect.signature(_decode).parameters)
         slot_kinds = tuple(SeasonStatsKind(kind) for kind in layout.slot_kinds)
         rating_scale = layout.rating_scale
         team_to_club, club_by_uid = club_refs
@@ -7984,7 +7985,13 @@ def _extract_club_season_stats_fast(save: Any) -> list[Any] | None:
                     if line is None:
                         continue
                     kind = slot_kinds[slot]
-                    decoded = _decode(body, line, line_reader, rating_scale)
+                    if decode_params == 3:
+                        values = line_reader.struct_object.unpack_from(
+                            body, line + line_reader.start_offset
+                        )
+                        decoded = _decode(values, line_reader, rating_scale)
+                    else:
+                        decoded = _decode(body, line, line_reader, rating_scale)
                     minutes_since_goal = decoded.pop(_MINUTES_SINCE_GOAL_POSITION)
                     if kind is not SeasonStatsKind.OVERALL or not decoded[_GOALS_POSITION]:
                         minutes_since_goal = None

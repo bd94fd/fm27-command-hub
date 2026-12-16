@@ -516,7 +516,7 @@ spec.loader.exec_module(patcher)
 
 assert patcher.apply_fmsave_runtime_patches() is True
 assert patcher.register_dynamic_fm27_build("27.1.1+2511875") is True
-assert patcher.register_dynamic_fm27_build("27.2.0+2506012") is True
+assert patcher.register_dynamic_fm27_build("27.2.2+9999999") is True
 
 # Verify _find_fm27_layout invariant: unique MatchRecordLayout for 27.1.1+2511875 schema 4000
 match_entries_2711 = [
@@ -528,17 +528,17 @@ assert len(unique_layouts_2711) == 1, f"Expected 1 unique MatchRecordLayout, got
 only_layout = next(iter(unique_layouts_2711))
 assert only_layout == fm27_27_1_1.MATCH_RECORDS, "Must preserve fm27_27_1_1.MATCH_RECORDS"
 
-# Future 27.2.0 should inherit 27.1.1's updated MatchRecordLayout cleanly
-match_entries_2720 = [
+# Future unseen 27.2.2 should inherit 27.1.1's updated MatchRecordLayout cleanly when 27.2 modules are absent
+match_entries_2722 = [
     e for e in layouts_mod.registered_layouts()
-    if e.region == "game_db" and isinstance(e.layout, MatchRecordLayout) and e.build == "27.2.0+2506012"
+    if e.region == "game_db" and isinstance(e.layout, MatchRecordLayout) and e.build == "27.2.2+9999999"
 ]
-assert len({e.layout for e in match_entries_2720}) == 1
-assert match_entries_2720[0].layout == fm27_27_1_1.MATCH_RECORDS
+assert len({e.layout for e in match_entries_2722}) == 1
+assert match_entries_2722[0].layout == fm27_27_1_1.MATCH_RECORDS
 
 summary_2711 = patcher.build_patch_compatibility_summary("27.1.1+2511875", {"players": True})
-summary_2720 = patcher.build_patch_compatibility_summary("27.2.0+2506012", {"players": True})
-print(json.dumps({"s2711": summary_2711, "s2720": summary_2720}))
+summary_2722 = patcher.build_patch_compatibility_summary("27.2.2+9999999", {"players": True})
+print(json.dumps({"s2711": summary_2711, "s2722": summary_2722}))
 `;
   const raw = execFileSync('python3', ['-c', pyScript], {
     cwd: process.cwd(),
@@ -547,15 +547,15 @@ print(json.dumps({"s2711": summary_2711, "s2720": summary_2720}))
   });
   const parsed = JSON.parse(raw.trim()) as {
     s2711: PatchCompatibilitySummary;
-    s2720: PatchCompatibilitySummary;
+    s2722: PatchCompatibilitySummary;
   };
 
   assert.equal(parsed.s2711.layoutStatus, 'known');
   assert.equal(parsed.s2711.isUntestedBuild, false);
   assert.equal(parsed.s2711.advisory, null);
 
-  assert.equal(parsed.s2720.layoutStatus, 'dynamic');
-  assert.equal(parsed.s2720.isUntestedBuild, true);
+  assert.equal(parsed.s2722.layoutStatus, 'dynamic');
+  assert.equal(parsed.s2722.isUntestedBuild, true);
 
   const resolved2711 = resolveSaveCompatibility({
     build: '27.1.1+2511875',
@@ -567,13 +567,13 @@ print(json.dumps({"s2711": summary_2711, "s2720": summary_2720}))
   assert.equal(resolved2711.level, 'verified');
   assert.equal(resolved2711.needsAttention, false);
 
-  const resolved2720 = resolveSaveCompatibility({
-    build: '27.2.0+2506012',
+  const resolved2722 = resolveSaveCompatibility({
+    build: '27.2.2+9999999',
     game: 'FM27',
     knownBuild: true,
     fmsaveVersion: '0.17.0',
-    patchCompatibility: parsed.s2720,
+    patchCompatibility: parsed.s2722,
   });
-  assert.equal(resolved2720.level, 'untested');
-  assert.equal(resolved2720.needsAttention, true);
+  assert.equal(resolved2722.level, 'untested');
+  assert.equal(resolved2722.needsAttention, true);
 });
