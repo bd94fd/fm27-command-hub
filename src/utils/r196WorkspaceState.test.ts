@@ -11,9 +11,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { InteractivePitchBuilder } from '../components/InteractivePitchBuilder';
 import { MatchdayCompanionView } from '../components/MatchdayCompanionView';
 import { SquadTrainingView } from '../components/squad/SquadTrainingView';
+import { buildFmStateBackupJson, importFmStateBackupJson } from '../services/fmBackup';
 import {
-  buildFmStateBackupJson,
-  importFmStateBackupJson,
   loadPersistedFmState,
   migratePersistedState,
   savePersistedFmState,
