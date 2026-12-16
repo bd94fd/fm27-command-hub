@@ -8,6 +8,9 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatWeeklyWage } from '../../utils/formatting';
 import { formatAge } from '../../utils/squadViewHelpers';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import { InlineMetricStrip } from '../shell/InlineMetricStrip';
+import { getLoanContextTone } from '../../design/statusTokens';
 import { LoanWatchSection } from './LoanWatchSection';
 
 interface LoanStrategyViewProps {
@@ -35,17 +38,17 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
   const loanCandidatesCount = scoutedTargets.filter((t) => t.isLoanCandidate).length;
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {/* 1. Team & League Level Loan Calibration Header */}
-      <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4 space-y-2.5">
+      <div className="surface-recessed rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-indigo-200">
-              <Compass className="h-4 w-4 text-indigo-400 shrink-0" />
+            <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-sky-200">
+              <Compass className="h-4 w-4 text-sky-400 shrink-0" />
               <span>{loanAdvice.headline}</span>
-              <span className="rounded-md border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 font-mono text-2xs text-indigo-200">
+              <StatusBadge tone={getLoanContextTone('window_context')} className="font-mono">
                 {leagueLevelCalibration.standingContextLabel}
-              </span>
+              </StatusBadge>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
               {leagueLevelCalibration.recruitmentApproachSummary}
@@ -79,40 +82,40 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 type-meta font-mono">
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="type-label text-slate-400">League Starter Floor</div>
-            <div className="mt-0.5 font-bold text-white">
-              {tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ · Attrs ≥{' '}
-              {leagueLevelCalibration.starterAttrBaseline}/20
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="type-label text-slate-400">Incoming Loan Needs</div>
-            <div className="mt-0.5 font-bold text-sky-300">
-              {loanAdvice.incomingLoanPriorities.length > 0
-                ? loanAdvice.incomingLoanPriorities.map((i) => i.bucketCode).join(', ')
-                : 'Opportunistic Only'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="type-label text-slate-400">Dev Loans Out</div>
-            <div className="mt-0.5 font-bold text-emerald-300">
-              {loanAdvice.developmentLoansOut.length} Prospect
-              {loanAdvice.developmentLoansOut.length === 1 ? '' : 's'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
-            <div className="type-label text-slate-400">Wage-Relief Options</div>
-            <div className="mt-0.5 font-bold text-amber-300">
-              {loanAdvice.wageReliefLoanFallbacks.length} Senior
-              {loanAdvice.wageReliefLoanFallbacks.length === 1 ? '' : 's'}
-            </div>
-          </div>
-        </div>
+        <InlineMetricStrip
+          ariaLabel="Loan strategy calibration summary"
+          items={[
+            {
+              id: 'starter-floor',
+              label: 'League Starter Floor',
+              value: `${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ · Attrs ≥ ${leagueLevelCalibration.starterAttrBaseline}/20`,
+            },
+            {
+              id: 'incoming-needs',
+              label: 'Incoming Loan Needs',
+              value:
+                loanAdvice.incomingLoanPriorities.length > 0
+                  ? loanAdvice.incomingLoanPriorities.map((i) => i.bucketCode).join(', ')
+                  : 'Opportunistic Only',
+              valueClassName: 'text-sky-300',
+            },
+            {
+              id: 'dev-loans-out',
+              label: 'Dev Loans Out',
+              value: `${loanAdvice.developmentLoansOut.length} Prospect${loanAdvice.developmentLoansOut.length === 1 ? '' : 's'}`,
+              valueClassName: 'text-emerald-300',
+            },
+            {
+              id: 'wage-relief',
+              label: 'Wage-Relief Options',
+              value: `${loanAdvice.wageReliefLoanFallbacks.length} Senior${loanAdvice.wageReliefLoanFallbacks.length === 1 ? '' : 's'}`,
+              valueClassName: 'text-amber-300',
+            },
+          ]}
+        />
 
-        <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 type-meta text-slate-300">
-          <strong className="text-indigo-300">Rules &amp; Window Fit:</strong>{' '}
+        <div className="surface-strip px-3 py-2 type-meta text-slate-300">
+          <strong className="text-sky-300">Rules &amp; Window Fit:</strong>{' '}
           {loanAdvice.leagueLoanRulesNote}
         </div>
       </div>
@@ -126,7 +129,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       )}
 
       {/* 2. Incoming Loan Priorities */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+      <div className="surface-elevated rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <ArrowDownLeft className="h-4 w-4 text-sky-400" />
@@ -138,7 +141,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
         </div>
 
         {loanAdvice.incomingLoanPriorities.length === 0 ? (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
+          <div className="surface-strip p-3 text-xs text-slate-300">
             Your core 4-3-3 positional depth is already covered internally for{' '}
             <strong>{leagueLevelCalibration.competitionName}</strong>. Only add an incoming loanee
             if a higher-tier U21 becomes available at{' '}
@@ -149,19 +152,16 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             rotation loanees who block your own U21 pathway.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {loanAdvice.incomingLoanPriorities.map((item) => (
-              <div
-                key={item.bucketCode}
-                className="rounded-xl border border-sky-500/30 bg-slate-950/60 p-3 space-y-1.5"
-              >
+              <div key={item.bucketCode} className="surface-recessed rounded-xl p-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-sky-200">
                     {item.bucketCode} · {item.bucketLabel}
                   </span>
-                  <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-2xs font-mono font-semibold text-sky-300">
+                  <StatusBadge tone={getLoanContextTone('incoming')} className="font-mono">
                     {item.reason}
-                  </span>
+                  </StatusBadge>
                 </div>
                 <p className="type-body text-slate-300 leading-relaxed">{item.rationale}</p>
                 <div className="text-micro font-mono text-emerald-300">
@@ -186,7 +186,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
       </div>
 
       {/* 3. Outgoing Development Loans */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+      <div className="surface-elevated rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionHeading level={3} scale="card" className="text-white flex items-center gap-1.5">
             <ArrowUpRight className="h-4 w-4 text-emerald-400" />
@@ -198,18 +198,15 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
         </div>
 
         {loanAdvice.developmentLoansOut.length === 0 ? (
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
+          <div className="surface-strip p-3 text-xs text-slate-300">
             No 18–23yo developing prospects need an outgoing loan right now — First-Team Ready U21s
             ({tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★+) are needed in your matchday
             squad, and 15–17yo raw academy players develop best in U18/U21 training with mentoring.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {loanAdvice.developmentLoansOut.map((item) => (
-              <div
-                key={item.player.id}
-                className="rounded-xl border border-emerald-500/30 bg-slate-950/60 p-3 space-y-1.5"
-              >
+              <div key={item.player.id} className="surface-recessed rounded-xl p-3 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -237,7 +234,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
 
       {/* 4. Wage-Relief Loan Fallbacks & Active Loans / Do-Not-Loan Guardrails */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+        <div className="surface-elevated rounded-xl p-4 space-y-3">
           <SectionHeading level={3} scale="card" className="text-amber-300">
             Wage-Relief Loan Fallbacks (If Cash Sales Stall)
           </SectionHeading>
@@ -254,11 +251,11 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                 <strong>TransferRoom for Loan (50%–100% wage share)</strong> to cut weekly payroll
                 burn immediately:
               </p>
-              <div className="space-y-1.5">
+              <div className="divide-y divide-slate-800/70">
                 {loanAdvice.wageReliefLoanFallbacks.slice(0, 6).map((item) => (
                   <div
                     key={item.player.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
                   >
                     <button
                       type="button"
@@ -280,7 +277,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-2.5">
+        <div className="surface-elevated rounded-xl p-4 space-y-3">
           <SectionHeading
             level={3}
             scale="card"
@@ -290,31 +287,33 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             Do NOT Loan Out Guardrails
           </SectionHeading>
           {loanAdvice.doNotLoanGuardrails.length > 0 && (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <p className="type-body text-slate-300">
                 Keep these U21 players in your first-team squad — they already start or cover senior
                 departures:
               </p>
-              {loanAdvice.doNotLoanGuardrails.slice(0, 6).map((item) => (
-                <div
-                  key={item.player.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-rose-950/15 px-3 py-1.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectPlayer(item.player)}
-                    className="target-min inline-flex items-center flex-wrap gap-x-1 font-semibold text-white hover:text-emerald-300 transition text-left cursor-pointer"
+              <div className="divide-y divide-slate-800/70">
+                {loanAdvice.doNotLoanGuardrails.slice(0, 6).map((item) => (
+                  <div
+                    key={item.player.id}
+                    className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs"
                   >
-                    {item.player.name}{' '}
-                    <span className="text-slate-400 font-mono">
-                      ({item.player.ability.toFixed(1)}★, {formatAge(item.player.age)}y)
-                    </span>
-                  </button>
-                  <span className="text-2xs font-mono text-rose-200 truncate max-w-[180px]">
-                    {item.tags.find((t) => t.startsWith('Promote')) || 'Core Starter'}
-                  </span>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => onSelectPlayer(item.player)}
+                      className="target-min inline-flex items-center flex-wrap gap-x-1 font-semibold text-white hover:text-emerald-300 transition text-left cursor-pointer"
+                    >
+                      {item.player.name}{' '}
+                      <span className="text-slate-400 font-mono">
+                        ({item.player.ability.toFixed(1)}★, {formatAge(item.player.age)}y)
+                      </span>
+                    </button>
+                    <StatusBadge tone="critical" className="font-mono truncate max-w-[180px]">
+                      {item.tags.find((t) => t.startsWith('Promote')) || 'Core Starter'}
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

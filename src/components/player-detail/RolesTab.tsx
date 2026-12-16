@@ -66,7 +66,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
                     )}`}
                   >
                     <div className="text-micro font-bold">{pos.label}</div>
-                    <div className="text-2xs font-mono opacity-80">{score}/20</div>
+                    <div className="text-2xs font-mono">{score}/20</div>
                   </div>
                 );
               })}

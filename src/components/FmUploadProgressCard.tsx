@@ -114,13 +114,13 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
               </div>
             )}
 
-            <p className="type-body leading-snug break-words text-slate-200/90">
+            <p className="type-body leading-snug break-words text-slate-200">
               {resolvedCopy.subtitle}
             </p>
           </div>
         </div>
 
-        <span className="font-mono text-micro text-slate-300/90 tabular-nums shrink-0 pt-0.5">
+        <span className="font-mono text-micro text-slate-300 tabular-nums shrink-0 pt-0.5">
           {elapsedSec}s
         </span>
       </div>

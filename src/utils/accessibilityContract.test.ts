@@ -624,6 +624,65 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
   assert.deepEqual(violations, []);
 });
 
+test('R236 status contrast contract: StatusBadge enforces rounded-md + 12px full-opacity text and components avoid alpha-dimmed HTML labels', () => {
+  const statusBadge = read('src/components/ui/StatusBadge.tsx');
+  assert.match(statusBadge, /rounded-md/);
+  assert.match(statusBadge, /type-meta/);
+  assert.doesNotMatch(statusBadge, /\bopacity-(?:70|75|80)\b/);
+  assert.doesNotMatch(
+    statusBadge,
+    /\btext-(?:slate|emerald|rose|amber|sky|white)-\d+\/(?:[1-8]\d|90)\b/,
+  );
+
+  // R237-owned parallel files and SVG stroke gridlines (currentColor) are explicitly excluded.
+  const ALPHA_TEXT_ALLOWLIST = new Set([
+    'src/components/AutoSyncWorkspace.tsx',
+    'src/components/charts/OutputPercentilePizzaChart.tsx',
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+  ]);
+  const DIM_SMALL_LABEL_ALLOWLIST = new Set(['src/components/MatchLogArchive.tsx']);
+
+  const alphaTextRe = /\btext-(?:slate|emerald|rose|amber|sky|white)-\d+\/(?:[1-8]\d|90)\b/g;
+  const dimOpacityRe = /\bopacity-(?:70|75|80)\b/;
+  const smallLabelRe = /\b(?:text-2xs|text-micro|type-meta|type-label|text-xs)\b/;
+
+  const offenders: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+
+      if (!ALPHA_TEXT_ALLOWLIST.has(rel)) {
+        const alphaMatches = src.match(alphaTextRe);
+        if (alphaMatches) {
+          offenders.push(`${rel}: alpha-dimmed text (${[...new Set(alphaMatches)].join(', ')})`);
+        }
+      }
+
+      if (!DIM_SMALL_LABEL_ALLOWLIST.has(rel)) {
+        const lines = src.split('\n');
+        lines.forEach((line, idx) => {
+          if (dimOpacityRe.test(line) && smallLabelRe.test(line)) {
+            offenders.push(`${rel}:${idx + 1}: dimmed small label (${line.trim().slice(0, 100)})`);
+          }
+        });
+      }
+    }
+  };
+  walk('src/components');
+  assert.deepEqual(
+    offenders,
+    [],
+    'Small status labels and text must use full-opacity semantic tokens rather than text-*-*/80 or opacity-70/75/80',
+  );
+});
+
 test('R237 light-mode contrast: six migrated views avoid KpiTile text-white overrides and unpaired dark-only utilities', () => {
   const migratedViews = [
     'src/components/MatchLogArchive.tsx',

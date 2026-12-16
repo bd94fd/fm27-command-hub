@@ -24,9 +24,9 @@ const BAND_ACCENT: Record<AgeBandId, { bar: string; badge: string; heavyPill: st
     heavyPill: 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200',
   },
   rising: {
-    bar: 'bg-indigo-500',
-    badge: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/35',
-    heavyPill: 'border-indigo-500/50 bg-indigo-500/15 text-indigo-900 dark:text-indigo-200',
+    bar: 'bg-sky-500',
+    badge: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+    heavyPill: 'border-sky-500/50 bg-sky-500/15 text-sky-900 dark:text-sky-200',
   },
   peak: {
     bar: 'bg-emerald-500',
@@ -142,7 +142,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                         }`}
                       >
                         <span className="truncate max-w-[130px]">{shortSurname(p.name)}</span>
-                        <span className="font-mono text-2xs opacity-80 tabular-nums">
+                        <span className="font-mono text-2xs tabular-nums">
                           {formatAge(p.age)}y{hasMinutes ? ` · ${mins}'` : ''}
                         </span>
                       </button>

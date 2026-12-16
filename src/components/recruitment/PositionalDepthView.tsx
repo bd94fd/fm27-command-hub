@@ -7,6 +7,8 @@ import type { PositionBucketCode } from '../../utils/transferAudit';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import type { PositionalNeed, SquadAudit } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
+import { getPositionalDepthTone } from '../../design/statusTokens';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface PositionalDepthViewProps {
   audit: SquadAudit;
@@ -39,7 +41,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
           <span className="text-slate-500">·</span>
           <span>
             First-Team Ready U21s (≥{' '}
-            <strong className="font-mono text-teal-300">
+            <strong className="font-mono text-emerald-300">
               {audit.tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★
             </strong>
             , Starter ≥{' '}
@@ -50,19 +52,19 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
             1.0★ teenagers.
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-micro font-mono tabular-nums">
-          <span className="rounded-md bg-rose-500/15 border border-rose-500/35 px-2 py-0.5 text-rose-300">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
+          <StatusBadge tone={getPositionalDepthTone('Need Signing')}>
             Need Signing: {thinPositions.length}
-          </span>
-          <span className="rounded-md bg-teal-500/15 border border-teal-500/35 px-2 py-0.5 text-teal-300">
+          </StatusBadge>
+          <StatusBadge tone={getPositionalDepthTone('Promote Internal')}>
             Promote Internal: {promoteInternalPositions.length}
-          </span>
-          <span className="rounded-md bg-purple-500/15 border border-purple-500/35 px-2 py-0.5 text-purple-300">
+          </StatusBadge>
+          <StatusBadge tone={getPositionalDepthTone('Succession Gap')}>
             Succession: {successionGapPositions.length}
-          </span>
-          <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-amber-300">
+          </StatusBadge>
+          <StatusBadge tone={getPositionalDepthTone('Overstocked')}>
             Overstocked: {overstockedPositions.length}
-          </span>
+          </StatusBadge>
         </div>
       </div>
 
@@ -80,9 +82,9 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                 isThin
                   ? 'border-rose-500/40 bg-rose-950/20'
                   : isPromoteInternal
-                    ? 'border-teal-500/45 bg-teal-950/15'
+                    ? 'border-emerald-500/45 bg-emerald-950/15'
                     : isSuccessionGap
-                      ? 'border-purple-500/45 bg-purple-950/20'
+                      ? 'border-sky-500/45 bg-sky-950/20'
                       : isOver
                         ? 'border-amber-500/40 bg-amber-950/15'
                         : 'border-slate-800 bg-slate-900/70'
@@ -92,43 +94,50 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <h4 className="text-sm font-bold text-white">{b.label}</h4>
                   {isPromoteInternal && (
-                    <span className="rounded-md bg-teal-500/20 border border-teal-500/50 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-teal-200">
+                    <StatusBadge
+                      tone={getPositionalDepthTone('Promote Internal')}
+                      className="uppercase tracking-wide"
+                    >
                       Promote Internal
-                    </span>
+                    </StatusBadge>
                   )}
                   {isSuccessionGap && (
-                    <span className="rounded-md bg-purple-500/25 border border-purple-500/50 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-purple-200">
+                    <StatusBadge
+                      tone={getPositionalDepthTone('Succession Gap')}
+                      className="uppercase tracking-wide"
+                    >
                       Succession Gap
-                    </span>
+                    </StatusBadge>
                   )}
                 </div>
-                <span
-                  className={`text-micro font-mono tabular-nums font-bold px-2 py-0.5 rounded-md shrink-0 ${
+                <StatusBadge
+                  tone={
                     isThin
-                      ? 'bg-rose-500/20 text-rose-300'
+                      ? getPositionalDepthTone('Need Signing')
                       : isPromoteInternal
-                        ? 'bg-teal-500/20 text-teal-200'
+                        ? getPositionalDepthTone('Promote Internal')
                         : isOver
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-emerald-500/15 text-emerald-300'
-                  }`}
+                          ? getPositionalDepthTone('Overstocked')
+                          : getPositionalDepthTone('Covered')
+                  }
+                  className="font-mono tabular-nums shrink-0"
                 >
                   {b.currentCount} Senior
                   {readyYouthCount > 0 ? ` + ${readyYouthCount} Ready` : ''} (Ideal {b.idealMin}–
                   {b.idealMax})
-                </span>
+                </StatusBadge>
               </div>
 
               {isSuccessionGap && (
-                <div className="rounded-lg border border-purple-500/35 bg-purple-950/40 p-2.5 text-micro text-purple-200 leading-snug">
+                <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 p-2.5 text-micro text-sky-200 leading-snug">
                   All senior primary options are <strong>28+</strong> with{' '}
                   <strong>no U23 cover</strong> — scout a U23 successor.
                 </div>
               )}
 
               {isPromoteInternal && (
-                <div className="rounded-lg border border-teal-500/35 bg-teal-950/35 p-2.5 text-micro text-teal-100 space-y-1">
-                  <div className="font-bold flex items-center gap-1 text-teal-300">
+                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2.5 text-micro text-emerald-100 space-y-1">
+                  <div className="font-bold flex items-center gap-1 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       No External Signing Needed — Promote {readyYouthCount} First-Team Ready U21
@@ -288,7 +297,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 2. First-Team Ready U21 / Reserve Players (Meet squad rotation/starter CA floor — Promote Now) */}
               {b.firstTeamReadyYouthPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-teal-300">
+                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-emerald-300">
                     <span>First-Team Ready (U21 / Reserve — Promote)</span>
                     <span>{b.firstTeamReadyYouthPlayers.length}</span>
                   </div>
@@ -300,25 +309,19 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`rdy-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-teal-950/30 border border-teal-500/35 px-2.5 py-1.5 text-micro hover:border-teal-400/70 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-2.5 py-1.5 text-micro hover:border-emerald-400/70 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
-                            <span className="text-teal-50 font-semibold break-words">
+                            <span className="text-emerald-50 font-semibold break-words">
                               {p.name}{' '}
-                              <span className="text-2xs font-normal text-teal-200/80">
+                              <span className="text-2xs font-normal text-emerald-200">
                                 (Age {formatAge(p.age)})
                               </span>
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <span
-                                className={`rounded-md px-1.5 py-0.2 type-meta font-bold ${
-                                  isStarterQual
-                                    ? 'bg-emerald-500/20 text-emerald-300'
-                                    : 'bg-teal-500/20 text-teal-200'
-                                }`}
-                              >
+                              <StatusBadge tone={isStarterQual ? 'positive' : 'info'}>
                                 {isStarterQual ? 'Starter Level' : 'Rotation Ready'}
-                              </span>
+                              </StatusBadge>
                               <span className="type-meta font-mono text-slate-400">
                                 {formatWeeklyWage(p.wagePw, currencySymbol)}
                               </span>
@@ -337,7 +340,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 3. Secondary Versatility / Cover (Marked clearly as cover, NOT counted as separate bodies) */}
               {b.secondaryCoverPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-400/90">
+                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
                     <span>Versatility / Cover (Secondary)</span>
                     <span>+{b.secondaryCoverPlayers.length}</span>
                   </div>
@@ -350,7 +353,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25 px-2 py-1 text-micro text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span className="font-medium">{p.name}</span>
-                        <span className="text-2xs font-mono text-sky-300/80">
+                        <span className="text-2xs font-mono text-sky-300">
                           ({p.position.split(',')[0].trim()})
                         </span>
                       </button>
@@ -362,7 +365,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 4. Academy / Developing Prospects (Below First-Team CA floor — long-term pipeline) */}
               {b.academyProspectPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-purple-300/90">
+                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
                     <span>Academy / Developing (Not Senior-Ready Yet)</span>
                     <span>{b.academyProspectPlayers.length}</span>
                   </div>
@@ -377,33 +380,25 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`yth-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-purple-950/20 border border-purple-500/20 px-2.5 py-1.5 text-micro hover:border-purple-400/50 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-sky-500/25 px-2.5 py-1.5 text-micro hover:border-sky-400/50 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
-                            <span className="text-purple-100/90 font-medium break-words">
+                            <span className="text-slate-100 font-medium break-words">
                               {p.name}{' '}
-                              <span className="text-2xs text-purple-300/70">
+                              <span className="text-2xs text-slate-300">
                                 (Age {formatAge(p.age)})
                               </span>
                             </span>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                              <span
-                                className={`rounded-md px-1.5 py-0.2 type-meta font-semibold ${
-                                  isDeveloping
-                                    ? 'bg-sky-500/15 text-sky-300'
-                                    : 'bg-slate-800 text-slate-400'
-                                }`}
-                              >
+                              <StatusBadge tone={isDeveloping ? 'info' : 'neutral'}>
                                 {isDeveloping ? 'Developing U21' : 'Raw Academy'}
-                              </span>
+                              </StatusBadge>
                               {isHighCeiling && (
-                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.2 type-meta font-semibold text-amber-300">
-                                  High Ceiling
-                                </span>
+                                <StatusBadge tone="warning">High Ceiling</StatusBadge>
                               )}
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums text-amber-300/85 shrink-0">
+                          <span className="font-mono tabular-nums text-amber-300 shrink-0">
                             {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                           </span>
                         </button>
@@ -416,7 +411,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 4. On Loan In */}
               {b.onLoanPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-indigo-300">
+                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
                     <span>On Loan In</span>
                     <span>{b.onLoanPlayers.length}</span>
                   </div>
@@ -426,7 +421,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         key={`loan-${p.id}`}
                         type="button"
                         onClick={() => onSelectPlayer(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 px-2 py-1 text-micro text-indigo-200 hover:border-indigo-400 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2 py-1 text-micro text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span>{p.name}</span>
                         <span className="font-mono text-2xs text-amber-300">

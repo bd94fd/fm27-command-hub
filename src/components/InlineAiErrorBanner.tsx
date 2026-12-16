@@ -78,7 +78,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 type="button"
                 aria-expanded={showTechnicalDetails}
                 onClick={() => setShowTechnicalDetails((prev) => !prev)}
-                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 type-meta font-medium text-red-800/80 dark:text-red-300/80 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
+                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1 type-meta font-medium text-red-800 dark:text-red-300 hover:text-red-950 dark:hover:text-red-100 transition-colors cursor-pointer w-fit"
               >
                 <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
                 {showTechnicalDetails ? (
@@ -88,7 +88,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 )}
               </button>
               {showTechnicalDetails && (
-                <div className="mt-1 rounded-md border border-red-500/25 dark:border-red-900/60 bg-red-100/70 dark:bg-red-950/60 px-2.5 py-1.5 font-mono text-2xs text-red-900/90 dark:text-red-200/85 break-words">
+                <div className="mt-1 rounded-md border border-red-500/25 dark:border-red-900/60 bg-red-100/70 dark:bg-red-950/60 px-2.5 py-1.5 font-mono text-2xs text-red-900 dark:text-red-200 break-words">
                   {trimmedDetail}
                 </div>
               )}
@@ -113,7 +113,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
             type="button"
             aria-label={dismissLabel}
             onClick={onDismiss}
-            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg text-red-700/80 dark:text-red-300/80 hover:bg-red-500/15 dark:hover:bg-red-900/50 hover:text-red-900 dark:hover:text-red-100 transition-colors cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-lg text-red-700 dark:text-red-300 hover:bg-red-500/15 dark:hover:bg-red-900/50 hover:text-red-900 dark:hover:text-red-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

@@ -457,9 +457,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       case 'Squad Player':
         return <User className="h-4 w-4 text-amber-300 shrink-0" />;
       case 'Staff':
-        return <UserCheck className="h-4 w-4 text-purple-300 shrink-0" />;
+        return <UserCheck className="h-4 w-4 text-sky-300 shrink-0" />;
       case 'Scout Target':
-        return <Briefcase className="h-4 w-4 text-teal-300 shrink-0" />;
+        return <Briefcase className="h-4 w-4 text-emerald-300 shrink-0" />;
       case 'Recent':
         return <Clock3 className="h-4 w-4 text-slate-300 shrink-0" />;
       case 'Settings':

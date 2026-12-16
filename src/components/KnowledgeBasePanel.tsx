@@ -73,7 +73,7 @@ const TIER_META: Record<
   'community-benchmark': {
     label: 'Community Benchmark',
     shortLabel: 'Community Benchmark',
-    badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
   },
   'personal-heuristic': {
     label: 'Personal Heuristic',
@@ -331,10 +331,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               </div>
 
               {/* Fact-Checker Box */}
-              <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-2.5">
                 <div
                   id={accuracyCheckerHeadingId}
-                  className="flex items-center gap-2 text-xs font-bold text-indigo-300"
+                  className="flex items-center gap-2 text-xs font-bold text-sky-300"
                 >
                   <ShieldCheck aria-hidden="true" className="h-4 w-4" />
                   FM27 Accuracy Checker (Verify any tactic or AI reply)
@@ -346,7 +346,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   value={verifyInput}
                   onChange={(e) => setVerifyInput(e.target.value)}
                   placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
                 />
                 {verification && (
                   <div
@@ -741,7 +741,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   <BookOpen aria-hidden="true" className="h-4 w-4 text-amber-300" />
                   Personal Playbook — User Tactical Heuristics
                 </div>
-                <p className="text-xs text-amber-100/90 leading-relaxed">
+                <p className="text-xs text-amber-100 leading-relaxed">
                   Rules here reflect personal tactical preferences and custom club templates rather
                   than developer-verified FM27 mechanics. The AI Analyst receives these separately
                   in its Personal Playbook block.

@@ -108,9 +108,9 @@ const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
   squad: <Users className="w-4 h-4 text-sky-400" />,
   transfers: <Briefcase className="w-4 h-4 text-amber-300" />,
   analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
-  staff: <UserCheck className="w-4 h-4 text-teal-400" />,
+  staff: <UserCheck className="w-4 h-4 text-sky-400" />,
   finances: <Wallet className="w-4 h-4 text-emerald-300" />,
-  journey: <Compass className="w-4 h-4 text-purple-400" />,
+  journey: <Compass className="w-4 h-4 text-amber-300" />,
 };
 
 export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
@@ -444,7 +444,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 }}
                 className="min-h-[48px] px-3 py-2 rounded-xl border bg-slate-800/70 hover:bg-slate-800 border-slate-700/80 text-slate-100 flex items-center gap-2 text-left transition-colors cursor-pointer"
               >
-                <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
+                <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
                 <span className="text-xs font-semibold leading-tight truncate">
                   Share &amp; Export
                 </span>
@@ -501,7 +501,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                   <RefreshCw className="w-4 h-4 text-emerald-300 shrink-0" />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold">Apply App Update</div>
-                    <div className="text-2xs text-emerald-200/80 truncate">
+                    <div className="text-2xs text-emerald-200 truncate">
                       Refresh safely to load the newest build
                     </div>
                   </div>
@@ -766,7 +766,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 </div>
                 <div
                   className={`text-2xs truncate ${
-                    confirmResetPending ? 'text-rose-200/90' : 'text-slate-400'
+                    confirmResetPending ? 'text-rose-200' : 'text-slate-400'
                   }`}
                 >
                   {confirmResetPending

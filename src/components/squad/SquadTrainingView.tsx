@@ -48,18 +48,18 @@ const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string
       label: 'Defending',
     },
     physical: {
-      badge: 'border-orange-500/40 bg-orange-500/15 text-orange-200',
-      dot: 'bg-orange-400',
+      badge: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+      dot: 'bg-rose-400',
       label: 'Physical',
     },
     set_pieces: {
-      badge: 'border-violet-500/40 bg-violet-500/15 text-violet-200',
-      dot: 'bg-violet-400',
+      badge: 'border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300',
+      dot: 'bg-sky-400',
       label: 'Set Pieces',
     },
     recovery: {
-      badge: 'border-teal-500/40 bg-teal-500/15 text-teal-200',
-      dot: 'bg-teal-400',
+      badge: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+      dot: 'bg-emerald-400',
       label: 'Recovery',
     },
     rest: {
@@ -264,11 +264,13 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400">
             <div className="flex flex-wrap gap-3 font-mono">
-              <span className="text-orange-600 dark:text-orange-300">
+              <span className="text-amber-700 dark:text-amber-300">
                 High: {loadSummary.highCount}
               </span>
-              <span className="text-sky-600 dark:text-sky-300">Med: {loadSummary.mediumCount}</span>
-              <span className="text-teal-600 dark:text-teal-300">Low: {loadSummary.lowCount}</span>
+              <span className="text-sky-700 dark:text-sky-300">Med: {loadSummary.mediumCount}</span>
+              <span className="text-emerald-700 dark:text-emerald-300">
+                Low: {loadSummary.lowCount}
+              </span>
               <span className="text-slate-700 dark:text-slate-300">
                 Rest: {loadSummary.restCount}
               </span>
@@ -343,7 +345,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                           : 'Slot 3 (Extra / Rest)';
                     return (
                       <div key={sIdx} className={`rounded-lg border p-2.5 ${style.badge}`}>
-                        <div className="flex items-center justify-between text-2xs uppercase tracking-wider opacity-80">
+                        <div className="flex items-center justify-between text-2xs uppercase tracking-wider">
                           <span>{slotTitle}</span>
                           <span>{style.label}</span>
                         </div>
@@ -399,7 +401,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       key={sIdx}
                       className={`rounded-lg border px-2 py-2 text-micro leading-snug ${style.badge}`}
                     >
-                      <div className="flex items-center gap-1.5 type-meta uppercase tracking-wider opacity-80 mb-0.5">
+                      <div className="flex items-center gap-1.5 type-meta uppercase tracking-wider mb-0.5">
                         <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
                         <span>{style.label}</span>
                       </div>

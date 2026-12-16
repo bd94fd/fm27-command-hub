@@ -14,6 +14,7 @@ import {
 } from '../../utils/playerDetailFormat';
 import { formatAge } from '../../utils/squadViewHelpers';
 import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
+import { StatusBadge } from '../ui/StatusBadge';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type { CardIntelligenceSummary } from '../../utils/cardIntelligenceEngine';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -30,7 +31,7 @@ export interface OverviewTabProps {
 }
 
 const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
-  <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-900/50 p-2.5">
+  <div className="space-y-2 rounded-lg surface-elevated p-3">
     <div className="type-label text-slate-400">Why this score</div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
       {fit.attributeWeights.map((attr) => (
@@ -89,15 +90,13 @@ export function OverviewTab({
       />
 
       {/* Scouting Verdict */}
-      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 sm:p-4 space-y-2">
+      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
             Scouting Verdict
           </h3>
           {analysis.squadDepth && (
-            <span className="rounded-md bg-slate-900/95 border border-slate-700 px-2 py-0.5 type-meta font-medium text-slate-200">
-              {analysis.squadDepth.summary}
-            </span>
+            <StatusBadge tone="neutral">{analysis.squadDepth.summary}</StatusBadge>
           )}
         </div>
         <p className="text-sm text-slate-200 leading-relaxed">{analysis.scoutingVerdict}</p>
@@ -108,8 +107,8 @@ export function OverviewTab({
       </div>
 
       {/* Role in Squad: Now vs 1–3 Year Future Outlook */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div className="rounded-xl surface-recessed p-4 space-y-1">
           <div className="type-label text-emerald-400">Role in Squad · Right Now</div>
           <p className="text-slate-200 leading-relaxed">
             {analysis.squadDepth ? `${analysis.squadDepth.summary}. ` : ''}
@@ -125,7 +124,7 @@ export function OverviewTab({
             {analysis.physical.durability.stamina}/20 Stamina).
           </p>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1">
+        <div className="rounded-xl surface-recessed p-4 space-y-1">
           <div className="type-label text-sky-400">
             1–3 Year Squad Outlook · {analysis.development.stage}
           </div>
@@ -141,7 +140,7 @@ export function OverviewTab({
 
       {/* Inline In-Game Shortlist Upgrade / Replacement Callout */}
       {shortlistUpgrades.length > 0 && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-3.5 space-y-2">
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-amber-200">
               ★ In-Game Shortlist Upgrade / Replacement Ready ({shortlistUpgrades.length})
@@ -150,11 +149,11 @@ export function OverviewTab({
               Passes Strict Club Budget Gate
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className="divide-y divide-slate-800/80">
             {shortlistUpgrades.slice(0, 2).map((up) => (
               <div
                 key={up.target.uid}
-                className="rounded-lg border border-slate-800 bg-slate-950/85 p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="font-bold text-white">
@@ -162,9 +161,7 @@ export function OverviewTab({
                     <span className="font-mono type-meta text-emerald-300">
                       ({up.target.primaryPosition}, Age {formatAge(up.target.age)})
                     </span>{' '}
-                    <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta text-emerald-200">
-                      {up.tierLabel}
-                    </span>
+                    <StatusBadge tone="positive">{up.tierLabel}</StatusBadge>
                   </div>
                   <p className="type-body text-slate-300 leading-snug">{up.whyUpgradeOrHold}</p>
                 </div>
@@ -188,7 +185,7 @@ export function OverviewTab({
 
       {/* FM27 Intelligence Profile: 8-Spoke Percentile Pizza + Active Tactic & Promise Audit */}
       {cardIntel && (
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center rounded-xl surface-recessed p-4">
           <div className="md:col-span-6 flex justify-center">
             <PercentilePizzaChart
               slices={cardIntel.pizzaSlices}
@@ -197,13 +194,13 @@ export function OverviewTab({
               size={238}
             />
           </div>
-          <div className="md:col-span-6 space-y-2.5 text-xs">
+          <div className="md:col-span-6 space-y-3 text-xs">
             <div>
               <div className="type-label text-slate-400">Card Intelligence Verdict</div>
               <div className="text-sm font-bold text-white mt-0.5">{cardIntel.verdictLabel}</div>
               <p className="text-slate-300 mt-1 leading-relaxed">{cardIntel.inlineRationale}</p>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
+            <div className="border-t border-slate-800/80 pt-3 space-y-1">
               <div className="type-label text-sky-400">Active Tactic &amp; Promise Alignment</div>
               <p className="type-body text-slate-200">{cardIntel.tacticalFitNote}</p>
               <p className="type-body text-amber-300">
@@ -216,7 +213,7 @@ export function OverviewTab({
 
       {/* Strengths & Watchpoints */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5">
+        <div className="rounded-xl surface-recessed p-4 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Top Strengths
@@ -240,7 +237,7 @@ export function OverviewTab({
           )}
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5">
+        <div className="rounded-xl surface-recessed p-4 space-y-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
             <AlertTriangle className="h-3.5 w-3.5" />
             Key Watchpoints
@@ -258,7 +255,7 @@ export function OverviewTab({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-emerald-300/80">
+            <p className="text-xs text-emerald-300">
               No major attribute weaknesses (all key positional traits are 10+).
             </p>
           )}
@@ -268,7 +265,7 @@ export function OverviewTab({
       {/* Recommended Dual-Phase Setup */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {analysis.bestIpRole && (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
+          <div className="rounded-xl surface-recessed p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="type-label text-emerald-400">Best In-Possession (IP) Role</span>
               <span
@@ -295,7 +292,7 @@ export function OverviewTab({
         )}
 
         {analysis.bestOopRole && (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
+          <div className="rounded-xl surface-recessed p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="type-label text-sky-400">Best Out-of-Possession (OOP) Role</span>
               <span
@@ -324,7 +321,7 @@ export function OverviewTab({
 
       {/* Actionable Manager Advice: Durability, Development & Club DNA */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
+        <div className="rounded-xl surface-recessed p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 type-label text-slate-400">
               <span>Durability &amp; Workload</span>
@@ -344,13 +341,12 @@ export function OverviewTab({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
+        <div className="rounded-xl surface-recessed p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="type-label text-slate-400">Development &amp; Training</span>
-            <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 type-meta font-semibold text-indigo-300">
-              <TrendingUp className="h-3 w-3" />
+            <StatusBadge tone="info" icon={<TrendingUp className="h-3 w-3" />}>
               {analysis.development.stage}
-            </span>
+            </StatusBadge>
           </div>
           <div className="text-xs font-semibold text-white">{analysis.development.headline}</div>
           <div className="type-meta text-slate-300">
@@ -370,39 +366,39 @@ export function OverviewTab({
           <p className="type-body text-slate-400 leading-relaxed">{analysis.development.note}</p>
         </div>
 
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
+        <div className="surface-recessed rounded-xl p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1 type-label text-slate-400">
               <span>Club DNA Fit</span>
               <MetricInfoPopover metricId="club_dna_fit" />
             </span>
-            <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 type-meta font-mono font-bold text-emerald-300">
+            <StatusBadge tone="positive" className="font-mono font-bold">
               {analysis.clubDna.overallDnaScore}/100
-            </span>
+            </StatusBadge>
           </div>
           <div className="text-xs font-semibold text-white">
             {analysis.clubDna.bestArchetypeLabel}
           </div>
           <div className="grid grid-cols-2 gap-1.5 type-meta">
-            <div className="flex justify-between rounded-md bg-slate-900 px-2 py-1">
+            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Physical</span>
               <span className="font-mono text-slate-200">
                 {analysis.clubDna.pillarScores.physicalIntensity}
               </span>
             </div>
-            <div className="flex justify-between rounded-md bg-slate-900 px-2 py-1">
+            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Technical</span>
               <span className="font-mono text-slate-200">
                 {analysis.clubDna.pillarScores.technicalSecurity}
               </span>
             </div>
-            <div className="flex justify-between rounded-md bg-slate-900 px-2 py-1">
+            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Tactical</span>
               <span className="font-mono text-slate-200">
                 {analysis.clubDna.pillarScores.tacticalDiscipline}
               </span>
             </div>
-            <div className="flex justify-between rounded-md bg-slate-900 px-2 py-1">
+            <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Aerial</span>
               <span className="font-mono text-slate-200">
                 {analysis.clubDna.pillarScores.aerialDominance}

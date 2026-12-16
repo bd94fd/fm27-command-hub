@@ -79,7 +79,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-xl p-4 sm:p-6 space-y-5">
         <header className="space-y-1">
-          <p className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2.5 py-1 type-label text-indigo-200">
+          <p className="inline-flex items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 type-label text-sky-200">
             <Eye className="w-3.5 h-3.5" />
             Shared report · read only
           </p>

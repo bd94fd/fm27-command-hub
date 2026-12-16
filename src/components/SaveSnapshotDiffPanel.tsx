@@ -42,6 +42,8 @@ import {
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
+import { InlineMetricStrip } from './shell/InlineMetricStrip';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -395,28 +397,25 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             : 'League table standing (higher line = better table rank)';
 
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+      <div className="surface-recessed rounded-xl p-4 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2 text-xs">
           <div className="space-y-0.5">
             <div className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-slate-200">
               <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
               <span>Career Journey Trajectory ({pts.length} saves)</span>
               {journey && (
-                <span className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono type-meta text-emerald-300">
+                <StatusBadge tone="neutral" className="font-mono">
                   {journey.sameSeason
                     ? journey.toSeason
                     : `${journey.fromSeason} → ${journey.toSeason}`}
-                </span>
+                </StatusBadge>
               )}
-              <span
-                className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold ${
-                  netIsGood
-                    ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                    : 'border-rose-500/35 bg-rose-500/15 text-rose-300'
-                }`}
+              <StatusBadge
+                tone={netIsGood ? 'positive' : 'critical'}
+                className="font-mono font-bold"
               >
                 {formatVal(firstVal)} → {formatVal(lastVal)} ({netDeltaLabel})
-              </span>
+              </StatusBadge>
             </div>
             <div className="type-meta text-slate-400">{metricSubtitle}</div>
           </div>
@@ -433,7 +432,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 key={m.id}
                 type="button"
                 onClick={() => setTimelineMetric(m.id)}
-                className={`min-h-[44px] sm:min-h-[28px] px-2.5 sm:px-2 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] sm:min-h-[28px] px-3 sm:px-2 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   timelineMetric === m.id
                     ? 'bg-emerald-500/20 text-emerald-300'
                     : 'text-slate-400 hover:text-slate-200'
@@ -535,7 +534,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       </div>
 
       {snapshots.length === 1 && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 surface-recessed rounded-lg px-3 py-3 text-xs">
           <div className="min-w-0">
             <div className="font-mono font-semibold text-sky-300">
               1 snapshot stored: {snapshots[0].inGameDate} · {snapshots[0].clubName}
@@ -626,14 +625,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           </div>
 
           {!journey || !diff ? (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+            <div className="surface-strip p-3 text-xs text-slate-400">
               Select two different saves above to generate the full Journey Report.
             </div>
           ) : (
             <div className="space-y-4">
               {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+              <div className="surface-recessed rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs">
+                <div className="p-3">
                   <div className="type-label text-slate-400">Squad Size</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
@@ -654,7 +653,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <div className="p-3">
                   <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
@@ -674,7 +673,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <div className="p-3">
                   <div className="type-label text-slate-400">Player Wages (Basic)</div>
                   <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
                     <span className="text-sm font-bold text-white">
@@ -709,7 +708,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     )}
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                <div className="p-3">
                   <div className="type-label text-slate-400">Balance / Table</div>
                   <div className="mt-1 text-xs font-mono text-white truncate tabular-nums">
                     {diff.kpiDeltas.toBalance || MISSING_VALUE}
@@ -724,18 +723,18 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
               {/* Season & Competition Scope Split (League vs Cup vs Friendlies — never mixed!) */}
               {journey.competitionComparison.to && (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5">
+                <div className="surface-recessed rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-100">
                         {journey.toSeason} Competition Breakdown
                       </span>
-                      <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 font-mono type-meta text-emerald-300">
+                      <StatusBadge tone="positive" className="font-mono">
                         Competitive: {journey.competitionComparison.to.competitive.played} GP
                         {journey.competitionComparison.to.competitive.xgDiff !== null
                           ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff >= 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
                           : ''}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <span className="font-mono type-meta text-slate-400">
                       {journey.sameSeason
@@ -743,7 +742,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         : `Cross-Season (${journey.fromSeason} → ${journey.toSeason})`}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                     {(
                       [
                         {
@@ -792,7 +791,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       return (
                         <div
                           key={bucket.label}
-                          className={`rounded-lg border px-3 py-2.5 space-y-1 ${bucket.tone}`}
+                          className={`rounded-lg border px-3 py-3 space-y-1 ${bucket.tone}`}
                         >
                           <div className="flex items-center justify-between type-label">
                             <span>{bucket.label}</span>
@@ -842,39 +841,40 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
               )}
 
               {/* At-a-Glance Journey Change Summary Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 type-meta">
-                <div className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 px-3 py-2">
-                  <div className="type-label text-emerald-300/80">Improved</div>
-                  <div className="mt-0.5 font-mono font-bold text-white">
-                    {journey.improved.length} signal{journey.improved.length === 1 ? '' : 's'}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-rose-500/25 bg-rose-950/15 px-3 py-2">
-                  <div className="type-label text-rose-300/80">Worsened</div>
-                  <div className="mt-0.5 font-mono font-bold text-white">
-                    {journey.worsened.length} watchpoint{journey.worsened.length === 1 ? '' : 's'}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-sky-500/25 bg-sky-950/15 px-3 py-2">
-                  <div className="type-label text-sky-300/80">Stat Movers</div>
-                  <div className="mt-0.5 font-mono font-bold text-white">
-                    {journey.playerStatDeltas.length} player
-                    {journey.playerStatDeltas.length === 1 ? '' : 's'}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2">
-                  <div className="type-label text-slate-400">Roster Turnover</div>
-                  <div className="mt-0.5 font-mono font-bold text-white">
-                    +{diff.newgens.length} in · -{diff.departed.length} out
-                  </div>
-                </div>
-              </div>
+              <InlineMetricStrip
+                ariaLabel="Journey change summary"
+                items={[
+                  {
+                    id: 'improved',
+                    label: 'Improved',
+                    value: `${journey.improved.length} signal${journey.improved.length === 1 ? '' : 's'}`,
+                    valueClassName: 'text-emerald-300',
+                  },
+                  {
+                    id: 'worsened',
+                    label: 'Worsened',
+                    value: `${journey.worsened.length} watchpoint${journey.worsened.length === 1 ? '' : 's'}`,
+                    valueClassName: 'text-rose-300',
+                  },
+                  {
+                    id: 'stat-movers',
+                    label: 'Stat Movers',
+                    value: `${journey.playerStatDeltas.length} player${journey.playerStatDeltas.length === 1 ? '' : 's'}`,
+                    valueClassName: 'text-sky-300',
+                  },
+                  {
+                    id: 'roster-turnover',
+                    label: 'Roster Turnover',
+                    value: `+${diff.newgens.length} in · -${diff.departed.length} out`,
+                  },
+                ]}
+              />
 
               {/* Trajectory Chart */}
               {timelineSvg}
 
               {/* AI Career Journey Narrative Box */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
+              <div className="surface-recessed rounded-xl p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold text-white flex flex-wrap items-center gap-1.5">
@@ -942,8 +942,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       <p className="mt-1 text-slate-200 leading-relaxed">{aiBriefing.journeyArc}</p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="surface-strip p-3 space-y-1">
                         <div className="type-label text-emerald-400">What Improved</div>
                         <ul className="space-y-1 text-slate-200 list-disc pl-4">
                           {aiBriefing.whatImproved.map((item, idx) => (
@@ -951,7 +951,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           ))}
                         </ul>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
+                      <div className="surface-strip p-3 space-y-1">
                         <div className="type-label text-rose-400">What Worsened</div>
                         <ul className="space-y-1 text-slate-200 list-disc pl-4">
                           {aiBriefing.whatWorsened.map((item, idx) => (
@@ -959,7 +959,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           ))}
                         </ul>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1">
+                      <div className="surface-strip p-3 space-y-1">
                         <div className="type-label text-amber-300">Things To Note</div>
                         <ul className="space-y-1 text-slate-200 list-disc pl-4">
                           {aiBriefing.thingsToNote.map((item, idx) => (
@@ -969,14 +969,14 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 type-meta">
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
+                      <div className="surface-strip p-3">
                         <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
                         <p className="text-slate-200 leading-relaxed">
                           {aiBriefing.tacticalEvolution}
                         </p>
                       </div>
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+                      <div className="surface-strip p-3">
                         <div className="type-label text-amber-300 mb-1">
                           Governance &amp; Promises Audit
                         </div>
@@ -987,7 +987,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     </div>
 
                     {aiBriefing.priorityNextActions.length > 0 && (
-                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-1">
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
                         <div className="type-label text-emerald-300">Priority Next Actions</div>
                         <ol className="list-decimal pl-4 space-y-1 text-slate-200">
                           {aiBriefing.priorityNextActions.map((act, idx) => (
@@ -1048,10 +1048,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id)}
-                      className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                         active
                           ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                          : 'bg-slate-950/60 text-slate-400 border border-slate-800 hover:text-slate-200'
+                          : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1063,8 +1063,8 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
               {/* Active Tab Content */}
               {activeTab === 'summary' ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="surface-recessed rounded-xl p-3 space-y-2">
                     <div className="type-label text-emerald-400">
                       Improved ({journey.improved.length})
                     </div>
@@ -1092,7 +1092,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     )}
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+                  <div className="surface-recessed rounded-xl p-3 space-y-2">
                     <div className="type-label text-rose-400">
                       Worsened ({journey.worsened.length})
                     </div>
@@ -1118,7 +1118,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     )}
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+                  <div className="surface-recessed rounded-xl p-3 space-y-2">
                     <div className="type-label text-amber-300">
                       Things To Note ({journey.thingsToNote.length})
                     </div>
@@ -1145,7 +1145,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
+                <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
                   {activeTab === 'stats' &&
                     (journey.playerStatDeltas.length === 0 ? (
                       <div className="p-4 text-slate-400">
@@ -1155,7 +1155,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       journey.playerStatDeltas.map((p) => (
                         <div
                           key={p.uid}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
                         >
                           <div className="min-w-0">
                             <span className="font-semibold text-white">{p.name}</span>
@@ -1202,7 +1202,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       diff.risers.map((p) => (
                         <div
                           key={p.uid}
-                          className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-2 px-4 py-3"
                         >
                           <div className="min-w-0">
                             <span className="font-semibold text-white">{p.name}</span>
@@ -1232,7 +1232,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       diff.fallers.map((p) => (
                         <div
                           key={p.uid}
-                          className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-2 px-4 py-3"
                         >
                           <div className="min-w-0">
                             <span className="font-semibold text-white">{p.name}</span>
@@ -1256,7 +1256,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       diff.contractChanges.map((c) => (
                         <div
                           key={c.uid}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 px-3.5 py-2.5"
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 px-4 py-3"
                         >
                           <div>
                             <span className="font-semibold text-white">{c.name}</span>
@@ -1292,7 +1292,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       diff.newgens.map((p) => (
                         <div
                           key={p.uid}
-                          className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-2 px-4 py-3"
                         >
                           <div>
                             <span className="font-semibold text-white">{p.name}</span>
@@ -1315,7 +1315,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       diff.departed.map((p) => (
                         <div
                           key={p.uid}
-                          className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                          className="flex items-center justify-between gap-2 px-4 py-3"
                         >
                           <div>
                             <span className="font-semibold text-white">{p.name}</span>

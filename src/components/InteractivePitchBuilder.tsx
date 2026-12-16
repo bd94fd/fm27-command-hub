@@ -802,7 +802,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     if (tone === 'sky') return 'bg-sky-500/20 text-sky-300';
     if (tone === 'amber') return 'bg-amber-500/20 text-amber-300';
     if (tone === 'rose') return 'bg-rose-500/25 text-rose-200';
-    if (tone === 'purple') return 'bg-purple-500/25 text-purple-200';
+    if (tone === 'purple') return 'bg-sky-500/25 text-sky-200';
     return 'bg-slate-800 text-slate-300';
   };
 
@@ -1566,7 +1566,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                         : restNode.category === 'TRANSITION_SHUTTLE'
                           ? 'ring-1 ring-sky-400/70'
                           : restNode.category === 'ATTACKING_OUTLET'
-                            ? 'ring-1 ring-purple-400/70'
+                            ? 'ring-1 ring-amber-400/70'
                             : ''
                       : '';
 
@@ -1853,8 +1853,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       to plug gaps.
                     </div>
                   </div>
-                  <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 px-2.5 py-1.5">
-                    <div className="font-bold text-purple-300">Purple Ring</div>
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5">
+                    <div className="font-bold text-amber-300">Amber Ring</div>
                     <div className="text-slate-300 mt-0.5">
                       <strong>Outlets</strong> — stay high to pin opposition defenders and launch
                       fast breaks.
@@ -1910,7 +1910,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     : selRestNode.category === 'TRANSITION_SHUTTLE'
                       ? 'border-sky-500/35 bg-sky-500/10 text-sky-300'
                       : selRestNode.category === 'ATTACKING_OUTLET'
-                        ? 'border-purple-500/35 bg-purple-500/10 text-purple-300'
+                        ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
                         : 'border-slate-700 bg-slate-900 text-slate-300';
                 return (
                   <div className={`rounded-lg border px-3 py-2 type-meta space-y-0.5 ${badgeCls}`}>

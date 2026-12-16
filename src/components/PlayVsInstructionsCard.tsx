@@ -100,7 +100,7 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
                   `Review our Play vs Instructions check for ${report.tacticName} (${report.sampleSize} competitive matches). Which specific in-possession or out-of-possession instruction should I adjust first, and why?`,
                 )
               }
-              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Ask Analyst</span>

@@ -20,8 +20,37 @@ export type DurabilityTierKind = 'Ironman' | 'Reliable' | 'Manage Load' | 'Fragi
 
 export type RenewalRiskKind = 'Expiring Soon' | 'Monitor' | 'Secure';
 
+export type PositionalDepthStatusKind =
+  'Need Signing' | 'Promote Internal' | 'Succession Gap' | 'Overstocked' | 'Covered';
+
+export type ShortlistTierBadgeKind =
+  'emerald' | 'sky' | 'teal' | 'purple' | 'amber' | 'slate' | 'rose';
+
+export type LoanContextToneKind = 'incoming' | 'development_out' | 'wage_relief' | 'window_context';
+
+export type TrainingFocusKind =
+  | 'physical'
+  | 'tactical'
+  | 'technical'
+  | 'mental'
+  | 'recovery'
+  | 'match_prep'
+  | 'high_load'
+  | 'low_load'
+  | 'balanced';
+
 export type LegacyColorTone =
-  'emerald' | 'sky' | 'amber' | 'rose' | 'slate' | 'indigo' | 'cyan' | 'purple' | 'orange';
+  | 'emerald'
+  | 'sky'
+  | 'amber'
+  | 'rose'
+  | 'slate'
+  | 'indigo'
+  | 'cyan'
+  | 'purple'
+  | 'orange'
+  | 'teal'
+  | 'violet';
 
 export interface StatusToneStyle {
   readonly badge: string;
@@ -183,6 +212,67 @@ export function getMetaTierTone(tier: PlayerMetaEvaluation['tier']): SemanticTon
   }
 }
 
+export function getPositionalDepthTone(status: PositionalDepthStatusKind): SemanticTone {
+  switch (status) {
+    case 'Need Signing':
+      return 'critical';
+    case 'Promote Internal':
+    case 'Covered':
+      return 'positive';
+    case 'Succession Gap':
+      return 'info';
+    case 'Overstocked':
+      return 'warning';
+  }
+}
+
+export function getShortlistTierTone(badgeTone: ShortlistTierBadgeKind): SemanticTone {
+  switch (badgeTone) {
+    case 'emerald':
+      return 'positive';
+    case 'sky':
+    case 'teal':
+    case 'purple':
+      return 'info';
+    case 'amber':
+      return 'warning';
+    case 'rose':
+      return 'critical';
+    case 'slate':
+      return 'neutral';
+  }
+}
+
+export function getLoanContextTone(kind: LoanContextToneKind): SemanticTone {
+  switch (kind) {
+    case 'incoming':
+    case 'window_context':
+      return 'info';
+    case 'development_out':
+      return 'positive';
+    case 'wage_relief':
+      return 'warning';
+  }
+}
+
+export function getTrainingFocusTone(kind: TrainingFocusKind): SemanticTone {
+  switch (kind) {
+    case 'physical':
+    case 'high_load':
+      return 'warning';
+    case 'tactical':
+    case 'technical':
+    case 'match_prep':
+    case 'low_load':
+      return 'info';
+    case 'recovery':
+    case 'balanced':
+      return 'positive';
+    case 'mental':
+      return 'neutral';
+  }
+}
+
 export function mapLegacyColorToSemanticTone(color: LegacyColorTone): SemanticTone {
   switch (color) {
     case 'rose':
@@ -196,6 +286,8 @@ export function mapLegacyColorToSemanticTone(color: LegacyColorTone): SemanticTo
     case 'indigo':
     case 'cyan':
     case 'purple':
+    case 'teal':
+    case 'violet':
       return 'info';
     case 'slate':
       return 'neutral';

@@ -303,7 +303,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
-                {tab.label} <span className="font-mono text-2xs opacity-75">({tab.count})</span>
+                {tab.label} <span className="font-mono text-2xs">({tab.count})</span>
               </button>
             ))}
           </div>

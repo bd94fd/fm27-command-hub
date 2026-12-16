@@ -530,7 +530,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.label}</span>
                   {t.count !== null && (
-                    <span className="tabular-nums text-micro opacity-80">({t.count})</span>
+                    <span className="tabular-nums text-micro text-slate-400">({t.count})</span>
                   )}
                 </button>
               );
@@ -571,7 +571,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
           <div className="px-4 sm:px-6 py-2.5 bg-sky-500/10 border-b border-sky-500/30 text-xs text-sky-200 flex flex-wrap items-center gap-x-2 gap-y-1">
             <Info className="h-3.5 w-3.5 shrink-0 text-sky-300" />
             <span className="font-semibold text-sky-100">New FM27 Build Detected</span>
-            <span className="text-sky-200/80">
+            <span className="text-sky-200">
               {patchCompat.detectedBuild} · {describePatchLayout(patchCompat)} · extraction
               continued with dynamic layout inheritance
             </span>

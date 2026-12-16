@@ -48,8 +48,8 @@ type DossierTab = 'fit' | 'attributes' | 'compare';
 const TONE_TEXT: Record<string, string> = {
   emerald: 'text-emerald-300',
   sky: 'text-sky-300',
-  teal: 'text-teal-300',
-  purple: 'text-purple-300',
+  teal: 'text-emerald-300',
+  purple: 'text-sky-300',
   amber: 'text-amber-300',
   rose: 'text-rose-300',
   slate: 'text-slate-300',
@@ -58,8 +58,8 @@ const TONE_TEXT: Record<string, string> = {
 const TONE_BORDER: Record<string, string> = {
   emerald: 'border-emerald-500/40 bg-emerald-500/10',
   sky: 'border-sky-500/40 bg-sky-500/10',
-  teal: 'border-teal-500/40 bg-teal-500/10',
-  purple: 'border-purple-500/40 bg-purple-500/10',
+  teal: 'border-emerald-500/40 bg-emerald-500/10',
+  purple: 'border-sky-500/40 bg-sky-500/10',
   amber: 'border-amber-500/40 bg-amber-500/10',
   rose: 'border-rose-500/40 bg-rose-500/10',
   slate: 'border-slate-700 bg-slate-900/70',

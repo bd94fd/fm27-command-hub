@@ -185,7 +185,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       </span>
                     </div>
                     {!isMobileViewport && (
-                      <div className="type-meta text-emerald-400/80 mt-0.5">
+                      <div className="type-meta text-emerald-400 mt-0.5">
                         Tap for full Player Card →
                       </div>
                     )}
@@ -278,10 +278,10 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                         : item.abilityReadinessTier === 'starter_level'
                           ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                           : item.abilityReadinessTier === 'rotation_ready'
-                            ? 'bg-teal-500/15 border-teal-500/40 text-teal-300'
+                            ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
                             : item.abilityReadinessTier === 'developing_prospect'
                               ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
-                              : 'bg-purple-500/15 border-purple-500/35 text-purple-300'
+                              : 'bg-slate-800 border-slate-700 text-slate-300'
                     }`}
                   >
                     {item.abilityReadinessLabel}
@@ -301,7 +301,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           isBannedTag
                             ? 'bg-rose-500/20 border-rose-500/50 text-rose-300 font-bold'
                             : isPromoteTag
-                              ? 'bg-teal-500/20 border-teal-500/50 text-teal-200 font-semibold'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-semibold'
                               : isOptionTag
                                 ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
                                 : isClauseTag
@@ -319,7 +319,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 <p className="text-xs text-slate-400 leading-relaxed line-clamp-2 sm:line-clamp-none">
                   <strong className="text-slate-300">Why:</strong> {item.rationale}
                 </p>
-                <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-2 text-xs text-emerald-300/95 flex items-start gap-2">
+                <div className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-2 text-xs text-emerald-300 flex items-start gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5 text-emerald-400" />
                   <span>
                     <strong className="text-emerald-300">Action:</strong> {item.recommendedMove}

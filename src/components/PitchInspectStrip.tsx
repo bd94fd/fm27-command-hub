@@ -65,7 +65,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
       : restNode?.category === 'TRANSITION_SHUTTLE'
         ? 'border-sky-500/35 bg-sky-950/35 text-sky-200'
         : restNode?.category === 'ATTACKING_OUTLET'
-          ? 'border-purple-500/35 bg-purple-950/35 text-purple-200'
+          ? 'border-amber-500/35 bg-amber-950/35 text-amber-200'
           : 'border-slate-700 bg-slate-900/70 text-slate-300';
 
   const durToneClass =

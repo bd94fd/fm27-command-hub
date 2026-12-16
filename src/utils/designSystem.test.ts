@@ -135,3 +135,79 @@ test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions 
     );
   }
 });
+
+test('R236 status palette gate: zero non-canonical hue classes outside R237-owned parallel files', () => {
+  const R237_PARALLEL_HUE_ALLOWLIST = new Set([
+    'src/components/MatchPrepCard.tsx',
+    'src/components/squad/SquadProgressionView.tsx',
+  ]);
+  const nonCanonicalHueRe =
+    /\b(?:bg|text|border|ring|from|to|via)-(?:purple|teal|indigo|cyan|orange|violet)-\d+/g;
+  const offenders: string[] = [];
+
+  for (const { file, text } of sources()) {
+    const rel = file.replace(/\\/g, '/');
+    if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
+    if (R237_PARALLEL_HUE_ALLOWLIST.has(rel)) continue;
+    const matches = text.match(nonCanonicalHueRe);
+    if (matches) {
+      offenders.push(`${rel}: ${[...new Set(matches)].join(', ')}`);
+    }
+  }
+
+  assert.deepEqual(
+    offenders,
+    [],
+    'Use canonical semantic tones (emerald, sky, amber, rose, slate) or <StatusBadge> instead of purple/teal/indigo/cyan/orange/violet',
+  );
+});
+
+test('R236 surface & spacing ratchet: zero half-step paddings or dark nested boxes in the 7 flattened hotspots and capped repo-wide', () => {
+  const FLATTENED_HOTSPOTS = new Set([
+    'src/components/recruitment/TransferDecisionsView.tsx',
+    'src/components/recruitment/ContractHorizonView.tsx',
+    'src/components/recruitment/ContractExpiryCentre.tsx',
+    'src/components/recruitment/LoanStrategyView.tsx',
+    'src/components/recruitment/ShortlistView.tsx',
+    'src/components/player-detail/OverviewTab.tsx',
+    'src/components/SaveSnapshotDiffPanel.tsx',
+  ]);
+  const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
+  const darkBoxRe = /\bbg-slate-950\/(?:60|70|75|80|85|90)\b/g;
+
+  const hotspotViolations: string[] = [];
+  let totalHalfStepPaddings = 0;
+  let totalDarkBoxes = 0;
+
+  for (const { file, text } of sources()) {
+    const rel = file.replace(/\\/g, '/');
+    if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
+    const halfSteps = (text.match(halfStepPaddingRe) ?? []).length;
+    const darkBoxes = (text.match(darkBoxRe) ?? []).length;
+    totalHalfStepPaddings += halfSteps;
+    totalDarkBoxes += darkBoxes;
+
+    if (FLATTENED_HOTSPOTS.has(rel)) {
+      if (halfSteps > 0) {
+        hotspotViolations.push(`${rel}: ${halfSteps} legacy half-step padding token(s)`);
+      }
+      if (darkBoxes > 0) {
+        hotspotViolations.push(`${rel}: ${darkBoxes} legacy bg-slate-950/* nested box token(s)`);
+      }
+    }
+  }
+
+  assert.deepEqual(
+    hotspotViolations,
+    [],
+    'Flattened R236 hotspot files must stay at 0 half-step paddings and 0 bg-slate-950/* nested dark boxes',
+  );
+  assert.ok(
+    totalHalfStepPaddings <= 510,
+    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 510); use p-3 / p-4 / px-3 / py-2 instead`,
+  );
+  assert.ok(
+    totalDarkBoxes <= 281,
+    `Repo-wide bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 281); use surface-recessed / surface-strip / InlineMetricStrip instead`,
+  );
+});

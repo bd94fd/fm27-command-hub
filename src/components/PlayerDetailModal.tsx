@@ -395,6 +395,152 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       });
   };
 
+  const dual = evaluateDualPhaseRoles(player, 1);
+  const headerPills: PrioritizedStatusPill[] = [];
+
+  if (player.activeSuspensions && player.activeSuspensions.length > 0) {
+    const nextBan = player.activeSuspensions.find((b) =>
+      isSuspensionActiveForCompetition(b, nextCompetitionName),
+    );
+    const firstBan = nextBan || player.activeSuspensions[0];
+    if (nextBan) {
+      headerPills.push({
+        id: 'active-ban',
+        label: `BANNED (${nextBan.matchesRemaining}m)`,
+        ariaLabel: `Suspended for ${nextBan.matchesRemaining} matches`,
+        tone: getAvailabilityTone('banned'),
+        priority: STATUS_PRIORITY.availabilityCritical,
+      });
+    } else {
+      const scopeLabel = firstBan.scope === 'cup' ? 'CUP BAN ONLY' : 'OTHER-COMP BAN';
+      headerPills.push({
+        id: 'other-comp-ban',
+        label: `${scopeLabel} (${firstBan.matchesRemaining}m)`,
+        ariaLabel: `Suspended in another competition for ${firstBan.matchesRemaining} matches`,
+        tone: getAvailabilityTone('cup-ban'),
+        priority: STATUS_PRIORITY.availabilityWarning,
+      });
+    }
+  }
+
+  if (player.status === 'Injured') {
+    headerPills.push({
+      id: 'injured',
+      label: 'INJURED',
+      ariaLabel: 'Currently injured',
+      tone: getAvailabilityTone('injured'),
+      priority: STATUS_PRIORITY.availabilityCritical + 1,
+    });
+  }
+
+  headerPills.push({
+    id: 'star-rating',
+    label: `${player.ability.toFixed(1)}★ / ${player.potential.toFixed(1)}★`,
+    ariaLabel: `Current ability ${player.ability.toFixed(1)} stars, potential ${player.potential.toFixed(1)} stars`,
+    title: 'Star rating relative to your current squad',
+    tone: 'warning',
+    priority: STATUS_PRIORITY.verdictOrFit,
+  });
+
+  if (analysis.bestIpRole) {
+    headerPills.push({
+      id: 'best-fit',
+      label: `Best Fit: ${analysis.bestIpRole.role.name} · ${analysis.bestIpRole.fitPct}%`,
+      ariaLabel: `Best role fit ${analysis.bestIpRole.role.name} at ${analysis.bestIpRole.fitPct} percent`,
+      tone: 'info',
+      priority: STATUS_PRIORITY.verdictOrFit + 1,
+    });
+  }
+
+  if (player.onLoan) {
+    headerPills.push({
+      id: 'on-loan',
+      label: 'On Loan',
+      ariaLabel: 'On loan',
+      tone: getAvailabilityTone('loan'),
+      priority: STATUS_PRIORITY.availabilityInfo,
+    });
+  }
+
+  if (player.onTrial) {
+    headerPills.push({
+      id: 'on-trial',
+      label: 'On Trial',
+      ariaLabel: 'On trial',
+      tone: getAvailabilityTone('trial'),
+      priority: STATUS_PRIORITY.availabilityInfo + 1,
+    });
+  }
+
+  if (player.squadUnit && player.squadUnit !== 'First Team') {
+    headerPills.push({
+      id: 'squad-unit',
+      label: player.squadUnit,
+      ariaLabel: `Squad unit: ${player.squadUnit}`,
+      tone: 'info',
+      priority: STATUS_PRIORITY.secondaryMeta,
+      detailLabel: 'Squad Unit',
+      detailValue: player.squadUnit,
+    });
+  }
+
+  if (player.isCaptain) {
+    headerPills.push({
+      id: 'captain',
+      label: 'Club Captain',
+      ariaLabel: 'Club Captain',
+      tone: 'warning',
+      priority: STATUS_PRIORITY.secondaryMeta + 1,
+      detailLabel: 'Leadership',
+      detailValue: 'Club Captain',
+    });
+  } else if (player.isViceCaptain) {
+    headerPills.push({
+      id: 'vice-captain',
+      label: 'Vice-Captain',
+      ariaLabel: 'Vice-Captain',
+      tone: 'info',
+      priority: STATUS_PRIORITY.secondaryMeta + 1,
+      detailLabel: 'Leadership',
+      detailValue: 'Vice-Captain',
+    });
+  }
+
+  if (dual.bestInPossession || dual.bestOutOfPossession) {
+    const dualText = `IP ${dual.bestInPossession?.name ?? MISSING_VALUE} · OOP ${dual.bestOutOfPossession?.name ?? MISSING_VALUE}`;
+    headerPills.push({
+      id: 'dual-phase',
+      label: dualText,
+      ariaLabel: `Dual-phase roles: ${dualText}`,
+      title: 'FM27 Touchline Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
+      tone: 'neutral',
+      priority: STATUS_PRIORITY.secondaryMeta + 2,
+      detailLabel: 'Dual-Phase Roles',
+      detailValue: dualText,
+    });
+  }
+
+  if (player.morale) {
+    const moraleLower = player.morale.toLowerCase();
+    const moraleTone =
+      moraleLower.includes('superb') || moraleLower.includes('very good')
+        ? 'positive'
+        : moraleLower.includes('poor') || moraleLower.includes('abysmal')
+          ? 'critical'
+          : 'neutral';
+    headerPills.push({
+      id: 'morale',
+      label: `Morale: ${player.morale}`,
+      ariaLabel: `Morale: ${player.morale}`,
+      tone: moraleTone,
+      priority: STATUS_PRIORITY.secondaryMeta + 3,
+      detailLabel: 'Morale',
+      detailValue: player.morale,
+    });
+  }
+
+  const metaEval = evaluatePlayerMetaScore(player);
+
   return (
     <MobileSheetFrame
       isOpen={Boolean(player)}
@@ -431,180 +577,29 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               {realNumber ? `#${realNumber}` : posCode}
             </div>
             <div className="space-y-1 min-w-0 flex-1">
-              {(() => {
-                const dual = evaluateDualPhaseRoles(player, 1);
-                const headerPills: PrioritizedStatusPill[] = [];
-
-                if (player.activeSuspensions && player.activeSuspensions.length > 0) {
-                  const nextBan = player.activeSuspensions.find((b) =>
-                    isSuspensionActiveForCompetition(b, nextCompetitionName),
-                  );
-                  const firstBan = nextBan || player.activeSuspensions[0];
-                  if (nextBan) {
-                    headerPills.push({
-                      id: 'active-ban',
-                      label: `BANNED (${nextBan.matchesRemaining}m)`,
-                      ariaLabel: `Suspended for ${nextBan.matchesRemaining} matches`,
-                      tone: getAvailabilityTone('banned'),
-                      priority: STATUS_PRIORITY.availabilityCritical,
-                    });
-                  } else {
-                    const scopeLabel = firstBan.scope === 'cup' ? 'CUP BAN ONLY' : 'OTHER-COMP BAN';
-                    headerPills.push({
-                      id: 'other-comp-ban',
-                      label: `${scopeLabel} (${firstBan.matchesRemaining}m)`,
-                      ariaLabel: `Suspended in another competition for ${firstBan.matchesRemaining} matches`,
-                      tone: getAvailabilityTone('cup-ban'),
-                      priority: STATUS_PRIORITY.availabilityWarning,
-                    });
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h2
+                  className={
+                    onSelectPlayer && squadPlayers.length > 1
+                      ? 'sr-only sm:not-sr-only text-base sm:text-lg font-bold text-white leading-tight break-words'
+                      : 'text-base sm:text-lg font-bold text-white leading-tight break-words'
                   }
-                }
-
-                if (player.status === 'Injured') {
-                  headerPills.push({
-                    id: 'injured',
-                    label: 'INJURED',
-                    ariaLabel: 'Currently injured',
-                    tone: getAvailabilityTone('injured'),
-                    priority: STATUS_PRIORITY.availabilityCritical + 1,
-                  });
-                }
-
-                headerPills.push({
-                  id: 'star-rating',
-                  label: `${player.ability.toFixed(1)}★ / ${player.potential.toFixed(1)}★`,
-                  ariaLabel: `Current ability ${player.ability.toFixed(1)} stars, potential ${player.potential.toFixed(1)} stars`,
-                  title: 'Star rating relative to your current squad',
-                  tone: 'warning',
-                  priority: STATUS_PRIORITY.verdictOrFit,
-                });
-
-                if (analysis.bestIpRole) {
-                  headerPills.push({
-                    id: 'best-fit',
-                    label: `Best Fit: ${analysis.bestIpRole.role.name} · ${analysis.bestIpRole.fitPct}%`,
-                    ariaLabel: `Best role fit ${analysis.bestIpRole.role.name} at ${analysis.bestIpRole.fitPct} percent`,
-                    tone: 'info',
-                    priority: STATUS_PRIORITY.verdictOrFit + 1,
-                  });
-                }
-
-                if (player.onLoan) {
-                  headerPills.push({
-                    id: 'on-loan',
-                    label: 'On Loan',
-                    ariaLabel: 'On loan',
-                    tone: getAvailabilityTone('loan'),
-                    priority: STATUS_PRIORITY.availabilityInfo,
-                  });
-                }
-
-                if (player.onTrial) {
-                  headerPills.push({
-                    id: 'on-trial',
-                    label: 'On Trial',
-                    ariaLabel: 'On trial',
-                    tone: getAvailabilityTone('trial'),
-                    priority: STATUS_PRIORITY.availabilityInfo + 1,
-                  });
-                }
-
-                if (player.squadUnit && player.squadUnit !== 'First Team') {
-                  headerPills.push({
-                    id: 'squad-unit',
-                    label: player.squadUnit,
-                    ariaLabel: `Squad unit: ${player.squadUnit}`,
-                    tone: 'info',
-                    priority: STATUS_PRIORITY.secondaryMeta,
-                    detailLabel: 'Squad Unit',
-                    detailValue: player.squadUnit,
-                  });
-                }
-
-                if (player.isCaptain) {
-                  headerPills.push({
-                    id: 'captain',
-                    label: 'Club Captain',
-                    ariaLabel: 'Club Captain',
-                    tone: 'warning',
-                    priority: STATUS_PRIORITY.secondaryMeta + 1,
-                    detailLabel: 'Leadership',
-                    detailValue: 'Club Captain',
-                  });
-                } else if (player.isViceCaptain) {
-                  headerPills.push({
-                    id: 'vice-captain',
-                    label: 'Vice-Captain',
-                    ariaLabel: 'Vice-Captain',
-                    tone: 'info',
-                    priority: STATUS_PRIORITY.secondaryMeta + 1,
-                    detailLabel: 'Leadership',
-                    detailValue: 'Vice-Captain',
-                  });
-                }
-
-                if (dual.bestInPossession || dual.bestOutOfPossession) {
-                  const dualText = `IP ${dual.bestInPossession?.name ?? MISSING_VALUE} · OOP ${dual.bestOutOfPossession?.name ?? MISSING_VALUE}`;
-                  headerPills.push({
-                    id: 'dual-phase',
-                    label: dualText,
-                    ariaLabel: `Dual-phase roles: ${dualText}`,
-                    title:
-                      'FM27 Touchline Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
-                    tone: 'neutral',
-                    priority: STATUS_PRIORITY.secondaryMeta + 2,
-                    detailLabel: 'Dual-Phase Roles',
-                    detailValue: dualText,
-                  });
-                }
-
-                if (player.morale) {
-                  const moraleLower = player.morale.toLowerCase();
-                  const moraleTone =
-                    moraleLower.includes('superb') || moraleLower.includes('very good')
-                      ? 'positive'
-                      : moraleLower.includes('poor') || moraleLower.includes('abysmal')
-                        ? 'critical'
-                        : 'neutral';
-                  headerPills.push({
-                    id: 'morale',
-                    label: `Morale: ${player.morale}`,
-                    ariaLabel: `Morale: ${player.morale}`,
-                    tone: moraleTone,
-                    priority: STATUS_PRIORITY.secondaryMeta + 3,
-                    detailLabel: 'Morale',
-                    detailValue: player.morale,
-                  });
-                }
-
-                return (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h2
-                      className={
-                        onSelectPlayer && squadPlayers.length > 1
-                          ? 'sr-only sm:not-sr-only text-base sm:text-lg font-bold text-white leading-tight break-words'
-                          : 'text-base sm:text-lg font-bold text-white leading-tight break-words'
-                      }
-                    >
-                      {player.name}
-                    </h2>
-                    <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200">
-                      {player.position}
-                    </span>
-                    <StatusPillOverflow
-                      pills={headerPills}
-                      maxVisible={STATUS_PILL_CAPS.modalHeader}
-                      popoverAriaLabel="Additional player status"
-                      size="sm"
-                      trailingSlot={
-                        <span className="hidden sm:inline-flex">
-                          <MetaRatingBadge player={player} />
-                        </span>
-                      }
-                    />
-                  </div>
-                );
-              })()}
+                >
+                  {player.name}
+                </h2>
+                <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200">
+                  {player.position}
+                </span>
+                <span className="hidden sm:inline-flex">
+                  <StatusPillOverflow
+                    pills={headerPills}
+                    maxVisible={STATUS_PILL_CAPS.modalHeader}
+                    popoverAriaLabel="Additional player status"
+                    size="sm"
+                    trailingSlot={<MetaRatingBadge player={player} />}
+                  />
+                </span>
+              </div>
               <p className="type-body sm:text-xs text-slate-400 leading-snug">
                 Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
                 {formatFootLabel(player)}
@@ -688,7 +683,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               data-tab-fade="left"
               className="sm:hidden pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-slate-950 via-slate-950/85 to-transparent flex items-center justify-start pl-1"
             >
-              <ChevronLeft className="h-3.5 w-3.5 text-slate-400/90" />
+              <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
             </div>
           )}
           {tabScrollFade.canScrollRight && (
@@ -697,57 +692,23 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               data-tab-fade="right"
               className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-slate-950 via-slate-950/85 to-transparent flex items-center justify-end pr-1.5"
             >
-              <ChevronRight className="h-3.5 w-3.5 text-slate-400/90" />
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
             </div>
           )}
         </div>
       }
     >
       {/* Mobile-only compact intelligence tags & 44px action bar (keeps sticky sheet header slim on Android) */}
-      <div className="sm:hidden space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-950/60 p-3">
+      <div className="sm:hidden space-y-2.5 rounded-xl border surface-recessed p-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {analysis.bestIpRole && (
-            <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
-              Best Fit: {analysis.bestIpRole.role.name} · {analysis.bestIpRole.fitPct}%
-            </span>
-          )}
-          {(() => {
-            const meta = evaluatePlayerMetaScore(player);
-            return meta.metaScore !== null ? (
-              <MetaRatingBadge player={player} className="text-micro" />
-            ) : null;
-          })()}
-          {player.squadUnit && player.squadUnit !== 'First Team' && (
-            <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-micro font-semibold text-indigo-300">
-              {player.squadUnit}
-            </span>
-          )}
-          {player.onLoan && (
-            <span className="rounded-md bg-purple-500/15 border border-purple-500/35 px-2 py-0.5 text-micro font-semibold text-purple-300">
-              On Loan
-            </span>
-          )}
-          {player.onTrial && (
-            <span className="rounded-md bg-cyan-500/15 border border-cyan-500/35 px-2 py-0.5 text-micro font-semibold text-cyan-300">
-              On Trial
-            </span>
-          )}
-          {player.isCaptain && (
-            <span className="rounded-md bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 text-micro font-semibold text-amber-300">
-              Club Captain
-            </span>
-          )}
-          {player.isViceCaptain && !player.isCaptain && (
-            <span className="rounded-md bg-sky-500/15 border border-sky-500/40 px-2 py-0.5 text-micro font-semibold text-sky-300">
-              Vice-Captain
-            </span>
-          )}
-          {player.morale && (
-            <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-micro text-slate-300">
-              Morale: {player.morale}
-            </span>
-          )}
-          <span className="rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 text-micro text-slate-400">
+          <StatusPillOverflow
+            pills={headerPills}
+            maxVisible={STATUS_PILL_CAPS.modalHeader}
+            popoverAriaLabel="Additional player status"
+            size="sm"
+            trailingSlot={metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null}
+          />
+          <span className="rounded-md bg-slate-900 border border-slate-800 px-2 py-0.5 type-meta text-slate-400">
             {player.personality} · exp {formatContractExpiry(player.expires)}
           </span>
         </div>

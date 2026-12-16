@@ -240,15 +240,12 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               }}
             />
           ) : (
-            <ul className="space-y-2">
+            <ul className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
               {visibleRows.map((row) => {
                 const badge = urgencyBadge(row);
                 const activeDecision = row.decision;
                 return (
-                  <li
-                    key={row.key}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2"
-                  >
+                  <li key={row.key} className="py-3 first:pt-1 last:pb-1 space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         {row.kind === 'player' && onSelectPlayer ? (
@@ -298,38 +295,44 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {row.recommendation}
-                    </p>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-w-0 flex-1">
+                        {row.recommendation}
+                      </p>
 
-                    <div
-                      role="group"
-                      aria-label={`Plan for ${row.name}`}
-                      className="grid grid-cols-3 gap-1.5"
-                    >
-                      {DECISION_LABELS.map((option) => {
-                        const isActive = activeDecision === option.id;
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            aria-pressed={isActive}
-                            onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                            className={`min-h-11 rounded-lg border px-2 text-xs font-semibold transition-colors cursor-pointer ${
-                              isActive
-                                ? option.active
-                                : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            }`}
-                          >
-                            {option.label}
-                            {row.suggestedDecision === option.id && (
-                              <span className="ml-1 text-2xs opacity-70" aria-hidden="true">
-                                •
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
+                      <div
+                        role="group"
+                        aria-label={`Plan for ${row.name}`}
+                        className="inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        {DECISION_LABELS.map((option) => {
+                          const isActive = activeDecision === option.id;
+                          const isSuggested =
+                            activeDecision === null && row.suggestedDecision === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
+                              className={`min-h-11 sm:min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                                isActive
+                                  ? `border ${option.active}`
+                                  : isSuggested
+                                    ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                    : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {option.label}
+                              {row.suggestedDecision === option.id && (
+                                <span className="ml-1 text-2xs" aria-hidden="true">
+                                  •
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </li>
                 );
