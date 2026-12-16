@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   COMPANION_STORE_REGISTRY,
+  clearAllCompanionStores,
   normalizeCompanionStoresBackup,
   readCompanionStoresForBackup,
   readCurrentCompanionStoresSummary,
@@ -257,4 +258,61 @@ test('replaceCompanionStores clears all eight keys on undefined (legacy restore)
   // Legacy restore (undefined) clears all 8 keys cleanly
   assert.equal(replaceCompanionStores(undefined, storage), true);
   assert.deepEqual(storage.dump(), {});
+});
+
+test('clearAllCompanionStores removes every registered companion key while preserving global preferences', () => {
+  const globalPrefs: Record<string, string> = {
+    fm27_view_prefs_v1: '{"theme":"dark"}',
+    fm27_recent_views_v1: '["squad"]',
+    fm27_squad_custom_columns_v1: '["age","wage"]',
+    fm27_usage_signals_v1: '{"count":3}',
+    fm27_developer_diagnostics_v1: 'true',
+    fm27_pwa_install_dismissed_v1: '1',
+    fm27_decode_target_v1: 'device',
+    fm27_hub_access_token_v1: 'secret-token',
+  };
+  const storage = createMemoryStorage(globalPrefs);
+  assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
+  assert.equal(Object.keys(storage.dump()).length, 16);
+
+  assert.equal(clearAllCompanionStores(storage), true);
+
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    assert.equal(
+      storage.getItem(entry.storageKey),
+      null,
+      `Expected ${entry.storageKey} to be removed`,
+    );
+  }
+  assert.deepEqual(storage.dump(), globalPrefs);
+});
+
+test('clearAllCompanionStores handles null storage and continues clearing remaining keys on error', () => {
+  assert.equal(clearAllCompanionStores(null), false);
+
+  const storage = createMemoryStorage();
+  assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
+
+  const failingKey = COMPANION_STORE_REGISTRY[2].storageKey;
+  const flakyStorage: StorageLike = {
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => storage.setItem(key, value),
+    removeItem: (key) => {
+      if (key === failingKey) {
+        throw new Error('SecurityError');
+      }
+      storage.removeItem(key);
+    },
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(clearAllCompanionStores(flakyStorage), false);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // The failing key remains, while all other 7 keys were still cleared
+  assert.deepEqual(Object.keys(storage.dump()), [failingKey]);
 });

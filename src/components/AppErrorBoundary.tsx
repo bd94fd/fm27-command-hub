@@ -424,7 +424,13 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
         cancelPendingRestore: this.props.onCancelPendingRestore,
       });
     } catch {
-      // ignore storage errors
+      // Ensure companion stores are still cleared if IndexedDB teardown threw.
+      try {
+        const { clearAllCompanionStores } = await import('../services/companionStores');
+        clearAllCompanionStores();
+      } catch {
+        // ignore storage errors
+      }
     }
     this.setState({ hasError: false, errorMessage: '', isResetting: false });
     if (typeof window !== 'undefined') {

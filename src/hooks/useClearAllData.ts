@@ -22,11 +22,21 @@ export interface ClearAllDataDeps {
   clearProgression?: () => Promise<void> | void;
   clearSaveCache?: () => Promise<void>;
   clearChatHistory?: () => Promise<void> | void;
+  clearCompanionStores?: () => Promise<void> | void | boolean;
+  clearTacticOverrides?: () => Promise<void> | void;
+  resetBinaryDictionary?: () => Promise<void> | void;
   loadClearModules?: () => Promise<
     [
       { clearProgressionArchive: () => void },
       { clearAllSaveCache: () => Promise<void> },
       { clearAllChatHistory: () => void },
+    ]
+  >;
+  loadCompanionAndOverrideModules?: () => Promise<
+    [
+      { clearAllCompanionStores: () => boolean },
+      { clearTacticRoleOverrides: () => unknown },
+      { resetFm27BinaryDictionary: () => unknown },
     ]
   >;
   scheduleResume?: (fn: () => void) => void;
@@ -37,7 +47,15 @@ export const CONFIRM_WINDOW_MS = 5000;
 
 export type ClearBrowserStorageDeps = Pick<
   ClearAllDataDeps,
-  'clearPersisted' | 'clearProgression' | 'clearSaveCache' | 'clearChatHistory' | 'loadClearModules'
+  | 'clearPersisted'
+  | 'clearProgression'
+  | 'clearSaveCache'
+  | 'clearChatHistory'
+  | 'clearCompanionStores'
+  | 'clearTacticOverrides'
+  | 'resetBinaryDictionary'
+  | 'loadClearModules'
+  | 'loadCompanionAndOverrideModules'
 > & {
   pauseAutosave?: () => void;
   cancelPendingRestore?: () => void;
@@ -46,8 +64,9 @@ export type ClearBrowserStorageDeps = Pick<
 /**
  * Shared storage teardown used by both `useClearAllData` and `AppErrorBoundary`.
  * Pauses autosave when callbacks are available, wipes persisted state, progression
- * history, chat history, and cached saves, then clears persisted state once more
- * to catch any late IndexedDB write.
+ * history, chat history, cached saves, all registered companion stores, tactic
+ * role overrides, and resets the binary dictionary, then clears persisted state
+ * once more to catch any late IndexedDB write.
  */
 export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {}): Promise<void> {
   const {
@@ -57,11 +76,20 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     clearProgression,
     clearSaveCache,
     clearChatHistory,
+    clearCompanionStores,
+    clearTacticOverrides,
+    resetBinaryDictionary,
     loadClearModules = () =>
       Promise.all([
         import('../utils/progressionDiff'),
         import('../services/saveCache'),
         import('../services/chatStorage'),
+      ]),
+    loadCompanionAndOverrideModules = () =>
+      Promise.all([
+        import('../services/companionStores'),
+        import('../utils/fm27TacticRoleInference'),
+        import('../utils/fm27BinaryDictionary'),
       ]),
   } = deps;
 
@@ -78,6 +106,20 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await (clearProgression ? clearProgression() : clearProgressionArchive());
     await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
     await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
+  }
+  if (clearCompanionStores && clearTacticOverrides && resetBinaryDictionary) {
+    await clearCompanionStores();
+    await clearTacticOverrides();
+    await resetBinaryDictionary();
+  } else {
+    const [
+      { clearAllCompanionStores },
+      { clearTacticRoleOverrides },
+      { resetFm27BinaryDictionary },
+    ] = await loadCompanionAndOverrideModules();
+    await (clearCompanionStores ? clearCompanionStores() : clearAllCompanionStores());
+    await (clearTacticOverrides ? clearTacticOverrides() : clearTacticRoleOverrides());
+    await (resetBinaryDictionary ? resetBinaryDictionary() : resetFm27BinaryDictionary());
   }
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
   await clearPersisted();

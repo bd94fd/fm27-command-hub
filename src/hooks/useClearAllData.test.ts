@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runClearAllData } from './useClearAllData.ts';
+import { COMPANION_STORE_REGISTRY } from '../services/companionStores.ts';
+import { FM27_STORAGE_KEY, FM27_TRACKED_TARGETS_KEY } from '../services/fmStorage.ts';
+import {
+  FM27_DICTIONARY_STORAGE_KEY,
+  createSeedFm27BinaryDictionary,
+  loadFm27BinaryDictionary,
+  upsertRoleDictionaryMapping,
+} from '../utils/fm27BinaryDictionary.ts';
+import { saveTacticRoleOverride } from '../utils/fm27TacticRoleInference.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -134,6 +143,195 @@ test('runClearAllData resumes autosave when dynamic module or saveCache wipe rej
           },
           { clearAllChatHistory: () => {} },
         ],
+        notifyError: (msg) => errors.push(msg),
+        scheduleResume: (fn) => fn(),
+      },
+    );
+
+    assert.equal(ok, false);
+    assert.equal(resumed, true);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0] ?? '', /Could not clear saved data/i);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('runClearAllData wipes all 11 canonical campaign keys and both override stores while preserving global preferences', async () => {
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: mockLocalStorage },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    // 1. Seed all 3 core fmStorage keys
+    const coreKeys = [
+      FM27_STORAGE_KEY,
+      'fm27_command_hub_prev_snapshot_v1',
+      FM27_TRACKED_TARGETS_KEY,
+    ];
+    for (const key of coreKeys) {
+      mockLocalStorage.setItem(key, JSON.stringify({ seeded: key }));
+    }
+
+    // 2. Seed all 8 companion stores from COMPANION_STORE_REGISTRY
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      mockLocalStorage.setItem(entry.storageKey, JSON.stringify({ seeded: entry.id }));
+    }
+
+    // 3. Seed both override stores (tactic role overrides + custom binary dictionary entry)
+    saveTacticRoleOverride({
+      tacticKey: 'high_press#0',
+      slotIndex: 9,
+      phase: 'ip',
+      roleName: 'Shadow Striker',
+      positionCode: 'AMC',
+      binaryFingerprint: 'fp-custom-9',
+    });
+    const dict = loadFm27BinaryDictionary();
+    upsertRoleDictionaryMapping(dict, {
+      positionCode: 'ST',
+      phase: 'ip',
+      roleBits: 'custom-role-bits-999',
+      roleName: 'Channel Forward',
+      provenance: 'user_confirmed',
+    });
+    assert.ok(mockLocalStorage.getItem('fm27_tactic_role_overrides_v1'));
+    assert.ok(
+      mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY)?.includes('custom-role-bits-999'),
+    );
+
+    // 4. Seed all 8 global device preference keys (must survive reset)
+    const globalPrefs: Record<string, string> = {
+      fm27_view_prefs_v1: '{"theme":"dark"}',
+      fm27_recent_views_v1: '["hub","tactics"]',
+      fm27_squad_custom_columns_v1: '["age","wage","rating"]',
+      fm27_usage_signals_v1: '{"sessions":4}',
+      fm27_developer_diagnostics_v1: 'true',
+      fm27_pwa_install_dismissed_v1: '1',
+      fm27_decode_target_v1: 'device',
+      fm27_hub_access_token_v1: 'local-token-xyz',
+    };
+    for (const [key, value] of Object.entries(globalPrefs)) {
+      mockLocalStorage.setItem(key, value);
+    }
+
+    const events: string[] = [];
+    const toasts: string[] = [];
+
+    const ok = await runClearAllData(
+      {
+        pauseAutosave: () => events.push('pause'),
+        cancelPendingRestore: () => events.push('cancelRestore'),
+        resumeAutosave: () => events.push('resume'),
+        onCleared: () => events.push('cleared'),
+        onResetNonce: () => events.push('resetNonce'),
+        showToast: (msg) => toasts.push(msg),
+      },
+      {
+        scheduleResume: (fn) => fn(),
+      },
+    );
+
+    assert.equal(ok, true);
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'cleared', 'resetNonce', 'resume']);
+    assert.deepEqual(toasts, ['All saved data and cached snapshots cleared.']);
+
+    // All 3 core keys removed
+    for (const key of coreKeys) {
+      assert.equal(mockLocalStorage.getItem(key), null, `Expected core key ${key} to be cleared`);
+    }
+
+    // All 8 companion store keys removed
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(
+        mockLocalStorage.getItem(entry.storageKey),
+        null,
+        `Expected companion key ${entry.storageKey} to be cleared`,
+      );
+    }
+
+    // Tactic role overrides removed
+    assert.equal(mockLocalStorage.getItem('fm27_tactic_role_overrides_v1'), null);
+
+    // Binary dictionary reset to seed state (custom user_confirmed mapping removed)
+    const rawDict = mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
+    assert.ok(rawDict, 'Expected binary dictionary to be reset to seed state');
+    assert.doesNotMatch(rawDict, /custom-role-bits-999/);
+    const resetDict = loadFm27BinaryDictionary();
+    const seedDict = createSeedFm27BinaryDictionary();
+    assert.equal(
+      Object.keys(resetDict.roleMappings).length,
+      Object.keys(seedDict.roleMappings).length,
+    );
+
+    // All 8 global device preference keys survived untouched
+    for (const [key, expectedValue] of Object.entries(globalPrefs)) {
+      assert.equal(
+        mockLocalStorage.getItem(key),
+        expectedValue,
+        `Expected global preference ${key} to survive reset`,
+      );
+    }
+  } finally {
+    if (previousWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        value: previousWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});
+
+test('runClearAllData resumes autosave and reports an error when companion/override module loading rejects', async () => {
+  const errors: string[] = [];
+  let resumed = false;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  try {
+    const ok = await runClearAllData(
+      {
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {
+          resumed = true;
+        },
+        onCleared: () => {},
+        onResetNonce: () => {},
+        showToast: () => {},
+      },
+      {
+        clearPersisted: async () => {},
+        clearProgression: () => {},
+        clearChatHistory: () => {},
+        clearSaveCache: async () => {},
+        loadCompanionAndOverrideModules: async () => {
+          throw new Error('Chunk load error');
+        },
         notifyError: (msg) => errors.push(msg),
         scheduleResume: (fn) => fn(),
       },
