@@ -1,5 +1,5 @@
 import { StaffRecord } from '../types/fm27';
-import { formatWeeklyWage } from './squadViewHelpers';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyWage, type CurrencySymbol } from './formatting';
 import { buildStaffOrgChart } from './staffOrgChart';
 import {
   buildUnifiedStaffMatrix,
@@ -66,6 +66,7 @@ export function buildStaffActionPlan(
   staff: readonly StaffRecord[],
   saveDate?: string,
   clubName?: string,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): StaffActionPlan {
   const club = clubName && clubName !== '--' ? clubName : 'our club';
   const mutableStaff = [...staff];
@@ -239,7 +240,7 @@ export function buildStaffActionPlan(
       `Highest-paid low-rated staff: ${topPayrollWatch
         .map(
           (p) =>
-            `${p.member.name} (${p.member.role}, ${formatStars(p.stars)}, ${formatWeeklyWage(p.wagePw)})`,
+            `${p.member.name} (${p.member.role}, ${formatStars(p.stars)}, ${formatWeeklyWage(p.wagePw, currencySymbol)})`,
         )
         .join(', ')}.`,
     );

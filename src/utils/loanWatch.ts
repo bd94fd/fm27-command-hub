@@ -7,7 +7,7 @@
  */
 import type { PlayerRecord } from '../types/fm27';
 import type { DecodedLoanedOutPlayer, PlayerMatchRating } from '../types/fmSave';
-import { formatWeeklyAmount } from './moneyFormat';
+import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 
 export type LoanDirection = 'out' | 'in';
@@ -68,6 +68,7 @@ export interface LoanWatchInput {
   /** Competitive matches our club has played this season (for Loans In minutes share). */
   clubMatchesPlayed?: number | null;
   fastSync?: boolean;
+  currencySymbol?: CurrencySymbol;
 }
 
 const GOOD_RATING = 6.9;
@@ -81,11 +82,14 @@ function wageSplitLabel(
   sharePct: number | null,
   parentWage: number | null,
   borrowerWage: number | null,
+  currencySymbol: CurrencySymbol,
 ): string {
   if (sharePct === null) return 'Wage split unknown';
   const parts = [`Borrower pays ${Math.round(sharePct)}%`];
   if (borrowerWage !== null && parentWage !== null && parentWage > 0) {
-    parts.push(`(${formatWeeklyAmount(borrowerWage)} of ${formatWeeklyAmount(parentWage)})`);
+    parts.push(
+      `(${formatWeeklyAmount(borrowerWage, currencySymbol)} of ${formatWeeklyAmount(parentWage, currencySymbol)})`,
+    );
   }
   return parts.join(' ');
 }
@@ -169,6 +173,7 @@ function sortItems(items: LoanWatchItem[]): LoanWatchItem[] {
 
 export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
   const fastSync = input.fastSync === true;
+  const currencySymbol = input.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
   const monthsIn = seasonMonthsElapsed(input.saveDate);
   const clubMatches = finiteOrNull(input.clubMatchesPlayed);
 
@@ -195,6 +200,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         finiteOrNull(lo.wageSharePct),
         finiteOrNull(lo.parentWagePw),
         finiteOrNull(lo.borrowerWagePw),
+        currencySymbol,
       ),
       apps: lo.apps || '0',
       minutes,
@@ -239,6 +245,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
           finiteOrNull(ld?.wageSharePct),
           finiteOrNull(ld?.parentWagePw),
           finiteOrNull(ld?.borrowerWagePw),
+          currencySymbol,
         ),
         apps: p.apps || '0',
         minutes,

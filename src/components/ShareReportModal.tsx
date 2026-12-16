@@ -36,6 +36,7 @@ import {
 } from '../utils/reportDelivery';
 import type { FeedbackTone } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
+import { useCurrency } from '../context/CurrencyContext';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 interface ShareReportModalProps {
@@ -89,6 +90,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   selectedSavedTacticIndex = 0,
   onToast,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [kind, setKind] = useState<ReportKind>(initialKind);
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
@@ -152,6 +154,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     () =>
       buildShareSummary({
         ...context,
+        currencySymbol,
         tactic: {
           formation: tacticsReport.formation,
           presetName: tacticsReport.presetName,
@@ -159,7 +162,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           restDefenseScore: tacticsReport.restDefenseScore,
         },
       }),
-    [context, tacticsReport],
+    [context, currencySymbol, tacticsReport],
   );
   const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
 

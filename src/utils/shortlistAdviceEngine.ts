@@ -9,7 +9,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import { formatClubMoney } from './clubFinances';
+import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, resolveCurrencySymbol } from './formatting';
 import type {
   DivisionBenchmarks,
   LastMatchTacticBlueprint,
@@ -363,6 +363,9 @@ function evaluateBudgetGate(
   transferBudgetRemaining: number | null | undefined,
 ): ShortlistBudgetEvaluation {
   const { clubProfile, leagueLevelCalibration, loanAdvice, tierBenchmarks } = audit;
+  const currencySymbol =
+    resolveCurrencySymbol(clubProfile.balanceLabel, clubProfile.wageComplianceLabel) ??
+    DEFAULT_CURRENCY_SYMBOL;
   const isInDebt = clubProfile.isInDebt;
   const isOverWageCap = clubProfile.isMateriallyOverWageBudget;
   const wageHeadroom = clubProfile.wageHeadroomWeekly;
@@ -447,13 +450,13 @@ function evaluateBudgetGate(
       loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ?? Math.round(currentWage * 0.35),
       Math.round(currentWage * 0.35),
     );
-    feeLabel = `Loan Enquiry · 1-Yr Cover (Val ${estimatedFee ? formatClubMoney(estimatedFee) : 'Club'} · terms unverified)`;
+    feeLabel = `Loan Enquiry · 1-Yr Cover (Val ${estimatedFee ? formatClubMoney(estimatedFee, currencySymbol) : 'Club'} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
     if (minReleaseClause && estimatedFee === minReleaseClause) {
-      feeLabel = `Clause ${formatClubMoney(minReleaseClause)}`;
+      feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
     } else if (estimatedFee !== null && estimatedFee > 0) {
-      feeLabel = `Val ${formatClubMoney(estimatedFee)} (asking price unverified)`;
+      feeLabel = `Val ${formatClubMoney(estimatedFee, currencySymbol)} (asking price unverified)`;
     } else {
       feeLabel = 'Transfer Fee Required';
     }
@@ -480,10 +483,10 @@ function evaluateBudgetGate(
       !isInDebt && incumbentMarketVal > 0 && incumbentMarketVal + availableTransferCash >= reqFee;
     if (isInDebt && reqFee > 0) {
       feePasses = false;
-      feeBlockReason = `Cash fee (${formatClubMoney(reqFee)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
+      feeBlockReason = `Cash fee (${formatClubMoney(reqFee, currencySymbol)}) blocked while club is in ${clubProfile.balanceLabel} debt`;
     } else if (reqFee > availableTransferCash && !fundedBySale) {
       feePasses = false;
-      feeBlockReason = `Est. fee (${formatClubMoney(reqFee)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash)})`;
+      feeBlockReason = `Est. fee (${formatClubMoney(reqFee, currencySymbol)}) exceeds available transfer budget (${formatClubMoney(availableTransferCash, currencySymbol)})`;
     }
   }
 

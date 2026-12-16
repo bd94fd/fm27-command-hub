@@ -262,7 +262,7 @@ export function formatShortlistTargetAttributes(
     }
   }
 
-  return parts.length > 0 ? parts.join('') : 'Attrs:N/A';
+  return parts.length > 0 ? parts.join('') : 'Attrs:--';
 }
 
 function formatShortlistItemCompactLine(

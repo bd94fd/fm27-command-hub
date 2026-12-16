@@ -5,7 +5,15 @@
  * Snapshot-to-snapshot diffing and the save-to-save journey report.
  * Moved out of src/services/saveCache.ts, which re-exports both so existing imports keep working.
  */
-import { computeSquadWageSubtotal, formatSignedClubMoney } from './clubFinances';
+import { computeSquadWageSubtotal } from './clubFinances';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  MISSING_VALUE,
+  formatSignedClubMoney,
+  formatStarRating,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from './formatting';
 import { formatAge } from './squadViewHelpers';
 import {
   CompetitionBucketRecord,
@@ -335,7 +343,12 @@ export function buildDeepJourneyReport(
   current: SaveHistoryPoint,
   allSnapshots: SaveHistoryPoint[] = [previous, current],
   liveMatches?: MatchLogEntry[],
+  explicitCurrencySymbol?: CurrencySymbol,
 ): DeepJourneyReport {
+  const currencySymbol =
+    explicitCurrencySymbol ??
+    resolveCurrencySymbol(current.balance, previous.balance) ??
+    DEFAULT_CURRENCY_SYMBOL;
   const baseDiff = diffSaveHistoryPoints(previous, current);
 
   const fromSeason = previous.seasonLabel || deriveFootballSeasonLabel(previous.inGameDate);
@@ -645,8 +658,8 @@ export function buildDeepJourneyReport(
       const item: JourneyFindingItem = {
         category: 'finances',
         title: balDelta > 0 ? 'Club bank balance improved' : 'Cash balance declined',
-        detail: `Balance shifted from ${previous.balance || 'N/A'} to ${current.balance || 'N/A'}.`,
-        deltaLabel: formatSignedClubMoney(balDelta),
+        detail: `Balance shifted from ${previous.balance || MISSING_VALUE} to ${current.balance || MISSING_VALUE}.`,
+        deltaLabel: formatSignedClubMoney(balDelta, currencySymbol),
       };
       (balDelta > 0 ? improved : worsened).push(item);
     }
@@ -675,15 +688,15 @@ export function buildDeepJourneyReport(
     improved.push({
       category: 'squad',
       title: 'Average squad star rating climbed',
-      detail: `Squad rating moved from ${baseDiff.kpiDeltas.fromAvgAbility.toFixed(2)}★ to ${baseDiff.kpiDeltas.toAvgAbility.toFixed(2)}★ (${baseDiff.risers.length} risers).`,
-      deltaLabel: `+${baseDiff.kpiDeltas.avgAbilityDelta.toFixed(2)}★`,
+      detail: `Squad rating moved from ${formatStarRating(baseDiff.kpiDeltas.fromAvgAbility)} to ${formatStarRating(baseDiff.kpiDeltas.toAvgAbility)} (${baseDiff.risers.length} risers).`,
+      deltaLabel: formatStarRating(baseDiff.kpiDeltas.avgAbilityDelta, { signed: true }),
     });
   } else if (baseDiff.kpiDeltas.avgAbilityDelta <= -0.05) {
     worsened.push({
       category: 'squad',
       title: 'Average squad star rating dipped',
-      detail: `Squad rating slipped from ${baseDiff.kpiDeltas.fromAvgAbility.toFixed(2)}★ to ${baseDiff.kpiDeltas.toAvgAbility.toFixed(2)}★ (${baseDiff.fallers.length} fallers).`,
-      deltaLabel: `${baseDiff.kpiDeltas.avgAbilityDelta.toFixed(2)}★`,
+      detail: `Squad rating slipped from ${formatStarRating(baseDiff.kpiDeltas.fromAvgAbility)} to ${formatStarRating(baseDiff.kpiDeltas.toAvgAbility)} (${baseDiff.fallers.length} fallers).`,
+      deltaLabel: formatStarRating(baseDiff.kpiDeltas.avgAbilityDelta, { signed: true }),
     });
   }
 
