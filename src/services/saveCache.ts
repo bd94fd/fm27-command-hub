@@ -546,6 +546,32 @@ async function replaceSaveHistoryPointsOnce(
   });
 }
 
+async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[]> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (items: SaveHistoryPoint[]) => {
+      if (settled) return;
+      settled = true;
+      resolve(items);
+    };
+    try {
+      const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readonly');
+      const req = tx.objectStore(SNAPSHOT_HISTORY_STORE).getAll();
+      req.onsuccess = () => {
+        const items = ((req.result as SaveHistoryPoint[]) || []).filter(
+          (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players),
+        );
+        items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
+        finish(items);
+      };
+      req.onerror = () => finish([]);
+      tx.onabort = () => finish([]);
+    } catch {
+      finish([]);
+    }
+  });
+}
+
 /**
  * Replaces all stored SaveHistoryPoint snapshots inside a single IndexedDB
  * readwrite transaction (clearing existing entries first, even when `points`
@@ -557,13 +583,20 @@ export async function replaceSaveHistoryPoints(
   const db = await openSaveCacheDb();
   if (!db) return false;
   try {
+    const priorPoints = await listSaveHistoryPointsFromDb(db);
     const first = await replaceSaveHistoryPointsOnce(db, points);
     if (first.ok) return true;
     if (first.quotaExceeded) {
       const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
       if (evicted > 0) {
         const retry = await replaceSaveHistoryPointsOnce(db, points);
-        return retry.ok;
+        if (retry.ok) return true;
+      }
+    }
+    if (priorPoints.length > 0) {
+      const remaining = await listSaveHistoryPointsFromDb(db);
+      if (remaining.length === 0) {
+        await replaceSaveHistoryPointsOnce(db, priorPoints);
       }
     }
     return false;

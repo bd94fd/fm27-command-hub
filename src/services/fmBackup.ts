@@ -12,18 +12,22 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import type { SaveHistoryPoint } from './saveCache';
 import {
+  COMPANION_STORE_REGISTRY,
   normalizeCompanionStoresBackup,
   readCompanionStoresForBackup,
   replaceCompanionStores,
   type CompanionStoresBackup,
 } from './companionStores';
 import {
+  clearPersistedFmStateFromIndexedDb,
+  FM27_STORAGE_KEY,
   FM27_TRACKED_TARGETS_KEY,
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
   loadTrackedScoutTargets,
   migratePersistedState,
   savePersistedFmState,
+  savePersistedFmStateToIndexedDb,
   saveTrackedScoutTargets,
   type FmHubPersistedState,
 } from './fmStorage';
@@ -85,50 +89,41 @@ export interface CommitFmStateBackupResult {
   error?: 'storage_write_failed';
 }
 
-async function persistBackupExtras(
-  trackedScoutTargets: RecruitmentTarget[],
-  saveHistory: SaveHistoryPoint[],
-  companionStores: CompanionStoresBackup | undefined,
-): Promise<boolean> {
-  const hasLocalStorage = typeof window !== 'undefined' && Boolean(window.localStorage);
-  let previousTrackedRaw: string | null = null;
-  if (hasLocalStorage) {
-    try {
-      previousTrackedRaw = window.localStorage.getItem(FM27_TRACKED_TARGETS_KEY);
-    } catch {
-      return false;
-    }
-  }
+function makeFailedCommitResult(backup: ParsedFmStateBackup): CommitFmStateBackupResult {
+  return {
+    ok: false,
+    state: backup.state,
+    trackedScoutTargets: backup.trackedScoutTargets,
+    saveHistory: backup.saveHistory,
+    companionStores: backup.companionStores,
+    persisted: false,
+    error: 'storage_write_failed',
+  };
+}
 
-  const trackedOk = saveTrackedScoutTargets(trackedScoutTargets);
-  if (hasLocalStorage && !trackedOk) {
-    return false;
-  }
-
-  if (hasLocalStorage) {
-    const companionOk = replaceCompanionStores(companionStores);
-    if (!companionOk) {
-      try {
-        if (previousTrackedRaw !== null) {
-          window.localStorage.setItem(FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
-        } else {
-          window.localStorage.removeItem(FM27_TRACKED_TARGETS_KEY);
-        }
-      } catch {
-        // Best-effort rollback
-      }
-      return false;
-    }
-  }
-
+function resolveLocalStorage(): Storage | null {
   try {
-    const { replaceSaveHistoryPoints } = await import('./saveCache');
-    await replaceSaveHistoryPoints(saveHistory);
-  } catch (err) {
-    console.warn('Failed to restore save history from backup:', err);
+    return typeof window !== 'undefined' ? (window.localStorage ?? null) : null;
+  } catch {
+    return null;
   }
+}
 
-  return true;
+function restoreLocalStorageKey(
+  storage: Storage | null,
+  key: string,
+  previousValue: string | null,
+): void {
+  if (!storage) return;
+  try {
+    if (previousValue !== null) {
+      storage.setItem(key, previousValue);
+    } else {
+      storage.removeItem(key);
+    }
+  } catch (err) {
+    console.warn(`Failed to roll back localStorage key "${key}":`, err);
+  }
 }
 
 export function buildFmStateBackupJson(
@@ -238,41 +233,117 @@ export function parseFmStateBackupJson(jsonString: string): ParseFmStateBackupRe
 }
 
 /**
- * Commit a previously parsed backup to browser storage and return the hydrated
- * payload plus whether persistence succeeded.
+ * Commit a previously parsed backup to browser storage with full cross-store
+ * pre-write snapshotting and best-effort rollback on any persistence failure.
  */
 export async function commitFmStateBackup(
   backup: ParsedFmStateBackup,
 ): Promise<CommitFmStateBackupResult> {
-  const persisted = await savePersistedFmState(backup.state);
+  const storage = resolveLocalStorage();
+  let previousCoreLocalRaw: string | null = null;
+  let previousTrackedRaw: string | null = null;
+  const previousCompanionRaw = new Map<string, string | null>();
 
-  if (!persisted) {
-    return {
-      ok: false,
-      state: backup.state,
-      trackedScoutTargets: backup.trackedScoutTargets,
-      saveHistory: backup.saveHistory,
-      companionStores: backup.companionStores,
-      persisted: false,
-      error: 'storage_write_failed',
-    };
+  if (storage) {
+    try {
+      previousCoreLocalRaw = storage.getItem(FM27_STORAGE_KEY);
+      previousTrackedRaw = storage.getItem(FM27_TRACKED_TARGETS_KEY);
+      for (const entry of COMPANION_STORE_REGISTRY) {
+        previousCompanionRaw.set(entry.storageKey, storage.getItem(entry.storageKey));
+      }
+    } catch {
+      return makeFailedCommitResult(backup);
+    }
   }
 
-  const extrasPersisted = await persistBackupExtras(
-    backup.trackedScoutTargets,
-    backup.saveHistory,
-    backup.companionStores,
-  );
-  if (!extrasPersisted) {
-    return {
-      ok: false,
-      state: backup.state,
-      trackedScoutTargets: backup.trackedScoutTargets,
-      saveHistory: backup.saveHistory,
-      companionStores: backup.companionStores,
-      persisted: false,
-      error: 'storage_write_failed',
-    };
+  let previousCoreIdb: FmHubPersistedState | null = null;
+  try {
+    previousCoreIdb = await loadPersistedFmStateFromIndexedDb();
+  } catch {
+    previousCoreIdb = null;
+  }
+
+  let previousSaveHistory: SaveHistoryPoint[] = [];
+  if (backup.saveHistory.length === 0) {
+    previousSaveHistory = await readSaveHistoryForBackup();
+  }
+
+  const rollbackCoreState = async (): Promise<void> => {
+    restoreLocalStorageKey(storage, FM27_STORAGE_KEY, previousCoreLocalRaw);
+    try {
+      if (previousCoreIdb !== null) {
+        await savePersistedFmStateToIndexedDb(previousCoreIdb);
+      } else {
+        await clearPersistedFmStateFromIndexedDb();
+      }
+    } catch (err) {
+      console.warn('Failed to roll back core IndexedDB state:', err);
+    }
+  };
+
+  const rollbackCompanionStores = (): void => {
+    if (!storage) return;
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      restoreLocalStorageKey(
+        storage,
+        entry.storageKey,
+        previousCompanionRaw.get(entry.storageKey) ?? null,
+      );
+    }
+  };
+
+  let persisted = false;
+  try {
+    persisted = await savePersistedFmState(backup.state);
+  } catch (err) {
+    console.warn('Failed to persist core state during backup restore:', err);
+    persisted = false;
+  }
+  if (!persisted) {
+    return makeFailedCommitResult(backup);
+  }
+
+  if (storage) {
+    const trackedOk = saveTrackedScoutTargets(backup.trackedScoutTargets);
+    if (!trackedOk) {
+      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+      await rollbackCoreState();
+      return makeFailedCommitResult(backup);
+    }
+
+    const companionOk = replaceCompanionStores(backup.companionStores);
+    if (!companionOk) {
+      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+      await rollbackCoreState();
+      return makeFailedCommitResult(backup);
+    }
+  }
+
+  const historyWriteRequired = backup.saveHistory.length > 0 || previousSaveHistory.length > 0;
+  if (historyWriteRequired) {
+    let historyOk = false;
+    try {
+      const { replaceSaveHistoryPoints } = await import('./saveCache');
+      historyOk = await replaceSaveHistoryPoints(backup.saveHistory);
+    } catch (err) {
+      console.warn('Failed to restore save history from backup:', err);
+      historyOk = false;
+    }
+
+    if (!historyOk) {
+      rollbackCompanionStores();
+      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+      await rollbackCoreState();
+      if (previousSaveHistory.length > 0) {
+        try {
+          const { replaceSaveHistoryPoints } = await import('./saveCache');
+          await replaceSaveHistoryPoints(previousSaveHistory);
+        } catch (err) {
+          console.warn('Failed to roll back save history:', err);
+        }
+      }
+      return makeFailedCommitResult(backup);
+    }
   }
 
   return {

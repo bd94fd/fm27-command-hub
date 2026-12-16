@@ -491,3 +491,128 @@ test('runBackupExport fallback path bundles companionStores when stored JSON is 
   assert.equal(parsed.backupFormatVersion, 3);
   assert.equal(parsed.companionStores.clubDnaWeights?.physicalIntensity, 40);
 });
+
+test('R271: commitBackupWithGuards gates onImport on commit success and resumes autosave only after rollback finishes', async () => {
+  const events: string[] = [];
+  const failedReasons: BackupImportErrorCode[] = [];
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  const result = await commitBackupWithGuards(
+    parsedBackup,
+    {
+      pauseAutosave: () => events.push('pause'),
+      cancelPendingRestore: () => events.push('cancel'),
+      resumeAutosave: () => events.push('resume'),
+    },
+    () => events.push('onImport'),
+    {
+      commitBackup: async (backup) => {
+        events.push('commit-start');
+        await Promise.resolve();
+        events.push('rollback-complete');
+        return {
+          ok: false,
+          state: backup.state,
+          trackedScoutTargets: backup.trackedScoutTargets,
+          saveHistory: backup.saveHistory,
+          persisted: false,
+          error: 'storage_write_failed',
+        };
+      },
+      onImportFailed: (reason) => {
+        events.push(`onImportFailed:${reason}`);
+        failedReasons.push(reason);
+      },
+      scheduleResume: (fn) => fn(),
+    },
+  );
+
+  assert.equal(result.ok, false);
+  assert.equal(result.persisted, false);
+  assert.deepEqual(failedReasons, ['storage_write_failed']);
+  assert.deepEqual(events, [
+    'pause',
+    'cancel',
+    'commit-start',
+    'rollback-complete',
+    'onImportFailed:storage_write_failed',
+    'resume',
+  ]);
+});
+
+test('R271: runBackupImportFile does not call onImport when commit fails and storage_write_failed copy states prior campaign remains intact', async () => {
+  assert.match(BACKUP_IMPORT_ERROR_MESSAGES.storage_write_failed, /full or blocked/i);
+  assert.match(BACKUP_IMPORT_ERROR_MESSAGES.storage_write_failed, /remains intact/i);
+
+  let importCalls = 0;
+  const failedReasons: BackupImportErrorCode[] = [];
+  const events: string[] = [];
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+  const reader: BackupFileReaderLike = {
+    onload: null,
+    onerror: null,
+    readAsText() {
+      this.onload?.({ target: { result: '{"version":1}' } });
+    },
+  };
+
+  await runBackupImportFile(
+    new Blob(['{"version":1}']),
+    {
+      hasActiveCampaign: false,
+      pauseAutosave: () => events.push('pause'),
+      cancelPendingRestore: () => events.push('cancel'),
+      resumeAutosave: () => events.push('resume'),
+      onImport: () => {
+        importCalls += 1;
+        events.push('onImport');
+      },
+      onImportFailed: (reason) => {
+        failedReasons.push(reason);
+        events.push(`failed:${reason}`);
+      },
+    },
+    {
+      createReader: () => reader,
+      parseJson: () => ({ ok: true, backup: parsedBackup }),
+      commitBackup: async (backup) => {
+        events.push('commit-and-rollback');
+        return {
+          ok: false,
+          state: backup.state,
+          trackedScoutTargets: backup.trackedScoutTargets,
+          saveHistory: backup.saveHistory,
+          persisted: false,
+          error: 'storage_write_failed',
+        };
+      },
+      scheduleResume: (fn) => fn(),
+    },
+  );
+
+  assert.equal(importCalls, 0);
+  assert.deepEqual(failedReasons, ['storage_write_failed']);
+  assert.deepEqual(events, [
+    'pause',
+    'cancel',
+    'commit-and-rollback',
+    'failed:storage_write_failed',
+    'resume',
+  ]);
+});
