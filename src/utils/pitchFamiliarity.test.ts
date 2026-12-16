@@ -45,4 +45,17 @@ test('without ratings the listed position decides, and unknown slots read as 1',
 
 test('a rating of zero is kept, because zero is a real familiarity', () => {
   assert.equal(getPositionScore(rows({ position: 'GK', positionRatings: { ST: 0 } }), 'ST'), 0);
+  assert.equal(getPositionScore(rows({ position: 'ST', positionRatings: { ST: 0 } }), 'ST'), 0);
+});
+
+test('shared parser prevents AMC->MC substring collision and scores WB/M flank strings >= 18', () => {
+  assert.equal(getPositionScore(rows({ position: 'AMC' }), 'MC'), 1);
+  assert.equal(getPositionScore(rows({ position: 'AM (C)' }), 'MC'), 1);
+  assert.ok(getPositionScore(rows({ position: 'WB (L)' }), 'WBL') >= 18);
+  assert.ok(getPositionScore(rows({ position: 'WB (R)' }), 'WBR') >= 18);
+  assert.ok(getPositionScore(rows({ position: 'M (L)' }), 'ML') >= 18);
+  assert.ok(getPositionScore(rows({ position: 'M (R)' }), 'MR') >= 18);
+  assert.ok(getPositionScore(rows({ position: 'D/WB (RL)' }), 'WBL') >= 18);
+  assert.ok(getPositionScore(rows({ position: 'D/WB (RL)' }), 'DR') >= 18);
+  assert.equal(getPositionScore(rows({ position: 'D/WB (L)' }), 'DR'), 1);
 });

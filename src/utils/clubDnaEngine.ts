@@ -219,31 +219,63 @@ export function evaluatePlayerClubDna(
   const posUpper = (position || '').toUpperCase();
 
   // 1. Compute 4 Pillar Scores (0-100)
-  const pac = readAttr(attrs, 'pace');
-  const acc = readAttr(attrs, 'acceleration', pac);
-  const sta = readAttr(attrs, 'stamina');
-  const wor = readAttr(attrs, 'workRate', sta);
+  let pillarScores: ClubDnaEvaluationResult['pillarScores'];
+  if (posGroup === 'GK') {
+    const ref = readAttr(attrs, 'reflexes');
+    const agi = readAttr(attrs, 'agility', ref);
+    const oneVOne = readAttr(attrs, 'oneOnOnes', ref);
 
-  const pas = readAttr(attrs, 'passing');
-  const fir = readAttr(attrs, 'firstTouch', pas);
-  const tec = readAttr(attrs, 'technique', fir);
-  const drb = readAttr(attrs, 'dribbling', tec);
+    const han = readAttr(attrs, 'handling');
+    const kic = readAttr(attrs, 'kicking', han);
+    const thr = readAttr(attrs, 'throwing', han);
+    const pas = readAttr(attrs, 'passing', han);
 
-  const dec = readAttr(attrs, 'decisions');
-  const pos = readAttr(attrs, 'positioning', dec);
-  const ant = readAttr(attrs, 'anticipation', dec);
-  const cmp = readAttr(attrs, 'composure', dec);
+    const pos = readAttr(attrs, 'positioning');
+    const dec = readAttr(attrs, 'decisions', pos);
+    const con = readAttr(attrs, 'concentration', dec);
+    const ant = readAttr(attrs, 'anticipation', dec);
 
-  const jum = readAttr(attrs, 'jumpingReach');
-  const str = readAttr(attrs, 'strength', jum);
-  const hea = readAttr(attrs, 'heading', jum);
+    const aer = readAttr(attrs, 'aerialReach');
+    const cmd = readAttr(attrs, 'commandOfArea', aer);
+    const com = readAttr(attrs, 'communication', cmd);
 
-  const pillarScores = {
-    physicalIntensity: Math.round(((pac * 0.3 + acc * 0.25 + sta * 0.25 + wor * 0.2) / 20) * 100),
-    technicalSecurity: Math.round(((pas * 0.35 + fir * 0.3 + tec * 0.2 + drb * 0.15) / 20) * 100),
-    tacticalDiscipline: Math.round(((dec * 0.3 + pos * 0.3 + ant * 0.2 + cmp * 0.2) / 20) * 100),
-    aerialDominance: Math.round(((jum * 0.45 + str * 0.35 + hea * 0.2) / 20) * 100),
-  };
+    pillarScores = {
+      physicalIntensity: Math.round(((ref * 0.4 + agi * 0.3 + oneVOne * 0.3) / 20) * 100),
+      technicalSecurity: Math.round(
+        ((han * 0.45 + kic * 0.25 + thr * 0.15 + pas * 0.15) / 20) * 100,
+      ),
+      tacticalDiscipline: Math.round(
+        ((pos * 0.3 + dec * 0.25 + con * 0.25 + ant * 0.2) / 20) * 100,
+      ),
+      aerialDominance: Math.round(((aer * 0.45 + cmd * 0.35 + com * 0.2) / 20) * 100),
+    };
+  } else {
+    const pac = readAttr(attrs, 'pace');
+    const acc = readAttr(attrs, 'acceleration', pac);
+    const sta = readAttr(attrs, 'stamina');
+    const wor = readAttr(attrs, 'workRate', sta);
+
+    const pas = readAttr(attrs, 'passing');
+    const fir = readAttr(attrs, 'firstTouch', pas);
+    const tec = readAttr(attrs, 'technique', fir);
+    const drb = readAttr(attrs, 'dribbling', tec);
+
+    const dec = readAttr(attrs, 'decisions');
+    const pos = readAttr(attrs, 'positioning', dec);
+    const ant = readAttr(attrs, 'anticipation', dec);
+    const cmp = readAttr(attrs, 'composure', dec);
+
+    const jum = readAttr(attrs, 'jumpingReach');
+    const str = readAttr(attrs, 'strength', jum);
+    const hea = readAttr(attrs, 'heading', jum);
+
+    pillarScores = {
+      physicalIntensity: Math.round(((pac * 0.3 + acc * 0.25 + sta * 0.25 + wor * 0.2) / 20) * 100),
+      technicalSecurity: Math.round(((pas * 0.35 + fir * 0.3 + tec * 0.2 + drb * 0.15) / 20) * 100),
+      tacticalDiscipline: Math.round(((dec * 0.3 + pos * 0.3 + ant * 0.2 + cmp * 0.2) / 20) * 100),
+      aerialDominance: Math.round(((jum * 0.45 + str * 0.35 + hea * 0.2) / 20) * 100),
+    };
+  }
 
   const totalPillarWeight = Math.max(
     1,
@@ -308,7 +340,10 @@ export function evaluatePlayerClubDna(
   const divBench = divisionBenchmarks?.byPositionGroup?.[posGroup];
   if (divBench && divBench.medianAttributes) {
     const med = divBench.medianAttributes;
-    const benchKeys = ['pace', 'stamina', 'passing', 'tackling', 'decisions'];
+    const benchKeys =
+      posGroup === 'GK'
+        ? ['reflexes', 'handling', 'commandOfArea', 'aerialReach', 'positioning', 'decisions']
+        : ['pace', 'stamina', 'passing', 'tackling', 'decisions'];
     let deltaSum = 0;
     let count = 0;
     for (const k of benchKeys) {

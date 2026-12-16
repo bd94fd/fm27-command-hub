@@ -365,3 +365,42 @@ test('evaluateDualPhaseRoles hoists positionRatings lookup to once per call inst
     `Expected evaluateDualPhaseRoles to read positionRatings once per call, got ${positionRatingsReads}`,
   );
 });
+
+test('evaluateDualPhaseRoles resolves standard and compound FM position strings when positionRatings is absent', () => {
+  const centreBack = makeStriker({
+    id: 'dc-paren',
+    position: 'D (C)',
+    positionRatings: undefined,
+    attributes: {
+      ...makeStriker().attributes,
+      heading: 16,
+      marking: 16,
+      tackling: 16,
+      positioning: 16,
+      jumpingReach: 16,
+      strength: 16,
+      passing: 14,
+      composure: 14,
+    },
+  });
+  const cbProfile = evaluateDualPhaseRoles(centreBack, 3);
+  assert.ok(cbProfile.bestInPossession !== null, 'Expected non-null IP role for "D (C)"');
+  assert.ok(cbProfile.bestOutOfPossession !== null, 'Expected non-null OOP role for "D (C)"');
+  assert.equal(cbProfile.bestInPossession.position, 'DC');
+  assert.equal(cbProfile.bestOutOfPossession.position, 'DC');
+
+  const wingBack = makeStriker({
+    id: 'wb-compound',
+    position: 'D/WB (L)',
+    secondaryPositions: ['M (L)', 'ST (C)'],
+    positionRatings: undefined,
+  });
+  const wbProfile = evaluateDualPhaseRoles(wingBack, 5);
+  assert.ok(wbProfile.bestInPossession !== null);
+  assert.ok(wbProfile.bestOutOfPossession !== null);
+  const stRole = FM27_TOUCHLINE_ROLES.find((r) => r.position_groups.includes('Striker'));
+  assert.ok(stRole);
+  const stScore = scoreTouchlineRole(stRole, wingBack);
+  assert.equal(stScore?.eligible, true);
+  assert.equal(stScore?.positionRating, 15);
+});
