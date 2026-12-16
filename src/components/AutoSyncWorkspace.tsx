@@ -1,4 +1,4 @@
-import { feedback } from '../utils/feedbackBus';
+import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest, type FailedFmImportState } from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
@@ -75,6 +75,7 @@ import {
 import { LazyBoundary } from './LazyBoundary';
 import {
   ChatTurnPayload,
+  FM27_CHAT_STORAGE_KEY,
   clearClubChatHistory,
   loadClubChatHistory,
   resolveChatClubKey,
@@ -383,7 +384,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         const baseTurns =
           prev.clubKey === targetClubKey ? prev.turns : loadClubChatHistory(targetClubKey);
         const nextTurns = typeof action === 'function' ? action(baseTurns) : action;
-        saveClubChatHistory(targetClubKey, nextTurns);
+        const saved = saveClubChatHistory(targetClubKey, nextTurns);
+        if (!saved) {
+          emitStorageQuotaWarning({
+            storeKey: FM27_CHAT_STORAGE_KEY,
+            featureLabel: 'Analyst chat history',
+          });
+        }
         return { clubKey: targetClubKey, turns: nextTurns };
       });
     },

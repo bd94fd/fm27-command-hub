@@ -10,7 +10,7 @@
  */
 
 import type { RecruitmentTarget } from '../types/fmSave';
-import { resolveBrowserStorage } from './browserStorage';
+import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -234,13 +234,8 @@ export function readShortlistAgentQuotes(
 export function writeShortlistAgentQuotes(
   quotes: ShortlistAgentQuoteMap,
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(SHORTLIST_AGENT_QUOTES_KEY, JSON.stringify(quotes));
-  } catch {
-    // Ignore storage quota or private-mode errors cleanly
-  }
+): StorageWriteResult {
+  return writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
 }
 
 export function upsertShortlistAgentQuote(

@@ -4,7 +4,7 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
@@ -291,21 +291,6 @@ export interface ProgressionDiffReport {
   youthIntakeHighlights: YouthIntakeFlag[];
 }
 
-function isQuotaExceededError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const e = err as { name?: string; code?: number; message?: string };
-  if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-    return true;
-  }
-  if (e.code === 22 || e.code === 1014) {
-    return true;
-  }
-  if (typeof e.message === 'string' && e.message.toLowerCase().includes('quota')) {
-    return true;
-  }
-  return false;
-}
-
 /**
  * Extracts only numeric camelCase attributes (1-20) from a PlayerRecord.
  * Explicitly excludes any raw CA/PA fields.
@@ -461,43 +446,77 @@ export function loadProgressionArchive(storage?: StorageLike | null): Progressio
 export function saveProgressionArchive(
   archive: ProgressionSnapshot[],
   storage?: StorageLike | null,
-): { saved: boolean; prunedCount: number; count: number } {
+): {
+  saved: boolean;
+  ok: boolean;
+  quotaExceeded: boolean;
+  unavailable: boolean;
+  prunedCount: number;
+  count: number;
+} {
   const store = storage === undefined ? resolveBrowserStorage() : storage;
   const working = archive.slice(-MAX_PROGRESSION_SNAPSHOTS);
   let prunedCount = Math.max(0, archive.length - working.length);
 
   if (!store) {
-    return { saved: false, prunedCount, count: working.length };
+    return {
+      saved: false,
+      ok: false,
+      quotaExceeded: false,
+      unavailable: true,
+      prunedCount,
+      count: working.length,
+    };
   }
 
+  let sawQuotaExceeded = false;
   while (working.length > 0) {
-    try {
-      const serialized = JSON.stringify(working);
-      store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, serialized);
+    const result = writeJsonStorage(FM27_PROGRESSION_ARCHIVE_KEY, working, store);
+    if (result.ok) {
       progressionArchiveCache.set(store, {
-        raw: serialized,
+        raw: JSON.stringify(working),
         parsed: working.slice(),
       });
-      return { saved: true, prunedCount, count: working.length };
-    } catch (err) {
-      if (isQuotaExceededError(err)) {
-        working.shift();
-        prunedCount += 1;
-      } else {
-        progressionArchiveCache.delete(store);
-        return { saved: false, prunedCount, count: working.length };
-      }
+      return {
+        saved: true,
+        ok: true,
+        quotaExceeded: false,
+        unavailable: false,
+        prunedCount,
+        count: working.length,
+      };
+    }
+    if (result.quotaExceeded) {
+      sawQuotaExceeded = true;
+      working.shift();
+      prunedCount += 1;
+    } else {
+      progressionArchiveCache.delete(store);
+      return {
+        saved: false,
+        ok: false,
+        quotaExceeded: false,
+        unavailable: result.unavailable,
+        prunedCount,
+        count: working.length,
+      };
     }
   }
 
-  try {
-    const emptySerialized = JSON.stringify([]);
-    store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, emptySerialized);
-    progressionArchiveCache.set(store, { raw: emptySerialized, parsed: [] });
-  } catch {
+  const emptyResult = writeJsonStorage(FM27_PROGRESSION_ARCHIVE_KEY, [], store);
+  if (emptyResult.ok) {
+    progressionArchiveCache.set(store, { raw: JSON.stringify([]), parsed: [] });
+  } else {
     progressionArchiveCache.delete(store);
   }
-  return { saved: false, prunedCount, count: 0 };
+  return {
+    saved: false,
+    ok: false,
+    quotaExceeded: sawQuotaExceeded || emptyResult.quotaExceeded,
+    unavailable: emptyResult.unavailable,
+    prunedCount,
+    count: 0,
+  };
 }
 
 /**
@@ -513,12 +532,22 @@ export function captureProgressionSnapshot(
 ): {
   archive: ProgressionSnapshot[];
   saved: boolean;
+  ok: boolean;
+  quotaExceeded: boolean;
+  writeAttempted: boolean;
   prunedCount: number;
 } {
   const snapshot = buildProgressionSnapshot(saveDate, clubName, players, capturedAt);
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
-    return { archive: existing, saved: false, prunedCount: 0 };
+    return {
+      archive: existing,
+      saved: false,
+      ok: false,
+      quotaExceeded: false,
+      writeAttempted: false,
+      prunedCount: 0,
+    };
   }
 
   const existing = loadProgressionArchive(storage);
@@ -537,6 +566,9 @@ export function captureProgressionSnapshot(
   return {
     archive: finalArchive,
     saved: result.saved,
+    ok: result.ok,
+    quotaExceeded: result.quotaExceeded,
+    writeAttempted: true,
     prunedCount: result.prunedCount,
   };
 }

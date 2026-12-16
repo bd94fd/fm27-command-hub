@@ -3,7 +3,7 @@ import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { feedback } from '../utils/feedbackBus';
+import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { PlayerRecord, RecruitmentCase, ShortlistRecord, StaffRecord } from '../types/fm27';
@@ -44,7 +44,12 @@ import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
-import { readContractPlan, writeContractDecision } from '../services/contractPlan';
+import {
+  CONTRACT_PLAN_STORAGE_KEY,
+  clearContractPlan,
+  readContractPlan,
+  writeContractDecision,
+} from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
 import { resolveBrowserStorage } from '../utils/browserStorage';
 
@@ -69,6 +74,7 @@ const ScoutTargetDetailModal = lazy(() =>
   })),
 );
 import {
+  SHORTLIST_AGENT_QUOTES_KEY,
   applyAgentQuotesToTargets,
   getAgentQuoteForTarget,
   readShortlistAgentQuotes,
@@ -495,17 +501,30 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const handleSetContractDecision = useCallback(
     (rowKey: string, decision: ContractDecision | null) => {
-      setContractDecisions(writeContractDecision(planStorage, planClubKey, rowKey, decision));
+      const result = writeContractDecision(planStorage, planClubKey, rowKey, decision);
+      setContractDecisions(result.plan);
+      if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: CONTRACT_PLAN_STORAGE_KEY,
+          featureLabel: 'Contract decisions',
+          quotaExceeded: result.quotaExceeded,
+        });
+      }
     },
     [planStorage, planClubKey],
   );
 
   const handleClearContractPlan = useCallback(() => {
-    for (const rowKey of Object.keys(contractDecisions)) {
-      writeContractDecision(planStorage, planClubKey, rowKey, null);
+    const result = clearContractPlan(planStorage, planClubKey);
+    setContractDecisions(result.plan);
+    if (!result.ok) {
+      emitStorageQuotaWarning({
+        storeKey: CONTRACT_PLAN_STORAGE_KEY,
+        featureLabel: 'Contract decisions',
+        quotaExceeded: result.quotaExceeded,
+      });
     }
-    setContractDecisions({});
-  }, [contractDecisions, planStorage, planClubKey]);
+  }, [planStorage, planClubKey]);
 
   const handleSelectPlayerById = useCallback(
     (playerId: string) => {
@@ -547,7 +566,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const handleSaveAgentQuote = useCallback((quote: ShortlistAgentQuote) => {
     setAgentQuotes((prev) => {
       const next = upsertShortlistAgentQuote(prev, quote);
-      writeShortlistAgentQuotes(next);
+      const result = writeShortlistAgentQuotes(next);
+      if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+          featureLabel: 'Shortlist agent quotes',
+          quotaExceeded: result.quotaExceeded,
+        });
+      }
       return next;
     });
   }, []);
@@ -555,7 +581,14 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const handleClearAgentQuote = useCallback((targetUid: number) => {
     setAgentQuotes((prev) => {
       const next = removeShortlistAgentQuote(prev, targetUid);
-      writeShortlistAgentQuotes(next);
+      const result = writeShortlistAgentQuotes(next);
+      if (!result.ok) {
+        emitStorageQuotaWarning({
+          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+          featureLabel: 'Shortlist agent quotes',
+          quotaExceeded: result.quotaExceeded,
+        });
+      }
       return next;
     });
   }, []);

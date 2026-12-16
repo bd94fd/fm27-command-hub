@@ -4,7 +4,7 @@
  */
 
 import { normalizeAnalystCitations } from '../utils/analystCitations';
-import { resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
+import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
 
 export type { StorageLike };
 
@@ -190,28 +190,26 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
     }
   }
 
-  try {
-    storage.setItem(FM27_CHAT_STORAGE_KEY, JSON.stringify(prunedStore));
+  const firstAttempt = writeJsonStorage(FM27_CHAT_STORAGE_KEY, prunedStore, storage);
+  if (firstAttempt.ok) {
     return true;
-  } catch {
-    // QuotaExceededError fallback: trim each club to latest 10 turns and keep newest 3 clubs
-    try {
-      const compactClubs: Record<string, StoredClubChatRecord> = {};
-      const newest = Object.values(prunedStore.clubs)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, 3);
-      for (const entry of newest) {
-        compactClubs[entry.clubKey] = {
-          ...entry,
-          turns: entry.turns.slice(-10),
-        };
-      }
-      storage.setItem(FM27_CHAT_STORAGE_KEY, JSON.stringify({ version: 1, clubs: compactClubs }));
-      return true;
-    } catch {
-      return false;
-    }
   }
+  if (!firstAttempt.quotaExceeded) {
+    return false;
+  }
+
+  // QuotaExceededError fallback: trim each club to latest 10 turns and keep newest 3 clubs
+  const compactClubs: Record<string, StoredClubChatRecord> = {};
+  const newest = Object.values(prunedStore.clubs)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 3);
+  for (const entry of newest) {
+    compactClubs[entry.clubKey] = {
+      ...entry,
+      turns: entry.turns.slice(-10),
+    };
+  }
+  return writeJsonStorage(FM27_CHAT_STORAGE_KEY, { version: 1, clubs: compactClubs }, storage).ok;
 }
 
 export function loadClubChatHistory(

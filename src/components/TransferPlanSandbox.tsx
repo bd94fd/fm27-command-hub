@@ -15,6 +15,7 @@ import {
   PlanPositionGroup,
   buildPlanImpact,
 } from '../utils/transferPlan';
+import { formatStorageWriteWarning } from '../utils/feedbackBus';
 import {
   clearPlanMoves,
   loadPlanMoves,
@@ -101,12 +102,11 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   useEffect(() => {
     if (moves.length === 0) {
       clearPlanMoves();
+      setSavedNote(null);
       return;
     }
     const ok = savePlanMoves(moves);
-    setSavedNote(
-      ok ? null : 'This device refused to store the plan, so it will be lost on reload.',
-    );
+    setSavedNote(ok ? null : formatStorageWriteWarning('Transfer plan'));
   }, [moves]);
 
   const controllableSquad = useMemo(() => squad.filter((player) => !player.onTrial), [squad]);

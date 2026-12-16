@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CONTRACT_PLAN_STORAGE_KEY,
+  clearContractPlan,
   parseContractPlan,
   readContractPlan,
   writeContractDecision,
@@ -9,10 +10,12 @@ import {
 
 class MemoryStorage {
   private map = new Map<string, string>();
+  public setItemCalls = 0;
   getItem(key: string): string | null {
     return this.map.get(key) ?? null;
   }
   setItem(key: string, value: string): void {
+    this.setItemCalls += 1;
     this.map.set(key, value);
   }
   raw(): string | null {
@@ -25,7 +28,9 @@ test('writes, reads and clears a decision for one club', () => {
   const club = 'club:kvv-zelzate';
 
   const afterSet = writeContractDecision(storage, club, 'player:p1', 'renew');
-  assert.deepEqual(afterSet, { 'player:p1': 'renew' });
+  assert.equal(afterSet.ok, true);
+  assert.equal(afterSet.quotaExceeded, false);
+  assert.deepEqual(afterSet.plan, { 'player:p1': 'renew' });
 
   writeContractDecision(storage, club, 'staff:s1', 'release');
   assert.deepEqual(readContractPlan(storage, club), {
@@ -34,8 +39,24 @@ test('writes, reads and clears a decision for one club', () => {
   });
 
   const afterClear = writeContractDecision(storage, club, 'player:p1', null);
-  assert.deepEqual(afterClear, { 'staff:s1': 'release' });
+  assert.equal(afterClear.ok, true);
+  assert.deepEqual(afterClear.plan, { 'staff:s1': 'release' });
   assert.deepEqual(readContractPlan(storage, club), { 'staff:s1': 'release' });
+});
+
+test('clearContractPlan clears all decisions for one club in a single storage write', () => {
+  const storage = new MemoryStorage();
+  writeContractDecision(storage, 'club:alpha', 'player:a1', 'sell');
+  writeContractDecision(storage, 'club:alpha', 'player:a2', 'renew');
+  writeContractDecision(storage, 'club:beta', 'player:b1', 'release');
+
+  const callsBeforeClear = storage.setItemCalls;
+  const cleared = clearContractPlan(storage, 'club:alpha');
+  assert.equal(cleared.ok, true);
+  assert.deepEqual(cleared.plan, {});
+  assert.equal(storage.setItemCalls - callsBeforeClear, 1);
+  assert.deepEqual(readContractPlan(storage, 'club:alpha'), {});
+  assert.deepEqual(readContractPlan(storage, 'club:beta'), { 'player:b1': 'release' });
 });
 
 test('keeps each club plan separate', () => {
@@ -72,14 +93,48 @@ test('survives corrupt or empty storage without throwing', () => {
   storage.setItem(CONTRACT_PLAN_STORAGE_KEY, '{not json');
   assert.deepEqual(readContractPlan(storage, 'club:alpha'), {});
   assert.deepEqual(readContractPlan(null, 'club:alpha'), {});
-  assert.deepEqual(writeContractDecision(null, 'club:alpha', 'player:p1', 'renew'), {});
+  const unavailableWrite = writeContractDecision(null, 'club:alpha', 'player:p1', 'renew');
+  assert.equal(unavailableWrite.ok, false);
+  assert.equal(unavailableWrite.unavailable, true);
+  assert.deepEqual(unavailableWrite.plan, {});
+
+  const unavailableClear = clearContractPlan(null, 'club:alpha');
+  assert.equal(unavailableClear.ok, false);
+  assert.equal(unavailableClear.unavailable, true);
+  assert.deepEqual(unavailableClear.plan, {});
+});
+
+test('reports quotaExceeded on QuotaExceededError without silently snapping back', () => {
+  const quotaStorage = {
+    getItem: () =>
+      JSON.stringify({
+        v: 1,
+        clubs: { 'club:alpha': { 'player:p1': 'renew' } },
+      }),
+    setItem: () => {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+  };
+
+  const writeResult = writeContractDecision(quotaStorage, 'club:alpha', 'player:p2', 'sell');
+  assert.equal(writeResult.ok, false);
+  assert.equal(writeResult.quotaExceeded, true);
+  assert.deepEqual(writeResult.plan, { 'player:p1': 'renew', 'player:p2': 'sell' });
+
+  const clearResult = clearContractPlan(quotaStorage, 'club:alpha');
+  assert.equal(clearResult.ok, false);
+  assert.equal(clearResult.quotaExceeded, true);
+  assert.deepEqual(clearResult.plan, {});
 });
 
 test('ignores a write whose row key is not a plan key', () => {
   const storage = new MemoryStorage();
   writeContractDecision(storage, 'club:alpha', 'player:good', 'renew');
   const unchanged = writeContractDecision(storage, 'club:alpha', 'rm -rf /', 'renew');
-  assert.deepEqual(unchanged, { 'player:good': 'renew' });
+  assert.equal(unchanged.ok, false);
+  assert.deepEqual(unchanged.plan, { 'player:good': 'renew' });
   assert.deepEqual(readContractPlan(storage, 'club:alpha'), { 'player:good': 'renew' });
 });
 

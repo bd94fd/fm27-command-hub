@@ -10,7 +10,7 @@
  */
 
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
-import { resolveBrowserStorage } from './browserStorage';
+import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
 
 export const PERSONAL_PLAYBOOK_STORAGE_KEY = 'fm27_personal_playbook_v1';
 export const DEFAULT_PLAYBOOK_ID = 'bobby-playbook-v2';
@@ -289,22 +289,18 @@ export const PERSONAL_PLAYBOOK_UPDATED_EVENT = 'fm27:personal-playbook-updated';
 export function writePersonalPlaybookStore(
   store: PersonalPlaybookStore,
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
-): void {
-  if (!storage) return;
-  try {
-    storage.setItem(PERSONAL_PLAYBOOK_STORAGE_KEY, JSON.stringify(store));
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-      const evt =
-        typeof CustomEvent === 'function'
-          ? new CustomEvent(PERSONAL_PLAYBOOK_UPDATED_EVENT, {
-              detail: { activePlaybookId: store.activePlaybookId },
-            })
-          : new Event(PERSONAL_PLAYBOOK_UPDATED_EVENT);
-      window.dispatchEvent(evt);
-    }
-  } catch {
-    // Ignore storage quota or private-mode errors cleanly
+): StorageWriteResult {
+  const result = writeJsonStorage(PERSONAL_PLAYBOOK_STORAGE_KEY, store, storage);
+  if (result.ok && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    const evt =
+      typeof CustomEvent === 'function'
+        ? new CustomEvent(PERSONAL_PLAYBOOK_UPDATED_EVENT, {
+            detail: { activePlaybookId: store.activePlaybookId },
+          })
+        : new Event(PERSONAL_PLAYBOOK_UPDATED_EVENT);
+    window.dispatchEvent(evt);
   }
+  return result;
 }
 
 export function subscribePersonalPlaybookUpdates(listener: () => void): () => void {

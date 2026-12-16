@@ -18,6 +18,31 @@ export interface StorageLike extends WritableStorage {
   removeItem(key: string): void;
 }
 
+export interface StorageWriteResult {
+  ok: boolean;
+  quotaExceeded: boolean;
+  unavailable: boolean;
+}
+
+/**
+ * Detects browser Web Storage quota exhaustion errors across Chromium, Firefox,
+ * WebKit, and test harnesses.
+ */
+export function isQuotaExceededError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; code?: number; message?: string };
+  if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+    return true;
+  }
+  if (e.code === 22 || e.code === 1014) {
+    return true;
+  }
+  if (typeof e.message === 'string' && e.message.toLowerCase().includes('quota')) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Resolves browser `localStorage` inside a single `try/catch` guard.
  * Checks `window.localStorage` first and falls back to `globalThis.localStorage`
@@ -40,4 +65,29 @@ export function resolveBrowserStorage(): StorageLike | null {
     // Private browsing, blocked storage, or SecurityError from a storage getter.
   }
   return null;
+}
+
+/**
+ * Synchronously serializes `value` as JSON and writes it to Web Storage.
+ * Never throws; returns a typed status distinguishing unavailable storage,
+ * quota exhaustion, and other write failures.
+ */
+export function writeJsonStorage(
+  key: string,
+  value: unknown,
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): StorageWriteResult {
+  if (!storage) {
+    return { ok: false, quotaExceeded: false, unavailable: true };
+  }
+  try {
+    storage.setItem(key, JSON.stringify(value));
+    return { ok: true, quotaExceeded: false, unavailable: false };
+  } catch (err) {
+    return {
+      ok: false,
+      quotaExceeded: isQuotaExceededError(err),
+      unavailable: false,
+    };
+  }
 }
