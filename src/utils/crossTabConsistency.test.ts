@@ -377,7 +377,10 @@ test('Hub, Squad, Staff and Analyst call the same count and staff selectors', ()
     /describeSquadPool\(countSquadPool\(players\)\)/,
   );
   assert.match(read('components/SquadAnalyticsTable.tsx'), /countSquadPool\(players\)/);
-  assert.match(read('components/StaffDirectory.tsx'), /computeStaffKpiSummary\(staff, saveDate\)/);
+  assert.match(
+    read('components/StaffDirectory.tsx'),
+    /computeStaffKpiSummary\(staff, saveDate, currencySymbol\)/,
+  );
 
   const analyst = read('utils/tacticalAnalystContext.ts');
   assert.match(analyst, /countSquadPool\(players\)/);

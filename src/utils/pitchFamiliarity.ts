@@ -4,6 +4,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { normalizeCanonicalPositionCode, parseFmPositions } from './fmPositionParser';
 
 export const PITCH_ROWS: Array<Array<{ code: string; label: string }>> = [
   [{ code: 'ST', label: 'ST' }],
@@ -54,14 +55,9 @@ export function getPositionScore(
       return player.positionRatings[matchedKey];
     }
   }
-  const posUpper = player.position.toUpperCase();
-  if (posUpper.includes(code)) return 19;
-  if (code === 'DC' && /\bD\s*\([^)]*C/.test(posUpper)) return 19;
-  if (code === 'DL' && /\bD\s*\([^)]*L/.test(posUpper)) return 18;
-  if (code === 'DR' && /\bD\s*\([^)]*R/.test(posUpper)) return 18;
-  if (code === 'AML' && /AM\s*\([^)]*L/.test(posUpper)) return 18;
-  if (code === 'AMR' && /AM\s*\([^)]*R/.test(posUpper)) return 18;
-  if (code === 'AMC' && /AM\s*\([^)]*C/.test(posUpper)) return 18;
-  if (code === 'MC' && /\bM\s*\([^)]*C/.test(posUpper)) return 18;
-  return 1;
+  const targetCode = normalizeCanonicalPositionCode(code);
+  if (!targetCode) return 1;
+  const parsed = parseFmPositions(player.position);
+  if (!parsed.includes(targetCode)) return 1;
+  return targetCode === 'GK' || targetCode === 'DC' ? 19 : 18;
 }

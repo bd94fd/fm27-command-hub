@@ -25,6 +25,9 @@ import { formatWeeklyWage } from './squadViewHelpers.ts';
 
 test('parseSignedMoneyValue parses positive, negative, bracketed, and scaled money strings', () => {
   assert.equal(parseSignedMoneyValue('-£749K'), -749_000);
+  assert.equal(parseSignedMoneyValue('£-749K'), -749_000);
+  assert.equal(parseSignedMoneyValue('€-802K'), -802_000);
+  assert.equal(parseSignedMoneyValue('$-1.50M'), -1_500_000);
   assert.equal(parseSignedMoneyValue('(£749K)'), -749_000);
   assert.equal(parseSignedMoneyValue('£1.50M'), 1_500_000);
   assert.equal(parseSignedMoneyValue('-€802K'), -802_000);
@@ -542,4 +545,15 @@ test('buildClubFinancesPanel computes combinedKnownWeeklyPayroll when both playe
   });
   assert.equal(missingStaff.payroll.combinedKnownWeeklyPayroll, null);
   assert.equal(missingStaff.payroll.combinedKnownWeeklyPayrollLabel, '--');
+});
+
+test('R258: buildClubFinancesPanel formats staffPayrollLabel with active currencySymbol', () => {
+  const panel = buildClubFinancesPanel({
+    currencySymbol: '€',
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 12_000,
+    staff: [{ wagePw: 1_000 }],
+    playerWages: [9_000],
+  });
+  assert.equal(panel.payroll.staffPayrollLabel, '€1,000/wk');
 });

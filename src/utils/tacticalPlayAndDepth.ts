@@ -13,6 +13,7 @@
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
+import { type CanonicalFmPositionCode, parseFmPositionSet } from './fmPositionParser';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 
@@ -405,62 +406,23 @@ interface PositionBucketDef {
   code: ThreeTierPositionDepthRow['code'];
   label: string;
   targetStarters: number;
-  match: (posUpper: string) => boolean;
+  codes: readonly CanonicalFmPositionCode[];
 }
 
 const POSITION_BUCKETS: readonly PositionBucketDef[] = [
-  { code: 'GK', label: 'Goalkeeper', targetStarters: 1, match: (p) => /\bGK\b/.test(p) },
-  {
-    code: 'RB',
-    label: 'Right-Back / RWB',
-    targetStarters: 1,
-    match: (p) =>
-      /\b(DR|WBR|RB|RWB)\b/.test(p) ||
-      /D\s*\([^)]*R[^)]*\)/.test(p) ||
-      /WB\s*\([^)]*R[^)]*\)/.test(p),
-  },
-  {
-    code: 'CB',
-    label: 'Centre-Back',
-    targetStarters: 2,
-    match: (p) => /\b(DC|CB|SW)\b/.test(p) || /D\s*\([^)]*C[^)]*\)/.test(p),
-  },
-  {
-    code: 'LB',
-    label: 'Left-Back / LWB',
-    targetStarters: 1,
-    match: (p) =>
-      /\b(DL|WBL|LB|LWB)\b/.test(p) ||
-      /D\s*\([^)]*L[^)]*\)/.test(p) ||
-      /WB\s*\([^)]*L[^)]*\)/.test(p),
-  },
-  {
-    code: 'DM',
-    label: 'Defensive Midfield',
-    targetStarters: 1,
-    match: (p) => /\b(DM|DMC)\b/.test(p),
-  },
-  {
-    code: 'CM',
-    label: 'Central Midfield',
-    targetStarters: 2,
-    match: (p) => /\b(MC|CM)\b/.test(p) || /M\s*\([^)]*C[^)]*\)/.test(p),
-  },
+  { code: 'GK', label: 'Goalkeeper', targetStarters: 1, codes: ['GK'] },
+  { code: 'RB', label: 'Right-Back / RWB', targetStarters: 1, codes: ['DR', 'WBR'] },
+  { code: 'CB', label: 'Centre-Back', targetStarters: 2, codes: ['DC'] },
+  { code: 'LB', label: 'Left-Back / LWB', targetStarters: 1, codes: ['DL', 'WBL'] },
+  { code: 'DM', label: 'Defensive Midfield', targetStarters: 1, codes: ['DM'] },
+  { code: 'CM', label: 'Central Midfield', targetStarters: 2, codes: ['MC'] },
   {
     code: 'AMW',
     label: 'Attacking Mid / Wingers',
     targetStarters: 2,
-    match: (p) =>
-      /\b(AMC|AML|AMR|AM|ML|MR|LW|RW|W)\b/.test(p) ||
-      /AM\s*\([^)]*\)/.test(p) ||
-      /M\s*\([^)]*[LR][^)]*\)/.test(p),
+    codes: ['AMC', 'AML', 'AMR', 'ML', 'MR'],
   },
-  {
-    code: 'ST',
-    label: 'Striker',
-    targetStarters: 1,
-    match: (p) => /\b(ST|STC|CF|F)\b/.test(p) || /ST\s*\(/.test(p),
-  },
+  { code: 'ST', label: 'Striker', targetStarters: 1, codes: ['ST'] },
 ];
 
 function toDepthSlot(p: PlayerRecord): DepthTierSlot {
@@ -475,9 +437,12 @@ function toDepthSlot(p: PlayerRecord): DepthTierSlot {
 }
 
 function classifyPlayerBucket(player: PlayerRecord): ThreeTierPositionDepthRow['code'] | null {
-  const primary = (player.position || '').toUpperCase();
+  const parsedCodes = parseFmPositionSet(player.position);
+  if (parsedCodes.size === 0) return null;
   for (const def of POSITION_BUCKETS) {
-    if (def.match(primary)) return def.code;
+    if (def.codes.some((code) => parsedCodes.has(code))) {
+      return def.code;
+    }
   }
   return null;
 }

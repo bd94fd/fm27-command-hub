@@ -41,12 +41,12 @@ export interface CanonicalClubFinances {
 }
 
 /**
- * Parses signed money labels like "-£749K", "(£749K)", "£1.50M", "-€802K", "£12,400".
+ * Parses signed money labels like "-£749K", "£-749K", "€-802K", "(£749K)", "£1.50M", "£12,400".
  */
 export function parseSignedMoneyValue(label?: string | null): number | null {
   if (!label || label === '--') return null;
   const trimmed = label.trim();
-  const isNeg = /^\(/.test(trimmed) || /^[-−]/.test(trimmed);
+  const isNeg = /^\(/.test(trimmed) || /^(?:[£€$]\s*)?[-−]/.test(trimmed);
   const cleaned = trimmed.replace(/[£€$,\s()]/g, '').replace(/^[-−+]/, '');
   const m = cleaned.match(/^([\d.]+)\s*([KMB])?$/i);
   if (!m) return null;
@@ -933,7 +933,7 @@ export function buildClubFinancesPanel(input: ClubFinancesPanelInput): ClubFinan
       wageHeadroomLabel,
       wageHeadroomWeekly: canonical.wageHeadroomWeekly,
       wageSeverity: canonical.wageComplianceSeverity,
-      staffPayrollLabel: formatWeeklyStaffPayroll(staffPayroll),
+      staffPayrollLabel: formatWeeklyStaffPayroll(staffPayroll, currencySymbol),
       staffPayrollWeekly: staffPayroll.knownWeekly > 0 ? staffPayroll.knownWeekly : null,
       staffMissingWageCount: staffPayroll.missingWageCount,
       squadWageSubtotalLabel: squadWages.label,

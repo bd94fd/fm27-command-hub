@@ -254,3 +254,28 @@ test('buildThreeTierSquadDepth assigns First Choice, Backup, Development and for
   assert.match(analystText, /GK \[3-Tier Strong\]: 1st=Starter GK/);
   assert.match(analystText, /LB \[Priority Gap\]: 1st=NONE/);
 });
+
+test('buildThreeTierSquadDepth maps AM (C) to AMW without colliding with CM and parses compound FM strings', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({ id: 'amc1', name: 'Number Ten', position: 'AM (C)', ability: 4.0 }),
+    mkPlayer({ id: 'mc1', name: 'Central Mid', position: 'M (C)', ability: 3.5 }),
+    mkPlayer({ id: 'wbl1', name: 'Left Wing-Back', position: 'D/WB (L)', ability: 3.5 }),
+    mkPlayer({ id: 'cb1', name: 'Centre Back', position: 'D (C)', ability: 3.5 }),
+    mkPlayer({ id: 'st1', name: 'Striker', position: 'ST (C)', ability: 3.5 }),
+  ];
+
+  const depth = buildThreeTierSquadDepth(squad);
+  const cm = depth.rows.find((r) => r.code === 'CM')!;
+  const amw = depth.rows.find((r) => r.code === 'AMW')!;
+  const lb = depth.rows.find((r) => r.code === 'LB')!;
+  const cb = depth.rows.find((r) => r.code === 'CB')!;
+  const st = depth.rows.find((r) => r.code === 'ST')!;
+
+  assert.equal(amw.totalOptions, 1);
+  assert.equal(amw.firstChoice?.name, 'Number Ten');
+  assert.equal(cm.totalOptions, 1);
+  assert.equal(cm.firstChoice?.name, 'Central Mid');
+  assert.equal(lb.firstChoice?.name, 'Left Wing-Back');
+  assert.equal(cb.firstChoice?.name, 'Centre Back');
+  assert.equal(st.firstChoice?.name, 'Striker');
+});
