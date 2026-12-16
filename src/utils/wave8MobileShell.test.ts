@@ -57,7 +57,7 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   const feed = readSrc('src/components/analyst/AnalystChatFeed.tsx');
 
   assert.match(staff, /sr-only">Dept Role Rating:/);
-  assert.match(staffPlan, /window\.innerWidth >= 768/);
+  assert.match(staffPlan, /useState\(false\)/);
   assert.match(matches, /grid-cols-3 gap-1\.5 sm:gap-2/);
   assert.match(advice, /useIsMobileViewport\('sm'\)/);
   assert.match(advice, /flex flex-wrap items-center/);
