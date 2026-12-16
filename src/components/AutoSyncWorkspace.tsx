@@ -264,6 +264,43 @@ interface AutoSyncWorkspaceProps {
   onOpenHome?: () => void;
 }
 
+export interface ClubChatHydrationState {
+  clubKey: string;
+  turns: ChatTurnPayload[];
+}
+
+export function resolveClubChatHydration(params: {
+  currentClubKey: string;
+  chatClubKey: string;
+  snapshotResetNonce: number;
+  lastSnapshotResetNonce: number;
+  loadHistory?: (clubKey: string) => ChatTurnPayload[];
+}): {
+  nextState: ClubChatHydrationState | null;
+  didResetSnapshot: boolean;
+} {
+  const loadHistory = params.loadHistory ?? loadClubChatHistory;
+  if (params.snapshotResetNonce !== params.lastSnapshotResetNonce) {
+    return {
+      nextState: {
+        clubKey: params.chatClubKey,
+        turns: loadHistory(params.chatClubKey),
+      },
+      didResetSnapshot: true,
+    };
+  }
+  if (params.currentClubKey !== params.chatClubKey) {
+    return {
+      nextState: {
+        clubKey: params.chatClubKey,
+        turns: loadHistory(params.chatClubKey),
+      },
+      didResetSnapshot: false,
+    };
+  }
+  return { nextState: null, didResetSnapshot: false };
+}
+
 export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   isActive = true,
   isMobileHomeOpen = false,
@@ -445,29 +482,29 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
-  // Hydrate club-specific chat history when switching clubs or resetting memory
+  // Hydrate club-specific chat history when switching clubs or resetting memory.
+  // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
-    if (snapshotResetNonce !== lastSnapshotResetNonceRef.current) {
+    const { nextState, didResetSnapshot } = resolveClubChatHydration({
+      currentClubKey: chatState.clubKey,
+      chatClubKey,
+      snapshotResetNonce,
+      lastSnapshotResetNonce: lastSnapshotResetNonceRef.current,
+    });
+    if (didResetSnapshot) {
       lastSnapshotResetNonceRef.current = snapshotResetNonce;
-      setChatState({ clubKey: chatClubKey, turns: [] });
+      if (nextState) {
+        setChatState(nextState);
+      }
       setChatError(null);
       setChatFallbackNotice(null);
       setDismissedFirstTasks(false);
       return;
     }
-    if (chatState.clubKey !== chatClubKey) {
-      setChatState({
-        clubKey: chatClubKey,
-        turns: loadClubChatHistory(chatClubKey),
-      });
+    if (nextState) {
+      setChatState(nextState);
     }
   }, [chatClubKey, chatState.clubKey, snapshotResetNonce]);
-
-  // Persist updates for the currently hydrated club offline in localStorage
-  useEffect(() => {
-    if (chatState.clubKey !== chatClubKey) return;
-    saveClubChatHistory(chatClubKey, chatState.turns);
-  }, [chatClubKey, chatState.clubKey, chatState.turns]);
 
   const { wakeLockActive } = useUploadWakeLock({
     keepAwake: Boolean(fmDecodeStage) && !fmDecodeStage?.paused,
