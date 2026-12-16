@@ -569,6 +569,27 @@ export function readCurrentCompanionStoresSummary(
 }
 
 /**
+ * Removes every companion store key listed in COMPANION_STORE_REGISTRY from
+ * browser storage. Returns `false` if storage is unavailable or any removal
+ * fails, while continuing to clear remaining keys.
+ */
+export function clearAllCompanionStores(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  let allCleared = true;
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    try {
+      storage.removeItem(entry.storageKey);
+    } catch (err) {
+      allCleared = false;
+      console.warn(`Failed to clear companion store "${entry.id}":`, err);
+    }
+  }
+  return allCleared;
+}
+
+/**
  * Atomically replaces all eight companion stores in localStorage.
  * If any write or removal throws mid-restore, rolls back all eight keys to their
  * pre-restore values and returns false.
