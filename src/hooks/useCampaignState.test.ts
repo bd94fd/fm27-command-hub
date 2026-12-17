@@ -9,6 +9,7 @@ import React from 'react';
 import { FM27_STORAGE_KEY } from '../services/fmStorage.ts';
 import type { PlayerRecord } from '../types/fm27.ts';
 import type { RecruitmentTarget } from '../types/fmSave.ts';
+import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
 import { useCampaignState } from './useCampaignState.ts';
 import { useSavePersistence } from './useSavePersistence.ts';
 
@@ -434,6 +435,123 @@ test('R333: Analyst Sandbox Only isolates edits in memory, keeps snapshot bound 
       afterClubSwitch.campaign.customTacticPresets.find((p) => p.id === 'home')?.mentality,
       'Cautious',
     );
+  } finally {
+    harness.unmount();
+  }
+});
+
+test('R411: useCampaignState sandbox baseline deep-clones tactics, handles updater/no-op branches, and invalidates draft on hydrated save changes', () => {
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+
+    // commitSandboxDraft and discardSandboxDraft are safe no-ops when sandbox mode is inactive
+    initial.commitSandboxDraft();
+    initial.discardSandboxDraft();
+    const afterInactiveOps = harness.render();
+    assert.equal(afterInactiveOps.campaign.applyToAnalystOnly, false);
+    assert.equal(afterInactiveOps.sandboxDraftChangeCount, 0);
+
+    // Seed committed shape, custom slots, customSlotsByShape, and preset instructions
+    afterInactiveOps.setClubName('KVV Zelzate');
+    afterInactiveOps.setCustomSlots([
+      {
+        slotId: 'ST',
+        playerId: 'p1',
+        ipRole: 'Poacher',
+        oopRole: 'Pressing Centre Forward',
+      },
+    ]);
+    afterInactiveOps.updateTacticPresetInstructions('home', {
+      mentality: 'Balanced',
+      teamInstructions: {
+        inPossession: ['Play Out of Defence'],
+        inTransition: ['Counter-Press'],
+        outOfPossession: ['Mid Block'],
+      },
+    });
+    const seeded = harness.render();
+
+    // No-op when setting applyToAnalystOnly to its current value (false)
+    seeded.setApplyToAnalystOnly(false);
+    const stillOff = harness.render();
+    assert.equal(stillOff.campaign.applyToAnalystOnly, false);
+
+    // Functional updater toggles sandbox mode ON -> triggers buildSandboxBaseline deep clone
+    stillOff.setApplyToAnalystOnly((prev) => !prev);
+    const sandboxOn = harness.render();
+    assert.equal(sandboxOn.campaign.applyToAnalystOnly, true);
+    assert.equal(sandboxOn.sandboxDraftChangeCount, 0);
+    assert.notEqual(
+      sandboxOn.campaign.customSlots,
+      sandboxOn.snapshot.customSlots,
+      'buildSandboxBaseline must clone customSlots array',
+    );
+    assert.notEqual(
+      sandboxOn.campaign.customSlots[0],
+      sandboxOn.snapshot.customSlots[0],
+      'buildSandboxBaseline must clone customSlot objects',
+    );
+    const draftHome = sandboxOn.campaign.customTacticPresets.find((p) => p.id === 'home');
+    const committedHome = sandboxOn.snapshot.customTacticPresets.find((p) => p.id === 'home');
+    assert.notEqual(
+      draftHome?.teamInstructions?.inPossession,
+      committedHome?.teamInstructions?.inPossession,
+      'buildSandboxBaseline must clone preset teamInstructions arrays',
+    );
+
+    // Changing shape inside sandbox updates draft activeShape & editCount without altering snapshot
+    sandboxOn.setActiveShape('4-2-3-1 DM AM Wide');
+    const shaped = harness.render();
+    assert.equal(shaped.campaign.activeShape, '4-2-3-1 DM AM Wide');
+    assert.equal(shaped.snapshot.activeShape, '4-3-3 DM Wide');
+    assert.equal(shaped.sandboxDraftChangeCount, 1);
+
+    // Setting same clubName via functional updater preserves active sandbox draft
+    shaped.setClubName((prev) => prev);
+    const sameClub = harness.render();
+    assert.equal(sameClub.campaign.applyToAnalystOnly, true);
+    assert.equal(sameClub.sandboxDraftChangeCount, 1);
+
+    // Toggling applyToAnalystOnly OFF via functional updater clears sandbox draft and restores committed shape
+    sameClub.setApplyToAnalystOnly((prev) => !prev);
+    const toggledOff = harness.render();
+    assert.equal(toggledOff.campaign.applyToAnalystOnly, false);
+    assert.equal(toggledOff.sandboxDraftChangeCount, 0);
+    assert.equal(toggledOff.campaign.activeShape, '4-3-3 DM Wide');
+
+    // Re-enable sandbox, edit shape, then load a new hydrated save -> must invalidate draft & exit sandbox
+    toggledOff.setApplyToAnalystOnly(true);
+    const reEnabled = harness.render();
+    reEnabled.setActiveShape('4-2-3-1 DM AM Wide');
+    const dirtyBeforeHydrate = harness.render();
+    assert.equal(dirtyBeforeHydrate.sandboxDraftChangeCount, 1);
+
+    const saveA = { saveDateLabel: '01/09/2027' } as unknown as HydratedSaveState;
+    dirtyBeforeHydrate.setHydratedFmSave(saveA);
+    const afterHydrateA = harness.render();
+    assert.equal(afterHydrateA.campaign.hydratedFmSave, saveA);
+    assert.equal(afterHydrateA.campaign.applyToAnalystOnly, false);
+    assert.equal(afterHydrateA.sandboxDraftChangeCount, 0);
+    assert.equal(afterHydrateA.campaign.activeShape, '4-3-3 DM Wide');
+
+    // Re-enable sandbox, verify setting the same save reference preserves sandbox mode
+    afterHydrateA.setApplyToAnalystOnly(true);
+    const sandboxWithSaveA = harness.render();
+    sandboxWithSaveA.setActiveShape('4-2-3-1 DM AM Wide');
+    const dirtyWithSaveA = harness.render();
+    dirtyWithSaveA.setHydratedFmSave((prev) => prev);
+    const afterSameSave = harness.render();
+    assert.equal(afterSameSave.campaign.applyToAnalystOnly, true);
+    assert.equal(afterSameSave.sandboxDraftChangeCount, 1);
+
+    // Clearing hydratedFmSave back to null must also invalidate sandbox draft & exit sandbox mode
+    afterSameSave.setHydratedFmSave(null);
+    const afterClearSave = harness.render();
+    assert.equal(afterClearSave.campaign.hydratedFmSave, null);
+    assert.equal(afterClearSave.campaign.applyToAnalystOnly, false);
+    assert.equal(afterClearSave.sandboxDraftChangeCount, 0);
+    assert.equal(afterClearSave.campaign.activeShape, '4-3-3 DM Wide');
   } finally {
     harness.unmount();
   }

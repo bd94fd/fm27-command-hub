@@ -6,6 +6,7 @@ import type { AttachedFmFile } from './useAnalystDispatch.ts';
 import type { ChatTurnPayload } from '../services/chatStorage.ts';
 import { MISSING_VALUE } from '../utils/displayValue.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
+import { installFakeTimers } from '../testUtils/clientRecoveryTestHelpers.ts';
 
 /**
  * The hook reads and writes state the workspace owns. These tests stand in for
@@ -1093,4 +1094,270 @@ test('R386: useAnalystDispatch forwards selectedSavedTacticIndex to live tactica
     /Active Save Tactic \(Slot 3 Hold Lead · Slot 3\/3\)/,
   );
   assert.match(assistantTurn.analysisMarkdown, /IP 3-4-2-1 DM \/ OOP 5-4-1/);
+});
+
+test('R411: concurrent dispatch aborts prior in-flight AbortController, removes stale user turn, and completes second request', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const analystAbortRef: { current: AbortController | null } = { current: null };
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  let firstSignalAborted = false;
+
+  globalThis.fetch = ((_input: unknown, init?: RequestInit) => {
+    fetchCount += 1;
+    const callIdx = fetchCount;
+    if (callIdx === 1) {
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            firstSignalAborted = true;
+            reject(new DOMException('Superseded', 'AbortError'));
+          },
+          { once: true },
+        );
+      });
+    }
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          screenDetected: 'Tactics',
+          inGameDate: '11/08/2027',
+          analysisMarkdown: 'Second request answered cleanly.',
+          immediateClicks: ['Check press trap'],
+          followUpQuestions: ['Review set pieces?'],
+          sourceCitations: ['Live Squad'],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+  }) as typeof fetch;
+
+  try {
+    const dispatch = useAnalystDispatch(makeOptions(captured, { analystAbortRef }));
+
+    const firstPromise = dispatch({
+      promptText: 'First stale tactical question',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    // Wait a tick so the first request reaches fetch before dispatching the second
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(fetchCount, 1);
+
+    const secondPromise = dispatch({
+      promptText: 'Second superseding tactical question',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    const [firstOutcome, secondOutcome] = await Promise.all([firstPromise, secondPromise]);
+    assert.equal(firstSignalAborted, true, 'second dispatch must abort first AbortController');
+    assert.equal(firstOutcome.status, 'aborted');
+    assert.equal(secondOutcome.status, 'completed');
+
+    assert.equal(
+      captured.some((t) => t.userText === 'First stale tactical question'),
+      false,
+      'aborted first user turn must be removed',
+    );
+    assert.equal(
+      captured.some((t) => t.userText === 'Second superseding tactical question'),
+      true,
+      'second user turn must remain in history',
+    );
+    assert.equal(
+      captured.some(
+        (t) => t.role === 'assistant' && t.analysisMarkdown === 'Second request answered cleanly.',
+      ),
+      true,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R411: aborting during same-mode (900ms) and deep-to-fast (600ms) retry backoff cancels cleanly without issuing retry fetch', async () => {
+  const originalFetch = globalThis.fetch;
+
+  // 1. Abort during 900ms same-mode backoff after HTTP 502
+  {
+    const captured: ChatTurnPayload[] = [];
+    const analystAbortRef: { current: AbortController | null } = { current: null };
+    const notices: Array<string | null> = [];
+    let fetchCalls = 0;
+
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response('Bad Gateway', {
+        status: 502,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }) as typeof fetch;
+
+    const fakeTimers = installFakeTimers();
+    try {
+      const dispatch = useAnalystDispatch(
+        makeOptions(captured, {
+          analystAbortRef,
+          setChatFallbackNotice: (value) => {
+            notices.push(typeof value === 'function' ? value(null) : value);
+          },
+        }),
+      );
+
+      const outcomePromise = dispatch({
+        promptText: 'Audit pressing triggers',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      // Let async dynamic imports & first fetch settle so the 900ms backoff timer is scheduled
+      for (let i = 0; i < 20 && fakeTimers.activeCount() === 0; i += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      assert.equal(fetchCalls, 1);
+      assert.equal(
+        fakeTimers.timers.some((t) => t.delayMs === 900 && !t.fired),
+        true,
+      );
+
+      // Abort while waiting in 900ms backoff, then fire timer
+      analystAbortRef.current?.abort();
+      assert.equal(fakeTimers.fireByDelay(900), 1);
+
+      const outcome = await outcomePromise;
+      assert.equal(outcome.status, 'aborted');
+      assert.equal(fetchCalls, 1, 'must not issue second fetch after abort during 900ms backoff');
+      assert.deepEqual(captured, []);
+      assert.equal(notices[notices.length - 1], null);
+    } finally {
+      fakeTimers.restore();
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  // 2. Abort during 600ms deep-to-fast backoff after HTTP 504 on deep_high
+  {
+    const captured: ChatTurnPayload[] = [];
+    const analystAbortRef: { current: AbortController | null } = { current: null };
+    const notices: Array<string | null> = [];
+    let fetchCalls = 0;
+
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response(JSON.stringify({ error: 'Gateway timeout' }), {
+        status: 504,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const fakeTimers = installFakeTimers();
+    try {
+      const dispatch = useAnalystDispatch(
+        makeOptions(captured, {
+          analystAbortRef,
+          reasoningMode: 'deep_high',
+          setChatFallbackNotice: (value) => {
+            notices.push(typeof value === 'function' ? value(null) : value);
+          },
+        }),
+      );
+
+      const outcomePromise = dispatch({
+        promptText: 'Deep audit my recruitment gaps',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      for (let i = 0; i < 20 && fakeTimers.activeCount() === 0; i += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      assert.equal(fetchCalls, 1);
+      assert.equal(
+        fakeTimers.timers.some((t) => t.delayMs === 600 && !t.fired),
+        true,
+      );
+      assert.ok(
+        notices.some((n) => typeof n === 'string' && n.length > 0),
+        'retrying_fast notice must be set before 600ms backoff',
+      );
+
+      analystAbortRef.current?.abort();
+      assert.equal(fakeTimers.fireByDelay(600), 1);
+
+      const outcome = await outcomePromise;
+      assert.equal(outcome.status, 'aborted');
+      assert.equal(
+        fetchCalls,
+        1,
+        'must not issue fast_lite retry fetch after abort during 600ms backoff',
+      );
+      assert.deepEqual(captured, []);
+      assert.equal(notices[notices.length - 1], null);
+    } finally {
+      fakeTimers.restore();
+      globalThis.fetch = originalFetch;
+    }
+  }
+});
+
+test('R411: appendOfflineBriefing assembles full assistant turn on HTTP 404 and HTTP 503 recoverable failures', async () => {
+  const originalFetch = globalThis.fetch;
+
+  for (const status of [404, 503] as const) {
+    const captured: ChatTurnPayload[] = [];
+    const notices: Array<string | null> = [];
+    const errors: Array<string | null> = [];
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: status === 404 ? 'Route not found' : 'Model busy' }), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    try {
+      const dispatch = useAnalystDispatch(
+        makeOptions(captured, {
+          clubName: 'KVV Zelzate',
+          nextEventNum: 19,
+          hydratedFmSave: makeHydratedSave(),
+          setChatFallbackNotice: (value) => {
+            notices.push(typeof value === 'function' ? value(null) : value);
+          },
+          setChatError: (value) => {
+            errors.push(typeof value === 'function' ? value(null) : value);
+          },
+        }),
+      );
+
+      const outcome = await dispatch({
+        promptText: 'Summarise my squad depth and next fixture',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+
+      assert.equal(outcome.status, 'offline_fallback');
+      assert.equal(errors[errors.length - 1], null);
+      assert.ok(
+        notices.some((n) => typeof n === 'string' && n.length > 0),
+        `HTTP ${status} must emit a fallback notice`,
+      );
+
+      const offlineTurn = captured.find((t) => t.role === 'assistant');
+      assert.ok(offlineTurn, `HTTP ${status} must append an offline assistant turn`);
+      assert.match(offlineTurn.id, /^assistant-offline-\d+$/);
+      assert.equal(offlineTurn.eventNumber, 19);
+      assert.deepEqual(offlineTurn.playerUpdatesApplied, []);
+      assert.ok(
+        typeof offlineTurn.analysisMarkdown === 'string' && offlineTurn.analysisMarkdown.length > 0,
+      );
+      assert.ok(Array.isArray(offlineTurn.immediateClicks));
+      assert.ok(Array.isArray(offlineTurn.followUpQuestions));
+      assert.ok(Array.isArray(offlineTurn.sourceCitations));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
 });
