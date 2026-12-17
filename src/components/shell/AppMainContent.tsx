@@ -42,58 +42,8 @@ import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { resolveImportCoverage } from '../../utils/sectionLabels';
-import { MISSING_VALUE, resolveCurrencySymbol } from '../../utils/formatting';
+import { MISSING_VALUE } from '../../utils/formatting';
 import type { ClubFinancialInput, ClubLeagueContextInput } from '../../utils/transferAudit';
-
-export function buildClubFinancialInput(
-  hydratedFmSave: HydratedSaveState | null,
-): ClubFinancialInput | null {
-  return hydratedFmSave?.decodedPayload?.finances || hydratedFmSave?.canonicalBalanceNum !== null
-    ? {
-        balanceNum:
-          hydratedFmSave?.canonicalBalanceNum ??
-          hydratedFmSave?.decodedPayload?.finances?.balance ??
-          null,
-        wagePayrollWeekly: hydratedFmSave?.decodedPayload?.finances?.wagePayrollWeekly ?? null,
-        wageBudgetWeekly: hydratedFmSave?.decodedPayload?.finances?.wageBudgetWeekly ?? null,
-        transferBudgetRemaining:
-          hydratedFmSave?.decodedPayload?.finances?.transferBudgetRemaining ?? null,
-        monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
-        currencySymbol: resolveCurrencySymbol(
-          hydratedFmSave?.balanceLabel,
-          hydratedFmSave?.wageComplianceLabel,
-        ),
-      }
-    : null;
-}
-
-export function buildRecruitmentLeagueContext(
-  hydratedFmSave: HydratedSaveState | null,
-  liveGovernance: ClubGovernanceState | null,
-): ClubLeagueContextInput {
-  return {
-    competitionName:
-      hydratedFmSave?.decodedPayload?.leagueStanding?.competitionName ??
-      hydratedFmSave?.divisionBenchmarks?.competitionName ??
-      hydratedFmSave?.competitionRules?.competitionName ??
-      null,
-    leaguePosition: hydratedFmSave?.decodedPayload?.leagueStanding?.position ?? null,
-    totalClubs:
-      hydratedFmSave?.decodedPayload?.leagueStanding?.totalTeams ??
-      hydratedFmSave?.divisionBenchmarks?.clubCount ??
-      null,
-    points: hydratedFmSave?.decodedPayload?.leagueStanding?.points ?? null,
-    played: hydratedFmSave?.decodedPayload?.leagueStanding?.played ?? null,
-    competitionRules: hydratedFmSave?.competitionRules ?? null,
-    transferWindowOpen:
-      typeof hydratedFmSave?.decodedPayload?.transferWindows?.isOpen === 'boolean'
-        ? hydratedFmSave.decodedPayload.transferWindows.isOpen
-        : null,
-    boardObjectiveSummary:
-      (liveGovernance ?? hydratedFmSave?.governance)?.boardObjectives?.[0]?.target ?? null,
-    mentoringGroups: hydratedFmSave?.decodedPayload?.mentoring ?? null,
-  };
-}
 
 export function mergeRecruitmentTargets(
   ...lists: ReadonlyArray<readonly RecruitmentTarget[] | null | undefined>
