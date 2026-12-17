@@ -46,7 +46,12 @@ def _require_fmsave() -> bool:
 
 
 def collect_executable_lines(file_path: str) -> set[int]:
-    """Collect executable line numbers from a Python source file using `code.co_lines()`."""
+    """Collect executable line numbers from a Python source file using `code.co_lines()`.
+
+    Skips PEP 649 (`__annotate__`) code objects introduced in Python 3.14 so
+    deferred type-annotation lines that are never evaluated at import time do
+    not inflate the executable line denominator.
+    """
     with open(file_path, encoding="utf-8") as fh:
         source = fh.read()
     root_code = compile(source, file_path, "exec")
@@ -54,6 +59,8 @@ def collect_executable_lines(file_path: str) -> set[int]:
     stack: list[types.CodeType] = [root_code]
     while stack:
         code = stack.pop()
+        if code.co_name == "__annotate__":
+            continue
         for _start, _end, lineno in code.co_lines():
             if lineno is not None and lineno > 0:
                 lines.add(lineno)
