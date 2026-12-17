@@ -18,6 +18,7 @@ import {
 } from '../utils/formatting';
 import { SharedTacticsPitchView } from './share/SharedTacticsPitchView';
 import { SharedShortlistView } from './share/SharedShortlistView';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface SharedReportViewProps {
   /** Optional pre-decoded payload (used in unit/SSR tests); decoded from rawToken when omitted. */
@@ -113,22 +114,22 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-xl flex flex-col gap-5">
         <header className="flex flex-col items-start gap-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1 type-label uppercase tracking-wider text-sky-200">
-            <Eye aria-hidden="true" className="w-3.5 h-3.5" />
-            <span>Shared report · read only</span>
-          </div>
+          <StatusBadge
+            tone="info"
+            icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
+            className="uppercase tracking-wider"
+          >
+            Shared report · read only
+          </StatusBadge>
           <h1 className="text-xl font-bold tracking-tight text-white mt-1">{clubSummary.club}</h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>
               {clubSummary.saveDate || 'Save date not shared'}
               {clubSummary.created ? ` · shared ${clubSummary.created}` : ''}
             </span>
-            <span
-              data-testid="shared-currency-badge"
-              className="inline-flex items-center px-2 py-0.5 rounded-full type-meta font-medium bg-slate-800/70 text-slate-200 border border-slate-700"
-            >
+            <StatusBadge tone="neutral" data-testid="shared-currency-badge">
               {currencyBadge}
-            </span>
+            </StatusBadge>
           </div>
           {!hasExplicitCurrency && (
             <p className="text-xs text-slate-400">

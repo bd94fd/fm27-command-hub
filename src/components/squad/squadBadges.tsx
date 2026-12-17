@@ -18,6 +18,7 @@ import {
   getStatusBadgeClass,
   getStatusTextClass,
 } from '../../design/statusTokens';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export function durabilityBadgeClass(tier: EnrichedSquadRow['durability']['tier']): string {
   return getStatusBadgeClass(getDurabilityTone(tier));
@@ -83,14 +84,9 @@ export function renderColumnValue(
     }
     case 'durability':
       return (
-        <span
-          title={row.durability.headline}
-          className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-semibold whitespace-nowrap ${durabilityBadgeClass(
-            row.durability.tier,
-          )}`}
-        >
+        <StatusBadge tone={getDurabilityTone(row.durability.tier)} title={row.durability.headline}>
           {row.durability.tier}
-        </span>
+        </StatusBadge>
       );
     case 'dna':
       return (
@@ -110,66 +106,47 @@ export function renderColumnValue(
     case 'availability':
       if (row.isBanned) {
         return (
-          <span
-            aria-label={`Suspended for ${row.activeBanMatches} matches`}
+          <StatusBadge
+            tone={getAvailabilityTone('banned')}
+            ariaLabel={`Suspended for ${row.activeBanMatches} matches`}
             title={row.activeBanTooltip || 'Suspended'}
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
-              getAvailabilityTone('banned'),
-            )}`}
           >
             Banned ({row.activeBanMatches}m)
-          </span>
+          </StatusBadge>
         );
       }
       if (row.hasOtherCompBan) {
         return (
-          <span
-            aria-label={
+          <StatusBadge
+            tone={getAvailabilityTone('cup-ban')}
+            ariaLabel={
               row.activeBanTooltip || 'Other-competition ban only — eligible for next match'
             }
             title={row.activeBanTooltip || 'Other-competition ban only — eligible for next match'}
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold whitespace-nowrap ${getStatusBadgeClass(
-              getAvailabilityTone('cup-ban'),
-            )}`}
           >
             {row.otherCompBanLabel || 'Cup Ban'} ({row.activeBanMatches}m)
-          </span>
+          </StatusBadge>
         );
       }
       if (row.isInjured) {
         return (
-          <span
-            aria-label="Currently injured"
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-bold ${getStatusBadgeClass(
-              getAvailabilityTone('injured'),
-            )}`}
-          >
+          <StatusBadge tone={getAvailabilityTone('injured')} ariaLabel="Currently injured">
             Injured
-          </span>
+          </StatusBadge>
         );
       }
       if (p.onLoan) {
         return (
-          <span
-            aria-label="On loan"
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
-              getAvailabilityTone('loan'),
-            )}`}
-          >
+          <StatusBadge tone={getAvailabilityTone('loan')} ariaLabel="On loan">
             On Loan
-          </span>
+          </StatusBadge>
         );
       }
       if (p.onTrial) {
         return (
-          <span
-            aria-label="On trial"
-            className={`inline-flex rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${getStatusBadgeClass(
-              getAvailabilityTone('trial'),
-            )}`}
-          >
+          <StatusBadge tone={getAvailabilityTone('trial')} ariaLabel="On trial">
             On Trial
-          </span>
+          </StatusBadge>
         );
       }
       return (
@@ -190,16 +167,9 @@ export function renderColumnValue(
       return (
         <div className="flex flex-wrap gap-1 max-w-[190px]">
           {badges.slice(0, 2).map((b) => (
-            <span
-              key={b}
-              className={`rounded-md px-1.5 py-0.5 text-2xs font-medium whitespace-nowrap border ${
-                b === 'Injury-Prone'
-                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
-                  : 'bg-slate-800 text-slate-300 border-slate-700'
-              }`}
-            >
+            <StatusBadge key={b} tone={b === 'Injury-Prone' ? 'critical' : 'neutral'}>
               {b}
-            </span>
+            </StatusBadge>
           ))}
         </div>
       );
@@ -372,13 +342,9 @@ export function renderColumnValue(
       );
     case 'renewalRisk':
       return (
-        <span
-          className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-2xs font-semibold whitespace-nowrap ${renewalBadgeClass(
-            row.contract.renewalRisk,
-          )}`}
-        >
+        <StatusBadge tone={getRenewalRiskTone(row.contract.renewalRisk)}>
           {row.contract.renewalRisk}
-        </span>
+        </StatusBadge>
       );
     case 'value':
       if (p.marketValueCapped || p.marketValueState === 'capped') {

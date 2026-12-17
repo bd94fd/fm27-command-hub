@@ -20,6 +20,7 @@ import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { captureEvent } from '../../utils/telemetry';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 export interface HubOnboardingCardProps {
   mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
@@ -86,10 +87,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
       } p-4 sm:p-5 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/60`}
     >
       <div className="max-w-2xl mx-auto space-y-3 text-center">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 type-meta font-semibold text-emerald-300">
-          <Sparkles className="w-3.5 h-3.5" />
+        <StatusBadge tone="positive" icon={<Sparkles className="w-3.5 h-3.5" />}>
           Football Manager 27 · {VERIFIED_FM27_PATCH_LABEL} ready
-        </div>
+        </StatusBadge>
 
         <div className="space-y-1.5">
           <SectionHeading level={headingLevel} scale="page" className="text-white">

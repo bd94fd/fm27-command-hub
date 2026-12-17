@@ -19,6 +19,8 @@ import {
 } from '../../utils/playerOutputPizza';
 import { buildRadialWedgePath, computeRadialSpokeLabelLayout } from './chartScaleHelpers';
 import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
 export interface OutputPercentilePizzaChartProps {
   player: PlayerRecord;
@@ -31,30 +33,30 @@ export interface OutputPercentilePizzaChartProps {
 
 const DOMAIN_COLORS: Record<
   OutputPizzaDomain,
-  { fill: string; stroke: string; badge: string; dot: string }
+  { fill: string; stroke: string; tone: SemanticTone; dot: string }
 > = {
   Attacking: {
     fill: '#10b981',
     stroke: '#34d399',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+    tone: 'positive',
     dot: 'bg-emerald-400',
   },
   Possession: {
     fill: '#0ea5e9',
     stroke: '#38bdf8',
-    badge: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+    tone: 'info',
     dot: 'bg-sky-400',
   },
   'Pressing & Defending': {
     fill: '#f59e0b',
     stroke: '#fbbf24',
-    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+    tone: 'warning',
     dot: 'bg-amber-400',
   },
   Goalkeeping: {
     fill: '#10b981',
     stroke: '#34d399',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+    tone: 'positive',
     dot: 'bg-emerald-400',
   },
 };
@@ -291,13 +293,15 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
               <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
                 {uniqueDomains.map((domain) => (
-                  <span
+                  <StatusBadge
                     key={domain}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${DOMAIN_COLORS[domain].badge}`}
+                    tone={DOMAIN_COLORS[domain].tone}
+                    icon={
+                      <span className={`h-1.5 w-1.5 rounded-full ${DOMAIN_COLORS[domain].dot}`} />
+                    }
                   >
-                    <span className={`h-1.5 w-1.5 rounded-full ${DOMAIN_COLORS[domain].dot}`} />
                     {domain}
-                  </span>
+                  </StatusBadge>
                 ))}
               </div>
             </div>

@@ -4,6 +4,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
+import { getDurabilityTone, getStatusBadgeClass } from '../design/statusTokens';
 
 export interface AttrRowItem {
   label: string;
@@ -24,7 +25,7 @@ export function pitchBadgeClass(rating: number): string {
   if (rating >= 18) return 'border-emerald-400 bg-emerald-500/20 text-emerald-200';
   if (rating >= 15) return 'border-lime-400/70 bg-lime-500/15 text-lime-200';
   if (rating >= 12) return 'border-amber-400/60 bg-amber-500/15 text-amber-200';
-  if (rating >= 9) return 'border-orange-400/50 bg-orange-500/10 text-orange-200';
+  if (rating >= 9) return 'border-rose-400/50 bg-rose-500/10 text-rose-200';
   return 'border-slate-700 bg-slate-900/70 text-slate-500';
 }
 
@@ -53,20 +54,21 @@ export function formatFootLabel(player: PlayerRecord): string {
 
 export function tierBadgeClass(tier: 'Natural Fit' | 'Solid' | 'Makeshift'): string {
   return tier === 'Natural Fit'
-    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+    ? getStatusBadgeClass('positive')
     : tier === 'Solid'
-      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-      : 'bg-amber-500/15 border-amber-500/40 text-amber-300';
+      ? getStatusBadgeClass('info')
+      : getStatusBadgeClass('warning');
 }
 
 export function durabilityBadgeClass(tier: string): string {
-  return tier === 'Ironman'
-    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-    : tier === 'Reliable'
-      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-      : tier === 'Manage Load'
-        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-        : tier === 'Unrated'
-          ? 'bg-slate-800 border-slate-700 text-slate-300'
-          : 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+  switch (tier) {
+    case 'Ironman':
+    case 'Reliable':
+    case 'Manage Load':
+    case 'Fragile':
+    case 'Unrated':
+      return getStatusBadgeClass(getDurabilityTone(tier));
+    default:
+      return getStatusBadgeClass('critical');
+  }
 }

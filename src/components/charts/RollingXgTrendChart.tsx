@@ -9,6 +9,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 import type { MatchLogEntry } from '../../types/fm27';
 import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
@@ -21,18 +23,18 @@ export interface RollingXgTrendChartProps {
   scopeLabel?: string;
 }
 
-const DIRECTION_BADGE: Record<RollingXgDirection, { label: string; className: string }> = {
+const DIRECTION_BADGE: Record<RollingXgDirection, { label: string; tone: SemanticTone }> = {
   improving: {
     label: 'Trending Up',
-    className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40',
+    tone: 'positive',
   },
   steady: {
     label: 'Holding Steady',
-    className: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35',
+    tone: 'info',
   },
   declining: {
     label: 'Trending Down',
-    className: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40',
+    tone: 'critical',
   },
 };
 
@@ -137,13 +139,7 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
             >
               Rolling {model.windowSize}-Match xG &amp; Tactical Trendline
             </SectionHeading>
-            {model.hasEnoughData && (
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}
-              >
-                {badge.label}
-              </span>
-            )}
+            {model.hasEnoughData && <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>}
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
             {scopeLabel

@@ -18,6 +18,8 @@ import { buildTargetVsStarterComparison } from '../../utils/recruitmentHelpers';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { QuickCompareSheet } from '../mobile/QuickCompareSheet';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 
 const EMPTY_SHORTLIST_CANDIDATES: ShortlistCoverCandidate[] = [];
 
@@ -145,12 +147,12 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
             <div className="space-y-2">
               {shortlistCandidates.map((item) => {
                 const { target } = item;
-                const badgeToneClass =
+                const quoteBadgeTone: SemanticTone =
                   item.quoteBadge?.tone === 'emerald'
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                    ? 'positive'
                     : item.quoteBadge?.tone === 'amber'
-                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                      : 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+                      ? 'warning'
+                      : 'critical';
 
                 return (
                   <div
@@ -173,15 +175,9 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-2xs font-semibold border ${
-                            item.isNaturalPosition
-                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                              : 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                          }`}
-                        >
+                        <StatusBadge tone={item.isNaturalPosition ? 'positive' : 'info'}>
                           {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
-                        </span>
+                        </StatusBadge>
                         {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
                           <span className="text-2xs font-semibold text-emerald-400">
                             +{item.fitDeltaVsStarter}% vs Starter
@@ -193,11 +189,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         {item.quoteBadge && (
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold ${badgeToneClass}`}
-                          >
-                            {item.quoteBadge.label}
-                          </span>
+                          <StatusBadge tone={quoteBadgeTone}>{item.quoteBadge.label}</StatusBadge>
                         )}
                       </div>
                       {slot.player && (

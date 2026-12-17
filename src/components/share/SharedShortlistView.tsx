@@ -11,6 +11,8 @@ import { Users } from 'lucide-react';
 import type { ShareV2ShortlistPayload } from '../../utils/shareSummary';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 import { SharedModeChrome } from './SharedModeChrome';
 
 interface SharedShortlistViewProps {
@@ -18,18 +20,18 @@ interface SharedShortlistViewProps {
   onOpenOwnHub: () => void;
 }
 
-function verdictToneClass(verdict: string): string {
+function getSharedVerdictTone(verdict: string): SemanticTone {
   const lower = verdict.toLowerCase();
   if (lower.includes('priority') || lower.includes('free gem') || lower.includes('sign')) {
-    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
+    return 'positive';
   }
   if (lower.includes('strong') || lower.includes('loan')) {
-    return 'border-sky-500/40 bg-sky-500/15 text-sky-200';
+    return 'info';
   }
   if (lower.includes('watch') || lower.includes('tracked')) {
-    return 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+    return 'warning';
   }
-  return 'border-slate-700 bg-slate-800/70 text-slate-200';
+  return 'neutral';
 }
 
 export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
@@ -102,11 +104,7 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
                     </td>
                     <td className="px-3 py-3 text-slate-300">{target.cl}</td>
                     <td className="px-3 py-3">
-                      <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${verdictToneClass(target.t)}`}
-                      >
-                        {target.t}
-                      </span>
+                      <StatusBadge tone={getSharedVerdictTone(target.t)}>{target.t}</StatusBadge>
                     </td>
                     <td className="px-3 py-3 text-slate-200">{target.r}</td>
                     <td className="px-3 py-3 text-right font-semibold text-sky-300 tabular-nums">
@@ -151,11 +149,9 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
                         {target.cl} · Age {target.a ?? MISSING_VALUE}
                       </p>
                     </div>
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold shrink-0 ${verdictToneClass(target.t)}`}
-                    >
+                    <StatusBadge tone={getSharedVerdictTone(target.t)} className="shrink-0">
                       {target.t}
-                    </span>
+                    </StatusBadge>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {cells.map(([label, val, accent]) => (

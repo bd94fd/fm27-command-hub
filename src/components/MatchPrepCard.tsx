@@ -6,6 +6,7 @@
 import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -446,9 +447,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               Pre-Match Opposition Tactical Intelligence: {oppositionIntel.oppName}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-micro font-mono">
-              <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-2 py-0.5 text-indigo-800 dark:text-indigo-300 font-semibold">
-                {oppositionIntel.tierLabel}
-              </span>
+              <StatusBadge tone="info">{oppositionIntel.tierLabel}</StatusBadge>
               <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-amber-800 dark:text-amber-300">
                 {oppositionIntel.threatProfile}
               </span>

@@ -1,6 +1,8 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
+import type { SemanticTone } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
 import type {
@@ -351,11 +353,11 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     [allEntries, xMetric, yMetric, effectiveMidX, effectiveMidY, activePreset],
   );
 
-  const quadrantToneClass = (tone: 'emerald' | 'sky' | 'amber' | 'rose') => {
-    if (tone === 'emerald') return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
-    if (tone === 'sky') return 'bg-sky-500/15 text-sky-300 border-sky-500/35';
-    if (tone === 'amber') return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-    return 'bg-rose-500/15 text-rose-300 border-rose-500/35';
+  const quadrantSemanticTone = (tone: 'emerald' | 'sky' | 'amber' | 'rose'): SemanticTone => {
+    if (tone === 'emerald') return 'positive';
+    if (tone === 'sky') return 'info';
+    if (tone === 'amber') return 'warning';
+    return 'critical';
   };
 
   const formatTargetEconomics = (target: RecruitmentTarget) => {
@@ -643,18 +645,14 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                           <span className="font-mono type-meta text-sky-300 shrink-0">
                             {target.primaryPosition}
                           </span>
-                          <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200 shrink-0">
+                          <StatusBadge tone="info" className="shrink-0">
                             Shortlist Target
-                          </span>
+                          </StatusBadge>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                              quadrantTone,
-                            )}`}
-                          >
+                          <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
                             {quadrantLabel}
-                          </span>
+                          </StatusBadge>
                           {econ && (
                             <span className="type-meta font-mono text-slate-400 truncate">
                               {econ}
@@ -695,13 +693,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                            quadrantTone,
-                          )}`}
-                        >
+                        <StatusBadge tone={quadrantSemanticTone(quadrantTone)}>
                           {quadrantLabel}
-                        </span>
+                        </StatusBadge>
                         <span className="type-meta font-mono text-amber-300">
                           {p.ability.toFixed(1)}★
                         </span>
@@ -980,16 +974,10 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                             <span className="font-mono type-meta text-sky-300">
                               ({target.primaryPosition})
                             </span>
-                            <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200">
-                              Shortlist Target
-                            </span>
-                            <span
-                              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                                quad.tone,
-                              )}`}
-                            >
+                            <StatusBadge tone="info">Shortlist Target</StatusBadge>
+                            <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
                               {quad.label}
-                            </span>
+                            </StatusBadge>
                           </div>
                           <div className="type-meta font-mono text-slate-300 tabular-nums">
                             {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
@@ -1012,13 +1000,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                           <span className="font-mono type-meta text-emerald-300">
                             ({activePlayer.position})
                           </span>
-                          <span
-                            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                              quad.tone,
-                            )}`}
-                          >
+                          <StatusBadge tone={quadrantSemanticTone(quad.tone)}>
                             {quad.label}
-                          </span>
+                          </StatusBadge>
                         </div>
                         <div className="type-meta font-mono text-slate-300 tabular-nums">
                           {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} · {yMetric.label}:{' '}
@@ -1354,17 +1338,17 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 font-mono text-2xs font-bold text-emerald-300 shrink-0">
+                      <StatusBadge tone="positive" className="font-mono shrink-0">
                         {meta.code}
-                      </span>
+                      </StatusBadge>
                       <span className="text-micro font-semibold text-slate-200 truncate">
                         {meta.label}
                       </span>
                     </div>
                     {isThinNextYear ? (
-                      <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono text-2xs font-semibold text-amber-300 shrink-0">
+                      <StatusBadge tone="warning" className="font-mono shrink-0">
                         Next yr: {nextYrCount}
-                      </span>
+                      </StatusBadge>
                     ) : (
                       <span className="font-mono text-2xs text-slate-500 shrink-0">
                         {slot.playerNames.length} deep

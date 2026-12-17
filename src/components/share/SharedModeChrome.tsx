@@ -8,6 +8,7 @@
 import React from 'react';
 import { ArrowRight, Eye, Link2, ShieldCheck } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 
 interface SharedModeChromeProps {
   club: string;
@@ -36,10 +37,13 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
     <div className={`w-full ${maxWidthClass} mx-auto px-4 sm:px-6 py-6 flex flex-col gap-5 flex-1`}>
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex flex-col items-start gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1 type-label uppercase tracking-wider text-sky-200">
-            <Eye aria-hidden="true" className="w-3.5 h-3.5" />
-            <span>Shared report · read only</span>
-          </div>
+          <StatusBadge
+            tone="info"
+            icon={<Eye aria-hidden="true" className="w-3.5 h-3.5" />}
+            className="uppercase tracking-wider"
+          >
+            Shared report · read only
+          </StatusBadge>
           <SectionHeading level={1} className="text-2xl font-bold tracking-tight text-white">
             {club}
           </SectionHeading>
