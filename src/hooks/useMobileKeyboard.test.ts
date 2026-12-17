@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createDomTestEnv, renderHook } from '../testUtils/hookTestHarness.ts';
 import {
   computeMobileKeyboardState,
   isEditableInputElement,
   isMobileViewportWidth,
+  useMobileKeyboard,
 } from './useMobileKeyboard.ts';
 
 test('isEditableInputElement distinguishes text controls from checkboxes, buttons, and readOnly fields', () => {
@@ -107,4 +109,104 @@ test('computeMobileKeyboardState detects Android Chrome resizes-visual, resizes-
     isEditableFocused: true,
   });
   assert.equal(desktop.isKeyboardOpen, false);
+});
+
+test('runtime: useMobileKeyboard reacts to visualViewport resize, orientationchange resets, and focusin/focusout timers', (t) => {
+  const env = createDomTestEnv({ width: 390, height: 844 });
+  t.after(env.cleanup);
+
+  env.stubMatchMedia((query) => query.includes('max-width: 1023px'));
+  const vv = env.stubVisualViewport({ width: 390, height: 844 });
+
+  // Deterministic timer control on env.window
+  let nextTimerId = 1;
+  const timers = new Map<number, { fn: () => void; delay: number }>();
+  env.window.setTimeout = ((fn: TimerHandler, delay = 0) => {
+    const id = nextTimerId++;
+    if (typeof fn === 'function') {
+      timers.set(id, { fn: fn as () => void, delay: Number(delay) });
+    }
+    return id;
+  }) as typeof env.window.setTimeout;
+  env.window.clearTimeout = ((id?: number) => {
+    if (typeof id === 'number') {
+      timers.delete(id);
+    }
+  }) as typeof env.window.clearTimeout;
+
+  const runTimers = () => {
+    const entries = [...timers.entries()];
+    timers.clear();
+    for (const [, entry] of entries) {
+      entry.fn();
+    }
+  };
+
+  const input = env.document.createElement('input');
+  input.type = 'text';
+  env.document.body.appendChild(input);
+
+  const { result, unmount, act } = renderHook(() => useMobileKeyboard(), { env });
+  t.after(unmount);
+
+  assert.deepEqual(result.current, { isKeyboardOpen: false, keyboardHeight: 0 });
+
+  // 1. visualViewport resize shrinks height -> keyboard opens
+  act(() => {
+    vv.setSize(390, 500);
+    vv.dispatch('resize');
+  });
+  assert.equal(result.current.isKeyboardOpen, true);
+  assert.equal(result.current.keyboardHeight, 344);
+
+  // 2. focusout schedules 120ms blur timer; focusin before it fires cancels blur timer and schedules 150ms evaluate
+  act(() => {
+    vv.setSize(390, 844);
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+  });
+  assert.equal(timers.size, 1);
+
+  act(() => {
+    input.focus();
+    env.document.dispatchEvent(new env.window.Event('focusin'));
+  });
+  // focusin evaluated immediately (closed since height=844) and scheduled 150ms timer
+  assert.equal(result.current.isKeyboardOpen, false);
+
+  // Simulate Android resizes-content arriving before 150ms timer fires
+  Object.defineProperty(env.window, 'innerHeight', { value: 520, configurable: true });
+  vv.setSize(390, 520);
+  act(() => {
+    runTimers();
+  });
+  assert.equal(result.current.isKeyboardOpen, true);
+  assert.equal(result.current.keyboardHeight, 324);
+
+  // 3. focusout -> 120ms timer restores closed state when blurred and viewport restored
+  act(() => {
+    input.blur();
+    Object.defineProperty(env.window, 'innerHeight', { value: 844, configurable: true });
+    vv.setSize(390, 844);
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+    runTimers();
+  });
+  assert.equal(result.current.isKeyboardOpen, false);
+  assert.equal(result.current.keyboardHeight, 0);
+
+  // 4. orientationchange resets baseline height and width
+  Object.defineProperty(env.window, 'innerWidth', { value: 844, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { value: 390, configurable: true });
+  vv.setSize(844, 390);
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('orientationchange'));
+  });
+  assert.equal(result.current.isKeyboardOpen, false);
+
+  // Pending blur timer is cleared on unmount
+  act(() => {
+    env.document.dispatchEvent(new env.window.Event('focusout'));
+  });
+  assert.ok(timers.size > 0);
+  unmount();
+  assert.equal(timers.size, 0);
 });
