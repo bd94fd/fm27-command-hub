@@ -548,7 +548,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <button
                 type="button"
                 onClick={onOpenShareTactics}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
               >
                 <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Export Tactic</span>
@@ -559,7 +559,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <ToggleButton
                 pressed={companionMode}
                 onClick={() => setCompanionMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[36px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
                   companionMode
                     ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
                     : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
@@ -604,7 +604,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                         type="button"
                         onClick={() => setShowMobileSuspensions((prev) => !prev)}
                         aria-expanded={showMobileSuspensions}
-                        className="md:hidden w-full min-h-[36px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
+                        className="md:hidden w-full min-h-[44px] flex items-center justify-between gap-2 text-left text-xs font-bold text-amber-900 dark:text-amber-300 cursor-pointer"
                       >
                         <span className="flex items-center gap-1.5 truncate">
                           <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />

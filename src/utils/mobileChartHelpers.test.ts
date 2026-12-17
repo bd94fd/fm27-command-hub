@@ -17,10 +17,7 @@ import {
   getPaddedRadialViewBox,
   getResponsiveChartBox,
   getScatterMetricDefinition,
-  mergeUniqueRecruitmentTargets,
-  rankAgeValuePlayers,
   rankScatterExplorerEntries,
-  rankScatterExplorerPlayers,
   resolveTouchTooltipSelection,
   type ScatterPlotEntry,
 } from './mobileChartHelpers';
@@ -142,7 +139,9 @@ test('resolveTouchTooltipSelection prefers active hover, then pinned tap, then f
   assert.equal(resolveTouchTooltipSelection(null, null, null), null);
 });
 
-test('rankScatterExplorerPlayers sorts transitionEngine by Pace + Stamina and tags quadrants', () => {
+test('rankScatterExplorerEntries sorts transitionEngine preset by Pace + Stamina and tags quadrants', () => {
+  const pace = getScatterMetricDefinition('pace');
+  const stamina = getScatterMetricDefinition('stamina');
   const runner = makePlayer({
     id: 'runner',
     name: 'Fast Runner',
@@ -159,29 +158,32 @@ test('rankScatterExplorerPlayers sorts transitionEngine by Pace + Stamina and ta
     attributes: { ...makePlayer().attributes, pace: 16, stamina: 9 },
   });
 
-  const ranked = rankScatterExplorerPlayers(
-    [slow, sprinter, runner],
-    'transitionEngine',
-    (p) => p.attributes.pace,
-    (p) => p.attributes.stamina,
-    13,
-    12,
-  );
+  const entries: ScatterPlotEntry[] = [
+    { kind: 'squad', id: 'squad:slow', player: slow, xVal: 9, yVal: 8 },
+    { kind: 'squad', id: 'squad:sprinter', player: sprinter, xVal: 16, yVal: 9 },
+    { kind: 'squad', id: 'squad:runner', player: runner, xVal: 17, yVal: 16 },
+  ];
 
-  assert.equal(ranked[0].player.id, 'runner');
+  const ranked = rankScatterExplorerEntries(entries, pace, stamina, 13, 12, 'transitionEngine');
+
+  assert.equal(ranked[0].entry.id, 'squad:runner');
   assert.equal(ranked[0].rank, 1);
   assert.equal(ranked[0].quadrantLabel, 'Elite 27.2.1 Runner');
   assert.equal(ranked[0].quadrantTone, 'emerald');
 
-  assert.equal(ranked[1].player.id, 'sprinter');
+  assert.equal(ranked[1].entry.id, 'squad:sprinter');
   assert.equal(ranked[1].quadrantLabel, 'Explosive (Sub Risk)');
 
-  assert.equal(ranked[2].player.id, 'slow');
+  assert.equal(ranked[2].entry.id, 'squad:slow');
   assert.equal(ranked[2].quadrantLabel, 'Fatigue / Speed Risk');
   assert.equal(ranked[2].quadrantTone, 'rose');
 });
 
-test('classifyScatterQuadrant covers attackOutput, valueEfficiency, and ageValue presets', () => {
+test('classifyScatterQuadrant covers transitionEngine, attackOutput, valueEfficiency, and ageValue presets', () => {
+  assert.equal(
+    classifyScatterQuadrant('transitionEngine', 10, 15, 13, 12).label,
+    'Tireless Engine',
+  );
   assert.equal(
     classifyScatterQuadrant('attackOutput', 0.6, 0.35, 0.3, 0.2).label,
     'Dual Goal + Creator',
@@ -197,24 +199,43 @@ test('classifyScatterQuadrant covers attackOutput, valueEfficiency, and ageValue
   );
 });
 
-test('rankAgeValuePlayers sorts descending by Y metric with ability tie-breaker', () => {
-  const p1 = makePlayer({ id: 'a', wagePw: 800, ability: 3.0 });
-  const p2 = makePlayer({ id: 'b', wagePw: 1500, ability: 3.5 });
-  const p3 = makePlayer({ id: 'c', wagePw: 1500, ability: 4.5 });
+test('rankScatterExplorerEntries handles valueEfficiency and ageValue presets with deterministic ordering', () => {
+  const wage = getScatterMetricDefinition('wagePw');
+  const rating = getScatterMetricDefinition('rating');
+  const age = getScatterMetricDefinition('age');
+  const marketValue = getScatterMetricDefinition('marketValue');
 
-  const ranked = rankAgeValuePlayers(
-    [p1, p2, p3],
-    (p) => p.age,
-    (p) => p.wagePw,
+  const bargain = makePlayer({ id: 'bargain', name: 'Bargain Star', wagePw: 500, rating: 7.4 });
+  const overpaid = makePlayer({ id: 'overpaid', name: 'Overpaid Vet', wagePw: 3000, rating: 6.4 });
+  const valueRanked = rankScatterExplorerEntries(
+    [
+      { kind: 'squad', id: 'squad:overpaid', player: overpaid, xVal: 3000, yVal: 6.4 },
+      { kind: 'squad', id: 'squad:bargain', player: bargain, xVal: 500, yVal: 7.4 },
+    ],
+    wage,
+    rating,
+    1500,
+    7.0,
+    'valueEfficiency',
   );
-  assert.deepEqual(
-    ranked.map((r) => r.player.id),
-    ['c', 'b', 'a'],
+  assert.equal(valueRanked[0].entry.id, 'squad:bargain');
+  assert.equal(valueRanked[0].quadrantLabel, 'Bargain Performer');
+
+  const youth = makePlayer({ id: 'youth', name: 'Youth Gem', age: 20, marketValue: 900_000 });
+  const veteran = makePlayer({ id: 'veteran', name: 'Veteran', age: 31, marketValue: 200_000 });
+  const ageRanked = rankScatterExplorerEntries(
+    [
+      { kind: 'squad', id: 'squad:veteran', player: veteran, xVal: 31, yVal: 200_000 },
+      { kind: 'squad', id: 'squad:youth', player: youth, xVal: 20, yVal: 900_000 },
+    ],
+    age,
+    marketValue,
+    24,
+    300_000,
+    'ageValue',
   );
-  assert.deepEqual(
-    ranked.map((r) => r.rank),
-    [1, 2, 3],
-  );
+  assert.equal(ageRanked[0].entry.id, 'squad:youth');
+  assert.equal(ageRanked[0].quadrantLabel, 'High-Value Young Core');
 });
 
 test('buildXgMomentumRankedRows returns newest-first rows with plain-English finishing verdicts', () => {
@@ -424,15 +445,9 @@ test('R308: classifyCustomScatterQuadrant, corner labels, and rankScatterExplore
   assert.equal(rankedYX[0].quadrantLabel, 'Pace Leader');
 });
 
-test('R308: mergeUniqueRecruitmentTargets deduplicates by uid and InteractiveScatterExplorer renders grouped axis pickers & overlay controls', () => {
+test('R308: InteractiveScatterExplorer renders grouped axis pickers & overlay controls', () => {
   const t1 = makeTarget({ uid: 101, name: 'Target One' });
   const t2 = makeTarget({ uid: 102, name: 'Target Two' });
-  const dup = makeTarget({ uid: 101, name: 'Target One Duplicate' });
-  const merged = mergeUniqueRecruitmentTargets([t1, t2], [dup]);
-  assert.deepEqual(
-    merged.map((t) => t.uid),
-    [101, 102],
-  );
 
   const html = renderToStaticMarkup(
     React.createElement(InteractiveScatterExplorer, {
