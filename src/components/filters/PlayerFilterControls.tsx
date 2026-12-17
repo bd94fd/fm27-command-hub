@@ -278,7 +278,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
   onChangeRoleFitMinPct,
 }) => {
   const roleSelectClass = (isActive: boolean) =>
-    `target-min min-w-0 max-w-full px-2.5 py-1 text-xs font-medium bg-white dark:bg-slate-900 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+    `target-min min-w-0 max-w-full px-3 py-1 text-xs font-medium bg-white dark:bg-slate-900 border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
       isActive
         ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
         : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
@@ -336,7 +336,7 @@ export const DualPhaseRoleFilterControls: React.FC<DualPhaseRoleFilterControlsPr
             type="button"
             aria-pressed={roleMatchMode === opt.id}
             onClick={() => onChangeRoleMatchMode(opt.id)}
-            className={`target-min inline-flex items-center justify-center px-2.5 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer tabular-nums ${
+            className={`target-min inline-flex items-center justify-center px-3 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer tabular-nums ${
               roleMatchMode === opt.id
                 ? 'bg-white dark:bg-slate-900 text-emerald-500 shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -488,7 +488,7 @@ export const AttributeRuleBuilder: React.FC<AttributeRuleBuilderProps> = ({
         <button
           type="button"
           onClick={handleAddAttributeRule}
-          className="target-min inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-dashed border-slate-400 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer"
+          className="target-min inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-dashed border-slate-400 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium transition cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           Add Attribute
