@@ -105,10 +105,12 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
     /hidden sm:inline-flex[^>]*aria-label="Paste text or screenshot"|aria-label="Paste text or screenshot"[^>]*hidden sm:inline-flex/,
   );
 
-  // Escape & click-outside dismissal wired in source
+  // Shared popover/menu keyboard, Escape, focus restoration, and outside-pointer dismissal wired in source
   const src = readSrc('src/components/analyst/AnalystComposer.tsx');
-  assert.match(src, /event\.key === 'Escape'/);
-  assert.match(src, /!attachContainerRef\.current\.contains\(target\)/);
+  assert.match(src, /usePopoverDialog\(\{/);
+  assert.match(src, /roleMode:\s*'menu'/);
+  assert.match(src, /triggerRef:\s*attachTriggerRef/);
+  assert.match(src, /panelRef:\s*attachMenuRef/);
 });
 
 test('R189: AutoSyncWorkspace bounds mobile chat to 100dvh flex column with collapsible mobile onboarding banner', () => {

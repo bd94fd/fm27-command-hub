@@ -164,6 +164,7 @@ export function AppHeader({
       cleanup = attachPopoverFocusManagement({
         isNarrow: false,
         autoFocus: true,
+        roleMode: 'menu',
         getPanel: () => overflowMenuRef.current,
         getTrigger: () => overflowTriggerRef.current,
         onClose: () => setOverflowOpen(false),

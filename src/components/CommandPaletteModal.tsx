@@ -28,6 +28,7 @@ import {
   rankPaletteItems,
 } from '../utils/paletteSearch';
 import { hasPrivacyOptOutSignal, trackFeatureOpen } from '../utils/usageSignals';
+import { getNextListboxIndex } from '../utils/listboxKeyboard';
 import { PRIVACY_COPY } from '../utils/privacyCopy';
 import type { RecentView } from '../utils/viewPreferences';
 import type { HubPanel, TacticsPanel } from '../utils/navigationUrl';
@@ -459,18 +460,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       onClose();
       return;
     }
-    if (e.key === 'ArrowDown') {
+    const nextIndex = getNextListboxIndex(activeIndex, filteredItems.length, e.key);
+    if (nextIndex !== null) {
       e.preventDefault();
-      if (filteredItems.length > 0) {
-        setActiveIndex((prev) => (prev + 1) % filteredItems.length);
-      }
-      return;
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (filteredItems.length > 0) {
-        setActiveIndex((prev) => (prev - 1 < 0 ? filteredItems.length - 1 : prev - 1));
-      }
+      setActiveIndex(nextIndex);
       return;
     }
     if (e.key === 'Enter' && filteredItems[activeIndex]) {
@@ -518,7 +511,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             role="combobox"
             aria-label="Search players, staff, tabs, or status"
             aria-expanded={filteredItems.length > 0}
-            aria-controls="command-palette-listbox"
+            aria-controls={filteredItems.length > 0 ? 'command-palette-listbox' : undefined}
             aria-autocomplete="list"
             aria-activedescendant={activeOptionId}
             value={query}
@@ -564,18 +557,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }
     >
       {/* Results List */}
-      <div
-        id="command-palette-listbox"
-        role="listbox"
-        aria-label="Command palette results"
-        className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
-      >
-        {filteredItems.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-400">
-            No matching players, staff, formations, or tabs for &ldquo;{query}&rdquo;.
-          </div>
-        ) : (
-          filteredItems.map((item, idx) => {
+      {filteredItems.length === 0 ? (
+        <div role="status" aria-live="polite" className="py-10 text-center text-xs text-slate-400">
+          No matching players, staff, formations, or tabs for &ldquo;{query}&rdquo;.
+        </div>
+      ) : (
+        <div
+          id="command-palette-listbox"
+          role="listbox"
+          aria-label="Command palette results"
+          className="max-h-[62dvh] sm:max-h-[60dvh] space-y-1"
+        >
+          {filteredItems.map((item, idx) => {
             const isSelected = idx === activeIndex;
             return (
               <button
@@ -611,9 +604,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 )}
               </button>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </MobileSheetFrame>
   );
 };
