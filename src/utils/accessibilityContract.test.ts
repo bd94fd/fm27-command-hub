@@ -948,3 +948,34 @@ test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and H
   const e2eSeeded = read('scripts/e2e-seeded.mjs');
   assert.match(e2eSeeded, /heading-order/);
 });
+
+test('R379: WCAG 2.2 SC 2.5.3 Label in Name contract across ChartPointInspector, PercentilePizzaChart, AppHeader, SquadCompareView, and a11y-audit', () => {
+  const inspector = read('src/components/charts/ChartPointInspector.tsx');
+  assert.match(inspector, /ariaDescription\?:\s*string/);
+  assert.doesNotMatch(inspector, /ariaLabel\?:\s*string/);
+  assert.match(inspector, /aria-describedby=\{descriptionId\}/);
+  assert.doesNotMatch(inspector, /aria-label=\{item\.ariaLabel\}/);
+  assert.match(inspector, /\{' '\}\s*<span className="font-mono tabular-nums text-emerald-300">/);
+
+  const charts = read('src/components/charts/PlayerRadarAndPizzaCharts.tsx');
+  assert.match(
+    charts,
+    /ariaDescription:\s*`\$\{slice\.label\}:\s*\$\{isRated \? `\$\{slice\.percentile\}th percentile` : 'Unrated'\}`/,
+  );
+  assert.doesNotMatch(charts, /ariaLabel:\s*`\$\{slice\.label\}:/);
+
+  const header = read('src/components/shell/AppHeader.tsx');
+  assert.match(header, /buildVisiblePrefixAriaLabel\(/);
+  assert.match(header, /<RefreshCw[\s\S]{0,60}aria-hidden="true"/);
+  assert.match(header, /<Upload[\s\S]{0,60}aria-hidden="true"/);
+
+  const compareView = read('src/components/squad/SquadCompareView.tsx');
+  assert.doesNotMatch(compareView, /aria-label=\{`Change Player [ABC]:/);
+  assert.match(compareView, /<span className="sr-only">, change Player A<\/span>/);
+  assert.match(compareView, /<span className="sr-only">, change Player B<\/span>/);
+  assert.match(compareView, /<span className="sr-only">, change Player C<\/span>/);
+
+  const a11yAudit = read('scripts/a11y-audit.mjs');
+  assert.match(a11yAudit, /async function runLabelInNameChecks\(/);
+  assert.match(a11yAudit, /await runLabelInNameChecks\(client, label, results\)/);
+});

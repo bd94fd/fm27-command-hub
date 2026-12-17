@@ -1020,7 +1020,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
             id: slice.key,
             label: slice.shortLabel,
             valueLabel: isRated ? `${slice.percentile}p` : '--',
-            ariaLabel: `${slice.label}: ${isRated ? `${slice.percentile}th percentile` : 'Unrated'}`,
+            ariaDescription: `${slice.label}: ${isRated ? `${slice.percentile}th percentile` : 'Unrated'}`,
             indicatorClassName: dotClass,
           };
         })}

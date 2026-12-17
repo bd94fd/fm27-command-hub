@@ -10,14 +10,14 @@
  *   timeline snapshots (matching RollingXgTrendChart).
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { resolveRovingTabIndex } from '../../hooks/useRovingTablist';
 
 export interface ChartPointInspectorItem {
   id: string;
   label: string;
   valueLabel?: string;
-  ariaLabel?: string;
+  ariaDescription?: string;
   indicatorClassName?: string;
   highlight?: boolean;
 }
@@ -65,6 +65,7 @@ const DiscreteInspector: React.FC<DiscreteChartPointInspectorProps> = ({
   groupLabel,
   className = '',
 }) => {
+  const descriptionBaseId = useId();
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
 
@@ -142,45 +143,56 @@ const DiscreteInspector: React.FC<DiscreteChartPointInspectorProps> = ({
       {items.map((item, index) => {
         const isPinned = pinnedId === item.id;
         const isActive = activeId === item.id;
+        const descriptionText = item.ariaDescription?.trim();
+        const descriptionId = descriptionText ? `${descriptionBaseId}-desc-${index}` : undefined;
         return (
-          <button
-            key={item.id}
-            ref={(el) => {
-              buttonRefs.current[index] = el;
-            }}
-            type="button"
-            tabIndex={index === tabStopIndex ? 0 : -1}
-            aria-pressed={isPinned}
-            aria-label={item.ariaLabel}
-            onFocus={() => {
-              setFocusedIndex(index);
-              onHoverChange?.(item.id);
-            }}
-            onMouseEnter={() => onHoverChange?.(item.id)}
-            onMouseLeave={() => onHoverChange?.(null)}
-            onClick={() => togglePin(item.id)}
-            onKeyDown={(event) => handleKeyDown(item.id, index, event)}
-            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
-              isPinned
-                ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                : isActive
-                  ? 'border-emerald-500/60 bg-slate-900 text-white'
-                  : item.highlight
-                    ? 'border-emerald-500/35 bg-slate-900 text-slate-200 hover:border-emerald-500/60'
-                    : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
-            }`}
-          >
-            {item.indicatorClassName && (
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full shrink-0 ${item.indicatorClassName}`}
-              />
+          <React.Fragment key={item.id}>
+            <button
+              ref={(el) => {
+                buttonRefs.current[index] = el;
+              }}
+              type="button"
+              tabIndex={index === tabStopIndex ? 0 : -1}
+              aria-pressed={isPinned}
+              aria-describedby={descriptionId}
+              onFocus={() => {
+                setFocusedIndex(index);
+                onHoverChange?.(item.id);
+              }}
+              onMouseEnter={() => onHoverChange?.(item.id)}
+              onMouseLeave={() => onHoverChange?.(null)}
+              onClick={() => togglePin(item.id)}
+              onKeyDown={(event) => handleKeyDown(item.id, index, event)}
+              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 ${
+                isPinned
+                  ? 'border-emerald-400 bg-emerald-500/20 text-white'
+                  : isActive
+                    ? 'border-emerald-500/60 bg-slate-900 text-white'
+                    : item.highlight
+                      ? 'border-emerald-500/35 bg-slate-900 text-slate-200 hover:border-emerald-500/60'
+                      : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
+              }`}
+            >
+              {item.indicatorClassName && (
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full shrink-0 ${item.indicatorClassName}`}
+                />
+              )}
+              <span>{item.label}</span>
+              {item.valueLabel && (
+                <>
+                  {' '}
+                  <span className="font-mono tabular-nums text-emerald-300">{item.valueLabel}</span>
+                </>
+              )}
+            </button>
+            {descriptionId && (
+              <span id={descriptionId} className="sr-only">
+                {descriptionText}
+              </span>
             )}
-            <span>{item.label}</span>
-            {item.valueLabel && (
-              <span className="font-mono tabular-nums text-emerald-300">{item.valueLabel}</span>
-            )}
-          </button>
+          </React.Fragment>
         );
       })}
     </div>
