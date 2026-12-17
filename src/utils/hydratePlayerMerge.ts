@@ -73,9 +73,11 @@ function normalizeTrainingIntensity(rawVal: unknown): IndividualTrainingIntensit
 /**
  * Matches the squad the app already holds against the players in a new save.
  *
- * UID first, then normalised full name, then a unique last-name suffix, so a
- * renamed or re-UIDed player is still recognised. A squad player the save no
- * longer contains is treated as gone once the save looks like a full squad,
+ * Pass 1 matches every positive-UID squad record strictly against `byUid`
+ * without ever falling back to name or surname matching. Pass 2 matches only
+ * legacy UID-less records by exact normalised full name against remaining
+ * unmatched save players when the match is unambiguous. A squad player the save
+ * no longer contains is treated as gone once the save looks like a full squad,
  * and every save player that matched nothing is added as a new signing.
  */
 export function mergeSquadWithSave({
@@ -93,12 +95,10 @@ export function mergeSquadWithSave({
     typeof rawViceUid === 'number' && Number.isFinite(rawViceUid) ? rawViceUid : null;
 
   const byUid = new Map<number, DecodedFmSavePlayer>();
-  const byNorm = new Map<string, DecodedFmSavePlayer>();
   for (const p of decoded.players) {
-    if (p.uid && p.uid > 0) {
+    if (typeof p.uid === 'number' && Number.isFinite(p.uid) && p.uid > 0) {
       byUid.set(p.uid, p);
     }
-    byNorm.set(normalizePlayerName(p.name), p);
   }
 
   const changedPlayers: Array<{ name: string; changes: string[] }> = [];
@@ -125,7 +125,7 @@ export function mergeSquadWithSave({
     return { abilityStars, potentialStars };
   };
 
-  // 1. UID-first player matching with normalized name fallback + stale removal detection
+  // 1. Two-pass player matching: strict positive UID pass, then unambiguous exact-name pass for UID-less records
   const mergedSquad: PlayerRecord[] = [];
 
   const squadHasSeasonStats = decoded.players.some(
@@ -143,28 +143,50 @@ export function mergeSquadWithSave({
     !squadHasSeasonStats && (Boolean(decoded.meta.fastSync) || hasPlayedCompetitiveMatches);
   const isPreseasonRollover = !squadHasSeasonStats && !allowRecentFallback;
 
-  for (const existing of currentSquad) {
-    const existingUid = extractUidFromPlayerRecord(existing);
-    let dp: DecodedFmSavePlayer | undefined;
+  const existingUids = currentSquad.map((existing) => extractUidFromPlayerRecord(existing));
+  const matchedBySquadIndex = new Map<number, DecodedFmSavePlayer>();
 
-    if (existingUid !== null) {
-      dp = byUid.get(existingUid);
+  // Pass 1: match every currentSquad record with a positive UID strictly against byUid
+  for (let i = 0; i < currentSquad.length; i++) {
+    const existingUid = existingUids[i];
+    if (existingUid === null) continue;
+    const candidate = byUid.get(existingUid);
+    if (candidate && !matchedSaveUids.has(candidate.uid)) {
+      matchedBySquadIndex.set(i, candidate);
+      matchedSaveUids.add(candidate.uid);
     }
+  }
 
-    if (!dp) {
-      const norm = normalizePlayerName(existing.name);
-      dp = byNorm.get(norm);
-      if (!dp) {
-        const last = norm.split(' ').slice(-1)[0];
-        if (last && last.length >= 5) {
-          const candidates = decoded.players.filter(
-            (cand) =>
-              !matchedSaveUids.has(cand.uid) && normalizePlayerName(cand.name).endsWith(` ${last}`),
-          );
-          if (candidates.length === 1) dp = candidates[0];
-        }
-      }
+  // Pass 2: match only UID-less currentSquad records by unambiguous exact normalized full name
+  const unmatchedByNorm = new Map<string, DecodedFmSavePlayer[]>();
+  for (const p of decoded.players) {
+    if (matchedSaveUids.has(p.uid)) continue;
+    const norm = normalizePlayerName(p.name);
+    if (!norm) continue;
+    const list = unmatchedByNorm.get(norm);
+    if (list) {
+      list.push(p);
+    } else {
+      unmatchedByNorm.set(norm, [p]);
     }
+  }
+
+  for (let i = 0; i < currentSquad.length; i++) {
+    if (existingUids[i] !== null) continue;
+    const norm = normalizePlayerName(currentSquad[i].name);
+    if (!norm) continue;
+    const candidates = unmatchedByNorm.get(norm);
+    if (!candidates || candidates.length !== 1) continue;
+    const candidate = candidates[0];
+    if (!matchedSaveUids.has(candidate.uid)) {
+      matchedBySquadIndex.set(i, candidate);
+      matchedSaveUids.add(candidate.uid);
+    }
+  }
+
+  for (let i = 0; i < currentSquad.length; i++) {
+    const existing = currentSquad[i];
+    const dp = matchedBySquadIndex.get(i);
 
     if (!dp) {
       if (decoded.players.length >= 10) {
@@ -174,8 +196,6 @@ export function mergeSquadWithSave({
       }
       continue;
     }
-
-    matchedSaveUids.add(dp.uid);
 
     const changes: string[] = [];
     const next: PlayerRecord = {
@@ -846,11 +866,13 @@ function computeRelativeStarRating(value: number, squadMedian: number): number {
 }
 
 function extractUidFromPlayerRecord(player: PlayerRecord): number | null {
-  if (typeof player.uid === 'number' && player.uid > 0) {
+  if (typeof player.uid === 'number' && Number.isFinite(player.uid) && player.uid > 0) {
     return player.uid;
   }
   const m = player.id.match(/^fm-uid-(\d+)$/);
-  return m ? parseInt(m[1], 10) : null;
+  if (!m) return null;
+  const parsed = parseInt(m[1], 10);
+  return parsed > 0 ? parsed : null;
 }
 
 function resolveScoutBadges(dp: DecodedFmSavePlayer): ScoutBadge[] {
