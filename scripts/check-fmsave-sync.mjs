@@ -4,7 +4,7 @@
  *
  * Verifies with ZERO network requests that config/fmsave-release.json agrees with:
  *   - Dockerfile (fmsave==<version>)
- *   - public/fm-save-worker.js (FMSAVE_VERSION and FMSAVE_WHEEL_URL)
+ *   - public/fm-save-worker.js (PYODIDE_VERSION, FMSAVE_VERSION, FMSAVE_WHEEL_URL, and FMSAVE_WHEEL_SHA256)
  *   - .github/workflows/ci.yml (verify and real-save-regression fmsave pins)
  *   - .github/workflows/smoke-e2e.yml (fmsave pin)
  *   - .github/workflows/release.yml (fmsave pin)
@@ -98,6 +98,9 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
 
   const fmsaveVersion =
     typeof manifest?.fmsaveVersion === 'string' ? manifest.fmsaveVersion.trim() : '';
+  const pyodideVersion =
+    typeof manifest?.pyodideVersion === 'string' ? manifest.pyodideVersion.trim() : '';
+  const wheelSha256 = typeof manifest?.wheelSha256 === 'string' ? manifest.wheelSha256.trim() : '';
   const verifiedFm27Patch =
     typeof manifest?.verifiedFm27Patch === 'string' ? manifest.verifiedFm27Patch.trim() : '';
   const verifiedBuilds = Array.isArray(manifest?.verifiedBuilds)
@@ -109,6 +112,14 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
 
   if (!/^\d+\.\d+\.\d+$/.test(fmsaveVersion)) {
     errors.push(`config/fmsave-release.json has invalid fmsaveVersion: "${fmsaveVersion}"`);
+  }
+  if (!/^\d+\.\d+\.\d+$/.test(pyodideVersion)) {
+    errors.push(`config/fmsave-release.json has invalid pyodideVersion: "${pyodideVersion}"`);
+  }
+  if (!/^[0-9a-f]{64}$/.test(wheelSha256)) {
+    errors.push(
+      `config/fmsave-release.json has invalid wheelSha256: "${wheelSha256}" (expected 64-char lowercase hex SHA-256)`,
+    );
   }
   if (!/^\d+\.\d+\.\d+$/.test(verifiedFm27Patch)) {
     errors.push(`config/fmsave-release.json has invalid verifiedFm27Patch: "${verifiedFm27Patch}"`);
@@ -158,9 +169,18 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
-  // 2. public/fm-save-worker.js (FMSAVE_VERSION and FMSAVE_WHEEL_URL)
+  // 2. public/fm-save-worker.js (PYODIDE_VERSION, FMSAVE_VERSION, FMSAVE_WHEEL_URL, FMSAVE_WHEEL_SHA256)
   const worker = await readText('public/fm-save-worker.js');
   if (worker !== null) {
+    const pyodideMatch = worker.match(/PYODIDE_VERSION\s*=\s*'([^']+)'/);
+    if (!pyodideMatch) {
+      errors.push('public/fm-save-worker.js: missing PYODIDE_VERSION constant');
+    } else if (pyodideMatch[1] !== pyodideVersion) {
+      errors.push(
+        `public/fm-save-worker.js: PYODIDE_VERSION (${pyodideMatch[1]}) does not match manifest (${pyodideVersion})`,
+      );
+    }
+
     const versionMatch = worker.match(/FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/);
     if (!versionMatch) {
       errors.push('public/fm-save-worker.js: missing FMSAVE_VERSION constant');
@@ -177,6 +197,15 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     } else if (!wheelMatch[1].includes(expectedWheel)) {
       errors.push(
         `public/fm-save-worker.js: FMSAVE_WHEEL_URL (${wheelMatch[1]}) does not reference ${expectedWheel}`,
+      );
+    }
+
+    const wheelShaMatch = worker.match(/FMSAVE_WHEEL_SHA256\s*=\s*[\s\S]*?'([^']+)'/);
+    if (!wheelShaMatch) {
+      errors.push('public/fm-save-worker.js: missing FMSAVE_WHEEL_SHA256 constant');
+    } else if (!/^[0-9a-f]{64}$/.test(wheelShaMatch[1]) || wheelShaMatch[1] !== wheelSha256) {
+      errors.push(
+        `public/fm-save-worker.js: FMSAVE_WHEEL_SHA256 (${wheelShaMatch[1]}) does not match manifest (${wheelSha256})`,
       );
     }
   }
