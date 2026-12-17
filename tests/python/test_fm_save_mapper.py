@@ -1234,17 +1234,46 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
 
             pid_file = os.path.join(root, "grandchild.pid")
             save_file = os.path.join(root, "dummy.fm")
+            out_file = os.path.join(root, "out.json")
             with open(save_file, "wb") as fh:
                 fh.write(b"FM27TEST")
 
+            # Use a tiny wrapper that runs the real _run_cli with a stubbed
+            # extract_fm_save_payload: first in-process pass returns an untested
+            # build with a missing critical section so Python spawns an isolated
+            # alternate-layout retry grandchild inside fm27-auto-try-*, and the
+            # retry grandchild sleeps until SIGTERM arrives.
+            runner_path = os.path.join(root, "run_retry_sigterm.py")
             with open(os.path.join(stub_dir, "fmsave.py"), "w", encoding="utf-8") as fh:
                 fh.write(
-                    "import builtins, os, time\n"
-                    "__version__ = '0.18.5-stub'\n"
+                    "import builtins, os, sys, time\n"
+                    "__version__ = '0.18.6-stub'\n"
                     "def open(*args, **kwargs):\n"
                     f"    with builtins.open({pid_file!r}, 'w', encoding='utf-8') as pf:\n"
                     "        pf.write(str(os.getpid()))\n"
                     "    time.sleep(30)\n"
+                )
+            with open(runner_path, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "import importlib.util, sys\n"
+                    f"spec = importlib.util.spec_from_file_location('fm_save_mapper', {os.path.join(PUBLIC_DIR, 'fm-save-mapper.py')!r})\n"
+                    "mapper = importlib.util.module_from_spec(spec)\n"
+                    "spec.loader.exec_module(mapper)\n"
+                    "def _first_needs_retry(*args, **kwargs):\n"
+                    "    return {\n"
+                    "        'meta': {\n"
+                    "            'layoutBase': '27.1',\n"
+                    "            'patchCompatibility': {\n"
+                    "                'isUntestedBuild': True,\n"
+                    "                'layoutBase': '27.1',\n"
+                    "                'sections': [{'id': 'players', 'status': 'unavailable'}],\n"
+                    "            },\n"
+                    "        },\n"
+                    "        'players': [],\n"
+                    "        'recruitmentTargets': [],\n"
+                    "    }\n"
+                    "mapper.extract_fm_save_payload = _first_needs_retry\n"
+                    "sys.exit(mapper._run_cli(sys.argv[1:]))\n"
                 )
 
             env = os.environ.copy()
@@ -1254,16 +1283,17 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
             )
             env.pop("FM27_AUTO_TRY_TEMP_DIR", None)
 
-            mapper_path = os.path.join(PUBLIC_DIR, "fm-save-mapper.py")
             proc = subprocess.Popen(
                 [
                     sys.executable,
-                    mapper_path,
+                    runner_path,
                     "--file",
                     save_file,
                     "--scope",
                     "club_only",
                     "--auto-try-layout",
+                    "--output-file",
+                    out_file,
                 ],
                 env=env,
                 stdout=subprocess.PIPE,
@@ -1289,6 +1319,7 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
                     time.sleep(0.05)
 
                 self.assertGreater(grandchild_pid, 0, "grandchild worker did not start")
+                self.assertNotEqual(grandchild_pid, proc.pid, "retry worker must be a grandchild process")
                 self.assertTrue(auto_dirs, "fm27-auto-try-* directory was not created")
 
                 proc.send_signal(signal.SIGTERM)
@@ -1312,15 +1343,245 @@ class AutoTryLayoutCleanupTests(unittest.TestCase):
                     if name.startswith("fm27-auto-try-")
                 ]
                 self.assertEqual(remaining, [], f"leaked auto-try temp dirs: {remaining}")
+                self.assertFalse(os.path.exists(f"{out_file}.tmp"))
             finally:
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=5)
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                if proc.stderr is not None:
+                    proc.stderr.close()
                 if grandchild_pid > 0:
                     try:
                         os.kill(grandchild_pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
+
+    @unittest.skipIf(os.name == "nt", "POSIX SIGTERM process cleanup test")
+    def test_sigterm_during_single_process_decode_exits_cleanly_without_temp_dirs(self) -> None:
+        import signal
+        import subprocess
+        import tempfile
+        import time
+
+        with tempfile.TemporaryDirectory(prefix="fm27-sigterm-single-") as root:
+            tmp_root = os.path.join(root, "tmp")
+            stub_dir = os.path.join(root, "stub")
+            os.makedirs(tmp_root, exist_ok=True)
+            os.makedirs(stub_dir, exist_ok=True)
+
+            pid_file = os.path.join(root, "worker.pid")
+            save_file = os.path.join(root, "dummy.fm")
+            out_file = os.path.join(root, "out.json")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM27TEST")
+
+            with open(os.path.join(stub_dir, "fmsave.py"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "import builtins, os, time\n"
+                    "__version__ = '0.18.6-stub'\n"
+                    "def open(*args, **kwargs):\n"
+                    f"    with builtins.open({pid_file!r}, 'w', encoding='utf-8') as pf:\n"
+                    "        pf.write(str(os.getpid()))\n"
+                    "    time.sleep(30)\n"
+                )
+
+            env = os.environ.copy()
+            env["TMPDIR"] = tmp_root
+            env["PYTHONPATH"] = stub_dir + (
+                os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+            )
+            env.pop("FM27_AUTO_TRY_TEMP_DIR", None)
+
+            mapper_path = os.path.join(PUBLIC_DIR, "fm-save-mapper.py")
+            proc = subprocess.Popen(
+                [
+                    sys.executable,
+                    mapper_path,
+                    "--file",
+                    save_file,
+                    "--scope",
+                    "club_only",
+                    "--auto-try-layout",
+                    "--output-file",
+                    out_file,
+                ],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            try:
+                worker_pid = 0
+                deadline = time.monotonic() + 10.0
+                while time.monotonic() < deadline:
+                    if os.path.exists(pid_file):
+                        with open(pid_file, "r", encoding="utf-8") as pf:
+                            raw = pf.read().strip()
+                        if raw.isdigit():
+                            worker_pid = int(raw)
+                            break
+                    time.sleep(0.05)
+
+                self.assertEqual(
+                    worker_pid,
+                    proc.pid,
+                    "first --auto-try-layout decode must run in-process (same PID, no grandchild)",
+                )
+                self.assertEqual(
+                    [n for n in os.listdir(tmp_root) if n.startswith("fm27-auto-try-")],
+                    [],
+                    "single-process first decode must not create fm27-auto-try-* directories",
+                )
+
+                proc.send_signal(signal.SIGTERM)
+                rc = proc.wait(timeout=10)
+                self.assertNotEqual(rc, 0)
+                self.assertFalse(os.path.exists(f"{out_file}.tmp"))
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                if proc.stdout is not None:
+                    proc.stdout.close()
+                if proc.stderr is not None:
+                    proc.stderr.close()
+
+    def test_auto_try_layout_first_pass_runs_in_process_without_grandchild_or_temp_dir(self) -> None:
+        import io
+        import json
+        import subprocess
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory(prefix="fm27-single-pass-") as root:
+            tmp_root = os.path.join(root, "tmp")
+            os.makedirs(tmp_root, exist_ok=True)
+            save_file = os.path.join(root, "verified.fm")
+            out_file = os.path.join(root, "out.json")
+            cp_file = os.path.join(root, "cp.json")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM27VERIFIED")
+
+            def _fake_extract(path, **kwargs):
+                progress_cb = kwargs.get("progress_cb")
+                checkpoint_cb = kwargs.get("checkpoint_cb")
+                if progress_cb:
+                    progress_cb("step1", "Decoding verified save")
+                if checkpoint_cb:
+                    checkpoint_cb(
+                        "stage_2_club_core",
+                        {"meta": {"clubName": "In-Process FC"}, "players": [{"uid": 1, "ca": 150}]},
+                    )
+                return {
+                    "meta": {
+                        "clubName": "In-Process FC",
+                        "patchCompatibility": {
+                            "isUntestedBuild": False,
+                            "layoutBase": "27.2",
+                            "sections": [{"id": "players", "status": "clean"}],
+                        },
+                    },
+                    "players": [{"uid": 1, "name": "Striker", "ca": 150, "pa": 170}],
+                    "recruitmentTargets": [{"uid": 2, "ca": 140, "pa": 160}],
+                }
+
+            captured_stdout = io.StringIO()
+            captured_stderr = io.StringIO()
+            prev_tmp = os.environ.get("TMPDIR")
+            prev_custom = os.environ.pop("FM27_AUTO_TRY_TEMP_DIR", None)
+            os.environ["TMPDIR"] = tmp_root
+            try:
+                with (
+                    mock.patch.object(mapper, "extract_fm_save_payload", side_effect=_fake_extract),
+                    mock.patch.object(
+                        subprocess,
+                        "Popen",
+                        side_effect=AssertionError("first pass must not spawn a grandchild process"),
+                    ),
+                    mock.patch.object(sys, "stdout", captured_stdout),
+                    mock.patch.object(sys, "stderr", captured_stderr),
+                ):
+                    rc = mapper._run_cli(
+                        [
+                            "--file",
+                            save_file,
+                            "--scope",
+                            "club_only",
+                            "--filename",
+                            "verified.fm",
+                            "--checkpoint-file",
+                            cp_file,
+                            "--output-file",
+                            out_file,
+                            "--auto-try-layout",
+                        ]
+                    )
+            finally:
+                if prev_tmp is None:
+                    os.environ.pop("TMPDIR", None)
+                else:
+                    os.environ["TMPDIR"] = prev_tmp
+                if prev_custom is not None:
+                    os.environ["FM27_AUTO_TRY_TEMP_DIR"] = prev_custom
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(captured_stdout.getvalue(), "", "stdout must be empty when --output-file is set")
+            self.assertIn("PROGRESS: Decoding verified save", captured_stderr.getvalue())
+            self.assertIn("CHECKPOINT: stage_2_club_core", captured_stderr.getvalue())
+            self.assertEqual(
+                [n for n in os.listdir(tmp_root) if n.startswith("fm27-auto-try-")],
+                [],
+                "no fm27-auto-try-* temp dir may be created when no retry is needed",
+            )
+            self.assertTrue(os.path.exists(out_file))
+            self.assertFalse(os.path.exists(f"{out_file}.tmp"))
+            with open(out_file, "r", encoding="utf-8") as fh:
+                payload = json.load(fh)
+            self.assertEqual(payload["meta"]["clubName"], "In-Process FC")
+            self.assertEqual(payload["meta"]["mountMode"], "NATIVE_SERVER")
+            self.assertNotIn("ca", payload["players"][0])
+            self.assertNotIn("pa", payload["players"][0])
+            self.assertNotIn("ca", payload["recruitmentTargets"][0])
+            self.assertTrue(os.path.exists(os.path.join(root, "cp-stage_2_club_core.json")))
+
+    def test_cli_output_file_atomic_write_and_stdout_default(self) -> None:
+        import io
+        import json
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory(prefix="fm27-out-file-") as root:
+            save_file = os.path.join(root, "sample.fm")
+            out_file = os.path.join(root, "direct.json")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM27")
+
+            def _fake_extract(*args, **kwargs):
+                return {"meta": {"clubName": "Direct FC"}, "players": [], "recruitmentTargets": []}
+
+            # 1. With --output-file: writes JSON to file, nothing to stdout
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(mapper, "extract_fm_save_payload", side_effect=_fake_extract),
+                mock.patch.object(sys, "stdout", stdout_buf),
+            ):
+                rc = mapper._run_cli(["--file", save_file, "--output-file", out_file])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout_buf.getvalue(), "")
+            self.assertFalse(os.path.exists(f"{out_file}.tmp"))
+            with open(out_file, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["meta"]["clubName"], "Direct FC")
+
+            # 2. Without --output-file: writes JSON to stdout (backward compatible)
+            stdout_buf = io.StringIO()
+            with (
+                mock.patch.object(mapper, "extract_fm_save_payload", side_effect=_fake_extract),
+                mock.patch.object(sys, "stdout", stdout_buf),
+            ):
+                rc = mapper._run_cli(["--file", save_file])
+            self.assertEqual(rc, 0)
+            self.assertEqual(json.loads(stdout_buf.getvalue())["meta"]["clubName"], "Direct FC")
 
     def test_deep_scrub_ca_pa_in_place_matches_pure_and_preserves_purity(self) -> None:
         import copy

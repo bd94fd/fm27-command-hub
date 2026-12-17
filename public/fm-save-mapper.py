@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=66"
+MAPPER_CACHE_BUSTER = "?v=67"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -8440,6 +8440,61 @@ class _AutoTryTerminated(BaseException):
         self.signum = signum
 
 
+def _write_json_atomic(payload: Any, target_path: str) -> None:
+    tmp_path = f"{target_path}.tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh)
+        os.replace(tmp_path, target_path)
+    except BaseException:
+        try:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _emit_payload_to_output(payload: Any, output_file: str) -> None:
+    if output_file:
+        _write_json_atomic(payload, output_file)
+    else:
+        json.dump(payload, sys.stdout)
+        sys.stdout.flush()
+
+
+def _promote_file_to_output(source_path: str, output_file: str) -> None:
+    import errno
+    import shutil
+
+    if output_file:
+        try:
+            os.replace(source_path, output_file)
+            return
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+        tmp_path = f"{output_file}.tmp"
+        try:
+            shutil.copyfile(source_path, tmp_path)
+            os.replace(tmp_path, output_file)
+        except BaseException:
+            try:
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+            except OSError:
+                pass
+            raise
+        try:
+            os.unlink(source_path)
+        except OSError:
+            pass
+    else:
+        with open(source_path, "rb") as fh:
+            shutil.copyfileobj(fh, sys.stdout.buffer)
+        sys.stdout.buffer.flush()
+
+
 def _run_layout_attempt(
     base_cmd: list[str],
     layout_base: str | None,
@@ -8453,37 +8508,36 @@ def _run_layout_attempt(
     cmd = list(base_cmd)
     if layout_base:
         cmd.extend(["--layout-base", layout_base])
-    cmd.extend(["--compat-out", compat_path])
+    cmd.extend(["--output-file", output_path, "--compat-out", compat_path])
     if checkpoint_file:
         cmd.extend(["--checkpoint-file", checkpoint_file])
-    with open(output_path, "wb") as out_fh:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=out_fh,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        try:
-            assert proc.stderr is not None
-            for line in proc.stderr:
-                if not relay_checkpoints and line.startswith("CHECKPOINT:"):
-                    continue
-                sys.stderr.write(line)
-                sys.stderr.flush()
-            return proc.wait()
-        finally:
-            if proc.poll() is None:
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    try:
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            if not relay_checkpoints and line.startswith("CHECKPOINT:"):
+                continue
+            sys.stderr.write(line)
+            sys.stderr.flush()
+        return proc.wait()
+    finally:
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
                 try:
-                    proc.terminate()
-                    proc.wait(timeout=5)
+                    proc.kill()
+                    proc.wait(timeout=2)
                 except (OSError, subprocess.SubprocessError):
-                    try:
-                        proc.kill()
-                        proc.wait(timeout=2)
-                    except (OSError, subprocess.SubprocessError):
-                        pass
+                    pass
 
 
 def _read_compat_file(path: str) -> dict[str, Any] | None:
@@ -8520,18 +8574,109 @@ def _copy_stage_checkpoints(source_file: str, target_file: str) -> list[str]:
     return copied_stages
 
 
+def _execute_in_process_cli_decode(
+    parsed_args: Any,
+    norm_scope: str,
+    use_fast: bool,
+    display_name: str,
+    checkpoint_file: str,
+    t_start: float,
+) -> dict[str, Any]:
+    from datetime import datetime, timezone
+
+    save_file = parsed_args.file
+    try:
+        file_size_mb = round(os.path.getsize(save_file) / (1024 * 1024), 2)
+    except OSError:
+        file_size_mb = 0.0
+
+    def _attach_cli_meta(obj: dict[str, Any]) -> None:
+        if isinstance(obj.get("meta"), dict):
+            obj["meta"]["fileName"] = display_name
+            obj["meta"]["fileSizeMb"] = file_size_mb
+            obj["meta"]["decodedAtIso"] = datetime.now(timezone.utc).isoformat()
+            obj["meta"]["importScope"] = norm_scope
+            obj["meta"]["fastSync"] = use_fast
+            obj["meta"]["mountMode"] = "NATIVE_SERVER"
+        timings = obj.get("stepTimingsMs")
+        if not isinstance(timings, dict):
+            timings = {}
+        timings["totalDecodeMs"] = max(0, int(round((time.monotonic() - t_start) * 1000)))
+        obj["stepTimingsMs"] = timings
+        for p in obj.get("players") or []:
+            if isinstance(p, dict):
+                p.pop("ca", None)
+                p.pop("pa", None)
+                p.pop("internalReliability", None)
+                p.pop("hiddenPersonality", None)
+        for t in obj.get("recruitmentTargets") or []:
+            if isinstance(t, dict):
+                t.pop("ca", None)
+                t.pop("pa", None)
+                t.pop("internalReliability", None)
+
+    def _stderr_progress(step: str, label: str) -> None:
+        try:
+            clean_label = str(label or "").strip()
+            if clean_label:
+                sys.stderr.write(f"PROGRESS: {clean_label}\n")
+                sys.stderr.flush()
+        except OSError:
+            pass
+
+    def _write_checkpoint(stage_name: str, snapshot: Any) -> None:
+        if not checkpoint_file or not snapshot:
+            return
+        try:
+            snap = json.loads(snapshot) if isinstance(snapshot, str) else snapshot
+            if not isinstance(snap, dict):
+                return
+            _attach_cli_meta(snap)
+            safe_stage = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(stage_name or "stage")).strip("_") or "stage"
+            base_cp = checkpoint_file[:-5] if checkpoint_file.lower().endswith(".json") else checkpoint_file
+            stage_cp_file = f"{base_cp}-{safe_stage}.json"
+            tmp_cp = f"{stage_cp_file}.tmp"
+            with open(tmp_cp, "w", encoding="utf-8") as fh:
+                json.dump(snap, fh)
+            os.replace(tmp_cp, stage_cp_file)
+            sys.stderr.write(f"CHECKPOINT: {stage_name}\n")
+            sys.stderr.flush()
+        except (OSError, ValueError, TypeError):
+            pass
+
+    global SEASON_HISTORY_BUDGET_SEC
+    SEASON_HISTORY_BUDGET_SEC = NATIVE_SEASON_HISTORY_BUDGET_SEC
+
+    payload = extract_fm_save_payload(
+        save_file,
+        preferred_club_hint=parsed_args.club_hint or "",
+        progress_cb=_stderr_progress,
+        import_scope=norm_scope,
+        fast_sync=use_fast,
+        checkpoint_cb=_write_checkpoint if checkpoint_file else None,
+        layout_base=parsed_args.layout_base,
+    )
+    _attach_cli_meta(payload)
+    return payload
+
+
 def _run_auto_try_layout_cli(
     parsed_args: Any,
     norm_scope: str,
     use_fast: bool,
     display_name: str,
     checkpoint_file: str = "",
+    output_file: str = "",
 ) -> int:
-    """Decode normally, then try the other 27.x base only when fallbacks or gaps remain."""
+    """Decode in-process first, then spawn isolated alternate 27.x retries only when gaps remain."""
     import contextlib
     import shutil
     import signal
     import tempfile
+
+    resolved_output_file = (
+        output_file or (getattr(parsed_args, "output_file", "") or "")
+    ).strip()
 
     @contextlib.contextmanager
     def _managed_auto_try_dir() -> Any:
@@ -8559,7 +8704,46 @@ def _run_auto_try_layout_cli(
             sigterm_installed = False
 
     try:
+        first_started = time.monotonic()
+        payload: dict[str, Any] | None = _execute_in_process_cli_decode(
+            parsed_args,
+            norm_scope,
+            use_fast,
+            display_name,
+            checkpoint_file,
+            first_started,
+        )
+        first_elapsed = time.monotonic() - first_started
+
+        raw_compat = (payload.get("meta") or {}).get("patchCompatibility") if isinstance(payload, dict) else None
+        first_compat = raw_compat if isinstance(raw_compat, dict) else None
+        chosen_base = str((first_compat or {}).get("layoutBase") or parsed_args.layout_base or "default")
+        needs_retry = bool(first_compat and should_try_alternate_layout(first_compat))
+
+        if needs_retry and first_elapsed >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC:
+            sys.stderr.write(
+                "PROGRESS: First decode used the time budget; kept "
+                f"{chosen_base} base without a second attempt\n"
+            )
+            sys.stderr.flush()
+            needs_retry = False
+
+        if not needs_retry:
+            try:
+                _emit_payload_to_output(payload, resolved_output_file)
+            except OSError:
+                return 1
+            return 0
+
         with _managed_auto_try_dir() as tmp_dir:
+            first_out = os.path.join(tmp_dir, "first.json")
+            try:
+                _write_json_atomic(payload, first_out)
+            except OSError:
+                return 1
+            payload = None
+            gc.collect()
+
             base_cmd = [
                 sys.executable,
                 os.path.abspath(__file__),
@@ -8575,93 +8759,73 @@ def _run_auto_try_layout_cli(
             if parsed_args.club_hint:
                 base_cmd.extend(["--club-hint", parsed_args.club_hint])
 
-            first_out = os.path.join(tmp_dir, "first.json")
-            first_compat_path = os.path.join(tmp_dir, "first-compat.json")
-            first_started = time.monotonic()
-            first_code = _run_layout_attempt(
-                base_cmd,
-                parsed_args.layout_base,
-                first_out,
-                first_compat_path,
-                checkpoint_file=checkpoint_file or None,
-            )
-            if first_code != 0:
-                return first_code
-            first_elapsed = time.monotonic() - first_started
-
             chosen_out = first_out
-            chosen_base = parsed_args.layout_base or "default"
-            first_compat = _read_compat_file(first_compat_path)
-            if first_compat:
-                chosen_base = str(first_compat.get("layoutBase") or chosen_base)
-                penalty = _layout_compat_penalty(first_compat)
-                if should_try_alternate_layout(first_compat):
-                    if first_elapsed >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC:
-                        sys.stderr.write(
-                            "PROGRESS: First decode used the time budget; kept "
-                            f"{chosen_base} base without a second attempt\n"
-                        )
-                        sys.stderr.flush()
-                    else:
-                        best_compat = first_compat
-                        tried_bases = [chosen_base]
-                        alternate_candidates = [
-                            base for base in ("27.2", "27.1", "27.0") if base != chosen_base
-                        ]
-                        for attempt_idx, alternate_base in enumerate(alternate_candidates, start=2):
-                            if not should_try_alternate_layout(best_compat):
-                                break
-                            if (time.monotonic() - first_started) >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC * 2:
-                                break
-                            alt_out = os.path.join(tmp_dir, f"attempt-{attempt_idx}.json")
-                            alt_compat_path = os.path.join(
-                                tmp_dir, f"attempt-{attempt_idx}-compat.json"
-                            )
-                            alt_checkpoint = os.path.join(
-                                tmp_dir, f"attempt-{attempt_idx}-cp.json"
-                            )
-                            alt_code = _run_layout_attempt(
-                                base_cmd,
-                                alternate_base,
-                                alt_out,
-                                alt_compat_path,
-                                checkpoint_file=alt_checkpoint,
-                                relay_checkpoints=False,
-                            )
-                            alt_compat = _read_compat_file(alt_compat_path)
-                            if alt_code == 0 and alt_compat:
-                                tried_bases.append(alternate_base)
-                                if choose_better_layout_compat(best_compat, alt_compat):
-                                    chosen_out = alt_out
-                                    chosen_base = alternate_base
-                                    best_compat = alt_compat
-                                    penalty = _layout_compat_penalty(alt_compat)
-                                    if checkpoint_file:
-                                        for stage in _copy_stage_checkpoints(
-                                            alt_checkpoint, checkpoint_file
-                                        ):
-                                            sys.stderr.write(f"CHECKPOINT: {stage}\n")
-                                            sys.stderr.flush()
-                            else:
-                                sys.stderr.write(
-                                    f"PROGRESS: Alternate {alternate_base} layout attempt failed; kept {chosen_base} base\n"
-                                )
+            assert first_compat is not None
+            best_compat = first_compat
+            penalty = _layout_compat_penalty(first_compat)
+            tried_bases = [chosen_base]
+            alternate_candidates = [
+                base for base in ("27.2", "27.1", "27.0") if base != chosen_base
+            ]
+            for attempt_idx, alternate_base in enumerate(alternate_candidates, start=2):
+                if not should_try_alternate_layout(best_compat):
+                    break
+                if (time.monotonic() - first_started) >= AUTO_TRY_MAX_FIRST_ATTEMPT_SEC * 2:
+                    break
+                alt_out = os.path.join(tmp_dir, f"attempt-{attempt_idx}.json")
+                alt_compat_path = os.path.join(
+                    tmp_dir, f"attempt-{attempt_idx}-compat.json"
+                )
+                alt_checkpoint = os.path.join(
+                    tmp_dir, f"attempt-{attempt_idx}-cp.json"
+                )
+                alt_code = _run_layout_attempt(
+                    base_cmd,
+                    alternate_base,
+                    alt_out,
+                    alt_compat_path,
+                    checkpoint_file=alt_checkpoint,
+                    relay_checkpoints=False,
+                )
+                alt_compat = _read_compat_file(alt_compat_path)
+                if alt_code == 0 and alt_compat:
+                    tried_bases.append(alternate_base)
+                    if choose_better_layout_compat(best_compat, alt_compat):
+                        chosen_out = alt_out
+                        chosen_base = alternate_base
+                        best_compat = alt_compat
+                        penalty = _layout_compat_penalty(alt_compat)
+                        if checkpoint_file:
+                            for stage in _copy_stage_checkpoints(
+                                alt_checkpoint, checkpoint_file
+                            ):
+                                sys.stderr.write(f"CHECKPOINT: {stage}\n")
                                 sys.stderr.flush()
-                        if len(tried_bases) > 1:
-                            sys.stderr.write(
-                                f"PROGRESS: Auto-tried {', '.join(tried_bases)} layouts; kept "
-                                f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
-                            )
-                            sys.stderr.flush()
+                else:
+                    sys.stderr.write(
+                        f"PROGRESS: Alternate {alternate_base} layout attempt failed; kept {chosen_base} base\n"
+                    )
+                    sys.stderr.flush()
+            if len(tried_bases) > 1:
+                sys.stderr.write(
+                    f"PROGRESS: Auto-tried {', '.join(tried_bases)} layouts; kept "
+                    f"{chosen_base} base ({penalty[0]} unavailable, {penalty[1]} fallback)\n"
+                )
+                sys.stderr.flush()
 
             try:
-                with open(chosen_out, "rb") as fh:
-                    shutil.copyfileobj(fh, sys.stdout.buffer)
-                sys.stdout.buffer.flush()
+                _promote_file_to_output(chosen_out, resolved_output_file)
             except OSError:
                 return 1
             return 0
     except _AutoTryTerminated as exc:
+        if resolved_output_file:
+            tmp_out = f"{resolved_output_file}.tmp"
+            try:
+                if os.path.exists(tmp_out):
+                    os.unlink(tmp_out)
+            except OSError:
+                pass
         return 128 + exc.signum
     finally:
         if sigterm_installed and hasattr(signal, "SIGTERM"):
@@ -8673,10 +8837,9 @@ def _run_auto_try_layout_cli(
 
 def _run_cli(argv: list[str] | None = None) -> int:
     import argparse
-    from datetime import datetime, timezone
 
     args_list = list(sys.argv[1:] if argv is None else argv)
-    # Flag-based native server CLI mode: prints ONLY JSON to stdout
+    # Flag-based native server CLI mode: prints ONLY JSON to stdout (or writes --output-file)
     if any(a.startswith("--") for a in args_list):
         parser = argparse.ArgumentParser(
             description="FM27 Command Hub native .fm save extractor (Pass 0 + Pass 1)"
@@ -8715,6 +8878,11 @@ def _run_cli(argv: list[str] | None = None) -> int:
             default="",
             help="Optional temp path to write progressive Stage 2 checkpoint JSON",
         )
+        parser.add_argument(
+            "--output-file",
+            default="",
+            help="Optional path to write the final decoded JSON atomically instead of stdout",
+        )
         parsed_args = parser.parse_args(args_list)
 
         t_start = time.monotonic()
@@ -8723,98 +8891,26 @@ def _run_cli(argv: list[str] | None = None) -> int:
         save_file = parsed_args.file
         display_name = parsed_args.filename or os.path.basename(save_file)
         checkpoint_file = (parsed_args.checkpoint_file or "").strip()
+        output_file = (parsed_args.output_file or "").strip()
         if parsed_args.auto_try_layout:
             return _run_auto_try_layout_cli(
-                parsed_args, norm_scope, use_fast, display_name, checkpoint_file
+                parsed_args, norm_scope, use_fast, display_name, checkpoint_file, output_file
             )
 
-        try:
-            file_size_mb = round(os.path.getsize(save_file) / (1024 * 1024), 2)
-        except OSError:
-            file_size_mb = 0.0
-
-        def _attach_cli_meta(obj: dict[str, Any]) -> None:
-            if isinstance(obj.get("meta"), dict):
-                obj["meta"]["fileName"] = display_name
-                obj["meta"]["fileSizeMb"] = file_size_mb
-                obj["meta"]["decodedAtIso"] = datetime.now(timezone.utc).isoformat()
-                obj["meta"]["importScope"] = norm_scope
-                obj["meta"]["fastSync"] = use_fast
-                obj["meta"]["mountMode"] = "NATIVE_SERVER"
-            timings = obj.get("stepTimingsMs")
-            if not isinstance(timings, dict):
-                timings = {}
-            timings["totalDecodeMs"] = max(0, int(round((time.monotonic() - t_start) * 1000)))
-            obj["stepTimingsMs"] = timings
-            for p in obj.get("players") or []:
-                if isinstance(p, dict):
-                    p.pop("ca", None)
-                    p.pop("pa", None)
-                    p.pop("internalReliability", None)
-                    p.pop("hiddenPersonality", None)
-            for t in obj.get("recruitmentTargets") or []:
-                if isinstance(t, dict):
-                    t.pop("ca", None)
-                    t.pop("pa", None)
-                    t.pop("internalReliability", None)
-
-        def _stderr_progress(step: str, label: str) -> None:
-            try:
-                clean_label = str(label or "").strip()
-                if clean_label:
-                    sys.stderr.write(f"PROGRESS: {clean_label}\n")
-                    sys.stderr.flush()
-            except OSError:
-                pass
-
-        def _write_checkpoint(stage_name: str, snapshot: Any) -> None:
-            if not checkpoint_file or not snapshot:
-                return
-            try:
-                snap = json.loads(snapshot) if isinstance(snapshot, str) else snapshot
-                if not isinstance(snap, dict):
-                    return
-                _attach_cli_meta(snap)
-                safe_stage = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(stage_name or "stage")).strip("_") or "stage"
-                base_cp = checkpoint_file[:-5] if checkpoint_file.lower().endswith(".json") else checkpoint_file
-                stage_cp_file = f"{base_cp}-{safe_stage}.json"
-                tmp_cp = f"{stage_cp_file}.tmp"
-                with open(tmp_cp, "w", encoding="utf-8") as fh:
-                    json.dump(snap, fh)
-                os.replace(tmp_cp, stage_cp_file)
-                sys.stderr.write(f"CHECKPOINT: {stage_name}\n")
-                sys.stderr.flush()
-            except (OSError, ValueError, TypeError):
-                pass
-
-        global SEASON_HISTORY_BUDGET_SEC
-        SEASON_HISTORY_BUDGET_SEC = NATIVE_SEASON_HISTORY_BUDGET_SEC
-
-        payload = extract_fm_save_payload(
-            save_file,
-            preferred_club_hint=parsed_args.club_hint or "",
-            progress_cb=_stderr_progress,
-            import_scope=norm_scope,
-            fast_sync=use_fast,
-            checkpoint_cb=_write_checkpoint if checkpoint_file else None,
-            layout_base=parsed_args.layout_base,
+        payload = _execute_in_process_cli_decode(
+            parsed_args, norm_scope, use_fast, display_name, checkpoint_file, t_start
         )
 
-        _attach_cli_meta(payload)
         compat_out_file = (parsed_args.compat_out or "").strip()
         if compat_out_file:
             try:
                 compat = (payload.get("meta") or {}).get("patchCompatibility")
                 if isinstance(compat, dict):
-                    tmp_compat = f"{compat_out_file}.tmp"
-                    with open(tmp_compat, "w", encoding="utf-8") as fh:
-                        json.dump(compat, fh)
-                    os.replace(tmp_compat, compat_out_file)
+                    _write_json_atomic(compat, compat_out_file)
             except (OSError, ValueError, TypeError):
                 pass
 
-        json.dump(payload, sys.stdout)
-        sys.stdout.flush()
+        _emit_payload_to_output(payload, output_file)
         return 0
 
     # Legacy positional interactive CLI mode
