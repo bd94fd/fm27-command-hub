@@ -83,12 +83,28 @@ export default defineConfig(({ command, mode }) => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
-              urlPattern:
-                /\/(fm-save-worker\.js|fm-save-mapper\.py|fm_fmsave_adapter\.py|fm_layout_patcher\.py)(\?.*)?$/i,
+              urlPattern: /\/fm-save-worker\.js(\?.*)?$/i,
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'fm-runtime-assets',
                 networkTimeoutSeconds: 5,
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+              },
+            },
+            {
+              // Versioned (?v=N) Python decoder scripts are immutable per version tag
+              // and purged on version bump by purgeStaleDecoderRuntimeCache().
+              // CacheFirst removes three network revalidation round-trips on warm and
+              // offline-fallback boots while statuses: [200] prevents caching 404s.
+              urlPattern:
+                /\/(fm-save-mapper\.py|fm_fmsave_adapter\.py|fm_layout_patcher\.py)(\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'fm-runtime-assets',
+                cacheableResponse: { statuses: [200] },
                 expiration: {
                   maxEntries: 16,
                   maxAgeSeconds: 60 * 60 * 24 * 30,

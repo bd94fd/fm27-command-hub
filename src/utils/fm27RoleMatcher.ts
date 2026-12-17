@@ -487,39 +487,115 @@ export interface RankedRoleCandidate {
   matchedPosition: boolean;
 }
 
+export interface IndexedSquadPlayer {
+  readonly player: PlayerRecord;
+  readonly indexedPositionRatings: ReadonlyMap<string, number> | null;
+  readonly isSurplus: boolean;
+}
+
+export interface IndexedSquadContext {
+  readonly players: readonly IndexedSquadPlayer[];
+}
+
+export interface BatchRoleRankingEntry {
+  readonly id: string;
+  readonly role: Fm27RoleItem;
+}
+
+function isSurplusPlayer(player: PlayerRecord): boolean {
+  return (
+    player.status === 'Surplus' ||
+    /surplus/i.test(player.contractDetails?.promisedPlayingTime || '')
+  );
+}
+
+export function createIndexedSquadContext(players: readonly PlayerRecord[]): IndexedSquadContext {
+  const indexedPlayers: IndexedSquadPlayer[] = new Array(players.length);
+  for (let i = 0; i < players.length; i++) {
+    const player = players[i];
+    indexedPlayers[i] = {
+      player,
+      indexedPositionRatings: indexPositionRatingsUpper(player.positionRatings),
+      isSurplus: isSurplusPlayer(player),
+    };
+  }
+  return { players: indexedPlayers };
+}
+
 export function rankSquadForFm27Role(
   players: PlayerRecord[],
   role: Fm27RoleItem,
   limit = 5,
+  indexedSquad?: IndexedSquadContext,
 ): RankedRoleCandidate[] {
-  const isSurplus = (p: PlayerRecord) =>
-    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
-  return players
-    .map((player) => {
-      const familiarity = getRolePositionFamiliarity(player, role.positionGroup);
-      const matchedPosition =
-        familiarity !== null
-          ? familiarity >= 15
-          : doesPlayerMatchRolePositionGroup(
-              player.position,
-              player.secondaryPositions,
-              role.positionGroup,
-            );
-      return {
-        player,
-        fitPct: scorePlayerForFm27Role(player, role),
-        matchedPosition,
-      };
-    })
-    .filter((candidate) => candidate.matchedPosition)
-    .sort((a, b) => {
-      const aSurplus = isSurplus(a.player);
-      const bSurplus = isSurplus(b.player);
-      if (aSurplus !== bSurplus) return aSurplus ? 1 : -1;
-      if (b.fitPct !== a.fitPct) return b.fitPct - a.fitPct;
-      return b.player.ability - a.player.ability;
-    })
-    .slice(0, limit);
+  if (limit <= 0) return [];
+  const entries = indexedSquad ? indexedSquad.players : null;
+  const count = entries ? entries.length : players.length;
+  if (count === 0) return [];
+
+  const matched: Array<RankedRoleCandidate & { isSurplus: boolean }> = [];
+  for (let i = 0; i < count; i++) {
+    const entry = entries ? entries[i] : null;
+    const player = entry ? entry.player : players[i];
+    const indexedRatings = entry
+      ? entry.indexedPositionRatings
+      : indexPositionRatingsUpper(player.positionRatings);
+    const familiarity = getRolePositionFamiliarity(
+      player,
+      role.positionGroup,
+      undefined,
+      indexedRatings,
+    );
+    const matchedPosition =
+      familiarity !== null
+        ? familiarity >= 15
+        : doesPlayerMatchRolePositionGroup(
+            player.position,
+            player.secondaryPositions,
+            role.positionGroup,
+          );
+    if (!matchedPosition) continue;
+
+    matched.push({
+      player,
+      fitPct: scorePlayerForFm27Role(player, role, {
+        indexedPositionRatings: indexedRatings,
+      }),
+      matchedPosition: true,
+      isSurplus: entry ? entry.isSurplus : isSurplusPlayer(player),
+    });
+  }
+
+  matched.sort((a, b) => {
+    if (a.isSurplus !== b.isSurplus) return a.isSurplus ? 1 : -1;
+    if (b.fitPct !== a.fitPct) return b.fitPct - a.fitPct;
+    return b.player.ability - a.player.ability;
+  });
+
+  const outLength = Math.min(limit, matched.length);
+  const result: RankedRoleCandidate[] = new Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const { player, fitPct, matchedPosition } = matched[i];
+    result[i] = { player, fitPct, matchedPosition };
+  }
+  return result;
+}
+
+export function rankSquadForFm27Roles(
+  players: PlayerRecord[],
+  roles: readonly BatchRoleRankingEntry[],
+  limit = 5,
+): Map<string, RankedRoleCandidate[]> {
+  const results = new Map<string, RankedRoleCandidate[]>();
+  if (players.length === 0 || limit <= 0 || roles.length === 0) {
+    return results;
+  }
+  const indexedSquad = createIndexedSquadContext(players);
+  for (let i = 0; i < roles.length; i++) {
+    const entry = roles[i];
+    results.set(entry.id, rankSquadForFm27Role(players, entry.role, limit, indexedSquad));
+  }
+  return results;
 }
 
 /**

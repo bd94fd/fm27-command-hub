@@ -8,7 +8,11 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import { FM27_TOUCHLINE_ROLES, scoreTouchlineRole } from './dualPhaseRoleEngine';
+import {
+  computeTouchlineAttributeFit,
+  FM27_TOUCHLINE_ROLES,
+  type TouchlineRoleDefinition,
+} from './dualPhaseRoleEngine';
 
 export interface NumericRangeFilter {
   min?: number | null;
@@ -231,13 +235,38 @@ export function matchesAttributeRules(
   return true;
 }
 
+function buildTouchlineRoleMap(phase: 'in' | 'out'): ReadonlyMap<string, TouchlineRoleDefinition> {
+  const map = new Map<string, TouchlineRoleDefinition>();
+  for (const role of FM27_TOUCHLINE_ROLES) {
+    if (role.phase === phase && !map.has(role.name)) {
+      map.set(role.name, role);
+    }
+  }
+  return map;
+}
+
+const TOUCHLINE_ROLE_BY_PHASE: Record<
+  'in' | 'out',
+  ReadonlyMap<string, TouchlineRoleDefinition>
+> = {
+  in: buildTouchlineRoleMap('in'),
+  out: buildTouchlineRoleMap('out'),
+};
+
+export function resolveTouchlineRoleDefinition(
+  roleName: string,
+  phase: 'in' | 'out',
+): TouchlineRoleDefinition | undefined {
+  return TOUCHLINE_ROLE_BY_PHASE[phase].get(roleName);
+}
+
 export function scorePlayerRoleFit(
   player: PlayerRecord,
   roleName: string,
   phase: 'in' | 'out',
 ): number | null {
-  const roleDef = FM27_TOUCHLINE_ROLES.find((r) => r.phase === phase && r.name === roleName);
+  const roleDef = resolveTouchlineRoleDefinition(roleName, phase);
   if (!roleDef) return null;
-  const scored = scoreTouchlineRole(roleDef, player);
-  return scored && Number.isFinite(scored.fit) ? scored.fit : null;
+  const fit = computeTouchlineAttributeFit(roleDef, player.attributes);
+  return fit !== null && Number.isFinite(fit) ? fit : null;
 }
