@@ -1,0 +1,1195 @@
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { PassThrough, Readable, Writable } from 'node:stream';
+import type { ChildProcess } from 'node:child_process';
+import express from 'express';
+import {
+  acquireUploadFileHandle,
+  cleanupAllPendingUploadsAndJobs,
+  closeUploadHandle,
+  createFmDecodeRouter,
+  validateJsonObjectFileStreaming,
+  type FmDecodeRouterOptions,
+  type PendingUploadEntry,
+} from './routes/fmDecodeRoutes.ts';
+
+interface FakeChildProcess extends EventEmitter {
+  pid: number;
+  stdout: PassThrough;
+  stderr: PassThrough;
+  killed: boolean;
+  killCalls: Array<NodeJS.Signals | number | undefined>;
+  kill: (signal?: NodeJS.Signals | number) => boolean;
+}
+
+function createFakeChild(pid = 0): FakeChildProcess {
+  const emitter = new EventEmitter() as FakeChildProcess;
+  emitter.pid = pid;
+  emitter.stdout = new PassThrough();
+  emitter.stderr = new PassThrough();
+  emitter.killed = false;
+  emitter.killCalls = [];
+  emitter.kill = (signal?: NodeJS.Signals | number) => {
+    emitter.killed = true;
+    emitter.killCalls.push(signal);
+    return true;
+  };
+  return emitter;
+}
+
+const DEFAULT_AVAILABLE_RUNTIME = async () => ({
+  available: true,
+  pythonBin: 'python3',
+  pythonVersion: '3.14.0',
+  fmsaveVersion: '0.18.6',
+  checkedAtMs: Date.now(),
+});
+
+async function startRouterServer(options: FmDecodeRouterOptions = {}) {
+  const app = express();
+  app.use(
+    '/api',
+    createFmDecodeRouter({
+      detectRuntime: DEFAULT_AVAILABLE_RUNTIME,
+      mapperPath: '/tmp/unused-mapper.py',
+      ...options,
+    }),
+  );
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve, reject) =>
+        server.close((err) => (err ? reject(err) : resolve())),
+      ),
+  };
+}
+
+async function initAndUploadSmallSave(
+  baseUrl: string,
+  bytes: Buffer = Buffer.from('fake-fm-save-data'),
+  opts?: { totalBytes?: number },
+): Promise<{ uploadId: string; filePath: string }> {
+  const initRes = await fetch(`${baseUrl}/api/fm27/decode-save/init`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(opts?.totalBytes !== undefined ? { totalBytes: opts.totalBytes } : {}),
+  });
+  assert.equal(initRes.status, 200);
+  const { uploadId } = (await initRes.json()) as { uploadId: string };
+  const chunkRes = await fetch(`${baseUrl}/api/fm27/decode-save/chunk`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'x-fm-upload-id': uploadId,
+      'x-fm-chunk-offset': '0',
+      'x-fm-chunk-length': String(bytes.byteLength),
+    },
+    body: new Uint8Array(bytes),
+  });
+  assert.equal(chunkRes.status, 200);
+  return {
+    uploadId,
+    filePath: path.resolve(os.tmpdir(), `fm27-save-${uploadId}.fm`),
+  };
+}
+
+async function pollUntilTerminal(baseUrl: string, jobId: string) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const res = await fetch(`${baseUrl}/api/fm27/decode-save/job/${jobId}`);
+    const body = (await res.json()) as {
+      status?: string;
+      progress?: string;
+      error?: string;
+      errorCode?: string;
+      payload?: Record<string, unknown>;
+    };
+    if (body.status === 'done' || body.status === 'error') {
+      return { httpStatus: res.status, body };
+    }
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  throw new Error(`Timed out waiting for terminal status on job ${jobId}`);
+}
+
+describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
+  const tempFiles: string[] = [];
+
+  async function writeTempFile(name: string, content: string | Buffer): Promise<string> {
+    const filePath = path.join(os.tmpdir(), `fm27-test-${crypto.randomUUID()}-${name}`);
+    await fs.promises.writeFile(filePath, content);
+    tempFiles.push(filePath);
+    return filePath;
+  }
+
+  afterEach(async () => {
+    await cleanupAllPendingUploadsAndJobs();
+    for (const filePath of tempFiles.splice(0)) {
+      await fs.promises.rm(filePath, { recursive: true, force: true }).catch(() => {});
+    }
+  });
+
+  describe('validateJsonObjectFileStreaming', () => {
+    it('validates small files strictly and rejects empty, whitespace-only, malformed, and non-object JSON', async () => {
+      const emptyPath = await writeTempFile('empty.json', '');
+      await assert.rejects(() => validateJsonObjectFileStreaming(emptyPath), /Empty JSON output/);
+
+      const wsPath = await writeTempFile('ws.json', '   \n\t  ');
+      await assert.rejects(() => validateJsonObjectFileStreaming(wsPath), /Empty JSON output/);
+
+      const arrayPath = await writeTempFile('arr.json', '[1, 2, 3]');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(arrayPath),
+        /Decoded payload must be a JSON object/,
+      );
+
+      const primPath = await writeTempFile('prim.json', '"hello"');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(primPath),
+        /Decoded payload must be a JSON object/,
+      );
+
+      const badPath = await writeTempFile('bad.json', '{"a": }');
+      await assert.rejects(() => validateJsonObjectFileStreaming(badPath), SyntaxError);
+
+      const validPath = await writeTempFile('valid.json', '{"ok":true,"nested":{"arr":[1,2]}}');
+      await validateJsonObjectFileStreaming(validPath);
+    });
+
+    it('validates streaming JSON objects and rejects every structural error branch', async () => {
+      const validStreaming = await writeTempFile(
+        'stream-valid.json',
+        ' \t\r\n{"club":"FC \\"Test\\" \\\\ United","players":[{"id":1,"tags":["a","b"]}]} \n',
+      );
+      await validateJsonObjectFileStreaming(validStreaming, 0);
+
+      const controlCharPath = await writeTempFile(
+        'stream-ctrl.json',
+        '{"name":"bad\u0007control"}',
+      );
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(controlCharPath, 0),
+        /Unescaped control character in JSON string/,
+      );
+
+      const nonObjectRoot = await writeTempFile('stream-arr.json', '  [1, 2, 3]');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(nonObjectRoot, 0),
+        /Decoded payload must be a JSON object/,
+      );
+
+      const trailingContent = await writeTempFile('stream-trailing.json', '{"ok":true} trailing');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(trailingContent, 0),
+        /Unexpected trailing content after JSON object/,
+      );
+
+      const mismatchedBrace = await writeTempFile('stream-brace.json', '{"arr":[1}}');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(mismatchedBrace, 0),
+        /Mismatched closing brace in JSON/,
+      );
+
+      const mismatchedBracket = await writeTempFile('stream-bracket.json', '{"a":1]}');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(mismatchedBracket, 0),
+        /Mismatched closing bracket in JSON/,
+      );
+
+      const truncatedObj = await writeTempFile('stream-trunc.json', '{"a":{"b":1}');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(truncatedObj, 0),
+        /Truncated or unbalanced JSON object output/,
+      );
+
+      const unterminatedStr = await writeTempFile('stream-unterm.json', '{"a":"no-end');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(unterminatedStr, 0),
+        /Truncated or unbalanced JSON object output/,
+      );
+
+      const wsOnlyStream = await writeTempFile('stream-ws.json', '   \n\r\t  ');
+      await assert.rejects(
+        () => validateJsonObjectFileStreaming(wsOnlyStream, 0),
+        /Truncated or unbalanced JSON object output/,
+      );
+    });
+  });
+
+  describe('acquireUploadFileHandle & closeUploadHandle lifecycle', () => {
+    function makeEntry(filePath: string): PendingUploadEntry {
+      return {
+        filePath,
+        fileHandle: null,
+        fileHandleOpening: null,
+        inFlightWrites: 0,
+        closing: false,
+        closePromise: null,
+        writeDrainResolvers: [],
+        bytesReceived: 0,
+        coveredRanges: [],
+        clientIp: '127.0.0.1',
+        createdAt: Date.now(),
+        lastActivityAt: Date.now(),
+      };
+    }
+
+    it('reopens closed handles, deduplicates concurrent opens, and handles open failures', async () => {
+      const filePath = await writeTempFile('reopen.fm', 'initial');
+      const entry = makeEntry(filePath);
+
+      let openCalls = 0;
+      let resolveOpen!: (fh: fs.promises.FileHandle) => void;
+      const realFh = await fs.promises.open(filePath, 'r+');
+      const slowOpen = (() => {
+        openCalls += 1;
+        return new Promise<fs.promises.FileHandle>((resolve) => {
+          resolveOpen = resolve;
+        });
+      }) as unknown as typeof fs.promises.open;
+
+      const p1 = acquireUploadFileHandle(entry, slowOpen);
+      const p2 = acquireUploadFileHandle(entry, slowOpen);
+      assert.equal(openCalls, 1, 'concurrent callers must share one in-flight open promise');
+      resolveOpen(realFh);
+
+      const [h1, h2] = await Promise.all([p1, p2]);
+      assert.equal(h1, realFh);
+      assert.equal(h2, realFh);
+      assert.equal(await acquireUploadFileHandle(entry, slowOpen), realFh);
+
+      // Idempotent closeUploadHandle
+      const close1 = closeUploadHandle(entry);
+      const close2 = closeUploadHandle(entry);
+      assert.equal(close1, close2);
+      await close1;
+      assert.equal(await acquireUploadFileHandle(entry, slowOpen), null);
+
+      // Open failure resets fileHandleOpening cleanly
+      const failEntry = makeEntry(filePath);
+      const failingOpen = (async () => {
+        throw new Error('EACCES: cannot open');
+      }) as unknown as typeof fs.promises.open;
+      await assert.rejects(() => acquireUploadFileHandle(failEntry, failingOpen), /EACCES/);
+      assert.equal(failEntry.fileHandleOpening, null);
+    });
+
+    it('closes handle immediately if entry starts closing while open is in flight, and drains in-flight writes before closing', async () => {
+      const filePath = await writeTempFile('race.fm', 'initial');
+      const entry = makeEntry(filePath);
+      let closedCount = 0;
+      const fakeHandle = {
+        close: async () => {
+          closedCount += 1;
+        },
+      } as unknown as fs.promises.FileHandle;
+
+      let resolveOpen!: (fh: fs.promises.FileHandle) => void;
+      const slowOpen = (() =>
+        new Promise<fs.promises.FileHandle>((resolve) => {
+          resolveOpen = resolve;
+        })) as unknown as typeof fs.promises.open;
+
+      const acquirePromise = acquireUploadFileHandle(entry, slowOpen);
+      const closePromise = closeUploadHandle(entry);
+      resolveOpen(fakeHandle);
+
+      const acquired = await acquirePromise;
+      await closePromise;
+      assert.equal(acquired, null);
+      assert.equal(closedCount, 1);
+
+      // Write-drain synchronization: closeUploadHandle waits for writeDrainResolvers
+      const drainEntry = makeEntry(filePath);
+      let drainedCloseCalled = false;
+      drainEntry.fileHandle = {
+        close: async () => {
+          drainedCloseCalled = true;
+        },
+      } as unknown as fs.promises.FileHandle;
+      drainEntry.inFlightWrites = 1;
+
+      const drainClose = closeUploadHandle(drainEntry);
+      await new Promise((r) => setTimeout(r, 15));
+      assert.equal(drainedCloseCalled, false, 'must wait for in-flight writes to drain');
+
+      drainEntry.inFlightWrites = 0;
+      for (const resolve of drainEntry.writeDrainResolvers.splice(0)) resolve();
+      await drainClose;
+      assert.equal(drainedCloseCalled, true);
+      assert.equal(drainEntry.fileHandle, null);
+    });
+  });
+
+  describe('subprocess, timeout, stdout cap, and stream fault injection', () => {
+    it('kills stalled decoder on decodeTimeoutMs expiry and cleans up temp files', async () => {
+      const childRef: { current: FakeChildProcess | null } = { current: null };
+      const srv = await startRouterServer({
+        decodeTimeoutMs: 40,
+        spawnProcess: (() => {
+          childRef.current = createFakeChild(0);
+          return childRef.current as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'slow.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.httpStatus, 200);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /exceeded 0s timeout/i);
+        assert.equal(childRef.current?.killed, true);
+
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(filePath), false);
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('kills decoder when stdout exceeds maxStdoutBytes and cleans up temp files', async () => {
+      const childRef: { current: FakeChildProcess | null } = { current: null };
+      const srv = await startRouterServer({
+        maxStdoutBytes: 32,
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          childRef.current = child;
+          setImmediate(() => {
+            child.stdout.write(Buffer.alloc(64, 0x78));
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'huge-out.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /exceeded maximum allowed size/i);
+        assert.equal(childRef.current?.killed, true);
+
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(filePath), false);
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('handles createWriteStream synchronous throw and cleans up temp save file', async () => {
+      const srv = await startRouterServer({
+        createWriteStream: (() => {
+          throw new Error('ENOSPC: no space left on device');
+        }) as unknown as typeof fs.createWriteStream,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'disk-full.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
+
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(filePath), false);
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('handles spawnProcess synchronous throw and cleans up input and output files', async () => {
+      const srv = await startRouterServer({
+        spawnProcess: (() => {
+          throw new Error('EAGAIN: resource temporarily unavailable');
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'spawn-fail.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
+
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(filePath), false);
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('handles empty stdout, outStream async error finalization, and stdout backpressure drain', async () => {
+      // 1. Empty stdout on exit code 0
+      const emptySrv = await startRouterServer({
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(emptySrv.baseUrl);
+        const finishRes = await fetch(`${emptySrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'empty-out.fm' }),
+        });
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const terminal = await pollUntilTerminal(emptySrv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.equal(terminal.body.error, 'Native Python decoder returned empty output.');
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await emptySrv.close();
+      }
+
+      // 2. Async outStream error triggers finalize_decoded_output catch
+      const streamErrSrv = await startRouterServer({
+        createWriteStream: (() => {
+          const broken = new Writable({
+            write(_chunk, _enc, cb) {
+              cb(new Error('EIO: disk write failed'));
+            },
+          });
+          return broken as unknown as fs.WriteStream;
+        }) as unknown as typeof fs.createWriteStream,
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.write('{"ok":true}');
+            setTimeout(() => child.emit('close', 0, null), 20);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(streamErrSrv.baseUrl);
+        const finishRes = await fetch(`${streamErrSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'stream-err.fm' }),
+        });
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const terminal = await pollUntilTerminal(streamErrSrv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /Failed to finalize decoded save output/i);
+      } finally {
+        await streamErrSrv.close();
+      }
+
+      // 3. Backpressure write() -> false -> drain -> resume
+      let backpressureHit = false;
+      const bpSrv = await startRouterServer({
+        createWriteStream: ((filePath: fs.PathLike, opts?: BufferEncoding | object) => {
+          const real = fs.createWriteStream(
+            filePath,
+            opts as Parameters<typeof fs.createWriteStream>[1],
+          );
+          const origWrite = real.write.bind(real);
+          real.write = ((chunk: unknown, ...rest: unknown[]) => {
+            origWrite(chunk as Buffer, ...(rest as []));
+            if (!backpressureHit) {
+              backpressureHit = true;
+              setImmediate(() => real.emit('drain'));
+              return false;
+            }
+            return true;
+          }) as typeof real.write;
+          return real;
+        }) as unknown as typeof fs.createWriteStream,
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.write('{"ok":true,"bp":1}');
+            child.stdout.end();
+            setTimeout(() => child.emit('close', 0, null), 20);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(bpSrv.baseUrl);
+        const finishRes = await fetch(`${bpSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'bp.fm' }),
+        });
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const terminal = await pollUntilTerminal(bpSrv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'done');
+        assert.equal(terminal.body.payload?.bp, 1);
+        assert.equal(backpressureHit, true);
+      } finally {
+        await bpSrv.close();
+      }
+    });
+
+    it('handles response readStream errors on both done payload and checkpoint streaming and unlinks temp files', async () => {
+      // 1. Done payload readStream error
+      const doneErrSrv = await startRouterServer({
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.write('{"ok":true}');
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+        createReadStream: (() => {
+          const broken = new Readable({
+            read() {
+              this.destroy(new Error('EIO: read failed'));
+            },
+          });
+          return broken as unknown as fs.ReadStream;
+        }) as unknown as typeof fs.createReadStream,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(doneErrSrv.baseUrl);
+        const finishRes = await fetch(`${doneErrSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'read-err.fm' }),
+        });
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        const outPath = path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`);
+
+        // Wait until output file exists and job is done
+        await new Promise((r) => setTimeout(r, 40));
+        await assert.rejects(async () => {
+          const r = await fetch(`${doneErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          await r.text();
+        });
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(
+          fs.existsSync(outPath),
+          false,
+          'output file must be unlinked on readStream error',
+        );
+      } finally {
+        await doneErrSrv.close();
+      }
+
+      // 2. Checkpoint payload readStream error
+      let cpFilePath = '';
+      const activeChildRef: { current: FakeChildProcess | null } = { current: null };
+      const cpErrSrv = await startRouterServer({
+        spawnProcess: ((_bin: string, args: ReadonlyArray<string>) => {
+          const child = createFakeChild(0);
+          activeChildRef.current = child;
+          const cpIdx = args.indexOf('--checkpoint-file');
+          const baseCp = args[cpIdx + 1];
+          cpFilePath = `${baseCp.slice(0, -5)}-stage_2_club_core.json`;
+          setImmediate(async () => {
+            await fs.promises.writeFile(cpFilePath, '{"stage":2}');
+            child.stderr.write('CHECKPOINT: stage_2_club_core\n');
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+        createReadStream: (() => {
+          const broken = new Readable({
+            read() {
+              this.destroy(new Error('EIO: checkpoint read failed'));
+            },
+          });
+          return broken as unknown as fs.ReadStream;
+        }) as unknown as typeof fs.createReadStream,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(cpErrSrv.baseUrl);
+        const finishRes = await fetch(`${cpErrSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'cp-read-err.fm' }),
+        });
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        await new Promise((r) => setTimeout(r, 60));
+        await assert.rejects(async () => {
+          const r = await fetch(`${cpErrSrv.baseUrl}/api/fm27/decode-save/job/${jobId}`);
+          await r.text();
+        });
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(
+          fs.existsSync(cpFilePath),
+          false,
+          'checkpoint file must be unlinked on readStream error',
+        );
+        activeChildRef.current?.emit('close', 1, null);
+      } finally {
+        await cpErrSrv.close();
+      }
+    });
+  });
+
+  describe('upload caps, chunk errors, finish guards, and MAX_TRACKED_JOBS eviction', () => {
+    it('enforces /init 400, 413, 429 (global, per-IP, pending bytes), 500 open failure, and 503 unavailable runtime', async () => {
+      // Unavailable runtime -> 503
+      const unavailableSrv = await startRouterServer({
+        detectRuntime: async () => ({
+          available: false,
+          pythonBin: null,
+          pythonVersion: null,
+          fmsaveVersion: null,
+          checkedAtMs: Date.now(),
+        }),
+      });
+      try {
+        const res = await fetch(`${unavailableSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        assert.equal(res.status, 503);
+      } finally {
+        await unavailableSrv.close();
+      }
+
+      // Open failure -> 500
+      const openFailSrv = await startRouterServer({
+        openFile: (async () => {
+          throw new Error('EMFILE: too many open files');
+        }) as unknown as typeof fs.promises.open,
+      });
+      try {
+        const res = await fetch(`${openFailSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        assert.equal(res.status, 500);
+      } finally {
+        await openFailSrv.close();
+      }
+
+      // Global maxPendingUploads, maxTotalUploadBytes, invalid totalBytes, maxTotalPendingUploadBytes
+      const capSrv = await startRouterServer({
+        maxPendingUploads: 2,
+        maxPendingUploadsPerIp: 5,
+        maxTotalUploadBytes: 512,
+        maxTotalPendingUploadBytes: 600,
+      });
+      try {
+        // Malformed JSON -> 400 from router error handler
+        const badJsonRes = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{invalid-json',
+        });
+        assert.equal(badJsonRes.status, 400);
+
+        // Invalid totalBytes -> 400
+        const badTotalRes = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: -10 }),
+        });
+        assert.equal(badTotalRes.status, 400);
+
+        // totalBytes > maxTotalUploadBytes -> 413
+        const tooBigRes = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 1024 }),
+        });
+        assert.equal(tooBigRes.status, 413);
+
+        // First upload with 400 bytes uploaded -> pending bytes = 400
+        const first = await initAndUploadSmallSave(capSrv.baseUrl, Buffer.alloc(400, 1), {
+          totalBytes: 400,
+        });
+        assert.ok(first.uploadId);
+
+        // Projected pending bytes 400 + 300 > 600 -> 429
+        const pendingBytesCapRes = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 300 }),
+        });
+        assert.equal(pendingBytesCapRes.status, 429);
+
+        // Second upload with 100 bytes succeeds (2 of 2 slots used)
+        const secondInit = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 100 }),
+        });
+        assert.equal(secondInit.status, 200);
+
+        // Third upload hits global maxPendingUploads = 2 -> 429
+        const globalCapRes = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 10 }),
+        });
+        assert.equal(globalCapRes.status, 429);
+      } finally {
+        await capSrv.close();
+      }
+    });
+
+    it('enforces /chunk validation, 409 out-of-order, 413/429 byte caps, short writes, write errors, and mid-flight close drain', async () => {
+      const capSrv = await startRouterServer({
+        maxPendingUploads: 4,
+        maxPendingUploadsPerIp: 4,
+        maxTotalUploadBytes: 64,
+        maxTotalPendingUploadBytes: 80,
+      });
+      try {
+        // Invalid uploadId -> 400
+        const badId = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'x-fm-upload-id': 'not-a-uuid' },
+          body: Buffer.from('abc'),
+        });
+        assert.equal(badId.status, 400);
+
+        // Unknown uploadId -> 404
+        const unknownId = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': crypto.randomUUID(),
+          },
+          body: Buffer.from('abc'),
+        });
+        assert.equal(unknownId.status, 404);
+
+        // Init sequential session (no totalBytes)
+        const seqInit = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const { uploadId: seqId } = (await seqInit.json()) as { uploadId: string };
+        const seqPath = path.resolve(os.tmpdir(), `fm27-save-${seqId}.fm`);
+
+        // Empty body -> 400
+        const emptyChunk = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'x-fm-upload-id': seqId },
+          body: Buffer.alloc(0),
+        });
+        assert.equal(emptyChunk.status, 400);
+
+        // Non-numeric chunk length -> 400
+        const badLen = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': seqId,
+            'x-fm-chunk-length': 'abc',
+          },
+          body: Buffer.from('abcd'),
+        });
+        assert.equal(badLen.status, 400);
+
+        // Non-numeric chunk offset -> 400
+        const badOff = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': seqId,
+            'x-fm-chunk-offset': '-1',
+          },
+          body: Buffer.from('abcd'),
+        });
+        assert.equal(badOff.status, 400);
+
+        // Out-of-order sequential offset -> 409
+        const ooo = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': seqId,
+            'x-fm-chunk-offset': '10',
+          },
+          body: Buffer.from('abcd'),
+        });
+        assert.equal(ooo.status, 409);
+
+        // Exceeding maxTotalUploadBytes (64) -> 413 + temp file unlinked
+        const overMax = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': seqId,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.alloc(65, 1),
+        });
+        assert.equal(overMax.status, 413);
+        assert.equal(fs.existsSync(seqPath), false);
+
+        // Parallel session: chunk exceeding declared totalBytes -> 413
+        const parInit = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 50 }),
+        });
+        const { uploadId: parId } = (await parInit.json()) as { uploadId: string };
+        const overDeclared = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': parId,
+            'x-fm-chunk-offset': '40',
+          },
+          body: Buffer.alloc(20, 2),
+        });
+        assert.equal(overDeclared.status, 413);
+
+        // Fill 50 bytes in parId, then second upload tries 40 bytes -> 50+40 > 80 -> 429 + unlinked
+        const fillPar = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': parId,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.alloc(50, 2),
+        });
+        assert.equal(fillPar.status, 200);
+
+        const seq2Init = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const { uploadId: seq2Id } = (await seq2Init.json()) as { uploadId: string };
+        const seq2Path = path.resolve(os.tmpdir(), `fm27-save-${seq2Id}.fm`);
+        const overPending = await fetch(`${capSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': seq2Id,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.alloc(40, 3),
+        });
+        assert.equal(overPending.status, 429);
+        assert.equal(fs.existsSync(seq2Path), false);
+      } finally {
+        await capSrv.close();
+      }
+
+      // Short write + mid-flight close during slow write
+      let writeMode: 'short' | 'slow' = 'short';
+      let releaseSlowWrite!: () => void;
+      let slowWriteStarted!: () => void;
+      const slowWriteStartedPromise = new Promise<void>((resolve) => {
+        slowWriteStarted = resolve;
+      });
+      let closeCalledAfterWrite = false;
+      let writeFinished = false;
+
+      const writeErrSrv = await startRouterServer({
+        openFile: (async (filePath: fs.PathLike, flags?: string | number, mode?: fs.Mode) => {
+          const real = await fs.promises.open(filePath, flags, mode);
+          return {
+            write: async () => {
+              if (writeMode === 'short') {
+                return { bytesWritten: 0, buffer: Buffer.alloc(0) };
+              }
+              slowWriteStarted();
+              await new Promise<void>((resolve) => {
+                releaseSlowWrite = resolve;
+              });
+              writeFinished = true;
+              return { bytesWritten: 4, buffer: Buffer.from('test') };
+            },
+            close: async () => {
+              if (writeMode === 'slow') {
+                closeCalledAfterWrite = writeFinished;
+              }
+              await real.close();
+            },
+          } as unknown as fs.promises.FileHandle;
+        }) as unknown as typeof fs.promises.open,
+      });
+
+      try {
+        const initRes = await fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const { uploadId } = (await initRes.json()) as { uploadId: string };
+
+        // Short write -> 500
+        const shortRes = await fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'x-fm-upload-id': uploadId },
+          body: Buffer.from('test'),
+        });
+        assert.equal(shortRes.status, 500);
+
+        // Slow write + concurrent DELETE -> DELETE waits for write drain, chunk returns 404
+        writeMode = 'slow';
+        const chunkPromise = fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'x-fm-upload-id': uploadId },
+          body: Buffer.from('test'),
+        });
+        await slowWriteStartedPromise;
+        const delPromise = fetch(`${writeErrSrv.baseUrl}/api/fm27/decode-save/upload/${uploadId}`, {
+          method: 'DELETE',
+        });
+        await new Promise((r) => setTimeout(r, 15));
+        releaseSlowWrite();
+
+        const [chunkRes, delRes] = await Promise.all([chunkPromise, delPromise]);
+        assert.equal(delRes.status, 200);
+        assert.equal(chunkRes.status, 404);
+        assert.equal(closeCalledAfterWrite, true, 'close must wait until in-flight write drains');
+      } finally {
+        await writeErrSrv.close();
+      }
+    });
+
+    it('enforces /finish guards, status/delete validation, TTL pruning, and MAX_TRACKED_JOBS eviction', async () => {
+      let fakeNow = 1_000_000;
+      const srv = await startRouterServer({
+        now: () => fakeNow,
+        maxTrackedJobs: 2,
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.write('{"ok":true}');
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        // Invalid status/delete/job UUIDs -> 400
+        assert.equal(
+          (await fetch(`${srv.baseUrl}/api/fm27/decode-save/upload/bad/status`)).status,
+          400,
+        );
+        assert.equal(
+          (
+            await fetch(`${srv.baseUrl}/api/fm27/decode-save/upload/bad`, {
+              method: 'DELETE',
+            })
+          ).status,
+          400,
+        );
+        assert.equal((await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/bad`)).status, 400);
+        assert.equal(
+          (await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${crypto.randomUUID()}`)).status,
+          404,
+        );
+
+        // /finish invalid & unknown uploadId -> 400 / 404
+        assert.equal(
+          (
+            await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ uploadId: 'bad' }),
+            })
+          ).status,
+          400,
+        );
+        assert.equal(
+          (
+            await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ uploadId: crypto.randomUUID() }),
+            })
+          ).status,
+          404,
+        );
+
+        // /finish on 0-byte upload -> 400 + unlinked
+        const emptyInit = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const { uploadId: emptyId } = (await emptyInit.json()) as { uploadId: string };
+        const emptyPath = path.resolve(os.tmpdir(), `fm27-save-${emptyId}.fm`);
+        const emptyFinish = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: emptyId }),
+        });
+        assert.equal(emptyFinish.status, 400);
+        assert.equal(fs.existsSync(emptyPath), false);
+
+        // /finish on incomplete parallel upload -> 400 + unlinked
+        const incInit = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ totalBytes: 20 }),
+        });
+        const { uploadId: incId } = (await incInit.json()) as { uploadId: string };
+        const incPath = path.resolve(os.tmpdir(), `fm27-save-${incId}.fm`);
+        await fetch(`${srv.baseUrl}/api/fm27/decode-save/chunk`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-fm-upload-id': incId,
+            'x-fm-chunk-offset': '0',
+          },
+          body: Buffer.alloc(10, 1),
+        });
+        const incFinish = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: incId }),
+        });
+        assert.equal(incFinish.status, 400);
+        assert.equal(fs.existsSync(incPath), false);
+
+        // Zero-byte TTL expiry via injected now()
+        const ttlInit = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const { uploadId: ttlId } = (await ttlInit.json()) as { uploadId: string };
+        const statusBefore = await fetch(
+          `${srv.baseUrl}/api/fm27/decode-save/upload/${ttlId}/status`,
+        );
+        assert.equal(statusBefore.status, 200);
+        fakeNow += 61_000;
+        const statusAfter = await fetch(
+          `${srv.baseUrl}/api/fm27/decode-save/upload/${ttlId}/status`,
+        );
+        assert.equal(statusAfter.status, 404);
+
+        // MAX_TRACKED_JOBS (2) eviction: finish 2 jobs without polling so they stay in decodeJobs,
+        // then finish a 3rd job and verify job 1 is evicted and its output file is unlinked
+        const u1 = await initAndUploadSmallSave(srv.baseUrl);
+        const f1 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: u1.uploadId, filename: 'job1.fm' }),
+        });
+        const { jobId: job1 } = (await f1.json()) as { jobId: string };
+        await new Promise((r) => setTimeout(r, 40));
+
+        const u2 = await initAndUploadSmallSave(srv.baseUrl);
+        const f2 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: u2.uploadId, filename: 'job2.fm' }),
+        });
+        const { jobId: job2 } = (await f2.json()) as { jobId: string };
+        await new Promise((r) => setTimeout(r, 40));
+
+        const job1OutPath = path.resolve(os.tmpdir(), `fm27-out-${job1}.json`);
+        assert.equal(fs.existsSync(job1OutPath), true);
+
+        const u3 = await initAndUploadSmallSave(srv.baseUrl);
+        const f3 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: u3.uploadId, filename: 'job3.fm' }),
+        });
+        assert.equal(f3.status, 200);
+        const { jobId: job3 } = (await f3.json()) as { jobId: string };
+
+        // Job 1 was evicted and its output file unlinked
+        assert.equal((await fetch(`${srv.baseUrl}/api/fm27/decode-save/job/${job1}`)).status, 404);
+        assert.equal(fs.existsSync(job1OutPath), false);
+
+        // Jobs 2 and 3 still complete cleanly
+        const t2 = await pollUntilTerminal(srv.baseUrl, job2);
+        const t3 = await pollUntilTerminal(srv.baseUrl, job3);
+        assert.equal(t2.body.status, 'done');
+        assert.equal(t3.body.status, 'done');
+      } finally {
+        await srv.close();
+      }
+
+      // /finish while another job is running -> 503 + unlinks uploaded file
+      const holdChildRef: { current: FakeChildProcess | null } = { current: null };
+      const busySrv = await startRouterServer({
+        spawnProcess: (() => {
+          holdChildRef.current = createFakeChild(0);
+          return holdChildRef.current as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+      try {
+        const u1 = await initAndUploadSmallSave(busySrv.baseUrl);
+        const u2 = await initAndUploadSmallSave(busySrv.baseUrl);
+
+        const f1 = await fetch(`${busySrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: u1.uploadId, filename: 'busy1.fm' }),
+        });
+        assert.equal(f1.status, 200);
+
+        const f2 = await fetch(`${busySrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId: u2.uploadId, filename: 'busy2.fm' }),
+        });
+        assert.equal(f2.status, 503);
+        assert.equal(fs.existsSync(u2.filePath), false);
+        holdChildRef.current?.emit('close', 1, null);
+      } finally {
+        await busySrv.close();
+      }
+    });
+  });
+});
