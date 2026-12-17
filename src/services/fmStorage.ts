@@ -46,11 +46,19 @@ export type PersistedCustomSlotsByShape = Partial<
   Record<FormationPresetKey, PersistedCustomSlot[]>
 >;
 
+export interface PresetTeamInstructions {
+  inPossession: string[];
+  inTransition: string[];
+  outOfPossession: string[];
+}
+
 export interface CustomTacticPreset {
   id: string;
   name: string;
   shape: FormationPresetKey;
   slots: PersistedCustomSlot[];
+  mentality?: string;
+  teamInstructions?: PresetTeamInstructions;
 }
 
 export const MAX_CUSTOM_TACTIC_PRESETS = 8;
@@ -224,9 +232,59 @@ function isValidTrainingDay(day: unknown): day is WeeklyTrainingDay {
   );
 }
 
+function isValidInstructionList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item) => typeof item === 'string' && item.trim().length > 0)
+  );
+}
+
+function isValidPresetTeamInstructions(value: unknown): value is PresetTeamInstructions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const candidate = value as Partial<PresetTeamInstructions>;
+  return (
+    isValidInstructionList(candidate.inPossession) &&
+    isValidInstructionList(candidate.inTransition) &&
+    isValidInstructionList(candidate.outOfPossession)
+  );
+}
+
+function normalizeInstructionList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim().slice(0, 64);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    cleaned.push(trimmed);
+  }
+  return cleaned;
+}
+
+export function normalizePresetTeamInstructions(raw: unknown): PresetTeamInstructions | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const candidate = raw as Partial<PresetTeamInstructions>;
+  const inPossession = normalizeInstructionList(candidate.inPossession);
+  const inTransition = normalizeInstructionList(candidate.inTransition);
+  const outOfPossession = normalizeInstructionList(candidate.outOfPossession);
+  return {
+    inPossession,
+    inTransition,
+    outOfPossession,
+  };
+}
+
 function isValidCustomTacticPreset(preset: unknown): preset is CustomTacticPreset {
   if (!preset || typeof preset !== 'object' || Array.isArray(preset)) return false;
   const candidate = preset as Partial<CustomTacticPreset>;
+  const mentalityOk =
+    candidate.mentality === undefined ||
+    (typeof candidate.mentality === 'string' && candidate.mentality.trim().length > 0);
+  const instructionsOk =
+    candidate.teamInstructions === undefined ||
+    isValidPresetTeamInstructions(candidate.teamInstructions);
   return (
     typeof candidate.id === 'string' &&
     candidate.id.trim().length > 0 &&
@@ -235,7 +293,9 @@ function isValidCustomTacticPreset(preset: unknown): preset is CustomTacticPrese
     typeof candidate.shape === 'string' &&
     VALID_SHAPES.has(candidate.shape) &&
     Array.isArray(candidate.slots) &&
-    candidate.slots.every(isValidPersistedCustomSlot)
+    candidate.slots.every(isValidPersistedCustomSlot) &&
+    mentalityOk &&
+    instructionsOk
   );
 }
 
@@ -254,6 +314,11 @@ export function normalizeCustomTacticPresets(
     const id = entry.id.trim().slice(0, 48);
     if (!id || seenIds.has(id)) continue;
     seenIds.add(id);
+    const mentality =
+      typeof entry.mentality === 'string' && entry.mentality.trim().length > 0
+        ? entry.mentality.trim().slice(0, 32)
+        : undefined;
+    const teamInstructions = normalizePresetTeamInstructions(entry.teamInstructions);
     cleaned.push({
       id,
       name: entry.name.trim().slice(0, 32),
@@ -264,6 +329,8 @@ export function normalizeCustomTacticPresets(
         oopRole: slot.oopRole,
         ...(slot.playerId !== undefined ? { playerId: slot.playerId } : {}),
       })),
+      ...(mentality !== undefined ? { mentality } : {}),
+      ...(teamInstructions !== undefined ? { teamInstructions } : {}),
     });
     if (cleaned.length >= MAX_CUSTOM_TACTIC_PRESETS) break;
   }

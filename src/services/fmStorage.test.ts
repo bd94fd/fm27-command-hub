@@ -1208,3 +1208,124 @@ test('R267: migratePersistedState, storage loaders, and backup parser salvage co
     delete win.indexedDB;
   }
 });
+
+test('fmStorage preserves preset mentality and teamInstructions across reload and backup while keeping legacy v3 presets valid', async () => {
+  mockLocalStorage.clear();
+
+  // 1. Legacy v3 preset without mentality or teamInstructions remains schema-valid
+  const legacyPayload = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-10-01T00:00:00.000Z',
+    saveDate: '01/10/2026',
+    nextFixture: 'Club Brugge',
+    leagueStandingSub: '#2',
+    wageSpend: '£12K',
+    balance: '£1.2M',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide' as const,
+    customSlots: [],
+    customTacticPresets: [
+      { id: 'home', name: 'Home', shape: '4-3-3 DM Wide' as const, slots: [] },
+      { id: 'away', name: 'Away', shape: '4-4-2' as const, slots: [] },
+    ],
+    activeTacticPresetId: 'home',
+  };
+  assert.equal(validateStateSchema(legacyPayload).valid, true);
+  const legacyParsed = parseFmStateBackupJson(JSON.stringify(legacyPayload));
+  assert.equal(legacyParsed.ok, true);
+  if (legacyParsed.ok) {
+    assert.equal(legacyParsed.backup.state.customTacticPresets?.[0].mentality, undefined);
+    assert.equal(legacyParsed.backup.state.customTacticPresets?.[0].teamInstructions, undefined);
+  }
+
+  // 2. Preset with mentality & teamInstructions validates, saves, reloads, and round-trips through backup JSON
+  const enrichedPresets = [
+    {
+      id: 'home',
+      name: 'Home',
+      shape: '4-3-3 DM Wide' as const,
+      slots: [],
+      mentality: 'Positive',
+      teamInstructions: {
+        inPossession: ['Shorter Passing', 'Higher Tempo'],
+        inTransition: ['Counter-Press', 'Counter-Attack'],
+        outOfPossession: ['High Press', 'Higher Defensive Line'],
+      },
+    },
+    {
+      id: 'away',
+      name: 'Away',
+      shape: '4-2-3-1 DM AM Wide' as const,
+      slots: [],
+      mentality: 'Cautious',
+      teamInstructions: {
+        inPossession: ['More Direct Passing'],
+        inTransition: ['Regroup', 'Counter-Attack'],
+        outOfPossession: ['Low Block', 'Lower Defensive Line'],
+      },
+    },
+  ];
+
+  const enrichedPayload = {
+    ...legacyPayload,
+    customTacticPresets: enrichedPresets,
+  };
+  assert.equal(validateStateSchema(enrichedPayload).valid, true);
+
+  // Invalid mentality / teamInstructions fail strict schema validation
+  assert.equal(
+    validateStateSchema({
+      ...legacyPayload,
+      customTacticPresets: [{ ...enrichedPresets[0], mentality: '   ' }],
+    }).valid,
+    false,
+  );
+  assert.equal(
+    validateStateSchema({
+      ...legacyPayload,
+      customTacticPresets: [{ ...enrichedPresets[0], teamInstructions: { inPossession: 'bad' } }],
+    }).valid,
+    false,
+  );
+
+  await savePersistedFmState({
+    saveDate: legacyPayload.saveDate,
+    nextFixture: legacyPayload.nextFixture,
+    leagueStandingSub: legacyPayload.leagueStandingSub,
+    wageSpend: legacyPayload.wageSpend,
+    balance: legacyPayload.balance,
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+    customTacticPresets: enrichedPresets,
+    activeTacticPresetId: 'away',
+  });
+
+  const reloaded = loadPersistedFmState();
+  assert.equal(reloaded?.activeTacticPresetId, 'away');
+  assert.equal(reloaded?.customTacticPresets?.[0].mentality, 'Positive');
+  assert.deepEqual(reloaded?.customTacticPresets?.[0].teamInstructions, {
+    inPossession: ['Shorter Passing', 'Higher Tempo'],
+    inTransition: ['Counter-Press', 'Counter-Attack'],
+    outOfPossession: ['High Press', 'Higher Defensive Line'],
+  });
+  assert.equal(reloaded?.customTacticPresets?.[1].mentality, 'Cautious');
+
+  const backupJson = await exportFmStateBackupJson();
+  assert.ok(backupJson);
+  const parsedBackup = parseFmStateBackupJson(backupJson);
+  assert.equal(parsedBackup.ok, true);
+  if (parsedBackup.ok) {
+    assert.equal(parsedBackup.backup.state.customTacticPresets?.[1].mentality, 'Cautious');
+    assert.deepEqual(parsedBackup.backup.state.customTacticPresets?.[1].teamInstructions, {
+      inPossession: ['More Direct Passing'],
+      inTransition: ['Regroup', 'Counter-Attack'],
+      outOfPossession: ['Low Block', 'Lower Defensive Line'],
+    });
+  }
+});

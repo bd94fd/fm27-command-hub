@@ -20,6 +20,7 @@ import {
   restorePersistedCampaign,
   selectTacticPresetState,
   syncActiveTacticPreset,
+  updateTacticPresetInstructions,
   type CampaignState,
 } from './campaignState';
 import { MAX_CUSTOM_TACTIC_PRESETS } from '../services/fmStorage';
@@ -387,4 +388,62 @@ test('restorePersistedCampaign preserves current activeTacticPresetId when saved
   );
   assert.equal(withoutSavedPresets.customTacticPresets, current.customTacticPresets);
   assert.equal(withoutSavedPresets.activeTacticPresetId, 'away');
+});
+
+test('preset mentality and teamInstructions survive update, switch, sync, and duplicate with deep cloning', () => {
+  const opening = initialCampaignState();
+  const updated = updateTacticPresetInstructions(opening.customTacticPresets, 'home', {
+    mentality: 'Positive',
+    teamInstructions: {
+      inPossession: ['Shorter Passing', 'Higher Tempo'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['High Press', 'Higher Defensive Line'],
+    },
+  });
+
+  const homePreset = updated.find((p) => p.id === 'home');
+  assert.equal(homePreset?.mentality, 'Positive');
+  assert.deepEqual(homePreset?.teamInstructions?.inPossession, ['Shorter Passing', 'Higher Tempo']);
+
+  // Switching to Away and back to Home preserves Home's mentality and instructions
+  const switchedToAway = selectTacticPresetState(
+    {
+      activeShape: '4-3-3 DM Wide',
+      customSlots: [],
+      customSlotsByShape: {},
+      customTacticPresets: updated,
+      activeTacticPresetId: 'home',
+    },
+    'away',
+  );
+  const switchedBack = selectTacticPresetState(switchedToAway, 'home');
+  const homeAfterSwitch = switchedBack.customTacticPresets.find((p) => p.id === 'home');
+  assert.equal(homeAfterSwitch?.mentality, 'Positive');
+  assert.deepEqual(homeAfterSwitch?.teamInstructions?.outOfPossession, [
+    'High Press',
+    'Higher Defensive Line',
+  ]);
+
+  // Duplicating Home deep-copies mentality and teamInstructions without sharing array references
+  const { presets: withCopy, created } = duplicateTacticPreset(
+    switchedBack.customTacticPresets,
+    'home',
+    'Hold Lead Copy',
+  );
+  assert.ok(created);
+  assert.equal(created.mentality, 'Positive');
+  assert.deepEqual(created.teamInstructions, homeAfterSwitch?.teamInstructions);
+  assert.notEqual(
+    created.teamInstructions?.inPossession,
+    homeAfterSwitch?.teamInstructions?.inPossession,
+  );
+
+  // Resetting a preset clears mentality and teamInstructions back to undefined
+  const reset = updateTacticPresetInstructions(withCopy, created.id, {
+    mentality: undefined,
+    teamInstructions: undefined,
+  });
+  const resetCopy = reset.find((p) => p.id === created.id);
+  assert.equal(resetCopy?.mentality, undefined);
+  assert.equal(resetCopy?.teamInstructions, undefined);
 });
