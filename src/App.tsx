@@ -177,6 +177,9 @@ function CommandHubApp() {
   const {
     campaign,
     snapshot: snapshotToPersist,
+    sandboxDraftChangeCount,
+    commitSandboxDraft,
+    discardSandboxDraft,
     restoreSnapshot,
     restoreBackup,
     enterDemoMode,
@@ -1074,6 +1077,7 @@ function CommandHubApp() {
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             importedTrainingSchedule={importedTrainingSchedule}
             applyToAnalystOnly={applyToAnalystOnly}
+            sandboxDraftChangeCount={sandboxDraftChangeCount}
             tacticsSubTab={tacticsSubTab}
             dictionaryVersion={dictionaryVersion}
             hubPanel={hubPanel}
@@ -1126,6 +1130,8 @@ function CommandHubApp() {
             onOpenShareTactics={handleOpenShareTactics}
             onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
             onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
+            onCommitSandboxDraft={commitSandboxDraft}
+            onDiscardSandboxDraft={discardSandboxDraft}
             onSubTabChange={handleTacticsSubTabChange}
             onAskAnalystPrompt={handleAskAnalystPrompt}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}

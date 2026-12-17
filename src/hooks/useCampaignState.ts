@@ -47,9 +47,21 @@ import type {
   PresetTeamInstructions,
 } from '../services/fmStorage';
 
+export interface SandboxTacticDraft {
+  activeShape: FormationPresetKey;
+  customSlots: PersistedCustomSlot[];
+  customSlotsByShape: PersistedCustomSlotsByShape;
+  customTacticPresets: CustomTacticPreset[];
+  activeTacticPresetId: string;
+  editCount: number;
+}
+
 export interface CampaignStateOwner {
   campaign: CampaignState;
   snapshot: CampaignPersistSnapshot;
+  sandboxDraftChangeCount: number;
+  commitSandboxDraft: () => void;
+  discardSandboxDraft: () => void;
   /** A snapshot read back from storage: a field it does not carry keeps what is on screen. */
   restoreSnapshot: (saved: FmHubPersistedState) => void;
   /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
@@ -124,25 +136,40 @@ export function useCampaignState(): CampaignStateOwner {
   const [leagueStandingSub, setLeagueStandingSub] = useState<string>(opening.leagueStandingSub);
   const [wageSpend, setWageSpend] = useState<string>(opening.wageSpend);
   const [balance, setBalance] = useState<string>(opening.balance);
-  const [clubName, setClubName] = useState<string | undefined>(opening.clubName);
-  const [hydratedFmSave, setHydratedFmSave] = useState<HydratedSaveState | null>(
+  const [clubName, setClubNameRaw] = useState<string | undefined>(opening.clubName);
+  const [hydratedFmSave, setHydratedFmSaveRaw] = useState<HydratedSaveState | null>(
     opening.hydratedFmSave,
   );
   const [activeShape, setActiveShapeRaw] = useState<FormationPresetKey>(opening.activeShape);
   const [customSlots, setCustomSlotsRaw] = useState<PersistedCustomSlot[]>(opening.customSlots);
-  const [customSlotsByShape, setCustomSlotsByShape] = useState<PersistedCustomSlotsByShape>(
+  const [customSlotsByShape, setCustomSlotsByShapeRaw] = useState<PersistedCustomSlotsByShape>(
     opening.customSlotsByShape,
   );
-  const [customTacticPresets, setCustomTacticPresets] = useState<CustomTacticPreset[]>(
+  const [customTacticPresets, setCustomTacticPresetsRaw] = useState<CustomTacticPreset[]>(
     opening.customTacticPresets,
   );
-  const [activeTacticPresetId, setActiveTacticPresetId] = useState<string>(
+  const [activeTacticPresetId, setActiveTacticPresetIdRaw] = useState<string>(
     opening.activeTacticPresetId,
   );
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
-  const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(opening.applyToAnalystOnly);
+  const [applyToAnalystOnly, setApplyToAnalystOnlyRaw] = useState<boolean>(
+    opening.applyToAnalystOnly,
+  );
+  const [sandboxDraft, setSandboxDraft] = useState<SandboxTacticDraft | null>(null);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(opening.isDemoMode);
+
+  const effectiveActiveShape =
+    applyToAnalystOnly && sandboxDraft ? sandboxDraft.activeShape : activeShape;
+  const effectiveCustomSlots =
+    applyToAnalystOnly && sandboxDraft ? sandboxDraft.customSlots : customSlots;
+  const effectiveCustomSlotsByShape =
+    applyToAnalystOnly && sandboxDraft ? sandboxDraft.customSlotsByShape : customSlotsByShape;
+  const effectiveCustomTacticPresets =
+    applyToAnalystOnly && sandboxDraft ? sandboxDraft.customTacticPresets : customTacticPresets;
+  const effectiveActiveTacticPresetId =
+    applyToAnalystOnly && sandboxDraft ? sandboxDraft.activeTacticPresetId : activeTacticPresetId;
+  const sandboxDraftChangeCount = applyToAnalystOnly && sandboxDraft ? sandboxDraft.editCount : 0;
 
   const campaign = useMemo<CampaignState>(
     () => ({
@@ -159,11 +186,11 @@ export function useCampaignState(): CampaignStateOwner {
       balance,
       clubName,
       hydratedFmSave,
-      activeShape,
-      customSlots,
-      customSlotsByShape,
-      customTacticPresets,
-      activeTacticPresetId,
+      activeShape: effectiveActiveShape,
+      customSlots: effectiveCustomSlots,
+      customSlotsByShape: effectiveCustomSlotsByShape,
+      customTacticPresets: effectiveCustomTacticPresets,
+      activeTacticPresetId: effectiveActiveTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
       isDemoMode,
@@ -182,20 +209,128 @@ export function useCampaignState(): CampaignStateOwner {
       balance,
       clubName,
       hydratedFmSave,
-      activeShape,
-      customSlots,
-      customSlotsByShape,
-      customTacticPresets,
-      activeTacticPresetId,
+      effectiveActiveShape,
+      effectiveCustomSlots,
+      effectiveCustomSlotsByShape,
+      effectiveCustomTacticPresets,
+      effectiveActiveTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
       isDemoMode,
     ],
   );
 
+  // Committed tactical state ref for initializing/discarding sandbox drafts cleanly.
+  const committedTacticsRef = useRef({
+    activeShape,
+    customSlots,
+    customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
+  });
+  committedTacticsRef.current = {
+    activeShape,
+    customSlots,
+    customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
+  };
+
+  const sandboxDraftRef = useRef(sandboxDraft);
+  sandboxDraftRef.current = sandboxDraft;
+
   // The write callbacks are stable, so they read the newest campaign through a ref.
   const campaignRef = useRef(campaign);
   campaignRef.current = campaign;
+
+  const buildSandboxBaseline = useCallback((): SandboxTacticDraft => {
+    const committed = committedTacticsRef.current;
+    return {
+      activeShape: committed.activeShape,
+      customSlots: committed.customSlots.map((s) => ({ ...s })),
+      customSlotsByShape: Object.fromEntries(
+        Object.entries(committed.customSlotsByShape).map(([k, v]) => [
+          k,
+          Array.isArray(v) ? v.map((s) => ({ ...s })) : [],
+        ]),
+      ) as PersistedCustomSlotsByShape,
+      customTacticPresets: committed.customTacticPresets.map((p) => ({
+        ...p,
+        slots: p.slots.map((s) => ({ ...s })),
+        teamInstructions: p.teamInstructions
+          ? {
+              inPossession: [...p.teamInstructions.inPossession],
+              inTransition: [...p.teamInstructions.inTransition],
+              outOfPossession: [...p.teamInstructions.outOfPossession],
+            }
+          : undefined,
+      })),
+      activeTacticPresetId: committed.activeTacticPresetId,
+      editCount: 0,
+    };
+  }, []);
+
+  const setApplyToAnalystOnly = useCallback<Dispatch<SetStateAction<boolean>>>(
+    (nextOrUpdater) => {
+      const current = campaignRef.current.applyToAnalystOnly;
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(current) : Boolean(nextOrUpdater);
+      if (next === current) return;
+      setApplyToAnalystOnlyRaw(next);
+      if (next) {
+        setSandboxDraft(buildSandboxBaseline());
+      } else {
+        setSandboxDraft(null);
+      }
+    },
+    [buildSandboxBaseline],
+  );
+
+  const commitSandboxDraft = useCallback(() => {
+    const draft = sandboxDraftRef.current;
+    if (!draft) return;
+    setActiveShapeRaw(draft.activeShape);
+    setCustomSlotsRaw(draft.customSlots);
+    setCustomSlotsByShapeRaw(draft.customSlotsByShape);
+    setCustomTacticPresetsRaw(draft.customTacticPresets);
+    setActiveTacticPresetIdRaw(draft.activeTacticPresetId);
+    setSandboxDraft({
+      ...draft,
+      editCount: 0,
+    });
+  }, []);
+
+  const discardSandboxDraft = useCallback(() => {
+    if (!campaignRef.current.applyToAnalystOnly) {
+      setSandboxDraft(null);
+      return;
+    }
+    setSandboxDraft(buildSandboxBaseline());
+  }, [buildSandboxBaseline]);
+
+  const setClubName = useCallback<Dispatch<SetStateAction<string | undefined>>>((nextOrUpdater) => {
+    const prevClub = campaignRef.current.clubName;
+    const nextClub = typeof nextOrUpdater === 'function' ? nextOrUpdater(prevClub) : nextOrUpdater;
+    setClubNameRaw(nextClub);
+    if (prevClub && nextClub && prevClub !== nextClub) {
+      setSandboxDraft(null);
+      setApplyToAnalystOnlyRaw(false);
+    }
+  }, []);
+
+  const setHydratedFmSave = useCallback<Dispatch<SetStateAction<HydratedSaveState | null>>>(
+    (nextOrUpdater) => {
+      const prevSave = campaignRef.current.hydratedFmSave;
+      const nextSave =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(prevSave) : nextOrUpdater;
+      setHydratedFmSaveRaw(nextSave);
+      if (nextSave !== prevSave && (nextSave !== null || prevSave !== null)) {
+        setSandboxDraft(null);
+        setApplyToAnalystOnlyRaw(false);
+      }
+    },
+    [],
+  );
 
   const setActiveShape = useCallback<Dispatch<SetStateAction<FormationPresetKey>>>(
     (nextOrUpdater) => {
@@ -211,14 +346,34 @@ export function useCampaignState(): CampaignStateOwner {
       );
       const incomingSlots = updatedMap[nextShape] ?? [];
 
-      setCustomSlotsByShape(updatedMap);
+      if (current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            activeShape: nextShape,
+            customSlots: incomingSlots,
+            customSlotsByShape: updatedMap,
+            customTacticPresets: syncActiveTacticPreset(
+              base.customTacticPresets,
+              base.activeTacticPresetId,
+              nextShape,
+              incomingSlots,
+            ),
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+
+      setCustomSlotsByShapeRaw(updatedMap);
       setActiveShapeRaw(nextShape);
       setCustomSlotsRaw(incomingSlots);
-      setCustomTacticPresets((prevPresets) =>
+      setCustomTacticPresetsRaw((prevPresets) =>
         syncActiveTacticPreset(prevPresets, current.activeTacticPresetId, nextShape, incomingSlots),
       );
     },
-    [],
+    [buildSandboxBaseline],
   );
 
   const setCustomSlots = useCallback<Dispatch<SetStateAction<PersistedCustomSlot[]>>>(
@@ -226,11 +381,35 @@ export function useCampaignState(): CampaignStateOwner {
       const current = campaignRef.current;
       const nextSlots =
         typeof nextOrUpdater === 'function' ? nextOrUpdater(current.customSlots) : nextOrUpdater;
+
+      if (current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customSlots: nextSlots,
+            customSlotsByShape: setCustomSlotsForShape(
+              base.customSlotsByShape,
+              base.activeShape,
+              nextSlots,
+            ),
+            customTacticPresets: syncActiveTacticPreset(
+              base.customTacticPresets,
+              base.activeTacticPresetId,
+              base.activeShape,
+              nextSlots,
+            ),
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+
       setCustomSlotsRaw(nextSlots);
-      setCustomSlotsByShape((prevMap) =>
+      setCustomSlotsByShapeRaw((prevMap) =>
         setCustomSlotsForShape(prevMap, current.activeShape, nextSlots),
       );
-      setCustomTacticPresets((prevPresets) =>
+      setCustomTacticPresetsRaw((prevPresets) =>
         syncActiveTacticPreset(
           prevPresets,
           current.activeTacticPresetId,
@@ -239,59 +418,152 @@ export function useCampaignState(): CampaignStateOwner {
         ),
       );
     },
-    [],
+    [buildSandboxBaseline],
   );
 
-  const selectTacticPreset = useCallback((presetId: string) => {
-    const current = campaignRef.current;
-    const next = selectTacticPresetState(current, presetId);
-    setCustomTacticPresets(next.customTacticPresets);
-    setActiveTacticPresetId(next.activeTacticPresetId);
-    setActiveShapeRaw(next.activeShape);
-    setCustomSlotsRaw(next.customSlots);
-    setCustomSlotsByShape(next.customSlotsByShape);
-  }, []);
+  const setCustomSlotsByShape = useCallback<Dispatch<SetStateAction<PersistedCustomSlotsByShape>>>(
+    (nextOrUpdater) => {
+      const current = campaignRef.current;
+      const nextMap =
+        typeof nextOrUpdater === 'function'
+          ? nextOrUpdater(current.customSlotsByShape)
+          : nextOrUpdater;
+      if (current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customSlotsByShape: nextMap,
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+      setCustomSlotsByShapeRaw(nextMap);
+    },
+    [buildSandboxBaseline],
+  );
 
-  const renameTacticPreset = useCallback((presetId: string, nextName: string) => {
-    setCustomTacticPresets((prevPresets) =>
-      renameTacticPresetHelper(prevPresets, presetId, nextName),
-    );
-  }, []);
+  const selectTacticPreset = useCallback(
+    (presetId: string) => {
+      const current = campaignRef.current;
+      const next = selectTacticPresetState(current, presetId);
+      if (current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customTacticPresets: next.customTacticPresets,
+            activeTacticPresetId: next.activeTacticPresetId,
+            activeShape: next.activeShape,
+            customSlots: next.customSlots,
+            customSlotsByShape: next.customSlotsByShape,
+          };
+        });
+        return;
+      }
+      setCustomTacticPresetsRaw(next.customTacticPresets);
+      setActiveTacticPresetIdRaw(next.activeTacticPresetId);
+      setActiveShapeRaw(next.activeShape);
+      setCustomSlotsRaw(next.customSlots);
+      setCustomSlotsByShapeRaw(next.customSlotsByShape);
+    },
+    [buildSandboxBaseline],
+  );
 
-  const duplicateTacticPreset = useCallback((sourcePresetId: string, customName?: string) => {
-    const current = campaignRef.current;
-    const synced = syncActiveTacticPreset(
-      current.customTacticPresets,
-      current.activeTacticPresetId,
-      current.activeShape,
-      current.customSlots,
-    );
-    const { presets: nextPresets, created } = duplicateTacticPresetHelper(
-      synced,
-      sourcePresetId,
-      customName,
-    );
-    setCustomTacticPresets(nextPresets);
-    if (created) {
-      setActiveTacticPresetId(created.id);
-      setActiveShapeRaw(created.shape);
-      setCustomSlotsRaw(created.slots);
-      setCustomSlotsByShape((prevMap) =>
-        setCustomSlotsForShape(prevMap, created.shape, created.slots),
+  const renameTacticPreset = useCallback(
+    (presetId: string, nextName: string) => {
+      if (campaignRef.current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customTacticPresets: renameTacticPresetHelper(
+              base.customTacticPresets,
+              presetId,
+              nextName,
+            ),
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+      setCustomTacticPresetsRaw((prevPresets) =>
+        renameTacticPresetHelper(prevPresets, presetId, nextName),
       );
-    }
-  }, []);
+    },
+    [buildSandboxBaseline],
+  );
+
+  const duplicateTacticPreset = useCallback(
+    (sourcePresetId: string, customName?: string) => {
+      const current = campaignRef.current;
+      const synced = syncActiveTacticPreset(
+        current.customTacticPresets,
+        current.activeTacticPresetId,
+        current.activeShape,
+        current.customSlots,
+      );
+      const { presets: nextPresets, created } = duplicateTacticPresetHelper(
+        synced,
+        sourcePresetId,
+        customName,
+      );
+      if (current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customTacticPresets: nextPresets,
+            activeTacticPresetId: created ? created.id : base.activeTacticPresetId,
+            activeShape: created ? created.shape : base.activeShape,
+            customSlots: created ? created.slots : base.customSlots,
+            customSlotsByShape: created
+              ? setCustomSlotsForShape(base.customSlotsByShape, created.shape, created.slots)
+              : base.customSlotsByShape,
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+      setCustomTacticPresetsRaw(nextPresets);
+      if (created) {
+        setActiveTacticPresetIdRaw(created.id);
+        setActiveShapeRaw(created.shape);
+        setCustomSlotsRaw(created.slots);
+        setCustomSlotsByShapeRaw((prevMap) =>
+          setCustomSlotsForShape(prevMap, created.shape, created.slots),
+        );
+      }
+    },
+    [buildSandboxBaseline],
+  );
 
   const updateTacticPresetInstructions = useCallback(
     (
       presetId: string,
       update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
     ) => {
-      setCustomTacticPresets((prevPresets) =>
+      if (campaignRef.current.applyToAnalystOnly) {
+        setSandboxDraft((prevDraft) => {
+          const base = prevDraft ?? buildSandboxBaseline();
+          return {
+            ...base,
+            customTacticPresets: updateTacticPresetInstructionsHelper(
+              base.customTacticPresets,
+              presetId,
+              update,
+            ),
+            editCount: base.editCount + 1,
+          };
+        });
+        return;
+      }
+      setCustomTacticPresetsRaw((prevPresets) =>
         updateTacticPresetInstructionsHelper(prevPresets, presetId, update),
       );
     },
-    [],
+    [buildSandboxBaseline],
   );
 
   const applyCampaign = useCallback((next: CampaignState) => {
@@ -306,15 +578,16 @@ export function useCampaignState(): CampaignStateOwner {
     setLeagueStandingSub(next.leagueStandingSub);
     setWageSpend(next.wageSpend);
     setBalance(next.balance);
-    setClubName(next.clubName);
-    setHydratedFmSave(next.hydratedFmSave);
+    setClubNameRaw(next.clubName);
+    setHydratedFmSaveRaw(next.hydratedFmSave);
     setActiveShapeRaw(next.activeShape);
     setCustomSlotsRaw(next.customSlots);
-    setCustomSlotsByShape(next.customSlotsByShape);
-    setCustomTacticPresets(next.customTacticPresets);
-    setActiveTacticPresetId(next.activeTacticPresetId);
+    setCustomSlotsByShapeRaw(next.customSlotsByShape);
+    setCustomTacticPresetsRaw(next.customTacticPresets);
+    setActiveTacticPresetIdRaw(next.activeTacticPresetId);
     setImportedTrainingSchedule(next.importedTrainingSchedule);
-    setApplyToAnalystOnly(next.applyToAnalystOnly);
+    setApplyToAnalystOnlyRaw(next.applyToAnalystOnly);
+    setSandboxDraft(null);
     setIsDemoMode(next.isDemoMode);
   }, []);
 
@@ -339,6 +612,7 @@ export function useCampaignState(): CampaignStateOwner {
   const enterDemoMode = applyCampaign;
   const exitDemoMode = clearCampaign;
 
+  // Always bind persisted snapshot strictly to committed club state so sandbox edits never leak to storage.
   const snapshot = useMemo(
     () =>
       campaignPersistSnapshot({
@@ -360,7 +634,7 @@ export function useCampaignState(): CampaignStateOwner {
         customTacticPresets,
         activeTacticPresetId,
         importedTrainingSchedule,
-        applyToAnalystOnly,
+        applyToAnalystOnly: false,
       }),
     [
       players,
@@ -381,13 +655,15 @@ export function useCampaignState(): CampaignStateOwner {
       customTacticPresets,
       activeTacticPresetId,
       importedTrainingSchedule,
-      applyToAnalystOnly,
     ],
   );
 
   return {
     campaign,
     snapshot,
+    sandboxDraftChangeCount,
+    commitSandboxDraft,
+    discardSandboxDraft,
     restoreSnapshot,
     restoreBackup,
     enterDemoMode,

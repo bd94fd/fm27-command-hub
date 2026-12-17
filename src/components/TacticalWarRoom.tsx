@@ -109,6 +109,9 @@ interface TacticalWarRoomProps {
     update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
   ) => void;
   applyToAnalystOnly?: boolean;
+  sandboxDraftChangeCount?: number;
+  onCommitSandboxDraft?: () => void;
+  onDiscardSandboxDraft?: () => void;
   initialSubTab?: TacticsSubTab;
   onSubTabChange?: (tab: TacticsSubTab) => void;
   onChangeShape?: (shape: FormationPresetKey) => void;
@@ -154,6 +157,9 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onDuplicateTacticPreset,
   onUpdateTacticPresetInstructions,
   applyToAnalystOnly: controlledApplyOnly,
+  sandboxDraftChangeCount = 0,
+  onCommitSandboxDraft,
+  onDiscardSandboxDraft,
   initialSubTab = 'pitch',
   onSubTabChange,
   onChangeShape,
@@ -741,6 +747,9 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     onDuplicateTacticPreset={onDuplicateTacticPreset}
                     onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                     applyToAnalystOnly={applyToAnalystOnly}
+                    sandboxDraftChangeCount={sandboxDraftChangeCount}
+                    onCommitSandboxDraft={onCommitSandboxDraft}
+                    onDiscardSandboxDraft={onDiscardSandboxDraft}
                     onChangeShape={handleShapeChange}
                     onChangeCustomSlots={handleCustomSlotsChange}
                     onChangeApplyToAnalystOnly={handleApplyOnlyChange}

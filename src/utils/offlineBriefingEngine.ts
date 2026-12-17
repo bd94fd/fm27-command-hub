@@ -1,4 +1,5 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
+import type { CustomTacticPreset } from '../services/fmStorage';
 import type {
   ClubGovernanceState,
   LastMatchTacticBlueprint,
@@ -80,6 +81,9 @@ export interface OfflineBriefingInput {
   userQuery?: string;
   activeShape?: FormationPresetKey;
   customSlots?: CustomSlotOverride[];
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
+  applyToAnalystOnly?: boolean;
   fallbackReason?: string;
 }
 
@@ -716,6 +720,34 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const tacticsLines: string[] = [
     `- **Projected XI Role Fit:** ${Math.round(bestXi.averageFitPct)}/100 across ${effectiveStartingXi.filter((s) => s.player).length}/11 filled slots (First-Team fit & available)`,
   ];
+  const activeCustomPreset =
+    input.customTacticPresets && input.customTacticPresets.length > 0
+      ? (input.customTacticPresets.find((preset) => preset.id === input.activeTacticPresetId) ??
+        input.customTacticPresets[0])
+      : null;
+  if (activeCustomPreset) {
+    const presetMentality = activeCustomPreset.mentality || 'Balanced';
+    const presetTi = activeCustomPreset.teamInstructions;
+    const ipTi = presetTi?.inPossession?.filter(Boolean) ?? [];
+    const trTi = presetTi?.inTransition?.filter(Boolean) ?? [];
+    const oopTi = presetTi?.outOfPossession?.filter(Boolean) ?? [];
+    const hasCustomInstructions =
+      ipTi.length > 0 ||
+      trTi.length > 0 ||
+      oopTi.length > 0 ||
+      Boolean(activeCustomPreset.mentality);
+    if (hasCustomInstructions || input.applyToAnalystOnly) {
+      const sandboxTag = input.applyToAnalystOnly ? ' · Sandbox Draft' : '';
+      const phaseParts: string[] = [];
+      if (ipTi.length > 0) phaseParts.push(`IP: ${ipTi.join(', ')}`);
+      if (trTi.length > 0) phaseParts.push(`Transition: ${trTi.join(', ')}`);
+      if (oopTi.length > 0) phaseParts.push(`OOP: ${oopTi.join(', ')}`);
+      const instructionsText = phaseParts.length > 0 ? phaseParts.join(' | ') : 'Default';
+      tacticsLines.push(
+        `- **Active Pitch XI Preset (${activeCustomPreset.name}${sandboxTag}):** Mentality ${presetMentality} · Instructions: ${instructionsText}`,
+      );
+    }
+  }
   const xiLine = effectiveStartingXi
     .filter((s) => s.player)
     .map((s) => `${s.label}: ${s.player!.name} (${s.ipRole} / ${s.oopRole})`)
