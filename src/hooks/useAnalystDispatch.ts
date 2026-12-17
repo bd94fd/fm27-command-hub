@@ -243,12 +243,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       if (f.kind === 'FM_SAVE_DECODED' && f.hydratedSave) {
         return buildCompactFmImportDeltaContext({
           fileName: f.name,
-          clubName: f.hydratedSave.decodedPayload.meta.clubName,
+          clubName:
+            f.hydratedSave.decodedPayload?.meta?.clubName ||
+            (clubName && clubName !== '--' ? clubName : '--'),
           saveDateLabel: f.hydratedSave.saveDateLabel,
           changedPlayers: f.hydratedSave.changedPlayers,
           removedPlayers: f.hydratedSave.removedPlayers,
           newMatchesCount: f.hydratedSave.newMatchesCount,
-          extractionWarnings: f.hydratedSave.decodedPayload.extractionWarnings,
+          extractionWarnings:
+            f.hydratedSave.decodedPayload?.extractionWarnings ?? f.hydratedSave.extractionWarnings,
         });
       }
       return f.promptContext;
@@ -292,11 +295,11 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           : latestHydratedSave?.updatedMatches || [];
 
     const effectiveClubName =
-      latestHydratedSave?.decodedPayload.meta.clubName ||
+      latestHydratedSave?.decodedPayload?.meta?.clubName ||
       (clubName && clubName !== '--' ? clubName : '--');
 
     const effectiveManagerName =
-      latestHydratedSave?.decodedPayload.meta.managerName ||
+      latestHydratedSave?.decodedPayload?.meta?.managerName ||
       (managerName && managerName !== '--' ? managerName : '--');
 
     const effectiveSaveDate =
@@ -706,28 +709,29 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         setChatFallbackNotice(null);
         return { status: 'aborted', fmFiles: resolvedFmFiles };
       }
-      if (err instanceof ApiResponseError) {
-        if (isRecoverableAnalystFailure(err)) {
-          setChatFallbackNotice(
-            formatAnalystFallbackNotice(err, {
-              hasLoadedSave: effectivePlayers.length > 0,
-              stage: 'offline_fallback',
-            }),
-          );
-          await appendOfflineBriefing(formatOfflineFallbackReason(err));
-          return { status: 'offline_fallback' };
-        }
+      if (err instanceof ApiResponseError && !isRecoverableAnalystFailure(err)) {
         const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
         updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
         setChatFallbackNotice(null);
         setChatError(errorMessage);
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
-      const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
-      updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-      setChatFallbackNotice(null);
-      setChatError(errorMessage);
-      return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
+      try {
+        setChatFallbackNotice(
+          formatAnalystFallbackNotice(err, {
+            hasLoadedSave: effectivePlayers.length > 0,
+            stage: 'offline_fallback',
+          }),
+        );
+        await appendOfflineBriefing(formatOfflineFallbackReason(err));
+        return { status: 'offline_fallback' };
+      } catch (fallbackErr: unknown) {
+        const errorMessage = formatAiErrorMessage(fallbackErr ?? err, { surface: 'analyst' });
+        updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
+        setChatFallbackNotice(null);
+        setChatError(errorMessage);
+        return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
+      }
     } finally {
       if (analystAbortRef.current === requestAbort) {
         analystAbortRef.current = null;

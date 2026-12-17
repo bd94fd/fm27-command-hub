@@ -555,6 +555,78 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
   return { valid: errors.length === 0, errors };
 }
 
+function normalizePersistedPlayer(player: PlayerRecord): PlayerRecord {
+  if (!player || typeof player !== 'object') return player;
+  const hasValidXg = typeof player.xG === 'number' && Number.isFinite(player.xG);
+  if (hasValidXg) return player;
+  return {
+    ...player,
+    xG: 0,
+  };
+}
+
+function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
+  if (!match || typeof match !== 'object') return match;
+  const rawMatch = match as unknown as Record<string, unknown>;
+  const rawXgFor = rawMatch.xGFor;
+  const rawXgAgainst = rawMatch.xGAgainst;
+  const rawShotsFor = rawMatch.shotsFor;
+  const rawShotsAgainst = rawMatch.shotsAgainst;
+
+  const nextXgFor = typeof rawXgFor === 'number' && Number.isFinite(rawXgFor) ? rawXgFor : null;
+  const nextXgAgainst =
+    typeof rawXgAgainst === 'number' && Number.isFinite(rawXgAgainst) ? rawXgAgainst : null;
+  const nextShotsFor =
+    typeof rawShotsFor === 'number'
+      ? Number.isFinite(rawShotsFor)
+        ? String(rawShotsFor)
+        : ''
+      : match.shotsFor;
+  const nextShotsAgainst =
+    typeof rawShotsAgainst === 'number'
+      ? Number.isFinite(rawShotsAgainst)
+        ? String(rawShotsAgainst)
+        : ''
+      : match.shotsAgainst;
+
+  if (
+    rawXgFor === nextXgFor &&
+    rawXgAgainst === nextXgAgainst &&
+    rawShotsFor === nextShotsFor &&
+    rawShotsAgainst === nextShotsAgainst
+  ) {
+    return match;
+  }
+
+  return {
+    ...match,
+    xGFor: nextXgFor,
+    xGAgainst: nextXgAgainst,
+    shotsFor: nextShotsFor,
+    shotsAgainst: nextShotsAgainst,
+  };
+}
+
+function normalizePersistedHydratedSave(
+  hydrated: HydratedSaveState | null | undefined,
+): HydratedSaveState | null {
+  if (!hydrated || typeof hydrated !== 'object') return null;
+  const nextSquad = Array.isArray(hydrated.updatedSquad)
+    ? hydrated.updatedSquad.map(normalizePersistedPlayer)
+    : hydrated.updatedSquad;
+  const nextMatches = Array.isArray(hydrated.updatedMatches)
+    ? hydrated.updatedMatches.map(normalizePersistedMatch)
+    : hydrated.updatedMatches;
+  if (nextSquad === hydrated.updatedSquad && nextMatches === hydrated.updatedMatches) {
+    return hydrated;
+  }
+  return {
+    ...hydrated,
+    updatedSquad: nextSquad,
+    updatedMatches: nextMatches,
+  };
+}
+
 /**
  * Migrates v1 or v2 (or partial v3) persisted state cleanly to schemaVersion 3
  * without losing any existing fields including customSlotsByShape.
@@ -634,12 +706,12 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     wageSpend: typeof parsed.wageSpend === 'string' ? parsed.wageSpend : '--',
     balance: typeof parsed.balance === 'string' ? parsed.balance : '--',
     clubName: typeof parsed.clubName === 'string' ? parsed.clubName : undefined,
-    players: Array.isArray(parsed.players) ? parsed.players : [],
-    matches: Array.isArray(parsed.matches) ? parsed.matches : [],
+    players: Array.isArray(parsed.players) ? parsed.players.map(normalizePersistedPlayer) : [],
+    matches: Array.isArray(parsed.matches) ? parsed.matches.map(normalizePersistedMatch) : [],
     staff: Array.isArray(parsed.staff) ? parsed.staff : [],
     recruitmentCases: Array.isArray(parsed.recruitmentCases) ? parsed.recruitmentCases : [],
     shortlists: Array.isArray(parsed.shortlists) ? parsed.shortlists : [],
-    hydratedFmSave: parsed.hydratedFmSave ?? null,
+    hydratedFmSave: normalizePersistedHydratedSave(parsed.hydratedFmSave),
     activeShape,
     customSlots,
     ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),

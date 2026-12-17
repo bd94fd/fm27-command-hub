@@ -1244,10 +1244,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   if (surplusPlayers.length > 0) {
     actionPlanLines.push(
       `IN-GAME SURPLUS TO REQUIREMENTS (Active Sale Targets — Listed in FM27, DO NOT PICK ON BENCH/XI IF COVER EXISTS): ${surplusPlayers
-        .map(
-          (p) =>
-            `${p.name}(${p.position},${formatWeeklyWage(p.wagePw, currencySymbol)},${p.minutes}m,${p.goals}G/${p.xG.toFixed(2)}xG,${p.assists}A)`,
-        )
+        .map((p) => {
+          const safeXg = typeof p.xG === 'number' && Number.isFinite(p.xG) ? p.xG : 0;
+          return `${p.name}(${p.position},${formatWeeklyWage(p.wagePw, currencySymbol)},${p.minutes}m,${p.goals}G/${safeXg.toFixed(2)}xG,${p.assists}A)`;
+        })
         .join(' | ')}`,
     );
   }
@@ -1635,7 +1635,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       const seasonTag = deriveFootballSeasonLabel(m.date);
       const outcomeSuffix = formatAnalystMatchOutcomeSuffix(m, matches);
       const xgPart =
-        m.xGFor !== null && m.xGAgainst !== null
+        typeof m.xGFor === 'number' &&
+        Number.isFinite(m.xGFor) &&
+        typeof m.xGAgainst === 'number' &&
+        Number.isFinite(m.xGAgainst)
           ? ` xG ${m.xGFor.toFixed(2)}-${m.xGAgainst.toFixed(2)}`
           : '';
       const detailStats = formatCompactMatchStatsSummary(m);

@@ -49,7 +49,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     render(
       <MatchLogArchive
         matches={twoMatches}
-        clubName={hydrated.decodedPayload.meta.clubName}
+        clubName={hydrated.decodedPayload?.meta.clubName ?? 'KVV Zelzate'}
         saveDate={hydrated.saveDateLabel}
         importCoverage="full_save"
       />,
@@ -84,7 +84,7 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     render(
       <MatchLogArchive
         matches={singleMatch}
-        clubName={hydrated.decodedPayload.meta.clubName}
+        clubName={hydrated.decodedPayload?.meta.clubName ?? 'KVV Zelzate'}
         saveDate={hydrated.saveDateLabel}
         importCoverage="full_save"
       />,

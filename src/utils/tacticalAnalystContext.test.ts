@@ -2496,3 +2496,58 @@ test('R286: buildLiveTacticalAnalystContext includes personal_playbook in empty-
     }
   }
 });
+
+test('R332: buildLiveTacticalAnalystContext handles omitted match xG, missing surplus player xG, and undefined decodedPayload without throwing', () => {
+  const surplusWithoutXg = {
+    ...samplePlayers[1],
+    id: 'p-surplus-no-xg',
+    name: 'Surplus Missing XG',
+    status: 'Surplus' as const,
+  } as Record<string, unknown>;
+  delete surplusWithoutXg.xG;
+
+  const matchWithoutXg = {
+    id: 'm-no-xg',
+    eventNumber: 1,
+    date: '2027-09-12',
+    competition: 'Challenger Pro League',
+    opponent: 'Lommel SK',
+    venue: 'H' as const,
+    result: 'W' as const,
+    score: '3-1',
+    possession: 58,
+    shotsFor: 15 as unknown as string,
+    shotsAgainst: 6 as unknown as string,
+    cccFor: 2,
+    cccAgainst: 0,
+    passCompletion: 85,
+    goalTimeline: '',
+    potm: 'Nathan Karinda',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+  } as unknown as MatchLogEntry;
+
+  const ctx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Alex Manager',
+    saveDate: '15/09/2027',
+    nextFixture: 'vs KAA Gent (H)',
+    leagueStandingSub: '3rd',
+    wageSpend: '£8,500 p/w',
+    balance: '£200K',
+    players: [samplePlayers[0], surplusWithoutXg as unknown as PlayerRecord],
+    matches: [matchWithoutXg],
+    hydratedFmSave: {
+      saveDateLabel: '15/09/2027',
+      updatedSquad: [],
+      updatedMatches: [],
+      decodedPayload: undefined,
+    } as never,
+    userQuery: 'Give me a Next Match Plan and Squad & Wage Audit',
+  });
+
+  assert.ok(ctx.includes('Surplus Missing XG'));
+  assert.ok(ctx.includes('0.00xG'));
+  assert.ok(ctx.includes('Lommel SK(H) W 3-1'));
+  assert.ok(!ctx.includes('xG undefined'));
+});
