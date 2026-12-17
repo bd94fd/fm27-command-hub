@@ -14,8 +14,10 @@ export type ImportCoverage = 'none' | 'squad_view' | 'full_save';
 export function resolveImportCoverage(options: {
   hasHydratedFmSave: boolean;
   playerCount: number;
+  isDemoMode?: boolean;
 }): ImportCoverage {
   if (options.hasHydratedFmSave) return 'full_save';
+  if (options.isDemoMode) return 'none';
   if (options.playerCount > 0) return 'squad_view';
   return 'none';
 }
