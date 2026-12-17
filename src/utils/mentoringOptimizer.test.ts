@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27';
 import {
   buildMentoringOptimizationPlan,
+  evaluateGroupHealth,
+  formatMentoringPlanChecklist,
   formatMentoringPlanForAnalyst,
   scoreVisiblePersonality,
 } from './mentoringOptimizer.ts';
@@ -169,4 +171,162 @@ test('buildMentoringOptimizationPlan handles empty squad cleanly', () => {
   assert.equal(empty.badInfluences.length, 0);
   assert.equal(empty.recommendedGroups.length, 0);
   assert.match(empty.headline, /Import a \.fm save/i);
+});
+
+test('R373: folds 2-player unit pairs (e.g. Goalkeepers + Defenders) into a 3+ player cross-unit group instead of emitting undersized pairs', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'gk-m',
+      name: 'Veteran Keeper',
+      position: 'GK',
+      age: 31,
+      personality: 'Model Professional',
+      attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+    }),
+    mkPlayer({
+      id: 'gk-y',
+      name: 'Young Keeper',
+      position: 'GK',
+      age: 19,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 11 },
+    }),
+    mkPlayer({
+      id: 'dc-m',
+      name: 'Senior CB',
+      position: 'DC',
+      age: 29,
+      personality: 'Resolute',
+      attributes: { ...mkPlayer().attributes, determination: 16, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'dc-y',
+      name: 'Youth CB',
+      position: 'DC',
+      age: 18,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 10 },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(squad, []);
+  assert.equal(plan.recommendedGroups.length, 1);
+  const group = plan.recommendedGroups[0]!;
+  assert.equal(group.undersized, false);
+  assert.equal(group.mentors.length + group.mentees.length, 4);
+  assert.equal(group.health.status, 'healthy');
+  assert.match(group.unitLabel, /Mixed First-Team Group/i);
+});
+
+test('R373: flags a 2-player group as undersized only when no 3rd eligible player exists in the squad', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'gk-m',
+      name: 'Solo Mentor GK',
+      position: 'GK',
+      age: 30,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 15 },
+    }),
+    mkPlayer({
+      id: 'gk-y',
+      name: 'Solo Youth GK',
+      position: 'GK',
+      age: 19,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 11 },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(squad, []);
+  assert.equal(plan.recommendedGroups.length, 1);
+  assert.equal(plan.recommendedGroups[0]?.undersized, true);
+  assert.equal(plan.recommendedGroups[0]?.health.isUndersized, true);
+  assert.equal(plan.recommendedGroups[0]?.health.status, 'invalid');
+});
+
+test('R373: evaluateGroupHealth detects Determination slip risk, bad influences, and undersized groups using visible data only', () => {
+  const mentor = {
+    playerId: 'm-avg',
+    name: 'Average Mentor',
+    position: 'MC',
+    age: 28,
+    personality: 'Fairly Professional',
+    determination: 12,
+    leadership: 14,
+    role: 'mentor' as const,
+    ability: 3.5,
+    potential: 3.5,
+  };
+  const highDetMentee = {
+    playerId: 'y-driven',
+    name: 'Driven Wonderkid',
+    position: 'MC',
+    age: 18,
+    personality: 'Balanced',
+    determination: 16,
+    leadership: 8,
+    role: 'mentee' as const,
+    ability: 2.5,
+    potential: 4.5,
+  };
+  const normalMentee = {
+    playerId: 'y-steady',
+    name: 'Steady Kid',
+    position: 'MC',
+    age: 19,
+    personality: 'Balanced',
+    determination: 11,
+    leadership: 7,
+    role: 'mentee' as const,
+    ability: 2.5,
+    potential: 4.0,
+  };
+
+  const slipHealth = evaluateGroupHealth({
+    mentors: [mentor],
+    mentees: [highDetMentee, normalMentee],
+  });
+  assert.equal(slipHealth.status, 'warning');
+  assert.equal(slipHealth.isUndersized, false);
+  assert.equal(slipHealth.badInfluenceMembers.length, 0);
+  assert.equal(slipHealth.determinationSlipRisks.length, 1);
+  assert.equal(slipHealth.determinationSlipRisks[0]?.playerName, 'Driven Wonderkid');
+  assert.equal(slipHealth.determinationSlipRisks[0]?.gap, 4);
+
+  const badInfluenceHealth = evaluateGroupHealth({
+    mentors: [
+      {
+        ...mentor,
+        playerId: 'm-casual',
+        name: 'Casual Senior',
+        personality: 'Casual',
+        determination: 8,
+      },
+    ],
+    mentees: [normalMentee],
+  });
+  assert.equal(badInfluenceHealth.status, 'invalid');
+  assert.equal(badInfluenceHealth.isUndersized, true);
+  assert.equal(badInfluenceHealth.badInfluenceMembers.length, 1);
+  assert.equal(badInfluenceHealth.badInfluenceMembers[0]?.name, 'Casual Senior');
+
+  const checklist = formatMentoringPlanChecklist(
+    [
+      {
+        label: 'Midfield Core',
+        applied: true,
+        mentors: [mentor],
+        mentees: [highDetMentee, normalMentee],
+      },
+    ],
+    'Test FC',
+  );
+  assert.match(checklist, /FM27 Mentoring Plan — Test FC/);
+  assert.match(checklist, /\[x\] Group 1 · Midfield Core/);
+  assert.match(checklist, /Det 16/i);
+  assert.doesNotMatch(
+    JSON.stringify({ slipHealth, badInfluenceHealth, checklist }),
+    /"ca"|"pa"|"currentAbility"|"potentialAbility"/i,
+  );
 });

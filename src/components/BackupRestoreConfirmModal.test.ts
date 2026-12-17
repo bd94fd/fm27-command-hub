@@ -129,6 +129,7 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     matchdayChecklists: 2,
     shortlistFilterPresets: 1,
     importedScoutingTargets: 2,
+    mentoringPlans: 1,
   };
   v3Pending.incomingSummary.backupFormatVersion = 3;
   v3Pending.incomingSummary.companionSummary = {
@@ -142,6 +143,7 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     matchdayChecklists: 1,
     shortlistFilterPresets: 0,
     importedScoutingTargets: 0,
+    mentoringPlans: 0,
   };
 
   const v3Html = renderToStaticMarkup(
