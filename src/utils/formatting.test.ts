@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -14,6 +15,7 @@ import {
   formatExactMoney,
   formatExactWeeklyWage,
   formatMarketValue,
+  formatMonthlyMoney,
   formatSignedClubMoney,
   formatSignedMoneyDelta,
   formatSignedWeeklyWageDelta,
@@ -164,4 +166,64 @@ test('re-exported moneyFormat helpers remain available from formatting.ts', () =
   assert.equal(formatClubMoney(1_500_000, '€'), '€1.50M');
   assert.equal(formatWeeklyAmount(10_257, '£'), '£10,257/wk');
   assert.equal(formatSignedClubMoney(-25_000, '€'), '-€25K');
+});
+
+test('R407: formatMonthlyMoney formats exact monthly amounts across GBP, EUR, and USD', () => {
+  assert.equal(formatMonthlyMoney(40_000, '£'), '£40,000/mo');
+  assert.equal(formatMonthlyMoney(40_000, '€'), '€40,000/mo');
+  assert.equal(formatMonthlyMoney(40_000, '$'), '$40,000/mo');
+  assert.equal(formatMonthlyMoney(-12_500, '€'), '-€12,500/mo');
+  assert.equal(formatMonthlyMoney(0, '$'), '$0/mo');
+  assert.equal(formatMonthlyMoney(null, '€'), MISSING_VALUE);
+  assert.equal(formatMonthlyMoney(undefined, '$'), MISSING_VALUE);
+  assert.equal(formatMonthlyMoney(Number.NaN, '£'), MISSING_VALUE);
+});
+
+function findHardcodedGbpLiterals(source: string): Array<{ line: number; text: string }> {
+  const withoutBlockComments = source.replace(/\/\*[\s\S]*?\*\//g, (match) =>
+    match.replace(/[^\n]/g, ' '),
+  );
+  const lines = withoutBlockComments.split('\n');
+  const violations: Array<{ line: number; text: string }> = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const codeOnly = lines[i].replace(/\/\/.*$/, '');
+    if (!codeOnly.includes('£')) continue;
+    // Allow currency-symbol character classes used by money/wage parsers (e.g. /[£€$]/).
+    const withoutParserCharClasses = codeOnly.replace(/\[[^\]]*£[^\]]*\]/g, '');
+    if (withoutParserCharClasses.includes('£')) {
+      violations.push({ line: i + 1, text: lines[i].trim() });
+    }
+  }
+  return violations;
+}
+
+test('R407: financial and advisory modules contain zero hardcoded £ literals outside comments or parser patterns', () => {
+  // Self-check: detector catches hardcoded £ template and string literals, but ignores comments and [£€$] parsers.
+  const synthetic = [
+    '// Comment mentioning £10,000/wk is allowed',
+    '/* Block comment with £0 Free Transfer is allowed */',
+    'const rx = /[£€$]\\s*([\\d,]+)/;',
+    'const badTemplate = `est. burn £${rate}/mo`;',
+    "const badLiteral = '£0 Free Transfer';",
+  ].join('\n');
+  assert.deepEqual(
+    findHardcodedGbpLiterals(synthetic).map((hit) => hit.line),
+    [4, 5],
+  );
+
+  const guardedModules = [
+    './clubFinances.ts',
+    './transferAudit.ts',
+    './shortlistAdviceEngine.ts',
+    './saveJourneyReport.ts',
+  ];
+  for (const rel of guardedModules) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8');
+    const hits = findHardcodedGbpLiterals(src);
+    assert.deepEqual(
+      hits,
+      [],
+      `Expected zero hardcoded £ literals in ${rel}, found: ${JSON.stringify(hits)}`,
+    );
+  }
 });

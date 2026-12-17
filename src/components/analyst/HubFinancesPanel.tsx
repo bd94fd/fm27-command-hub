@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Info, Wallet } from 'lucide-react';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
+import { useCurrency } from '../../context/CurrencyContext';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  resolveCurrencySymbol,
+  type CurrencySymbol,
+} from '../../utils/formatting';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { PlayerRecord, StaffRecord } from '../../types/fm27';
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
@@ -35,6 +41,7 @@ export interface HubFinancesPanelProps {
   staff?: StaffRecord[];
   balanceLabel?: string | null;
   wageSpendLabel?: string | null;
+  currencySymbol?: CurrencySymbol;
   saveDate?: string | null;
   snapshotResetNonce?: number;
 }
@@ -47,10 +54,33 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
   staff,
   balanceLabel,
   wageSpendLabel,
+  currencySymbol,
   saveDate,
   snapshotResetNonce = 0,
 }) => {
+  const { currencySymbol: contextCurrencySymbol } = useCurrency();
   const [showFullLedger, setShowFullLedger] = useState(false);
+  const resolvedCurrencySymbol = useMemo(
+    () =>
+      currencySymbol ??
+      (contextCurrencySymbol !== DEFAULT_CURRENCY_SYMBOL
+        ? contextCurrencySymbol
+        : resolveCurrencySymbol(
+            hydratedSave?.balanceLabel,
+            balanceLabel,
+            hydratedSave?.wageComplianceLabel,
+            wageSpendLabel,
+            contextCurrencySymbol,
+          )),
+    [
+      currencySymbol,
+      contextCurrencySymbol,
+      hydratedSave?.balanceLabel,
+      balanceLabel,
+      hydratedSave?.wageComplianceLabel,
+      wageSpendLabel,
+    ],
+  );
   const financesPanel = useMemo(
     () =>
       data ??
@@ -60,8 +90,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         staff,
         balanceLabel,
         wageSpendLabel,
+        currencySymbol: resolvedCurrencySymbol,
       }),
-    [data, hydratedSave, players, staff, balanceLabel, wageSpendLabel],
+    [data, hydratedSave, players, staff, balanceLabel, wageSpendLabel, resolvedCurrencySymbol],
   );
   const ledger = financesPanel.cashflowLedger;
   const latest = ledger.latest;

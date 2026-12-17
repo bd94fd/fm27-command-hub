@@ -178,6 +178,26 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     };
   }, [isOpen, kind, clubName, seasonRecapBuilder]);
 
+  const resolvedInputCurrency = useMemo(
+    () =>
+      currencySymbol !== DEFAULT_CURRENCY_SYMBOL
+        ? currencySymbol
+        : resolveCurrencySymbol(
+            hydratedFmSave?.balanceLabel,
+            balanceLabel,
+            hydratedFmSave?.wageComplianceLabel,
+            wageSpendLabel,
+            currencySymbol,
+          ),
+    [
+      currencySymbol,
+      hydratedFmSave?.balanceLabel,
+      balanceLabel,
+      hydratedFmSave?.wageComplianceLabel,
+      wageSpendLabel,
+    ],
+  );
+
   const resolvedFinances = useMemo(
     () =>
       finances !== undefined
@@ -188,8 +208,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             staff,
             balanceLabel,
             wageSpendLabel,
+            currencySymbol: resolvedInputCurrency,
           }),
-    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel],
+    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel, resolvedInputCurrency],
   );
 
   const shareCurrency = useMemo(

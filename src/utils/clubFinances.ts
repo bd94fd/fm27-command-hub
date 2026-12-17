@@ -1,5 +1,6 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
 import { MISSING_VALUE } from './displayValue';
+import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
 import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRatings';
 
@@ -195,7 +196,7 @@ export function classifyWageCompliance(
 export function formatWageComplianceSummary(
   wagePayrollWeekly: number | null,
   wageBudgetWeekly: number | null,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   if (
     typeof wagePayrollWeekly === 'number' &&
@@ -219,7 +220,8 @@ export function formatWageComplianceSummary(
 export function resolveCanonicalClubFinances(
   input: CanonicalClubFinancesInput,
 ): CanonicalClubFinances {
-  const currencySymbol = input.currencySymbol || '£';
+  const currencySymbol =
+    input.currencySymbol || resolveCurrencySymbol(input.balanceLabel, input.wageSpendLabel);
   const balanceNum = resolveCanonicalBalanceNum({
     financesBalance: input.financesBalance,
     metaBalance: input.metaBalance,
@@ -298,7 +300,7 @@ export interface SquadWageSubtotal {
  */
 export function computeSquadWageSubtotal(
   wages: ReadonlyArray<number | null | undefined> | null | undefined,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): SquadWageSubtotal {
   const list = wages ?? [];
   let knownWeekly = 0;
@@ -458,7 +460,7 @@ function finiteOrNull(value: number | null | undefined): number | null {
  */
 export function buildCashflowLedgerSummary(
   monthlyFinances: ReadonlyArray<MonthlyFinance> | null | undefined,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): CashflowLedgerSummary {
   const rawList = (monthlyFinances ?? []).filter(
     (m) => m && Number.isFinite(m.balance) && Number.isFinite(m.netCashflow),
@@ -742,7 +744,7 @@ export function filterUsableSponsorshipDeals(
  */
 export function buildSponsorshipPanelRows(
   deals: readonly SponsorshipDeal[] | null | undefined,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): SponsorshipPanelRow[] {
   return (deals ?? []).map((deal, index) => {
     const normalized = normalizeSponsorshipDeal(deal, index);
@@ -789,13 +791,14 @@ export interface FinancesPanelSaveSources {
   staff?: ReadonlyArray<{ wagePw?: number | null }> | null;
   balanceLabel?: string | null;
   wageSpendLabel?: string | null;
+  currencySymbol?: CurrencySymbol | null;
 }
 
 /** Formats decoded club scouting budget & remaining headroom cleanly; returns `--` when absent. */
 export function formatScoutingBudgetLabel(
   scoutingBudget?: number | null,
   scoutingBudgetRemaining?: number | null,
-  currencySymbol = '£',
+  currencySymbol: string = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   const hasTotal =
     typeof scoutingBudget === 'number' && Number.isFinite(scoutingBudget) && scoutingBudget > 0;
@@ -835,6 +838,7 @@ export function buildFinancesPanelFromSave(
     sponsorships: filterUsableSponsorshipDeals(decoded?.sponsorships),
     scoutingBudget: decoded?.meta?.scoutingBudget ?? null,
     scoutingBudgetRemaining: decoded?.meta?.scoutingBudgetRemaining ?? null,
+    currencySymbol: sources.currencySymbol ?? undefined,
   });
 }
 
