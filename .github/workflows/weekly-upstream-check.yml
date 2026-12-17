@@ -34,7 +34,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check fmsave, Steam FM27 patches, KB links, watched repos, and npm packages
+      - name: Check fmsave, Steam FM27 patches, watched repos, and npm packages
         id: upstream
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,7 +57,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Check FM27 Knowledge Base & Guidance source URLs
+      - name: Check FM27 Knowledge Base, Guidance & Role source URLs
         id: kb_sources
         run: |
           set +e
@@ -111,7 +111,7 @@ jobs:
         with:
           name: upstream-report
 
-      - name: Upsert upstream drift and link-health alert issues
+      - name: Upsert upstream drift alert issues
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
         uses: actions/github-script@v9
         with:
@@ -137,10 +137,6 @@ jobs:
             );
             const hasFmsaveAlert = hasFmsaveDrift || hasUpstreamErrors;
             const hasPatchDrift = Boolean(report.fm27Patch?.behind);
-            const brokenLinks = Array.isArray(report.knowledgeLinks?.broken)
-              ? report.knowledgeLinks.broken
-              : [];
-            const hasBrokenLinks = brokenLinks.length > 0;
 
             const { data: openIssues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
@@ -237,9 +233,9 @@ jobs:
                   state: 'closed',
                 });
                 core.info(`Closed resolved issue #${existingFmsaveIssue.number}: ${fmsaveIssueTitle}`);
-              } else if (!hasPatchDrift && !hasBrokenLinks) {
+              } else if (!hasPatchDrift) {
                 core.info(
-                  'No fmsave drift, upstream errors, FM27 patch drift, or broken knowledge links detected; skipping issue alerts.',
+                  'No fmsave drift, upstream errors, or FM27 patch drift detected; skipping issue alerts.',
                 );
               }
             }
@@ -279,14 +275,6 @@ jobs:
                 }
               }
 
-              if (hasBrokenLinks) {
-                lines.push('', '### Broken knowledge-base provenance URLs also detected');
-                for (const item of brokenLinks) {
-                  const statusText = item.status ? `HTTP ${item.status}` : item.error || 'error';
-                  lines.push(`- \`${item.entryId}\` (${statusText}): ${item.url}`);
-                }
-              }
-
               lines.push(
                 '',
                 '### Triage steps',
@@ -297,46 +285,66 @@ jobs:
               await upsertIssue(title, lines.join('\n'));
             }
 
-            if (hasBrokenLinks) {
-              const title = '[Upstream Watch] Knowledge base provenance link failures';
-              const lines = [
-                'Automated weekly upstream check detected broken or unreachable provenance URLs in `src/data/fm27KnowledgeBase.ts`:',
-                '',
-                `- **Checked entries:** ${report.knowledgeLinks?.checked ?? brokenLinks.length}`,
-                `- **Broken links:** ${brokenLinks.length}`,
-                `- **Checked at:** ${report.generatedAt}`,
-                `- **Workflow run:** ${runUrl}`,
-                '',
-                '| Entry ID | Status | URL |',
-                '| :--- | :--- | :--- |',
-                ...brokenLinks.map(
-                  (item) =>
-                    `| \`${item.entryId}\` | ${item.status ? `HTTP ${item.status}` : item.error || 'error'} | ${item.url} |`,
-                ),
-                '',
-                'Replace dead URLs with verified HTTPS official sources per `docs/fm27-patch-ingestion-runbook.md` and run `npm run verify:gate`.',
-              ];
-              await upsertIssue(title, lines.join('\n'));
-            }
-
       - name: Download KB sources report artifact
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
         uses: actions/download-artifact@v8
         with:
           name: kb-sources-report
 
-      - name: Upsert drift alert issue when KB source URLs fail liveness verification
+      - name: Upsert or close KB source URL liveness alert issue
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
         uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
             const report = JSON.parse(fs.readFileSync('kb-sources-report.json', 'utf8'));
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const title = '[Upstream Watch] Knowledge Base citation link failures detected';
+            const legacyTitle = '[Upstream Watch] Knowledge base provenance link failures';
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+
             if (!report.hasFailures) {
-              core.info('All KB citation URLs passed liveness verification; skipping issue alert.');
+              const resolvedIssues = openIssues.filter(
+                (issue) =>
+                  !issue.pull_request && (issue.title === title || issue.title === legacyTitle),
+              );
+              if (resolvedIssues.length === 0) {
+                core.info('All KB citation URLs passed liveness verification; skipping issue alert.');
+                return;
+              }
+              const resolutionBody = [
+                'Automated weekly Knowledge Base source link audit confirmed all citation URLs are healthy:',
+                '',
+                `- **Passing URLs:** ${report.passedCount}/${report.totalUrls}`,
+                `- **Checked at:** ${report.generatedAt}`,
+                `- **Workflow run:** ${runUrl}`,
+                '',
+                'Closing this tracking issue automatically.',
+              ].join('\n');
+              for (const issue of resolvedIssues) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  body: resolutionBody,
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                });
+                core.info(`Closed resolved KB link alert issue #${issue.number}: ${issue.title}`);
+              }
               return;
             }
-            const title = '[Upstream Watch] Knowledge Base citation link failures detected';
+
             const failureLines = (report.failures || []).map(
               (f) => `- \`${f.url}\` — ${f.reason} (cited in ${(f.files || []).map((file) => `\`${file}\``).join(', ')})`,
             );
@@ -346,21 +354,15 @@ jobs:
               `- **Passing URLs:** ${report.passedCount}/${report.totalUrls}`,
               `- **Failing URLs:** ${report.failedCount}`,
               `- **Checked at:** ${report.generatedAt}`,
-              `- **Workflow run:** ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `- **Workflow run:** ${runUrl}`,
               '',
               '### Failing citations',
               ...failureLines,
               '',
-              'Run `npm run check:kb-sources` locally to reproduce and update dead links in `src/data/fm27KnowledgeBase.ts` or `src/data/fm27GuidanceRegistry.ts`.',
+              'Run `npm run check:kb-sources` locally to reproduce and update dead links in `src/data/fm27KnowledgeBase.ts`, `src/data/fm27GuidanceRegistry.ts`, or `src/data/fm27Roles.json`.',
             ];
             const body = lines.join('\n');
 
-            const { data: openIssues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100,
-            });
             const existing = openIssues.find((issue) => !issue.pull_request && issue.title === title);
             if (existing) {
               await github.rest.issues.update({

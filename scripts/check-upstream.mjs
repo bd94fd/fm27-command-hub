@@ -3,13 +3,12 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Unified upstream check for FM27 Command Hub (R69 / R227 / R282).
+ * Unified upstream check for FM27 Command Hub (R69 / R227 / R282 / R395).
  * Checks:
  *  1. Pinned fmsave decoder version across all 6 pin sites vs PyPI
  *  2. All watched FM27 ecosystem & tooling GitHub repos parsed from TOOLING-WATCHLIST.md
  *  3. npm outdated summary (read-only report)
  *  4. Official FM27 Steam News patch announcements (appid 4530370) vs config/fmsave-release.json
- *  5. Provenance URL health for every source in src/data/fm27KnowledgeBase.ts
  *
  * Usage:
  *   npm run check:upstream
@@ -21,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkKnowledgeBaseLinks, checkSteamFm27Patch } from './lib/upstream-watch.mjs';
+import { checkSteamFm27Patch } from './lib/upstream-watch.mjs';
 import { readWatchlistRepos } from './lib/watchlist.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -165,31 +164,22 @@ export function checkNpmOutdated(rootDir = repoRoot, options = {}) {
  *   fmsave?: { pinMismatch?: boolean, behind?: boolean, pypiError?: string | null },
  *   watchedRepos?: Array<{ slug: string, archived?: boolean, error?: string | null }>,
  *   fm27Patch?: { behind?: boolean },
- *   knowledgeLinks?: { brokenCount?: number },
  * }} input
  */
-export function computeUpstreamDrift({ fmsave, watchedRepos = [], fm27Patch, knowledgeLinks }) {
+export function computeUpstreamDrift({ fmsave, watchedRepos = [], fm27Patch }) {
   const hasFmsaveDrift = Boolean(fmsave?.pinMismatch || fmsave?.behind);
   const hasPypiError = Boolean(fmsave?.pypiError);
   const archivedWatchedRepos = watchedRepos.filter((repo) => Boolean(repo.archived));
   const failedWatchedRepos = watchedRepos.filter((repo) => Boolean(repo.error));
   const hasWatchedRepoIssues = archivedWatchedRepos.length > 0 || failedWatchedRepos.length > 0;
   const hasPatchDrift = Boolean(fm27Patch?.behind);
-  const hasBrokenKnowledgeLinks = (knowledgeLinks?.brokenCount ?? 0) > 0;
-  const hasDrift = Boolean(
-    hasFmsaveDrift ||
-    hasPypiError ||
-    hasWatchedRepoIssues ||
-    hasPatchDrift ||
-    hasBrokenKnowledgeLinks,
-  );
+  const hasDrift = Boolean(hasFmsaveDrift || hasPypiError || hasWatchedRepoIssues || hasPatchDrift);
   return {
     hasDrift,
     hasFmsaveDrift,
     hasPypiError,
     hasWatchedRepoIssues,
     hasPatchDrift,
-    hasBrokenKnowledgeLinks,
     archivedWatchedRepos,
     failedWatchedRepos,
   };
@@ -291,27 +281,6 @@ export function formatSummaryMarkdown(report) {
     }
   }
 
-  lines.push(
-    '',
-    '### 5. Knowledge Base Provenance Links (`src/data/fm27KnowledgeBase.ts`)',
-    '',
-    `- **Checked entries:** ${report.knowledgeLinks.checked} (${report.knowledgeLinks.uniqueUrls} unique URLs)`,
-    `- **Healthy:** ${report.knowledgeLinks.healthy}`,
-    `- **Broken / unreachable:** ${report.knowledgeLinks.brokenCount}`,
-  );
-
-  if (report.knowledgeLinks.broken.length > 0) {
-    lines.push(
-      '',
-      '| Entry ID | Status | URL |',
-      '| :--- | :--- | :--- |',
-      ...report.knowledgeLinks.broken.map(
-        (item) =>
-          `| \`${item.entryId}\` | ${item.status ? `HTTP ${item.status}` : item.error || 'error'} | ${item.url} |`,
-      ),
-    );
-  }
-
   lines.push('');
   return lines.join('\n');
 }
@@ -322,20 +291,13 @@ const isDirectExecution =
 if (isDirectExecution) {
   const fmsave = runFmsaveCheck();
   const watchedSlugs = readWatchlistRepos(repoRoot);
-  const [watchedRepos, fm27Patch, knowledgeLinks] = await Promise.all([
+  const [watchedRepos, fm27Patch] = await Promise.all([
     Promise.all(watchedSlugs.map((slug) => checkGithubRepo(slug))),
     checkSteamFm27Patch({ repoRoot }),
-    checkKnowledgeBaseLinks({ repoRoot }),
   ]);
   const npmOutdated = checkNpmOutdated();
-  const {
-    hasDrift,
-    hasFmsaveDrift,
-    hasPypiError,
-    hasWatchedRepoIssues,
-    hasPatchDrift,
-    hasBrokenKnowledgeLinks,
-  } = computeUpstreamDrift({ fmsave, watchedRepos, fm27Patch, knowledgeLinks });
+  const { hasDrift, hasFmsaveDrift, hasPypiError, hasWatchedRepoIssues, hasPatchDrift } =
+    computeUpstreamDrift({ fmsave, watchedRepos, fm27Patch });
 
   const report = {
     generatedAt: new Date().toISOString(),
@@ -344,10 +306,8 @@ if (isDirectExecution) {
     hasPypiError,
     hasWatchedRepoIssues,
     hasPatchDrift,
-    hasBrokenKnowledgeLinks,
     fmsave,
     fm27Patch,
-    knowledgeLinks,
     watchedRepos,
     npmOutdated: {
       count: npmOutdated.count,
@@ -414,16 +374,6 @@ if (isDirectExecution) {
       );
     } else {
       console.log('No FM27 semantic patch versions detected in recent Steam News announcements.');
-    }
-
-    console.log('\n=== 5. Knowledge Base Provenance Links ===');
-    console.log(
-      `Checked ${knowledgeLinks.checked} source entries (${knowledgeLinks.uniqueUrls} unique URLs): ${knowledgeLinks.healthy} healthy, ${knowledgeLinks.brokenCount} broken.`,
-    );
-    for (const item of knowledgeLinks.broken) {
-      console.warn(
-        `  - [${item.entryId}] ${item.status ? `HTTP ${item.status}` : item.error}: ${item.url}`,
-      );
     }
   }
 

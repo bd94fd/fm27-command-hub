@@ -2,17 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  checkKnowledgeBaseLinks,
-  checkSingleKnowledgeUrl,
   checkSteamFm27Patch,
   compareSemver,
   extractPatchVersions,
   extractSiForumUrls,
   parseSteamNewsAnnouncements,
-  readKnowledgeBaseSources,
   STEAM_FM27_APP_ID,
 } from '../../scripts/lib/upstream-watch.mjs';
-import { FM27_KNOWLEDGE_BASE } from '../data/fm27KnowledgeBase';
 
 function readRepoFile(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
@@ -154,74 +150,14 @@ test('R282: checkSteamFm27Patch detects patch drift and handles Steam API failur
   assert.match(networkFailResult.error ?? '', /ETIMEDOUT/);
 });
 
-test('R282: readKnowledgeBaseSources matches every FM27_KNOWLEDGE_BASE provenance URL', () => {
-  const extracted = readKnowledgeBaseSources(process.cwd());
-  const expected = FM27_KNOWLEDGE_BASE.flatMap((entry) =>
-    entry.sources.map((src) => ({
-      entryId: entry.id,
-      url: src.url,
-    })),
-  );
-
-  assert.equal(extracted.length, expected.length);
-  assert.deepEqual(
-    extracted.map((item) => ({ entryId: item.entryId, url: item.url })),
-    expected,
-  );
-});
-
-test('R282: checkKnowledgeBaseLinks falls back from HEAD to GET and flags persistent 404/5xx errors', async () => {
-  const callsByUrl = new Map<string, string[]>();
-  const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const method = init?.method ?? 'GET';
-    const existing = callsByUrl.get(url) ?? [];
-    existing.push(method);
-    callsByUrl.set(url, existing);
-
-    // Simulate a server that rejects HEAD with 405 but succeeds on GET
-    if (url.includes('pypi.org')) {
-      return new Response('', { status: method === 'HEAD' ? 405 : 200 });
-    }
-    // Simulate a persistent 404 on the engine-attribute-weights community benchmark URL
-    if (url.includes('mavarobli/FMSuperScout')) {
-      return new Response('Not Found', { status: 404 });
-    }
-    return new Response('', { status: 200 });
-  }) as typeof fetch;
-
-  const headFallback = await checkSingleKnowledgeUrl('https://pypi.org/project/fmsave/0.18.6/', {
-    fetchImpl: mockFetch,
-    retryDelayMs: 0,
-  });
-  assert.equal(headFallback.ok, true);
-  assert.equal(headFallback.method, 'GET');
-
-  callsByUrl.clear();
-  const report = await checkKnowledgeBaseLinks({
-    repoRoot: process.cwd(),
-    fetchImpl: mockFetch,
-    retryDelayMs: 0,
-  });
-
-  assert.equal(
-    report.checked,
-    FM27_KNOWLEDGE_BASE.reduce((sum, e) => sum + e.sources.length, 0),
-  );
-  assert.equal(report.brokenCount, 1);
-  assert.equal(report.broken[0].entryId, 'engine-attribute-weights');
-  assert.equal(report.broken[0].status, 404);
-  assert.match(report.broken[0].url, /mavarobli\/FMSuperScout/);
-});
-
-test('R282: weekly workflow, knowledge-sync skill, runbook, and analyst evals meet contract', () => {
+test('R282 / R395: weekly workflow, knowledge-sync skill, runbook, and analyst evals meet contract', () => {
   const workflow = readRepoFile('../../.github/workflows/weekly-upstream-check.yml');
   assert.match(workflow, /contents:\s*read/);
   assert.match(workflow, /issues:\s*write/);
   assert.doesNotMatch(workflow, /contents:\s*write/);
   assert.match(workflow, /\[Upstream Watch\] fmsave drift detected/);
   assert.match(workflow, /\[Upstream Watch\] FM27 patch drift detected/);
-  assert.match(workflow, /\[Upstream Watch\] Knowledge base provenance link failures/);
+  assert.match(workflow, /\[Upstream Watch\] Knowledge Base citation link failures detected/);
   assert.match(workflow, /npm run audit:security/);
   assert.match(workflow, /npm run licenses:check/);
 
