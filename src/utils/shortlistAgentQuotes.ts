@@ -19,19 +19,25 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import {
+  AGENT_QUOTE_DISMISS_REASON_LABELS,
   MAX_AGENT_QUOTE_NOTES_LENGTH,
+  MAX_AGENT_QUOTE_UPDATED_AT_LENGTH,
+  normalizeDismissReason,
   normalizeShortlistAgentQuotes,
   parseOptionalNonNegInt,
   SHORTLIST_AGENT_QUOTES_KEY,
   type AgentQuoteDealType,
+  type AgentQuoteDismissReason,
   type AgentQuoteInterest,
   type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
 } from './shortlistAgentQuotesSchema';
 
 export {
+  AGENT_QUOTE_DISMISS_REASON_LABELS,
   SHORTLIST_AGENT_QUOTES_KEY,
   type AgentQuoteDealType,
+  type AgentQuoteDismissReason,
   type AgentQuoteInterest,
   type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
@@ -192,17 +198,29 @@ export function upsertShortlistAgentQuote(
   quotes: ShortlistAgentQuoteMap,
   quote: ShortlistAgentQuote,
 ): ShortlistAgentQuoteMap {
+  const dismissReason = normalizeDismissReason(quote.dismissReason);
+  const dismissedAt =
+    dismissReason && typeof quote.dismissedAt === 'string' && quote.dismissedAt.trim()
+      ? quote.dismissedAt.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
+      : dismissReason
+        ? new Date().toISOString().slice(0, 10)
+        : undefined;
+  const cleanQuote: ShortlistAgentQuote = {
+    targetUid: Math.round(quote.targetUid),
+    interest: quote.interest,
+    dealType: quote.dealType,
+    quotedWagePw: parseOptionalNonNegInt(quote.quotedWagePw),
+    quotedFee: parseOptionalNonNegInt(quote.quotedFee),
+    notes: quote.notes?.trim()
+      ? quote.notes.trim().slice(0, MAX_AGENT_QUOTE_NOTES_LENGTH)
+      : undefined,
+    updatedAt: quote.updatedAt || new Date().toISOString().slice(0, 10),
+    ...(dismissReason ? { dismissReason } : {}),
+    ...(dismissedAt ? { dismissedAt } : {}),
+  };
   return {
     ...quotes,
-    [String(quote.targetUid)]: {
-      ...quote,
-      quotedWagePw: parseOptionalNonNegInt(quote.quotedWagePw),
-      quotedFee: parseOptionalNonNegInt(quote.quotedFee),
-      notes: quote.notes?.trim()
-        ? quote.notes.trim().slice(0, MAX_AGENT_QUOTE_NOTES_LENGTH)
-        : undefined,
-      updatedAt: quote.updatedAt || new Date().toISOString().slice(0, 10),
-    },
+    [String(cleanQuote.targetUid)]: cleanQuote,
   };
 }
 
@@ -260,8 +278,17 @@ export function formatAgentQuoteBadge(
   label: string;
   tone: 'emerald' | 'amber' | 'rose';
 } {
+  const dismissLabel = quote.dismissReason
+    ? AGENT_QUOTE_DISMISS_REASON_LABELS[quote.dismissReason]
+    : null;
   if (quote.interest === 'not_interested') {
-    return { label: 'Agent: Not Interested', tone: 'rose' };
+    return {
+      label: dismissLabel ? `Agent: Not Interested · ${dismissLabel}` : 'Agent: Not Interested',
+      tone: 'rose',
+    };
+  }
+  if (dismissLabel) {
+    return { label: `Dismissed · ${dismissLabel}`, tone: 'rose' };
   }
   const interestText = quote.interest === 'interested' ? 'Interested' : 'Unsure';
   const dealText =

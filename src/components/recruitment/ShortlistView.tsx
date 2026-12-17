@@ -5,12 +5,16 @@ import {
   Bookmark,
   BookmarkCheck,
   Download,
+  Eye,
+  EyeOff,
   GitCompare,
   MessageSquare,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { PlayerRecord, RecruitmentCase, ShortlistRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
@@ -42,7 +46,9 @@ import {
   countShortlistQuickFilters,
   EMPTY_SHORTLIST_NUMERIC_RANGES,
   findShortlistNearMisses,
+  getShortlistUnavailableReason,
   isScoutTargetTrackedInSet,
+  isShortlistTargetUnavailableOrDismissed,
   matchesCustomPlayerFilters,
   matchesShortlistAdvancedFilters,
   matchesShortlistSearch,
@@ -69,9 +75,16 @@ import {
 } from '../../utils/shortlistFilterPresets';
 import { ShortlistFilterDrawer } from './ShortlistFilterDrawer';
 import {
+  AGENT_QUOTE_DISMISS_REASON_LABELS,
   formatAgentQuoteBadge,
+  type AgentQuoteDismissReason,
+  type ShortlistAgentQuote,
   type ShortlistAgentQuoteMap,
 } from '../../utils/shortlistAgentQuotes';
+import {
+  loadProgressionArchive,
+  selectLatestShortlistWatchlistDiff,
+} from '../../utils/progressionDiff';
 import {
   buildShortlistCsv,
   buildSluggedCsvFileName,
@@ -137,6 +150,8 @@ interface ShortlistViewProps {
   drilldown?: ShortlistDrilldownState;
   agentQuotes?: ShortlistAgentQuoteMap;
   onLogAgentQuote?: (target: RecruitmentTarget) => void;
+  onSaveAgentQuote?: (quote: ShortlistAgentQuote) => void;
+  onClearAgentQuote?: (targetUid: number) => void;
   onAskAnalyst?: (prompt: string) => void;
   handleAskAnalystCompareShortlist: () => void;
   handleOpenTargetCard: (target: RecruitmentTarget) => void;
@@ -252,6 +267,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   drilldown,
   agentQuotes = EMPTY_AGENT_QUOTES,
   onLogAgentQuote,
+  onSaveAgentQuote,
+  onClearAgentQuote,
   onAskAnalyst,
   handleAskAnalystCompareShortlist,
   handleOpenTargetCard,
@@ -285,6 +302,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   );
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [isImportingScouting, setIsImportingScouting] = useState<boolean>(false);
+  const [showUnavailableTargets, setShowUnavailableTargets] = useState<boolean>(false);
+  const [dismissMenuTargetUid, setDismissMenuTargetUid] = useState<number | null>(null);
+  const [archiveVersion, setArchiveVersion] = useState<number>(0);
   const scoutingImportInputRef = useRef<HTMLInputElement | null>(null);
   const selection = useRowSelection();
 
@@ -294,11 +314,70 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }, [snapshotResetNonce]);
 
   useEffect(() => {
-    return subscribeCrossTabStore('shortlistFilterPresets', () => {
+    const unsubPresets = subscribeCrossTabStore('shortlistFilterPresets', () => {
       setPresets(loadShortlistFilterPresets());
       setActivePresetId(null);
     });
+    const unsubArchive = subscribeCrossTabStore('progressionArchive', () => {
+      setArchiveVersion((v) => v + 1);
+    });
+    return () => {
+      unsubPresets();
+      unsubArchive();
+    };
   }, []);
+
+  const watchlistDiff = useMemo(
+    () => selectLatestShortlistWatchlistDiff(loadProgressionArchive(), clubName, currencySymbol),
+    [snapshotResetNonce, archiveVersion, clubName, currencySymbol],
+  );
+
+  const handleQuickDismissTarget = (target: RecruitmentTarget, reason: AgentQuoteDismissReason) => {
+    if (!onSaveAgentQuote) return;
+    const existing = agentQuotes[String(target.uid)] ?? null;
+    const today = new Date().toISOString().slice(0, 10);
+    onSaveAgentQuote({
+      targetUid: target.uid,
+      interest: reason === 'unwilling' ? 'not_interested' : (existing?.interest ?? 'unsure'),
+      dealType:
+        existing?.dealType ??
+        (target.isFreeAgent ? 'free' : target.isLoanCandidate ? 'loan_1yr' : 'permanent'),
+      quotedWagePw: existing?.quotedWagePw ?? null,
+      quotedFee: existing?.quotedFee ?? null,
+      notes: existing?.notes,
+      updatedAt: today,
+      dismissReason: reason,
+      dismissedAt: today,
+    });
+    setDismissMenuTargetUid(null);
+    feedback.info(
+      `Dismissed ${target.name} (${AGENT_QUOTE_DISMISS_REASON_LABELS[reason]}) — use Hidden toggle to view`,
+    );
+  };
+
+  const handleRestoreDismissedTarget = (target: RecruitmentTarget) => {
+    const existing = agentQuotes[String(target.uid)] ?? null;
+    if (!existing) return;
+    const hasQuoteData =
+      (existing.quotedWagePw !== null && existing.quotedWagePw > 0) ||
+      (existing.quotedFee !== null && existing.quotedFee > 0) ||
+      Boolean(existing.notes);
+    if (!hasQuoteData && onClearAgentQuote) {
+      onClearAgentQuote(target.uid);
+    } else if (onSaveAgentQuote) {
+      onSaveAgentQuote({
+        targetUid: existing.targetUid,
+        interest: existing.interest === 'not_interested' ? 'unsure' : existing.interest,
+        dealType: existing.dealType,
+        quotedWagePw: existing.quotedWagePw,
+        quotedFee: existing.quotedFee,
+        notes: existing.notes,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      });
+    }
+    setDismissMenuTargetUid(null);
+    feedback.success(`Restored ${target.name} to active shortlist`);
+  };
 
   const advancedFilters = useMemo<ShortlistAdvancedFilters>(
     () => ({
@@ -582,6 +661,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     return map;
   }, [players]);
 
+  const hiddenCustomCount = useMemo(() => {
+    if (!activeCustomShortlist) return 0;
+    let count = 0;
+    for (const entryId of activeCustomShortlist.playerIds) {
+      const advice = adviceByKey.get(entryId);
+      if (!advice) continue;
+      const quote = agentQuotes[String(advice.target.uid)] ?? null;
+      if (isShortlistTargetUnavailableOrDismissed(advice.target, quote)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [activeCustomShortlist, adviceByKey, agentQuotes]);
+
   const customListEntries = useMemo(() => {
     if (!activeCustomShortlist) return [];
     const query = normalizeShortlistSearchQuery(deferredSearch);
@@ -593,6 +686,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       })
       .filter(({ entryId, advice, player }) => {
         if (advice) {
+          const quote = agentQuotes[String(advice.target.uid)] ?? null;
+          if (
+            !showUnavailableTargets &&
+            isShortlistTargetUnavailableOrDismissed(advice.target, quote)
+          ) {
+            return false;
+          }
           if (posFilter !== 'ALL' && advice.bucketCode !== posFilter) return false;
           if (query && !matchesShortlistSearch(advice, deferredSearch, query)) return false;
           if (!matchesShortlistAdvancedFilters(advice, advancedFilters, roleFitMaps)) return false;
@@ -614,6 +714,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     activeCustomShortlist,
     adviceByKey,
     playersByKey,
+    agentQuotes,
+    showUnavailableTargets,
     deferredSearch,
     posFilter,
     advancedFilters,
@@ -628,9 +730,24 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setSearch('');
   }, [drilldown?.requestId, drilldown?.tier, drilldown?.position]);
 
+  const hiddenInGameCount = useMemo(() => {
+    let count = 0;
+    for (const item of shortlistAudit.items) {
+      const quote = agentQuotes[String(item.target.uid)] ?? null;
+      if (isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [shortlistAudit.items, agentQuotes]);
+
   const filteredItems = useMemo(() => {
     const normalizedSearch = normalizeShortlistSearchQuery(deferredSearch);
     const matching = shortlistAudit.items.filter((item) => {
+      const quote = agentQuotes[String(item.target.uid)] ?? null;
+      if (!showUnavailableTargets && isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
+        return false;
+      }
       if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets, trackedTargetKeys)) {
         return false;
       }
@@ -646,6 +763,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     return sortShortlistItems(matching, sortBy, sortDir);
   }, [
     shortlistAudit.items,
+    agentQuotes,
+    showUnavailableTargets,
     tierFilter,
     posFilter,
     deferredSearch,
@@ -1060,7 +1179,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 }}
                 onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
                 extraControl={
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-none">
                     <select
                       value={posFilter}
                       onChange={(e) => setPosFilter(e.target.value)}
@@ -1093,6 +1212,28 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
                       </span>
                     </button>
+                    {(hiddenCustomCount > 0 || showUnavailableTargets) && (
+                      <button
+                        type="button"
+                        aria-pressed={showUnavailableTargets}
+                        onClick={() => setShowUnavailableTargets((prev) => !prev)}
+                        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+                          showUnavailableTargets
+                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+                        }`}
+                      >
+                        {showUnavailableTargets ? (
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} (
+                          {hiddenCustomCount})
+                        </span>
+                      </button>
+                    )}
                   </div>
                 }
               />
@@ -1142,27 +1283,47 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             </div>
 
             {customListEntries.length === 0 ? (
-              <FilteredEmptyState
-                title={`No players in "${activeCustomShortlist.name}" match your active filters`}
-                description="Adjust your position, range, role fit, attribute, or search filters to view players in this shortlist."
-                activeFilters={
-                  [
-                    ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
-                    ...(activeAdvancedFilterCount > 0
-                      ? [
-                          {
-                            label: `${activeAdvancedFilterCount} Drawer Filter${activeAdvancedFilterCount === 1 ? '' : 's'}`,
-                            tone: 'emerald' as const,
-                          },
-                        ]
-                      : []),
-                    ...(search.trim()
-                      ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                      : []),
-                  ] satisfies FilteredEmptyStateBadge[]
-                }
-                onReset={handleResetAllFilters}
-              />
+              !showUnavailableTargets && hiddenCustomCount > 0 && !hasAnyActiveFilter ? (
+                <FilteredEmptyState
+                  title={`All ${hiddenCustomCount} ${hiddenCustomCount === 1 ? 'target' : 'targets'} in "${activeCustomShortlist.name}" ${hiddenCustomCount === 1 ? 'is' : 'are'} hidden`}
+                  description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
+                  activeFilters={[{ label: `${hiddenCustomCount} Hidden`, tone: 'amber' }]}
+                  resetLabel={`Reveal ${hiddenCustomCount} Hidden ${hiddenCustomCount === 1 ? 'Target' : 'Targets'}`}
+                  onReset={() => setShowUnavailableTargets(true)}
+                />
+              ) : (
+                <FilteredEmptyState
+                  title={`No players in "${activeCustomShortlist.name}" match your active filters`}
+                  description="Adjust your position, range, role fit, attribute, or search filters to view players in this shortlist."
+                  activeFilters={
+                    [
+                      ...(posFilter !== 'ALL'
+                        ? [{ label: posFilter, tone: 'slate' as const }]
+                        : []),
+                      ...(activeAdvancedFilterCount > 0
+                        ? [
+                            {
+                              label: `${activeAdvancedFilterCount} Drawer Filter${activeAdvancedFilterCount === 1 ? '' : 's'}`,
+                              tone: 'emerald' as const,
+                            },
+                          ]
+                        : []),
+                      ...(search.trim()
+                        ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                        : []),
+                    ] satisfies FilteredEmptyStateBadge[]
+                  }
+                  onReset={handleResetAllFilters}
+                  secondaryAction={
+                    !showUnavailableTargets && hiddenCustomCount > 0
+                      ? {
+                          label: `Reveal ${hiddenCustomCount} Hidden ${hiddenCustomCount === 1 ? 'Target' : 'Targets'}`,
+                          onClick: () => setShowUnavailableTargets(true),
+                        }
+                      : undefined
+                  }
+                />
+              )
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
                 {customListEntries.map(({ entryId, advice, player }) => {
@@ -1170,6 +1331,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   if (advice) {
                     const { target } = advice;
                     const inCompareTray = compareTrayUidSet.has(String(target.uid));
+                    const customQuote = agentQuotes[String(target.uid)] ?? null;
+                    const customUnavailableReason = getShortlistUnavailableReason(
+                      target,
+                      customQuote,
+                    );
+                    const customDiffBadges = watchlistDiff?.changesByUid[target.uid]?.badges ?? [];
                     const linkedCase =
                       casesByPlayerKey.get(String(target.uid)) ??
                       casesByPlayerKey.get(target.name.trim().toLowerCase()) ??
@@ -1178,6 +1345,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <article
                         key={entryId}
                         className={`relative rounded-xl border p-3 sm:p-4 space-y-2.5 text-left transition ${
+                          customUnavailableReason ? 'opacity-75 ' : ''
+                        }${
                           isCardSelected
                             ? 'border-emerald-500/70 bg-slate-900/70'
                             : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
@@ -1220,6 +1389,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             >
                               {advice.tierLabel}
                             </StatusBadge>
+                            {target.transferValueState === 'capped' && (
+                              <StatusBadge tone="warning">Not For Sale</StatusBadge>
+                            )}
+                            {customDiffBadges.map((badge, idx) => (
+                              <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
+                                {badge.label}
+                              </StatusBadge>
+                            ))}
                           </div>
                         </div>
 
@@ -1458,7 +1635,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 onChipChange={setTierFilter}
                 chipsAriaLabel="Filter shortlist by recommendation tier"
                 extraControl={
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-none">
                     <select
                       value={posFilter}
                       onChange={(e) => setPosFilter(e.target.value)}
@@ -1491,6 +1668,28 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
                       </span>
                     </button>
+                    {(hiddenInGameCount > 0 || showUnavailableTargets) && (
+                      <button
+                        type="button"
+                        aria-pressed={showUnavailableTargets}
+                        onClick={() => setShowUnavailableTargets((prev) => !prev)}
+                        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+                          showUnavailableTargets
+                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+                            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+                        }`}
+                      >
+                        {showUnavailableTargets ? (
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} (
+                          {hiddenInGameCount})
+                        </span>
+                      </button>
+                    )}
                   </div>
                 }
               />
@@ -1553,53 +1752,71 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </p>
             </div>
           ) : filteredItems.length === 0 ? (
-            <FilteredEmptyState
-              title="No shortlisted players match your active filters"
-              description="Adjust your position, deal-type, range, role fit, attribute, or search filters to view available targets in your shortlist."
-              activeFilters={
-                [
-                  ...(tierFilter !== 'ALL'
-                    ? [
-                        {
-                          label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
-                          tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
-                        },
-                      ]
-                    : []),
-                  ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
-                  ...(hasActiveNumericRange(numericRanges.age)
-                    ? [{ label: 'Age Range', tone: 'sky' as const }]
-                    : []),
-                  ...(hasActiveNumericRange(numericRanges.wage)
-                    ? [{ label: 'Wage Range', tone: 'sky' as const }]
-                    : []),
-                  ...(hasActiveNumericRange(numericRanges.fee)
-                    ? [{ label: 'Est. Fee Range', tone: 'sky' as const }]
-                    : []),
-                  ...(hasActiveNumericRange(numericRanges.expiryMonths)
-                    ? [{ label: 'Expiry Range', tone: 'sky' as const }]
-                    : []),
-                  ...(ipRoleFilter !== 'ALL'
-                    ? [{ label: `IP: ${ipRoleFilter}`, tone: 'emerald' as const }]
-                    : []),
-                  ...(oopRoleFilter !== 'ALL'
-                    ? [{ label: `OOP: ${oopRoleFilter}`, tone: 'emerald' as const }]
-                    : []),
-                  ...(attributeRules.length > 0
-                    ? [
-                        {
-                          label: `${attributeRules.length} Attr Rule${attributeRules.length === 1 ? '' : 's'}`,
-                          tone: 'amber' as const,
-                        },
-                      ]
-                    : []),
-                  ...(search.trim()
-                    ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                    : []),
-                ] satisfies FilteredEmptyStateBadge[]
-              }
-              onReset={handleResetAllFilters}
-            />
+            !showUnavailableTargets && hiddenInGameCount > 0 && !hasAnyActiveFilter ? (
+              <FilteredEmptyState
+                title={`All ${hiddenInGameCount} shortlisted ${hiddenInGameCount === 1 ? 'target is' : 'targets are'} hidden`}
+                description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
+                activeFilters={[{ label: `${hiddenInGameCount} Hidden`, tone: 'amber' }]}
+                resetLabel={`Reveal ${hiddenInGameCount} Hidden ${hiddenInGameCount === 1 ? 'Target' : 'Targets'}`}
+                onReset={() => setShowUnavailableTargets(true)}
+              />
+            ) : (
+              <FilteredEmptyState
+                title="No shortlisted players match your active filters"
+                description="Adjust your position, deal-type, range, role fit, attribute, or search filters to view available targets in your shortlist."
+                activeFilters={
+                  [
+                    ...(tierFilter !== 'ALL'
+                      ? [
+                          {
+                            label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
+                            tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
+                          },
+                        ]
+                      : []),
+                    ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
+                    ...(hasActiveNumericRange(numericRanges.age)
+                      ? [{ label: 'Age Range', tone: 'sky' as const }]
+                      : []),
+                    ...(hasActiveNumericRange(numericRanges.wage)
+                      ? [{ label: 'Wage Range', tone: 'sky' as const }]
+                      : []),
+                    ...(hasActiveNumericRange(numericRanges.fee)
+                      ? [{ label: 'Est. Fee Range', tone: 'sky' as const }]
+                      : []),
+                    ...(hasActiveNumericRange(numericRanges.expiryMonths)
+                      ? [{ label: 'Expiry Range', tone: 'sky' as const }]
+                      : []),
+                    ...(ipRoleFilter !== 'ALL'
+                      ? [{ label: `IP: ${ipRoleFilter}`, tone: 'emerald' as const }]
+                      : []),
+                    ...(oopRoleFilter !== 'ALL'
+                      ? [{ label: `OOP: ${oopRoleFilter}`, tone: 'emerald' as const }]
+                      : []),
+                    ...(attributeRules.length > 0
+                      ? [
+                          {
+                            label: `${attributeRules.length} Attr Rule${attributeRules.length === 1 ? '' : 's'}`,
+                            tone: 'amber' as const,
+                          },
+                        ]
+                      : []),
+                    ...(search.trim()
+                      ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
+                      : []),
+                  ] satisfies FilteredEmptyStateBadge[]
+                }
+                onReset={handleResetAllFilters}
+                secondaryAction={
+                  !showUnavailableTargets && hiddenInGameCount > 0
+                    ? {
+                        label: `Reveal ${hiddenInGameCount} Hidden ${hiddenInGameCount === 1 ? 'Target' : 'Targets'}`,
+                        onClick: () => setShowUnavailableTargets(true),
+                      }
+                    : undefined
+                }
+              />
+            )
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
               {visibleItems.map((item) => {
@@ -1619,8 +1836,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     : MISSING_VALUE;
 
                 const quote = agentQuotes[String(target.uid)] ?? null;
-                const quoteBadge = quote ? formatAgentQuoteBadge(quote) : null;
-                const isNotInterested = quote?.interest === 'not_interested';
+                const quoteBadge = quote ? formatAgentQuoteBadge(quote, currencySymbol) : null;
+                const unavailableReason = getShortlistUnavailableReason(target, quote);
+                const isDismissedOrUnwilling =
+                  Boolean(quote?.dismissReason) || quote?.interest === 'not_interested';
+                const diffBadges = watchlistDiff?.changesByUid[target.uid]?.badges ?? [];
+                const isDismissMenuOpen = dismissMenuTargetUid === target.uid;
                 const cardSelectionId = adviceSelectionKey(item);
                 const isCardSelected = selection.isSelected(cardSelectionId);
 
@@ -1628,7 +1849,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <article
                     key={target.uid || target.name}
                     className={`relative rounded-xl border p-3 sm:p-4 space-y-2 sm:space-y-2.5 text-left transition hover:border-emerald-400/60 ${
-                      isNotInterested ? 'opacity-65 ' : ''
+                      unavailableReason ? 'opacity-65 ' : ''
                     }${
                       isCardSelected
                         ? 'border-emerald-500/70 bg-emerald-950/20'
@@ -1671,6 +1892,40 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             · {target.currentClub || 'Free Agent'}
                           </p>
                         </div>
+                        {(onSaveAgentQuote || onClearAgentQuote) && (
+                          <div className="relative z-10 shrink-0">
+                            {isDismissedOrUnwilling ? (
+                              <button
+                                type="button"
+                                onClick={() => handleRestoreDismissedTarget(target)}
+                                aria-label={`Restore ${target.name} to active shortlist`}
+                                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-1 type-meta font-semibold text-emerald-200 transition cursor-pointer"
+                              >
+                                <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>Restore</span>
+                              </button>
+                            ) : onSaveAgentQuote ? (
+                              <button
+                                type="button"
+                                aria-expanded={isDismissMenuOpen}
+                                aria-label={`Dismiss ${target.name} from active shortlist`}
+                                onClick={() =>
+                                  setDismissMenuTargetUid((prev) =>
+                                    prev === target.uid ? null : target.uid,
+                                  )
+                                }
+                                className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
+                                  isDismissMenuOpen
+                                    ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                                    : 'border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 hover:text-rose-200'
+                                }`}
+                              >
+                                <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span>Dismiss</span>
+                              </button>
+                            ) : null}
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge
@@ -1679,8 +1934,48 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         >
                           {item.tierLabel}
                         </StatusBadge>
+                        {target.transferValueState === 'capped' && (
+                          <StatusBadge tone="warning">Not For Sale</StatusBadge>
+                        )}
+                        {diffBadges.map((badge, idx) => (
+                          <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
+                            {badge.label}
+                          </StatusBadge>
+                        ))}
                       </div>
                     </div>
+
+                    {isDismissMenuOpen && onSaveAgentQuote && (
+                      <div
+                        role="group"
+                        aria-label={`Dismiss reason for ${target.name}`}
+                        className="relative z-10 surface-recessed rounded-lg p-2 space-y-1.5"
+                      >
+                        <div className="type-meta font-semibold text-slate-300">
+                          Dismiss reason:
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              'unwilling',
+                              'too_expensive',
+                              'wrong_profile',
+                              'signed_elsewhere',
+                              'other',
+                            ] as const
+                          ).map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => handleQuickDismissTarget(target, reason)}
+                              className="min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-2 py-1 type-meta font-semibold text-rose-200 transition cursor-pointer"
+                            >
+                              {AGENT_QUOTE_DISMISS_REASON_LABELS[reason]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {quoteBadge && (
                       <div className="flex flex-wrap items-center gap-1.5">
