@@ -860,3 +860,66 @@ test('R229: evaluateInGameShortlist preserves sparse-attribute archetype parity,
     `Expected 300-target shortlist eval <1000ms, got ${elapsedMs.toFixed(1)}ms`,
   );
 });
+
+test('R399: shortlistAdviceEngine classifies 1m imminent and legacy 0m targets with valid expires as pre_contract with £0 fee while keeping unknown expiry as cash_fee', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk-1', name: 'Starter GK', position: 'GK', wagePw: 400 }),
+    makeSquadPlayer({ id: 'mc-1', name: 'Starter CM', position: 'MC', wagePw: 450 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '20/06/2027', {
+    balanceNum: 200_000,
+    wagePayrollWeekly: 850,
+    wageBudgetWeekly: 2000,
+  });
+
+  const result = evaluateInGameShortlist({
+    shortlistTargets: [
+      makeShortlistTarget({
+        uid: 9301,
+        name: 'Imminent 1m CM',
+        primaryPosition: 'MC',
+        isFreeAgent: false,
+        contractExpiryMonths: 1,
+        expires: '30/06/2027',
+        transferValue: 50_000,
+        transferValueState: 'ok',
+        currentWagePw: 350,
+      }),
+      makeShortlistTarget({
+        uid: 9302,
+        name: 'Legacy 0m Valid Date CM',
+        primaryPosition: 'MC',
+        isFreeAgent: false,
+        contractExpiryMonths: 0,
+        expires: '30/06/2027',
+        transferValue: 50_000,
+        transferValueState: 'ok',
+        currentWagePw: 350,
+      }),
+      makeShortlistTarget({
+        uid: 9303,
+        name: 'Unknown Expiry CM',
+        primaryPosition: 'MC',
+        isFreeAgent: false,
+        contractExpiryMonths: 0,
+        expires: null,
+        transferValue: 50_000,
+        transferValueState: 'ok',
+        currentWagePw: 350,
+      }),
+    ],
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 100_000,
+  });
+
+  const byUid = Object.fromEntries(result.items.map((item) => [item.target.uid, item]));
+  assert.equal(byUid[9301]?.budget.dealRoute, 'pre_contract');
+  assert.equal(byUid[9301]?.budget.estimatedFee, 0);
+
+  assert.equal(byUid[9302]?.budget.dealRoute, 'pre_contract');
+  assert.equal(byUid[9302]?.budget.estimatedFee, 0);
+
+  assert.equal(byUid[9303]?.budget.dealRoute, 'cash_fee');
+  assert.equal(byUid[9303]?.budget.estimatedFee, 50_000);
+});

@@ -1140,10 +1140,12 @@ function estimateContractExpiryMonths(
   const expiryDate = parseFmDate(expires);
   if (!expiryDate) return 0;
   const ref = parseFmDate(referenceDate, { allowBareYear: false }) ?? new Date();
+  const refDayStart = Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate());
+  if (expiryDate.getTime() < refDayStart) return 0;
   const months =
     (expiryDate.getUTCFullYear() - ref.getUTCFullYear()) * 12 +
     (expiryDate.getUTCMonth() - ref.getUTCMonth());
-  return Math.max(0, months);
+  return Math.max(1, months);
 }
 
 function splitExportPositions(rawPosition: string | undefined): {

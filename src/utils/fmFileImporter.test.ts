@@ -607,3 +607,29 @@ test('R384: mergeParsedPlayersIntoSquad leaves existing squad untouched when par
   assert.equal(emptyRes.replacedCount, 0);
   assert.equal(emptyRes.updatedSquad, starterSquad.updatedSquad);
 });
+
+test('R399: mapParsedPlayersToRecruitmentTargets returns 1m for valid same-month dates on/after ref and 0m for past or missing dates', () => {
+  const targets = mapParsedPlayersToRecruitmentTargets(
+    [
+      { name: 'Zero Day Target', position: 'MC', expires: '20/06/2027' },
+      { name: 'Ten Day Target', position: 'MC', expires: '30/06/2027' },
+      { name: 'Fifteen Day Target', position: 'MC', expires: '05/07/2027' },
+      { name: 'Sixteen Day Target', position: 'MC', expires: '06/07/2027' },
+      { name: 'Past Same Month', position: 'MC', expires: '19/06/2027' },
+      { name: 'Past Prior Month', position: 'MC', expires: '31/05/2027' },
+      { name: 'Missing Date', position: 'MC' },
+      { name: 'Unparseable Date', position: 'MC', expires: 'Unknown' },
+    ],
+    { referenceDate: '20/06/2027' },
+  );
+
+  const byName = Object.fromEntries(targets.map((t) => [t.name, t.contractExpiryMonths]));
+  assert.equal(byName['Zero Day Target'], 1);
+  assert.equal(byName['Ten Day Target'], 1);
+  assert.equal(byName['Fifteen Day Target'], 1);
+  assert.equal(byName['Sixteen Day Target'], 1);
+  assert.equal(byName['Past Same Month'], 0);
+  assert.equal(byName['Past Prior Month'], 0);
+  assert.equal(byName['Missing Date'], 0);
+  assert.equal(byName['Unparseable Date'], 0);
+});

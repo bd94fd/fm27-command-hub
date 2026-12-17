@@ -756,3 +756,132 @@ test('R373: captures optional visible personality and mentoringGroups, stays bac
   const serialized = JSON.stringify({ snap1, snap2, diff });
   assert.doesNotMatch(serialized, /"ca"|"pa"|"currentAbility"|"potentialAbility"/i);
 });
+
+test('R399: computeShortlistWatchlistDiff emits Bosman badge for 1m imminent and legacy 0m targets with valid expires date, and skips unknown expiry', () => {
+  const baseSnap = buildProgressionSnapshot(
+    '2026-12-01',
+    'KVV Zelzate',
+    [makePlayer(1, 'Keeper', 25, { reflexes: 13 })],
+    '2026-12-01T00:00:00Z',
+    [
+      {
+        uid: 9101,
+        name: 'Imminent 1m Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival A',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 8,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9102,
+        name: 'Legacy 0m Imminent Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival B',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 8,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9103,
+        name: 'Unknown Expiry Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival C',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 8,
+        expires: null,
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const latestSnap = buildProgressionSnapshot(
+    '2027-06-20',
+    'KVV Zelzate',
+    [makePlayer(1, 'Keeper', 25, { reflexes: 13 })],
+    '2027-06-20T00:00:00Z',
+    [
+      {
+        uid: 9101,
+        name: 'Imminent 1m Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival A',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 1,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9102,
+        name: 'Legacy 0m Imminent Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival B',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 0,
+        expires: '30/06/2027',
+        demandedWageEur: 0,
+        attributes: {},
+      },
+      {
+        uid: 9103,
+        name: 'Unknown Expiry Target',
+        age: 24,
+        nationality: 'Belgium',
+        primaryPosition: 'MC',
+        currentClub: 'Rival C',
+        currentWagePw: 5000,
+        transferValue: 100000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 0,
+        expires: null,
+        demandedWageEur: 0,
+        attributes: {},
+      },
+    ],
+  );
+
+  const report = computeShortlistWatchlistDiff(baseSnap, latestSnap);
+  assert.ok(
+    (report.changesByUid[9101]?.badges ?? []).some(
+      (b) => b.kind === 'expiring_contract' && b.label === 'Bosman ≤6m',
+    ),
+  );
+  assert.ok(
+    (report.changesByUid[9102]?.badges ?? []).some(
+      (b) => b.kind === 'expiring_contract' && b.label === 'Bosman ≤6m',
+    ),
+  );
+  assert.equal(report.changesByUid[9103], undefined);
+});

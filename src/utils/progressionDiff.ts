@@ -9,6 +9,7 @@ import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
+import { parseFmDate } from './fmDate';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import {
@@ -371,6 +372,10 @@ function buildShortlistTargetSnapshots(
       Number.isFinite(target.contractExpiryMonths)
         ? Math.max(0, Math.round(target.contractExpiryMonths))
         : 0;
+    const expires =
+      typeof target.expires === 'string' && target.expires.trim()
+        ? target.expires.trim()
+        : undefined;
 
     byUid[cleanUid] = {
       uid: cleanUid,
@@ -380,6 +385,7 @@ function buildShortlistTargetSnapshots(
       ...(target.transferValueState ? { transferValueState: target.transferValueState } : {}),
       currentWagePw,
       contractExpiryMonths,
+      ...(expires ? { expires } : {}),
       isFreeAgent: Boolean(target.isFreeAgent),
       minReleaseClause: extractMinReleaseClause(target),
     };
@@ -1236,21 +1242,19 @@ export function computeShortlistWatchlistDiff(
 
     // 4. Expiring contract window transitions (Bosman <=6m or Expiring <=12m)
     if (!curr.isFreeAgent) {
-      if (
-        base.contractExpiryMonths > 6 &&
-        curr.contractExpiryMonths <= 6 &&
+      const currExpiryMonths =
         curr.contractExpiryMonths > 0
-      ) {
+          ? curr.contractExpiryMonths
+          : curr.contractExpiryMonths === 0 && parseFmDate(curr.expires) !== null
+            ? 1
+            : 0;
+      if (base.contractExpiryMonths > 6 && currExpiryMonths <= 6 && currExpiryMonths > 0) {
         badges.push({
           kind: 'expiring_contract',
           label: 'Bosman ≤6m',
           tone: 'positive',
         });
-      } else if (
-        base.contractExpiryMonths > 12 &&
-        curr.contractExpiryMonths <= 12 &&
-        curr.contractExpiryMonths > 0
-      ) {
+      } else if (base.contractExpiryMonths > 12 && currExpiryMonths <= 12 && currExpiryMonths > 0) {
         badges.push({
           kind: 'expiring_contract',
           label: 'Expiring ≤12m',
