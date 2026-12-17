@@ -17,6 +17,8 @@ import {
   type OutputPizzaDomain,
   type OutputPizzaSlice,
 } from '../../utils/playerOutputPizza';
+import { buildRadialWedgePath, computeRadialSpokeLabelLayout } from './chartScaleHelpers';
+import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface OutputPercentilePizzaChartProps {
   player: PlayerRecord;
@@ -57,21 +59,6 @@ const DOMAIN_COLORS: Record<
   },
 };
 
-function describeWedgePath(
-  cx: number,
-  cy: number,
-  radius: number,
-  startAngle: number,
-  endAngle: number,
-): string {
-  const x1 = cx + radius * Math.cos(startAngle);
-  const y1 = cy + radius * Math.sin(startAngle);
-  const x2 = cx + radius * Math.cos(endAngle);
-  const y2 = cy + radius * Math.sin(endAngle);
-  const largeArcFlag = endAngle - startAngle > Math.PI ? 1 : 0;
-  return `M ${cx.toFixed(2)} ${cy.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${radius.toFixed(2)} ${radius.toFixed(2)} 0 ${largeArcFlag} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
-}
-
 export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProps> = ({
   player,
   squadPlayers = [],
@@ -100,11 +87,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
   const activeSlice: OutputPizzaSlice | null =
     model.slices.find((s) => s.key === activeKey) ?? null;
 
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = size * 0.31;
-  const pad = 44;
-  const radialBox = { viewBox: `${-pad} ${-pad} ${size + pad * 2} ${size + pad * 2}` };
+  const fallbackCanvas = Math.max(320, Math.round(size + 30));
   const sliceCount = Math.max(1, model.slices.length);
   const sliceAngle = (Math.PI * 2) / sliceCount;
 
@@ -175,122 +158,136 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
             <div className="md:col-span-6 flex flex-col items-center min-w-0">
-              <svg
-                viewBox={radialBox.viewBox}
-                role="img"
-                aria-label={`Season per-90 output percentile pizza chart for ${model.playerName}`}
-                className="w-full max-w-[300px] h-auto select-none"
+              <ResponsiveChartFrame
+                fallbackWidth={fallbackCanvas}
+                minWidth={280}
+                maxWidth={380}
+                height={(w) => w}
+                className="flex justify-center"
               >
-                {[0.25, 0.5, 0.75, 1].map((frac) => (
-                  <circle
-                    key={frac}
-                    cx={cx}
-                    cy={cy}
-                    r={maxR * frac}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={frac === 1 ? 1.1 : 0.7}
-                    strokeDasharray={frac === 0.5 ? '2 2' : undefined}
-                    className="text-slate-700/75"
-                  />
-                ))}
-
-                {model.slices.map((slice, idx) => {
-                  const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
-                  const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
-                  const midAngle = (startAngle + endAngle) / 2;
-                  const colors = DOMAIN_COLORS[slice.domain];
-                  const isSelected = activeKey === slice.key;
-                  const hasData = slice.percentile !== null;
-                  const pct = slice.percentile ?? 0;
-                  const radius = hasData ? Math.max(maxR * 0.14, (pct / 100) * maxR) : maxR * 0.2;
-
-                  const lx = cx + (maxR + 24) * Math.cos(midAngle);
-                  const ly = cy + (maxR + 22) * Math.sin(midAngle);
-                  const anchor =
-                    Math.cos(midAngle) > 0.25
-                      ? 'start'
-                      : Math.cos(midAngle) < -0.25
-                        ? 'end'
-                        : 'middle';
-
+                {({ width, height }) => {
+                  const cx = width / 2;
+                  const cy = height / 2;
+                  const maxR = Math.min(width, height) * 0.27;
                   return (
-                    <g
-                      key={slice.key}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredKey(slice.key)}
-                      onMouseLeave={() => setHoveredKey(null)}
-                      onClick={() =>
-                        setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
-                      }
+                    <svg
+                      width={width}
+                      height={height}
+                      viewBox={`0 0 ${width} ${height}`}
+                      role="img"
+                      aria-label={`Season per-90 output percentile pizza chart for ${model.playerName}`}
+                      className="block select-none"
                     >
-                      <path
-                        d={describeWedgePath(cx, cy, maxR, startAngle, endAngle)}
-                        fill="rgba(15, 23, 42, 0.45)"
-                        stroke="rgba(51, 65, 85, 0.55)"
-                        strokeWidth={0.7}
-                      />
-                      {hasData ? (
-                        <path
-                          d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
-                          fill={colors.fill}
-                          fillOpacity={isSelected ? 0.92 : 0.72}
-                          stroke={isSelected ? '#ffffff' : colors.stroke}
-                          strokeWidth={isSelected ? 1.8 : 1.1}
-                        />
-                      ) : (
-                        <path
-                          d={describeWedgePath(cx, cy, radius, startAngle, endAngle)}
-                          fill="none"
-                          stroke="rgba(148, 163, 184, 0.45)"
-                          strokeDasharray="2 2"
-                          strokeWidth={1}
-                        />
-                      )}
-                      <text
-                        x={lx}
-                        y={ly}
-                        fontSize={10}
-                        textAnchor={anchor}
-                        dominantBaseline="middle"
-                        className={`font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
-                      >
-                        {slice.shortLabel}
-                      </text>
-                      {hasData && (
-                        <text
-                          x={
-                            cx +
-                            Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.cos(midAngle)
-                          }
-                          y={
-                            cy +
-                            Math.min(maxR - 11, Math.max(22, radius * 0.68)) * Math.sin(midAngle)
-                          }
-                          fontSize={10}
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          className="font-mono font-bold fill-slate-950"
-                        >
-                          {pct}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
+                      <RadialConcentricRings cx={cx} cy={cy} maxR={maxR} />
 
-                <circle cx={cx} cy={cy} r={17} fill="#0f172a" stroke="#334155" strokeWidth={1.1} />
-                <text
-                  x={cx}
-                  y={cy}
-                  fontSize={10}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  className="font-mono font-bold fill-slate-200"
-                >
-                  {model.minutes}m
-                </text>
-              </svg>
+                      {model.slices.map((slice, idx) => {
+                        const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
+                        const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
+                        const midAngle = (startAngle + endAngle) / 2;
+                        const colors = DOMAIN_COLORS[slice.domain];
+                        const isSelected = activeKey === slice.key;
+                        const hasData = slice.percentile !== null;
+                        const pct = slice.percentile ?? 0;
+                        const radius = hasData
+                          ? Math.max(maxR * 0.16, (pct / 100) * maxR)
+                          : maxR * 0.2;
+
+                        const labelLayout = computeRadialSpokeLabelLayout({
+                          cx,
+                          cy,
+                          radius: maxR,
+                          angle: midAngle,
+                          offsetX: 14,
+                          offsetY: 20,
+                          stacked: false,
+                        });
+
+                        return (
+                          <g
+                            key={slice.key}
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredKey(slice.key)}
+                            onMouseLeave={() => setHoveredKey(null)}
+                            onClick={() =>
+                              setPinnedKey((prev) => (prev === slice.key ? null : slice.key))
+                            }
+                          >
+                            <path
+                              d={buildRadialWedgePath(cx, cy, maxR, startAngle, endAngle)}
+                              fill="rgba(15, 23, 42, 0.45)"
+                              stroke="rgba(51, 65, 85, 0.55)"
+                              strokeWidth={0.7}
+                            />
+                            {hasData ? (
+                              <path
+                                d={buildRadialWedgePath(cx, cy, radius, startAngle, endAngle)}
+                                fill={colors.fill}
+                                fillOpacity={isSelected ? 0.92 : 0.72}
+                                stroke={isSelected ? '#ffffff' : colors.stroke}
+                                strokeWidth={isSelected ? 1.8 : 1.1}
+                              />
+                            ) : (
+                              <path
+                                d={buildRadialWedgePath(cx, cy, radius, startAngle, endAngle)}
+                                fill="none"
+                                stroke="rgba(148, 163, 184, 0.45)"
+                                strokeDasharray="2 2"
+                                strokeWidth={1}
+                              />
+                            )}
+                            <text
+                              x={labelLayout.x}
+                              y={labelLayout.labelY}
+                              textAnchor={labelLayout.textAnchor}
+                              dominantBaseline="middle"
+                              className={`type-meta font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
+                            >
+                              {slice.shortLabel}
+                            </text>
+                            {hasData && (
+                              <text
+                                x={
+                                  cx +
+                                  Math.min(maxR - 12, Math.max(32, radius * 0.68)) *
+                                    Math.cos(midAngle)
+                                }
+                                y={
+                                  cy +
+                                  Math.min(maxR - 12, Math.max(32, radius * 0.68)) *
+                                    Math.sin(midAngle)
+                                }
+                                textAnchor="middle"
+                                dominantBaseline="middle"
+                                className="type-meta font-mono tabular-nums font-bold fill-slate-950"
+                              >
+                                {pct}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={22}
+                        fill="#0f172a"
+                        stroke="#334155"
+                        strokeWidth={1.1}
+                      />
+                      <text
+                        x={cx}
+                        y={cy}
+                        textAnchor="middle"
+                        dominantBaseline="middle"
+                        className="type-meta font-mono tabular-nums font-bold fill-slate-200"
+                      >
+                        {model.minutes}m
+                      </text>
+                    </svg>
+                  );
+                }}
+              </ResponsiveChartFrame>
 
               <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
                 {uniqueDomains.map((domain) => (

@@ -731,7 +731,7 @@ export function buildReportCardSvg(model: ReportCardModel): string {
   parts.push('<rect width="100%" height="100%" fill="#0f172a"/>');
   parts.push(`<rect x="0" y="0" width="100%" height="10" fill="#10b981"/>`);
   parts.push(
-    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#64748b">${escapeXml(
+    `<text x="${pad}" y="${pad + 44}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="26" letter-spacing="4" fill="#94a3b8">${escapeXml(
       `FM27 COMMAND HUB · ${model.title.toUpperCase()}`,
     )}</text>`,
   );
@@ -821,7 +821,7 @@ export function buildReportCardSvg(model: ReportCardModel): string {
     });
   }
   parts.push(
-    `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#64748b">${escapeXml(
+    `<text x="${pad}" y="${height - 56}" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#94a3b8">${escapeXml(
       fit(`${model.generatedLabel}. ${model.footer}`, 92),
     )}</text>`,
   );

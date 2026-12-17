@@ -3,12 +3,13 @@ import type { PlayerRecord } from '../../types/fm27';
 import type { PercentilePizzaSlice } from '../../utils/cardIntelligenceEngine';
 import type { PlayerProgressionPoint } from '../../utils/progressionDiff';
 import {
-  getPaddedRadialViewBox,
   getResponsiveChartBox,
   resolveTouchTooltipSelection,
 } from '../../utils/mobileChartHelpers';
 import { useCompactChartViewport } from '../ChartRankedListToggle';
 import { ChartPointInspector } from './ChartPointInspector';
+import { buildRadialWedgePath, computeRadialSpokeLabelLayout } from './chartScaleHelpers';
+import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 interface RadarAxis {
   key: keyof PlayerRecord['attributes'];
@@ -52,169 +53,197 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
   const [hoveredAxisKey, setHoveredAxisKey] = useState<string | null>(null);
 
   const axes = isGkPlayer(player) ? GK_AXES : OUTFIELD_AXES;
-  const cx = size / 2;
-  const cy = size / 2;
-  const radius = size * 0.34;
   const rings = [5, 10, 15, 20];
-  const radialBox = getPaddedRadialViewBox(size, 30);
+  const fallbackCanvas = Math.max(320, Math.round(size + 60));
 
-  const getPoint = (axisIndex: number, value: number): [number, number] => {
-    const angle = (Math.PI * 2 * axisIndex) / axes.length - Math.PI / 2;
-    const clamped = Math.min(20, Math.max(1, value || 1));
-    const r = (clamped / 20) * radius;
-    return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
-  };
-
-  const toPolygon = (p: PlayerRecord): string =>
-    axes
-      .map((ax, idx) => {
-        const val = Number(p.attributes?.[ax.key] ?? 10);
-        const [x, y] = getPoint(idx, val);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-
-  const primaryPoints = toPolygon(player);
-  const comparePoints = comparePlayer ? toPolygon(comparePlayer) : null;
   const activeAxisKey = resolveTouchTooltipSelection(pinnedAxisKey, hoveredAxisKey);
   const activeAxis = axes.find((a) => a.key === activeAxisKey) ?? null;
 
   return (
     <div className="flex flex-col items-center w-full min-w-0">
-      <svg
-        viewBox={radialBox.viewBox}
-        role="img"
-        aria-label={`Attribute radar for ${player.name}${comparePlayer ? ` vs ${comparePlayer.name}` : ''}`}
-        className="w-full max-w-[300px] h-auto select-none"
+      <ResponsiveChartFrame
+        fallbackWidth={fallbackCanvas}
+        minWidth={280}
+        maxWidth={360}
+        height={(w) => w}
+        className="flex justify-center"
       >
-        {/* Concentric grid polygons */}
-        {rings.map((ringVal) => {
-          const pts = axes
-            .map((_, idx) => {
-              const [x, y] = getPoint(idx, ringVal);
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            })
-            .join(' ');
-          return (
-            <polygon
-              key={ringVal}
-              points={pts}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={ringVal === 20 ? 1.2 : 0.75}
-              className="text-slate-700/70"
-            />
-          );
-        })}
+        {({ width, height }) => {
+          const cx = width / 2;
+          const cy = height / 2;
+          const radius = Math.min(width, height) * 0.27;
 
-        {/* Axis spokes & tappable labels */}
-        {axes.map((ax, idx) => {
-          const [xEnd, yEnd] = getPoint(idx, 20);
-          const angle = (Math.PI * 2 * idx) / axes.length - Math.PI / 2;
-          const lx = cx + (radius + 23) * Math.cos(angle);
-          const ly = cy + (radius + 21) * Math.sin(angle);
-          const pVal = Number(player.attributes?.[ax.key] ?? 10);
-          const isSelected = activeAxisKey === ax.key;
+          const getPoint = (axisIndex: number, value: number): [number, number] => {
+            const angle = (Math.PI * 2 * axisIndex) / axes.length - Math.PI / 2;
+            const clamped = Math.min(20, Math.max(1, value || 1));
+            const r = (clamped / 20) * radius;
+            return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+          };
+
+          const toPolygon = (p: PlayerRecord): string =>
+            axes
+              .map((ax, idx) => {
+                const val = Number(p.attributes?.[ax.key] ?? 10);
+                const [x, y] = getPoint(idx, val);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+              })
+              .join(' ');
+
+          const primaryPoints = toPolygon(player);
+          const comparePoints = comparePlayer ? toPolygon(comparePlayer) : null;
+
           return (
-            <g
-              key={ax.key}
-              onMouseEnter={() => setHoveredAxisKey(ax.key)}
-              onMouseLeave={() => setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))}
-              onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
-              className="cursor-pointer"
+            <svg
+              width={width}
+              height={height}
+              viewBox={`0 0 ${width} ${height}`}
+              role="img"
+              aria-label={`Attribute radar for ${player.name}${comparePlayer ? ` vs ${comparePlayer.name}` : ''}`}
+              className="block select-none"
             >
-              <line
-                x1={cx}
-                y1={cy}
-                x2={xEnd}
-                y2={yEnd}
-                stroke="currentColor"
-                strokeWidth={isSelected ? 1.4 : 0.75}
-                className={isSelected ? 'text-emerald-400/80' : 'text-slate-700/70'}
+              {/* Concentric grid polygons */}
+              {rings.map((ringVal) => {
+                const pts = axes
+                  .map((_, idx) => {
+                    const [x, y] = getPoint(idx, ringVal);
+                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                  })
+                  .join(' ');
+                return (
+                  <polygon
+                    key={ringVal}
+                    points={pts}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={ringVal === 20 ? 1.2 : 0.75}
+                    className="text-slate-700/70"
+                  />
+                );
+              })}
+
+              {/* Axis spokes & tappable labels */}
+              {axes.map((ax, idx) => {
+                const [xEnd, yEnd] = getPoint(idx, 20);
+                const angle = (Math.PI * 2 * idx) / axes.length - Math.PI / 2;
+                const labelLayout = computeRadialSpokeLabelLayout({
+                  cx,
+                  cy,
+                  radius,
+                  angle,
+                  offsetX: 14,
+                  offsetY: 22,
+                  lineGap: 16,
+                  stacked: true,
+                });
+                const pVal = Number(player.attributes?.[ax.key] ?? 10);
+                const isSelected = activeAxisKey === ax.key;
+                return (
+                  <g
+                    key={ax.key}
+                    onMouseEnter={() => setHoveredAxisKey(ax.key)}
+                    onMouseLeave={() =>
+                      setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
+                    }
+                    onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
+                    className="cursor-pointer"
+                  >
+                    <line
+                      x1={cx}
+                      y1={cy}
+                      x2={xEnd}
+                      y2={yEnd}
+                      stroke="currentColor"
+                      strokeWidth={isSelected ? 1.4 : 0.75}
+                      className={isSelected ? 'text-emerald-400/80' : 'text-slate-700/70'}
+                    />
+                    <circle cx={labelLayout.x} cy={labelLayout.y} r={22} fill="transparent" />
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.labelY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className={`type-meta font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
+                    >
+                      {ax.label}
+                    </text>
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.valueY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className="fill-emerald-400 type-meta font-mono tabular-nums"
+                    >
+                      {pVal}
+                      {comparePlayer ? `/${Number(comparePlayer.attributes?.[ax.key] ?? 10)}` : ''}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Compare player polygon */}
+              {comparePoints && (
+                <polygon
+                  points={comparePoints}
+                  fill="rgba(56, 189, 248, 0.22)"
+                  stroke="#38bdf8"
+                  strokeWidth={2}
+                />
+              )}
+
+              {/* Primary player polygon */}
+              <polygon
+                points={primaryPoints}
+                fill="rgba(16, 185, 129, 0.28)"
+                stroke="#10b981"
+                strokeWidth={2}
               />
-              <circle cx={lx} cy={ly + 4} r={20} fill="transparent" />
-              <text
-                x={lx}
-                y={ly}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className={`text-2xs font-semibold ${isSelected ? 'fill-white' : 'fill-slate-300'}`}
-              >
-                {ax.label}
-              </text>
-              <text
-                x={lx}
-                y={ly + 12}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="fill-emerald-400 type-meta font-mono tabular-nums"
-              >
-                {pVal}
-                {comparePlayer ? `/${Number(comparePlayer.attributes?.[ax.key] ?? 10)}` : ''}
-              </text>
-            </g>
+
+              {/* Vertex dots with generous touch hit areas */}
+              {axes.map((ax, idx) => {
+                const [x, y] = getPoint(idx, Number(player.attributes?.[ax.key] ?? 10));
+                const isSelected = activeAxisKey === ax.key;
+                return (
+                  <g
+                    key={`dot-p1-${ax.key}`}
+                    onMouseEnter={() => setHoveredAxisKey(ax.key)}
+                    onMouseLeave={() =>
+                      setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))
+                    }
+                    onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
+                    className="cursor-pointer"
+                  >
+                    <circle cx={x} cy={y} r={14} fill="transparent" />
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={isSelected ? 4.8 : 3.2}
+                      fill="#34d399"
+                      stroke={isSelected ? '#ffffff' : '#022c22'}
+                      strokeWidth={isSelected ? 1.5 : 1}
+                    />
+                  </g>
+                );
+              })}
+              {comparePlayer &&
+                axes.map((ax, idx) => {
+                  const [x, y] = getPoint(idx, Number(comparePlayer.attributes?.[ax.key] ?? 10));
+                  const isSelected = activeAxisKey === ax.key;
+                  return (
+                    <circle
+                      key={`dot-p2-${ax.key}`}
+                      cx={x}
+                      cy={y}
+                      r={isSelected ? 4.2 : 3}
+                      fill="#38bdf8"
+                      stroke={isSelected ? '#ffffff' : '#082f49'}
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+            </svg>
           );
-        })}
-
-        {/* Compare player polygon */}
-        {comparePoints && (
-          <polygon
-            points={comparePoints}
-            fill="rgba(56, 189, 248, 0.22)"
-            stroke="#38bdf8"
-            strokeWidth={2}
-          />
-        )}
-
-        {/* Primary player polygon */}
-        <polygon
-          points={primaryPoints}
-          fill="rgba(16, 185, 129, 0.28)"
-          stroke="#10b981"
-          strokeWidth={2}
-        />
-
-        {/* Vertex dots with generous touch hit areas */}
-        {axes.map((ax, idx) => {
-          const [x, y] = getPoint(idx, Number(player.attributes?.[ax.key] ?? 10));
-          const isSelected = activeAxisKey === ax.key;
-          return (
-            <g
-              key={`dot-p1-${ax.key}`}
-              onMouseEnter={() => setHoveredAxisKey(ax.key)}
-              onMouseLeave={() => setHoveredAxisKey((curr) => (curr === ax.key ? null : curr))}
-              onClick={() => setPinnedAxisKey((curr) => (curr === ax.key ? null : ax.key))}
-              className="cursor-pointer"
-            >
-              <circle cx={x} cy={y} r={14} fill="transparent" />
-              <circle
-                cx={x}
-                cy={y}
-                r={isSelected ? 4.8 : 3.2}
-                fill="#34d399"
-                stroke={isSelected ? '#ffffff' : '#022c22'}
-                strokeWidth={isSelected ? 1.5 : 1}
-              />
-            </g>
-          );
-        })}
-        {comparePlayer &&
-          axes.map((ax, idx) => {
-            const [x, y] = getPoint(idx, Number(comparePlayer.attributes?.[ax.key] ?? 10));
-            const isSelected = activeAxisKey === ax.key;
-            return (
-              <circle
-                key={`dot-p2-${ax.key}`}
-                cx={x}
-                cy={y}
-                r={isSelected ? 4.2 : 3}
-                fill="#38bdf8"
-                stroke={isSelected ? '#ffffff' : '#082f49'}
-                strokeWidth={1}
-              />
-            );
-          })}
-      </svg>
+        }}
+      </ResponsiveChartFrame>
 
       <div aria-live="polite" aria-atomic="true" className="mt-2 w-full">
         {activeAxis ? (
@@ -398,21 +427,6 @@ export function computeSquadRelativePercentile(
   return Math.max(5, Math.min(99, pct));
 }
 
-function buildWedgePath(
-  cx: number,
-  cy: number,
-  r: number,
-  startAngle: number,
-  endAngle: number,
-): string {
-  const x1 = cx + r * Math.cos(startAngle);
-  const y1 = cy + r * Math.sin(startAngle);
-  const x2 = cx + r * Math.cos(endAngle);
-  const y2 = cy + r * Math.sin(endAngle);
-  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
-  return `M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
-}
-
 export interface RolePercentilePizzaChartProps {
   player: PlayerRecord;
   squadPlayers?: PlayerRecord[];
@@ -435,11 +449,8 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
 
   const slices = getPizzaSlicesForPosition(player.position);
   const useSquadBaseline = squadPlayers.length >= 4;
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = size * 0.33;
   const sliceAngle = (Math.PI * 2) / slices.length;
-  const radialBox = getPaddedRadialViewBox(size, 32);
+  const fallbackCanvas = Math.max(360, Math.round(size + 60));
 
   const categoryColor = (cat: PizzaSliceDefinition['category']) => {
     if (cat === 'Physical') return { fill: '#10b981', stroke: '#34d399' };
@@ -469,93 +480,109 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         )}
       </div>
 
-      <svg
-        viewBox={radialBox.viewBox}
-        role="img"
-        aria-label={`Role and attribute percentile pizza chart for ${player.name}`}
-        className="w-full max-w-[300px] h-auto select-none"
+      <ResponsiveChartFrame
+        fallbackWidth={fallbackCanvas}
+        minWidth={300}
+        maxWidth={400}
+        height={(w) => Math.max(w, 376)}
+        className="flex justify-center"
       >
-        {/* Background full wedges & concentric percentile rings */}
-        {[0.25, 0.5, 0.75, 1].map((frac) => (
-          <circle
-            key={frac}
-            cx={cx}
-            cy={cy}
-            r={maxR * frac}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={frac === 1 ? 1.1 : 0.7}
-            strokeDasharray={frac === 0.5 ? '2 2' : undefined}
-            className="text-slate-700/75"
-          />
-        ))}
-
-        {slices.map((slice, idx) => {
-          const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
-          const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
-          const midAngle = (startAngle + endAngle) / 2;
-
-          const rawVal = Number(player.attributes?.[slice.key] ?? 10);
-          const pct = useSquadBaseline
-            ? computeSquadRelativePercentile(rawVal, slice.key, squadPlayers)
-            : estimateAttributePercentile(rawVal);
-          const r = Math.max(maxR * 0.14, (pct / 100) * maxR);
-          const colors = categoryColor(slice.category);
-          const normKey = String(slice.key)
-            .toLowerCase()
-            .replace(/[^a-z]/g, '');
-          const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
-          const sliceId = String(slice.key);
-          const isSelected = activeSliceKey === sliceId;
-
-          const lx = cx + (maxR + 24) * Math.cos(midAngle);
-          const ly = cy + (maxR + 22) * Math.sin(midAngle);
+        {({ width, height }) => {
+          const cx = width / 2;
+          const cy = height / 2;
+          const maxR = Math.min(width * 0.24, height * 0.25);
 
           return (
-            <g
-              key={slice.key}
-              onMouseEnter={() => setHoveredSliceKey(sliceId)}
-              onMouseLeave={() => setHoveredSliceKey((curr) => (curr === sliceId ? null : curr))}
-              onClick={() => setPinnedSliceKey((curr) => (curr === sliceId ? null : sliceId))}
-              className="cursor-pointer"
+            <svg
+              width={width}
+              height={height}
+              viewBox={`0 0 ${width} ${height}`}
+              role="img"
+              aria-label={`Role and attribute percentile pizza chart for ${player.name}`}
+              className="block select-none"
             >
-              <path
-                d={buildWedgePath(cx, cy, maxR, startAngle, endAngle)}
-                fill="rgba(15, 23, 42, 0.45)"
-                stroke="rgba(51, 65, 85, 0.5)"
-                strokeWidth={0.6}
-              />
-              <path
-                d={buildWedgePath(cx, cy, r, startAngle, endAngle)}
-                fill={colors.fill}
-                fillOpacity={isSelected ? 0.95 : isRoleKey ? 0.85 : 0.62}
-                stroke={isSelected || isRoleKey ? '#ffffff' : colors.stroke}
-                strokeWidth={isSelected ? 2 : isRoleKey ? 1.5 : 0.9}
-              />
-              <text
-                x={lx}
-                y={ly - 4}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className={`type-meta font-semibold ${
-                  isSelected || isRoleKey ? 'fill-white font-bold' : 'fill-slate-300'
-                }`}
-              >
-                {slice.label}
-              </text>
-              <text
-                x={lx}
-                y={ly + 6}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className="fill-emerald-300 type-meta font-mono tabular-nums"
-              >
-                {rawVal} ({pct}p)
-              </text>
-            </g>
+              {/* Background full wedges & concentric percentile rings */}
+              <RadialConcentricRings cx={cx} cy={cy} maxR={maxR} />
+
+              {slices.map((slice, idx) => {
+                const startAngle = idx * sliceAngle - Math.PI / 2 + 0.03;
+                const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.03;
+                const midAngle = (startAngle + endAngle) / 2;
+
+                const rawVal = Number(player.attributes?.[slice.key] ?? 10);
+                const pct = useSquadBaseline
+                  ? computeSquadRelativePercentile(rawVal, slice.key, squadPlayers)
+                  : estimateAttributePercentile(rawVal);
+                const r = Math.max(maxR * 0.14, (pct / 100) * maxR);
+                const colors = categoryColor(slice.category);
+                const normKey = String(slice.key)
+                  .toLowerCase()
+                  .replace(/[^a-z]/g, '');
+                const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
+                const sliceId = String(slice.key);
+                const isSelected = activeSliceKey === sliceId;
+
+                const labelLayout = computeRadialSpokeLabelLayout({
+                  cx,
+                  cy,
+                  radius: maxR,
+                  angle: midAngle,
+                  offsetX: 12,
+                  offsetY: 36,
+                  lineGap: 16,
+                  stacked: true,
+                });
+
+                return (
+                  <g
+                    key={slice.key}
+                    onMouseEnter={() => setHoveredSliceKey(sliceId)}
+                    onMouseLeave={() =>
+                      setHoveredSliceKey((curr) => (curr === sliceId ? null : curr))
+                    }
+                    onClick={() => setPinnedSliceKey((curr) => (curr === sliceId ? null : sliceId))}
+                    className="cursor-pointer"
+                  >
+                    <path
+                      d={buildRadialWedgePath(cx, cy, maxR, startAngle, endAngle)}
+                      fill="rgba(15, 23, 42, 0.45)"
+                      stroke="rgba(51, 65, 85, 0.5)"
+                      strokeWidth={0.6}
+                    />
+                    <path
+                      d={buildRadialWedgePath(cx, cy, r, startAngle, endAngle)}
+                      fill={colors.fill}
+                      fillOpacity={isSelected ? 0.95 : isRoleKey ? 0.85 : 0.62}
+                      stroke={isSelected || isRoleKey ? '#ffffff' : colors.stroke}
+                      strokeWidth={isSelected ? 2 : isRoleKey ? 1.5 : 0.9}
+                    />
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.labelY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className={`type-meta font-semibold ${
+                        isSelected || isRoleKey ? 'fill-white font-bold' : 'fill-slate-300'
+                      }`}
+                    >
+                      {slice.label}
+                    </text>
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.valueY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className="fill-emerald-300 type-meta font-mono tabular-nums"
+                    >
+                      {rawVal} ({pct}p)
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
           );
-        })}
-      </svg>
+        }}
+      </ResponsiveChartFrame>
 
       <div aria-live="polite" aria-atomic="true" className="w-full space-y-2">
         {activeSlice ? (
@@ -834,11 +861,8 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
     return null;
   }
 
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = size * 0.34;
   const sliceAngle = (Math.PI * 2) / slices.length;
-  const radialBox = getPaddedRadialViewBox(size, 30);
+  const fallbackCanvas = Math.max(340, Math.round(size + 64));
 
   const getSliceStyle = (cat: PercentilePizzaSlice['category']) => {
     if (cat === 'physical') return { fill: '#10b981', stroke: '#34d399', text: 'text-emerald-300' };
@@ -857,87 +881,101 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
         {subtitle && <div className="text-micro text-slate-400 mt-0.5">{subtitle}</div>}
       </div>
 
-      <svg
-        viewBox={radialBox.viewBox}
-        role="img"
-        aria-label={`8-spoke percentile pizza chart for ${playerName}`}
-        className="w-full max-w-[290px] h-auto select-none"
+      <ResponsiveChartFrame
+        fallbackWidth={fallbackCanvas}
+        minWidth={280}
+        maxWidth={380}
+        height={(w) => Math.max(w, 340)}
+        className="flex justify-center"
       >
-        {[0.25, 0.5, 0.75, 1].map((frac) => (
-          <circle
-            key={frac}
-            cx={cx}
-            cy={cy}
-            r={maxR * frac}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={frac === 1 ? 1.1 : 0.7}
-            strokeDasharray={frac === 0.5 ? '2 2' : undefined}
-            className="text-slate-700/75"
-          />
-        ))}
-
-        {slices.map((slice, idx) => {
-          const startAngle = idx * sliceAngle - Math.PI / 2 + 0.04;
-          const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.04;
-          const midAngle = (startAngle + endAngle) / 2;
-          const isRated = slice.value !== null && slice.percentile !== null;
-          const r =
-            slice.value !== null && slice.percentile !== null
-              ? Math.max(maxR * 0.16, (slice.percentile / 100) * maxR)
-              : 0;
-          const style = getSliceStyle(slice.category);
-          const isSelected = activeKey === slice.key;
-          const lx = cx + (maxR + 23) * Math.cos(midAngle);
-          const ly = cy + (maxR + 21) * Math.sin(midAngle);
+        {({ width, height }) => {
+          const cx = width / 2;
+          const cy = height / 2;
+          const maxR = Math.min(width, height) * 0.27;
 
           return (
-            <g
-              key={slice.key}
-              onMouseEnter={() => setHoveredKey(slice.key)}
-              onMouseLeave={() => setHoveredKey((curr) => (curr === slice.key ? null : curr))}
-              onClick={() => setPinnedKey((curr) => (curr === slice.key ? null : slice.key))}
-              className="cursor-pointer"
+            <svg
+              width={width}
+              height={height}
+              viewBox={`0 0 ${width} ${height}`}
+              role="img"
+              aria-label={`8-spoke percentile pizza chart for ${playerName}`}
+              className="block select-none"
             >
-              <path
-                d={buildWedgePath(cx, cy, maxR, startAngle, endAngle)}
-                fill="rgba(15, 23, 42, 0.45)"
-                stroke="rgba(51, 65, 85, 0.5)"
-                strokeWidth={0.65}
-              />
-              {isRated && (
-                <path
-                  d={buildWedgePath(cx, cy, r, startAngle, endAngle)}
-                  fill={style.fill}
-                  fillOpacity={isSelected ? 0.94 : 0.68}
-                  stroke={isSelected ? '#ffffff' : style.stroke}
-                  strokeWidth={isSelected ? 1.9 : 0.9}
-                />
-              )}
-              <text
-                x={lx}
-                y={ly - 4}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className={`type-meta font-semibold ${
-                  isSelected ? 'fill-white' : 'fill-slate-300'
-                }`}
-              >
-                {slice.shortLabel}
-              </text>
-              <text
-                x={lx}
-                y={ly + 7}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                className={`${isRated ? 'fill-emerald-300' : 'fill-slate-500'} type-meta font-mono tabular-nums`}
-              >
-                {isRated ? `${slice.value} (${slice.percentile}p)` : '--'}
-              </text>
-            </g>
+              <RadialConcentricRings cx={cx} cy={cy} maxR={maxR} />
+
+              {slices.map((slice, idx) => {
+                const startAngle = idx * sliceAngle - Math.PI / 2 + 0.04;
+                const endAngle = (idx + 1) * sliceAngle - Math.PI / 2 - 0.04;
+                const midAngle = (startAngle + endAngle) / 2;
+                const isRated = slice.value !== null && slice.percentile !== null;
+                const r =
+                  slice.value !== null && slice.percentile !== null
+                    ? Math.max(maxR * 0.16, (slice.percentile / 100) * maxR)
+                    : 0;
+                const style = getSliceStyle(slice.category);
+                const isSelected = activeKey === slice.key;
+                const labelLayout = computeRadialSpokeLabelLayout({
+                  cx,
+                  cy,
+                  radius: maxR,
+                  angle: midAngle,
+                  offsetX: 14,
+                  offsetY: 24,
+                  lineGap: 16,
+                  stacked: true,
+                });
+
+                return (
+                  <g
+                    key={slice.key}
+                    onMouseEnter={() => setHoveredKey(slice.key)}
+                    onMouseLeave={() => setHoveredKey((curr) => (curr === slice.key ? null : curr))}
+                    onClick={() => setPinnedKey((curr) => (curr === slice.key ? null : slice.key))}
+                    className="cursor-pointer"
+                  >
+                    <path
+                      d={buildRadialWedgePath(cx, cy, maxR, startAngle, endAngle)}
+                      fill="rgba(15, 23, 42, 0.45)"
+                      stroke="rgba(51, 65, 85, 0.5)"
+                      strokeWidth={0.65}
+                    />
+                    {isRated && (
+                      <path
+                        d={buildRadialWedgePath(cx, cy, r, startAngle, endAngle)}
+                        fill={style.fill}
+                        fillOpacity={isSelected ? 0.94 : 0.68}
+                        stroke={isSelected ? '#ffffff' : style.stroke}
+                        strokeWidth={isSelected ? 1.9 : 0.9}
+                      />
+                    )}
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.labelY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className={`type-meta font-semibold ${
+                        isSelected ? 'fill-white' : 'fill-slate-300'
+                      }`}
+                    >
+                      {slice.shortLabel}
+                    </text>
+                    <text
+                      x={labelLayout.x}
+                      y={labelLayout.valueY}
+                      textAnchor={labelLayout.textAnchor}
+                      dominantBaseline="middle"
+                      className={`${isRated ? 'fill-emerald-300' : 'fill-slate-400'} type-meta font-mono tabular-nums`}
+                    >
+                      {isRated ? `${slice.value} (${slice.percentile}p)` : '--'}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
           );
-        })}
-      </svg>
+        }}
+      </ResponsiveChartFrame>
 
       <div aria-live="polite" aria-atomic="true" className="w-full">
         {activeSlice ? (

@@ -20,10 +20,11 @@ import {
 import {
   buildXgMomentumRankedRows,
   describeMatchXgVerdict,
-  getResponsiveChartBox,
   type ChartViewMode,
 } from '../../utils/mobileChartHelpers';
 import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
+import { doesDateRangeSpanYears, formatShortChartDate } from './chartScaleHelpers';
+import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface MatchXgMomentumChartProps {
   matches: MatchLogEntry[];
@@ -180,33 +181,19 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
   const selectedMatch = selectedIndex >= 0 ? plotMatches[selectedIndex] : null;
 
+  const spansMultipleYears = useMemo(
+    () => doesDateRangeSpanYears(plotMatches.map((m) => m.date)),
+    [plotMatches],
+  );
+
   if (matches.length === 0) {
     return null;
   }
 
-  const box = getResponsiveChartBox('xgTrend', isMobile);
-  const { width, height, padL, padR, padT, plotW, plotH } = box;
-
+  const dotR = isMobile ? 4.2 : 4;
+  const selDotR = isMobile ? 6 : 5;
   const maxXg = Math.max(2.5, ...plotMatches.map((m) => Math.max(m.xGFor || 0, m.xGAgainst || 0)));
   const yCeiling = Math.ceil(maxXg * 2) / 2;
-
-  const mapX = (idx: number, count: number) =>
-    count <= 1 ? padL + plotW / 2 : padL + (idx / (count - 1)) * plotW;
-  const mapY = (val: number) =>
-    padT + plotH - (Math.min(yCeiling, Math.max(0, val)) / yCeiling) * plotH;
-
-  const xgForLine = plotMatches
-    .map((m, idx) => `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGFor || 0).toFixed(1)}`)
-    .join(' ');
-  const xgAgLine = plotMatches
-    .map(
-      (m, idx) =>
-        `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGAgainst || 0).toFixed(1)}`,
-    )
-    .join(' ');
-
-  const hitColWidth =
-    plotMatches.length > 1 ? Math.max(14, plotW / (plotMatches.length - 1)) : plotW;
 
   const scopeTabs: Array<{ id: MatchCompetitionFilter; label: string; count: number }> = [
     { id: 'competitive', label: 'Competitive', count: scopeCounts.competitive },
@@ -451,118 +438,172 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
           {...(!hideRankedListToggle ? getTabPanelProps(viewTogglePrefix, 'chart') : {})}
           className="space-y-3"
         >
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            role="img"
-            aria-label="Match xG For vs xG Against trend line chart"
-            className="w-full h-auto rounded-lg bg-slate-950/60 border border-slate-800 select-none"
-          >
-            {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-              const tick = yCeiling * f;
-              const y = mapY(tick);
-              return (
-                <g key={f}>
-                  <line
-                    x1={padL}
-                    y1={y}
-                    x2={width - padR}
-                    y2={y}
-                    stroke="rgba(51, 65, 85, 0.55)"
-                    strokeWidth={0.75}
-                  />
-                  <text
-                    x={padL - 6}
-                    y={y + 3}
-                    textAnchor="end"
-                    className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
-                  >
-                    {tick.toFixed(1)}
-                  </text>
-                </g>
-              );
-            })}
+          <ResponsiveChartFrame fallbackWidth={isMobile ? 360 : 680} minWidth={260} height={225}>
+            {({ width, height }) => {
+              const padL = isMobile ? 40 : 48;
+              const padR = isMobile ? 16 : 24;
+              const padT = 20;
+              const padB = 46;
+              const plotW = width - padL - padR;
+              const plotH = height - padT - padB;
 
-            <polyline
-              fill="none"
-              stroke="#10b981"
-              strokeWidth={2.2}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={xgForLine}
-            />
-            <polyline
-              fill="none"
-              stroke="#f43f5e"
-              strokeWidth={2}
-              strokeDasharray="4 2.5"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={xgAgLine}
-            />
+              const mapX = (idx: number, count: number) =>
+                count <= 1 ? padL + plotW / 2 : padL + (idx / (count - 1)) * plotW;
+              const mapY = (val: number) =>
+                padT + plotH - (Math.min(yCeiling, Math.max(0, val)) / yCeiling) * plotH;
 
-            {plotMatches.map((m, idx) => {
-              const x = mapX(idx, plotMatches.length);
-              const yFor = mapY(m.xGFor || 0);
-              const yAg = mapY(m.xGAgainst || 0);
-              const isSel = selectedMatch?.id === m.id;
-              const resultColor =
-                m.result === 'W' ? '#10b981' : m.result === 'D' ? '#f59e0b' : '#f43f5e';
-              const labelStep = Math.max(1, Math.floor(plotMatches.length / (isMobile ? 4 : 5)));
+              const xgForLine = plotMatches
+                .map(
+                  (m, idx) =>
+                    `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGFor || 0).toFixed(1)}`,
+                )
+                .join(' ');
+              const xgAgLine = plotMatches
+                .map(
+                  (m, idx) =>
+                    `${mapX(idx, plotMatches.length).toFixed(1)},${mapY(m.xGAgainst || 0).toFixed(1)}`,
+                )
+                .join(' ');
+
+              const hitColWidth =
+                plotMatches.length > 1 ? Math.max(18, plotW / (plotMatches.length - 1)) : plotW;
+              const minTickSpacing = spansMultipleYears ? 92 : 72;
+              const maxDateTicks = Math.max(2, Math.floor(plotW / minTickSpacing));
+              const labelStep =
+                plotMatches.length <= maxDateTicks
+                  ? 1
+                  : Math.ceil((plotMatches.length - 1) / (maxDateTicks - 1));
+
               return (
-                <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
-                  {/* Full-height invisible touch strip for reliable mobile taps */}
-                  <rect
-                    x={x - hitColWidth / 2}
-                    y={padT}
-                    width={hitColWidth}
-                    height={plotH + 22}
-                    fill="transparent"
+                <svg
+                  width={width}
+                  height={height}
+                  viewBox={`0 0 ${width} ${height}`}
+                  role="img"
+                  aria-label="Match xG For vs xG Against trend line chart"
+                  className="block w-full rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+                >
+                  {[0, 0.25, 0.5, 0.75, 1].map((f) => {
+                    const tick = yCeiling * f;
+                    const y = mapY(tick);
+                    return (
+                      <g key={f}>
+                        <line
+                          x1={padL}
+                          y1={y}
+                          x2={width - padR}
+                          y2={y}
+                          stroke="rgba(51, 65, 85, 0.65)"
+                          strokeWidth={1}
+                        />
+                        <text
+                          x={padL - 8}
+                          y={y}
+                          textAnchor="end"
+                          dominantBaseline="middle"
+                          className="fill-slate-400 font-mono tabular-nums type-meta"
+                        >
+                          {tick.toFixed(1)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  <polyline
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={xgForLine}
                   />
-                  {isSel && (
-                    <line
-                      x1={x}
-                      y1={padT}
-                      x2={x}
-                      y2={padT + plotH}
-                      stroke="rgba(148, 163, 184, 0.45)"
-                      strokeWidth={1.2}
-                    />
-                  )}
-                  <circle
-                    cx={x}
-                    cy={yFor}
-                    r={isSel ? box.selectedDotRadius : box.dotRadius}
-                    fill="#10b981"
-                    stroke={isSel ? '#ffffff' : '#022c22'}
-                    strokeWidth={isSel ? 1.8 : 1}
+                  <polyline
+                    fill="none"
+                    stroke="#f43f5e"
+                    strokeWidth={2}
+                    strokeDasharray="5 4"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={xgAgLine}
                   />
-                  <circle
-                    cx={x}
-                    cy={yAg}
-                    r={
-                      isSel
-                        ? Math.max(4.5, box.selectedDotRadius - 0.5)
-                        : Math.max(3, box.dotRadius - 0.5)
-                    }
-                    fill="#f43f5e"
-                    stroke={isSel ? '#ffffff' : '#4c0519'}
-                    strokeWidth={isSel ? 1.8 : 1}
-                  />
-                  <circle cx={x} cy={height - 18} r={isSel ? 4.2 : 3.5} fill={resultColor} />
-                  {(idx === 0 || idx === plotMatches.length - 1 || idx % labelStep === 0) && (
-                    <text
-                      x={x}
-                      y={height - 4}
-                      textAnchor="middle"
-                      className={`fill-slate-400 font-mono ${box.labelFontClass}`}
-                    >
-                      {m.date.slice(0, 5)}
-                    </text>
-                  )}
-                </g>
+
+                  {plotMatches.map((m, idx) => {
+                    const x = mapX(idx, plotMatches.length);
+                    const yFor = mapY(m.xGFor || 0);
+                    const yAg = mapY(m.xGAgainst || 0);
+                    const isSel = selectedMatch?.id === m.id;
+                    const resultColor =
+                      m.result === 'W' ? '#10b981' : m.result === 'D' ? '#f59e0b' : '#f43f5e';
+                    const isFirst = idx === 0;
+                    const isLast = idx === plotMatches.length - 1;
+                    const showDateTick =
+                      isFirst ||
+                      isLast ||
+                      (idx % labelStep === 0 &&
+                        plotMatches.length - 1 - idx >= Math.ceil(labelStep * 0.6));
+                    const tickAnchor: 'start' | 'middle' | 'end' =
+                      plotMatches.length <= 1
+                        ? 'middle'
+                        : isFirst
+                          ? 'start'
+                          : isLast
+                            ? 'end'
+                            : 'middle';
+
+                    return (
+                      <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
+                        {/* Full-height invisible touch strip for reliable mobile taps */}
+                        <rect
+                          x={x - hitColWidth / 2}
+                          y={padT}
+                          width={hitColWidth}
+                          height={plotH + 34}
+                          fill="transparent"
+                        />
+                        {isSel && (
+                          <line
+                            x1={x}
+                            y1={padT}
+                            x2={x}
+                            y2={padT + plotH}
+                            stroke="rgba(148, 163, 184, 0.45)"
+                            strokeWidth={1.2}
+                          />
+                        )}
+                        <circle
+                          cx={x}
+                          cy={yFor}
+                          r={isSel ? selDotR : dotR}
+                          fill="#10b981"
+                          stroke={isSel ? '#ffffff' : '#022c22'}
+                          strokeWidth={isSel ? 2 : 1}
+                        />
+                        <circle
+                          cx={x}
+                          cy={yAg}
+                          r={isSel ? Math.max(4.5, selDotR - 0.5) : Math.max(3.5, dotR - 0.5)}
+                          fill="#f43f5e"
+                          stroke={isSel ? '#ffffff' : '#4c0519'}
+                          strokeWidth={isSel ? 2 : 1}
+                        />
+                        <circle cx={x} cy={height - 26} r={isSel ? 4.5 : 4} fill={resultColor} />
+                        {showDateTick && (
+                          <text
+                            x={x}
+                            y={height - 8}
+                            textAnchor={tickAnchor}
+                            className="fill-slate-400 font-mono tabular-nums type-meta"
+                          >
+                            {formatShortChartDate(m.date, spansMultipleYears)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
               );
-            })}
-          </svg>
+            }}
+          </ResponsiveChartFrame>
 
           {plotMatches.length < xgMatches.length && (
             <p className="pt-1 type-body text-slate-400">

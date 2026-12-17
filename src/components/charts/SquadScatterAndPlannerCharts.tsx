@@ -19,7 +19,6 @@ import {
   extractPlayerScatterValue,
   extractTargetScatterValue,
   getCustomQuadrantCornerLabels,
-  getResponsiveChartBox,
   getScatterMetricDefinition,
   rankScatterExplorerEntries,
   resolveTouchTooltipSelection,
@@ -37,6 +36,7 @@ import {
   formatDynamicCurrency,
   formatScatterMetricValue,
 } from './chartScaleHelpers';
+import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 import { useCurrency } from '../../context/CurrencyContext';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
@@ -316,19 +316,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const effectiveMidX = squadEntries.length > 0 ? midX : (xBounds.min + xBounds.max) / 2;
   const effectiveMidY = squadEntries.length > 0 ? midY : (yBounds.min + yBounds.max) / 2;
 
-  const box = getResponsiveChartBox('scatter', isMobile);
-  const { width, height, padL, padR, padT, plotW, plotH } = box;
-  const mapX = (v: number) =>
-    padL +
-    ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) /
-      Math.max(0.01, xBounds.max - xBounds.min)) *
-      plotW;
-  const mapY = (v: number) =>
-    padT +
-    plotH -
-    ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) /
-      Math.max(0.01, yBounds.max - yBounds.min)) *
-      plotH;
+  const dotR = isMobile ? 5.5 : 4.5;
+  const selDotR = isMobile ? 7.5 : 6.5;
+  const hitR = isMobile ? 16 : 11;
 
   const formatAxisVal = (val: number, axis: 'x' | 'y') =>
     formatScatterMetricValue(
@@ -340,22 +330,6 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const cornerLabels = useMemo(
     () => getCustomQuadrantCornerLabels(xMetric, yMetric, activePreset),
     [xMetric, yMetric, activePreset],
-  );
-  const bestCornerPos = resolveCornerCoords(
-    cornerLabels.bestCorner,
-    width,
-    padL,
-    padR,
-    padT,
-    plotH,
-  );
-  const worstCornerPos = resolveCornerCoords(
-    cornerLabels.worstCorner,
-    width,
-    padL,
-    padR,
-    padT,
-    plotH,
   );
 
   const activeEntry = resolveTouchTooltipSelection(
@@ -756,147 +730,194 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
             />
           ) : (
             <>
-              <svg
-                viewBox={`0 0 ${width} ${height}`}
-                role="img"
-                aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
-                className="w-full h-auto rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+              <ResponsiveChartFrame
+                fallbackWidth={isMobile ? 360 : 680}
+                minWidth={260}
+                height={(w) => (w < 480 ? 265 : 300)}
               >
-                {/* Quadrant baseline crosshairs (own-squad / starters only) */}
-                <line
-                  x1={mapX(effectiveMidX)}
-                  y1={padT}
-                  x2={mapX(effectiveMidX)}
-                  y2={padT + plotH}
-                  stroke="rgba(148, 163, 184, 0.3)"
-                  strokeDasharray="3 3"
-                />
-                <line
-                  x1={padL}
-                  y1={mapY(effectiveMidY)}
-                  x2={width - padR}
-                  y2={mapY(effectiveMidY)}
-                  stroke="rgba(148, 163, 184, 0.3)"
-                  strokeDasharray="3 3"
-                />
+                {({ width, height }) => {
+                  const padL = isMobile ? 56 : 64;
+                  const padR = 20;
+                  const padT = 22;
+                  const padB = 38;
+                  const plotW = width - padL - padR;
+                  const plotH = height - padT - padB;
+                  const mapX = (v: number) =>
+                    padL +
+                    ((Math.min(xBounds.max, Math.max(xBounds.min, v)) - xBounds.min) /
+                      Math.max(0.01, xBounds.max - xBounds.min)) *
+                      plotW;
+                  const mapY = (v: number) =>
+                    padT +
+                    plotH -
+                    ((Math.min(yBounds.max, Math.max(yBounds.min, v)) - yBounds.min) /
+                      Math.max(0.01, yBounds.max - yBounds.min)) *
+                      plotH;
+                  const bestCornerPos = resolveCornerCoords(
+                    cornerLabels.bestCorner,
+                    width,
+                    padL,
+                    padR,
+                    padT,
+                    plotH,
+                  );
+                  const worstCornerPos = resolveCornerCoords(
+                    cornerLabels.worstCorner,
+                    width,
+                    padL,
+                    padR,
+                    padT,
+                    plotH,
+                  );
 
-                {/* Quadrant corner labels */}
-                <text
-                  x={bestCornerPos.x}
-                  y={bestCornerPos.y}
-                  textAnchor={bestCornerPos.textAnchor}
-                  className={`fill-emerald-400/75 font-semibold ${box.labelFontClass}`}
-                >
-                  {cornerLabels.bestLabel}
-                </text>
-                <text
-                  x={worstCornerPos.x}
-                  y={worstCornerPos.y}
-                  textAnchor={worstCornerPos.textAnchor}
-                  className={`fill-slate-500 font-semibold ${box.labelFontClass}`}
-                >
-                  {cornerLabels.worstLabel}
-                </text>
-
-                {/* Axis ticks */}
-                {[0, 0.5, 1].map((f) => {
-                  const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
-                  const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
                   return (
-                    <g key={f}>
+                    <svg
+                      width={width}
+                      height={height}
+                      viewBox={`0 0 ${width} ${height}`}
+                      role="img"
+                      aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
+                      className="block w-full rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+                    >
+                      {/* Quadrant baseline crosshairs (own-squad / starters only) */}
+                      <line
+                        x1={mapX(effectiveMidX)}
+                        y1={padT}
+                        x2={mapX(effectiveMidX)}
+                        y2={padT + plotH}
+                        stroke="rgba(148, 163, 184, 0.3)"
+                        strokeDasharray="3 3"
+                      />
+                      <line
+                        x1={padL}
+                        y1={mapY(effectiveMidY)}
+                        x2={width - padR}
+                        y2={mapY(effectiveMidY)}
+                        stroke="rgba(148, 163, 184, 0.3)"
+                        strokeDasharray="3 3"
+                      />
+
+                      {/* Quadrant corner labels */}
                       <text
-                        x={padL - 7}
-                        y={mapY(yv) + 3}
-                        textAnchor="end"
-                        className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
+                        x={bestCornerPos.x}
+                        y={bestCornerPos.y}
+                        textAnchor={bestCornerPos.textAnchor}
+                        className="fill-emerald-400/75 font-semibold type-meta"
                       >
-                        {formatAxisVal(yv, 'y')}
+                        {cornerLabels.bestLabel}
                       </text>
                       <text
-                        x={mapX(xv)}
-                        y={height - 10}
-                        textAnchor="middle"
-                        className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
+                        x={worstCornerPos.x}
+                        y={worstCornerPos.y}
+                        textAnchor={worstCornerPos.textAnchor}
+                        className="fill-slate-400 font-semibold type-meta"
                       >
-                        {formatAxisVal(xv, 'x')}
+                        {cornerLabels.worstLabel}
                       </text>
-                    </g>
-                  );
-                })}
 
-                {/* Squad player dots with touch hit targets */}
-                {squadEntries.map((entry) => {
-                  const p = entry.player;
-                  const x = mapX(entry.xVal);
-                  const y = mapY(entry.yVal);
-                  const isSel = p.id === selectedPlayerId || activeEntry?.id === entry.id;
-                  const color =
-                    p.status === 'Surplus'
-                      ? '#f43f5e'
-                      : p.age <= 21
-                        ? '#38bdf8'
-                        : p.status === 'Starter'
-                          ? '#10b981'
-                          : '#f59e0b';
-                  return (
-                    <g
-                      key={entry.id}
-                      onMouseEnter={() => setHoveredEntry(entry)}
-                      onMouseLeave={() =>
-                        setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                      }
-                      onClick={() => {
-                        if (pinnedEntry?.id === entry.id) {
-                          onSelectPlayer?.(p);
-                        } else {
-                          setPinnedEntry(entry);
-                        }
-                      }}
-                      className="cursor-pointer"
-                    >
-                      <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={isSel ? box.selectedDotRadius : box.dotRadius}
-                        fill={color}
-                        fillOpacity={isSel ? 0.96 : 0.82}
-                        stroke={isSel ? '#ffffff' : '#0f172a'}
-                        strokeWidth={isSel ? 2 : 1}
-                      />
-                    </g>
-                  );
-                })}
+                      {/* Axis ticks */}
+                      {[0, 0.5, 1].map((f) => {
+                        const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
+                        const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
+                        return (
+                          <g key={f}>
+                            <text
+                              x={padL - 8}
+                              y={mapY(yv)}
+                              textAnchor="end"
+                              dominantBaseline="middle"
+                              className="fill-slate-400 font-mono tabular-nums type-meta"
+                            >
+                              {formatAxisVal(yv, 'y')}
+                            </text>
+                            <text
+                              x={mapX(xv)}
+                              y={height - 10}
+                              textAnchor={f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}
+                              className="fill-slate-400 font-mono tabular-nums type-meta"
+                            >
+                              {formatAxisVal(xv, 'x')}
+                            </text>
+                          </g>
+                        );
+                      })}
 
-                {/* Shortlist target diamond markers */}
-                {targetEntries.map((entry) => {
-                  const x = mapX(entry.xVal);
-                  const y = mapY(entry.yVal);
-                  const isSel = activeEntry?.id === entry.id;
-                  const r = (isSel ? box.selectedDotRadius : box.dotRadius) + 1.2;
-                  const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
-                  return (
-                    <g
-                      key={entry.id}
-                      onMouseEnter={() => setHoveredEntry(entry)}
-                      onMouseLeave={() =>
-                        setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                      }
-                      onClick={() => setPinnedEntry(entry)}
-                      className="cursor-pointer"
-                    >
-                      <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
-                      <polygon
-                        points={points}
-                        fill="#a855f7"
-                        fillOpacity={isSel ? 0.98 : 0.9}
-                        stroke={isSel ? '#ffffff' : '#0f172a'}
-                        strokeWidth={isSel ? 2 : 1}
-                      />
-                    </g>
+                      {/* Squad player dots with touch hit targets */}
+                      {squadEntries.map((entry) => {
+                        const p = entry.player;
+                        const x = mapX(entry.xVal);
+                        const y = mapY(entry.yVal);
+                        const isSel = p.id === selectedPlayerId || activeEntry?.id === entry.id;
+                        const color =
+                          p.status === 'Surplus'
+                            ? '#f43f5e'
+                            : p.age <= 21
+                              ? '#38bdf8'
+                              : p.status === 'Starter'
+                                ? '#10b981'
+                                : '#f59e0b';
+                        return (
+                          <g
+                            key={entry.id}
+                            onMouseEnter={() => setHoveredEntry(entry)}
+                            onMouseLeave={() =>
+                              setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
+                            }
+                            onClick={() => {
+                              if (pinnedEntry?.id === entry.id) {
+                                onSelectPlayer?.(p);
+                              } else {
+                                setPinnedEntry(entry);
+                              }
+                            }}
+                            className="cursor-pointer"
+                          >
+                            <circle cx={x} cy={y} r={hitR} fill="transparent" />
+                            <circle
+                              cx={x}
+                              cy={y}
+                              r={isSel ? selDotR : dotR}
+                              fill={color}
+                              fillOpacity={isSel ? 0.96 : 0.82}
+                              stroke={isSel ? '#ffffff' : '#0f172a'}
+                              strokeWidth={isSel ? 2 : 1}
+                            />
+                          </g>
+                        );
+                      })}
+
+                      {/* Shortlist target diamond markers */}
+                      {targetEntries.map((entry) => {
+                        const x = mapX(entry.xVal);
+                        const y = mapY(entry.yVal);
+                        const isSel = activeEntry?.id === entry.id;
+                        const r = (isSel ? selDotR : dotR) + 1.2;
+                        const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+                        return (
+                          <g
+                            key={entry.id}
+                            onMouseEnter={() => setHoveredEntry(entry)}
+                            onMouseLeave={() =>
+                              setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
+                            }
+                            onClick={() => setPinnedEntry(entry)}
+                            className="cursor-pointer"
+                          >
+                            <circle cx={x} cy={y} r={hitR} fill="transparent" />
+                            <polygon
+                              points={points}
+                              fill="#a855f7"
+                              fillOpacity={isSel ? 0.98 : 0.9}
+                              stroke={isSel ? '#ffffff' : '#0f172a'}
+                              strokeWidth={isSel ? 2 : 1}
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
                   );
-                })}
-              </svg>
+                }}
+              </ResponsiveChartFrame>
 
               {/* Compact Inline Legend */}
               <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">

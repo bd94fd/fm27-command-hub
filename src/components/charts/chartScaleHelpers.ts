@@ -191,3 +191,138 @@ export function computeDynamicScatterScale(
     formatTick: (v: number) => formatDynamicCurrency(v, metric, currencySymbol),
   };
 }
+
+const SHORT_MONTH_STR = 'JanFebMarAprMayJunJulAugSepOctNovDec';
+
+interface ParsedChartCalendarDate {
+  year: number;
+  monthIndex: number;
+  day: number;
+}
+
+function parseChartCalendarDate(rawDate: string): ParsedChartCalendarDate | null {
+  const trimmed = (rawDate || '').trim();
+  if (!trimmed) return null;
+
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/);
+  const dmy = iso ? null : trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (!iso && !dmy) return null;
+
+  const year = Number(iso ? iso[1] : dmy![3]);
+  const monthIndex = Number(iso ? iso[2] : dmy![2]) - 1;
+  const day = Number(iso ? iso[3] : dmy![1]);
+  if (monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) return null;
+
+  const check = new Date(Date.UTC(year, monthIndex, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== monthIndex ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return { year, monthIndex, day };
+}
+
+/**
+ * Returns true when a sequence of chart dates spans more than one calendar year.
+ */
+export function doesDateRangeSpanYears(dates: readonly string[]): boolean {
+  let firstYear: number | null = null;
+  for (const raw of dates) {
+    const parsed = parseChartCalendarDate(raw);
+    if (!parsed) continue;
+    if (firstYear === null) firstYear = parsed.year;
+    else if (parsed.year !== firstYear) return true;
+  }
+  return false;
+}
+
+/**
+ * Formats ISO `YYYY-MM-DD` (or `DD/MM/YYYY`) strings into compact `DD MMM` chart ticks
+ * such as `19 Oct` or `01 Nov`, appending `'YY` (e.g. `19 Oct '26`) when `includeYear` is true.
+ */
+export function formatShortChartDate(rawDate: string, includeYear = false): string {
+  const trimmed = (rawDate || '').trim();
+  const parsed = parseChartCalendarDate(trimmed);
+  if (!parsed) return trimmed;
+  const dd = String(parsed.day).padStart(2, '0');
+  const mmm = SHORT_MONTH_STR.slice(parsed.monthIndex * 3, parsed.monthIndex * 3 + 3);
+  return includeYear ? `${dd} ${mmm} '${String(parsed.year).slice(-2)}` : `${dd} ${mmm}`;
+}
+
+export interface RadialSpokeLabelOptions {
+  cx: number;
+  cy: number;
+  radius: number;
+  angle: number;
+  /** Horizontal clearance outside the outer ring (default 14). */
+  offsetX?: number;
+  /** Vertical clearance outside the outer ring (default 20). */
+  offsetY?: number;
+  /** Center-to-center vertical distance between stacked label and value rows (default 16, floor 15). */
+  lineGap?: number;
+  /** Whether a second value row is stacked beneath the spoke label (default true). */
+  stacked?: boolean;
+}
+
+export interface RadialSpokeLabelLayout {
+  x: number;
+  y: number;
+  labelY: number;
+  valueY: number;
+  textAnchor: 'start' | 'middle' | 'end';
+}
+
+/**
+ * Computes non-overlapping spoke label coordinates around a 1:1 radial chart.
+ * Enforces at least 15px vertical separation between stacked label and value rows
+ * and chooses angle-aware horizontal anchoring (`start`, `middle`, or `end`).
+ */
+export function computeRadialSpokeLabelLayout({
+  cx,
+  cy,
+  radius,
+  angle,
+  offsetX = 14,
+  offsetY = 20,
+  lineGap = 16,
+  stacked = true,
+}: RadialSpokeLabelOptions): RadialSpokeLabelLayout {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const x = cx + (radius + offsetX) * cos;
+  const y = cy + (radius + offsetY) * sin;
+  const textAnchor: 'start' | 'middle' | 'end' =
+    cos > 0.2 ? 'start' : cos < -0.2 ? 'end' : 'middle';
+
+  if (!stacked) {
+    return { x, y, labelY: y, valueY: y, textAnchor };
+  }
+
+  const safeGap = Math.max(15, lineGap);
+  const halfGap = safeGap / 2;
+  return {
+    x,
+    y,
+    labelY: y - halfGap,
+    valueY: y + halfGap,
+    textAnchor,
+  };
+}
+
+export function buildRadialWedgePath(
+  cx: number,
+  cy: number,
+  r: number,
+  startAngle: number,
+  endAngle: number,
+): string {
+  const x1 = cx + r * Math.cos(startAngle);
+  const y1 = cy + r * Math.sin(startAngle);
+  const x2 = cx + r * Math.cos(endAngle);
+  const y2 = cy + r * Math.sin(endAngle);
+  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
+  return `M ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ${largeArc} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
+}
