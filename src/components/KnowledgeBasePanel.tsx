@@ -144,7 +144,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
   const [selectedTier, setSelectedTier] = useState<'All' | VerificationTier>('All');
   const [selectedStatus, setSelectedStatus] = useState<LifecycleStatusFilter>('active');
-  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
   const [verifyInput, setVerifyInput] = useState('');
   const accuracyCheckerHeadingId = useId();
@@ -174,7 +174,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           setSelectedCategory('All');
           setSelectedTier('All');
           setSelectedStatus('active');
-          setShowMobileFilters(false);
+          setShowFilters(false);
         }
       }
     }
@@ -230,7 +230,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     setSelectedCategory('All');
     setSelectedTier('All');
     setSelectedStatus('active');
-    setShowMobileFilters(false);
+    setShowFilters(false);
     setHighlightedEntryId(replacement.id);
   };
 
@@ -239,9 +239,46 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     setSelectedCategory('All');
     setSelectedTier('All');
     setSelectedStatus('active');
-    setShowMobileFilters(false);
+    setShowFilters(false);
     setHighlightedEntryId(null);
   };
+
+  const activeFilterPills = useMemo(() => {
+    const pills: Array<{
+      id: 'category' | 'tier' | 'status';
+      label: string;
+      removeLabel: string;
+      onRemove: () => void;
+    }> = [];
+    if (selectedCategory !== 'All') {
+      pills.push({
+        id: 'category',
+        label: selectedCategory,
+        removeLabel: `Remove category filter: ${selectedCategory}`,
+        onRemove: () => setSelectedCategory('All'),
+      });
+    }
+    if (selectedTier !== 'All') {
+      const tierLabel = TIER_META[selectedTier].shortLabel;
+      pills.push({
+        id: 'tier',
+        label: tierLabel,
+        removeLabel: `Remove verification tier filter: ${tierLabel}`,
+        onRemove: () => setSelectedTier('All'),
+      });
+    }
+    if (selectedStatus !== 'active') {
+      const statusLabel =
+        STATUS_FILTERS.find((opt) => opt.id === selectedStatus)?.label ?? selectedStatus;
+      pills.push({
+        id: 'status',
+        label: `Status: ${statusLabel}`,
+        removeLabel: `Remove lifecycle status filter: ${statusLabel}`,
+        onRemove: () => setSelectedStatus('active'),
+      });
+    }
+    return pills;
+  }, [selectedCategory, selectedTier, selectedStatus]);
 
   const filteredRoles = useMemo(() => {
     const q = roleSearch.trim().toLowerCase();
@@ -368,7 +405,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
         <div
           {...drawerTablist.getPanelProps(drawerTab)}
-          className="px-4 pt-4 space-y-4 md:px-5 md:pt-5 md:space-y-5 flex-1"
+          className="px-4 pt-4 space-y-4 md:px-5 flex-1"
           style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
         >
           {drawerTab === 'mechanics' ? (
@@ -393,14 +430,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   </div>
                   <button
                     type="button"
-                    aria-expanded={showMobileFilters}
+                    aria-expanded={showFilters}
                     aria-controls={filtersPanelId}
                     aria-label={
                       activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
                     }
-                    onClick={() => setShowMobileFilters((prev) => !prev)}
-                    className={`md:hidden min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                      showMobileFilters || activeFilterCount > 0
+                    onClick={() => setShowFilters((prev) => !prev)}
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                      showFilters || activeFilterCount > 0
                         ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
                     }`}
@@ -417,23 +454,51 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     )}
                   </button>
                 </div>
+                {!showFilters && activeFilterPills.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="Active filters"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {activeFilterPills.map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={pill.onRemove}
+                        aria-label={pill.removeLabel}
+                        className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 type-meta font-medium text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      >
+                        <span>{pill.label}</span>
+                        <X aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="min-h-[44px] desktop-shell:min-h-[28px] inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/70 px-2 py-1 type-meta font-semibold text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    >
+                      <RotateCcw aria-hidden="true" className="h-3 w-3 shrink-0" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                )}
                 <div
                   id={filtersPanelId}
                   className={
-                    showMobileFilters
-                      ? 'space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3 md:space-y-2.5 md:rounded-none md:border-0 md:bg-transparent md:p-0'
-                      : 'hidden md:block md:space-y-2.5'
+                    showFilters
+                      ? 'space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3'
+                      : 'hidden'
                   }
                 >
                   {activeFilterCount > 0 && (
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 md:hidden">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
                       <span className="type-meta font-medium text-slate-300">
                         {activeFilterCount} active {activeFilterCount === 1 ? 'filter' : 'filters'}
                       </span>
                       <button
                         type="button"
                         onClick={handleResetFilters}
-                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                        className="min-h-[44px] desktop-shell:min-h-[30px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 desktop-shell:py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                       >
                         <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
                         Reset filters
