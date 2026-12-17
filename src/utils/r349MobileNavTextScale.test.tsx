@@ -24,7 +24,7 @@ test('R349: AppHeader allows top header row and 5-tab mobile section bar to wrap
   // Top header row wraps on mobile and remains unwrapped on desktop-shell
   assert.match(headerSrc, /flex flex-wrap desktop-shell:flex-nowrap items-center justify-between/);
   assert.match(headerSrc, /gap-y-1\.5/);
-  assert.match(headerSrc, /min-w-\[8rem\] flex-1 desktop-shell:min-w-0/);
+  assert.match(headerSrc, /min-w-32 flex-1 desktop-shell:min-w-0/);
 
   // 5-tab mobile section bar uses wrapping flex layout instead of fixed grid-cols-5 + whitespace-nowrap
   const navMatch = headerSrc.match(/<nav\s+aria-label="Mobile sections"[\s\S]*?<\/nav>/);

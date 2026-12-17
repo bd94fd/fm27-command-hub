@@ -252,7 +252,7 @@ export function AppHeader({
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
         >
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-[8rem] flex-1 desktop-shell:min-w-0 desktop-shell:flex-initial desktop-shell:shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-32 flex-1 desktop-shell:min-w-0 desktop-shell:flex-initial desktop-shell:shrink-0">
             <button
               type="button"
               onClick={onToggleMenu}
