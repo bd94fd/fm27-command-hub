@@ -373,7 +373,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|fm27AttributeRegistry|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|fm27AttributeRegistry|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -467,6 +467,20 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-player-filters',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/]filters[\\/]PlayerFilterControls\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-player-filters';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-sheets',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
@@ -527,7 +541,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/]shortlistFilterEngine\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

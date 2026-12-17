@@ -19,6 +19,7 @@ import {
   resolveDecodedPayloadFastSync,
 } from '../services/saveCache';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { RecruitmentTarget } from '../types/fmSave';
 import type { ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
 import {
   finishSaveLoadBenchmark,
@@ -41,6 +42,7 @@ import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
 import type { InterimRollbackReason } from './useFmSaveImport';
 
 export type FmImportFallbackMode = 'local' | 'fast_sync';
+export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
 export type ImportFileKind = 'fm_save' | 'squad_view' | 'image' | 'unsupported';
 export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 export type SquadViewFailureReason = 'missing_columns' | 'no_player_rows' | 'parse_error';
@@ -129,6 +131,11 @@ export interface FmFileIngestOptions {
   onBulkMergePlayers?: (
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
+  exportDestination?: StructuredExportDestination;
+  onImportScoutingTargets?: (
+    targets: RecruitmentTarget[],
+    meta: { fileName: string; parsedCount: number },
+  ) => void;
   onUpdateSaveDate?: (date: string) => void;
   onApplyExportMetadata?: (meta: ExportMetadataUpdate) => void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
@@ -148,7 +155,12 @@ export interface FmFileIngestOptions {
 
 export type ProcessIncomingFiles = (
   files: File[],
-  options?: { forceLocal?: boolean; forceRefresh?: boolean; fastSyncOverride?: boolean },
+  options?: {
+    forceLocal?: boolean;
+    forceRefresh?: boolean;
+    fastSyncOverride?: boolean;
+    exportDestination?: StructuredExportDestination;
+  },
 ) => Promise<void>;
 
 export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFiles {
@@ -156,6 +168,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     cancelDecodeRef,
     decodeTarget,
     dispatchToAnalyst,
+    exportDestination = 'managed_squad',
     getLatestJourneyReportAsync,
     fastSync,
     importScope,
@@ -166,6 +179,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     onRollbackInterimSave,
     onBackgroundSyncStatusChange,
     onBulkMergePlayers,
+    onImportScoutingTargets,
     onUpdateSaveDate,
     onApplyExportMetadata,
     setAttachedFmFiles,
@@ -185,7 +199,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
   return async (
     files: File[],
-    options: { forceLocal?: boolean; forceRefresh?: boolean; fastSyncOverride?: boolean } = {},
+    options: {
+      forceLocal?: boolean;
+      forceRefresh?: boolean;
+      fastSyncOverride?: boolean;
+      exportDestination?: StructuredExportDestination;
+    } = {},
   ) => {
     if (files.length === 0) return;
     setChatError(null);
@@ -193,6 +212,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setOfflineServerRouteFile(null);
     setFailedFmImport?.(null);
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
+    const effectiveDestination: StructuredExportDestination =
+      options.exportDestination ?? exportDestination;
     const effectiveFastSync =
       typeof options.fastSyncOverride === 'boolean' ? options.fastSyncOverride : fastSync;
     const forceRefresh = Boolean(options.forceRefresh);
@@ -517,11 +538,58 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
       } else if (fileKind === 'squad_view') {
         const fileFormat = resolveSquadViewFileFormat(lower);
         try {
-          const [text, { parseFmStructuredExport }] = await Promise.all([
-            file.text(),
-            import('../utils/fmFileImporter'),
-          ]);
+          const [text, { parseFmStructuredExport, mapParsedPlayersToRecruitmentTargets }] =
+            await Promise.all([file.text(), import('../utils/fmFileImporter')]);
           const parsed = parseFmStructuredExport(text, file.name);
+
+          if (effectiveDestination === 'recruitment_shortlist') {
+            if (parsed.parsedPlayers.length === 0) {
+              const failureReason: SquadViewFailureReason =
+                parsed.validation.status === 'missing_columns'
+                  ? 'missing_columns'
+                  : 'no_player_rows';
+              captureEvent('squad_view_import_failed', {
+                file_format: fileFormat,
+                failure_reason: failureReason,
+              });
+              const headersHint =
+                parsed.validation.detectedHeaders.length > 0
+                  ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
+                  : '';
+              const baseMessage =
+                parsed.validation.message ??
+                `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
+              setChatError(`${baseMessage}${headersHint}`);
+              emitFeedback({
+                tone: 'error',
+                text: baseMessage,
+              });
+              continue;
+            }
+
+            const mappedTargets = mapParsedPlayersToRecruitmentTargets(parsed.parsedPlayers, {
+              referenceDate: parsed.detectedDate,
+            });
+            onImportScoutingTargets?.(mappedTargets, {
+              fileName: file.name,
+              parsedCount: mappedTargets.length,
+            });
+            trackFeatureOpen('squad_view_import');
+            captureEvent('squad_view_imported', {
+              file_format: fileFormat,
+              player_count: mappedTargets.length,
+              attribute_coverage_count: parsed.attributeCoverageCount,
+              has_wages: parsed.hasWagesSynced,
+            });
+            const playerLabel =
+              mappedTargets.length === 1 ? '1 target' : `${mappedTargets.length} targets`;
+            emitFeedback({
+              tone: 'success',
+              text: `Imported ${playerLabel} from ${file.name} to Recruitment Shortlist (managed squad unchanged).`,
+            });
+            continue;
+          }
+
           const initialMergeResult =
             parsed.parsedPlayers.length > 0 && onBulkMergePlayers
               ? await onBulkMergePlayers(parsed.parsedPlayers)

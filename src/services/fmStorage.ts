@@ -33,6 +33,7 @@ export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
+export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_targets_v1';
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface PersistedCustomSlot {
@@ -1301,6 +1302,7 @@ export async function clearPersistedFmState(): Promise<void> {
       window.localStorage.removeItem(FM27_STORAGE_KEY);
       window.localStorage.removeItem(FM27_PREVIOUS_KEY);
       window.localStorage.removeItem(FM27_TRACKED_TARGETS_KEY);
+      window.localStorage.removeItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
     } catch (err) {
       console.warn('Failed to clear FM27 state from localStorage:', err);
     }
@@ -1393,6 +1395,44 @@ export function toggleTrackedScoutTarget(
 
   saveTrackedScoutTargets(next);
   return { targets: next, tracked };
+}
+
+/**
+ * Load persisted scouting view import targets from localStorage.
+ */
+export function loadImportedScoutingTargets(): RecruitmentTarget[] {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return [];
+  }
+  try {
+    const raw = window.localStorage.getItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is RecruitmentTarget =>
+        Boolean(item) && typeof item === 'object' && typeof item.name === 'string',
+    );
+  } catch (err) {
+    console.warn('Failed to load imported scouting targets from localStorage:', err);
+    return [];
+  }
+}
+
+/**
+ * Save scouting view import targets to localStorage.
+ */
+export function saveImportedScoutingTargets(targets: RecruitmentTarget[]): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return false;
+  }
+  try {
+    window.localStorage.setItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY, JSON.stringify(targets));
+    return true;
+  } catch (err) {
+    console.warn('Failed to save imported scouting targets to localStorage:', err);
+    return false;
+  }
 }
 
 export type {

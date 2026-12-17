@@ -30,6 +30,17 @@ export {
   isPlaceholderValue,
 } from './displayValue';
 
+import {
+  hasActiveNumericRange,
+  matchesNumericRange,
+  type AttributeFilterRule,
+  type NumericRangeFilter,
+  type PlayerAttributeFilterKey,
+  type RoleMatchMode,
+} from './playerFilterPredicates';
+
+export { hasActiveNumericRange, type NumericRangeFilter };
+
 export type SquadViewPresetId =
   'overview' | 'durability' | 'stats' | 'physical' | 'attributes' | 'contracts';
 
@@ -37,54 +48,7 @@ export type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SquadUnitFilter = 'FIRST_TEAM' | 'YOUTH_RESERVES' | 'ALL';
 export type AvailabilityFilter = 'ALL' | 'AVAILABLE' | 'UNAVAILABLE' | 'EXPIRING';
 
-export type SquadAttributeSortKey =
-  | 'attr_pace'
-  | 'attr_acceleration'
-  | 'attr_stamina'
-  | 'attr_naturalFitness'
-  | 'attr_strength'
-  | 'attr_jumpingReach'
-  | 'attr_agility'
-  | 'attr_balance'
-  | 'attr_passing'
-  | 'attr_firstTouch'
-  | 'attr_technique'
-  | 'attr_dribbling'
-  | 'attr_finishing'
-  | 'attr_crossing'
-  | 'attr_longShots'
-  | 'attr_heading'
-  | 'attr_tackling'
-  | 'attr_marking'
-  | 'attr_corners'
-  | 'attr_freeKicks'
-  | 'attr_penalties'
-  | 'attr_longThrows'
-  | 'attr_decisions'
-  | 'attr_vision'
-  | 'attr_anticipation'
-  | 'attr_composure'
-  | 'attr_offTheBall'
-  | 'attr_positioning'
-  | 'attr_workRate'
-  | 'attr_teamwork'
-  | 'attr_concentration'
-  | 'attr_determination'
-  | 'attr_leadership'
-  | 'attr_bravery'
-  | 'attr_aggression'
-  | 'attr_flair'
-  | 'attr_reflexes'
-  | 'attr_handling'
-  | 'attr_aerialReach'
-  | 'attr_commandOfArea'
-  | 'attr_oneOnOnes'
-  | 'attr_communication'
-  | 'attr_kicking'
-  | 'attr_throwing'
-  | 'attr_rushingOut'
-  | 'attr_punching'
-  | 'attr_eccentricity';
+export type SquadAttributeSortKey = PlayerAttributeFilterKey;
 
 export type SquadSortKey =
   | 'position'
@@ -734,11 +698,6 @@ export function buildEnrichedSquadRows(
   });
 }
 
-export interface NumericRangeFilter {
-  min?: number | null;
-  max?: number | null;
-}
-
 export interface SquadNumericRangeFilters {
   age?: NumericRangeFilter;
   wage?: NumericRangeFilter;
@@ -747,14 +706,9 @@ export interface SquadNumericRangeFilters {
   potential?: NumericRangeFilter;
 }
 
-export type SquadRoleMatchMode = 'assigned' | 'fit';
+export type SquadRoleMatchMode = RoleMatchMode;
 
-export interface SquadAttributeFilterRule {
-  id: string;
-  key: SquadAttributeSortKey;
-  min?: number | null;
-  max?: number | null;
-}
+export type SquadAttributeFilterRule = AttributeFilterRule;
 
 export const EMPTY_SQUAD_NUMERIC_RANGES: SquadNumericRangeFilters = {
   age: { min: null, max: null },
@@ -781,22 +735,6 @@ export interface SquadFilterOptions {
   ipRoleFitById?: ReadonlyMap<string, number>;
   oopRoleFitById?: ReadonlyMap<string, number>;
   attributeRules?: readonly SquadAttributeFilterRule[];
-}
-
-export function hasActiveNumericRange(range?: NumericRangeFilter): boolean {
-  if (!range) return false;
-  return isValidFiniteNumber(range.min) || isValidFiniteNumber(range.max);
-}
-
-function matchesNumericRange(value: number | null, range?: NumericRangeFilter): boolean {
-  if (!range) return true;
-  const hasMin = isValidFiniteNumber(range.min);
-  const hasMax = isValidFiniteNumber(range.max);
-  if (!hasMin && !hasMax) return true;
-  if (value === null) return false;
-  if (hasMin && value < (range.min as number)) return false;
-  if (hasMax && value > (range.max as number)) return false;
-  return true;
 }
 
 export function countActiveSecondaryFilters(opts: {

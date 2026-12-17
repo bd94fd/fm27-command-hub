@@ -1,5 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
-import { clampAttributeValue } from '../types/fmSave';
+import { clampAttributeValue, type RecruitmentTarget } from '../types/fmSave';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { normalizePlayerName } from './displayValue';
 import {
@@ -33,7 +33,10 @@ export interface ParsedPlayerDelta {
   potential?: number;
   expires?: string;
   nation?: string;
+  club?: string;
+  isFreeAgent?: boolean;
   wagePw?: number;
+  transferValue?: number;
   attributes?: Partial<PlayerRecord['attributes']>;
 }
 
@@ -331,6 +334,46 @@ export function parseWageToWeekly(
 }
 
 /**
+ * Parses FM27 transfer value / asking price strings (`£5.2M`, `€850K`, `£2M - £4M`, `£0`)
+ * into an integer amount, or `undefined` when absent/unparseable (never invents defaults).
+ */
+export function parseTransferValueToAmount(raw: string | undefined): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === '-' ||
+    trimmed === '—' ||
+    /^(?:n\/a|none|not for sale|unknown|unvalued)$/i.test(trimmed)
+  ) {
+    return undefined;
+  }
+
+  const stripped = trimmed
+    .replace(/[\u00A0\u202F\u2009]/g, ' ')
+    .replace(/[£€$]/g, '')
+    .replace(/\b(?:gbp|eur|usd)\b/gi, '');
+
+  const tokenMatches = Array.from(stripped.matchAll(/(\d+(?:[.,]\d+| \d{3})*)\s*([km])?/gi));
+  if (tokenMatches.length === 0) return undefined;
+
+  const parsedAmounts: number[] = [];
+  for (const m of tokenMatches.slice(0, 2)) {
+    const suffix = (m[2] || '').toLowerCase();
+    const base = toNumber(m[1], suffix ? 'decimal' : 'integer');
+    if (base === undefined || base < 0) continue;
+    const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
+    parsedAmounts.push(Math.round(base * multiplier));
+  }
+
+  if (parsedAmounts.length === 0) return undefined;
+  if (parsedAmounts.length === 2) {
+    return Math.round((parsedAmounts[0] + parsedAmounts[1]) / 2);
+  }
+  return parsedAmounts[0];
+}
+
+/**
  * Zero Raw CA/PA Guarantee: accepts only 1.0–5.0 star ratings (English or European comma decimal)
  * and rejects raw 1–200 CA/PA integers.
  */
@@ -558,6 +601,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   };
   const clubIdx = findClubColumn();
   const wageIdx = colIndex(['wage p/w', 'wage p/m', 'wage p/a', 'wage', 'salary']);
+  const valueIdx = colIndex(['transfer value', 'asking price', 'est. fee', 'est. cost', 'value']);
 
   // Resolve all 47 FM27 attributes (36 outfield + 11 goalkeeping)
   const attrIndices = new Map<AttributeKey, number>();
@@ -620,7 +664,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
   let hasWagesSynced = false;
   const clubCounts = new Map<string, number>();
 
-  if ((hasAttributes || hasSeasonStats || wageIdx !== -1) && nameIdx !== -1) {
+  if ((hasAttributes || hasSeasonStats || wageIdx !== -1 || valueIdx !== -1) && nameIdx !== -1) {
     const appsIdx = colIndex(['apps', 'app']);
     const minsIdx = colIndex(['minutes', 'mins', 'mlg']);
     const ratingIdx = colIndex(['rating', 'av rat', 'avr', 'avg rat']);
@@ -656,6 +700,20 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       }
 
       const delta: ParsedPlayerDelta = { name: playerName };
+      if (clubIdx !== -1) {
+        const clubVal = row[clubIdx]?.trim() || '';
+        if (/^(?:free agent|unattached)$/i.test(clubVal)) {
+          delta.isFreeAgent = true;
+        } else if (!IGNORED_CLUB_VALUES.has(clubVal.toLowerCase())) {
+          delta.club = clubVal;
+        }
+      }
+      if (valueIdx !== -1) {
+        const parsedValue = parseTransferValueToAmount(row[valueIdx]);
+        if (parsedValue !== undefined) {
+          delta.transferValue = parsedValue;
+        }
+      }
       if (posIdx !== -1 && row[posIdx]) delta.position = row[posIdx];
       if (appsIdx !== -1 && row[appsIdx]) delta.apps = row[appsIdx];
       if (minsIdx !== -1) delta.minutes = toNumber(row[minsIdx], 'integer');
@@ -735,7 +793,7 @@ ${rawPreviewLines.join('\n')}`;
   if (nameIdx === -1) {
     missingRequirements.push('Player Name');
   }
-  if (!hasAttributes && !hasSeasonStats && wageIdx === -1) {
+  if (!hasAttributes && !hasSeasonStats && wageIdx === -1 && valueIdx === -1) {
     missingRequirements.push('at least 3 attributes, season stats, or wages');
   }
 
@@ -965,4 +1023,190 @@ export function mergeParsedPlayersIntoSquad(
   });
 
   return { updatedSquad, matchedCount, changedPlayers };
+}
+
+function buildImportedTargetUid(name: string): number {
+  const normalized = normalizePlayerName(name);
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const positiveBucket = (hash >>> 0) % 899_999;
+  return -(100_000 + positiveBucket);
+}
+
+function parseDmyOrIsoDate(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === '-' || trimmed === '—') return null;
+
+  const dmy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Date(Date.UTC(year, month - 1, day));
+    }
+  }
+
+  const iso = trimmed.match(/^(20\d{2})[/-](\d{1,2})[/-](\d{1,2})$/);
+  if (iso) {
+    const year = Number(iso[1]);
+    const month = Number(iso[2]);
+    const day = Number(iso[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Date(Date.UTC(year, month - 1, day));
+    }
+  }
+
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
+}
+
+function estimateContractExpiryMonths(
+  expires: string | undefined,
+  referenceDate?: string | null,
+): number {
+  const expiryDate = parseDmyOrIsoDate(expires);
+  if (!expiryDate) return 0;
+  const ref = parseDmyOrIsoDate(referenceDate) ?? new Date();
+  const months =
+    (expiryDate.getUTCFullYear() - ref.getUTCFullYear()) * 12 +
+    (expiryDate.getUTCMonth() - ref.getUTCMonth());
+  return Math.max(0, months);
+}
+
+function splitExportPositions(rawPosition: string | undefined): {
+  primaryPosition: string;
+  secondaryPositions: string[];
+} {
+  if (!rawPosition || !rawPosition.trim()) {
+    return { primaryPosition: 'UTL', secondaryPositions: [] };
+  }
+  const tokens = rawPosition
+    .split(/[,/]+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length > 0);
+  if (tokens.length === 0) {
+    return { primaryPosition: 'UTL', secondaryPositions: [] };
+  }
+  return {
+    primaryPosition: tokens[0],
+    secondaryPositions: tokens.slice(1),
+  };
+}
+
+/**
+ * Pure mapper converting parsed FM27 structured scouting view exports into RecruitmentTarget
+ * records without modifying the managed squad or inventing default values for omitted fields.
+ * Zero Raw CA/PA compliant: ignores any raw 1-200 CA/PA columns.
+ */
+export function mapParsedPlayersToRecruitmentTargets(
+  parsedPlayers: readonly ParsedPlayerDelta[],
+  options: { referenceDate?: string | null } = {},
+): RecruitmentTarget[] {
+  const mapped: RecruitmentTarget[] = [];
+
+  for (const delta of parsedPlayers) {
+    const trimmedName = delta.name.trim();
+    if (!trimmedName) continue;
+
+    const { primaryPosition, secondaryPositions } = splitExportPositions(delta.position);
+    const hasWage = typeof delta.wagePw === 'number' && Number.isFinite(delta.wagePw);
+    const hasFee = typeof delta.transferValue === 'number' && Number.isFinite(delta.transferValue);
+    const hasAge = typeof delta.age === 'number' && Number.isFinite(delta.age) && delta.age > 0;
+    const expiryMonths = estimateContractExpiryMonths(delta.expires, options.referenceDate);
+
+    mapped.push({
+      uid: buildImportedTargetUid(trimmedName),
+      name: trimmedName,
+      age: hasAge ? delta.age! : null,
+      nationality: delta.nation?.trim() || '',
+      primaryPosition,
+      ...(secondaryPositions.length > 0 ? { secondaryPositions } : {}),
+      ...(delta.club ? { currentClub: delta.club } : {}),
+      shortlistOrigin: 'scouting_view_import',
+      personality: delta.personality?.trim() || null,
+      currentWagePw: hasWage ? delta.wagePw! : null,
+      transferValue: hasFee ? delta.transferValue! : null,
+      transferValueState: hasFee ? (delta.transferValue === 0 ? 'zero' : 'ok') : 'unset',
+      isFreeAgent: Boolean(delta.isFreeAgent),
+      contractExpiryMonths: expiryMonths,
+      expires: delta.expires?.trim() || null,
+      demandedWageEur: hasWage ? delta.wagePw! : 0,
+      attributes: delta.attributes ? { ...delta.attributes } : {},
+    });
+  }
+
+  return mapped;
+}
+
+/**
+ * Merges incoming scouting targets into an existing target list, deduplicating by normalized
+ * player name so multi-file scouting imports combine cleanly without inventing missing fields.
+ */
+export function mergeRecruitmentTargetsByName(
+  existing: readonly RecruitmentTarget[],
+  incoming: readonly RecruitmentTarget[],
+): RecruitmentTarget[] {
+  if (incoming.length === 0) return [...existing];
+
+  const byKey = new Map<string, number>();
+  const merged: RecruitmentTarget[] = existing.map((target, index) => {
+    byKey.set(normalizePlayerName(target.name), index);
+    return target;
+  });
+
+  for (const next of incoming) {
+    const key = normalizePlayerName(next.name);
+    if (!key) continue;
+    const existingIdx = byKey.get(key);
+    if (existingIdx === undefined) {
+      byKey.set(key, merged.length);
+      merged.push(next);
+      continue;
+    }
+
+    const prev = merged[existingIdx];
+    merged[existingIdx] = {
+      ...prev,
+      age: next.age !== null ? next.age : prev.age,
+      nationality: next.nationality || prev.nationality,
+      primaryPosition:
+        next.primaryPosition && next.primaryPosition !== 'UTL'
+          ? next.primaryPosition
+          : prev.primaryPosition,
+      secondaryPositions:
+        next.secondaryPositions && next.secondaryPositions.length > 0
+          ? next.secondaryPositions
+          : prev.secondaryPositions,
+      currentClub: next.currentClub ?? prev.currentClub,
+      personality: next.personality ?? prev.personality,
+      currentWagePw:
+        next.currentWagePw !== null && next.currentWagePw !== undefined
+          ? next.currentWagePw
+          : prev.currentWagePw,
+      transferValue:
+        next.transferValue !== null && next.transferValue !== undefined
+          ? next.transferValue
+          : prev.transferValue,
+      transferValueState:
+        next.transferValue !== null && next.transferValue !== undefined
+          ? next.transferValueState
+          : prev.transferValueState,
+      isFreeAgent: next.isFreeAgent || prev.isFreeAgent,
+      contractExpiryMonths:
+        next.contractExpiryMonths > 0 ? next.contractExpiryMonths : prev.contractExpiryMonths,
+      expires: next.expires ?? prev.expires,
+      demandedWageEur: next.demandedWageEur > 0 ? next.demandedWageEur : prev.demandedWageEur,
+      attributes: {
+        ...prev.attributes,
+        ...next.attributes,
+      },
+    };
+  }
+
+  return merged;
 }

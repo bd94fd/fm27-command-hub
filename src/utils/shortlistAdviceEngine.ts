@@ -629,7 +629,7 @@ function buildBucketPlayersIndex(
 export function evaluateInGameShortlist(options: EvaluateShortlistOptions): ShortlistAuditSummary {
   const {
     shortlistTargets,
-    squadPlayers,
+    squadPlayers: _squadPlayers,
     audit,
     divisionBenchmarks = null,
     lastMatchTactic = null,
@@ -649,7 +649,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     ST: [],
   };
 
-  if (!shortlistTargets.length || !squadPlayers.length) {
+  if (!shortlistTargets.length) {
     return {
       items: [],
       directUpgrades: [],

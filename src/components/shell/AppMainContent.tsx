@@ -147,6 +147,7 @@ export interface AppMainContentProps {
   recruitmentCases: RecruitmentCase[];
   shortlists: ShortlistRecord[];
   trackedTargets: RecruitmentTarget[];
+  importedScoutingTargets?: RecruitmentTarget[];
   activeShape: FormationPresetKey;
   customSlots: PersistedCustomSlot[];
   customSlotsByShape?: PersistedCustomSlotsByShape;
@@ -208,6 +209,7 @@ export interface AppMainContentProps {
   onOpenCalibrationLab: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onToggleTrackTarget: ComponentProps<typeof RecruitmentWorkspace>['onToggleTrackTarget'];
   onSetTargetsTrackedBulk?: ComponentProps<typeof RecruitmentWorkspace>['onSetTargetsTrackedBulk'];
+  onImportScoutingTargets?: ComponentProps<typeof RecruitmentWorkspace>['onImportScoutingTargets'];
   onAddCase: ComponentProps<typeof RecruitmentWorkspace>['onAddCase'];
   onUpdateCase: ComponentProps<typeof RecruitmentWorkspace>['onUpdateCase'];
   onDeleteCase: ComponentProps<typeof RecruitmentWorkspace>['onDeleteCase'];
@@ -251,6 +253,7 @@ export function AppMainContent(props: AppMainContentProps) {
     recruitmentCases,
     shortlists,
     trackedTargets,
+    importedScoutingTargets = EMPTY_ARRAY,
     activeShape,
     customSlots,
     customSlotsByShape,
@@ -307,6 +310,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onOpenCalibrationLab,
     onToggleTrackTarget,
     onSetTargetsTrackedBulk,
+    onImportScoutingTargets,
     onAddCase,
     onUpdateCase,
     onDeleteCase,
@@ -554,6 +558,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   onAddMatch={onAddMatch}
                   onApplyPlayerUpdates={onApplyPlayerUpdates}
                   onBulkMergePlayers={onBulkMergePlayers}
+                  onImportScoutingTargets={onImportScoutingTargets}
                   onApplyDecodedFmSave={onApplyDecodedFmSave}
                   onRollbackInterimSave={onRollbackInterimSave}
                   onBackgroundSyncStatusChange={onBackgroundSyncStatusChange}
@@ -683,14 +688,22 @@ export function AppMainContent(props: AppMainContentProps) {
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
-                scoutedTargets={
-                  hydratedFmSave?.recruitmentTargets ??
-                  hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-                  EMPTY_ARRAY
-                }
+                scoutedTargets={(() => {
+                  const base =
+                    hydratedFmSave?.recruitmentTargets ??
+                    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+                    EMPTY_ARRAY;
+                  if (importedScoutingTargets.length === 0) return base;
+                  const seen = new Set(base.map((t) => t.name.trim().toLowerCase()));
+                  const extra = importedScoutingTargets.filter(
+                    (t) => !seen.has(t.name.trim().toLowerCase()),
+                  );
+                  return extra.length === 0 ? base : [...base, ...extra];
+                })()}
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
+                onImportScoutingTargets={onImportScoutingTargets}
                 onAskAnalyst={onAskAnalystPrompt}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
                 onAddCase={onAddCase}
