@@ -31,14 +31,14 @@ TARGET_FILES: tuple[str, ...] = (
 # Floors leave ~2-3 percentage points of headroom below Python 3.14 CI numbers
 # so minor cross-version `sys.settrace` + `co_lines()` differences do not flake.
 BASE_FLOORS: dict[str, float] = {
-    "combined": 54.5,
-    "public/fm-save-mapper.py": 52.0,
+    "combined": 77.5,
+    "public/fm-save-mapper.py": 76.5,
     "public/fm_layout_patcher.py": 81.0,
 }
 
 STRICT_FMSAVE_FLOORS: dict[str, float] = {
-    "combined": 55.5,
-    "public/fm-save-mapper.py": 53.0,
+    "combined": 78.5,
+    "public/fm-save-mapper.py": 77.5,
     "public/fm_layout_patcher.py": 82.5,
 }
 
