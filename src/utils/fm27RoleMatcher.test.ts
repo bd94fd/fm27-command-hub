@@ -1179,3 +1179,234 @@ test('R393: inferFm27Roles assigns Midfield Playmaker (not DM-only Deep-Lying Pl
   assert.equal(inferred.ipRole, 'Midfield Playmaker');
   assert.equal(inferred.oopRole, 'Screening Central Midfielder');
 });
+
+test('R401: doesPlayerMatchRolePositionGroup parses multi-flank, slash-compound, and compact FM positions without false positives', async () => {
+  const { doesPlayerMatchRolePositionGroup } = await import('./fm27RoleMatcher');
+
+  // All 12 failing multi-flank and compact cases from the R401 repro
+  assert.equal(doesPlayerMatchRolePositionGroup('D (LC)', undefined, 'Centre-Back'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('D (RC)', undefined, 'Centre-Back'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('D (RLC)', undefined, 'Centre-Back'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (RLC)', undefined, 'Attacking Midfielder'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('AM (LC)', undefined, 'Attacking Midfielder'),
+    true,
+  );
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('M/AM (RLC)', undefined, 'Attacking Midfielder'),
+    true,
+  );
+  assert.equal(doesPlayerMatchRolePositionGroup('M (LC)', undefined, 'Central Midfielder'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('M (RC)', undefined, 'Central Midfielder'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('M (RLC)', undefined, 'Central Midfielder'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('M/AM (C)', undefined, 'Central Midfielder'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('LB', undefined, 'Full-Back / Wing-Back'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('RB', undefined, 'Full-Back / Wing-Back'), true);
+
+  // Additional compound & single-position coverage
+  assert.equal(doesPlayerMatchRolePositionGroup('D (C)', undefined, 'Centre-Back'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D/WB (RL)', undefined, 'Full-Back / Wing-Back'),
+    true,
+  );
+  assert.equal(doesPlayerMatchRolePositionGroup('M (L)', undefined, 'Wide Midfielder'), true);
+  assert.equal(doesPlayerMatchRolePositionGroup('M (R)', undefined, 'Wide Midfielder'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('M/AM (C)', undefined, 'Attacking Midfielder'),
+    true,
+  );
+  assert.equal(doesPlayerMatchRolePositionGroup('D (L)', ['D (C)', 'DM'], 'Centre-Back'), true);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (L)', ['D (C)', 'DM'], 'Defensive Midfielder'),
+    true,
+  );
+
+  // No false positives on compound or adjacent position strings
+  assert.equal(doesPlayerMatchRolePositionGroup('M/AM (C)', undefined, 'Wide Midfielder'), false);
+  assert.equal(doesPlayerMatchRolePositionGroup('M/AM (C)', undefined, 'Winger'), false);
+  assert.equal(doesPlayerMatchRolePositionGroup('AM (C)', undefined, 'Central Midfielder'), false);
+  assert.equal(doesPlayerMatchRolePositionGroup('D/WB (RL)', undefined, 'Centre-Back'), false);
+  assert.equal(
+    doesPlayerMatchRolePositionGroup('D (C)', undefined, 'Full-Back / Wing-Back'),
+    false,
+  );
+  assert.equal(doesPlayerMatchRolePositionGroup('', undefined, 'Central Midfielder'), false);
+});
+
+test('R401: rankSquadForFm27Role includes natural D (LC) defenders when positionRatings is omitted', async () => {
+  const { IN_POSSESSION_ROLES, rankSquadForFm27Role } = await import('./fm27RoleMatcher');
+
+  const cbRole = IN_POSSESSION_ROLES.find((r) => r.name === 'Centre-Back');
+  assert.ok(cbRole, 'Expected Centre-Back role');
+
+  const multiFlankCb = {
+    id: 'cb-dlc',
+    number: 4,
+    name: 'Left-Sided Stopper',
+    position: 'D (LC)',
+    apps: '10',
+    minutes: 900,
+    rating: 7.1,
+    goals: 1,
+    xG: 0.8,
+    xGPer90: 0.08,
+    assists: 0,
+    xA: 0.3,
+    xAPer90: 0.03,
+    drbPer90: 0.4,
+    prPassesPer90: 3.1,
+    hdrPct: 72,
+    intPer90: 1.8,
+    tckPct: 81,
+    personality: 'Professional',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2029-06-30',
+    nation: 'BEL',
+    wagePw: 800,
+    status: 'Starter' as const,
+    positionRatings: undefined,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 14,
+      jumpingReach: 15,
+      determination: 14,
+      passing: 12,
+      finishing: 6,
+      tackling: 15,
+      marking: 15,
+      positioning: 15,
+      firstTouch: 11,
+      decisions: 14,
+      workRate: 13,
+      offTheBall: 8,
+    },
+    ipRole: 'Centre-Back',
+    oopRole: 'Stopping Centre-Back',
+    notes: '',
+  };
+
+  const ranked = rankSquadForFm27Role([multiFlankCb], cbRole, 5);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].player.id, 'cb-dlc');
+  assert.equal(ranked[0].matchedPosition, true);
+});
+
+test('R401: inferFm27Roles resolves wide midfielders, multi-flank centre-backs, compact aliases, and respects positionRatings precedence', () => {
+  // Wide midfielders M (L) and M (R)
+  const mlWinger = inferFm27Roles('M (L)', { finishing: 9 });
+  assert.equal(mlWinger.ipRole, 'Winger');
+  assert.equal(mlWinger.oopRole, 'Tracking Winger');
+
+  const mrInsideForward = inferFm27Roles('M (R)', { finishing: 13 });
+  assert.equal(mrInsideForward.ipRole, 'Inside Forward');
+  assert.equal(mrInsideForward.oopRole, 'Tracking Winger');
+
+  // Multi-flank centre-backs preserve Centre-Back natural priority
+  for (const pos of ['D (C)', 'D (LC)', 'D (RC)', 'D (RLC)']) {
+    const cb = inferFm27Roles(pos, { passing: 9, firstTouch: 9, pace: 10, decisions: 10 });
+    assert.equal(cb.ipRole, 'Centre-Back', `Expected Centre-Back IP role for ${pos}`);
+    assert.equal(
+      cb.oopRole,
+      'Stopping Centre-Back',
+      `Expected Stopping Centre-Back OOP role for ${pos}`,
+    );
+  }
+
+  // Compact aliases LB / RB and compound D/WB (RL)
+  const lb = inferFm27Roles('LB', { pace: 11, stamina: 11 });
+  assert.equal(lb.ipRole, 'Full-Back');
+  assert.equal(lb.oopRole, 'Holding Full-Back');
+
+  const rbWb = inferFm27Roles('D/WB (RL)', { pace: 14, stamina: 13 });
+  assert.equal(rbWb.ipRole, 'Wing-Back');
+  assert.equal(rbWb.oopRole, 'Holding Wing-Back');
+
+  // positionRatings >= 15 still overrides position text
+  const ratedWide = inferFm27Roles('D (LC)', { finishing: 9 }, { ML: 20, DC: 12 });
+  assert.equal(ratedWide.ipRole, 'Winger');
+  assert.equal(ratedWide.oopRole, 'Tracking Winger');
+});
+
+test('R401: scorePlayerForFm27Role evaluates goalkeeper status via canonical parsed codes', async () => {
+  const { IN_POSSESSION_ROLES, scorePlayerForFm27Role } = await import('./fm27RoleMatcher');
+  const gkRole = IN_POSSESSION_ROLES.find((r) => r.name === 'Goalkeeper');
+  const cbRole = IN_POSSESSION_ROLES.find((r) => r.name === 'Centre-Back');
+  assert.ok(gkRole && cbRole);
+
+  const basePlayer = {
+    id: 'gk-canon',
+    number: 1,
+    name: 'Canonical Keeper',
+    position: 'GK (C)',
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 0,
+    hdrPct: 0,
+    intPer90: 0,
+    tckPct: 0,
+    personality: 'Professional',
+    age: 25,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2029-06-30',
+    nation: 'BEL',
+    wagePw: 700,
+    status: 'Starter' as const,
+    positionRatings: undefined,
+    attributes: {
+      reflexes: 15,
+      handling: 15,
+      aerialReach: 14,
+      commandOfArea: 14,
+      positioning: 14,
+      decisions: 14,
+      passing: 12,
+      firstTouch: 11,
+      tackling: 14,
+      marking: 14,
+      jumpingReach: 14,
+      pace: 12,
+      acceleration: 12,
+      stamina: 12,
+      determination: 13,
+      finishing: 5,
+      workRate: 12,
+      offTheBall: 8,
+    },
+    ipRole: 'Goalkeeper',
+    oopRole: 'Line-Holding Keeper',
+    notes: '',
+  };
+
+  const gkInGkRole = scorePlayerForFm27Role(basePlayer, gkRole);
+  const plainGkInGkRole = scorePlayerForFm27Role({ ...basePlayer, position: 'GK' }, gkRole);
+  const gkInCbRole = scorePlayerForFm27Role(basePlayer, cbRole);
+  assert.equal(gkInGkRole, plainGkInGkRole);
+  assert.ok(
+    gkInGkRole > gkInCbRole + 30 && gkInCbRole < 30,
+    `Expected GK (C) to score much higher as GK (${gkInGkRole}) than CB (${gkInCbRole})`,
+  );
+
+  // Non-canonical substring containing "GK" (e.g. "D (C) / GKP") must not be treated as GK
+  const nonGkWithSubstring = { ...basePlayer, position: 'D (C) / GKP' };
+  const nonGkInCbRole = scorePlayerForFm27Role(nonGkWithSubstring, cbRole);
+  const nonGkInGkRole = scorePlayerForFm27Role(nonGkWithSubstring, gkRole);
+  assert.ok(
+    nonGkInCbRole > nonGkInGkRole + 30 && nonGkInGkRole < 30,
+    `Expected D (C) / GKP to score as CB (${nonGkInCbRole}) and be penalized as GK (${nonGkInGkRole})`,
+  );
+});

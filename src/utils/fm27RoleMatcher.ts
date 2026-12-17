@@ -5,6 +5,7 @@ import {
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
+import { parseFmPositions, parseFmPositionSet } from './fmPositionParser';
 import { computeWeightedAttributeFit, type RoleAttributeSpec } from './roleAttributeFit';
 
 export interface Fm27RoleItem {
@@ -137,7 +138,7 @@ export function inferFm27Roles(
       }
     }
   }
-  const p = effectivePos;
+  const codeSet = new Set(parseFmPositions(effectivePos));
   const attrs = attributes || {
     pace: 10,
     acceleration: 10,
@@ -154,7 +155,7 @@ export function inferFm27Roles(
   };
 
   // 1. Goalkeeper
-  if (p.includes('GK')) {
+  if (codeSet.has('GK')) {
     const isPassingGk = (attrs.passing || 0) >= 11 && (attrs.decisions || 0) >= 12;
     return {
       ipRole: isPassingGk ? 'Ball-Playing Goalkeeper' : 'No-Nonsense Goalkeeper',
@@ -163,7 +164,7 @@ export function inferFm27Roles(
   }
 
   // 2. Centre-Back
-  if (p.includes('DC') || p.includes('D (C)') || p.includes('CB')) {
+  if (codeSet.has('DC')) {
     const isBallPlayer = (attrs.passing || 0) >= 11 && (attrs.firstTouch || 0) >= 10;
     const isCovering = (attrs.pace || 0) >= 12 && (attrs.decisions || 0) >= 11;
     return {
@@ -173,14 +174,7 @@ export function inferFm27Roles(
   }
 
   // 3. Full-Back / Wing-Back
-  if (
-    p.includes('D/WB') ||
-    p.includes('WB') ||
-    p.includes('DR') ||
-    p.includes('DL') ||
-    p.includes('D (R') ||
-    p.includes('D (L')
-  ) {
+  if (codeSet.has('WBL') || codeSet.has('WBR') || codeSet.has('DL') || codeSet.has('DR')) {
     const isAttackingWb = (attrs.pace || 0) >= 13 && (attrs.stamina || 0) >= 11;
     return {
       ipRole: isAttackingWb ? 'Wing-Back' : 'Full-Back',
@@ -189,7 +183,7 @@ export function inferFm27Roles(
   }
 
   // 4. Defensive Midfielder
-  if (p.includes('DM') && !p.includes('AM')) {
+  if (codeSet.has('DM') && !codeSet.has('AMC') && !codeSet.has('AML') && !codeSet.has('AMR')) {
     const isHalfBack = (attrs.passing || 0) >= 12 && (attrs.decisions || 0) >= 12;
     const isScreening = (attrs.tackling || 0) >= 11 && (attrs.decisions || 10) >= 11;
     return {
@@ -199,7 +193,7 @@ export function inferFm27Roles(
   }
 
   // 5. Attacking Midfielder (C) — check BEFORE MC so 'AMC' never matches 'MC'
-  if (p.includes('AMC') || p.includes('AM (C)')) {
+  if (codeSet.has('AMC')) {
     const isPlaymaker = (attrs.passing || 0) >= 13 && (attrs.decisions || 0) >= 12;
     return {
       ipRole: isPlaymaker ? 'Advanced Playmaker' : 'Attacking Midfielder',
@@ -208,7 +202,7 @@ export function inferFm27Roles(
   }
 
   // 6. Central Midfielder
-  if (/\bMC\b|M\s*\(C\)/.test(p)) {
+  if (codeSet.has('MC')) {
     if ((attrs.passing || 0) >= 13 && (attrs.firstTouch || 0) >= 11) {
       return {
         ipRole: 'Midfield Playmaker',
@@ -228,15 +222,7 @@ export function inferFm27Roles(
   }
 
   // 7. Wide Midfielder / Winger
-  if (
-    p.includes('AM (R') ||
-    p.includes('AM (L') ||
-    p.includes('AML') ||
-    p.includes('AMR') ||
-    p.includes('ML') ||
-    p.includes('MR') ||
-    p.includes('M/AM')
-  ) {
+  if (codeSet.has('AML') || codeSet.has('AMR') || codeSet.has('ML') || codeSet.has('MR')) {
     const isInsideForward = (attrs.finishing || 0) >= 11;
     return {
       ipRole: isInsideForward ? 'Inside Forward' : 'Winger',
@@ -245,7 +231,7 @@ export function inferFm27Roles(
   }
 
   // 8. Striker / Centre-Forward
-  if (p.includes('ST') || p.includes('CF')) {
+  if (codeSet.has('ST')) {
     if ((attrs.jumpingReach || 0) >= 14 && (attrs.finishing || 0) >= 11) {
       return {
         ipRole: 'Target Forward',
@@ -398,13 +384,15 @@ export function doesPlayerMatchRolePositionGroup(
   secondaryPositions: string[] | undefined,
   positionGroup: string,
 ): boolean {
-  const combined = [position || '', ...(secondaryPositions || [])].join(' ').toUpperCase();
+  const combined = [position || '', ...(secondaryPositions || [])].filter(Boolean).join(', ');
+  const codes = parseFmPositionSet(combined);
+  if (codes.size === 0) return false;
   const grp = (positionGroup || '').toUpperCase();
-  if (grp === 'GK' || grp.includes('GOALKEEPER')) return combined.includes('GK');
+  if (grp === 'GK' || grp.includes('GOALKEEPER')) {
+    return codes.has('GK');
+  }
   if (grp === 'DC' || grp.includes('CENTRE-BACK') || grp.includes('CENTER-BACK')) {
-    return (
-      /\b(DC|CB|D\s*\(C)\b/.test(combined) || combined.includes('DC') || combined.includes('D (C')
-    );
+    return codes.has('DC');
   }
   if (
     grp === 'DL/DR' ||
@@ -412,53 +400,28 @@ export function doesPlayerMatchRolePositionGroup(
     grp.includes('FULL-BACK') ||
     grp.includes('WING-BACK')
   ) {
-    return (
-      combined.includes('DL') ||
-      combined.includes('DR') ||
-      combined.includes('WB') ||
-      combined.includes('D (L') ||
-      combined.includes('D (R')
-    );
+    return codes.has('DL') || codes.has('DR') || codes.has('WBL') || codes.has('WBR');
   }
   if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELD')) {
-    return combined.includes('DM');
+    return codes.has('DM');
   }
   if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELD')) {
-    return /\bMC\b|\bCM\b|(?<!A)M\s*\(C/.test(combined);
+    return codes.has('MC');
   }
   if (
     grp === 'ML/MR' ||
+    grp === 'AML/AMR' ||
     grp.includes('WIDE MIDFIELD') ||
     grp.includes('WINGER') ||
     grp.includes('WIDE ATTACK')
   ) {
-    return (
-      combined.includes('ML') ||
-      combined.includes('MR') ||
-      combined.includes('M (L') ||
-      combined.includes('M (R') ||
-      combined.includes('AML') ||
-      combined.includes('AMR') ||
-      combined.includes('AM (L') ||
-      combined.includes('AM (R') ||
-      combined.includes('M/AM')
-    );
+    return codes.has('ML') || codes.has('MR') || codes.has('AML') || codes.has('AMR');
   }
   if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELD')) {
-    return combined.includes('AMC') || combined.includes('AM (C');
+    return codes.has('AMC');
   }
-  if (grp === 'AML/AMR') {
-    return (
-      combined.includes('AML') ||
-      combined.includes('AMR') ||
-      combined.includes('AM (L') ||
-      combined.includes('AM (R') ||
-      combined.includes('ML') ||
-      combined.includes('MR')
-    );
-  }
-  if (grp === 'ST' || grp.includes('STRIKER') || grp.includes('FORWARD')) {
-    return combined.includes('ST') || combined.includes('CF');
+  if (grp === 'ST' || grp === 'STC' || grp.includes('STRIKER') || grp.includes('FORWARD')) {
+    return codes.has('ST');
   }
   return false;
 }
@@ -568,7 +531,7 @@ export function scorePlayerForFm27Role(
 
   let baseScore =
     computeWeightedAttributeFit(spec, player.attributes, { missingFallback: 9 }) ?? 50;
-  const isGkPlayer = (player.position || '').toUpperCase().includes('GK');
+  const isGkPlayer = parseFmPositionSet(player.position).has('GK');
   const effectivePosGroups = slotContext?.positionGroup
     ? [slotContext.positionGroup]
     : getRolePositionGroups(role);

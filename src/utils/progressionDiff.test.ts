@@ -885,3 +885,76 @@ test('R399: computeShortlistWatchlistDiff emits Bosman badge for 1m imminent and
   );
   assert.equal(report.changesByUid[9103], undefined);
 });
+
+test('R406: captureProgressionSnapshot preserves same-date snapshots across different clubs and deduplicates same club + date', () => {
+  const store = createMemoryStorage();
+  const arsenalSquad = [makePlayer(4001, 'Bukayo Saka', 24, { pace: 16 })];
+  const barcaSquad = [makePlayer(4002, 'Pedri', 23, { passing: 17 })];
+
+  captureProgressionSnapshot('01/07/2026', 'Arsenal', arsenalSquad, store, '2026-07-01T10:00:00Z');
+  captureProgressionSnapshot('01/07/2026', 'Barcelona', barcaSquad, store, '2026-07-01T11:00:00Z');
+
+  let archive = loadProgressionArchive(store);
+  assert.equal(archive.length, 2);
+  assert.deepEqual(
+    archive.map((s) => `${s.clubName}@${s.saveDate}`),
+    ['Arsenal@01/07/2026', 'Barcelona@01/07/2026'],
+  );
+
+  // Re-saving Arsenal on the same date updates Arsenal without removing Barcelona
+  const updatedArsenal = [makePlayer(4001, 'Bukayo Saka', 24, { pace: 17 })];
+  captureProgressionSnapshot(
+    '01/07/2026',
+    '  arsenal ',
+    updatedArsenal,
+    store,
+    '2026-07-01T12:00:00Z',
+  );
+  archive = loadProgressionArchive(store);
+  assert.equal(archive.length, 2);
+  const arsenalSnap = archive.find((s) => s.clubName.toLowerCase() === 'arsenal');
+  const barcaSnap = archive.find((s) => s.clubName.toLowerCase() === 'barcelona');
+  assert.ok(arsenalSnap && barcaSnap);
+  assert.equal(arsenalSnap.players[4001].attributes.pace, 17);
+  assert.equal(barcaSnap.players[4002].attributes.passing, 17);
+});
+
+test('R406: out-of-order re-imports and normalized archives sort chronologically by parsed saveDate', () => {
+  const store = createMemoryStorage();
+  const sepSquad = [makePlayer(5101, 'Chrono Wing', 20, { pace: 17 })];
+  const augSquad = [makePlayer(5101, 'Chrono Wing', 20, { pace: 15 })];
+
+  // Import newer save first, then older backup save later
+  captureProgressionSnapshot('01/09/2026', 'Arsenal', sepSquad, store, '2026-09-02T10:00:00Z');
+  const res = captureProgressionSnapshot(
+    '01/08/2026',
+    'Arsenal',
+    augSquad,
+    store,
+    '2026-09-05T10:00:00Z',
+  );
+
+  assert.deepEqual(
+    res.archive.map((s) => s.saveDate),
+    ['01/08/2026', '01/09/2026'],
+  );
+  const series = buildPlayerProgressionSeries(5101, res.archive);
+  assert.equal(series.length, 2);
+  assert.equal(series[0].saveDate, '01/08/2026');
+  assert.equal(series[1].saveDate, '01/09/2026');
+  assert.equal(series[1].netDeltaFromStart, 2);
+
+  // Loading an unsorted legacy persisted archive also normalizes chronologically
+  const rawUnsorted = [
+    buildProgressionSnapshot('01/09/2026', 'Arsenal', sepSquad, '2026-09-01T08:00:00Z'),
+    buildProgressionSnapshot('01/08/2026', 'Arsenal', augSquad, '2026-09-03T08:00:00Z'),
+  ];
+  store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify(rawUnsorted));
+  const loaded = loadProgressionArchive(store);
+  assert.deepEqual(
+    loaded.map((s) => s.saveDate),
+    ['01/08/2026', '01/09/2026'],
+  );
+  const loadedSeries = buildPlayerProgressionSeries(5101, loaded);
+  assert.equal(loadedSeries[1].netDeltaFromStart, 2);
+});
