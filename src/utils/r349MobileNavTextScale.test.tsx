@@ -130,7 +130,7 @@ test('R349: MobileSubTabBar wraps grid2 and grid3 labels in auto-fit tracks whil
   );
   assert.match(
     grid3Html,
-    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,5\.5rem\),1fr\)\)\]/,
+    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,5\.5rem\),1fr\)\)\] md:grid-cols-3/,
   );
   assert.match(grid3Html, /whitespace-normal text-center leading-tight break-words/);
   assert.doesNotMatch(grid3Html, /\bwhitespace-nowrap\b/);
@@ -149,7 +149,10 @@ test('R349: MobileSubTabBar wraps grid2 and grid3 labels in auto-fit tracks whil
       ]}
     />,
   );
-  assert.match(grid2Html, /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,8rem\),1fr\)\)\]/);
+  assert.match(
+    grid2Html,
+    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,8rem\),1fr\)\)\] md:grid-cols-2/,
+  );
   assert.match(grid2Html, /whitespace-normal text-center leading-tight break-words/);
   assert.doesNotMatch(grid2Html, /\bwhitespace-nowrap\b/);
   assert.doesNotMatch(grid2Html, /\btruncate\b/);

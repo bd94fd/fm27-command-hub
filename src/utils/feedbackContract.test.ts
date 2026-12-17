@@ -92,14 +92,33 @@ test('the toast host announces errors assertively and everything else politely',
   assert.match(toast, /onDismiss\(id\);[\s\S]{0,120}await message\.action\.run\(\)/);
 });
 
-test('the toast clears mobile bottom docks at the top safe area and anchors bottom-right on desktop', () => {
+test('the toast anchors below --app-header-offset on mobile with a 44px dismiss target and bottom-right on desktop', () => {
   const toast = read('src/components/FeedbackToast.tsx');
-  assert.match(toast, /top-\[calc\(0\.75rem\+env\(safe-area-inset-top,0px\)\)\]/);
+  assert.match(
+    toast,
+    /top-\[calc\(max\(var\(--app-header-offset,7\.25rem\),env\(safe-area-inset-top,0px\)\)\+0\.5rem\)\]/,
+  );
+  assert.match(toast, /transition-\[top\]\s+duration-200/);
   assert.match(toast, /bottom-auto/);
-  assert.match(toast, /md:top-auto\s+md:bottom-6\s+md:justify-end/);
-  assert.match(toast, /min-h-\[44px\]/);
+  assert.match(toast, /md:top-auto\s+md:bottom-6\s+md:justify-end\s+md:px-6/);
+  assert.match(
+    toast,
+    /min-h-\[44px\]\s+min-w-\[44px\][\s\S]*?md:min-h-\[36px\]\s+md:min-w-\[36px\]/,
+  );
+  assert.doesNotMatch(toast, /\bh-9\s+w-9\b/);
+  assert.match(toast, /pointerType === 'touch'/);
   assert.match(toast, /aria-label="Dismiss message"/);
   assert.match(toast, /motion-safe:animate-feedback-in/);
+
+  const app = read('src/App.tsx');
+  assert.match(app, /new ResizeObserver\(measure\)/);
+  assert.match(app, /headerRef=\{headerRef\}/);
+  assert.match(app, /'--app-header-offset':\s*headerHidden\s*\?\s*'0px'/);
+  assert.match(app, /calc\(7\.25rem \+ env\(safe-area-inset-top, 0px\)\)/);
+
+  const header = read('src/components/shell/AppHeader.tsx');
+  assert.match(header, /headerRef\?: React\.RefObject<HTMLElement \| null>;/);
+  assert.match(header, /<header[\s\S]*?ref=\{headerRef\}/);
 });
 
 test('motion yields to the OS reduce-motion preference', () => {
