@@ -236,4 +236,121 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.equal(h2.textContent, 'Nested Widget encountered an unexpected data issue');
     assert.equal(screen.queryByRole('heading', { level: 1 }), null);
   });
+
+  test('R375: MinimalErrorFallback overlay manages initial focus, Tab/Shift+Tab wrap, Escape close, focus restoration, and scroll-lock cleanup', () => {
+    const OfflineChunkFailure: React.ComponentType<
+      import('./AppErrorBoundaryFallback').AppErrorBoundaryFallbackProps
+    > = () => {
+      throw new Error('Offline chunk unavailable');
+    };
+
+    function OverlayHarness() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Overlay
+          </button>
+          {open && (
+            <AppErrorBoundary
+              scopeLabel="Scout Target"
+              mode="overlay"
+              onClose={() => setOpen(false)}
+              fallbackComponent={OfflineChunkFailure}
+            >
+              <CrashingChild shouldThrow message="Offline overlay crash" />
+            </AppErrorBoundary>
+          )}
+        </div>
+      );
+    }
+
+    render(<OverlayHarness />);
+
+    const openerBtn = screen.getByRole('button', { name: 'Open Overlay' });
+    openerBtn.focus();
+    assert.equal(harness.document.activeElement, openerBtn);
+
+    fireEvent.click(openerBtn);
+
+    const dialog = screen.getByRole('dialog');
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    const heading = screen.getByRole('heading', { level: 2 });
+    assert.equal(heading.textContent, 'Scout Target could not load');
+    assert.ok(heading.id, 'Expected MinimalErrorFallback heading to carry a generated id');
+    assert.equal(dialog.getAttribute('aria-labelledby'), heading.id);
+    assert.equal(harness.document.body.style.overflow, 'hidden');
+
+    // Initial focus moves to the first focusable control inside the overlay fallback
+    const reloadViewBtn = screen.getByRole('button', { name: 'Reload View' });
+    const closeOverlayBtn = screen.getByRole('button', { name: 'Close Overlay' });
+    harness.animationFrame.flush();
+    assert.equal(harness.document.activeElement, reloadViewBtn);
+
+    // Shift+Tab from first control wraps to last control
+    fireEvent.keyDown(reloadViewBtn, { key: 'Tab', shiftKey: true });
+    assert.equal(harness.document.activeElement, closeOverlayBtn);
+
+    // Tab from last control wraps back to first control
+    fireEvent.keyDown(closeOverlayBtn, { key: 'Tab', shiftKey: false });
+    assert.equal(harness.document.activeElement, reloadViewBtn);
+
+    // Escape closes the overlay, releases body scroll lock, and restores focus to the opener
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog'), null);
+    assert.equal(harness.document.body.style.overflow, '');
+    assert.equal(harness.document.activeElement, openerBtn);
+  });
+
+  test('R375: MinimalErrorFallback overlay without onClose traps Tab and cleans up scroll lock/focus without swallowing Escape', () => {
+    const OfflineChunkFailure: React.ComponentType<
+      import('./AppErrorBoundaryFallback').AppErrorBoundaryFallbackProps
+    > = () => {
+      throw new Error('Offline chunk unavailable');
+    };
+
+    const opener = harness.document.createElement('button');
+    opener.textContent = 'Trigger';
+    harness.document.body.appendChild(opener);
+    opener.focus();
+    assert.equal(harness.document.activeElement, opener);
+
+    const { unmount } = render(
+      <AppErrorBoundary
+        scopeLabel="Share Report"
+        mode="overlay"
+        fallbackComponent={OfflineChunkFailure}
+      >
+        <CrashingChild shouldThrow message="Offline overlay crash" />
+      </AppErrorBoundary>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(harness.document.body.style.overflow, 'hidden');
+
+    const reloadViewBtn = screen.getByRole('button', { name: 'Reload View' });
+    const reloadPageBtn = screen.getByRole('button', { name: 'Reload Page' });
+    harness.animationFrame.flush();
+    assert.equal(harness.document.activeElement, reloadViewBtn);
+
+    // Escape is not swallowed when onClose is omitted
+    const escapeEvent = new harness.window.KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    harness.window.dispatchEvent(escapeEvent);
+    assert.equal(escapeEvent.defaultPrevented, false);
+
+    // Tab/Shift+Tab still wraps inside the fallback surface
+    fireEvent.keyDown(reloadViewBtn, { key: 'Tab', shiftKey: true });
+    assert.equal(harness.document.activeElement, reloadPageBtn);
+    fireEvent.keyDown(reloadPageBtn, { key: 'Tab', shiftKey: false });
+    assert.equal(harness.document.activeElement, reloadViewBtn);
+
+    // Unmounting releases body scroll lock and restores focus to opener
+    unmount();
+    assert.equal(harness.document.body.style.overflow, '');
+    assert.equal(harness.document.activeElement, opener);
+  });
 });

@@ -3,8 +3,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Component, type ErrorInfo, Fragment, type ReactNode, Suspense, lazy } from 'react';
+import {
+  Component,
+  type ErrorInfo,
+  Fragment,
+  type ReactNode,
+  Suspense,
+  lazy,
+  useId,
+  useRef,
+} from 'react';
+import { useModalDialog } from '../hooks/useModalDialog';
 import type { ErrorReport } from '../utils/errorReport';
+import { trapTabKey } from '../utils/focusTrap';
+
+const noop = () => {};
 
 const defaultLoadErrorFallback = () => import('./AppErrorBoundaryFallback');
 const LazyAppErrorBoundaryFallback = lazy(defaultLoadErrorFallback);
@@ -54,6 +67,18 @@ function MinimalErrorFallback({
   onRetry: () => void;
   onClose?: () => void;
 }) {
+  const titleId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
+
+  useModalDialog({
+    isOpen: mode === 'overlay',
+    onClose: onClose ?? noop,
+    surfaceRef,
+    rootRef,
+    disableEscape: !onClose,
+  });
+
   const HeadingTag = headingLevel === 1 ? 'h1' : 'h2';
   const titleText =
     mode === 'overlay'
@@ -65,7 +90,9 @@ function MinimalErrorFallback({
       role={mode === 'overlay' ? undefined : 'alert'}
       className="rounded-2xl border border-rose-500/40 bg-slate-900/95 p-5 sm:p-6 text-slate-100 shadow-xl space-y-3 max-w-xl mx-auto my-6 w-full"
     >
-      <HeadingTag className="text-base font-bold text-white tracking-tight">{titleText}</HeadingTag>
+      <HeadingTag id={titleId} className="text-base font-bold text-white tracking-tight">
+        {titleText}
+      </HeadingTag>
       <p className="text-xs text-slate-300 leading-relaxed">
         Your original <code className="font-mono text-emerald-300">.fm</code> save file on disk is
         untouched.
@@ -113,13 +140,20 @@ function MinimalErrorFallback({
   if (mode === 'overlay') {
     return (
       <div
+        ref={rootRef}
         role="dialog"
         aria-modal="true"
-        aria-label={titleText}
+        aria-labelledby={titleId}
         className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
         onClick={() => onClose?.()}
       >
-        <div className="w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+        <div
+          ref={surfaceRef}
+          tabIndex={-1}
+          className="w-full max-w-lg focus:outline-none"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => trapTabKey(e, surfaceRef.current, document.activeElement)}
+        >
           {card}
         </div>
       </div>

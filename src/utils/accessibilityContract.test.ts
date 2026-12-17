@@ -948,3 +948,20 @@ test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and H
   const e2eSeeded = read('scripts/e2e-seeded.mjs');
   assert.match(e2eSeeded, /heading-order/);
 });
+
+test('R375: MinimalErrorFallback overlay wires useModalDialog, trapTabKey, useId aria-labelledby, and tabIndex={-1}', () => {
+  const boundary = read('src/components/AppErrorBoundary.tsx');
+  assert.match(boundary, /import \{ useModalDialog \} from '\.\.\/hooks\/useModalDialog';/);
+  assert.match(boundary, /import \{ trapTabKey \} from '\.\.\/utils\/focusTrap';/);
+  assert.match(boundary, /const titleId = useId\(\);/);
+  assert.match(
+    boundary,
+    /useModalDialog\(\{[\s\S]{0,160}isOpen:\s*mode === 'overlay'[\s\S]{0,160}disableEscape:\s*!onClose/,
+  );
+  assert.match(boundary, /<HeadingTag id=\{titleId\}/);
+  assert.match(boundary, /ref=\{rootRef\}/);
+  assert.match(boundary, /aria-labelledby=\{titleId\}/);
+  assert.match(boundary, /ref=\{surfaceRef\}/);
+  assert.match(boundary, /tabIndex=\{-1\}/);
+  assert.match(boundary, /trapTabKey\(e,\s*surfaceRef\.current,\s*document\.activeElement\)/);
+});
