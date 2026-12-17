@@ -229,7 +229,10 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
       position: null,
       statHighlight: `${bm.competition} · ${bm.date}`,
       rationale:
-        bm.xGFor !== null && bm.xGAgainst !== null
+        typeof bm.xGFor === 'number' &&
+        Number.isFinite(bm.xGFor) &&
+        typeof bm.xGAgainst === 'number' &&
+        Number.isFinite(bm.xGAgainst)
           ? `Dominant competitive win (${bm.xGFor.toFixed(2)} xG vs ${bm.xGAgainst.toFixed(2)} xGA).`
           : `Largest competitive winning margin of the campaign.`,
       playerId: null,

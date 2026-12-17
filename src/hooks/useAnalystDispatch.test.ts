@@ -778,3 +778,162 @@ test('R287: offline fallback forwards staff, recruitmentCases, trackedTargets, l
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R332: partial save with undefined decodedPayload and omitted match xG completes Analyst context assembly without throwing', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const state = { chatError: null as string | null };
+  const originalFetch = globalThis.fetch;
+  let capturedBody = '';
+
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    capturedBody = typeof init?.body === 'string' ? init.body : '';
+    return new Response(
+      JSON.stringify({
+        screenDetected: 'Next Match Plan',
+        inGameDate: '11/08/2027',
+        analysisMarkdown: 'Compact 4-3-3 match plan ready.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        isMatchResult: false,
+        playerUpdates: [],
+        sourceCitations: [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const partialSave = makeHydratedSave({ decodedPayload: undefined });
+    const partialAttached: AttachedFmFile = {
+      ...makeAttachedSave(),
+      hydratedSave: makeHydratedSave({ decodedPayload: undefined }),
+    };
+    const partialMatch = {
+      id: 'm-missing-xg',
+      eventNumber: 1,
+      date: '2027-08-08',
+      competition: 'Challenger Pro League',
+      opponent: 'Lommel SK',
+      venue: 'H' as const,
+      result: 'W' as const,
+      score: '2-0',
+      possession: 55,
+      shotsFor: 12 as unknown as string,
+      shotsAgainst: 5 as unknown as string,
+      cccFor: 2,
+      cccAgainst: 0,
+      passCompletion: 83,
+      goalTimeline: '',
+      potm: 'Test Player',
+      defensiveWatchpoints: '',
+      tacticalAudit: '',
+    } as unknown as import('../types/fm27.ts').MatchLogEntry;
+
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        clubName: 'KVV Zelzate',
+        managerName: 'Bobby Dean',
+        hydratedFmSave: partialSave,
+        matches: [partialMatch],
+        setChatError: (value) => {
+          state.chatError = typeof value === 'function' ? value(state.chatError) : value;
+        },
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Give me the Next Match Plan and Squad & Wage Audit',
+      imagesToSend: [],
+      fmFilesToSend: [partialAttached],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    assert.equal(state.chatError, null);
+    assert.ok(capturedBody.includes('KVV Zelzate'));
+    assert.ok(captured.some((t) => t.role === 'assistant'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R332: unexpected runtime TypeError inside useAnalystDispatch falls back to Offline Briefing and never leaks raw TypeError text', async () => {
+  const captured: ChatTurnPayload[] = [];
+  const state = {
+    chatError: null as string | null,
+    fallbackNotice: null as string | null,
+  };
+
+  const dispatch = useAnalystDispatch(
+    makeOptions(captured, {
+      clubName: 'KVV Zelzate',
+      hydratedFmSave: makeHydratedSave(),
+      setPreFlightDispatchValidation: () => {
+        throw new TypeError("Cannot read properties of undefined (reading 'toFixed')");
+      },
+      setChatError: (value) => {
+        state.chatError = typeof value === 'function' ? value(state.chatError) : value;
+      },
+      setChatFallbackNotice: (value) => {
+        state.fallbackNotice = typeof value === 'function' ? value(state.fallbackNotice) : value;
+      },
+    }),
+  );
+
+  const outcome = await dispatch({
+    promptText: 'Build my Next Match Plan',
+    imagesToSend: [],
+    fmFilesToSend: [],
+  });
+
+  assert.equal(outcome.status, 'offline_fallback');
+  assert.equal(state.chatError, null);
+  assert.ok(state.fallbackNotice !== null);
+  assert.doesNotMatch(state.fallbackNotice, /Cannot read properties|TypeError|toFixed/i);
+  assert.ok(captured.some((t) => t.role === 'assistant'));
+
+  // If the fallback itself also throws a secondary runtime error, surface a plain-language message
+  const failingCaptured: ChatTurnPayload[] = [];
+  const failingState = {
+    chatError: null as string | null,
+    fallbackNotice: null as string | null,
+  };
+  let turnUpdateCalls = 0;
+  const failingDispatch = useAnalystDispatch(
+    makeOptions(failingCaptured, {
+      clubName: 'KVV Zelzate',
+      hydratedFmSave: makeHydratedSave(),
+      setPreFlightDispatchValidation: () => {
+        throw new TypeError("Cannot read properties of undefined (reading 'meta')");
+      },
+      updateTurnsForClub: (_key, action) => {
+        turnUpdateCalls += 1;
+        if (turnUpdateCalls === 2) {
+          throw new TypeError("Cannot read properties of undefined (reading 'push')");
+        }
+        const base: ChatTurnPayload[] = failingCaptured.slice();
+        const next = typeof action === 'function' ? action(base) : action;
+        failingCaptured.length = 0;
+        failingCaptured.push(...next);
+      },
+      setChatError: (value) => {
+        failingState.chatError =
+          typeof value === 'function' ? value(failingState.chatError) : value;
+      },
+      setChatFallbackNotice: (value) => {
+        failingState.fallbackNotice =
+          typeof value === 'function' ? value(failingState.fallbackNotice) : value;
+      },
+    }),
+  );
+
+  const secondaryOutcome = await failingDispatch({
+    promptText: 'Build my Next Match Plan',
+    imagesToSend: [],
+    fmFilesToSend: [],
+  });
+
+  assert.equal(secondaryOutcome.status, 'failed');
+  assert.equal(failingState.fallbackNotice, null);
+  assert.equal(failingState.chatError, 'Live AI Analyst could not complete this request.');
+  assert.doesNotMatch(failingState.chatError, /Cannot read properties|TypeError/i);
+});
