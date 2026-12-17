@@ -940,3 +940,157 @@ test('R332: unexpected runtime TypeError inside useAnalystDispatch falls back to
   assert.equal(failingState.chatError, 'Live AI Analyst could not complete this request.');
   assert.doesNotMatch(failingState.chatError, /Cannot read properties|TypeError/i);
 });
+
+test('R386: useAnalystDispatch forwards selectedSavedTacticIndex to live tactical context and offline briefing fallback', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const makeMultiTacticSave = () =>
+    makeHydratedSave({
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', clubUid: 42 },
+        extractionWarnings: [],
+        tactics: [
+          {
+            index: 0,
+            name: 'Slot 1 Home Press',
+            inPossessionFormation: '4-3-3 DM Wide',
+            outOfPossessionFormation: '4-4-2',
+            mentality: 'Positive',
+            styleName: 'Gegenpress',
+            teamInstructions: {
+              inPossession: ['Play Out of Defence'],
+              inTransition: [],
+              outOfPossession: [],
+            },
+            slots: [],
+          },
+          {
+            index: 1,
+            name: 'Slot 2 Away Counter',
+            inPossessionFormation: '4-2-3-1 DM AM Wide',
+            outOfPossessionFormation: '4-4-1-1',
+            mentality: 'Balanced',
+            styleName: 'Fluid Counter-Attack',
+            teamInstructions: {
+              inPossession: ['Pass Into Space'],
+              inTransition: [],
+              outOfPossession: [],
+            },
+            slots: [],
+          },
+          {
+            index: 2,
+            name: 'Slot 3 Hold Lead',
+            inPossessionFormation: '3-4-2-1 DM',
+            outOfPossessionFormation: '5-4-1',
+            mentality: 'Cautious',
+            styleName: 'Park the Bus',
+            teamInstructions: {
+              inPossession: ['Waste Time'],
+              inTransition: [],
+              outOfPossession: [],
+            },
+            slots: [],
+          },
+        ],
+      } as never,
+    });
+
+  // 1. Live dispatch forwards selectedSavedTacticIndex = 1 (Slot 2/3) into liveAppContext
+  let capturedLiveContext = '';
+  globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { liveAppContext?: string };
+    capturedLiveContext = body.liveAppContext ?? '';
+    return new Response(
+      JSON.stringify({
+        screenDetected: 'Tactics',
+        inGameDate: '11/08/2027',
+        analysisMarkdown: 'Audited slot 2.',
+        immediateClicks: [],
+        followUpQuestions: [],
+        sourceCitations: [],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  const liveTurns: ChatTurnPayload[] = [];
+  const liveDispatch = useAnalystDispatch(
+    makeOptions(liveTurns, {
+      clubName: 'KVV Zelzate',
+      hydratedFmSave: makeMultiTacticSave(),
+      selectedSavedTacticIndex: 1,
+    }),
+  );
+
+  const liveOutcome = await liveDispatch({
+    promptText: 'Audit my selected tactic',
+    imagesToSend: [],
+    fmFilesToSend: [],
+  });
+
+  assert.equal(liveOutcome.status, 'completed');
+  assert.ok(
+    capturedLiveContext.includes(
+      'LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 2 Away Counter) [Slot 2/3]',
+    ),
+    'Live dispatch must inject selected slot 2 tactic header',
+  );
+  assert.ok(capturedLiveContext.includes('IP 4-2-3-1 DM AM Wide / OOP 4-4-1-1'));
+
+  // 2. Offline fallback forwards selectedSavedTacticIndex = 2 (Slot 3/3) into buildOfflineTacticalBriefing
+  globalThis.fetch = (async () => {
+    throw new Error('Network offline');
+  }) as typeof fetch;
+
+  const offlineTurns: ChatTurnPayload[] = [];
+  const offlineDispatch = useAnalystDispatch(
+    makeOptions(offlineTurns, {
+      clubName: 'KVV Zelzate',
+      players: [
+        {
+          id: 'p-1',
+          name: 'Mbey Epolo',
+          position: 'ST',
+          age: 23,
+          ability: 3.5,
+          potential: 4,
+          status: 'Starter',
+          ipRole: 'Channel Forward',
+          oopRole: 'Central Outlet Centre Forward',
+          wagePw: 1200,
+          expires: '2028-06-30',
+          goals: 8,
+          assists: 2,
+          xG: 6.5,
+          xA: 1.8,
+          rating: 7.2,
+          apps: 12,
+          minutes: 1000,
+          attributes: {},
+          positionRatings: { ST: 20 },
+        } as never,
+      ],
+      hydratedFmSave: makeMultiTacticSave(),
+      selectedSavedTacticIndex: 2,
+    }),
+  );
+
+  const offlineOutcome = await offlineDispatch({
+    promptText: 'Review my tactic formation',
+    imagesToSend: [],
+    fmFilesToSend: [],
+  });
+
+  assert.equal(offlineOutcome.status, 'offline_fallback');
+  const assistantTurn = offlineTurns.find((turn) => turn.role === 'assistant');
+  assert.ok(assistantTurn?.analysisMarkdown);
+  assert.match(
+    assistantTurn.analysisMarkdown,
+    /Active Save Tactic \(Slot 3 Hold Lead · Slot 3\/3\)/,
+  );
+  assert.match(assistantTurn.analysisMarkdown, /IP 3-4-2-1 DM \/ OOP 5-4-1/);
+});

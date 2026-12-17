@@ -908,4 +908,107 @@ describe('offlineBriefingEngine', () => {
     assert.match(emptyShortlistRes.screenDetected, /Shortlist & Recruitment/);
     assert.match(emptyShortlistRes.analysisMarkdown, /No shortlisted targets are loaded/i);
   });
+
+  it('R386: builds offline tactical summaries from the selected saved tactic slot 2 and slot 3 with slot indicators and safe clamping', () => {
+    const players = [makePlayer({ id: 'st-1', name: 'Mbey Epolo', position: 'ST' })];
+    const makeSavedTactic = (
+      index: number,
+      name: string,
+      ip: string,
+      oop: string,
+      mentality: string,
+    ) => ({
+      index,
+      name,
+      inPossessionFormation: ip,
+      outOfPossessionFormation: oop,
+      mentality,
+      styleName: 'Custom',
+      teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+      slots: [],
+    });
+
+    const hydratedMulti = {
+      saveDateLabel: '14/02/2027',
+      lastMatchTactic: {
+        tacticName: 'Slot 1 Primary',
+        inPossessionFormation: '4-3-3 DM Wide',
+        outOfPossessionFormation: '4-4-2',
+        mentality: 'Positive',
+        styleName: 'Gegenpress',
+        tacticalEffectivenessScore: 80,
+        starters: [],
+        substitutes: [],
+        teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+        tacticalEffectivenessNotes: [],
+      },
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+        tactics: [
+          makeSavedTactic(0, 'Slot 1 Primary', '4-3-3 DM Wide', '4-4-2', 'Positive'),
+          makeSavedTactic(1, 'Slot 2 Counter', '4-2-3-1 DM AM Wide', '4-4-1-1', 'Balanced'),
+          makeSavedTactic(2, 'Slot 3 Low Block', '3-4-2-1 DM', '5-4-1', 'Cautious'),
+        ],
+      },
+    } as never;
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '£10,000/wk',
+      balance: '£200K',
+      players,
+      matches: [],
+      hydratedFmSave: hydratedMulti,
+    };
+
+    // Fallback path: tactics_and_xi intent on slot 3 (index 2)
+    const slot3TacticsRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      selectedSavedTacticIndex: 2,
+      userQuery: 'Review my Best XI and tactic shape',
+    });
+    assert.match(
+      slot3TacticsRes.analysisMarkdown,
+      /Active Save Tactic \(Slot 3 Low Block · Slot 3\/3\)/,
+    );
+    assert.match(slot3TacticsRes.analysisMarkdown, /IP 3-4-2-1 DM \/ OOP 5-4-1/);
+    assert.doesNotMatch(slot3TacticsRes.analysisMarkdown, /Slot 1 Primary/);
+
+    // Fallback path: full_briefing snapshot on slot 2 (index 1)
+    const slot2FullRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      selectedSavedTacticIndex: 1,
+      userQuery: '',
+    });
+    assert.match(
+      slot2FullRes.analysisMarkdown,
+      /Active Save Tactic \(Slot 2 Counter · Slot 2\/3\)/,
+    );
+    assert.match(slot2FullRes.analysisMarkdown, /IP 4-2-3-1 DM AM Wide \/ OOP 4-4-1-1/);
+
+    // Playbook guide path on slot 2 (index 1)
+    const slot2PlaybookRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      selectedSavedTacticIndex: 1,
+      userQuery: 'Explain mentoring and squad dynamics',
+    });
+    assert.match(
+      slot2PlaybookRes.analysisMarkdown,
+      /active save tactic: Slot 2 Counter · Slot 2\/3/,
+    );
+
+    // Live path with liveLastMatchTactic + out-of-range clamping
+    const clampedRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      selectedSavedTacticIndex: 7,
+      userQuery: 'Review my tactic formation',
+    });
+    assert.match(
+      clampedRes.analysisMarkdown,
+      /Active Save Tactic \(Slot 3 Low Block · Slot 3\/3\)/,
+    );
+  });
 });

@@ -252,6 +252,7 @@ export function CommandHubApp() {
     hydratedFmSave,
     players,
     dictionaryVersion,
+    selectedSavedTacticIndex,
   });
 
   const [backgroundSyncStatus, setBackgroundSyncStatus] = useState<BackgroundSyncStatus | null>(

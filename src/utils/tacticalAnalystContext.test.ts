@@ -2551,3 +2551,164 @@ test('R332: buildLiveTacticalAnalystContext handles omitted match xG, missing su
   assert.ok(ctx.includes('Lommel SK(H) W 3-1'));
   assert.ok(!ctx.includes('xG undefined'));
 });
+
+test('R386: buildLiveTacticalAnalystContext injects selected saved tactic slot 2 and slot 3 with slot header in both fallback and live paths and clamps out-of-range indices', () => {
+  const makeSavedTactic = (
+    index: number,
+    name: string,
+    ip: string,
+    oop: string,
+    mentality: string,
+    starterName: string,
+    ipInstruction: string,
+  ) => ({
+    index,
+    name,
+    inPossessionFormation: ip,
+    outOfPossessionFormation: oop,
+    mentality,
+    styleName: 'Custom',
+    teamInstructions: {
+      inPossession: [ipInstruction],
+      inTransition: [],
+      outOfPossession: [],
+    },
+    slots: [
+      {
+        slotIndex: 0,
+        position: 'ST',
+        playerName: starterName,
+        inPossessionRole: 'Channel Forward',
+        outOfPossessionRole: 'Central Outlet Centre Forward',
+      },
+    ],
+  });
+
+  const hydratedMulti = {
+    saveDateLabel: '15/09/2027',
+    updatedSquad: samplePlayers,
+    updatedMatches: sampleMatches,
+    lastMatchTactic: {
+      tacticName: 'Slot 1 Home Press',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-4-2',
+      mentality: 'Positive',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 81,
+      starters: [],
+      substitutes: [],
+      teamInstructions: {
+        inPossession: ['Play Out of Defence'],
+        inTransition: [],
+        outOfPossession: [],
+      },
+      tacticalEffectivenessNotes: [],
+    },
+    decodedPayload: {
+      meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+      tactics: [
+        makeSavedTactic(
+          0,
+          'Slot 1 Home Press',
+          '4-3-3 DM Wide',
+          '4-4-2',
+          'Positive',
+          'Starter One',
+          'Play Out of Defence',
+        ),
+        makeSavedTactic(
+          1,
+          'Slot 2 Away Counter',
+          '4-2-3-1 DM AM Wide',
+          '4-4-1-1',
+          'Balanced',
+          'Starter Two',
+          'Pass Into Space',
+        ),
+        makeSavedTactic(
+          2,
+          'Slot 3 Hold Lead',
+          '3-4-2-1 DM',
+          '5-4-1',
+          'Cautious',
+          'Starter Three',
+          'Waste Time',
+        ),
+      ],
+    },
+  } as never;
+
+  const baseInput = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: 'vs KAA Gent (A)',
+    leagueStandingSub: '3rd',
+    wageSpend: '£8,500 p/w',
+    balance: '£200K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    hydratedFmSave: hydratedMulti,
+    userQuery: 'Audit my active tactic shape and instructions',
+  };
+
+  // Fallback path (no liveLastMatchTactic): slot 2 (index 1)
+  const slot2Ctx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 1,
+  });
+  assert.ok(
+    slot2Ctx.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 2 Away Counter) [Slot 2/3]'),
+  );
+  assert.ok(slot2Ctx.includes('IP 4-2-3-1 DM AM Wide / OOP 4-4-1-1'));
+  assert.ok(slot2Ctx.includes('Pass Into Space'));
+  assert.ok(slot2Ctx.includes('Starter Two'));
+  assert.ok(!slot2Ctx.includes('Slot 1 Home Press'));
+
+  // Fallback path: slot 3 (index 2)
+  const slot3Ctx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 2,
+  });
+  assert.ok(
+    slot3Ctx.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 3 Hold Lead) [Slot 3/3]'),
+  );
+  assert.ok(slot3Ctx.includes('IP 3-4-2-1 DM / OOP 5-4-1'));
+  assert.ok(slot3Ctx.includes('Waste Time'));
+  assert.ok(slot3Ctx.includes('Starter Three'));
+
+  // Live path (liveLastMatchTactic passed alongside selectedSavedTacticIndex)
+  const liveSlot2Ctx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 1,
+    liveLastMatchTactic: {
+      source: 'active_save_tactic',
+      hasDecodedInstructions: true,
+      tacticName: 'Slot 2 Live Override',
+      inPossessionFormation: '4-2-3-1 DM AM Wide',
+      outOfPossessionFormation: '4-4-1-1',
+      mentality: 'Balanced',
+      styleName: 'Fluid Counter-Attack',
+      tacticalEffectivenessScore: 88,
+      starters: [],
+      substitutes: [],
+      teamInstructions: { inPossession: ['Direct Passing'], inTransition: [], outOfPossession: [] },
+      tacticalEffectivenessNotes: [],
+    },
+  });
+  assert.ok(
+    liveSlot2Ctx.includes(
+      'LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 2 Live Override) [Slot 2/3]',
+    ),
+  );
+  assert.ok(liveSlot2Ctx.includes('Direct Passing'));
+
+  // Out-of-bounds index clamps safely to the last available slot
+  const clampedCtx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 9,
+  });
+  assert.ok(
+    clampedCtx.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 3 Hold Lead) [Slot 3/3]'),
+  );
+});

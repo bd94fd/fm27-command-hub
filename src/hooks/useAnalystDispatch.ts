@@ -108,6 +108,7 @@ export interface AnalystDispatchOptions {
   players: PlayerRecord[];
   reasoningMode: AnalystReasoningMode;
   recruitmentCases?: RecruitmentCase[];
+  selectedSavedTacticIndex?: number;
   setChatError: React.Dispatch<React.SetStateAction<string | null>>;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setDismissedPreFlightSignature: React.Dispatch<React.SetStateAction<string | null>>;
@@ -161,6 +162,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     players,
     reasoningMode,
     recruitmentCases,
+    selectedSavedTacticIndex,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
@@ -383,6 +385,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         customSlots,
         customTacticPresets,
         activeTacticPresetId,
+        selectedSavedTacticIndex,
         applyToAnalystOnly,
         fallbackReason,
       });
@@ -437,6 +440,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         customSlots,
         customTacticPresets,
         activeTacticPresetId,
+        selectedSavedTacticIndex,
         applyToAnalystOnly,
         liveGovernance,
         liveLastMatchTactic,

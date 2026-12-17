@@ -255,6 +255,7 @@ interface AutoSyncWorkspaceProps {
   customSlots?: PersistedCustomSlot[];
   customTacticPresets?: CustomTacticPreset[];
   activeTacticPresetId?: string;
+  selectedSavedTacticIndex?: number;
   applyToAnalystOnly?: boolean;
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -363,6 +364,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   customSlots = [],
   customTacticPresets = [],
   activeTacticPresetId = 'home',
+  selectedSavedTacticIndex = 0,
   applyToAnalystOnly = false,
   liveGovernance = null,
   liveLastMatchTactic = null,
@@ -650,6 +652,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             customSlots,
             customTacticPresets,
             activeTacticPresetId,
+            selectedSavedTacticIndex,
             applyToAnalystOnly,
             liveGovernance,
             liveLastMatchTactic,
@@ -693,6 +696,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     customSlots,
     customTacticPresets,
     activeTacticPresetId,
+    selectedSavedTacticIndex,
     applyToAnalystOnly,
     liveGovernance,
     liveLastMatchTactic,
@@ -849,6 +853,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     players,
     reasoningMode,
     recruitmentCases,
+    selectedSavedTacticIndex,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,

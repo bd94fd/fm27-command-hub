@@ -628,6 +628,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   customSlots={customSlots}
                   customTacticPresets={customTacticPresets}
                   activeTacticPresetId={activeTacticPresetId}
+                  selectedSavedTacticIndex={selectedSavedTacticIndex}
                   applyToAnalystOnly={applyToAnalystOnly}
                   liveGovernance={liveGovernance}
                   liveLastMatchTactic={liveLastMatchTactic}
