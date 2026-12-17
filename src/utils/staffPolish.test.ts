@@ -6,7 +6,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaffDirectory } from '../components/StaffDirectory';
 import { CompactListToolbar } from '../components/CompactListToolbar';
+import { MobileSubTabBar } from '../components/mobile/MobileSubTabBar';
 import { StaffActionPlanPanel } from '../components/staff/StaffActionPlanPanel';
+import { StaffOrgChartView } from '../components/staff/StaffOrgChartView';
 import { buildStaffActionPlan } from './staffActionPlan';
 import {
   filterUsableSponsorshipDeals,
@@ -263,5 +265,70 @@ test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wra
     defaultToolbarHtml,
     /flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1\.5/,
     'CompactListToolbar must default to chipLayout="scroll" for other screens',
+  );
+});
+
+test('R321: MobileSubTabBar sets title on every tab button and renders responsive shortLabel with full accessible name', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(MobileSubTabBar, {
+      idPrefix: 'staff-views',
+      layout: 'grid3',
+      ariaLabel: 'Staff view',
+      activeId: 'directory',
+      onChange: () => {},
+      items: [
+        { id: 'directory', label: 'Directory' },
+        { id: 'matrix', label: 'Training & Dept Matrix', shortLabel: 'Matrix' },
+        { id: 'chart', label: 'Org Chart', fullLabel: 'Department Org Chart' },
+      ],
+    }),
+  );
+
+  assert.match(html, /title="Directory"/);
+  assert.match(html, /title="Training &amp; Dept Matrix"/);
+  assert.match(html, /aria-label="Training &amp; Dept Matrix"/);
+  assert.match(html, /class="truncate sm:hidden" aria-hidden="true">Matrix<\/span>/);
+  assert.match(html, /class="truncate hidden sm:inline">Training &amp; Dept Matrix<\/span>/);
+  assert.match(html, /title="Department Org Chart"/);
+});
+
+test('R321: StaffOrgChartView removes duplicate People and Weekly wage cards and shows inline coverage strip', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(StaffOrgChartView, {
+      staff: [
+        makeStaff({ id: 'c1', name: 'Alex Coach', role: 'Assistant Manager', wagePw: 1200 }),
+        makeStaff({ id: 's1', name: 'Sam Scout', role: 'Chief Scout', wagePw: 900 }),
+      ],
+      saveDate: '15/02/2028',
+      onSelectStaff: () => {},
+    }),
+  );
+
+  assert.match(html, /Heads in place/);
+  assert.match(html, /Coverage gaps/);
+  assert.doesNotMatch(html, />People</);
+  assert.doesNotMatch(html, />Weekly wage</);
+});
+
+test('R321: StaffDirectory places heading and tabs in one header strip and renders inline summary metrics inside views', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(StaffDirectory, {
+      staff: [
+        makeStaff({ id: 'c1', name: 'Alex Coach', role: 'Assistant Manager', wagePw: 1200 }),
+        makeStaff({ id: 's1', name: 'Sam Scout', role: 'Chief Scout', wagePw: 900 }),
+      ],
+      saveDate: '15/02/2028',
+      clubName: 'Arsenal',
+      onSelectStaff: () => {},
+      onAskAnalyst: () => {},
+    }),
+  );
+
+  assert.match(html, /title="Training &amp; Dept Matrix"/);
+  assert.match(html, /Expiring ≤190d/);
+  assert.match(html, /Avg Rating/);
+  assert.ok(
+    html.indexOf('role="tablist"') < html.indexOf('aria-label="Backroom Staff Action Plan"'),
+    'Staff view tablist must precede Backroom Action Plan in document order',
   );
 });

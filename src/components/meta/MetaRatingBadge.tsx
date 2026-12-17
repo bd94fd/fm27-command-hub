@@ -311,7 +311,7 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
           if (!supportsHover() || pinned) return;
           close();
         }}
-        className={`rounded-md border px-2 py-0.5 min-h-[36px] sm:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
+        className={`rounded-md border px-2.5 sm:px-2 py-0.5 min-h-[44px] sm:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
           getMetaTierTone(meta.tier),
         )} ${className}`}
         title={`Meta tier: ${meta.tier} — tap or hover to see how the Meta rating works`}

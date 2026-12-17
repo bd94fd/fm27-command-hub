@@ -76,44 +76,79 @@ const FILTER_ORDER: StaffDirectoryFilter[] = [
   'expiring',
 ];
 
-const StaffKpiStrip: React.FC<{ kpi: StaffKpiSummary }> = ({ kpi }) => (
-  <KpiStrip columns={4} className="grid grid-cols-2 sm:grid-cols-4">
-    <KpiTile
-      label="Total Staff"
-      icon={<UserCheck className="h-3.5 w-3.5 text-sky-400" />}
-      value={kpi.totalStaff}
-      valueClassName="text-white"
-      className="bg-slate-900/70"
-    />
-    <KpiTile
-      label="Weekly Staff Payroll"
-      icon={<Wallet className="h-3.5 w-3.5 text-emerald-400" />}
-      value={kpi.weeklyPayrollLabel}
-      valueClassName="text-emerald-300"
-      sublabel={
+const StaffMetrics: React.FC<{ kpi: StaffKpiSummary; inline?: boolean }> = ({ kpi, inline }) => {
+  const items = [
+    {
+      label: 'Total Staff',
+      short: 'Staff',
+      Icon: UserCheck,
+      iconCls: 'text-sky-400',
+      value: kpi.totalStaff,
+      cls: 'text-white',
+    },
+    {
+      label: 'Weekly Staff Payroll',
+      short: 'Payroll',
+      Icon: Wallet,
+      iconCls: 'text-emerald-400',
+      value: kpi.weeklyPayrollLabel,
+      cls: 'text-emerald-300',
+      sub:
         kpi.excludedBoardCount > 0
           ? `Excl. ${kpi.excludedBoardCount} unpaid board ${kpi.excludedBoardCount === 1 ? 'member' : 'members'}`
-          : undefined
-      }
-      className="bg-slate-900/70"
-    />
-    <KpiTile
-      label="Expiring Soon"
-      icon={<Clock className="h-3.5 w-3.5 text-amber-400" />}
-      value={kpi.expiringSoonCount}
-      valueClassName="text-amber-300"
-      sublabel="≤ 190 days"
-      className="bg-slate-900/70"
-    />
-    <KpiTile
-      label="Avg Staff Rating"
-      icon={<Star className="h-3.5 w-3.5 text-amber-400" />}
-      value={kpi.averageHeadlineLabel}
-      valueClassName="text-amber-300"
-      className="bg-slate-900/70"
-    />
-  </KpiStrip>
-);
+          : undefined,
+    },
+    {
+      label: 'Expiring Soon',
+      short: 'Expiring ≤190d',
+      Icon: Clock,
+      iconCls: 'text-amber-400',
+      value: kpi.expiringSoonCount,
+      cls: 'text-amber-300',
+      sub: '≤ 190 days',
+    },
+    {
+      label: 'Avg Staff Rating',
+      short: 'Avg Rating',
+      Icon: Star,
+      iconCls: 'text-amber-400',
+      value: kpi.averageHeadlineLabel,
+      cls: 'text-amber-300',
+    },
+  ];
+  if (inline) {
+    return (
+      <div className="flex flex-wrap items-center gap-y-1 text-xs divide-x divide-slate-800">
+        {items.map(({ label, short, Icon, iconCls, value, cls, sub }) => (
+          <div
+            key={label}
+            className="flex items-center gap-1.5 px-3 first:pl-0 last:pr-0 text-slate-300"
+            title={sub}
+          >
+            <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} />
+            <span className={`font-mono font-bold tabular-nums ${cls}`}>{value}</span>
+            <span className="text-slate-400">{short}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <KpiStrip columns={4} className="grid grid-cols-2 sm:grid-cols-4">
+      {items.map(({ label, Icon, iconCls, value, cls, sub }) => (
+        <KpiTile
+          key={label}
+          label={label}
+          icon={<Icon className={`h-3.5 w-3.5 ${iconCls}`} />}
+          value={value}
+          valueClassName={cls}
+          sublabel={sub}
+          className="bg-slate-900/70"
+        />
+      ))}
+    </KpiStrip>
+  );
+};
 
 export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
@@ -243,7 +278,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         >
           {staffPageTitle}
         </SectionHeading>
-        <StaffKpiStrip kpi={kpi} />
+        <StaffMetrics kpi={kpi} />
         <EmptyStatePanel
           copy={
             importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
@@ -355,18 +390,60 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     [saveDate, currencySymbol],
   );
 
+  const desktopSummaryBar = (
+    <div className="hidden md:block">
+      <StaffActionPlanPanel
+        plan={actionPlan}
+        onSelectStaff={onSelectStaff}
+        onOpenMatrix={() => setActiveView('matrix')}
+        onAskAnalyst={onAskAnalyst}
+        leadingSummary={<StaffMetrics kpi={kpi} inline />}
+      />
+    </div>
+  );
+
   return (
-    <div className="flex flex-col gap-2.5 sm:gap-4">
-      <SectionHeading
-        level={1}
-        scale="page"
-        className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
-      >
-        {staffPageTitle}
-      </SectionHeading>
+    <div className="flex flex-col gap-2.5 sm:gap-3">
+      {/* Single-row desktop header strip: heading + Staff view sub-tabs */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 min-w-0">
+        <SectionHeading
+          level={1}
+          scale="page"
+          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white truncate"
+        >
+          {staffPageTitle}
+        </SectionHeading>
+
+        <MobileSubTabBar
+          idPrefix="staff-views"
+          layout="grid3"
+          className="w-full md:w-auto md:shrink-0"
+          ariaLabel="Staff view"
+          activeId={activeView}
+          onChange={setActiveView}
+          items={[
+            {
+              id: 'directory',
+              label: 'Directory',
+              icon: <UserCheck className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'matrix',
+              label: 'Training & Dept Matrix',
+              shortLabel: 'Matrix',
+              icon: <Layers className="h-3.5 w-3.5" />,
+            },
+            {
+              id: 'chart',
+              label: 'Org Chart',
+              icon: <Network className="h-3.5 w-3.5" />,
+            },
+          ]}
+        />
+      </div>
+
       {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
       <MobileSummaryBar
-        className="order-2"
         expanded={showMobileSummary}
         onToggle={() => setShowMobileSummary((prev) => !prev)}
         summaryContent={
@@ -377,14 +454,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         }
       />
 
-      <div
-        className={
-          showMobileSummary
-            ? 'order-3 md:order-1 space-y-2.5 sm:space-y-4'
-            : 'hidden md:block md:order-1 space-y-2.5 sm:space-y-4'
-        }
-      >
-        <StaffKpiStrip kpi={kpi} />
+      <div className={showMobileSummary ? 'md:hidden space-y-2.5' : 'hidden'}>
+        <StaffMetrics kpi={kpi} />
 
         <StaffActionPlanPanel
           plan={actionPlan}
@@ -394,34 +465,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         />
       </div>
 
-      {/* Unified emerald single-row scrollable sub-tabs (first on mobile, below Action Plan on desktop) */}
-      <MobileSubTabBar
-        idPrefix="staff-views"
-        layout="grid3"
-        className="order-1 md:order-2"
-        ariaLabel="Staff view"
-        activeId={activeView}
-        onChange={setActiveView}
-        items={[
-          {
-            id: 'directory',
-            label: 'Directory',
-            icon: <UserCheck className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'matrix',
-            label: 'Training & Dept Matrix',
-            icon: <Layers className="h-3.5 w-3.5" />,
-          },
-          {
-            id: 'chart',
-            label: 'Org Chart',
-            icon: <Network className="h-3.5 w-3.5" />,
-          },
-        ]}
-      />
-
-      <div {...getTabPanelProps('staff-views', activeView)} className="order-4">
+      <div {...getTabPanelProps('staff-views', activeView)} className="space-y-2 sm:space-y-3">
+        {activeView !== 'chart' && desktopSummaryBar}
         {activeView === 'chart' ? (
           <StaffOrgChartView
             staff={staff}

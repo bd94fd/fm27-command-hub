@@ -59,7 +59,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = ({
         aria-haspopup="dialog"
         aria-controls={open ? dialogId : undefined}
         title={`What is ${entry.title}?`}
-        className={`inline-flex items-center justify-center rounded-full min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] -my-2 -mx-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
+        className={`inline-flex items-center justify-center rounded-full min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] -my-3 -mr-2 -ml-1 lg:my-0 lg:mx-0 p-1 text-slate-400 hover:text-emerald-300 hover:bg-slate-800/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors cursor-pointer shrink-0 touch-manipulation ${className}`}
       >
         <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
