@@ -316,3 +316,323 @@ test('clearAllCompanionStores handles null storage and continues clearing remain
   // The failing key remains, while all other 7 keys were still cleared
   assert.deepEqual(Object.keys(storage.dump()), [failingKey]);
 });
+
+test('R310: readCompanionStoresForBackup handles null storage, corrupt JSON, and throwing getItem safely', () => {
+  assert.deepEqual(readCompanionStoresForBackup(null), {});
+
+  const storage = createMemoryStorage({
+    [FM27_CHAT_STORAGE_KEY]: '{not valid json',
+    [DNA_STORAGE_KEY]: JSON.stringify({
+      physicalIntensity: 45,
+      technicalSecurity: 25,
+      tacticalDiscipline: 20,
+      aerialDominance: 10,
+    }),
+  });
+  const throwingStorage: StorageLike = {
+    getItem: (key) => {
+      if (key === PLAN_STORAGE_KEY) {
+        throw new Error('SecurityError');
+      }
+      return storage.getItem(key);
+    },
+    setItem: (k, v) => storage.setItem(k, v),
+    removeItem: (k) => storage.removeItem(k),
+  };
+
+  const result = readCompanionStoresForBackup(throwingStorage);
+  assert.equal(result.chatHistory, undefined);
+  assert.equal(result.transferPlan, undefined);
+  assert.equal(result.clubDnaWeights?.physicalIntensity, 45);
+});
+
+test('R310: replaceCompanionStores handles null storage, pre-restore getItem throws, and rollback setItem/removeItem throws', () => {
+  assert.equal(replaceCompanionStores(makeFullCompanionPayload(), null), false);
+
+  // Pre-restore getItem throw aborts before any writes
+  let writeAttempted = false;
+  const unreadableStorage: StorageLike = {
+    getItem: () => {
+      throw new Error('Storage blocked');
+    },
+    setItem: () => {
+      writeAttempted = true;
+    },
+    removeItem: () => {
+      writeAttempted = true;
+    },
+  };
+  assert.equal(replaceCompanionStores(makeFullCompanionPayload(), unreadableStorage), false);
+  assert.equal(writeAttempted, false);
+
+  // Mid-restore write failure where rollback setItem and removeItem also throw
+  const existing = createMemoryStorage({
+    [FM27_CHAT_STORAGE_KEY]: JSON.stringify(makeFullCompanionPayload().chatHistory),
+  });
+  let setCalls = 0;
+  const brokenRollbackStorage: StorageLike = {
+    getItem: (k) => existing.getItem(k),
+    setItem: () => {
+      setCalls += 1;
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: () => {
+      throw new Error('RemoveBlocked');
+    },
+  };
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(replaceCompanionStores(makeFullCompanionPayload(), brokenRollbackStorage), false);
+    assert.ok(setCalls >= 2, 'Expected initial failing setItem plus rollback setItem attempt');
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge branches across all eight stores', () => {
+  assert.deepEqual(normalizeCompanionStoresBackup(null), {});
+  assert.deepEqual(normalizeCompanionStoresBackup([]), {});
+  assert.deepEqual(summarizeCompanionStores({}), {
+    transferPlanMoves: 0,
+    contractDecisions: 0,
+    customPlaybooks: 0,
+    hasCustomDna: false,
+    analystChatTurns: 0,
+    agentQuotes: 0,
+    progressionSnapshots: 0,
+    matchdayChecklists: 0,
+  });
+
+  // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt
+  const manyClubs: Record<string, unknown> = {
+    '': { updatedAt: '2027-01-01', turns: [{ id: 'x', role: 'user' }] },
+    'club:not-object': 'invalid',
+    'club:no-turns': { updatedAt: '2027-01-01', turns: 'nope' },
+    'club:all-bad-turns': {
+      updatedAt: '2027-01-01',
+      turns: [null, { id: '', role: 'user' }, { id: 't', role: 'system' }],
+    },
+  };
+  for (let i = 0; i < 10; i += 1) {
+    manyClubs[`club:${i}`] = {
+      updatedAt: i === 0 ? '' : `2027-01-${String(i + 10).padStart(2, '0')}T00:00:00.000Z`,
+      turns: [
+        {
+          id: `t-${i}`,
+          role: i % 2 === 0 ? 'user' : 'assistant',
+          userText: 'hi',
+          imageNames: ['a.png', '', 123, 'b.png'],
+          screenDetected: 'Squad',
+          inGameDate: '14/03/2027',
+          analysisMarkdown: 'ok',
+          immediateClicks: ['Click 1', ''],
+          followUpQuestions: ['Next?'],
+          sourceCitations: ['KB'],
+          chronicleTitle: 'Title',
+          chronicleOutcomeMetric: 'Win',
+          eventNumber: i === 0 ? Number.NaN : i,
+          playerUpdatesApplied: ['Updated 1'],
+          accuracyWarnings: ['Warn 1'],
+        },
+      ],
+    };
+  }
+  const chatNorm = normalizeCompanionStoresBackup({ chatHistory: { clubs: manyClubs } });
+  assert.equal(Object.keys(chatNorm.chatHistory?.clubs ?? {}).length, 8);
+  assert.equal(normalizeCompanionStoresBackup({ chatHistory: 'bad' }).chatHistory, undefined);
+  assert.equal(
+    normalizeCompanionStoresBackup({ chatHistory: { clubs: {} } }).chatHistory,
+    undefined,
+  );
+
+  // 2. personalPlaybook: malformed rules, >12 playbooks cap, non-default built-in activePlaybookId, default-only returns undefined
+  const manyPlaybooks = Array.from({ length: 14 }, (_, i) => ({
+    id: `pb-${i}`,
+    name: `Playbook ${i}`,
+    nonNegotiables: i === 0 ? 'not-array' : ['Rule A', '', 42],
+    rules:
+      i === 0
+        ? 'not-array'
+        : [
+            null,
+            { title: '', summary: '' },
+            { title: 'Only Title', section: 'Press', inGameSetting: 'Much More Often' },
+            { summary: 'Only Summary' },
+          ],
+  }));
+  const pbNorm = normalizeCompanionStoresBackup({
+    personalPlaybook: {
+      activePlaybookId: 'unknown-id',
+      customPlaybooks: [null, { id: '', name: 'No ID' }, ...manyPlaybooks],
+    },
+  });
+  assert.equal(pbNorm.personalPlaybook?.customPlaybooks.length, 12);
+  assert.equal(pbNorm.personalPlaybook?.activePlaybookId, 'bobby-playbook-v2');
+  assert.equal(pbNorm.personalPlaybook?.customPlaybooks[1].rules[0].summary, 'Only Title');
+  assert.equal(pbNorm.personalPlaybook?.customPlaybooks[1].rules[1].title, 'Custom Rule');
+  assert.equal(
+    normalizeCompanionStoresBackup({
+      personalPlaybook: { activePlaybookId: 'bobby-playbook-v2', customPlaybooks: [] },
+    }).personalPlaybook,
+    undefined,
+  );
+  assert.equal(
+    normalizeCompanionStoresBackup({
+      personalPlaybook: { activePlaybookId: 'high-press-youth', customPlaybooks: [] },
+    }).personalPlaybook?.activePlaybookId,
+    'high-press-youth',
+  );
+  assert.equal(
+    normalizeCompanionStoresBackup({ personalPlaybook: 'bad' }).personalPlaybook,
+    undefined,
+  );
+
+  // 3. transferPlan: legacy array format, invalid moves, position fallback, missing id/note/playerId
+  const tpNorm = normalizeCompanionStoresBackup({
+    transferPlan: [
+      null,
+      { kind: 'bad', playerName: 'X' },
+      { kind: 'sign', playerName: '   ' },
+      {
+        kind: 'wage',
+        playerName: 'Midfielder',
+        playerId: ' p-9 ',
+        position: 'INVALID',
+        age: Number.NaN,
+        wagePw: 5000,
+        fee: 'bad',
+        note: '  ',
+      },
+    ],
+  });
+  assert.equal(tpNorm.transferPlan?.moves.length, 1);
+  assert.equal(tpNorm.transferPlan?.moves[0].id, 'plan-restored-4');
+  assert.equal(tpNorm.transferPlan?.moves[0].position, 'MID');
+  assert.equal(tpNorm.transferPlan?.moves[0].playerId, 'p-9');
+  assert.equal(tpNorm.transferPlan?.moves[0].age, null);
+  assert.equal(tpNorm.transferPlan?.moves[0].note, null);
+  assert.equal(
+    normalizeCompanionStoresBackup({ transferPlan: { moves: [] } }).transferPlan,
+    undefined,
+  );
+  assert.equal(normalizeCompanionStoresBackup({ transferPlan: 'bad' }).transferPlan, undefined);
+
+  // 4. contractPlan: >12 clubs cap, invalid keys/decisions, empty clubs
+  const cpClubs: Record<string, unknown> = {
+    '': { 'player:1': 'renew' },
+    ['x'.repeat(81)]: { 'player:1': 'renew' },
+    'club:bad-val': 'not-an-object',
+    'club:bad-entries': {
+      'invalid-key': 'renew',
+      'player:1': 'invalid-decision',
+      'player:2': 123,
+    },
+  };
+  for (let i = 0; i < 14; i += 1) {
+    cpClubs[`club:${i}`] = { [`player:${i}`]: 'sell' };
+  }
+  const cpNorm = normalizeCompanionStoresBackup({ contractPlan: { clubs: cpClubs } });
+  assert.equal(Object.keys(cpNorm.contractPlan?.clubs ?? {}).length, 12);
+  assert.equal(normalizeCompanionStoresBackup({ contractPlan: 'bad' }).contractPlan, undefined);
+  assert.equal(
+    normalizeCompanionStoresBackup({ contractPlan: { clubs: {} } }).contractPlan,
+    undefined,
+  );
+
+  // 5. shortlistAgentQuotes: invalid entries, negative/NaN numbers, blank notes/updatedAt
+  const quotesNorm = normalizeCompanionStoresBackup({
+    shortlistAgentQuotes: {
+      bad0: null,
+      bad1: { targetUid: -5, interest: 'interested', dealType: 'free' },
+      bad2: { targetUid: 10, interest: 'nope', dealType: 'free' },
+      bad3: { targetUid: 10, interest: 'interested', dealType: 'nope' },
+      ok: {
+        targetUid: 77.4,
+        interest: 'unsure',
+        dealType: 'loan_1yr',
+        quotedWagePw: -100,
+        quotedFee: Number.NaN,
+        notes: '   ',
+        updatedAt: '',
+      },
+    },
+  });
+  assert.equal(quotesNorm.shortlistAgentQuotes?.['77']?.quotedWagePw, null);
+  assert.equal(quotesNorm.shortlistAgentQuotes?.['77']?.quotedFee, null);
+  assert.equal(quotesNorm.shortlistAgentQuotes?.['77']?.notes, undefined);
+  assert.equal(
+    normalizeCompanionStoresBackup({ shortlistAgentQuotes: 'bad' }).shortlistAgentQuotes,
+    undefined,
+  );
+  assert.equal(
+    normalizeCompanionStoresBackup({ shortlistAgentQuotes: {} }).shortlistAgentQuotes,
+    undefined,
+  );
+
+  // 6. clubDnaWeights: non-record, no numeric fields, default DNA check
+  assert.equal(normalizeCompanionStoresBackup({ clubDnaWeights: 'bad' }).clubDnaWeights, undefined);
+  assert.equal(
+    normalizeCompanionStoresBackup({ clubDnaWeights: { physicalIntensity: '35' } }).clubDnaWeights,
+    undefined,
+  );
+  const partialDna = normalizeCompanionStoresBackup({
+    clubDnaWeights: { physicalIntensity: 35, technicalSecurity: Number.NaN },
+  });
+  assert.equal(summarizeCompanionStores(partialDna)?.hasCustomDna, false);
+
+  // 7. progressionArchive: non-array, malformed items
+  assert.equal(
+    normalizeCompanionStoresBackup({ progressionArchive: 'bad' }).progressionArchive,
+    undefined,
+  );
+  assert.equal(
+    normalizeCompanionStoresBackup({
+      progressionArchive: [
+        null,
+        { saveDate: 123, players: {} },
+        { saveDate: '01/01/2027', players: null },
+      ],
+    }).progressionArchive,
+    undefined,
+  );
+
+  // 8. matchdayCompanion: non-record, omitted fixtureOrder, >5 cap, wakeLock-only, all-empty
+  assert.equal(
+    normalizeCompanionStoresBackup({ matchdayCompanion: 'bad' }).matchdayCompanion,
+    undefined,
+  );
+  assert.equal(
+    normalizeCompanionStoresBackup({
+      matchdayCompanion: {
+        checkedByFixture: { f1: 'bad', f2: { a: false } },
+        fixtureOrder: [123, 'missing'],
+        wakeLockEnabled: false,
+      },
+    }).matchdayCompanion,
+    undefined,
+  );
+  const wakeOnly = normalizeCompanionStoresBackup({
+    matchdayCompanion: { wakeLockEnabled: true },
+  });
+  assert.deepEqual(wakeOnly.matchdayCompanion, {
+    checkedByFixture: {},
+    fixtureOrder: [],
+    wakeLockEnabled: true,
+  });
+  const autoOrder = normalizeCompanionStoresBackup({
+    matchdayCompanion: {
+      checkedByFixture: {
+        f1: { a: true },
+        f2: { a: true },
+        f3: { a: true },
+        f4: { a: true },
+        f5: { a: true },
+        f6: { a: true },
+      },
+      wakeLockEnabled: false,
+    },
+  });
+  assert.equal(autoOrder.matchdayCompanion?.fixtureOrder.length, 5);
+  assert.deepEqual(autoOrder.matchdayCompanion?.fixtureOrder, ['f2', 'f3', 'f4', 'f5', 'f6']);
+});

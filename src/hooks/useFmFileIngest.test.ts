@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { AttachedFmFile } from './useAnalystDispatch.ts';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
 import {
   classifyImportFileKind,
   resolveFailedFmImportFallbackModes,
@@ -1357,5 +1359,417 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
     restoreProp('window', originalWindowDesc);
     restoreProp('localStorage', originalLocalStorageDesc);
     restoreProp('navigator', originalNavigatorDesc);
+  }
+});
+
+test('R310: local .fm ingest warms browser decoder, handles cache lookup/write errors, validates checkpoints, and dispatches to Analyst with or without Journey report', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  const validDecoded = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'local_club.fm',
+      gameDateIso: '2027-11-22',
+      gameDateDmy: '22/11/2027',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      balance: 200_000,
+      fmsaveVersion: '0.18.6',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Alex Mercer', position: 'ST', attributes: { finishing: 14 } }],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    extractionWarnings: ['Minor warning'],
+    warnings: ['Minor warning', 'Secondary note'],
+    stepTimingsMs: { totalDecodeMs: 900 },
+  } as unknown as import('../utils/fmSaveHydrator.ts').DecodedFmSavePayload;
+
+  try {
+    let warmCalls = 0;
+    let buildMemoryCalls = 0;
+    const appliedInterimFlags: boolean[] = [];
+    const bgLabels: string[] = [];
+    const dispatchedPrompts: string[] = [];
+    const warningsRecorded: string[][] = [];
+    const { createUploadController } = await import('../services/fmSaveReader.ts');
+
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        messageInput: '',
+        getLatestJourneyReportAsync: async () =>
+          ({
+            fromDate: '01/11/2027',
+            toDate: '22/11/2027',
+            fromSeason: '2027/28',
+            toSeason: '2027/28',
+          }) as unknown as import('../services/saveCache.ts').DeepJourneyReport,
+        dispatchToAnalyst: async (args) => {
+          dispatchedPrompts.push(args.promptText);
+          return { status: 'completed' };
+        },
+        onBackgroundSyncStatusChange: (status) => {
+          if (status?.label) bgLabels.push(status.label);
+        },
+        setExtractionWarnings: (next) => {
+          const val = typeof next === 'function' ? next([]) : next;
+          if (val.length > 0) warningsRecorded.push(val);
+        },
+        onApplyDecodedFmSave: async (decoded, opts) => {
+          appliedInterimFlags.push(Boolean(opts?.isInterimCheckpoint));
+          return {
+            analystPromptContext: 'hydrated-ctx',
+            decodedPayload: decoded,
+            saveDateLabel: '22/11/2027',
+            updatedMatches: [],
+            updatedSquad: [],
+            updatedStaff: [],
+          } as unknown as import('../utils/fmSaveHydrator.ts').HydratedSaveState;
+        },
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {
+              warmCalls += 1;
+            },
+            createUploadController,
+            cancelFmSaveDecode: () => {},
+            decodeFmSaveFile: async (_file, onProgress, clubHintOrOpts) => {
+              onProgress?.({
+                stage: 'parse',
+                label: 'Decoding in browser…',
+                transport: 'browser_worker',
+                progressPct: 40,
+              });
+              const opts = typeof clubHintOrOpts === 'object' ? clubHintOrOpts : undefined;
+              // 1. Invalid checkpoint must be swallowed cleanly
+              opts?.onCheckpoint?.({
+                stage: 'stage_1_squad',
+                payload: { bad: true } as never,
+              });
+              // 2. Valid stage_1_squad checkpoint hydrates interim
+              opts?.onCheckpoint?.({
+                stage: 'stage_1_squad',
+                payload: validDecoded,
+              });
+              // 3. Valid stage_2_club_core checkpoint updates label
+              opts?.onCheckpoint?.({
+                stage: 'stage_2_club_core',
+                payload: validDecoded,
+              });
+              return validDecoded;
+            },
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => {
+              throw new Error('Fingerprint read boom');
+            },
+          },
+          saveCache: {
+            putCachedDecodedSavePayload: async () => {
+              throw new Error('IDB put failed');
+            },
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => {
+              buildMemoryCalls += 1;
+              return null as never;
+            },
+          },
+        },
+      }),
+    );
+
+    await ingest([makeFile('local_club.fm')]);
+
+    assert.equal(warmCalls, 1);
+    assert.equal(buildMemoryCalls, 1);
+    assert.deepEqual(appliedInterimFlags, [true, true, false]);
+    assert.ok(bgLabels.includes('Squad ready — loading staff, finances & fixtures…'));
+    assert.ok(bgLabels.includes('Squad, staff, finances & tactics ready'));
+    assert.deepEqual(warningsRecorded.at(-1), ['Minor warning', 'Secondary note']);
+    assert.equal(dispatchedPrompts.length, 1);
+    assert.match(dispatchedPrompts[0], /Compare this save against my previous checkpoint/);
+
+    // Second run with forceRefresh=true and NO journey report -> exercises putCached rejection catch and non-journey prompt
+    const noJourneyPrompts: string[] = [];
+    const ingestNoJourney = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        messageInput: '',
+        dispatchToAnalyst: async (args) => {
+          noJourneyPrompts.push(args.promptText);
+          return { status: 'completed' };
+        },
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {},
+            createUploadController,
+            cancelFmSaveDecode: () => {},
+            decodeFmSaveFile: async () => validDecoded,
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => 'r16:deadbeef',
+          },
+          saveCache: {
+            putCachedDecodedSavePayload: async () => {
+              throw new Error('Quota full');
+            },
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => null as never,
+          },
+        },
+      }),
+    );
+
+    await ingestNoJourney([makeFile('local_club.fm')], { forceRefresh: true });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(noJourneyPrompts.length, 1);
+    assert.match(noJourneyPrompts[0], /concise tactical audit/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R310: recruitment_shortlist export destination handles valid targets, missing columns, and empty rows, and imageCompression seam covers success and failure', async () => {
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const importedTargets: Array<{ count: number; fileName: string }> = [];
+    const uploadedImages: Array<{ name: string; base64: string }> = [];
+
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        exportDestination: 'recruitment_shortlist',
+        onImportScoutingTargets: (targets, meta) => {
+          importedTargets.push({ count: targets.length, fileName: meta.fileName });
+        },
+        setUploadedImages: (updater) => {
+          const next = typeof updater === 'function' ? updater([]) : updater;
+          for (const img of next) {
+            uploadedImages.push({ name: img.name, base64: img.base64 });
+          }
+        },
+        deps: {
+          imageCompression: {
+            compressImageFile: async (file) => {
+              if (file.name.includes('bad')) {
+                throw new Error('Corrupt PNG');
+              }
+              return { base64: 'ZmFrZQ==', mimeType: 'image/png', name: file.name };
+            },
+          },
+        },
+      }),
+    );
+
+    // 1. Valid 1-player scouting shortlist CSV
+    const validShortlist = new File(
+      ['Name,Pos,Club,Pac,Sta,Pas,Fin\nLuka Modric,M (C),AC Milan,11,13,18,12'],
+      'shortlist-one.csv',
+      { type: 'text/csv' },
+    );
+    await ingest([validShortlist]);
+    assert.deepEqual(importedTargets, [{ count: 1, fileName: 'shortlist-one.csv' }]);
+    assert.match(feedbackMessages.at(-1)?.text ?? '', /Imported 1 target/);
+
+    // 2. Missing columns shortlist CSV
+    const missingCols = new File(['Club,Date\nArsenal,01/07/2027'], 'bad-shortlist.csv', {
+      type: 'text/csv',
+    });
+    await ingest([missingCols]);
+    assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+    assert.match(captured.errors.filter(Boolean).at(-1) ?? '', /Detected headers: Club, Date/);
+
+    // 3. No player rows shortlist CSV
+    const emptyRows = new File(['Name,Pos,Pac,Sta,Pas,Fin\n'], 'empty-shortlist.csv', {
+      type: 'text/csv',
+    });
+    await ingest([emptyRows]);
+    assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+
+    // 4. Image compression success + failure
+    await ingest([makeFile('tactics_ok.png', 'image/png')]);
+    assert.deepEqual(uploadedImages, [{ name: 'tactics_ok.png', base64: 'ZmFrZQ==' }]);
+
+    await ingest([makeFile('tactics_bad.png', 'image/png')]);
+    assert.equal(captured.errors.filter(Boolean).at(-1), 'Could not read image tactics_bad.png.');
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});
+
+test('R310: useFmFileIngest covers empty input, forceLocal/fastSyncOverride, messageInput attachment, managed_squad exports, parse errors, and unsupported files', async () => {
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const attached: AttachedFmFile[] = [];
+    const metadataUpdates: Array<{
+      clubName: string | null;
+      detectedDate: string | null;
+      weeklyWageTotal: number | null;
+    }> = [];
+    const updatedDates: string[] = [];
+
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'server',
+        fastSync: false,
+        messageInput: 'Draft tactical note',
+        onBulkMergePlayers: async (players) => ({
+          updatedSquad: players.map((p, idx) => ({
+            id: `p-${idx}`,
+            name: p.name,
+            position: p.position || 'ST',
+            wagePw: p.wagePw ?? 5000,
+          })) as never,
+          matchedCount: players.length,
+          changedPlayers: [],
+        }),
+        onUpdateSaveDate: (d) => updatedDates.push(d),
+        onApplyExportMetadata: (meta) => metadataUpdates.push(meta),
+        setAttachedFmFiles: (updater) => {
+          const next = typeof updater === 'function' ? updater(attached) : updater;
+          attached.length = 0;
+          attached.push(...next);
+        },
+        deps: {
+          fmSaveReader: {
+            warmBrowserDecoder: () => {},
+            createUploadController,
+            cancelFmSaveDecode: () => {},
+            decodeFmSaveFile: async (_file, onProgress) => {
+              onProgress?.({
+                stage: 'read',
+                step: 'Uploading',
+                progressPct: 100,
+                label: 'Uploaded',
+                transport: 'server_upload',
+                totalBytes: 100,
+                bytesUploaded: 100,
+              });
+              return {
+                meta: {
+                  game: 'FM27',
+                  build: '27.2.0',
+                  knownBuild: true,
+                  saveName: 'override.fm',
+                  clubUid: 1,
+                  clubName: 'FC Test',
+                  managerName: 'Manager',
+                  balance: 100_000,
+                  gameDateDmy: '01/07/2027',
+                  gameDateIso: '2027-07-01',
+                  fmsaveVersion: '0.18.6',
+                  fastSync: true,
+                },
+                players: [
+                  { uid: 1, name: 'Test Player', position: 'ST', attributes: { finishing: 14 } },
+                ],
+                playedMatches: [],
+                upcomingFixtures: [],
+                tactics: [],
+                activeInjuries: [],
+                mentoring: [],
+              } as unknown as DecodedFmSavePayload;
+            },
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => null,
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => null as never,
+          },
+          imageCompression: {
+            compressImageFile: async (file) => ({
+              base64: '',
+              mimeType: 'image/png',
+              name: file.name,
+            }),
+          },
+        },
+      }),
+    );
+
+    // 1. Empty file list returns early without touching errors
+    await ingest([]);
+    assert.equal(captured.errors.length, 0);
+
+    // 2. forceLocal + fastSyncOverride + non-empty messageInput attaches instead of dispatching
+    await ingest([makeFile('override.fm')], { forceLocal: true, fastSyncOverride: true });
+    assert.equal(attached.length, 1);
+    assert.equal(attached[0].kind, 'FM_SAVE_DECODED');
+    assert.match(attached[0].badgeLabel, /01\/07\/2027/);
+
+    // 3. Managed squad CSV with 1 player + wages
+    const singlePlayerCsv = new File(
+      ['Name,Pos,Wage,Pac,Sta,Pas,Fin\nJohn Doe,ST,£5,000 p/w,14,15,13,16'],
+      'squad-single.csv',
+      { type: 'text/csv' },
+    );
+    await ingest([singlePlayerCsv]);
+    assert.equal(metadataUpdates.length, 1);
+    assert.ok((metadataUpdates[0].weeklyWageTotal ?? 0) > 0);
+    assert.match(feedbackMessages.at(-1)?.text ?? '', /Imported 1 player/);
+
+    // 3b. Managed squad CSV with 2 players and no wages
+    const twoPlayersNoWageCsv = new File(
+      ['Name,Pos,Pac,Sta,Pas,Fin\nJane Doe,MC,14,15,16,12\nAlex Roe,DC,13,14,12,10'],
+      'squad-two.csv',
+      { type: 'text/csv' },
+    );
+    await ingest([twoPlayersNoWageCsv]);
+    assert.match(feedbackMessages.at(-1)?.text ?? '', /Imported 2 players.*no wages/);
+
+    // 4. Managed squad missing columns and empty rows
+    const badSquadRtf = new File(['Club,Season\nArsenal,2027'], 'bad-squad.rtf', {
+      type: 'application/rtf',
+    });
+    await ingest([badSquadRtf]);
+    assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+    assert.equal(attached.at(-1)?.isWarning, true);
+
+    const emptySquadHtml = new File(
+      [
+        '<table><tr><th>Name</th><th>Pos</th><th>Pac</th><th>Sta</th><th>Pas</th><th>Fin</th></tr></table>',
+      ],
+      'empty-squad.html',
+      { type: 'text/html' },
+    );
+    await ingest([emptySquadHtml]);
+    assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+
+    // 5. Squad view parse error (file.text throws)
+    const brokenCsv = new File(['x'], 'broken.csv', { type: 'text/csv' });
+    Object.defineProperty(brokenCsv, 'text', {
+      value: async () => {
+        throw new Error('Disk read failed');
+      },
+    });
+    await ingest([brokenCsv]);
+    assert.equal(captured.errors.filter(Boolean).at(-1), 'Could not parse broken.csv.');
+
+    // 6. Image with empty base64 does not append
+    await ingest([makeFile('empty.png', 'image/png')]);
+
+    // 7. Unsupported file extension
+    await ingest([makeFile('notes.pdf', 'application/pdf')]);
+    assert.match(captured.errors.filter(Boolean).at(-1) ?? '', /Unsupported file "notes\.pdf"/);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
   }
 });

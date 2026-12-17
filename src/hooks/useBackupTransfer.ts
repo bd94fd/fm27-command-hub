@@ -349,6 +349,222 @@ export function createGuardedAsyncRunner(
   };
 }
 
+export interface StagePendingBackupRestoreDeps {
+  listSaveHistoryPoints?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
+  >;
+  readCurrentCompanionStoresSummary?: () => CompanionStoresSummary;
+  summarizeCompanionStores?: (
+    stores: CompanionStoresBackup | undefined,
+  ) => CompanionStoresSummary | undefined;
+}
+
+export async function stagePendingBackupRestore(
+  backup: ParsedFmStateBackup,
+  current: PersistableSnapshot,
+  options: { clubName?: string; trackedTargetsCount?: number } = {},
+  deps: StagePendingBackupRestoreDeps = {},
+): Promise<PendingBackupRestore> {
+  const [currentHistoryCount, companionMod] = await Promise.all([
+    (
+      deps.listSaveHistoryPoints ??
+      (() => import('../services/saveCache').then((m) => m.listSaveHistoryPoints()))
+    )()
+      .then((points) => points.length)
+      .catch(() => 0),
+    deps.readCurrentCompanionStoresSummary && deps.summarizeCompanionStores
+      ? null
+      : import('../services/companionStores'),
+  ]);
+
+  const readCurrentSummary =
+    deps.readCurrentCompanionStoresSummary ?? companionMod!.readCurrentCompanionStoresSummary;
+  const summarizeIncoming = deps.summarizeCompanionStores ?? companionMod!.summarizeCompanionStores;
+
+  const currentSummary = buildBackupComparisonSummary({
+    clubName:
+      options.clubName ||
+      current.hydratedFmSave?.decodedPayload?.meta?.clubName ||
+      current.clubName,
+    saveDate: current.saveDate,
+    playerCount: current.players.length,
+    matchCount: current.matches.length,
+    trackedTargetsCount: options.trackedTargetsCount ?? 0,
+    saveHistoryCount: currentHistoryCount,
+    companionSummary: readCurrentSummary(),
+    fallbackClubName: 'Current Campaign',
+  });
+
+  const incomingSummary = buildBackupComparisonSummary({
+    clubName: backup.state.hydratedFmSave?.decodedPayload?.meta?.clubName || backup.state.clubName,
+    saveDate: backup.state.saveDate,
+    playerCount: backup.state.players.length,
+    matchCount: backup.state.matches.length,
+    trackedTargetsCount: backup.trackedScoutTargets.length,
+    saveHistoryCount: backup.saveHistory.length,
+    companionSummary: summarizeIncoming(backup.companionStores),
+    backupFormatVersion: backup.backupFormatVersion,
+    fallbackClubName: 'Incoming Backup',
+  });
+
+  return {
+    backup,
+    currentSummary,
+    incomingSummary,
+  };
+}
+
+export interface ConfirmPendingBackupRestoreDeps {
+  commitBackup?: typeof commitFmStateBackup;
+  scheduleResume?: (fn: () => void) => void;
+  captureEvent?: typeof captureEvent;
+}
+
+export async function confirmPendingBackupRestore(
+  activePending: PendingBackupRestore | null,
+  guards: BackupCommitGuards,
+  callbacks: {
+    clearPendingRestore: () => void;
+    onImport: (result: CommitFmStateBackupResult) => void;
+    onImportFailed: (reason: BackupImportErrorCode) => void;
+  },
+  deps: ConfirmPendingBackupRestoreDeps = {},
+): Promise<void> {
+  if (!activePending) return;
+  const emitEvent = deps.captureEvent ?? captureEvent;
+  try {
+    await commitBackupWithGuards(
+      activePending.backup,
+      guards,
+      (result) => {
+        callbacks.clearPendingRestore();
+        callbacks.onImport(result);
+      },
+      {
+        commitBackup: deps.commitBackup,
+        scheduleResume: deps.scheduleResume,
+        onImportFailed: (reason) => {
+          callbacks.clearPendingRestore();
+          emitEvent('campaign_backup_restore_failed');
+          callbacks.onImportFailed(reason);
+        },
+      },
+    );
+  } catch (err) {
+    console.warn('Failed to confirm FM27 backup restore:', err);
+    callbacks.clearPendingRestore();
+    emitEvent('campaign_backup_restore_failed');
+    callbacks.onImportFailed('storage_write_failed');
+  }
+}
+
+export interface BackupTransferControllerState {
+  snapshot: PersistableSnapshot;
+  clubName?: string;
+  trackedTargetsCount: number;
+  pauseAutosave: () => void;
+  cancelPendingRestore: () => void;
+  resumeAutosave: () => void;
+  onImport: (result: CommitFmStateBackupResult) => void;
+  onExported: () => void;
+  onImportFailed: (reason: BackupImportErrorCode) => void;
+  pendingRestore: PendingBackupRestore | null;
+}
+
+export interface BackupTransferControllerDeps {
+  exportDeps?: BackupExportDeps;
+  importDeps?: BackupImportDeps;
+  stageDeps?: StagePendingBackupRestoreDeps;
+  confirmDeps?: ConfirmPendingBackupRestoreDeps;
+  captureEvent?: typeof captureEvent;
+}
+
+export function createBackupTransferController(
+  depsRef: { current: BackupTransferControllerState },
+  callbacks: {
+    setIsExporting: (busy: boolean) => void;
+    setIsImporting: (busy: boolean) => void;
+    setPendingRestore: (next: PendingBackupRestore | null) => void;
+  },
+  deps: BackupTransferControllerDeps = {},
+): Pick<
+  BackupTransfer,
+  'exportBackup' | 'importBackup' | 'confirmPendingRestore' | 'cancelPendingRestore'
+> {
+  const runGuardedExport = createGuardedAsyncRunner(callbacks.setIsExporting);
+  const runGuardedImport = createGuardedAsyncRunner(callbacks.setIsImporting);
+  const emitEvent = deps.captureEvent ?? captureEvent;
+
+  const exportBackup = async () => {
+    await runGuardedExport(async () => {
+      const d = depsRef.current;
+      await runBackupExport(d.snapshot, d.onExported, deps.exportDeps);
+    });
+  };
+
+  const importBackup = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    void runGuardedImport(async () => {
+      const d = depsRef.current;
+      await runBackupImportFile(
+        file,
+        {
+          hasActiveCampaign: hasPersistableContent(d.snapshot),
+          pauseAutosave: d.pauseAutosave,
+          cancelPendingRestore: d.cancelPendingRestore,
+          resumeAutosave: d.resumeAutosave,
+          onNeedsConfirmation: async (backup) => {
+            callbacks.setPendingRestore(
+              await stagePendingBackupRestore(
+                backup,
+                d.snapshot,
+                { clubName: d.clubName, trackedTargetsCount: d.trackedTargetsCount },
+                deps.stageDeps,
+              ),
+            );
+          },
+          onImport: d.onImport,
+          onImportFailed: (reason) => {
+            emitEvent('campaign_backup_restore_failed');
+            d.onImportFailed(reason);
+          },
+        },
+        deps.importDeps,
+      );
+    });
+  };
+
+  const confirmPendingRestore = async () => {
+    await runGuardedImport(async () => {
+      const d = depsRef.current;
+      await confirmPendingBackupRestore(
+        d.pendingRestore,
+        d,
+        {
+          clearPendingRestore: () => callbacks.setPendingRestore(null),
+          onImport: d.onImport,
+          onImportFailed: d.onImportFailed,
+        },
+        deps.confirmDeps,
+      );
+    });
+  };
+
+  const cancelPendingRestore = () => {
+    callbacks.setPendingRestore(null);
+  };
+
+  return {
+    exportBackup,
+    importBackup,
+    confirmPendingRestore,
+    cancelPendingRestore,
+  };
+}
+
 /**
  * Campaign backup out and back in. Export reads stored state first and falls
  * back to the live snapshot when a large save lives in IndexedDB alone. Import
@@ -370,17 +586,7 @@ export function useBackupTransfer({
   const [isImporting, setIsImporting] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<PendingBackupRestore | null>(null);
 
-  const runGuardedExportRef = useRef<ReturnType<typeof createGuardedAsyncRunner> | null>(null);
-  if (runGuardedExportRef.current === null) {
-    runGuardedExportRef.current = createGuardedAsyncRunner(setIsExporting);
-  }
-
-  const runGuardedImportRef = useRef<ReturnType<typeof createGuardedAsyncRunner> | null>(null);
-  if (runGuardedImportRef.current === null) {
-    runGuardedImportRef.current = createGuardedAsyncRunner(setIsImporting);
-  }
-
-  const depsRef = useRef({
+  const depsRef = useRef<BackupTransferControllerState>({
     snapshot,
     clubName,
     trackedTargetsCount,
@@ -405,128 +611,29 @@ export function useBackupTransfer({
     pendingRestore,
   };
 
-  const exportBackup = useCallback(async () => {
-    await runGuardedExportRef.current?.(async () => {
-      const { snapshot: current, onExported: notify } = depsRef.current;
-      await runBackupExport(current, notify);
+  const controllerRef = useRef<ReturnType<typeof createBackupTransferController> | null>(null);
+  if (controllerRef.current === null) {
+    controllerRef.current = createBackupTransferController(depsRef, {
+      setIsExporting,
+      setIsImporting,
+      setPendingRestore,
     });
+  }
+
+  const exportBackup = useCallback(async () => {
+    await controllerRef.current?.exportBackup();
   }, []);
 
   const importBackup = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-
-    void runGuardedImportRef.current?.(async () => {
-      const {
-        snapshot: current,
-        clubName: currentClubName,
-        trackedTargetsCount: currentTrackedCount,
-        pauseAutosave: pause,
-        cancelPendingRestore: cancelRestore,
-        resumeAutosave: resume,
-        onImport: handleImported,
-        onImportFailed: handleFailed,
-      } = depsRef.current;
-
-      await runBackupImportFile(file, {
-        hasActiveCampaign: hasPersistableContent(current),
-        pauseAutosave: pause,
-        cancelPendingRestore: cancelRestore,
-        resumeAutosave: resume,
-        onNeedsConfirmation: async (backup) => {
-          const [currentHistoryCount, companionMod] = await Promise.all([
-            import('../services/saveCache')
-              .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
-              .then((points) => points.length)
-              .catch(() => 0),
-            import('../services/companionStores'),
-          ]);
-
-          const currentSummary = buildBackupComparisonSummary({
-            clubName:
-              currentClubName ||
-              current.hydratedFmSave?.decodedPayload?.meta?.clubName ||
-              current.clubName,
-            saveDate: current.saveDate,
-            playerCount: current.players.length,
-            matchCount: current.matches.length,
-            trackedTargetsCount: currentTrackedCount,
-            saveHistoryCount: currentHistoryCount,
-            companionSummary: companionMod.readCurrentCompanionStoresSummary(),
-            fallbackClubName: 'Current Campaign',
-          });
-
-          const incomingSummary = buildBackupComparisonSummary({
-            clubName:
-              backup.state.hydratedFmSave?.decodedPayload?.meta?.clubName || backup.state.clubName,
-            saveDate: backup.state.saveDate,
-            playerCount: backup.state.players.length,
-            matchCount: backup.state.matches.length,
-            trackedTargetsCount: backup.trackedScoutTargets.length,
-            saveHistoryCount: backup.saveHistory.length,
-            companionSummary: companionMod.summarizeCompanionStores(backup.companionStores),
-            backupFormatVersion: backup.backupFormatVersion,
-            fallbackClubName: 'Incoming Backup',
-          });
-
-          setPendingRestore({
-            backup,
-            currentSummary,
-            incomingSummary,
-          });
-        },
-        onImport: (result) => handleImported(result),
-        onImportFailed: (reason) => {
-          captureEvent('campaign_backup_restore_failed');
-          handleFailed(reason);
-        },
-      });
-    });
+    controllerRef.current?.importBackup(event);
   }, []);
 
   const confirmPendingRestore = useCallback(async () => {
-    await runGuardedImportRef.current?.(async () => {
-      const {
-        pendingRestore: activePending,
-        pauseAutosave: pause,
-        cancelPendingRestore: cancelRestore,
-        resumeAutosave: resume,
-        onImport: handleImported,
-        onImportFailed: handleFailed,
-      } = depsRef.current;
-      if (!activePending) return;
-      try {
-        await commitBackupWithGuards(
-          activePending.backup,
-          {
-            pauseAutosave: pause,
-            cancelPendingRestore: cancelRestore,
-            resumeAutosave: resume,
-          },
-          (result) => {
-            setPendingRestore(null);
-            handleImported(result);
-          },
-          {
-            onImportFailed: (reason) => {
-              setPendingRestore(null);
-              captureEvent('campaign_backup_restore_failed');
-              handleFailed(reason);
-            },
-          },
-        );
-      } catch (err) {
-        console.warn('Failed to confirm FM27 backup restore:', err);
-        setPendingRestore(null);
-        captureEvent('campaign_backup_restore_failed');
-        handleFailed('storage_write_failed');
-      }
-    });
+    await controllerRef.current?.confirmPendingRestore();
   }, []);
 
   const cancelPendingRestoreModal = useCallback(() => {
-    setPendingRestore(null);
+    controllerRef.current?.cancelPendingRestore();
   }, []);
 
   return {
