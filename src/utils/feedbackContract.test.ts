@@ -103,7 +103,7 @@ test('the toast anchors below --app-header-offset on mobile with a 44px dismiss 
   assert.match(toast, /md:top-auto\s+md:bottom-6\s+md:justify-end\s+md:px-6/);
   assert.match(
     toast,
-    /min-h-\[44px\]\s+min-w-\[44px\][\s\S]*?md:min-h-\[36px\]\s+md:min-w-\[36px\]/,
+    /min-h-\[44px\]\s+min-w-\[44px\][\s\S]*?desktop-shell:min-h-\[36px\]\s+desktop-shell:min-w-\[36px\]/,
   );
   assert.doesNotMatch(toast, /\bh-9\s+w-9\b/);
   assert.match(toast, /pointerType === 'touch'/);

@@ -647,17 +647,17 @@ test('R248: ShortlistView uses balanced 2x2 mobile / 4-col desktop action grid w
     path.join(process.cwd(), 'src/components/recruitment/ShortlistView.tsx'),
     'utf8',
   );
-  assert.match(shortlistSrc, /useIsMobileViewport\('sm'\)/);
+  assert.match(shortlistSrc, /useIsMobileViewport\('compact'\)/);
   assert.match(
     shortlistSrc,
     /const relevantAttributes = isMobileViewport\s*\?\s*\[\]\s*:\s*getPositionRelevantAttributes\(target\)/,
   );
   assert.match(
     shortlistSrc,
-    /\{isMobileViewport && \(\s*<div className="sm:hidden flex flex-wrap items-center/,
+    /\{isMobileViewport && \(\s*<div className="desktop-shell:hidden flex flex-wrap items-center/,
   );
   assert.match(
     shortlistSrc,
-    /\{!isMobileViewport && \(\s*<>\s*<div className="hidden sm:grid sm:grid-cols-2/,
+    /\{!isMobileViewport && \(\s*<>\s*<div className="hidden desktop-shell:grid desktop-shell:grid-cols-2/,
   );
 });

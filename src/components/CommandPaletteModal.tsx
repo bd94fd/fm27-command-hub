@@ -517,7 +517,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search player, staff, tab, or status (trial, expiring, free…)"
-            className="w-full min-h-[44px] sm:min-h-[38px] bg-transparent text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
+            className="w-full min-h-[44px] desktop-shell:min-h-[38px] bg-transparent text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
           />
           <button
             type="button"

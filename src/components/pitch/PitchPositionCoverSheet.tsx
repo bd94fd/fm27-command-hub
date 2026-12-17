@@ -115,7 +115,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                         onSwapIntoSlot(item.player.id);
                         onClose();
                       }}
-                      className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
                     >
                       <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       Swap into {slot.label}
@@ -205,7 +205,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                           type="button"
                           onClick={() => setCompareShortlistTarget(target)}
                           aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
-                          className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                           VS Starter

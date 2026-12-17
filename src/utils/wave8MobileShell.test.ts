@@ -59,7 +59,7 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
   assert.match(staff, /sr-only">Dept Role Rating:/);
   assert.match(staffPlan, /useState\(false\)/);
   assert.match(matches, /grid-cols-3 gap-1\.5 sm:gap-2/);
-  assert.match(advice, /useIsMobileViewport\('sm'\)/);
+  assert.match(advice, /useIsMobileViewport\('compact'\)/);
   assert.match(advice, /flex flex-wrap items-center/);
   assert.match(composer, /sticky bottom-0/);
   assert.match(composer, /Sync options/);

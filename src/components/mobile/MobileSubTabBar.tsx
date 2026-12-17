@@ -88,7 +88,7 @@ export function MobileSubTabBar<T extends string = string>({
               isGridLayout
                 ? 'min-w-0 px-2 whitespace-normal text-center leading-tight break-words'
                 : 'shrink-0 px-3 whitespace-nowrap'
-            } inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            } inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                 : 'bg-white dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'

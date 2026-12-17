@@ -552,7 +552,10 @@ test('R250: ContractExpiryCentre supports embedded header deduplication and Comp
   assert.match(contractSrc, /embedded\?: boolean/);
   assert.match(contractSrc, /id="contract-centre-heading"[\s\S]*?className="sr-only"/);
   assert.match(contractSrc, /inlineChips/);
-  assert.match(contractSrc, /md:flex md:items-center md:justify-between/);
+  assert.match(
+    contractSrc,
+    /desktop-shell:flex desktop-shell:items-center desktop-shell:justify-between/,
+  );
 
   const decisionsSrc = readSrc('src/components/recruitment/TransferDecisionsView.tsx');
   assert.match(decisionsSrc, /<ContractExpiryCentre[\s\S]*?embedded/);

@@ -100,7 +100,7 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({ isOpen, onSubmit
             type="button"
             onClick={onCancel}
             aria-label="Close dialog"
-            className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+            className="inline-flex min-h-11 min-w-11 desktop-shell:min-h-9 desktop-shell:min-w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -152,14 +152,14 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({ isOpen, onSubmit
             <button
               type="button"
               onClick={onCancel}
-              className="min-h-11 sm:min-h-9 rounded-lg px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800/70 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-11 desktop-shell:min-h-9 rounded-lg px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800/70 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!trimmedToken}
-              className="min-h-11 sm:min-h-9 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-sm hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-11 desktop-shell:min-h-9 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 shadow-sm hover:bg-emerald-400 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               Unlock &amp; Retry
             </button>

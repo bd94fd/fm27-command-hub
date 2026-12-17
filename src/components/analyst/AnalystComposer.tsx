@@ -289,7 +289,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <label
                 htmlFor="fm-ondevice-composer-toggle"
-                className="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
               >
                 <input
                   id="fm-ondevice-composer-toggle"
@@ -302,7 +302,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
               </label>
               <label
                 htmlFor="fm-fast-sync-composer-toggle"
-                className="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
+                className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 cursor-pointer select-none hover:text-slate-900 dark:hover:text-slate-200"
               >
                 <input
                   id="fm-fast-sync-composer-toggle"

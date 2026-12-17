@@ -35,8 +35,8 @@ test('R189: AppHeader and shared mobile primitives enforce 44px mobile touch tar
   assert.match(header, /desktop-shell:min-h-\[36px\]/);
   assert.match(header, /desktop-shell:min-h-\[38px\]/);
 
-  // Shared mobile primitives use 44px on mobile and keep md+ compact where applicable
-  assert.match(subTab, /min-h-\[44px\]\s+md:min-h-\[36px\]/);
+  // Shared mobile primitives use 44px on mobile and keep desktop-shell compact where applicable
+  assert.match(subTab, /min-h-\[44px\]\s+desktop-shell:min-h-\[36px\]/);
   assert.doesNotMatch(subTab, /38px\+/);
   assert.match(summary, /min-h-\[44px\]/);
   assert.match(banner, /min-h-\[44px\]/);

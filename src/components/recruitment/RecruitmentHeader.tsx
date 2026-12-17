@@ -526,7 +526,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 type="button"
                 onClick={() => onOpenKnowledgeBase('recruitment SCR contracts')}
                 aria-label="FM27 Why — Open FM27 Knowledge Base for Recruitment, SCR & Contracts"
-                className="min-h-[38px] sm:min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                className="min-h-[38px] desktop-shell:min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-600 type-meta font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
                 <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                 <span>FM27 Why</span>
@@ -537,7 +537,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(false)}
-                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[38px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     !includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -548,7 +548,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => setIncludeYouthInAudit(true)}
-                  className={`min-h-[38px] sm:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[38px] desktop-shell:min-h-[36px] px-2 py-1 rounded-md type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     includeYouthInAudit
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'

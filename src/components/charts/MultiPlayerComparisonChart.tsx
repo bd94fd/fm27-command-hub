@@ -78,7 +78,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
               <button
                 key={tab.id}
                 {...modeTablist.getTabProps(tab.id, index)}
-                className={`min-h-[44px] sm:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[44px] desktop-shell:min-h-[38px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   mode === tab.id
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'

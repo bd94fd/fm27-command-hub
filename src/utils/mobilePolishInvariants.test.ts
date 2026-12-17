@@ -26,9 +26,12 @@ test('src/index.css enforces dual-theme @custom-variant dark, 16px mobile inputs
 
 test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast pairs', () => {
   const src = readSrc('src/components/PwaStatusBanners.tsx');
-  assert.match(src, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
-  assert.match(src, /min-w-\[44px\]\s+min-h-\[44px\]\s+sm:min-w-\[36px\]\s+sm:min-h-\[36px\]/);
-  // No bare mobile min-h-[36px] without a sm: prefix
+  assert.match(src, /min-h-\[44px\]\s+desktop-shell:min-h-\[36px\]/);
+  assert.match(
+    src,
+    /min-w-\[44px\]\s+min-h-\[44px\]\s+desktop-shell:min-w-\[36px\]\s+desktop-shell:min-h-\[36px\]/,
+  );
+  // No bare mobile min-h-[36px] without a desktop-shell: prefix
   const bare36 = src.match(/(?<![a-z]:)min-h-\[36px\]/g);
   assert.equal(bare36, null, 'PwaStatusBanners should not have bare mobile min-h-[36px]');
   assert.match(src, /bg-amber-50\s+dark:bg-amber-950\/60/);
@@ -39,7 +42,7 @@ test('PwaStatusBanners uses >= 44px mobile hitboxes and Light+Dark mode contrast
 test('MatchLogCard uses crisp 1px hairline framing (zero border-l-4) and >= 44px mobile AI debrief button', () => {
   const src = readSrc('src/components/MatchLogCard.tsx');
   assert.doesNotMatch(src, /border-l-4/);
-  assert.match(src, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
+  assert.match(src, /min-h-\[44px\]\s+desktop-shell:min-h-\[36px\]/);
   assert.match(src, /bg-white\s+dark:bg-slate-950\/60/);
 });
 
@@ -180,7 +183,7 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
 test('ChartRankedListToggle and PitchInspectStrip enforce >= 44px mobile hitboxes', () => {
   const toggleSrc = readSrc('src/components/ChartRankedListToggle.tsx');
   const stripSrc = readSrc('src/components/PitchInspectStrip.tsx');
-  assert.match(toggleSrc, /min-h-\[44px\]\s+sm:min-h-\[32px\]/);
+  assert.match(toggleSrc, /min-h-\[44px\]\s+desktop-shell:min-h-\[32px\]/);
   assert.doesNotMatch(toggleSrc, /min-h-\[40px\]/);
   assert.match(stripSrc, /min-h-\[44px\]/);
   assert.doesNotMatch(stripSrc, /min-h-\[36px\]/);
@@ -193,10 +196,10 @@ test('InlineAiErrorBanner enforces role="alert", >= 44px mobile / >= 36px deskto
   const journeySrc = readSrc('src/components/SaveSnapshotDiffPanel.tsx');
 
   assert.match(bannerSrc, /role="alert"/);
-  assert.match(bannerSrc, /min-h-\[44px\]\s+sm:min-h-\[36px\]/);
+  assert.match(bannerSrc, /min-h-\[44px\]\s+desktop-shell:min-h-\[36px\]/);
   assert.match(
     bannerSrc,
-    /min-h-\[44px\]\s+min-w-\[44px\]\s+sm:min-h-\[36px\]\s+sm:min-w-\[36px\]/,
+    /min-h-\[44px\]\s+min-w-\[44px\]\s+desktop-shell:min-h-\[36px\]\s+desktop-shell:min-w-\[36px\]/,
   );
 
   assert.match(workspaceSrc, /<InlineAiErrorBanner/);

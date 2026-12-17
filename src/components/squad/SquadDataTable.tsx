@@ -249,7 +249,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           header: (
             <label
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] cursor-pointer"
+              className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] cursor-pointer"
             >
               <input
                 ref={selectAllRef}
@@ -268,7 +268,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
             return (
               <label
                 onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] cursor-pointer"
               >
                 <input
                   type="checkbox"
