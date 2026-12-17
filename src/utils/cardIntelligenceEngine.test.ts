@@ -834,3 +834,136 @@ test('R260: evaluateSquadPlayerCard and evaluateScoutTargetCard do not flag stam
   );
   assert.doesNotMatch(scoutZero.primaryRisk, /Stamina/i);
 });
+
+test('R402: computePositionPercentilePizza keeps 2-GK squads strictly in GK cohort (74th pct instead of 6th on shared attributes)', () => {
+  const starterGk = makePlayer({
+    id: 'gk-starter',
+    position: 'GK',
+    attributes: makeAttrs({
+      reflexes: 15,
+      handling: 14,
+      oneOnOnes: 14,
+      aerialReach: 14,
+      commandOfArea: 14,
+      positioning: 14,
+      decisions: 14,
+      agility: 14,
+    }),
+  });
+  const backupGk = makePlayer({
+    id: 'gk-backup',
+    position: 'GK',
+    attributes: makeAttrs({
+      reflexes: 11,
+      handling: 11,
+      oneOnOnes: 11,
+      aerialReach: 11,
+      commandOfArea: 11,
+      positioning: 11,
+      decisions: 11,
+      agility: 11,
+    }),
+  });
+  const outfielders = Array.from({ length: 22 }, (_, i) =>
+    makePlayer({
+      id: `out-${i + 1}`,
+      position: i < 8 ? 'DC' : i < 16 ? 'MC' : 'ST',
+      attributes: makeAttrs({
+        positioning: 16,
+        decisions: 16,
+        agility: 16,
+      }),
+    }),
+  );
+  const squad24 = [starterGk, backupGk, ...outfielders];
+
+  const slices = computePositionPercentilePizza(starterGk, squad24);
+  for (const key of ['positioning', 'decisions', 'agility']) {
+    const slice = slices.find((s) => s.key === key);
+    assert.ok(slice, `Expected slice ${key}`);
+    assert.equal(slice.percentile, 74, `Starter GK ${key} must rank 74th pct in 2-GK cohort`);
+  }
+});
+
+test('R402: computePositionPercentilePizza handles 0-GK, 1-GK, and 3-GK cohorts without outfield pollution', () => {
+  const starterGk = makePlayer({
+    id: 'gk-1',
+    position: 'GK',
+    attributes: makeAttrs({ positioning: 14, decisions: 14, agility: 14 }),
+  });
+  const backupGk = makePlayer({
+    id: 'gk-2',
+    position: 'GK',
+    attributes: makeAttrs({ positioning: 12, decisions: 12, agility: 12 }),
+  });
+  const thirdGk = makePlayer({
+    id: 'gk-3',
+    position: 'GK',
+    attributes: makeAttrs({ positioning: 10, decisions: 10, agility: 10 }),
+  });
+  const outfielders = Array.from({ length: 10 }, (_, i) =>
+    makePlayer({
+      id: `mc-${i}`,
+      position: 'MC',
+      attributes: makeAttrs({ positioning: 18, decisions: 18, agility: 18 }),
+    }),
+  );
+
+  // 0-GK squad: no GK peers in squadPool -> defaults to 50th pct instead of ranking vs outfielders
+  const zeroGkSlices = computePositionPercentilePizza(starterGk, outfielders);
+  assert.equal(zeroGkSlices.find((s) => s.key === 'positioning')?.percentile, 50);
+
+  // 1-GK squad: ranks only against self -> 50th pct
+  const oneGkSlices = computePositionPercentilePizza(starterGk, [starterGk, ...outfielders]);
+  assert.equal(oneGkSlices.find((s) => s.key === 'positioning')?.percentile, 50);
+
+  // 3-GK squad: top of 3 GKs -> Math.round(((2 + 0.5) / 3) * 99) = 83
+  const threeGkSlices = computePositionPercentilePizza(starterGk, [
+    starterGk,
+    backupGk,
+    thirdGk,
+    ...outfielders,
+  ]);
+  assert.equal(threeGkSlices.find((s) => s.key === 'positioning')?.percentile, 83);
+});
+
+test('R402: computePositionPercentilePizza thin outfield fallback excludes goalkeepers', () => {
+  const striker = makePlayer({
+    id: 'st-1',
+    position: 'ST',
+    attributes: makeAttrs({ finishing: 10, pace: 10 }),
+  });
+  const striker2 = makePlayer({
+    id: 'st-2',
+    position: 'ST',
+    attributes: makeAttrs({ finishing: 14, pace: 14 }),
+  });
+  const mid1 = makePlayer({
+    id: 'mc-1',
+    position: 'MC',
+    attributes: makeAttrs({ finishing: 14, pace: 14 }),
+  });
+  const mid2 = makePlayer({
+    id: 'mc-2',
+    position: 'MC',
+    attributes: makeAttrs({ finishing: 14, pace: 14 }),
+  });
+  // Goalkeepers with very low finishing/pace that would artificially inflate the striker if included
+  const gks = Array.from({ length: 4 }, (_, i) =>
+    makePlayer({
+      id: `gk-${i + 1}`,
+      position: 'GK',
+      attributes: makeAttrs({ finishing: 1, pace: 1 }),
+    }),
+  );
+
+  const outfieldOnly = [striker, striker2, mid1, mid2];
+  const withGks = [...outfieldOnly, ...gks];
+
+  const slicesWithoutGks = computePositionPercentilePizza(striker, outfieldOnly);
+  const slicesWithGks = computePositionPercentilePizza(striker, withGks);
+
+  assert.deepEqual(slicesWithGks, slicesWithoutGks);
+  // Striker has lowest finishing (10) among 4 outfielders -> ((0 + 0.5) / 4) * 99 = 12
+  assert.equal(slicesWithGks.find((s) => s.key === 'finishing')?.percentile, 12);
+});

@@ -421,3 +421,125 @@ test('R401: buildMultiPlayerComparison selects defender, attacker, midfielder, a
     gkLabels,
   );
 });
+
+test('R402: buildMultiPlayerComparison filters outfielders out of squadBaseline for 2-GK squads and uses division estimate fallback (71st pct)', () => {
+  const starterGk = makeKeeper('gk-starter', {
+    positioning: 14,
+    decisions: 14,
+    agility: 14,
+  });
+  const backupGk = makeKeeper('gk-backup', {
+    positioning: 11,
+    decisions: 11,
+    agility: 11,
+  });
+  const outfielders = Array.from({ length: 22 }, (_, i) => ({
+    id: `out-${i + 1}`,
+    name: `Outfielder ${i + 1}`,
+    position: i < 8 ? 'DC' : i < 16 ? 'MC' : 'ST',
+    age: 24,
+    wagePw: 600,
+    status: 'Starter',
+    attributes: {
+      positioning: 16,
+      decisions: 16,
+      agility: 16,
+      pace: 16,
+      passing: 16,
+      stamina: 16,
+      finishing: 16,
+      tackling: 16,
+    },
+  })) as unknown as PlayerRecord[];
+  const squad24 = [starterGk, backupGk, ...outfielders];
+
+  const dataset = buildMultiPlayerComparison([starterGk, backupGk], squad24);
+  assert.equal(dataset.isGk, true);
+
+  // Only 2 GKs remain after filtering -> falls back to estimateDivisionPercentile(14) = 71 (not 6!)
+  const expectedDivisionPct = estimateDivisionPercentile(14);
+  assert.equal(expectedDivisionPct, 71);
+
+  const radarPos = dataset.radarAxes.find((a) => a.key === 'positioning');
+  const radarAgi = dataset.radarAxes.find((a) => a.key === 'agility');
+  const barDec = dataset.barMetrics.find((a) => a.key === 'decisions');
+  const pizzaPos = dataset.pizzaSlices.find((a) => a.key === 'positioning');
+
+  assert.equal(radarPos?.percentiles[0], 71);
+  assert.equal(radarAgi?.percentiles[0], 71);
+  assert.equal(barDec?.percentiles[0], 71);
+  assert.equal(pizzaPos?.percentiles[0], 71);
+});
+
+test('R402: buildMultiPlayerComparison handles 0-GK, 1-GK, and 3-GK squadBaseline cohorts cleanly', () => {
+  const gk1 = makeKeeper('gk1', { positioning: 14, reflexes: 16 });
+  const gk2 = makeKeeper('gk2', { positioning: 12, reflexes: 13 });
+  const gk3 = makeKeeper('gk3', { positioning: 10, reflexes: 10 });
+  const outfielders = Array.from({ length: 6 }, (_, i) => ({
+    id: `mc-${i}`,
+    name: `Mid ${i}`,
+    position: 'MC',
+    age: 24,
+    wagePw: 500,
+    status: 'Starter',
+    attributes: { positioning: 18, agility: 18, decisions: 18 },
+  })) as unknown as PlayerRecord[];
+
+  // 0-GK baseline -> division fallback
+  const zeroGk = buildMultiPlayerComparison([gk1, gk2], outfielders);
+  assert.equal(zeroGk.radarAxes.find((a) => a.key === 'positioning')?.percentiles[0], 71);
+
+  // 1-GK baseline -> division fallback
+  const oneGk = buildMultiPlayerComparison([gk1, gk2], [gk1, ...outfielders]);
+  assert.equal(oneGk.radarAxes.find((a) => a.key === 'positioning')?.percentiles[0], 71);
+
+  // 3-GK baseline -> ranks strictly within the 3 GKs: ((2 + 0.5) / 3) * 100 = 83
+  const threeGk = buildMultiPlayerComparison([gk1, gk2], [gk1, gk2, gk3, ...outfielders]);
+  assert.equal(threeGk.radarAxes.find((a) => a.key === 'positioning')?.percentiles[0], 83);
+});
+
+test('R402: buildMultiPlayerComparison excludes goalkeepers from squadBaseline when comparing outfielders or mixed pairs', () => {
+  const outA = makeTarget(1, 'Striker A', 'ST', 10, 10);
+  const outB = makeTarget(2, 'Striker B', 'ST', 14, 14);
+  const outfieldBaseline = Array.from({ length: 4 }, (_, i) => ({
+    id: `out-${i}`,
+    name: `Out ${i}`,
+    position: 'MC',
+    age: 24,
+    wagePw: 500,
+    status: 'Starter',
+    attributes: {
+      pace: 14,
+      passing: 14,
+      stamina: 14,
+      finishing: 14,
+      tackling: 14,
+      decisions: 14,
+    },
+  })) as unknown as PlayerRecord[];
+  const gkBaseline = Array.from({ length: 4 }, (_, i) =>
+    makeKeeper(`gk-${i}`, {
+      pace: 1,
+      passing: 1,
+      stamina: 1,
+      finishing: 1,
+      tackling: 1,
+      decisions: 1,
+    }),
+  );
+
+  const withoutGks = buildMultiPlayerComparison([outA, outB], outfieldBaseline);
+  const withGks = buildMultiPlayerComparison([outA, outB], [...outfieldBaseline, ...gkBaseline]);
+  assert.equal(withGks.isGk, false);
+  assert.deepEqual(withGks.radarAxes, withoutGks.radarAxes);
+  assert.deepEqual(withGks.pizzaSlices, withoutGks.pizzaSlices);
+  assert.deepEqual(withGks.barMetrics, withoutGks.barMetrics);
+
+  // Mixed GK + outfield comparison: isGk is false, filters baseline to outfielders cleanly
+  const mixed = buildMultiPlayerComparison(
+    [makeKeeper('gk-mix', { pace: 8 }), outA],
+    [...outfieldBaseline, ...gkBaseline],
+  );
+  assert.equal(mixed.isGk, false);
+  assert.equal(mixed.radarAxes.find((a) => a.key === 'pace')?.percentiles[1], 5);
+});
