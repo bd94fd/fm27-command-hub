@@ -403,6 +403,8 @@ test('every report kind produces a header row and one row per record', () => {
     finances: 10 + 1 + 1,
     tactics: 1,
     shortlist: 1,
+    season_recap: 1,
+    save_chronicle: 1,
   };
   for (const kind of REPORT_KINDS) {
     const rows = buildReportRows(kind, context);
@@ -601,7 +603,7 @@ test('buildReportCardModel and SVG reflect every selected report kind (R56)', ()
   for (const kind of REPORT_KINDS) {
     const model = buildReportCardModel(context, kind);
     const svg = buildReportCardSvg(model);
-    assert.match(model.title.toLowerCase(), new RegExp(kind));
+    assert.match(model.title.toLowerCase(), new RegExp(kind.replace(/_/g, ' ')));
     assert.ok(svg.includes(model.title.toUpperCase()), `SVG should include ${model.title}`);
     assert.equal(model.headline.length, 8, `${kind} card should have 8 headline tiles`);
     const pngName = buildReportFileName(kind, context, 'png');

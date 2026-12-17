@@ -5,6 +5,8 @@
 
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ClubFinancesPanelData } from './clubFinances';
+import type { SeasonRecapReport } from './seasonRecapAwards';
+import type { EnrichedChronicleChapter } from './saveChronicle';
 import { getRealShirtNumber } from './playerCardAnalysis';
 import { topPlayersByRating } from './shareSummary';
 
@@ -41,7 +43,15 @@ import {
 import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 export type ReportKind =
-  'squad' | 'staff' | 'matches' | 'finances' | 'contracts' | 'tactics' | 'shortlist';
+  | 'squad'
+  | 'staff'
+  | 'matches'
+  | 'finances'
+  | 'contracts'
+  | 'tactics'
+  | 'shortlist'
+  | 'season_recap'
+  | 'save_chronicle';
 
 export const REPORT_KINDS: ReportKind[] = [
   'squad',
@@ -51,6 +61,8 @@ export const REPORT_KINDS: ReportKind[] = [
   'contracts',
   'tactics',
   'shortlist',
+  'season_recap',
+  'save_chronicle',
 ];
 
 export const REPORT_LABELS: Record<ReportKind, string> = {
@@ -61,6 +73,8 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   contracts: 'Contracts',
   tactics: 'Tactics',
   shortlist: 'Shortlist',
+  season_recap: 'Season Recap',
+  save_chronicle: 'Save Chronicle',
 };
 
 export interface TacticsReportSlotRow {
@@ -106,6 +120,8 @@ export interface ReportContext {
   finances?: ClubFinancesPanelData | null;
   tactics?: TacticsReportData | null;
   shortlist?: ShortlistReportData | null;
+  seasonRecap?: SeasonRecapReport | null;
+  chronicleChapters?: ReadonlyArray<EnrichedChronicleChapter>;
   currencySymbol?: CurrencySymbol;
   generatedAt?: Date;
 }
@@ -376,6 +392,48 @@ export function buildTacticsRows(
   return [header, ...rows] as Array<Array<string | number>>;
 }
 
+export function buildSeasonRecapRows(
+  recap: SeasonRecapReport | null | undefined,
+): Array<Array<string | number>> {
+  const header = ['Award', 'Winner', 'Position', 'Highlight', 'Rationale'];
+  if (!recap || recap.awards.length === 0) return [header];
+  const rows = recap.awards.map((award) => [
+    award.title,
+    award.winnerName,
+    award.position ?? MISSING,
+    award.statHighlight,
+    award.rationale,
+  ]);
+  return [header, ...rows];
+}
+
+export function buildSaveChronicleRows(
+  chapters: ReadonlyArray<EnrichedChronicleChapter>,
+): Array<Array<string | number>> {
+  const header = [
+    'Chapter',
+    'Kicker',
+    'Date Range',
+    'Pull Quote',
+    'Record',
+    'Milestones',
+    'Narrative',
+  ];
+  if (chapters.length === 0) return [header];
+  const rows = chapters.map((item) => [
+    item.chapter.title || 'Untitled Chapter',
+    item.chapter.kicker || MISSING,
+    item.dateRangeLabel,
+    item.chapter.pullQuote || MISSING,
+    item.record.played > 0
+      ? `${item.record.wins}-${item.record.draws}-${item.record.losses} (${item.record.goalsFor}:${item.record.goalsAgainst})`
+      : MISSING,
+    item.milestones.map((m) => m.label).join('; '),
+    item.chapter.body || MISSING,
+  ]);
+  return [header, ...rows];
+}
+
 export function buildReportRows(
   kind: ReportKind,
   context: ReportContext,
@@ -395,6 +453,10 @@ export function buildReportRows(
       return buildTacticsRows(context.tactics);
     case 'shortlist':
       return buildShortlistCsvRows(context.shortlist?.items ?? []);
+    case 'season_recap':
+      return buildSeasonRecapRows(context.seasonRecap);
+    case 'save_chronicle':
+      return buildSaveChronicleRows(context.chronicleChapters ?? []);
     default:
       return [['Report']];
   }
@@ -661,6 +723,56 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
       { label: 'Free Agents', value: String(freeAgents) },
       { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
       { label: 'Squad', value: String(context.players.length) },
+    ];
+  } else if (kind === 'season_recap') {
+    const recap = context.seasonRecap ?? null;
+    const rec = recap?.record;
+    headline = [
+      {
+        label: 'Record (W-D-L)',
+        value: rec && rec.played > 0 ? `${rec.wins}-${rec.draws}-${rec.losses}` : '--',
+      },
+      {
+        label: 'PPG',
+        value: rec && rec.ppg !== null ? rec.ppg.toFixed(2) : '--',
+      },
+      {
+        label: 'Goals',
+        value: rec && rec.played > 0 ? `${rec.goalsFor}:${rec.goalsAgainst}` : '--',
+      },
+      {
+        label: 'Clean Sheets',
+        value: rec && rec.played > 0 ? String(rec.cleanSheets) : '--',
+      },
+      {
+        label: 'Awards',
+        value: String(recap?.awards.length ?? 0),
+      },
+      {
+        label: 'Player of Season',
+        value: recap?.awards.find((a) => a.id === 'pots')?.winnerName ?? '--',
+      },
+      {
+        label: 'Golden Boot',
+        value: recap?.awards.find((a) => a.id === 'top_scorer')?.winnerName ?? '--',
+      },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+    ];
+  } else if (kind === 'save_chronicle') {
+    const chaps = context.chronicleChapters ?? [];
+    const totalMilestones = chaps.reduce((sum, c) => sum + c.milestones.length, 0);
+    const bestUnbeaten = chaps.reduce((max, c) => Math.max(max, c.longestUnbeatenRun), 0);
+    const totalCleanSheets = chaps.reduce((sum, c) => sum + c.record.cleanSheets, 0);
+    const latestChapter = chaps[chaps.length - 1] ?? null;
+    headline = [
+      { label: 'Chapters', value: String(chaps.length) },
+      { label: 'Milestones', value: String(totalMilestones) },
+      { label: 'Latest Chapter', value: latestChapter?.chapter.title || '--' },
+      { label: 'Best Unbeaten', value: bestUnbeaten > 0 ? `${bestUnbeaten} matches` : '--' },
+      { label: 'Clean Sheets', value: String(totalCleanSheets) },
+      { label: 'Squad', value: String(context.players.length) },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
+      { label: 'Save Date', value: context.saveDate || '--' },
     ];
   } else {
     headline = [

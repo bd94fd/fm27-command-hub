@@ -6,8 +6,6 @@
     "src/components/FeedbackToast.tsx",
     "src/components/LastMatchTacticBlueprintCard.tsx",
     "src/components/ScoutTargetDetailModal.tsx",
-    "src/components/SeasonRecapAwardsCard.tsx",
-    "src/components/ShareReportModal.tsx",
     "src/components/calibration/CalibrationGovernanceTab.tsx",
     "src/components/charts/AgeMinutesCurveChart.tsx",
     "src/components/charts/FinishingDumbbellChart.tsx",

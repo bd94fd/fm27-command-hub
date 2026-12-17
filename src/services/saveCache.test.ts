@@ -1036,7 +1036,7 @@ test('openSaveCacheDb upgrades v1 databases to v2 with timestamp indexes and pre
 
     const stats = mock.getStats();
     assert.equal(stats.lastOpenedVersion, SAVE_CACHE_DB_VERSION);
-    assert.equal(stats.dbVersion, 2);
+    assert.equal(stats.dbVersion, SAVE_CACHE_DB_VERSION);
     assert.equal(stats.upgradeCount, 1);
 
     assert.deepEqual(mock.storeIndexes.get(SAVE_CACHE_STORE)?.get(SAVE_CACHE_CACHED_AT_INDEX), {

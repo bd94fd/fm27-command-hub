@@ -18,8 +18,10 @@ export {
   SAVE_CACHE_DB_VERSION,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
+  CHRONICLE_CHAPTERS_STORE,
   SAVE_CACHE_CACHED_AT_INDEX,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+  CHRONICLE_CHAPTERS_CLUB_INDEX,
   MAX_CACHED_SAVES,
   MAX_CACHED_BRIEFINGS,
   isBriefingCacheKey,
@@ -33,7 +35,9 @@ import {
   tryOpenIndexKeyCursor,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
+  CHRONICLE_CHAPTERS_STORE,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
+  CHRONICLE_CHAPTERS_CLUB_INDEX,
   MAX_CACHED_SAVES,
 } from './saveCacheDb';
 
@@ -808,6 +812,275 @@ export async function getSaveCacheStats(): Promise<SaveCacheStats> {
       tx.onabort = () => finish({ ...empty, indexedDbAvailable: true });
     } catch {
       finish(empty);
+    }
+  });
+}
+
+export interface ChronicleChapter {
+  id: string;
+  clubScope: string;
+  title: string;
+  kicker: string;
+  pullQuote: string;
+  body: string;
+  startDate: string;
+  endDate: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function normalizeChronicleClubScope(clubName: string): string {
+  const cleaned = clubName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || 'default_club';
+}
+
+function sortChronicleChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
+  return [...chapters].sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+function hasChronicleStore(db: IDBDatabase): boolean {
+  try {
+    return db.objectStoreNames.contains(CHRONICLE_CHAPTERS_STORE);
+  } catch {
+    return false;
+  }
+}
+
+export async function listChronicleChapters(clubName: string): Promise<ChronicleChapter[]> {
+  const db = await openSaveCacheDb();
+  if (!db || !hasChronicleStore(db)) {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+    return [];
+  }
+  const scope = normalizeChronicleClubScope(clubName);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (items: ChronicleChapter[]) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(sortChronicleChapters(items));
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      const canUseIndex =
+        store.indexNames &&
+        typeof store.indexNames.contains === 'function' &&
+        store.indexNames.contains(CHRONICLE_CHAPTERS_CLUB_INDEX) &&
+        typeof store.index === 'function';
+      if (canUseIndex) {
+        const idx = store.index(CHRONICLE_CHAPTERS_CLUB_INDEX);
+        if (typeof idx.getAll === 'function') {
+          const req = idx.getAll(scope);
+          req.onsuccess = () => {
+            const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
+            finish(rows.filter((row) => row && row.clubScope === scope));
+          };
+          req.onerror = () => finish([]);
+          tx.onabort = () => finish([]);
+          return;
+        }
+      }
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
+        finish(rows.filter((row) => row && row.clubScope === scope));
+      };
+      req.onerror = () => finish([]);
+      tx.onabort = () => finish([]);
+    } catch {
+      finish([]);
+    }
+  });
+}
+
+export async function putChronicleChapter(chapter: ChronicleChapter): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db || !hasChronicleStore(db)) {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+    return false;
+  }
+  const normalized: ChronicleChapter = {
+    ...chapter,
+    clubScope: normalizeChronicleClubScope(chapter.clubScope),
+    updatedAt: chapter.updatedAt || new Date().toISOString(),
+  };
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      tx.objectStore(CHRONICLE_CHAPTERS_STORE).put(normalized, normalized.id);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+export async function saveChronicleChaptersOrder(
+  clubName: string,
+  orderedIds: ReadonlyArray<string>,
+): Promise<boolean> {
+  const existing = await listChronicleChapters(clubName);
+  if (existing.length === 0) return true;
+  const orderMap = new Map<string, number>();
+  orderedIds.forEach((id, index) => orderMap.set(id, index));
+  const nowIso = new Date().toISOString();
+  const updated = existing.map((chapter, index) => ({
+    ...chapter,
+    sortOrder: orderMap.has(chapter.id)
+      ? (orderMap.get(chapter.id) as number)
+      : existing.length + index,
+    updatedAt: nowIso,
+  }));
+
+  const db = await openSaveCacheDb();
+  if (!db || !hasChronicleStore(db)) {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+    return false;
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      for (const chapter of updated) {
+        store.put(chapter, chapter.id);
+      }
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+export async function deleteChronicleChapter(id: string): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db || !hasChronicleStore(db)) {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+    return false;
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      tx.objectStore(CHRONICLE_CHAPTERS_STORE).delete(id);
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+export async function clearChronicleChapters(clubName?: string): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db || !hasChronicleStore(db)) {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors
+    }
+    return false;
+  }
+  const scope = clubName ? normalizeChronicleClubScope(clubName) : null;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      try {
+        db.close();
+      } catch {
+        // ignore close errors
+      }
+      resolve(ok);
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      if (!scope) {
+        store.clear();
+      } else {
+        const allReq = store.getAll();
+        allReq.onsuccess = () => {
+          const rows = Array.isArray(allReq.result) ? (allReq.result as ChronicleChapter[]) : [];
+          for (const row of rows) {
+            if (row?.id && row.clubScope === scope) {
+              store.delete(row.id);
+            }
+          }
+        };
+      }
+      tx.oncomplete = () => finish(true);
+      tx.onerror = () => finish(false);
+      tx.onabort = () => finish(false);
+    } catch {
+      finish(false);
     }
   });
 }

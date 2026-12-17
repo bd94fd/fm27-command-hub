@@ -4,9 +4,17 @@
  */
 
 import React, { useMemo } from 'react';
-import { Award, Sparkles, Trophy } from 'lucide-react';
+import { Award, Download, FileText, Sparkles, Trophy } from 'lucide-react';
 import { SectionHeading } from './ui/SectionHeading';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import { useCurrency } from '../context/CurrencyContext';
+import { feedback } from '../utils/feedbackBus';
+import { downloadTextFile } from '../utils/reportDelivery';
+import {
+  buildChronicleExportFilename,
+  buildSeasonRecapHtml,
+  buildSeasonRecapMarkdown,
+} from '../utils/chronicleExport';
 import {
   buildSeasonRecapPrompt,
   buildSeasonRecapReport,
@@ -34,6 +42,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
   runwayLabel,
   onAskAnalyst,
 }) => {
+  const { currencySymbol } = useCurrency();
   const report = useMemo(
     () =>
       buildSeasonRecapReport({
@@ -44,13 +53,55 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         leagueStanding,
         bankBalance,
         runwayLabel,
+        currencySymbol,
       }),
-    [clubName, saveDate, players, matches, leagueStanding, bankBalance, runwayLabel],
+    [
+      clubName,
+      saveDate,
+      players,
+      matches,
+      leagueStanding,
+      bankBalance,
+      runwayLabel,
+      currencySymbol,
+    ],
   );
 
   if (!report.hasData) {
     return null;
   }
+
+  const handleExportHtml = () => {
+    const html = buildSeasonRecapHtml(report);
+    const filename = buildChronicleExportFilename(
+      report.clubName,
+      report.saveDate,
+      'season-recap',
+      'html',
+    );
+    const ok = downloadTextFile(filename, html, 'text/html');
+    if (ok) {
+      feedback.success('Season recap HTML exported.');
+    } else {
+      feedback.error('Could not export the Season Recap HTML in this browser.');
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    const markdown = buildSeasonRecapMarkdown(report);
+    const filename = buildChronicleExportFilename(
+      report.clubName,
+      report.saveDate,
+      'season-recap',
+      'md',
+    );
+    const ok = downloadTextFile(filename, markdown, 'text/markdown');
+    if (ok) {
+      feedback.success('Season recap Markdown exported.');
+    } else {
+      feedback.error('Could not export the Season Recap Markdown in this browser.');
+    }
+  };
 
   return (
     <section
@@ -76,16 +127,37 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
           )}
         </div>
 
-        {onAskAnalyst && (
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
           <button
             type="button"
-            onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            onClick={handleExportHtml}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>AI Season Story</span>
+            <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
+            <span>Export HTML</span>
           </button>
-        )}
+          <button
+            type="button"
+            onClick={handleExportMarkdown}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText
+              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>Export Markdown</span>
+          </button>
+          {onAskAnalyst && (
+            <button
+              type="button"
+              onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>AI Season Story</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Compact Competitive Summary Strip (2x2 on mobile so Clean Sheets never truncates) */}

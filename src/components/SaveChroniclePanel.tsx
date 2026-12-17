@@ -1,0 +1,782 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Chapter-based Save Chronicle editor & reader for the Journey tab (R370).
+ * Persists user-authored chapters in browser IndexedDB (`chronicle_chapters`)
+ * scoped by club, enriches each chapter with cached SaveHistoryPoint snapshots
+ * and competitive matches (zero raw CA/PA), and exports standalone offline
+ * HTML or Markdown chronicles.
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  ChevronDown,
+  Database,
+  Download,
+  FileText,
+  Plus,
+  Save,
+  Trash2,
+} from 'lucide-react';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { SemanticTone } from '../design/statusTokens';
+import { useCurrency } from '../context/CurrencyContext';
+import {
+  deleteChronicleChapter,
+  listChronicleChapters,
+  listSaveHistoryPoints,
+  putChronicleChapter,
+  saveChronicleChaptersOrder,
+  type ChronicleChapter,
+  type SaveHistoryPoint,
+} from '../services/saveCache';
+import {
+  createDraftChronicleChapter,
+  enrichChronicleChapters,
+  type ChronicleMilestoneTone,
+  type EnrichedChronicleChapter,
+} from '../utils/saveChronicle';
+import {
+  buildChronicleExportFilename,
+  buildSaveChronicleHtml,
+  buildSaveChronicleMarkdown,
+} from '../utils/chronicleExport';
+import { buildSeasonRecapReport, type SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
+import { downloadTextFile } from '../utils/reportDelivery';
+import { feedback } from '../utils/feedbackBus';
+import { MISSING_VALUE } from '../utils/formatting';
+import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
+import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+
+export interface SaveChroniclePanelProps {
+  clubName: string;
+  saveDate: string;
+  players: PlayerRecord[];
+  matches: MatchLogEntry[];
+  leagueStanding?: SeasonRecapLeagueSnapshot | null;
+  bankBalance?: number | null;
+  runwayLabel?: string | null;
+  refreshToken: string;
+}
+
+const MILESTONE_TONE_TO_SEMANTIC: Readonly<Record<ChronicleMilestoneTone, SemanticTone>> = {
+  emerald: 'positive',
+  sky: 'info',
+  amber: 'warning',
+  rose: 'critical',
+  slate: 'neutral',
+};
+
+function formatOrdinalPosition(position: number): string {
+  const mod100 = position % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${position}th`;
+  const mod10 = position % 10;
+  if (mod10 === 1) return `${position}st`;
+  if (mod10 === 2) return `${position}nd`;
+  if (mod10 === 3) return `${position}rd`;
+  return `${position}th`;
+}
+
+export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
+  clubName,
+  saveDate,
+  players,
+  matches,
+  leagueStanding,
+  bankBalance,
+  runwayLabel,
+  refreshToken,
+}) => {
+  const { currencySymbol } = useCurrency();
+  const [chapters, setChapters] = useState<ChronicleChapter[]>([]);
+  const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
+
+  const [draft, setDraft] = useState<ChronicleChapter | null>(null);
+  const dirtyRef = useRef<boolean>(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    const [loadedChapters, loadedSnapshots] = await Promise.all([
+      listChronicleChapters(clubName),
+      listSaveHistoryPoints(),
+    ]);
+    setChapters(loadedChapters);
+    setSnapshots(loadedSnapshots);
+    setSelectedId((prev) => {
+      if (prev && loadedChapters.some((c) => c.id === prev)) return prev;
+      return loadedChapters[0]?.id ?? '';
+    });
+    setLoading(false);
+  }, [clubName]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, refreshToken]);
+
+  const recapReport = useMemo(
+    () =>
+      buildSeasonRecapReport({
+        clubName,
+        saveDate,
+        players,
+        matches,
+        leagueStanding,
+        bankBalance,
+        runwayLabel,
+        currencySymbol,
+      }),
+    [
+      clubName,
+      saveDate,
+      players,
+      matches,
+      leagueStanding,
+      bankBalance,
+      runwayLabel,
+      currencySymbol,
+    ],
+  );
+
+  const effectiveChapters = useMemo(() => {
+    if (!draft) return chapters;
+    return chapters.map((c) => (c.id === draft.id ? draft : c));
+  }, [chapters, draft]);
+
+  const enrichedChapters = useMemo<EnrichedChronicleChapter[]>(
+    () =>
+      enrichChronicleChapters({
+        clubName,
+        chapters: effectiveChapters,
+        snapshots,
+        matches,
+        recapReport,
+        currencySymbol,
+      }),
+    [clubName, effectiveChapters, snapshots, matches, recapReport, currencySymbol],
+  );
+
+  const selectedEnriched = useMemo(
+    () =>
+      enrichedChapters.find((item) => item.chapter.id === selectedId) ??
+      enrichedChapters[0] ??
+      null,
+    [enrichedChapters, selectedId],
+  );
+
+  // Sync editor draft when switching selected chapter
+  useEffect(() => {
+    const active = chapters.find((c) => c.id === selectedId) ?? chapters[0] ?? null;
+    setDraft(active);
+    dirtyRef.current = false;
+    setSaveState('saved');
+  }, [selectedId, chapters]);
+
+  const persistChapter = useCallback(async (chapterToSave: ChronicleChapter) => {
+    setSaveState('saving');
+    const stamped: ChronicleChapter = {
+      ...chapterToSave,
+      updatedAt: new Date().toISOString(),
+    };
+    const ok = await putChronicleChapter(stamped);
+    if (ok) {
+      setChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
+      dirtyRef.current = false;
+      setSaveState('saved');
+    } else {
+      setSaveState('dirty');
+      feedback.error('Could not save chapter in browser storage.');
+    }
+    return ok;
+  }, []);
+
+  const handleSelectChapter = async (nextId: string) => {
+    if (nextId === selectedId) return;
+    if (draft && dirtyRef.current) {
+      await persistChapter(draft);
+    }
+    setSelectedId(nextId);
+  };
+
+  const handleAddChapter = async () => {
+    if (draft && dirtyRef.current) {
+      await persistChapter(draft);
+    }
+    const sortedSnapDates = snapshots
+      .map((s) => s.inGameDate)
+      .filter((d) => Boolean(d && d !== '--'))
+      .sort((a, b) => parseSaveDateMs(a) - parseSaveDateMs(b));
+    const defaultStart =
+      chapters.length === 0 && sortedSnapDates.length > 0
+        ? sortedSnapDates[0]
+        : saveDate !== '--'
+          ? saveDate
+          : '';
+    const defaultEnd = saveDate !== '--' ? saveDate : '';
+
+    const created = createDraftChronicleChapter({
+      clubName,
+      existingCount: chapters.length,
+      defaultStartDate: defaultStart,
+      defaultEndDate: defaultEnd,
+    });
+    const ok = await putChronicleChapter(created);
+    if (ok) {
+      setChapters((prev) => [...prev, created]);
+      setSelectedId(created.id);
+      setDraft(created);
+      dirtyRef.current = false;
+      setSaveState('saved');
+      feedback.success('Chapter added to Save Chronicle.');
+    } else {
+      feedback.error('Could not create chapter in browser storage.');
+    }
+  };
+
+  const handleDeleteChapter = async (id: string) => {
+    const ok = await deleteChronicleChapter(id);
+    if (!ok) {
+      feedback.error('Could not delete chapter from browser storage.');
+      return;
+    }
+    const remaining = chapters.filter((c) => c.id !== id);
+    setChapters(remaining);
+    if (selectedId === id) {
+      setSelectedId(remaining[0]?.id ?? '');
+    }
+    feedback.success('Chapter removed from Save Chronicle.');
+  };
+
+  const handleMoveChapter = async (id: string, direction: -1 | 1) => {
+    const idx = chapters.findIndex((c) => c.id === id);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= chapters.length) return;
+    const reordered = [...chapters];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(targetIdx, 0, moved);
+    const withOrder = reordered.map((c, index) => ({ ...c, sortOrder: index }));
+    setChapters(withOrder);
+    const ok = await saveChronicleChaptersOrder(
+      clubName,
+      withOrder.map((c) => c.id),
+    );
+    if (!ok) {
+      feedback.error('Could not save chapter order.');
+    }
+  };
+
+  const updateDraftField = <K extends keyof ChronicleChapter>(
+    key: K,
+    value: ChronicleChapter[K],
+  ) => {
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    dirtyRef.current = true;
+    setSaveState('dirty');
+  };
+
+  const handleExportHtml = () => {
+    const html = buildSaveChronicleHtml({
+      clubName,
+      saveDate,
+      chapters: enrichedChapters,
+      recap: recapReport.hasData ? recapReport : null,
+    });
+    const filename = buildChronicleExportFilename(clubName, saveDate, 'save-chronicle', 'html');
+    const ok = downloadTextFile(filename, html, 'text/html');
+    if (ok) {
+      feedback.success('Save Chronicle HTML exported.');
+    } else {
+      feedback.error('Could not export the Save Chronicle HTML in this browser.');
+    }
+  };
+
+  const handleExportMarkdown = () => {
+    const markdown = buildSaveChronicleMarkdown({
+      clubName,
+      saveDate,
+      chapters: enrichedChapters,
+      recap: recapReport.hasData ? recapReport : null,
+    });
+    const filename = buildChronicleExportFilename(clubName, saveDate, 'save-chronicle', 'md');
+    const ok = downloadTextFile(filename, markdown, 'text/markdown');
+    if (ok) {
+      feedback.success('Save Chronicle Markdown exported.');
+    } else {
+      feedback.error('Could not export the Save Chronicle Markdown in this browser.');
+    }
+  };
+
+  return (
+    <section
+      aria-label="Save Chronicle"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-4"
+    >
+      {/* Chronicle Header Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-1.5 h-5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
+          <SectionHeading level={2} scale="card" className="text-sky-700 dark:text-sky-300">
+            Save Chronicle
+          </SectionHeading>
+          <StatusBadge tone="neutral">
+            {chapters.length} {chapters.length === 1 ? 'Chapter' : 'Chapters'}
+          </StatusBadge>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleAddChapter()}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Add Chapter</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportHtml}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
+            <span>Export Chronicle HTML</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleExportMarkdown}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText
+              className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>Export Markdown</span>
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="type-body text-slate-500 dark:text-slate-400">Loading Save Chronicle…</p>
+      ) : enrichedChapters.length === 0 ? (
+        <div className="surface-recessed rounded-xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <BookOpen
+                className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Write your club&apos;s story chapter by chapter</span>
+            </div>
+            <p className="type-body text-slate-600 dark:text-slate-400">
+              Chapters stay in local browser storage and never modify your .fm save.{' '}
+              {snapshots.length <= 1
+                ? 'You can draft your first chapter now and export a recap even with a single synced snapshot.'
+                : `You have ${snapshots.length} cached snapshots ready to auto-enrich milestones and transfers.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleAddChapter()}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Start First Chapter</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Left Column: Chapter Timeline (42%) */}
+          <div className="lg:col-span-5 space-y-3" aria-label="Chapter timeline">
+            {enrichedChapters.map((item, index) => {
+              const isSelected = item.chapter.id === selectedEnriched?.chapter.id;
+              return (
+                <article
+                  key={item.chapter.id}
+                  className={`rounded-xl border transition-colors ${
+                    isSelected
+                      ? 'border-sky-500 bg-sky-50/50 dark:bg-slate-800/70 p-4'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 hover:border-sky-500/50 p-3'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectChapter(item.chapter.id)}
+                    aria-pressed={isSelected}
+                    className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-lg"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-mono type-meta uppercase text-sky-700 dark:text-sky-300 truncate">
+                        {item.chapter.kicker || `Chapter ${index + 1}`}
+                      </span>
+                      <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                        {item.dateRangeLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {item.chapter.title || 'Untitled Chapter'}
+                      </span>
+                      {!isSelected && (
+                        <ChevronDown
+                          className="w-4 h-4 text-slate-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </div>
+                  </button>
+
+                  {isSelected && (
+                    <div className="mt-2 space-y-3">
+                      {item.chapter.pullQuote.trim() && (
+                        <p className="type-body italic text-slate-600 dark:text-slate-300 border-l-2 border-sky-500/60 pl-3">
+                          &ldquo;{item.chapter.pullQuote.trim()}&rdquo;
+                        </p>
+                      )}
+
+                      {item.milestones.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.milestones.map((m) => (
+                            <StatusBadge key={m.id} tone={MILESTONE_TONE_TO_SEMANTIC[m.tone]}>
+                              {m.label}
+                            </StatusBadge>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/70">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleMoveChapter(item.chapter.id, -1)}
+                            disabled={index === 0}
+                            aria-label={`Move ${item.chapter.title || 'chapter'} up`}
+                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleMoveChapter(item.chapter.id, 1)}
+                            disabled={index === enrichedChapters.length - 1}
+                            aria-label={`Move ${item.chapter.title || 'chapter'} down`}
+                            className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[32px] desktop-shell:min-w-[32px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 inline-flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteChapter(item.chapter.id)}
+                          aria-label={`Delete ${item.chapter.title || 'chapter'}`}
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Right Column: Chapter Editor & Auto-Enriched Milestones (58%) */}
+          {draft && selectedEnriched && (
+            <div className="lg:col-span-7 space-y-3">
+              {/* Chapter Editor Form */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+                  <SectionHeading
+                    level={3}
+                    scale="eyebrow"
+                    className="text-sky-700 dark:text-sky-300"
+                  >
+                    Chapter Editor — {draft.title || 'Untitled Chapter'}
+                  </SectionHeading>
+                  <div className="flex items-center gap-2">
+                    <StatusBadge
+                      tone={
+                        saveState === 'saved'
+                          ? 'positive'
+                          : saveState === 'saving'
+                            ? 'info'
+                            : 'warning'
+                      }
+                    >
+                      {saveState === 'saved'
+                        ? 'Saved'
+                        : saveState === 'saving'
+                          ? 'Saving…'
+                          : 'Unsaved'}
+                    </StatusBadge>
+                    <button
+                      type="button"
+                      onClick={() => void persistChapter(draft)}
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Save Chapter</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="chronicle-chapter-title"
+                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      Title
+                    </label>
+                    <input
+                      id="chronicle-chapter-title"
+                      type="text"
+                      value={draft.title}
+                      onChange={(e) => updateDraftField('title', e.target.value)}
+                      onBlur={() => {
+                        if (dirtyRef.current) void persistChapter(draft);
+                      }}
+                      placeholder="e.g. The Youth Reset"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="chronicle-chapter-kicker"
+                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      Kicker
+                    </label>
+                    <input
+                      id="chronicle-chapter-kicker"
+                      type="text"
+                      value={draft.kicker}
+                      onChange={(e) => updateDraftField('kicker', e.target.value)}
+                      onBlur={() => {
+                        if (dirtyRef.current) void persistChapter(draft);
+                      }}
+                      placeholder="e.g. 2026/27 · Rebuild"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="chronicle-chapter-start"
+                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      Start Date
+                    </label>
+                    <input
+                      id="chronicle-chapter-start"
+                      type="text"
+                      value={draft.startDate}
+                      onChange={(e) => updateDraftField('startDate', e.target.value)}
+                      onBlur={() => {
+                        if (dirtyRef.current) void persistChapter(draft);
+                      }}
+                      placeholder="DD/MM/YYYY or YYYY-MM-DD"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="chronicle-chapter-end"
+                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                    >
+                      End Date
+                    </label>
+                    <input
+                      id="chronicle-chapter-end"
+                      type="text"
+                      value={draft.endDate}
+                      onChange={(e) => updateDraftField('endDate', e.target.value)}
+                      onBlur={() => {
+                        if (dirtyRef.current) void persistChapter(draft);
+                      }}
+                      placeholder="DD/MM/YYYY or YYYY-MM-DD"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="chronicle-chapter-quote"
+                    className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    Pull Quote
+                  </label>
+                  <input
+                    id="chronicle-chapter-quote"
+                    type="text"
+                    value={draft.pullQuote}
+                    onChange={(e) => updateDraftField('pullQuote', e.target.value)}
+                    onBlur={() => {
+                      if (dirtyRef.current) void persistChapter(draft);
+                    }}
+                    placeholder="Memorable line from this era of your save…"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 italic text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="chronicle-chapter-body"
+                    className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    Narrative
+                  </label>
+                  <textarea
+                    id="chronicle-chapter-body"
+                    rows={4}
+                    value={draft.body}
+                    onChange={(e) => updateDraftField('body', e.target.value)}
+                    onBlur={() => {
+                      if (dirtyRef.current) void persistChapter(draft);
+                    }}
+                    placeholder="Document tactical shifts, academy breakthroughs, title races, and turning points…"
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+
+              {/* Read-only Auto-Enriched Save Milestones Card */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Database
+                      className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <SectionHeading
+                      level={3}
+                      scale="eyebrow"
+                      className="text-sky-700 dark:text-sky-300"
+                    >
+                      Auto-Enriched Save Milestones
+                    </SectionHeading>
+                  </div>
+                  <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
+                    {selectedEnriched.latestSnapshotDate
+                      ? `Cached Snapshot · ${selectedEnriched.latestSnapshotDate}`
+                      : 'No snapshot matched in range'}
+                  </span>
+                </div>
+
+                {/* Snapshot Metrics */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+                  <div>
+                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                      League Finish
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {selectedEnriched.leagueFinish
+                        ? `${formatOrdinalPosition(selectedEnriched.leagueFinish.position)}${
+                            selectedEnriched.leagueFinish.points !== null
+                              ? ` · ${selectedEnriched.leagueFinish.points} pts`
+                              : ''
+                          }`
+                        : MISSING_VALUE}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                      Goals For / Ag
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {selectedEnriched.record.played > 0
+                        ? `${selectedEnriched.record.goalsFor} : ${selectedEnriched.record.goalsAgainst}`
+                        : MISSING_VALUE}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="type-label uppercase text-slate-500 dark:text-slate-400">
+                      Clean Sheets
+                    </div>
+                    <div className="mt-1 font-mono text-sm font-semibold text-emerald-600 dark:text-emerald-300 tabular-nums">
+                      {selectedEnriched.record.played > 0
+                        ? selectedEnriched.record.cleanSheets
+                        : MISSING_VALUE}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Key Arrivals & Departures (Star ratings only, zero raw CA/PA) */}
+                {selectedEnriched.arrivals.length > 0 || selectedEnriched.departures.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1.5">
+                      <div className="type-label uppercase text-emerald-700 dark:text-emerald-300">
+                        Key Arrivals
+                      </div>
+                      {selectedEnriched.arrivals.length > 0 ? (
+                        selectedEnriched.arrivals.slice(0, 5).map((player) => (
+                          <div
+                            key={`${player.name}-${player.position}`}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="text-slate-800 dark:text-slate-100 truncate">
+                              {player.name}
+                              {player.marketValueLabel ? ` (${player.marketValueLabel})` : ''}
+                            </span>
+                            <span className="font-mono type-meta text-amber-600 dark:text-amber-300 tabular-nums shrink-0">
+                              {player.abilityStars}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="type-body text-slate-500 dark:text-slate-400">
+                          No new arrivals in range.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-1.5">
+                      <div className="type-label uppercase text-slate-600 dark:text-slate-400">
+                        Key Departures
+                      </div>
+                      {selectedEnriched.departures.length > 0 ? (
+                        selectedEnriched.departures.slice(0, 5).map((player) => (
+                          <div
+                            key={`${player.name}-${player.position}`}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="text-slate-800 dark:text-slate-100 truncate">
+                              {player.name}
+                              {player.marketValueLabel ? ` (${player.marketValueLabel})` : ''}
+                            </span>
+                            <span className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                              {player.abilityStars}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="type-body text-slate-500 dark:text-slate-400">
+                          No departures in range.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="type-body text-slate-500 dark:text-slate-400">
+                    Sync at least two saves within this chapter&apos;s date range to track squad
+                    arrivals, departures, league swings, and bank balance changes automatically.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+};
