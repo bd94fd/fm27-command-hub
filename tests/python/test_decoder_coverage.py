@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import errno
 import importlib.util
+import io
 import json
 import os
 import struct
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from datetime import date
@@ -997,6 +1001,833 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 self.assertEqual(patcher.get_patch_telemetry()["fallbacks"], {})
             finally:
                 sys.modules.pop("_fm_layout_patcher_isolated_cov", None)
+
+    def _build_valid_planner_humans(self, sp_layout: Any) -> bytearray:
+        humans = bytearray(b"\x00" * 4)
+        humans.extend(_encode_fm_date(date(2027, 3, 15)))  # offset 4 = marker_at(16) - 12
+        humans.extend(b"\x00" * 12)  # pad to offset 20 (marker_at + 4)
+        humans.extend(b"\x0f\x2d\x07\x64")
+        humans.extend(b"\x00" * 19)  # pad to offset 43 (marker_at + 27)
+        humans.extend(sp_layout.lead_tail)  # offset 43..47
+        for _g in range(4):
+            for marker in (sp_layout.group_marker, sp_layout.set_marker, sp_layout.set_marker):
+                humans.extend(marker)
+                for slot_i in range(27):
+                    if slot_i == 0:
+                        humans.append(1)
+                        humans.extend(struct.pack("<I", 1001))
+                    else:
+                        humans.append(0)
+        humans.extend(b"\x00" * 26)
+        humans.extend(sp_layout.footer_marker)
+        return humans
+
+    def test_patcher_truncation_guards_and_error_reraises(self) -> None:
+        fake_tree = self._build_synthetic_fmsave_tree()
+        with mock.patch.dict(sys.modules, fake_tree, clear=False):
+            patcher = _load_module("_fm_layout_patcher_guards_cov", PATCHER_PATH)
+            try:
+                self.assertTrue(patcher.apply_fmsave_runtime_patches())
+                layouts_mod = fake_tree["fmsave._layouts"]
+                tactics_reader = fake_tree["fmsave.readers.tactics"]
+                planner_reader = fake_tree["fmsave.readers.squad_planner"]
+                fmsave_mod = fake_tree["fmsave"]
+                sel_layout = layouts_mod.fm27_27_0_0.TACTICS
+
+                # --- _patched_read_selection_part malformed buffer error re-raises ---
+                # 1a. Truncated before selection_slot_count * 4 bytes (cursor + slots_bytes > block_end)
+                short_slots = b"\x00" * 4 + sel_layout.block_marker + b"text" + b"\x00" * 4
+                with self.assertRaisesRegex(ValueError, "unexpected set-piece marker"):
+                    tactics_reader._read_selection_part(short_slots, 0, len(short_slots), sel_layout, "t.fm")
+
+                # 1b. Truncated before list_item_lead_byte + u32 (cursor + 5 > block_end)
+                prefix = (
+                    b"\x00" * 4
+                    + sel_layout.block_marker
+                    + b"text"
+                    + struct.pack("<II", 11, 22)
+                    + sel_layout.selection_end_marker
+                    + b"\x00\x00\x00\x00"
+                )
+                with self.assertRaisesRegex(ValueError, "unexpected set-piece marker"):
+                    tactics_reader._read_selection_part(prefix + b"\xaa\x01", 0, len(prefix) + 2, sel_layout, "t.fm")
+
+                # 1c. Wrong list_item_lead_byte
+                bad_lead = prefix + bytes([0xFF]) + struct.pack("<I", 33) + b"\x7f\x05\x02"
+                with self.assertRaisesRegex(ValueError, "unexpected set-piece marker"):
+                    tactics_reader._read_selection_part(bad_lead, 0, len(bad_lead), sel_layout, "t.fm")
+
+                # 1d. Truncated before 3-byte dynamic taker marker (cursor + 3 > block_end)
+                short_marker = prefix + bytes([sel_layout.list_item_lead_byte]) + struct.pack("<I", 33) + b"\x7f\x05"
+                with self.assertRaisesRegex(ValueError, "unexpected set-piece marker"):
+                    tactics_reader._read_selection_part(short_marker, 0, len(short_marker), sel_layout, "t.fm")
+
+                # --- _patched_read_planner_selectors: all 4 _raise_corrupt guards + _note_fallback ---
+                sp_layout = types.SimpleNamespace(
+                    lead_tail=b"\x01\x02\x00\x04",
+                    group_marker=b"\x03\x1b",
+                    set_marker=b"\x04\x1b",
+                    footer_marker=b"\xfe\xff",
+                )
+                valid_humans = self._build_valid_planner_humans(sp_layout)
+                # Offset 47 is the start of group 0's group_marker (marker_at=16, 16+31=47)
+                lead_prefix = bytes(valid_humans[:47])
+
+                # Guard 1: truncated or unexpected squad planner marker (bad set_marker after first group)
+                bad_marker = bytearray(lead_prefix)
+                bad_marker.extend(sp_layout.group_marker)
+                bad_marker.extend(b"\x00" * 27)  # 27 empty slots
+                bad_marker.extend(b"\x99\x99")  # wrong set_marker
+                with self.assertRaisesRegex(fmsave_mod.CorruptSaveError, "truncated or unexpected squad planner marker"):
+                    planner_reader.read_planner_selectors(bytes(bad_marker), 0, sp_layout, b"\x00", "m.fm")
+
+                # Guard 2: truncated squad planner slot count (buffer ends mid-27 slots)
+                trunc_slot_count = bytearray(lead_prefix)
+                trunc_slot_count.extend(sp_layout.group_marker)
+                trunc_slot_count.extend(b"\x00" * 5)  # only 5 of 27 slots
+                with self.assertRaisesRegex(fmsave_mod.CorruptSaveError, "truncated squad planner slot count"):
+                    planner_reader.read_planner_selectors(bytes(trunc_slot_count), 0, sp_layout, b"\x00", "sc.fm")
+
+                # Guard 3: truncated squad planner slot entries (count=3 requires 12 bytes, only 4 present)
+                trunc_slot_entries = bytearray(lead_prefix)
+                trunc_slot_entries.extend(sp_layout.group_marker)
+                trunc_slot_entries.append(3)
+                trunc_slot_entries.extend(b"\x00" * 4)
+                with self.assertRaisesRegex(fmsave_mod.CorruptSaveError, "truncated squad planner slot entries"):
+                    planner_reader.read_planner_selectors(bytes(trunc_slot_entries), 0, sp_layout, b"\x00", "se.fm")
+
+                # Guard 4: truncated or missing squad planner footer
+                bad_footer = bytearray(valid_humans[:-2]) + b"\x00\x00"
+                with self.assertRaisesRegex(fmsave_mod.CorruptSaveError, "truncated or missing squad planner footer"):
+                    planner_reader.read_planner_selectors(bytes(bad_footer), 0, sp_layout, b"\x00", "ft.fm")
+
+                # Duplicate needle break in _patched_planner_start
+                doubled = bytes(valid_humans) + bytes(valid_humans)
+                self.assertEqual(planner_reader._planner_start(doubled, 0, sp_layout, "dup.fm"), 47)
+                # No needle returns None when orig_planner_start returns None
+                self.assertIsNone(planner_reader._planner_start(b"\x00" * 16, 0, sp_layout, "none.fm"))
+            finally:
+                sys.modules.pop("_fm_layout_patcher_guards_cov", None)
+
+    def test_patcher_direct_reraises_and_fallback_note(self) -> None:
+        """Verify non-set-piece re-raise, _patched_planner_start error re-raise, and _note_fallback."""
+        fake_tree = self._build_synthetic_fmsave_tree()
+        tactics_reader = fake_tree["fmsave.readers.tactics"]
+        planner_reader = fake_tree["fmsave.readers.squad_planner"]
+        fmsave_mod = fake_tree["fmsave"]
+
+        # Configure orig_read_selection_part to raise a non-set-piece error
+        def _other_sel_err(*_a: Any, **_kw: Any) -> Any:
+            raise KeyError("unrelated selection failure")
+
+        tactics_reader._read_selection_part = _other_sel_err  # type: ignore[attr-defined]
+
+        # Configure orig_planner_start to either raise or return a direct offset
+        planner_start_mode: dict[str, Any] = {"mode": "raise"}
+
+        def _orig_planner_start(*_a: Any, **_kw: Any) -> Any:
+            if planner_start_mode["mode"] == "raise":
+                raise RuntimeError("planner lead boom")
+            if planner_start_mode["mode"] == "direct":
+                return 47
+            return None
+
+        def _orig_read_corrupt(*_a: Any, **_kw: Any) -> Any:
+            raise fmsave_mod.CorruptSaveError("already corrupt")
+
+        planner_reader._planner_start = _orig_planner_start  # type: ignore[attr-defined]
+        planner_reader.read_planner_selectors = _orig_read_corrupt  # type: ignore[attr-defined]
+
+        with mock.patch.dict(sys.modules, fake_tree, clear=False):
+            patcher = _load_module("_fm_layout_patcher_reraises_cov", PATCHER_PATH)
+            try:
+                self.assertTrue(patcher.apply_fmsave_runtime_patches())
+                layouts_mod = fake_tree["fmsave._layouts"]
+                sp_layout = types.SimpleNamespace(
+                    lead_tail=b"\x01\x02\x00\x04",
+                    group_marker=b"\x03\x1b",
+                    set_marker=b"\x04\x1b",
+                    footer_marker=b"\xfe\xff",
+                )
+
+                # Non-set-piece error in _patched_read_selection_part re-raises immediately
+                with self.assertRaisesRegex(KeyError, "unrelated selection failure"):
+                    tactics_reader._read_selection_part(b"", 0, 0, layouts_mod.fm27_27_0_0.TACTICS, "x.fm")
+
+                # _patched_planner_start re-raises orig_exc when no anchor exists
+                with self.assertRaisesRegex(RuntimeError, "planner lead boom"):
+                    planner_reader._planner_start(b"\x00" * 16, 0, sp_layout, "err.fm")
+
+                # _patched_planner_start returns orig_planner_start result directly, so
+                # _patched_read_planner_selectors must call _note_fallback("squad_planner") itself
+                planner_start_mode["mode"] = "direct"
+                patcher.reset_patch_telemetry()
+                valid_humans = bytes(self._build_valid_planner_humans(sp_layout))
+                groups = planner_reader.read_planner_selectors(valid_humans, 0, sp_layout, b"\x00", "direct.fm")
+                self.assertEqual(len(groups), 3)
+                self.assertEqual(patcher.get_patch_telemetry()["fallbacks"].get("squad_planner"), 1)
+
+                # When orig_exc is already CorruptSaveError and lead is invalid, re-raises orig_exc directly
+                planner_start_mode["mode"] = "none"
+                with self.assertRaisesRegex(fmsave_mod.CorruptSaveError, "already corrupt"):
+                    planner_reader.read_planner_selectors(b"\x00" * 16, 0, sp_layout, b"\x00", "orig.fm")
+            finally:
+                sys.modules.pop("_fm_layout_patcher_reraises_cov", None)
+
+    def test_register_dynamic_fm27_build_27_1_dedupe_and_missing_registry(self) -> None:
+        fake_tree = self._build_synthetic_fmsave_tree()
+        layouts_mod = fake_tree["fmsave._layouts"]
+        # Add an upstream module that already has a LayoutEntry for a non-KNOWN_BUILDS 27.1 build
+        # so duplicate (region, type(layout)) filtering is exercised.
+        dup_build = "27.1.9+9999999"
+        existing_entry = layouts_mod.LayoutEntry(
+            "tactics_man", None, dup_build, layouts_mod.fm27_27_0_0.TACTICS
+        )
+        m_extra = types.ModuleType("fmsave._layouts.fm27_extra")
+        m_extra.BUILD = dup_build  # type: ignore[attr-defined]
+        m_extra.KNOWN_BUILDS = ()  # type: ignore[attr-defined]
+        m_extra.LAYOUTS = (existing_entry,)  # type: ignore[attr-defined]
+        orig_bm = layouts_mod._build_modules
+        layouts_mod._build_modules = lambda: (*orig_bm(), m_extra)  # type: ignore[attr-defined]
+
+        with mock.patch.dict(sys.modules, fake_tree, clear=False):
+            patcher = _load_module("_fm_layout_patcher_reg_cov", PATCHER_PATH)
+            try:
+                self.assertTrue(patcher.apply_fmsave_runtime_patches())
+
+                # 27.1 base selection + duplicate (region, type(layout)) filtering
+                self.assertTrue(patcher.register_dynamic_fm27_build(dup_build))
+                registry = layouts_mod._synthetic_modules_registry
+                synth = [m for m in registry if m.BUILD == dup_build]
+                self.assertEqual(len(synth), 1)
+                # tactics_man entry was already present on m_extra, so it must be filtered out
+                self.assertFalse(
+                    any(e.region == "tactics_man" for e in synth[0].LAYOUTS)
+                )
+                # Non-duplicate game_db entry from fm27_27_1_1 base is inherited
+                self.assertTrue(any(e.region == "game_db" for e in synth[0].LAYOUTS))
+
+                # Unparseable 27.x build string returns False
+                self.assertFalse(patcher.register_dynamic_fm27_build("27.bad"))
+
+                # Missing _synthetic_modules_registry returns False
+                layouts_mod._synthetic_modules_registry = None  # type: ignore[attr-defined]
+                self.assertFalse(patcher.register_dynamic_fm27_build("27.2.9+1234567"))
+            finally:
+                sys.modules.pop("_fm_layout_patcher_reg_cov", None)
+
+
+class TestCliPipelineAndRetryHelpers(_MapperStateMixin):
+    def test_extract_fm_save_payload_full_sync_fast_sync_and_callback_warnings(self) -> None:
+        stage_names = [
+            "step_open",
+            "step_players",
+            "step_3_1_finances",
+            "step_3_2_staff",
+            "step_3_3_tactics_and_mentoring",
+            "step_3_3_injuries",
+            "step_3_3_facilities",
+            "step_3_3_competition_rules",
+            "step_3_3_transfer_windows",
+            "step_3_3_secondary_ops",
+            "step_4_2_player_match_stats",
+            "step_4_4_contracts_and_suspensions",
+            "step_3_4_market_scan_and_release_gamedb",
+            "step_fixtures",
+            "step_league_table",
+            "step_team_match_stats",
+            "step_4_1_season_stats",
+            "step_4_3_season_history",
+        ]
+
+        # 1. Full sync with progress & checkpoint callbacks
+        calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+        progress_events: list[tuple[str, str]] = []
+        checkpoint_events: list[tuple[str, Any]] = []
+
+        def _make_stub(name: str) -> Any:
+            def _stub(*args: Any, **kwargs: Any) -> str:
+                calls.append((name, args, kwargs))
+                return "{}"
+
+            return _stub
+
+        patches = [mock.patch.object(mapper, name, side_effect=_make_stub(name)) for name in stage_names]
+        patches.append(mock.patch.object(mapper, "_build_checkpoint_payload_dict", return_value={"stage": "cp"}))
+        patches.append(mock.patch.object(mapper, "_finalize_payload_dict", return_value={"ok": "full"}))
+
+        with contextlib.ExitStack() as stack:
+            for p in patches:
+                stack.enter_context(p)
+            result = mapper.extract_fm_save_payload(
+                "/tmp/save.fm",
+                preferred_club_hint="Zelzate",
+                progress_cb=lambda s, l: progress_events.append((s, l)),
+                import_scope="club_and_division",
+                fast_sync=False,
+                checkpoint_cb=lambda s, p: checkpoint_events.append((s, p)),
+                layout_base="27.1",
+            )
+
+        self.assertEqual(result, {"ok": "full"})
+        called_names = [c[0] for c in calls]
+        self.assertEqual(called_names, stage_names)
+        self.assertEqual(calls[0][2].get("layout_base_override"), "27.1")
+        self.assertEqual(checkpoint_events, [("stage_2_club_core", {"stage": "cp"})])
+        self.assertGreaterEqual(len(progress_events), 10)
+
+        # 2. Fast sync skips full-only Stage 3 and Stage 4 steps
+        calls.clear()
+        with contextlib.ExitStack() as stack:
+            for name in stage_names:
+                stack.enter_context(mock.patch.object(mapper, name, side_effect=_make_stub(name)))
+            stack.enter_context(mock.patch.object(mapper, "_finalize_payload_dict", return_value={"ok": "fast"}))
+            fast_result = mapper.extract_fm_save_payload("/tmp/save.fm", fast_sync=True)
+
+        self.assertEqual(fast_result, {"ok": "fast"})
+        fast_called = [c[0] for c in calls]
+        self.assertIn("step_3_4_market_scan_and_release_gamedb", fast_called)
+        self.assertNotIn("step_3_3_injuries", fast_called)
+        self.assertNotIn("step_team_match_stats", fast_called)
+        self.assertNotIn("step_4_1_season_stats", fast_called)
+        self.assertNotIn("step_4_3_season_history", fast_called)
+        # step_3_4_market_scan_and_release_gamedb received fast_sync=True
+        s34_call = [c for c in calls if c[0] == "step_3_4_market_scan_and_release_gamedb"][0]
+        self.assertEqual(s34_call[1], (True,))
+
+        # 3. Callback exceptions record warnings without aborting extraction
+        mapper._STATE["warnings"] = []
+        with contextlib.ExitStack() as stack:
+            for name in stage_names:
+                stack.enter_context(mock.patch.object(mapper, name, return_value="{}"))
+            stack.enter_context(mock.patch.object(mapper, "_build_checkpoint_payload_dict", return_value={"ok": 1}))
+            stack.enter_context(mock.patch.object(mapper, "_finalize_payload_dict", return_value={"ok": "warn"}))
+            warn_result = mapper.extract_fm_save_payload(
+                "/tmp/save.fm",
+                fast_sync=True,
+                progress_cb=mock.MagicMock(side_effect=RuntimeError("cb boom")),
+                checkpoint_cb=mock.MagicMock(side_effect=ValueError("cp boom")),
+            )
+
+        self.assertEqual(warn_result, {"ok": "warn"})
+        self.assertTrue(any("progress_cb: RuntimeError" in w for w in mapper._STATE["warnings"]))
+        self.assertTrue(any("checkpoint_cb: ValueError" in w for w in mapper._STATE["warnings"]))
+
+    def test_layout_compat_penalty_retry_decision_and_winner_selection(self) -> None:
+        # Invalid values
+        self.assertEqual(mapper._layout_compat_penalty(None), (10**6, 10**6, 0))
+        self.assertEqual(mapper._layout_compat_penalty("bad"), (10**6, 10**6, 0))
+        self.assertEqual(mapper._layout_compat_penalty({"sections": "not-a-list"}), (10**6, 10**6, 0))
+
+        compat_clean = {
+            "isUntestedBuild": True,
+            "sections": [
+                {"id": "players", "status": "clean"},
+                {"id": "staff", "status": "patched"},
+                {"id": "league_table", "status": "unavailable"},
+                {"id": "tactics_set_piece", "status": "fallback"},
+                {"id": "squad_planner", "status": "fallback"},
+                {"id": "scouting_budget", "status": "fallback"},
+            ],
+        }
+        self.assertEqual(mapper._layout_compat_penalty(compat_clean), (1, 3, -2))
+        # Bounded non-critical (1 unavailable, 3 fallbacks) does NOT justify retry
+        self.assertFalse(mapper.should_try_alternate_layout(compat_clean))
+
+        # Non-dict or tested build -> False
+        self.assertFalse(mapper.should_try_alternate_layout(None))
+        self.assertFalse(mapper.should_try_alternate_layout({"isUntestedBuild": False, "sections": []}))
+        # Untested build with non-list sections -> True
+        self.assertTrue(mapper.should_try_alternate_layout({"isUntestedBuild": True, "sections": None}))
+
+        # Missing critical section -> True
+        compat_missing_critical = {
+            "isUntestedBuild": True,
+            "sections": [{"id": "players", "status": "unavailable"}],
+        }
+        self.assertTrue(mapper.should_try_alternate_layout(compat_missing_critical))
+
+        # > 1 non-critical unavailable -> True
+        compat_two_unavail = {
+            "isUntestedBuild": True,
+            "sections": [
+                {"id": "league_table", "status": "unavailable"},
+                {"id": "captaincy", "status": "unavailable"},
+            ],
+        }
+        self.assertTrue(mapper.should_try_alternate_layout(compat_two_unavail))
+
+        # > 3 fallbacks -> True
+        compat_four_fallbacks = {
+            "isUntestedBuild": True,
+            "sections": [{"id": f"s{i}", "status": "fallback"} for i in range(4)],
+        }
+        self.assertTrue(mapper.should_try_alternate_layout(compat_four_fallbacks))
+
+        # Winner selection
+        self.assertTrue(mapper.choose_better_layout_compat(compat_two_unavail, compat_clean))
+        self.assertFalse(mapper.choose_better_layout_compat(compat_clean, compat_clean))
+        self.assertFalse(mapper.choose_better_layout_compat(compat_clean, compat_two_unavail))
+        self.assertTrue(mapper.choose_better_layout_compat(None, compat_clean))
+
+    def test_promote_file_to_output_replace_exdev_errors_and_stdout(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-promote-") as tmp_dir:
+            # 1. Direct os.replace
+            src1 = os.path.join(tmp_dir, "src1.json")
+            dst1 = os.path.join(tmp_dir, "dst1.json")
+            with open(src1, "w", encoding="utf-8") as fh:
+                fh.write('{"a":1}')
+            mapper._promote_file_to_output(src1, dst1)
+            self.assertFalse(os.path.exists(src1))
+            with open(dst1, "r", encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), '{"a":1}')
+
+            # 2. EXDEV fallback copies to .tmp, atomically replaces dst, and unlinks src
+            src2 = os.path.join(tmp_dir, "src2.json")
+            dst2 = os.path.join(tmp_dir, "dst2.json")
+            with open(src2, "w", encoding="utf-8") as fh:
+                fh.write('{"exdev":true}')
+            real_replace = os.replace
+            replace_calls = {"n": 0}
+
+            def _exdev_once(s: str, d: str) -> None:
+                replace_calls["n"] += 1
+                if replace_calls["n"] == 1:
+                    raise OSError(errno.EXDEV, "Cross-device link")
+                real_replace(s, d)
+
+            with mock.patch.object(os, "replace", side_effect=_exdev_once):
+                mapper._promote_file_to_output(src2, dst2)
+            self.assertFalse(os.path.exists(src2))
+            self.assertFalse(os.path.exists(f"{dst2}.tmp"))
+            with open(dst2, "r", encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), '{"exdev":true}')
+
+            # 3. Non-EXDEV OSError re-raises immediately
+            with mock.patch.object(os, "replace", side_effect=OSError(errno.EACCES, "denied")):
+                with self.assertRaises(OSError) as cm:
+                    mapper._promote_file_to_output(dst2, os.path.join(tmp_dir, "nope.json"))
+                self.assertEqual(cm.exception.errno, errno.EACCES)
+
+            # 4. EXDEV copy error cleans up .tmp and re-raises
+            dst4 = os.path.join(tmp_dir, "dst4.json")
+            with (
+                mock.patch.object(os, "replace", side_effect=OSError(errno.EXDEV, "Cross-device")),
+                mock.patch("shutil.copyfile", side_effect=OSError(errno.ENOSPC, "no space")),
+            ):
+                with self.assertRaises(OSError) as cm:
+                    mapper._promote_file_to_output(dst2, dst4)
+                self.assertEqual(cm.exception.errno, errno.ENOSPC)
+                self.assertFalse(os.path.exists(f"{dst4}.tmp"))
+
+            # 5. Empty output_file streams bytes to sys.stdout.buffer
+            fake_buf = io.BytesIO()
+            fake_stdout = types.SimpleNamespace(buffer=fake_buf)
+            with mock.patch.object(sys, "stdout", fake_stdout):
+                mapper._promote_file_to_output(dst2, "")
+            self.assertEqual(fake_buf.getvalue(), b'{"exdev":true}')
+
+    def test_run_layout_attempt_streaming_filtering_and_cleanup(self) -> None:
+        captured_cmds: list[list[str]] = []
+
+        class _FakeProc:
+            def __init__(self, lines: list[str], rc: int = 0, *, raise_mid: bool = False) -> None:
+                self._lines = lines
+                self._rc = rc
+                self._raise_mid = raise_mid
+                self._terminated = False
+                self._killed = False
+                self._running = True
+                self.stderr = self._iter_lines()
+
+            def _iter_lines(self) -> Any:
+                for line in self._lines:
+                    if self._raise_mid and "BOOM" in line:
+                        raise RuntimeError("stream interrupted")
+                    yield line
+
+            def wait(self, timeout: Any = None) -> int:
+                if self._raise_mid and self._terminated and not self._killed:
+                    raise subprocess.TimeoutExpired("cmd", timeout or 5)
+                self._running = False
+                return self._rc
+
+            def poll(self) -> int | None:
+                return None if self._running else self._rc
+
+            def terminate(self) -> None:
+                self._terminated = True
+
+            def kill(self) -> None:
+                self._killed = True
+
+        # 1. relay_checkpoints=False filters CHECKPOINT: lines but streams PROGRESS: lines
+        proc1 = _FakeProc(["PROGRESS: step 1\n", "CHECKPOINT: stage_2_club_core\n", "PROGRESS: done\n"], rc=0)
+
+        def _fake_popen(cmd: list[str], **_kw: Any) -> Any:
+            captured_cmds.append(cmd)
+            return proc1
+
+        err_buf = io.StringIO()
+        with (
+            mock.patch("subprocess.Popen", side_effect=_fake_popen),
+            mock.patch.object(sys, "stderr", err_buf),
+        ):
+            rc = mapper._run_layout_attempt(
+                ["python3", "mapper.py", "--file", "a.fm"],
+                "27.1",
+                "/tmp/out.json",
+                "/tmp/compat.json",
+                checkpoint_file="/tmp/cp.json",
+                relay_checkpoints=False,
+            )
+        self.assertEqual(rc, 0)
+        self.assertIn("--layout-base", captured_cmds[0])
+        self.assertIn("27.1", captured_cmds[0])
+        self.assertIn("--checkpoint-file", captured_cmds[0])
+        self.assertIn("PROGRESS: step 1\n", err_buf.getvalue())
+        self.assertNotIn("CHECKPOINT:", err_buf.getvalue())
+
+        # 2. relay_checkpoints=True relays CHECKPOINT: lines
+        proc2 = _FakeProc(["CHECKPOINT: stage_2_club_core\n"], rc=0)
+        err_buf2 = io.StringIO()
+        with (
+            mock.patch("subprocess.Popen", return_value=proc2),
+            mock.patch.object(sys, "stderr", err_buf2),
+        ):
+            rc2 = mapper._run_layout_attempt(["python3", "mapper.py"], None, "/tmp/o.json", "/tmp/c.json")
+        self.assertEqual(rc2, 0)
+        self.assertIn("CHECKPOINT: stage_2_club_core\n", err_buf2.getvalue())
+
+        # 3. Interrupted stream triggers terminate() and kill() fallback in finally
+        proc3 = _FakeProc(["BOOM\n"], rc=1, raise_mid=True)
+        with mock.patch("subprocess.Popen", return_value=proc3):
+            with self.assertRaisesRegex(RuntimeError, "stream interrupted"):
+                mapper._run_layout_attempt(["python3", "mapper.py"], "27.0", "/tmp/o.json", "/tmp/c.json")
+        self.assertTrue(proc3._terminated)
+        self.assertTrue(proc3._killed)
+
+    def test_read_compat_file_and_copy_stage_checkpoints(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-cp-") as tmp_dir:
+            good_compat = os.path.join(tmp_dir, "compat.json")
+            with open(good_compat, "w", encoding="utf-8") as fh:
+                json.dump({"layoutBase": "27.1"}, fh)
+            self.assertEqual(mapper._read_compat_file(good_compat), {"layoutBase": "27.1"})
+
+            list_compat = os.path.join(tmp_dir, "list.json")
+            with open(list_compat, "w", encoding="utf-8") as fh:
+                json.dump([1, 2, 3], fh)
+            self.assertIsNone(mapper._read_compat_file(list_compat))
+
+            bad_compat = os.path.join(tmp_dir, "bad.json")
+            with open(bad_compat, "w", encoding="utf-8") as fh:
+                fh.write("{not-json")
+            self.assertIsNone(mapper._read_compat_file(bad_compat))
+            self.assertIsNone(mapper._read_compat_file(os.path.join(tmp_dir, "missing.json")))
+
+            # _copy_stage_checkpoints copies matching stage files and ignores unrelated files
+            src_dir = os.path.join(tmp_dir, "src")
+            dst_dir = os.path.join(tmp_dir, "dst")
+            os.makedirs(src_dir)
+            os.makedirs(dst_dir)
+            with open(os.path.join(src_dir, "attempt-2-cp-stage_2_club_core.json"), "w", encoding="utf-8") as fh:
+                fh.write('{"stage":2}')
+            with open(os.path.join(src_dir, "attempt-2-cp-ignore.txt"), "w", encoding="utf-8") as fh:
+                fh.write("ignored")
+            with open(os.path.join(src_dir, "other-stage_2_club_core.json"), "w", encoding="utf-8") as fh:
+                fh.write("other")
+
+            stages = mapper._copy_stage_checkpoints(
+                os.path.join(src_dir, "attempt-2-cp.json"),
+                os.path.join(dst_dir, "final-cp.json"),
+            )
+            self.assertEqual(stages, ["stage_2_club_core"])
+            copied_path = os.path.join(dst_dir, "final-cp-stage_2_club_core.json")
+            self.assertTrue(os.path.exists(copied_path))
+            with open(copied_path, "r", encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), '{"stage":2}')
+
+            # Missing source directory returns [] cleanly
+            self.assertEqual(
+                mapper._copy_stage_checkpoints(
+                    os.path.join(tmp_dir, "does-not-exist", "cp.json"),
+                    os.path.join(dst_dir, "final-cp.json"),
+                ),
+                [],
+            )
+
+
+class TestAutoTryAndCliModes(_MapperStateMixin):
+    def _make_parsed_args(self, save_file: str, **overrides: Any) -> types.SimpleNamespace:
+        defaults: dict[str, Any] = {
+            "file": save_file,
+            "scope": "managed_club_only",
+            "fast_sync": "0",
+            "club_hint": "Zelzate",
+            "layout_base": None,
+            "auto_try_layout": True,
+            "compat_out": "",
+            "filename": "save.fm",
+            "checkpoint_file": "",
+            "output_file": "",
+        }
+        defaults.update(overrides)
+        return types.SimpleNamespace(**defaults)
+
+    def test_auto_try_iteration_failed_retry_winner_selection_and_checkpoint_promotion(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-autotry-") as tmp_dir:
+            save_file = os.path.join(tmp_dir, "save.fm")
+            out_file = os.path.join(tmp_dir, "final.json")
+            cp_file = os.path.join(tmp_dir, "cp.json")
+            custom_tmp = os.path.join(tmp_dir, "custom-auto")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM")
+
+            first_payload = {
+                "meta": {
+                    "patchCompatibility": {
+                        "isUntestedBuild": True,
+                        "layoutBase": "27.2",
+                        "sections": [{"id": "players", "status": "unavailable"}],
+                    }
+                },
+                "source": "first-27.2",
+            }
+            winning_compat = {
+                "isUntestedBuild": True,
+                "layoutBase": "27.0",
+                "sections": [{"id": "players", "status": "clean"}],
+            }
+
+            attempted_bases: list[str] = []
+
+            def _fake_attempt(
+                base_cmd: list[str],
+                layout_base: str | None,
+                output_path: str,
+                compat_path: str,
+                checkpoint_file: str | None = None,
+                relay_checkpoints: bool = True,
+            ) -> int:
+                assert layout_base is not None
+                attempted_bases.append(layout_base)
+                self.assertIn("--club-hint", base_cmd)
+                self.assertFalse(relay_checkpoints)
+                if layout_base == "27.1":
+                    return 1  # simulate failed retry
+                # 27.0 succeeds with clean compat and writes a stage checkpoint
+                with open(output_path, "w", encoding="utf-8") as fh:
+                    json.dump({"source": "alt-27.0"}, fh)
+                with open(compat_path, "w", encoding="utf-8") as fh:
+                    json.dump(winning_compat, fh)
+                assert checkpoint_file is not None
+                base_cp = checkpoint_file[:-5]
+                with open(f"{base_cp}-stage_2_club_core.json", "w", encoding="utf-8") as fh:
+                    json.dump({"stage": 2, "source": "alt-27.0"}, fh)
+                return 0
+
+            err_buf = io.StringIO()
+            parsed = self._make_parsed_args(save_file, checkpoint_file=cp_file, output_file=out_file)
+            with (
+                mock.patch.dict(os.environ, {"FM27_AUTO_TRY_TEMP_DIR": custom_tmp}),
+                mock.patch.object(mapper, "_execute_in_process_cli_decode", return_value=first_payload),
+                mock.patch.object(mapper, "_run_layout_attempt", side_effect=_fake_attempt),
+                mock.patch.object(sys, "stderr", err_buf),
+            ):
+                rc = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "save.fm", cp_file, out_file)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(attempted_bases, ["27.1", "27.0"])
+            self.assertFalse(os.path.exists(custom_tmp))
+            with open(out_file, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["source"], "alt-27.0")
+            self.assertTrue(os.path.exists(os.path.join(tmp_dir, "cp-stage_2_club_core.json")))
+            stderr_txt = err_buf.getvalue()
+            self.assertIn("Alternate 27.1 layout attempt failed; kept 27.2 base", stderr_txt)
+            self.assertIn("CHECKPOINT: stage_2_club_core", stderr_txt)
+            self.assertIn("Auto-tried 27.2, 27.0 layouts; kept 27.0 base", stderr_txt)
+
+    def test_auto_try_early_break_when_first_alternate_is_clean(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-autotry-early-") as tmp_dir:
+            save_file = os.path.join(tmp_dir, "save.fm")
+            out_file = os.path.join(tmp_dir, "final.json")
+            first_payload = {
+                "meta": {
+                    "patchCompatibility": {
+                        "isUntestedBuild": True,
+                        "layoutBase": "27.2",
+                        "sections": [{"id": "players", "status": "unavailable"}],
+                    }
+                }
+            }
+            clean_compat = {
+                "isUntestedBuild": True,
+                "layoutBase": "27.1",
+                "sections": [{"id": "players", "status": "clean"}],
+            }
+            attempted: list[str] = []
+
+            def _fake_attempt(_cmd: Any, base: str | None, out_p: str, compat_p: str, **_kw: Any) -> int:
+                assert base is not None
+                attempted.append(base)
+                with open(out_p, "w", encoding="utf-8") as fh:
+                    json.dump({"winner": base}, fh)
+                with open(compat_p, "w", encoding="utf-8") as fh:
+                    json.dump(clean_compat, fh)
+                return 0
+
+            parsed = self._make_parsed_args(save_file, output_file=out_file)
+            with (
+                mock.patch.object(mapper, "_execute_in_process_cli_decode", return_value=first_payload),
+                mock.patch.object(mapper, "_run_layout_attempt", side_effect=_fake_attempt),
+                mock.patch.object(sys, "stderr", io.StringIO()),
+            ):
+                rc = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "save.fm", "", out_file)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(attempted, ["27.1"])
+            with open(out_file, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["winner"], "27.1")
+
+    def test_auto_try_first_budget_check_and_second_timeout_check(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-autotry-budget-") as tmp_dir:
+            save_file = os.path.join(tmp_dir, "save.fm")
+            out_file = os.path.join(tmp_dir, "final.json")
+            untested_payload = {
+                "meta": {
+                    "patchCompatibility": {
+                        "isUntestedBuild": True,
+                        "layoutBase": "27.2",
+                        "sections": [{"id": "players", "status": "unavailable"}],
+                    }
+                },
+                "source": "first",
+            }
+            parsed = self._make_parsed_args(save_file, output_file=out_file)
+
+            # 1. First attempt exceeds AUTO_TRY_MAX_FIRST_ATTEMPT_SEC -> skips retries
+            err_buf = io.StringIO()
+            t_vals = iter([100.0, 100.0 + mapper.AUTO_TRY_MAX_FIRST_ATTEMPT_SEC + 5.0])
+            with (
+                mock.patch.object(mapper.time, "monotonic", side_effect=lambda: next(t_vals)),
+                mock.patch.object(mapper, "_execute_in_process_cli_decode", return_value=untested_payload),
+                mock.patch.object(mapper, "_run_layout_attempt") as attempt_mock,
+                mock.patch.object(sys, "stderr", err_buf),
+            ):
+                rc = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "save.fm", "", out_file)
+
+            self.assertEqual(rc, 0)
+            attempt_mock.assert_not_called()
+            self.assertIn("First decode used the time budget; kept 27.2 base without a second attempt", err_buf.getvalue())
+            with open(out_file, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["source"], "first")
+
+            # 2. Second timeout check: first attempt under budget, loop elapsed >= 2 * budget -> breaks
+            out_file2 = os.path.join(tmp_dir, "final2.json")
+            t_vals2 = iter([100.0, 150.0, 100.0 + mapper.AUTO_TRY_MAX_FIRST_ATTEMPT_SEC * 2 + 1.0])
+            with (
+                mock.patch.object(mapper.time, "monotonic", side_effect=lambda: next(t_vals2)),
+                mock.patch.object(mapper, "_execute_in_process_cli_decode", return_value=untested_payload),
+                mock.patch.object(mapper, "_run_layout_attempt") as attempt_mock2,
+                mock.patch.object(sys, "stderr", io.StringIO()),
+            ):
+                rc2 = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "save.fm", "", out_file2)
+
+            self.assertEqual(rc2, 0)
+            attempt_mock2.assert_not_called()
+            with open(out_file2, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["source"], "first")
+
+            # 3. _AutoTryTerminated cleans up .tmp output and returns 128 + signum
+            out_file3 = os.path.join(tmp_dir, "final3.json")
+            tmp_out3 = f"{out_file3}.tmp"
+            with open(tmp_out3, "w", encoding="utf-8") as fh:
+                fh.write("partial")
+            with mock.patch.object(
+                mapper, "_execute_in_process_cli_decode", side_effect=mapper._AutoTryTerminated(15)
+            ):
+                rc3 = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "save.fm", "", out_file3)
+            self.assertEqual(rc3, 143)
+            self.assertFalse(os.path.exists(tmp_out3))
+
+    def test_run_cli_compat_out_empty_args_and_legacy_positional_mode(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="fm27-cli-") as tmp_dir:
+            save_file = os.path.join(tmp_dir, "save.fm")
+            out_file = os.path.join(tmp_dir, "out.json")
+            compat_file = os.path.join(tmp_dir, "compat.json")
+            with open(save_file, "wb") as fh:
+                fh.write(b"FM")
+
+            # 1. --compat-out writes patchCompatibility JSON atomically
+            fake_payload = {
+                "meta": {
+                    "game": "FM27",
+                    "build": "27.2.0+2531741",
+                    "gameDateDmy": "15/03/2027",
+                    "clubName": "KVV Zelzate",
+                    "clubUid": 50,
+                    "patchCompatibility": {"layoutBase": "27.2", "isUntestedBuild": False, "sections": []},
+                },
+                "players": [{"uid": 1, "name": "P1", "ca": 120, "pa": 140}],
+                "staff": [{"uid": 2}],
+                "recruitmentTargets": [{"uid": 3, "ca": 110}],
+                "playedMatches": [{"matchId": "m1"}],
+                "upcomingFixtures": [{"matchId": "m2"}],
+                "leagueStanding": {
+                    "competitionName": "Belgian First Amateur",
+                    "position": 3,
+                    "totalTeams": 16,
+                    "points": 52,
+                    "played": 26,
+                },
+                "finances": {"balance": 1_250_000, "wageBudgetWeekly": 45_000},
+                "warnings": ["minor_warn"],
+            }
+            with mock.patch.object(mapper, "extract_fm_save_payload", return_value=json.loads(json.dumps(fake_payload))):
+                rc = mapper._run_cli(
+                    [
+                        "--file",
+                        save_file,
+                        "--output-file",
+                        out_file,
+                        "--compat-out",
+                        compat_file,
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            with open(compat_file, "r", encoding="utf-8") as fh:
+                self.assertEqual(json.load(fh)["layoutBase"], "27.2")
+            with open(out_file, "r", encoding="utf-8") as fh:
+                out_data = json.load(fh)
+            self.assertNotIn("ca", out_data["players"][0])
+            self.assertNotIn("ca", out_data["recruitmentTargets"][0])
+
+            # 2. Empty arguments print usage to stderr and return 1
+            err_buf = io.StringIO()
+            with mock.patch.object(sys, "stderr", err_buf):
+                rc_empty = mapper._run_cli([])
+            self.assertEqual(rc_empty, 1)
+            self.assertIn("Usage:", err_buf.getvalue())
+
+            # 3. Legacy positional mode prints summary including league, finances, and warnings
+            out_buf = io.StringIO()
+            with (
+                mock.patch.object(mapper, "extract_fm_save_payload", return_value=fake_payload) as ext_mock,
+                mock.patch.object(sys, "stdout", out_buf),
+            ):
+                rc_pos = mapper._run_cli([save_file, "Zelzate"])
+            self.assertEqual(rc_pos, 0)
+            ext_mock.assert_called_once()
+            # Exercise the progress lambda passed in legacy positional mode
+            progress_fn = ext_mock.call_args[0][2]
+            with mock.patch.object(sys, "stdout", out_buf):
+                progress_fn("Stage 1/4", "Opening...")
+            summary_out = out_buf.getvalue()
+            self.assertIn("PASS 0 EXTRACTION COMPLETE", summary_out)
+            self.assertIn("KVV Zelzate", summary_out)
+            self.assertIn("Belgian First Amateur", summary_out)
+            self.assertIn("£1,250,000", summary_out)
+            self.assertIn("Warnings (1):", summary_out)
 
 
 if __name__ == "__main__":
