@@ -9,6 +9,7 @@ import {
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import {
+  FM27_ATTRIBUTE_LABELS,
   getCanonicalAttributeLabel,
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
@@ -153,52 +154,6 @@ export interface PlayerCardAnalysis {
   seasonProduction: SeasonProductionState;
   contractStanding: ContractStandingInsight;
 }
-
-const ATTR_LABELS: Record<string, string> = {
-  pace: 'Pace',
-  acceleration: 'Acceleration',
-  stamina: 'Stamina',
-  jumpingReach: 'Jumping Reach',
-  naturalFitness: 'Natural Fitness',
-  strength: 'Strength',
-  agility: 'Agility',
-  balance: 'Balance',
-  finishing: 'Finishing',
-  firstTouch: 'First Touch',
-  passing: 'Passing',
-  dribbling: 'Dribbling',
-  crossing: 'Crossing',
-  technique: 'Technique',
-  tackling: 'Tackling',
-  marking: 'Marking',
-  heading: 'Heading',
-  longShots: 'Long Shots',
-  decisions: 'Decisions',
-  determination: 'Determination',
-  workRate: 'Work Rate',
-  offTheBall: 'Off The Ball',
-  positioning: 'Positioning',
-  anticipation: 'Anticipation',
-  composure: 'Composure',
-  concentration: 'Concentration',
-  vision: 'Vision',
-  teamwork: 'Teamwork',
-  bravery: 'Bravery',
-  aggression: 'Aggression',
-  flair: 'Flair',
-  leadership: 'Leadership',
-  reflexes: 'Reflexes',
-  handling: 'Handling',
-  commandOfArea: 'Command of Area',
-  aerialReach: 'Aerial Reach',
-  oneOnOnes: 'One on Ones',
-  kicking: 'Kicking',
-  throwing: 'Throwing',
-  communication: 'Communication',
-  rushingOut: 'Rushing Out',
-  punching: 'Punching',
-  eccentricity: 'Eccentricity',
-};
 
 const STRENGTH_HINTS: Record<string, string> = {
   pace: 'Stretches high lines and recovers ground quickly',
@@ -944,7 +899,7 @@ export function analyzePlayerCard(
       if (val === null) return null;
       return {
         attrKey: String(key),
-        label: ATTR_LABELS[String(key)] || String(key),
+        label: FM27_ATTRIBUTE_LABELS[key] ?? String(key),
         value: val,
       };
     })
