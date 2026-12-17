@@ -82,7 +82,7 @@ jobs:
         run: npm run check:fmsave
 
       - name: Run verification gate
-        run: npm run verify:gate
+        run: npm run verify:gate -- --browser=browser-e2e
 
       - name: Run offline AI Analyst eval smoke check
         run: npm run smoke:analyst-eval
