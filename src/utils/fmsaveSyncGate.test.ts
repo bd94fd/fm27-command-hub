@@ -19,6 +19,7 @@ const SYNCED_FILES = [
   'src/data/fm27KnowledgeBase.ts',
   'src/data/fm27PatchVersion.ts',
   'src/data/fm27GuidanceRegistry.ts',
+  'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
   'docs/upstream-fmsave-watch.md',
 ];
@@ -208,6 +209,34 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.equal(invalidShaFail.ok, false);
     assert.ok(invalidShaFail.errors.some((e) => e.includes('invalid wheelSha256')));
     await fs.writeFile(manifestPath, manifestOriginal);
+
+    // 11. Mutate src/data/fm27Roles.json lastVerifiedBuild and patchVerified
+    const rolesPath = path.join(tmpDir, 'src/data/fm27Roles.json');
+    const rolesOriginal = await fs.readFile(rolesPath, 'utf8');
+    const parsedRoles = JSON.parse(rolesOriginal) as Array<Record<string, unknown>>;
+    const driftedBuildRoles = parsedRoles.map((role, index) =>
+      index === 0 ? { ...role, lastVerifiedBuild: '27.1.1' } : role,
+    );
+    await fs.writeFile(rolesPath, JSON.stringify(driftedBuildRoles, null, 2));
+    const roleBuildFail = await checkFmsaveSync(tmpDir);
+    assert.equal(roleBuildFail.ok, false);
+    assert.ok(
+      roleBuildFail.errors.some(
+        (e) => e.includes('src/data/fm27Roles.json') && e.includes('lastVerifiedBuild'),
+      ),
+    );
+    const driftedPatchRoles = parsedRoles.map((role, index) =>
+      index === 0 ? { ...role, patchVerified: 'FM27 27.1.1' } : role,
+    );
+    await fs.writeFile(rolesPath, JSON.stringify(driftedPatchRoles, null, 2));
+    const rolePatchFail = await checkFmsaveSync(tmpDir);
+    assert.equal(rolePatchFail.ok, false);
+    assert.ok(
+      rolePatchFail.errors.some(
+        (e) => e.includes('src/data/fm27Roles.json') && e.includes('patchVerified'),
+      ),
+    );
+    await fs.writeFile(rolesPath, rolesOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

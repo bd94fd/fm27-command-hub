@@ -16,7 +16,8 @@ import { checkFm27ResponseWarnings } from '../utils/fm27AccuracyCheck';
 import { BUILT_IN_PLAYBOOK_TEMPLATES } from '../utils/personalPlaybook';
 import { FM27_ROLES, rankSquadForFm27Role, scorePlayerForFm27Role } from '../utils/fm27RoleMatcher';
 import { FM27_TOUCHLINE_ROLES } from '../utils/dualPhaseRoleEngine';
-import { getTopMetaWeights } from '../utils/metaScoreEngine';
+import { getTopMetaWeights, META_SCORE_PROVENANCE } from '../utils/metaScoreEngine';
+import { VERIFIED_FM27_PATCH } from './fm27PatchVersion';
 import { PlayerRecord } from '../types/fm27';
 
 test('FM27 Knowledge Base contains verified Patch 27.1.0 entries across core categories', () => {
@@ -681,9 +682,24 @@ test('R225: FM27_KNOWLEDGE_BASE and BUILT_IN_PLAYBOOK_TEMPLATES pass checkFm27Re
   );
 });
 
-test('R274: engine-attribute-weights keyFacts match metaScoreEngine top-5 outfield weights and flag Pot as personal-heuristic', () => {
+test('R274 / R394: engine-attribute-weights aligns provenance with META_SCORE_PROVENANCE, matches top-5 outfield weights, and flags Pot as personal-heuristic', () => {
   const entry = FM27_KNOWLEDGE_BASE.find((item) => item.id === 'engine-attribute-weights');
   assert.ok(entry, 'Expected engine-attribute-weights entry in FM27_KNOWLEDGE_BASE');
+
+  assert.equal(entry.patchVerified, META_SCORE_PROVENANCE.metaWeights.patchStatus);
+  assert.equal(entry.lastVerifiedBuild, '27.0.0');
+  assert.match(entry.summary, /unverified FM27 reference baseline/i);
+  assert.doesNotMatch(entry.summary, /27\.1\.x/);
+
+  for (const id of ['patch-27-1-0-attacking', 'patch-27-1-0-defending']) {
+    const patchEntry = FM27_KNOWLEDGE_BASE.find((item) => item.id === id);
+    assert.ok(patchEntry, `Expected ${id} in FM27_KNOWLEDGE_BASE`);
+    assert.ok(
+      patchEntry.summary.includes(`carried forward into ${VERIFIED_FM27_PATCH}`),
+      `Expected ${id} summary to reference carried forward into ${VERIFIED_FM27_PATCH}`,
+    );
+    assert.doesNotMatch(patchEntry.summary, /carried forward into 27\.1\.1/);
+  }
 
   const topFiveLabels = getTopMetaWeights(false, 5).map((item) => item.label);
   const topWeightsFact = entry.keyFacts[0]?.toLowerCase() ?? '';
@@ -726,12 +742,21 @@ test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels
       observedLabels.add(label);
     }
 
-    assert.ok(role.patchVerified.trim().length > 0, `Missing patchVerified on ${role.name}`);
+    assert.equal(
+      role.patchVerified,
+      `FM27 ${VERIFIED_FM27_PATCH}`,
+      `Expected patchVerified "FM27 ${VERIFIED_FM27_PATCH}" on ${role.name}`,
+    );
     assert.ok(
       VERIFICATION_TIERS.includes(role.verificationTier),
       `Invalid verificationTier "${role.verificationTier}" on ${role.name}`,
     );
     assert.match(role.lastVerifiedBuild, semverRe, `Invalid lastVerifiedBuild on ${role.name}`);
+    assert.equal(
+      role.lastVerifiedBuild,
+      VERIFIED_FM27_PATCH,
+      `Expected lastVerifiedBuild "${VERIFIED_FM27_PATCH}" on ${role.name}`,
+    );
     assert.ok(role.sources.length >= 1, `Missing provenance sources on ${role.name}`);
     for (const src of role.sources) {
       assert.ok(src.label.trim().length > 0, `Empty source label on ${role.name}`);
@@ -762,6 +787,8 @@ test('R275: all 79 FM27_ROLE_CATALOG entries use canonical FM27 attribute labels
   );
   assert.match(kbSource, /TIER_META\[role\.verificationTier\]/);
   assert.match(kbSource, /role\.lastVerifiedBuild/);
+  assert.match(kbSource, /VERIFIED_FM27_PATCH/);
+  assert.match(kbSource, /entry\.patchVerified/);
 });
 
 test('R285: KnowledgeBasePanel renders lifecycle Status filter defaulting to Active, demotes deprecated cards, and provides clickable replacement jump button', async () => {

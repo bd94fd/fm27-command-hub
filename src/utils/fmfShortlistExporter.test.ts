@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
+import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion.ts';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -78,7 +79,8 @@ test('buildAiResearchContextBlock respects empty-state rule and never leaks raw 
   });
   assert.match(populated, /Top Squad Meta Scores/);
   assert.match(populated, /Community Benchmark/);
-  assert.match(populated, /unverified on FM27 27\.1\.x/i);
+  assert.ok(populated.includes(`unverified on FM27 ${VERIFIED_FM27_PATCH}`));
+  assert.doesNotMatch(populated, /27\.1\.x/);
   assert.match(populated, /Pot = Personal Heuristic/);
   assert.match(populated, /Tactical Effectiveness Priority Training/);
   assert.match(populated, /\[High\] Tactical Understanding/);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27.ts';
+import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion.ts';
 import {
   evaluatePlayerMetaScore,
   FM_ARENA_GK_META_WEIGHTS,
@@ -149,14 +150,20 @@ test('R260: evaluatePlayerMetaScore requires >=50% weight coverage and guards no
   assert.equal(missingAbility.tier, 'Elite');
 });
 
-test('R274: META_SCORE_PROVENANCE exposes verification tiers and patch status with zero raw CA/PA', () => {
+test('R274 / R394: META_SCORE_PROVENANCE exposes verification tiers and dynamic VERIFIED_FM27_PATCH status with zero raw CA/PA', () => {
   assert.equal(META_SCORE_PROVENANCE.metaWeights.verificationTier, 'community-benchmark');
   assert.equal(META_SCORE_PROVENANCE.metaWeights.tierLabel, 'Community Benchmark');
   assert.equal(META_SCORE_PROVENANCE.metaWeights.source, 'mavarobli/FMSuperScout');
   assert.match(META_SCORE_PROVENANCE.metaWeights.patchStatus, /FM27/i);
+  assert.match(META_SCORE_PROVENANCE.metaWeights.patchStatus, /unverified/i);
+  assert.ok(META_SCORE_PROVENANCE.metaWeights.patchStatus.includes(VERIFIED_FM27_PATCH));
+  assert.ok(META_SCORE_PROVENANCE.metaWeights.note.includes(VERIFIED_FM27_PATCH));
 
   assert.equal(META_SCORE_PROVENANCE.projectedPotential.verificationTier, 'personal-heuristic');
   assert.equal(META_SCORE_PROVENANCE.projectedPotential.tierLabel, 'Personal Heuristic');
+  assert.match(META_SCORE_PROVENANCE.projectedPotential.patchStatus, /unverified/i);
+  assert.ok(META_SCORE_PROVENANCE.projectedPotential.patchStatus.includes(VERIFIED_FM27_PATCH));
+  assert.ok(META_SCORE_PROVENANCE.projectedPotential.note.includes(VERIFIED_FM27_PATCH));
 
   for (const provenance of [
     META_SCORE_PROVENANCE.metaWeights,
@@ -169,6 +176,7 @@ test('R274: META_SCORE_PROVENANCE exposes verification tiers and patch status wi
       provenance.note,
     ]) {
       assert.doesNotMatch(value, /\b(?:CA|PA)\b/);
+      assert.doesNotMatch(value, /27\.1\.x/);
     }
   }
 });

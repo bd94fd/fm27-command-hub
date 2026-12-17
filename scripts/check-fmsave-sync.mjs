@@ -401,6 +401,48 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     errors.push('src/data/fm27GuidanceRegistry.ts: missing VERIFIED_FM27_PATCH re-export');
   }
 
+  // 12. src/data/fm27Roles.json role catalog provenance parity
+  const rolesRaw = await readText('src/data/fm27Roles.json');
+  if (rolesRaw !== null) {
+    let roles;
+    try {
+      roles = JSON.parse(rolesRaw);
+    } catch (error) {
+      errors.push(`src/data/fm27Roles.json: invalid JSON (${error.message})`);
+    }
+    if (roles !== undefined) {
+      if (!Array.isArray(roles) || roles.length === 0) {
+        errors.push('src/data/fm27Roles.json: expected a non-empty JSON array of roles');
+      } else {
+        const expectedPatchVerified = `FM27 ${verifiedFm27Patch}`;
+        const badBuildRoles = [];
+        const badPatchRoles = [];
+        for (const role of roles) {
+          const roleName =
+            role && typeof role === 'object' && typeof role.name === 'string'
+              ? role.name
+              : '<unknown>';
+          if (!role || typeof role !== 'object' || role.lastVerifiedBuild !== verifiedFm27Patch) {
+            badBuildRoles.push(`${roleName} (${role?.lastVerifiedBuild ?? 'missing'})`);
+          }
+          if (!role || typeof role !== 'object' || role.patchVerified !== expectedPatchVerified) {
+            badPatchRoles.push(`${roleName} (${role?.patchVerified ?? 'missing'})`);
+          }
+        }
+        if (badBuildRoles.length > 0) {
+          errors.push(
+            `src/data/fm27Roles.json: ${badBuildRoles.length} role(s) have lastVerifiedBuild !== "${verifiedFm27Patch}" (e.g. ${badBuildRoles.slice(0, 3).join(', ')})`,
+          );
+        }
+        if (badPatchRoles.length > 0) {
+          errors.push(
+            `src/data/fm27Roles.json: ${badPatchRoles.length} role(s) have patchVerified !== "${expectedPatchVerified}" (e.g. ${badPatchRoles.slice(0, 3).join(', ')})`,
+          );
+        }
+      }
+    }
+  }
+
   return {
     ok: errors.length === 0,
     manifest,
