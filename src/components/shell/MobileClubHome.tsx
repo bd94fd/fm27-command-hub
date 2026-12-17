@@ -38,6 +38,7 @@ export interface MobileClubHomeProps {
   clubName: string;
   saveDate: string;
   hasSave: boolean;
+  isDemoMode?: boolean;
   hydrated: HydratedSaveState | null;
   players: PlayerRecord[];
   matches: MatchLogEntry[];
@@ -52,6 +53,8 @@ export interface MobileClubHomeProps {
   onSelectPlayer: (player: PlayerRecord) => void;
   onAskAnalystPrompt: (prompt: string) => void;
   onQuickSync: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   onOpenKnowledgeBase: () => void;
   onOpenShare: () => void;
 }
@@ -81,6 +84,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   clubName,
   saveDate,
   hasSave,
+  isDemoMode = false,
   hydrated,
   players,
   matches,
@@ -95,6 +99,8 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   onSelectPlayer,
   onAskAnalystPrompt,
   onQuickSync,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   onOpenKnowledgeBase,
   onOpenShare,
 }) => {
@@ -122,7 +128,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="type-label font-mono text-emerald-600 dark:text-emerald-400">
-                Live Save · {saveDate}
+                {isDemoMode ? `Demo Mode · ${saveDate}` : `Live Save · ${saveDate}`}
               </div>
               <SectionHeading
                 level={resolvedHeadingLevel}
@@ -232,14 +238,31 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               or the FM27 Playbook anytime.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onQuickSync}
-            className="w-full inline-flex items-center justify-center gap-2 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
-          >
-            <Upload className="w-4 h-4 shrink-0" />
-            Sync .fm Save
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={onQuickSync}
+              className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <Upload className="w-4 h-4 shrink-0" />
+              Sync .fm Save
+            </button>
+            {onTrySampleClub && (
+              <button
+                type="button"
+                onClick={onTrySampleClub}
+                disabled={isLoadingSampleClub}
+                aria-busy={isLoadingSampleClub || undefined}
+                className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <Sparkles
+                  className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>{isLoadingSampleClub ? 'Loading Sample Club…' : 'Try Sample Club'}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

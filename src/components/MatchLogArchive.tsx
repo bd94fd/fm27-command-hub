@@ -174,6 +174,8 @@ interface MatchLogArchiveProps {
   activeShape?: string;
   activeTacticSummary?: string | null;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   onUpdateMatch?: (updatedMatch: MatchLogEntry) => void;
   onDeleteMatch?: (matchId: string) => void;
 }
@@ -192,6 +194,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   activeShape = '4-3-3 DM Wide',
   activeTacticSummary = null,
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   onUpdateMatch,
   onDeleteMatch,
 }) => {
@@ -1134,6 +1138,8 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     : EMPTY_STATES.matches
                 }
                 onRequestImport={onRequestImport}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 icon={<Trophy className="h-5 w-5" />}
                 headingLevel={3}
               />

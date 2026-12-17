@@ -102,6 +102,8 @@ const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
 interface SquadAnalyticsTableProps {
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   players: PlayerRecord[];
   matches?: MatchLogEntry[];
   clubName?: string;
@@ -134,6 +136,8 @@ interface SquadAnalyticsTableProps {
 
 export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   onAskAnalyst,
   onOpenKnowledgeBase,
   shortlists = [],
@@ -687,6 +691,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               <EmptyStatePanel
                 copy={EMPTY_STATES.squad}
                 onRequestImport={onRequestImport}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 icon={<Users className="h-5 w-5" />}
                 headingLevel={2}
               />

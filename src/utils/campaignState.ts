@@ -55,6 +55,7 @@ export interface CampaignState {
   activeTacticPresetId: string;
   importedTrainingSchedule: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
+  isDemoMode: boolean;
 }
 
 export const DEFAULT_ACTIVE_SHAPE: FormationPresetKey = '4-3-3 DM Wide';
@@ -291,6 +292,7 @@ export function initialCampaignState(): CampaignState {
     activeTacticPresetId: defaultPresets[0].id,
     importedTrainingSchedule: null,
     applyToAnalystOnly: false,
+    isDemoMode: false,
   };
 }
 
@@ -380,6 +382,7 @@ export function restorePersistedCampaign(
       typeof saved.applyToAnalystOnly === 'boolean'
         ? saved.applyToAnalystOnly
         : current.applyToAnalystOnly,
+    isDemoMode: false,
   };
 }
 
@@ -438,11 +441,14 @@ export function campaignFromBackup(
     activeTacticPresetId: nextActiveTacticPresetId,
     importedTrainingSchedule: imported.importedTrainingSchedule ?? null,
     applyToAnalystOnly: Boolean(imported.applyToAnalystOnly),
+    isDemoMode: false,
   };
 }
 
 /** The shape written to localStorage, IndexedDB and the backup file. */
-export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTargets'>) {
+export function campaignPersistSnapshot(
+  state: Omit<CampaignState, 'trackedTargets' | 'isDemoMode'>,
+) {
   const customSlotsByShape = setCustomSlotsForShape(
     state.customSlotsByShape,
     state.activeShape,

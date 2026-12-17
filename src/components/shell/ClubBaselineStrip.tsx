@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Suspense, lazy } from 'react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
@@ -12,6 +13,8 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
+
+const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
 
 export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
@@ -26,6 +29,9 @@ export interface ClubBaselineStripProps {
   summary: ReturnType<typeof computeCompetitiveSummary>;
   leagueStandingSub: string;
   hasManualMatches: boolean;
+  isDemoMode?: boolean;
+  onImportOwnSave?: () => void;
+  onExitDemoMode?: () => void;
   onOpenDataAndSave?: () => void;
 }
 
@@ -47,6 +53,9 @@ export function ClubBaselineStrip({
   summary,
   leagueStandingSub,
   hasManualMatches,
+  isDemoMode = false,
+  onImportOwnSave,
+  onExitDemoMode,
   onOpenDataAndSave,
 }: ClubBaselineStripProps) {
   const isCompactShell = useIsMobileViewport('compact');
@@ -65,11 +74,24 @@ export function ClubBaselineStrip({
   const isDataAndSaveActive = activeTab === 'sync' && hubPanel === 'quality';
 
   return (
-    <div className="hidden desktop-shell:block">
+    <div className="hidden desktop-shell:block space-y-2">
+      {isDemoMode && (
+        <Suspense fallback={<div className="min-h-[44px]" aria-hidden="true" />}>
+          <DemoModeBanner
+            variant="desktop"
+            onImportOwnSave={onImportOwnSave}
+            onExitDemoMode={onExitDemoMode}
+          />
+        </Suspense>
+      )}
       <section
         aria-label="Club context"
         data-surface="recessed"
-        title={`Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`}
+        title={
+          isDemoMode
+            ? `Demo Mode · Sample Club · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
+            : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
+        }
         className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">

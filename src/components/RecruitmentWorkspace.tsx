@@ -103,6 +103,8 @@ import {
 
 interface RecruitmentWorkspaceProps {
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   cases: RecruitmentCase[];
   shortlists: ShortlistRecord[];
   players: PlayerRecord[];
@@ -152,6 +154,8 @@ interface RecruitmentWorkspaceProps {
 
 export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   cases,
   shortlists,
   players,
@@ -769,6 +773,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
             <EmptyStatePanel
               copy={EMPTY_STATES.recruitment}
               onRequestImport={onRequestImport}
+              onTrySampleClub={onTrySampleClub}
+              isLoadingSampleClub={isLoadingSampleClub}
               headingLevel={2}
             />
           ) : (

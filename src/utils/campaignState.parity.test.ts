@@ -152,6 +152,7 @@ const current: CampaignState = {
   activeTacticPresetId: 'home',
   importedTrainingSchedule: null,
   applyToAnalystOnly: true,
+  isDemoMode: false,
 };
 
 const fullSnapshot = {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   Download,
@@ -31,6 +31,8 @@ import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sect
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 
+const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
+
 interface AppHeaderProps {
   clubName: string;
   activeTab: AppActiveTabId;
@@ -41,6 +43,7 @@ interface AppHeaderProps {
   matchCount: number;
   staffCount: number;
   hasData: boolean;
+  isDemoMode?: boolean;
   isMenuOpen: boolean;
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
@@ -64,6 +67,7 @@ interface AppHeaderProps {
   onOpenShare: () => void;
   onExportBackup: () => void;
   onResetMemory: () => void;
+  onExitDemoMode?: () => void;
 }
 
 /**
@@ -80,6 +84,7 @@ export function AppHeader({
   matchCount,
   staffCount,
   hasData,
+  isDemoMode = false,
   isMenuOpen,
   backgroundSync,
   confirmResetPending,
@@ -103,6 +108,7 @@ export function AppHeader({
   onOpenShare,
   onExportBackup,
   onResetMemory,
+  onExitDemoMode,
 }: AppHeaderProps) {
   const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
   const isSecondaryMobileSection = !isPrimaryMobileSectionId(activeMobileSectionId);
@@ -758,6 +764,18 @@ export function AppHeader({
             </button>
           ))}
         </nav>
+        {/* Mobile persistent Demo Mode banner (desktop renders this in ClubBaselineStrip) */}
+        {isDemoMode && (
+          <Suspense
+            fallback={<div className="desktop-shell:hidden min-h-[44px]" aria-hidden="true" />}
+          >
+            <DemoModeBanner
+              variant="mobile"
+              onImportOwnSave={onQuickSync}
+              onExitDemoMode={onExitDemoMode}
+            />
+          </Suspense>
+        )}
       </header>
     </>
   );

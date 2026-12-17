@@ -176,6 +176,8 @@ function CommandHubApp() {
     snapshot: snapshotToPersist,
     restoreSnapshot,
     restoreBackup,
+    enterDemoMode,
+    exitDemoMode,
     clearCampaign,
     setPlayers,
     setMatches,
@@ -220,7 +222,10 @@ function CommandHubApp() {
     activeTacticPresetId,
     importedTrainingSchedule,
     applyToAnalystOnly,
+    isDemoMode,
   } = campaign;
+  const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
+  const loadingSampleClubRef = useRef<boolean>(false);
   const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
   const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
     loadImportedScoutingTargets(),
@@ -476,6 +481,7 @@ function CommandHubApp() {
 
   const persistence = useSavePersistence({
     snapshot: snapshotToPersist,
+    isDemoMode,
     onRestore: applyPersistedSnapshot,
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => {
@@ -511,6 +517,50 @@ function CommandHubApp() {
     });
   }, [persistence]);
 
+  const handleTrySampleClub = useCallback(async () => {
+    if (loadingSampleClubRef.current) return;
+    loadingSampleClubRef.current = true;
+    setIsLoadingSampleClub(true);
+    try {
+      persistence.cancelPendingRestore();
+      const { loadSampleClubFixture, campaignFromSampleClub } =
+        await import('./data/sampleClubFixture');
+      const fixture = await loadSampleClubFixture();
+      enterDemoMode(campaignFromSampleClub(fixture));
+      setIsRestoredFromMemory(false);
+      setStorageWarningOpen(false);
+      setCrossTabConflict(null);
+      showGlobalToast(
+        `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
+      );
+    } catch (err) {
+      console.warn('Failed to load sample club fixture:', err);
+      emitFeedback({
+        text: 'Could not load the sample club right now. Please try again.',
+        tone: 'error',
+      });
+    } finally {
+      loadingSampleClubRef.current = false;
+      setIsLoadingSampleClub(false);
+    }
+  }, [enterDemoMode, persistence, showGlobalToast]);
+
+  const handleExitDemoForRealImport = useCallback(() => {
+    exitDemoMode();
+    clearJourneyReport();
+    setSelectedPlayer(null);
+    setSelectedStaff(null);
+    setSnapshotResetNonce((nonce) => nonce + 1);
+    persistence.resumeAutosave();
+  }, [clearJourneyReport, exitDemoMode, persistence, setSelectedPlayer, setSelectedStaff]);
+
+  const handleExitDemoMode = useCallback(() => {
+    handleExitDemoForRealImport();
+    setIsRestoredFromMemory(false);
+    setStorageWarningOpen(false);
+    showGlobalToast('Exited Demo Mode — workspace reset to clean state.');
+  }, [handleExitDemoForRealImport, showGlobalToast]);
+
   const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
     players,
     staff,
@@ -521,6 +571,8 @@ function CommandHubApp() {
     wageSpend,
     balance,
     hydratedFmSave,
+    isDemoMode,
+    onExitDemoForRealImport: handleExitDemoForRealImport,
     setPlayers,
     setStaff,
     setMatches,
@@ -832,6 +884,8 @@ function CommandHubApp() {
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
     players,
     setPlayers,
+    isDemoMode,
+    onExitDemoForRealImport: handleExitDemoForRealImport,
   });
   const handleBulkMergePlayers = bulkMergePlayers;
   const handleApplyPlayerUpdates = applyPlayerUpdates;
@@ -869,7 +923,8 @@ function CommandHubApp() {
             squadCount={players.length}
             matchCount={matches.length}
             staffCount={staff.length}
-            hasData={players.length > 0 || recruitmentCases.length > 0}
+            hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+            isDemoMode={isDemoMode}
             isMenuOpen={showMoreSheet}
             backgroundSync={backgroundSyncStatus}
             confirmResetPending={confirmResetPending}
@@ -893,6 +948,7 @@ function CommandHubApp() {
             onOpenShare={() => handleSetShareOpen(true)}
             onExportBackup={handleExportBackup}
             onResetMemory={requestClear}
+            onExitDemoMode={handleExitDemoMode}
           />
 
           {/* PWA Status Banners: Cross-Tab Conflict, Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
@@ -957,6 +1013,8 @@ function CommandHubApp() {
             hasManualMatches={hasManualMatches}
             manualMatchCount={manualMatchCount}
             isRestoredFromMemory={isRestoredFromMemory}
+            isDemoMode={isDemoMode}
+            isLoadingSampleClub={isLoadingSampleClub}
             showMobileDetails={showMobileDetails}
             players={players}
             staff={staff}
@@ -985,6 +1043,10 @@ function CommandHubApp() {
             onOpenHome={handleOpenMobileHome}
             onOpenMobileSection={handleOpenMobileSection}
             onQuickSync={handleMobileQuickSyncClick}
+            onTrySampleClub={() => {
+              void handleTrySampleClub();
+            }}
+            onExitDemoMode={handleExitDemoMode}
             onOpenKnowledgeBase={handleOpenKnowledgeBase}
             onOpenShare={() => handleSetShareOpen(true)}
             onPanelChange={handleHubPanelChange}
@@ -1085,7 +1147,7 @@ function CommandHubApp() {
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             recentViews={recentViews}
             hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
-            hasBackupableData={players.length > 0 || recruitmentCases.length > 0}
+            hasBackupableData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
             usageSignalsEnabled={usageSignalsEnabled}
             onToggleUsageSignals={handleToggleUsageSignals}
             developerDiagnosticsEnabled={developerDiagnosticsEnabled}

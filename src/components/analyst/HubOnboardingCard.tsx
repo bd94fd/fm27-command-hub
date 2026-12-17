@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Lock, Sparkles, Upload, Zap } from 'lucide-react';
+import { Check, ChevronDown, Download, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
   FAST_SYNC_HELP,
@@ -8,10 +8,13 @@ import {
   ONBOARDING_STEPS,
   ONBOARDING_TITLE,
   ONBOARDING_UPLOAD_HELPER,
+  SAMPLE_CLUB_HELPER,
   SAVE_FILE_FALLBACK,
   SAVE_FILE_LOCATIONS,
   SQUAD_VIEW_EXPORT_STEPS,
   SQUAD_VIEW_EXPORT_TIP,
+  STARTER_CSV_TEMPLATE_FILENAME,
+  STARTER_CSV_TEMPLATE_HREF,
 } from '../../utils/onboardingCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 import { captureEvent } from '../../utils/telemetry';
@@ -30,6 +33,8 @@ export interface HubOnboardingCardProps {
   serverDecodeAvailable?: boolean | null;
   fastSync: boolean;
   onToggleFastSync: (enabled: boolean) => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   headingLevel?: SectionHeadingLevel;
 }
 
@@ -45,6 +50,8 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   serverDecodeAvailable = null,
   fastSync,
   onToggleFastSync,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   headingLevel = 1,
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
@@ -94,15 +101,31 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
         </div>
 
         <div className="space-y-1.5">
-          <button
-            type="button"
-            onClick={onWelcomeImportClick}
-            className="w-full inline-flex min-h-[46px] items-center justify-center gap-2 px-6 py-2.5 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition"
-          >
-            <Upload className="w-4 h-4" />
-            <span>Import .fm Save or Squad View</span>
-          </button>
-          <p className="type-meta text-slate-400">{ONBOARDING_UPLOAD_HELPER}</p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={onWelcomeImportClick}
+              className="w-full sm:w-auto sm:flex-1 inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-2 text-sm font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl shadow-lg shadow-emerald-500/20 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            >
+              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Import .fm Save or Squad View</span>
+            </button>
+            {onTrySampleClub && (
+              <button
+                type="button"
+                onClick={onTrySampleClub}
+                disabled={isLoadingSampleClub}
+                aria-busy={isLoadingSampleClub || undefined}
+                className="w-full sm:w-auto inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-2 text-sm font-semibold text-slate-100 bg-slate-900/70 hover:bg-slate-800 border border-slate-700 hover:border-slate-500 rounded-xl cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+              >
+                <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                <span>{isLoadingSampleClub ? 'Loading Sample Club…' : 'Try Sample Club'}</span>
+              </button>
+            )}
+          </div>
+          <p className="type-meta text-slate-400">
+            {onTrySampleClub ? SAMPLE_CLUB_HELPER : ONBOARDING_UPLOAD_HELPER}
+          </p>
         </div>
         <input
           ref={welcomeFileInputRef}
@@ -143,13 +166,23 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
               <span>How to export a squad view</span>
               <ChevronDown className="w-4 h-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 px-3.5 pb-3 type-body text-slate-400">
+            <div className="space-y-2.5 px-4 pb-4 type-body text-slate-400">
               <ol className="list-decimal pl-4 space-y-1.5">
                 {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>
               <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+              <div className="pt-1">
+                <a
+                  href={STARTER_CSV_TEMPLATE_HREF}
+                  download={STARTER_CSV_TEMPLATE_FILENAME}
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  <Download className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <span>Download Starter CSV Template</span>
+                </a>
+              </div>
             </div>
           </details>
         </div>
@@ -281,7 +314,9 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             <SectionHeading level={subHeadingLevel} scale="card" className="text-slate-300">
               After it loads, start with
             </SectionHeading>
-            <span className="type-meta font-medium text-slate-400">Unlocks after import</span>
+            <span className="type-meta font-medium text-slate-400">
+              Unlocks with your save or sample club
+            </span>
           </div>
           <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {FIRST_TASKS.map((task) => (

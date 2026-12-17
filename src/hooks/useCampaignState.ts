@@ -54,7 +54,10 @@ export interface CampaignStateOwner {
   restoreSnapshot: (saved: FmHubPersistedState) => void;
   /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
   restoreBackup: (imported: FmHubPersistedState, trackedTargets?: RecruitmentTarget[]) => void;
+  enterDemoMode: (next: CampaignState) => void;
+  exitDemoMode: () => void;
   clearCampaign: () => void;
+  setIsDemoMode: Dispatch<SetStateAction<boolean>>;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setMatches: Dispatch<SetStateAction<MatchLogEntry[]>>;
   setStaff: Dispatch<SetStateAction<StaffRecord[]>>;
@@ -139,6 +142,7 @@ export function useCampaignState(): CampaignStateOwner {
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
   const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(opening.applyToAnalystOnly);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(opening.isDemoMode);
 
   const campaign = useMemo<CampaignState>(
     () => ({
@@ -162,6 +166,7 @@ export function useCampaignState(): CampaignStateOwner {
       activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
+      isDemoMode,
     }),
     [
       players,
@@ -184,6 +189,7 @@ export function useCampaignState(): CampaignStateOwner {
       activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
+      isDemoMode,
     ],
   );
 
@@ -309,6 +315,7 @@ export function useCampaignState(): CampaignStateOwner {
     setActiveTacticPresetId(next.activeTacticPresetId);
     setImportedTrainingSchedule(next.importedTrainingSchedule);
     setApplyToAnalystOnly(next.applyToAnalystOnly);
+    setIsDemoMode(next.isDemoMode);
   }, []);
 
   const restoreSnapshot = useCallback(
@@ -328,6 +335,9 @@ export function useCampaignState(): CampaignStateOwner {
   const clearCampaign = useCallback(() => {
     applyCampaign(clearedCampaignState());
   }, [applyCampaign]);
+
+  const enterDemoMode = applyCampaign;
+  const exitDemoMode = clearCampaign;
 
   const snapshot = useMemo(
     () =>
@@ -380,7 +390,10 @@ export function useCampaignState(): CampaignStateOwner {
     snapshot,
     restoreSnapshot,
     restoreBackup,
+    enterDemoMode,
+    exitDemoMode,
     clearCampaign,
+    setIsDemoMode,
     setPlayers,
     setMatches,
     setStaff,
