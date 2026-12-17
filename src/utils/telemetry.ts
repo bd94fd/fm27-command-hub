@@ -9,6 +9,7 @@
  * overhead and zero network calls.
  */
 
+import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
 import {
   isUsageSignalsEnabled,
   subscribeUsageSignalsPreference,
@@ -16,6 +17,7 @@ import {
 } from './usageSignals';
 
 export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
+export const SENTRY_QUEUE_LIMIT = 10;
 
 export interface TelemetryConfig {
   sentryDsn?: string;
@@ -35,8 +37,25 @@ export interface SentryInitOptions {
   beforeSendTransaction?: <T>(event: T) => T | null;
 }
 
+export interface SentryCaptureContext {
+  tags?: Record<string, string>;
+  extra?: Record<string, unknown>;
+}
+
+export interface CaptureExceptionContext {
+  scope?: string;
+  mode?: string;
+  component?: string;
+  componentStack?: string;
+  transport?: string;
+  stage?: string;
+  fileType?: string;
+  [key: string]: unknown;
+}
+
 export interface SentryModuleLike {
   init: (options: SentryInitOptions) => unknown;
+  captureException?: (exception: unknown, context?: SentryCaptureContext) => unknown;
 }
 
 export interface PostHogInitOptions {
@@ -77,13 +96,21 @@ interface QueuedTelemetryEvent {
   properties?: Record<string, unknown>;
 }
 
+interface QueuedSentryException {
+  error: Error;
+  context?: SentryCaptureContext;
+}
+
 let sentryInitialized = false;
 let sentryInitializing = false;
+let sentryUnavailable = false;
+let sentryClient: SentryModuleLike | null = null;
 let posthogInitialized = false;
 let posthogInitializing = false;
 let posthogUnavailable = false;
 let posthogClient: PostHogClientLike | null = null;
 let queuedEvents: QueuedTelemetryEvent[] = [];
+let queuedExceptions: QueuedSentryException[] = [];
 let pendingSentryInit: (() => void) | null = null;
 let pendingPostHogInit: (() => void) | null = null;
 let unsubscribePreferenceListener: (() => void) | null = null;
@@ -92,33 +119,78 @@ function clearQueuedEvents(): void {
   queuedEvents = [];
 }
 
+function clearQueuedExceptions(): void {
+  queuedExceptions = [];
+}
+
 function filterSentryEventByPrivacy<T>(event: T): T | null {
   return isUsageSignalsEnabled() ? event : null;
 }
 
-function flushQueuedEvents(): void {
-  if (!posthogInitialized || !posthogClient?.capture || queuedEvents.length === 0) {
-    return;
+function buildSanitizedSentryPayload(
+  error: unknown,
+  context?: CaptureExceptionContext,
+): QueuedSentryException {
+  const details = normalizeErrorDetails(error);
+  const sanitizedError = new Error(details.message);
+  sanitizedError.name = details.name;
+  if (details.stack) sanitizedError.stack = details.stack;
+  else delete sanitizedError.stack;
+
+  const safeContext = sanitizeErrorContext(context);
+  const tags: Record<string, string> = {};
+  for (const [key, value] of Object.entries(safeContext)) {
+    if (value !== null && value !== undefined) tags[key] = String(value);
   }
-  const pending = queuedEvents;
-  queuedEvents = [];
-  for (const item of pending) {
+
+  const redactedStack =
+    context && typeof context.componentStack === 'string'
+      ? redactSensitiveText(context.componentStack, 4000).trim()
+      : '';
+  const extra = redactedStack ? { componentStack: redactedStack } : undefined;
+  const hasTags = Object.keys(tags).length > 0;
+  return {
+    error: sanitizedError,
+    context:
+      hasTags || extra ? { ...(hasTags ? { tags } : {}), ...(extra ? { extra } : {}) } : undefined,
+  };
+}
+
+function drainQueue<T>(items: T[], send: (item: T) => void, onOptOut: () => void): void {
+  for (const item of items) {
     if (!isUsageSignalsEnabled()) {
-      clearQueuedEvents();
+      onOptOut();
       return;
     }
     try {
-      posthogClient.capture(item.event, item.properties);
+      send(item);
     } catch {
-      // A single failing analytics event must not block later events or init.
+      // A single failing telemetry call must not block later items or init.
     }
   }
 }
 
-function syncPostHogPrivacyPreference(): void {
+function flushQueuedExceptions(): void {
+  const send = sentryClient?.captureException;
+  if (!sentryInitialized || !send || queuedExceptions.length === 0) return;
+  const pending = queuedExceptions;
+  queuedExceptions = [];
+  drainQueue(pending, (item) => send(item.error, item.context), clearQueuedExceptions);
+}
+
+function flushQueuedEvents(): void {
+  const send = posthogClient?.capture;
+  if (!posthogInitialized || !send || queuedEvents.length === 0) return;
+  const pending = queuedEvents;
+  queuedEvents = [];
+  drainQueue(pending, (item) => send(item.event, item.properties), clearQueuedEvents);
+}
+
+function syncPrivacyPreference(): void {
   const allowed = isUsageSignalsEnabled();
   if (!allowed) {
     clearQueuedEvents();
+    clearQueuedExceptions();
     if (posthogClient) {
       try {
         posthogClient.opt_out_capturing?.();
@@ -150,8 +222,35 @@ function syncPostHogPrivacyPreference(): void {
 function ensurePreferenceSubscription(): void {
   if (unsubscribePreferenceListener) return;
   unsubscribePreferenceListener = subscribeUsageSignalsPreference(() => {
-    syncPostHogPrivacyPreference();
+    syncPrivacyPreference();
   });
+}
+
+/**
+ * Capture a sanitized client exception in Sentry. Gated on
+ * `isUsageSignalsEnabled()`, buffers up to SENTRY_QUEUE_LIMIT exceptions in
+ * memory while deferred Sentry initialization completes, and discards buffered
+ * items immediately on opt-out or when Sentry is unconfigured.
+ */
+export function captureException(error: unknown, context?: CaptureExceptionContext): void {
+  if (!isUsageSignalsEnabled()) return;
+  if (!sentryInitialized) {
+    if (sentryUnavailable) return;
+    ensurePreferenceSubscription();
+    const payload = buildSanitizedSentryPayload(error, context);
+    queuedExceptions.push(payload);
+    if (queuedExceptions.length > SENTRY_QUEUE_LIMIT) {
+      queuedExceptions.splice(0, queuedExceptions.length - SENTRY_QUEUE_LIMIT);
+    }
+    return;
+  }
+  if (!sentryClient?.captureException) return;
+  try {
+    const payload = buildSanitizedSentryPayload(error, context);
+    sentryClient.captureException(payload.error, payload.context);
+  } catch {
+    // Error reporting must never interrupt error boundary recovery or file import fallbacks.
+  }
 }
 
 /**
@@ -195,10 +294,17 @@ async function initSentryIfConfigured(
   config: TelemetryConfig,
   loadSentry?: () => Promise<SentryModuleLike>,
 ): Promise<boolean> {
+  if (sentryInitialized || sentryInitializing) return false;
   const dsn = normalizeEnvValue(config.sentryDsn);
-  if (!dsn || sentryInitialized || sentryInitializing || !loadSentry) return false;
+  if (!dsn) {
+    sentryUnavailable = true;
+    clearQueuedExceptions();
+    return false;
+  }
+  if (!loadSentry) return false;
   ensurePreferenceSubscription();
   if (!isUsageSignalsEnabled()) {
+    clearQueuedExceptions();
     pendingSentryInit = () => {
       void initSentryIfConfigured(config, loadSentry);
     };
@@ -206,8 +312,12 @@ async function initSentryIfConfigured(
   }
   sentryInitializing = true;
   try {
-    const sentry = await loadSentry();
+    const [{ scrubSentryEventForPrivacy }, sentry] = await Promise.all([
+      import('./sentryScrubber'),
+      loadSentry(),
+    ]);
     if (!isUsageSignalsEnabled()) {
+      clearQueuedExceptions();
       pendingSentryInit = () => {
         void initSentryIfConfigured(config, loadSentry);
       };
@@ -221,13 +331,16 @@ async function initSentryIfConfigured(
       ...(release ? { release } : {}),
       tracesSampleRate: resolveSentryTracesSampleRate(environment),
       sendDefaultPii: false,
-      beforeSend: filterSentryEventByPrivacy,
+      beforeSend: scrubSentryEventForPrivacy,
       beforeSendTransaction: filterSentryEventByPrivacy,
     });
+    sentryClient = sentry;
     sentryInitialized = true;
     pendingSentryInit = null;
+    flushQueuedExceptions();
     return true;
   } catch {
+    clearQueuedExceptions();
     return false;
   } finally {
     sentryInitializing = false;
@@ -316,6 +429,11 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
       ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_KEY)
       : undefined;
 
+  if (!sentryDsn) {
+    sentryUnavailable = true;
+    clearQueuedExceptions();
+  }
+
   if (!posthogKey) {
     posthogUnavailable = true;
     clearQueuedEvents();
@@ -336,13 +454,18 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   const loaders: TelemetryLoaders = {};
   if (hasEnv && import.meta.env.VITE_SENTRY_DSN) {
     loaders.loadSentry = async () => {
-      const { init, browserTracingIntegration } = await import('@sentry/react');
+      const {
+        init,
+        browserTracingIntegration,
+        captureException: sentryCaptureException,
+      } = await import('@sentry/react');
       return {
         init: (options) =>
           init({
             ...options,
             integrations: [browserTracingIntegration()],
           }),
+        captureException: (exception, context) => sentryCaptureException(exception, context),
       };
     };
   }
@@ -359,11 +482,14 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
 export function resetTelemetryStateForTests(): void {
   sentryInitialized = false;
   sentryInitializing = false;
+  sentryUnavailable = false;
+  sentryClient = null;
   posthogInitialized = false;
   posthogInitializing = false;
   posthogUnavailable = false;
   posthogClient = null;
   clearQueuedEvents();
+  clearQueuedExceptions();
   pendingSentryInit = null;
   pendingPostHogInit = null;
   unsubscribePreferenceListener?.();

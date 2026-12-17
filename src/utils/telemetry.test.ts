@@ -3,12 +3,15 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
   captureEvent,
+  captureException,
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
   initTelemetry,
   normalizeEnvValue,
   resetTelemetryStateForTests,
+  SENTRY_QUEUE_LIMIT,
   type PostHogInitOptions,
+  type SentryCaptureContext,
   type SentryInitOptions,
 } from './telemetry.ts';
 import {
@@ -688,6 +691,7 @@ describe('telemetry', () => {
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js/m);
     assert.doesNotMatch(telemetrySource, /startSessionRecording|stopSessionRecording/);
     assert.match(telemetrySource, /import\(['"]@sentry\/react['"]\)/);
+    assert.match(telemetrySource, /captureException:\s*sentryCaptureException/);
     assert.match(telemetrySource, /import\(['"]posthog-js\/dist\/module\.no-external['"]\)/);
 
     assert.doesNotMatch(mainSource, /@vercel\/analytics/);
@@ -702,5 +706,283 @@ describe('telemetry', () => {
       mainSource.indexOf('createRoot(') < mainSource.indexOf('initClientTelemetry()'),
       'initClientTelemetry() must be deferred after createRoot().render()',
     );
+  });
+
+  test('captureException forwards sanitized errors, allowlisted tags, and redacted componentStack when Sentry is initialized', async () => {
+    const captured: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            captured.push({ exception, context });
+          },
+        }),
+      },
+    );
+    assert.deepEqual(result, { sentry: true, posthog: false });
+
+    const rawError = new TypeError(
+      'Failed loading auto_save.fm and squad_view.csv for club "KVV Zelzate" and player "John Smith" with GEMINI_API_KEY=AIzaSyDummyKeyThatShouldNeverAppear123456',
+    );
+    captureException(rawError, {
+      scope: 'Tactical War Room',
+      mode: 'inline',
+      component: 'AppErrorBoundary',
+      transport: 'phone',
+      stage: 'decode',
+      fileType: 'fm',
+      clubName: 'KVV Zelzate',
+      playerName: 'John Smith',
+      componentStack:
+        '\n    at SquadPanel (/Users/alice/app/src/SquadPanel.tsx:12:4)\n    at player "John Smith" view for auto_save.fm',
+    });
+
+    assert.equal(captured.length, 1);
+    const entry = captured[0];
+    assert.ok(entry.exception instanceof Error);
+    assert.equal(entry.exception.name, 'TypeError');
+    assert.doesNotMatch(entry.exception.message, /auto_save\.fm/);
+    assert.doesNotMatch(entry.exception.message, /squad_view\.csv/);
+    assert.doesNotMatch(entry.exception.message, /KVV Zelzate/);
+    assert.doesNotMatch(entry.exception.message, /John Smith/);
+    assert.doesNotMatch(entry.exception.message, /AIzaSy/);
+    assert.match(entry.exception.message, /<save-file>/);
+    assert.match(entry.exception.message, /<export-file>/);
+
+    assert.deepEqual(entry.context?.tags, {
+      scope: 'Tactical War Room',
+      mode: 'inline',
+      component: 'AppErrorBoundary',
+      transport: 'phone',
+      stage: 'decode',
+      fileType: 'fm',
+    });
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(entry.context?.tags ?? {}, 'clubName'),
+      false,
+    );
+    assert.equal(
+      Object.prototype.hasOwnProperty.call(entry.context?.tags ?? {}, 'playerName'),
+      false,
+    );
+    const componentStack = String(entry.context?.extra?.componentStack ?? '');
+    assert.doesNotMatch(componentStack, /\/Users\/alice/);
+    assert.doesNotMatch(componentStack, /John Smith/);
+    assert.doesNotMatch(componentStack, /auto_save\.fm/);
+    assert.match(componentStack, /\/<user>\/app\/src\/SquadPanel\.tsx:12:4/);
+  });
+
+  test('captureException is a no-op when opted out, DNT/GPC active, or VITE_SENTRY_DSN unset', async () => {
+    const captured: unknown[] = [];
+
+    // 1. Unconfigured Sentry via initClientTelemetry
+    captureException(new Error('before unconfigured init'), { scope: 'Hub' });
+    const unconfigured = await initClientTelemetry();
+    assert.deepEqual(unconfigured, { sentry: false, posthog: false });
+    captureException(new Error('after unconfigured init'), { scope: 'Hub' });
+
+    const laterInit = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (ex) => {
+            captured.push(ex);
+          },
+        }),
+      },
+    );
+    assert.deepEqual(laterInit, { sentry: true, posthog: false });
+    assert.equal(captured.length, 0);
+
+    // 2. Stored opt-out
+    setUsageSignalsEnabled(false);
+    captureException(new Error('opted out'), { scope: 'Hub' });
+    assert.equal(captured.length, 0);
+
+    // 3. Browser Do Not Track
+    setUsageSignalsEnabled(true);
+    setNavigator({ doNotTrack: '1' });
+    captureException(new Error('dnt active'), { scope: 'Hub' });
+    assert.equal(captured.length, 0);
+
+    // 4. Browser Global Privacy Control
+    setNavigator({ globalPrivacyControl: true });
+    captureException(new Error('gpc active'), { scope: 'Hub' });
+    assert.equal(captured.length, 0);
+  });
+
+  test('captureException buffers up to 10 startup exceptions, flushes FIFO on Sentry init, and clears on opt-out', async () => {
+    const captured: Array<{ message: string; tags?: Record<string, string> }> = [];
+    const total = SENTRY_QUEUE_LIMIT + 3;
+
+    for (let i = 1; i <= total; i += 1) {
+      captureException(new Error(`startup crash ${i} on career.fm`), {
+        scope: `Panel ${i}`,
+        stage: 'render',
+      });
+    }
+
+    const result = await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (ex, ctx) => {
+            captured.push({
+              message: ex instanceof Error ? ex.message : String(ex),
+              tags: ctx?.tags,
+            });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: true, posthog: false });
+    assert.equal(captured.length, SENTRY_QUEUE_LIMIT);
+    assert.equal(captured[0].message, 'startup crash 4 on <save-file>');
+    assert.equal(captured[0].tags?.scope, 'Panel 4');
+    assert.equal(captured[SENTRY_QUEUE_LIMIT - 1].message, `startup crash ${total} on <save-file>`);
+
+    // Verify pre-init opt-out clears buffered exceptions immediately
+    resetTelemetryStateForTests();
+    const afterOptOut: unknown[] = [];
+    captureException(new Error('early before opt-out'), { scope: 'Hub' });
+    setUsageSignalsEnabled(false);
+    captureException(new Error('while opted out'), { scope: 'Hub' });
+    setUsageSignalsEnabled(true);
+    captureException(new Error('after re-opt-in'), { scope: 'Hub' });
+
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (ex) => {
+            afterOptOut.push(ex instanceof Error ? ex.message : String(ex));
+          },
+        }),
+      },
+    );
+    assert.deepEqual(afterOptOut, ['after re-opt-in']);
+  });
+
+  test('captureException swallows SDK errors and isolates throwing exceptions during pre-init flush', async () => {
+    const flushed: string[] = [];
+
+    captureException(new Error('first'));
+    captureException(new Error('throws'));
+    captureException(new Error('third'));
+    captureException(new Error('fourth'));
+
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (ex) => {
+            const msg = ex instanceof Error ? ex.message : String(ex);
+            if (msg === 'throws') {
+              throw new Error('sentry transport boom');
+            }
+            flushed.push(msg);
+            if (msg === 'third') {
+              setUsageSignalsEnabled(false);
+            }
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(flushed, ['first', 'third']);
+
+    // Direct call when SDK throws must not throw
+    setUsageSignalsEnabled(true);
+    assert.doesNotThrow(() => captureException(new Error('throws')));
+  });
+
+  test('Sentry beforeSend scrubs sensitive data across message, exception, tags, extra, breadcrumbs, request, and removes user', async () => {
+    let capturedOptions: SentryInitOptions | undefined;
+
+    await initTelemetry(
+      { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.ok(capturedOptions?.beforeSend);
+
+    const rawEvent = {
+      message: 'Failed on auto_save.fm and export.html for club "KVV Zelzate"',
+      user: { id: 'user-123', email: 'manager@example.com' },
+      exception: {
+        values: [
+          {
+            type: 'Error',
+            value:
+              'player "John Smith" failed in squad.rtf with sk-secretkey1234567890abcdef and notes.txt',
+            stacktrace: {
+              frames: [
+                {
+                  filename: '/Users/bob/project/src/App.tsx',
+                  abs_path: '/home/alice/project/src/App.tsx',
+                  function: 'parse squad.csv',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      tags: {
+        scope: 'club "KVV Zelzate" panel',
+      },
+      extra: {
+        clubName: 'KVV Zelzate',
+        apiKey: 'AIzaSyDummyKeyThatShouldNeverAppear123456',
+        detail: 'failed reading export.htm',
+      },
+      breadcrumbs: [
+        {
+          message: 'opened auto_save.fm for club=Wrexham',
+          data: { saveFile: 'auto_save.fm', stage: 'decode' },
+        },
+      ],
+      request: {
+        url: 'https://hub.example.com/squad?player=John%20Smith#top',
+        headers: { Authorization: 'Bearer supersecrettoken12345' },
+        cookies: 'session=abc',
+      },
+    };
+
+    const scrubbed = capturedOptions.beforeSend(rawEvent);
+    assert.equal(scrubbed, rawEvent);
+    const serialized = JSON.stringify(scrubbed);
+    assert.doesNotMatch(serialized, /auto_save\.fm/);
+    assert.doesNotMatch(serialized, /export\.html/);
+    assert.doesNotMatch(serialized, /export\.htm/);
+    assert.doesNotMatch(serialized, /squad\.rtf/);
+    assert.doesNotMatch(serialized, /notes\.txt/);
+    assert.doesNotMatch(serialized, /squad\.csv/);
+    assert.doesNotMatch(serialized, /KVV Zelzate/);
+    assert.doesNotMatch(serialized, /Wrexham/);
+    assert.doesNotMatch(serialized, /John Smith/);
+    assert.doesNotMatch(serialized, /AIzaSy/);
+    assert.doesNotMatch(serialized, /sk-secretkey/);
+    assert.doesNotMatch(serialized, /supersecrettoken/);
+    assert.doesNotMatch(serialized, /manager@example\.com/);
+    assert.doesNotMatch(serialized, /\/Users\/bob/);
+    assert.doesNotMatch(serialized, /\/home\/alice/);
+    assert.equal('user' in (scrubbed as Record<string, unknown>), false);
+    assert.equal(scrubbed.request.url, 'https://hub.example.com/squad');
+    assert.equal('headers' in scrubbed.request, false);
+    assert.equal('cookies' in scrubbed.request, false);
   });
 });
