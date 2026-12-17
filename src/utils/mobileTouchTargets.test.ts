@@ -83,6 +83,38 @@ const tacticalWarRoomSource = readFileSync(
   new URL('../components/TacticalWarRoom.tsx', import.meta.url),
   'utf8',
 );
+const autoSyncWorkspaceSource = readFileSync(
+  new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
+  'utf8',
+);
+const mobileClubHomeSource = readFileSync(
+  new URL('../components/shell/MobileClubHome.tsx', import.meta.url),
+  'utf8',
+);
+const matchLogArchiveSource = readFileSync(
+  new URL('../components/MatchLogArchive.tsx', import.meta.url),
+  'utf8',
+);
+const squadListFooterSource = readFileSync(
+  new URL('../components/squad/SquadListFooter.tsx', import.meta.url),
+  'utf8',
+);
+const mentoringOptimizerSource = readFileSync(
+  new URL('../components/MentoringOptimizerCard.tsx', import.meta.url),
+  'utf8',
+);
+const headToHeadPanelSource = readFileSync(
+  new URL('../components/HeadToHeadPanel.tsx', import.meta.url),
+  'utf8',
+);
+const overviewTabSource = readFileSync(
+  new URL('../components/player-detail/OverviewTab.tsx', import.meta.url),
+  'utf8',
+);
+const chartPointInspectorSource = readFileSync(
+  new URL('../components/charts/ChartPointInspector.tsx', import.meta.url),
+  'utf8',
+);
 
 test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
   assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\?:\s*boolean/);
@@ -141,10 +173,10 @@ test('SquadProgressionView constrains baseline selector and uses target-min on c
   );
 });
 
-test('SquadTrainingView uses horizontally scrollable flex day strip with 40px min-width buttons', () => {
+test('SquadTrainingView uses horizontally scrollable flex day strip with 44px min-width buttons', () => {
   assert.doesNotMatch(squadTrainingSource, /grid-cols-7 gap-1/);
   assert.match(squadTrainingSource, /flex overflow-x-auto no-scrollbar mobile-strip-fade gap-1\.5/);
-  assert.match(squadTrainingSource, /min-w-\[40px\] flex-1 min-h-\[44px\]/);
+  assert.match(squadTrainingSource, /min-w-\[44px\] flex-1 min-h-\[44px\]/);
 });
 
 test('LoanStrategyView, SquadAdviceView, and StaffDirectory adopt target-min on dense mobile controls', () => {
@@ -304,4 +336,65 @@ test('R347: Tactics mobile controls enforce 44px touch targets with desktop-shel
     /md:hidden w-full min-h-\[44px\][^"]*[\s\S]*?Active Suspension/,
   );
   assert.doesNotMatch(tacticalWarRoomSource, /min-h-\[44px\] sm:min-h-\[36px\]/);
+});
+
+test('R348: primary views, Squad sub-tabs, and PlayerDetailModal enforce 44px mobile touch targets', () => {
+  // AutoSyncWorkspace quick-start dismiss IconButton
+  assert.match(
+    autoSyncWorkspaceSource,
+    /aria-label="Dismiss quick-start tasks"[\s\S]*?min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[24px\] desktop-shell:min-w-\[24px\]/,
+  );
+
+  // MobileClubHome Ask Analyst, Match Plan, Last N form strip, and Full Squad buttons
+  assert.doesNotMatch(mobileClubHomeSource, /min-h-\[3[68]px\]/);
+  assert.match(mobileClubHomeSource, /min-h-\[44px\][^"]*[\s\S]*?Ask Analyst/);
+  assert.match(mobileClubHomeSource, /min-h-\[44px\][^"]*[\s\S]*?Match Plan/);
+  assert.match(
+    mobileClubHomeSource,
+    /w-full min-h-\[44px\][^"]*[\s\S]*?Last \{summary\.recentForm\.length\}/,
+  );
+  assert.match(mobileClubHomeSource, /min-h-\[44px\][^"]*[\s\S]*?Full Squad →/);
+
+  // MatchLogArchive Season Chronicle, Venue, and Formation All short filter chips
+  assert.match(
+    matchLogArchiveSource,
+    /inline-flex items-center justify-center min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[26px\] desktop-shell:min-w-0/,
+  );
+  const matchFilterMinW44 =
+    matchLogArchiveSource.match(
+      /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[36px\] desktop-shell:min-w-0 inline-flex items-center justify-center/g,
+    ) ?? [];
+  assert.equal(
+    matchFilterMinW44.length,
+    2,
+    `Expected Venue and Formation All chips in MatchLogArchive to enforce 44px mobile min-width, found ${matchFilterMinW44.length}`,
+  );
+
+  // SquadListFooter pagination buttons
+  assert.doesNotMatch(squadListFooterSource, /min-h-\[40px\]/);
+  const footer44Buttons =
+    squadListFooterSource.match(/min-h-\[44px\] desktop-shell:min-h-\[32px\]/g) ?? [];
+  assert.equal(
+    footer44Buttons.length,
+    2,
+    `Expected both SquadListFooter pagination buttons to enforce min-h-[44px] desktop-shell:min-h-[32px], found ${footer44Buttons.length}`,
+  );
+
+  // MentoringOptimizerCard FM27 Why, HeadToHeadPanel Why, OverviewTab Open Profile, ChartPointInspector pills
+  assert.match(
+    mentoringOptimizerSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*[\s\S]*?FM27 Why/,
+  );
+  assert.match(
+    headToHeadPanelSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*[\s\S]*?Why/,
+  );
+  assert.match(
+    overviewTabSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*[\s\S]*?Open Profile →/,
+  );
+  assert.match(
+    chartPointInspectorSource,
+    /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[36px\] desktop-shell:min-w-0/,
+  );
 });

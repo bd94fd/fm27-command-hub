@@ -870,7 +870,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             key={opt.id}
                             pressed={chronicleScope === opt.id}
                             onClick={() => setChronicleScope(opt.id)}
-                            className={`inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[26px] px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
+                            className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
                                 ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1063,7 +1063,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={v.id}
                     pressed={venueFilter === v.id}
                     onClick={() => setVenueFilter(v.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       venueFilter === v.id
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                         : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -1093,7 +1093,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     <ToggleButton
                       pressed={effectiveFormationFilter === 'all'}
                       onClick={() => setFormationFilter('all')}
-                      className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         effectiveFormationFilter === 'all'
                           ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                           : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'

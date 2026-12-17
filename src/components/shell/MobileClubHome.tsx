@@ -141,7 +141,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <button
               type="button"
               onClick={() => onOpenSection('sync', 'analyst')}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
             >
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
               Ask Analyst
@@ -298,7 +298,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 <button
                   type="button"
                   onClick={() => onAskAnalystPrompt(summary.nextMatch!.suggestedPrompt)}
-                  className="inline-flex items-center gap-1 min-h-[38px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 min-h-[44px] px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 text-xs font-semibold shrink-0 cursor-pointer transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>Match Plan</span>
@@ -310,7 +310,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenSection('matches')}
-                className="w-full min-h-[36px] pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
+                className="w-full min-h-[44px] pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-left cursor-pointer"
               >
                 <span className="type-label text-slate-600 dark:text-slate-400 shrink-0">
                   Last {summary.recentForm.length}
@@ -381,7 +381,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <button
               type="button"
               onClick={() => onOpenSection('squad')}
-              className="min-h-[36px] px-2 type-meta font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
+              className="min-h-[44px] px-2 type-meta font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
             >
               Full Squad →
             </button>
