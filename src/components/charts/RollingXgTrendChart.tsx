@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import type { MatchLogEntry } from '../../types/fm27';
 import { buildRollingXgTrend, type RollingXgDirection } from '../../utils/rollingXgTrend';
+import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 export interface RollingXgTrendChartProps {
   matches: readonly MatchLogEntry[];
@@ -103,24 +104,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
     return model.latest;
   }, [model, selectedIndex]);
 
-  const width = 360;
-  const height = 180;
-  const padLeft = 38;
-  const padRight = 16;
-  const padTop = 16;
-  const padBottom = 30;
-  const innerW = width - padLeft - padRight;
-  const innerH = height - padTop - padBottom;
-
-  const { coords, maxY, yTicks, forPath, againstPath, bands } = useMemo(() => {
+  const { maxY, yTicks } = useMemo(() => {
     if (!model.hasEnoughData || model.points.length === 0) {
       return {
-        coords: [],
         maxY: 2.5,
         yTicks: [0, 1, 2],
-        forPath: '',
-        againstPath: '',
-        bands: [] as BandPolygon[],
       };
     }
 
@@ -129,38 +117,11 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
       peak = Math.max(peak, p.rollingXgFor, p.rollingXgAgainst);
     }
     const niceMax = Math.ceil((peak + 0.25) * 2) / 2;
-    const ticks = [0, Number((niceMax / 2).toFixed(1)), niceMax];
-
-    const denom = Math.max(1, model.points.length - 1);
-    const mapped = model.points.map((p, idx) => {
-      const x = padLeft + (idx / denom) * innerW;
-      const yFor = padTop + innerH - (p.rollingXgFor / niceMax) * innerH;
-      const yAgainst = padTop + innerH - (p.rollingXgAgainst / niceMax) * innerH;
-      return {
-        x,
-        yFor,
-        yAgainst,
-        diff: p.rollingXgDiff,
-        point: p,
-      };
-    });
-
-    const fPath = mapped
-      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yFor.toFixed(1)}`)
-      .join(' ');
-    const aPath = mapped
-      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yAgainst.toFixed(1)}`)
-      .join(' ');
-
     return {
-      coords: mapped,
       maxY: niceMax,
-      yTicks: ticks,
-      forPath: fPath,
-      againstPath: aPath,
-      bands: buildDominanceBands(mapped),
+      yTicks: [0, Number((niceMax / 2).toFixed(1)), niceMax],
     };
-  }, [model, innerW, innerH]);
+  }, [model]);
 
   const badge = DIRECTION_BADGE[model.direction];
 
@@ -222,133 +183,177 @@ export const RollingXgTrendChart: React.FC<RollingXgTrendChartProps> = ({
             {model.verdict}
           </div>
 
-          <div className="w-full min-w-0">
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              role="img"
-              aria-label={
-                scopeLabel
-                  ? `Rolling ${model.windowSize}-match xG For versus xG Against trendline for ${scopeLabel}`
-                  : `Rolling ${model.windowSize}-match competitive xG For versus xG Against trendline`
-              }
-              className="w-full h-auto select-none"
-            >
-              {yTicks.map((tick) => {
-                const y = padTop + innerH - (tick / maxY) * innerH;
-                return (
-                  <g key={tick}>
-                    <line
-                      x1={padLeft}
-                      y1={y}
-                      x2={width - padRight}
-                      y2={y}
-                      stroke="currentColor"
-                      strokeWidth={0.7}
-                      strokeDasharray={tick === 0 ? undefined : '2 3'}
-                      className="text-slate-300 dark:text-slate-700"
+          <ResponsiveChartFrame
+            fallbackWidth={640}
+            minWidth={260}
+            height={(w) => (w < 480 ? 185 : 220)}
+          >
+            {({ width, height }) => {
+              const padLeft = 42;
+              const padRight = 18;
+              const padTop = 16;
+              const padBottom = 30;
+              const innerW = width - padLeft - padRight;
+              const innerH = height - padTop - padBottom;
+              const denom = Math.max(1, model.points.length - 1);
+              const coords = model.points.map((p, idx) => {
+                const x = padLeft + (idx / denom) * innerW;
+                const yFor = padTop + innerH - (p.rollingXgFor / maxY) * innerH;
+                const yAgainst = padTop + innerH - (p.rollingXgAgainst / maxY) * innerH;
+                return {
+                  x,
+                  yFor,
+                  yAgainst,
+                  diff: p.rollingXgDiff,
+                  point: p,
+                };
+              });
+              const forPath = coords
+                .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yFor.toFixed(1)}`)
+                .join(' ');
+              const againstPath = coords
+                .map(
+                  (c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.yAgainst.toFixed(1)}`,
+                )
+                .join(' ');
+              const bands = buildDominanceBands(coords);
+              const hitW = coords.length > 1 ? Math.max(20, innerW / (coords.length - 1)) : innerW;
+
+              return (
+                <svg
+                  width={width}
+                  height={height}
+                  viewBox={`0 0 ${width} ${height}`}
+                  role="img"
+                  aria-label={
+                    scopeLabel
+                      ? `Rolling ${model.windowSize}-match xG For versus xG Against trendline for ${scopeLabel}`
+                      : `Rolling ${model.windowSize}-match competitive xG For versus xG Against trendline`
+                  }
+                  className="block w-full select-none"
+                >
+                  {yTicks.map((tick) => {
+                    const y = padTop + innerH - (tick / maxY) * innerH;
+                    return (
+                      <g key={tick}>
+                        <line
+                          x1={padLeft}
+                          y1={y}
+                          x2={width - padRight}
+                          y2={y}
+                          stroke="currentColor"
+                          strokeWidth={0.7}
+                          strokeDasharray={tick === 0 ? undefined : '2 3'}
+                          className="text-slate-300 dark:text-slate-700"
+                        />
+                        <text
+                          x={padLeft - 8}
+                          y={y}
+                          textAnchor="end"
+                          dominantBaseline="middle"
+                          className="type-meta font-mono tabular-nums fill-slate-500 dark:fill-slate-400"
+                        >
+                          {tick.toFixed(1)}
+                        </text>
+                      </g>
+                    );
+                  })}
+
+                  {bands.map((band) => (
+                    <polygon
+                      key={band.key}
+                      points={band.points}
+                      fill={band.positive ? '#10b981' : '#f43f5e'}
+                      fillOpacity={0.22}
                     />
-                    <text
-                      x={padLeft - 7}
-                      y={y}
-                      fontSize={10}
-                      textAnchor="end"
-                      dominantBaseline="middle"
-                      className="font-mono fill-slate-500 dark:fill-slate-400"
-                    >
-                      {tick.toFixed(1)}
-                    </text>
-                  </g>
-                );
-              })}
+                  ))}
 
-              {bands.map((band) => (
-                <polygon
-                  key={band.key}
-                  points={band.points}
-                  fill={band.positive ? '#10b981' : '#f43f5e'}
-                  fillOpacity={0.22}
-                />
-              ))}
+                  <path
+                    d={forPath}
+                    fill="none"
+                    stroke="#10b981"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d={againstPath}
+                    fill="none"
+                    stroke="#f43f5e"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
 
-              <path
-                d={forPath}
-                fill="none"
-                stroke="#10b981"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d={againstPath}
-                fill="none"
-                stroke="#f43f5e"
-                strokeWidth={2.2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+                  {coords.map((c, idx) => {
+                    const isSelected = activePoint?.index === idx;
+                    const showXLabel =
+                      idx === 0 ||
+                      idx === coords.length - 1 ||
+                      (coords.length <= 8 && idx % 2 === 0) ||
+                      (coords.length > 8 && idx === Math.floor(coords.length / 2));
 
-              {coords.map((c, idx) => {
-                const isSelected = activePoint?.index === idx;
-                const showXLabel =
-                  idx === 0 ||
-                  idx === coords.length - 1 ||
-                  (coords.length <= 8 && idx % 2 === 0) ||
-                  (coords.length > 8 && idx === Math.floor(coords.length / 2));
-
-                return (
-                  <g
-                    key={c.point.match.id || idx}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedIndex(idx)}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                  >
-                    <rect x={c.x - 10} y={padTop} width={20} height={innerH} fill="transparent" />
-                    {isSelected && (
-                      <line
-                        x1={c.x}
-                        y1={padTop}
-                        x2={c.x}
-                        y2={padTop + innerH}
-                        stroke="currentColor"
-                        strokeWidth={1}
-                        strokeDasharray="2 2"
-                        className="text-slate-400 dark:text-slate-400"
-                      />
-                    )}
-                    <circle
-                      cx={c.x}
-                      cy={c.yFor}
-                      r={isSelected ? 4.2 : 2.6}
-                      fill="#10b981"
-                      stroke={isSelected ? '#ffffff' : '#064e3b'}
-                      strokeWidth={isSelected ? 1.5 : 0.8}
-                    />
-                    <circle
-                      cx={c.x}
-                      cy={c.yAgainst}
-                      r={isSelected ? 4.2 : 2.6}
-                      fill="#f43f5e"
-                      stroke={isSelected ? '#ffffff' : '#881337'}
-                      strokeWidth={isSelected ? 1.5 : 0.8}
-                    />
-                    {showXLabel && (
-                      <text
-                        x={c.x}
-                        y={height - 9}
-                        fontSize={10}
-                        textAnchor={
-                          idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
-                        }
-                        className="font-mono fill-slate-500 dark:fill-slate-400"
+                    return (
+                      <g
+                        key={c.point.match.id || idx}
+                        className="cursor-pointer"
+                        onClick={() => setSelectedIndex(idx)}
+                        onMouseEnter={() => setSelectedIndex(idx)}
                       >
-                        M{idx + 1}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
+                        <rect
+                          x={c.x - hitW / 2}
+                          y={padTop}
+                          width={hitW}
+                          height={innerH}
+                          fill="transparent"
+                        />
+                        {isSelected && (
+                          <line
+                            x1={c.x}
+                            y1={padTop}
+                            x2={c.x}
+                            y2={padTop + innerH}
+                            stroke="currentColor"
+                            strokeWidth={1}
+                            strokeDasharray="2 2"
+                            className="text-slate-400 dark:text-slate-400"
+                          />
+                        )}
+                        <circle
+                          cx={c.x}
+                          cy={c.yFor}
+                          r={isSelected ? 4.5 : 3}
+                          fill="#10b981"
+                          stroke={isSelected ? '#ffffff' : '#064e3b'}
+                          strokeWidth={isSelected ? 1.8 : 0.9}
+                        />
+                        <circle
+                          cx={c.x}
+                          cy={c.yAgainst}
+                          r={isSelected ? 4.5 : 3}
+                          fill="#f43f5e"
+                          stroke={isSelected ? '#ffffff' : '#881337'}
+                          strokeWidth={isSelected ? 1.8 : 0.9}
+                        />
+                        {showXLabel && (
+                          <text
+                            x={c.x}
+                            y={height - 8}
+                            textAnchor={
+                              idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
+                            }
+                            className="type-meta font-mono tabular-nums fill-slate-500 dark:fill-slate-400"
+                          >
+                            M{idx + 1}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              );
+            }}
+          </ResponsiveChartFrame>
 
           {activePoint && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 text-xs">
