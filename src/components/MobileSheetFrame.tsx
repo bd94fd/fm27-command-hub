@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useSheetHistory } from '../hooks/useHistoryNavigation';
 import { useModalDialog } from '../hooks/useModalDialog';
 import { trapTabKey } from '../utils/focusTrap';
+import { observeContainerOverflow } from './ScrollableTableRegion';
 
 // The trap, scroll lock and focus contract live in shared modules so the
 // knowledge base drawer can use the same behaviour without the sheet layout.
@@ -23,6 +24,21 @@ export interface MobileSheetFrameClassOptions {
   maxWidthClass?: string;
   alignTopDesktop?: boolean;
   zIndexClass?: string;
+}
+
+export interface ScrollableSheetBodyAttributes {
+  tabIndex?: 0;
+}
+
+/**
+ * Returns `tabIndex={0}` only when the sheet body overflows so keyboard users
+ * can scroll read-only modals (WCAG 2.2 SC 2.1.1) without adding extra Tab
+ * stops on short sheets or unnamed landmark noise inside `role="dialog"`.
+ */
+export function getScrollableSheetBodyAttributes(
+  isOverflowing: boolean,
+): ScrollableSheetBodyAttributes {
+  return isOverflowing ? { tabIndex: 0 } : {};
 }
 
 export function getMobileSheetFrameClasses(options: MobileSheetFrameClassOptions = {}): {
@@ -97,10 +113,28 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
 }) => {
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [isBodyOverflowing, setIsBodyOverflowing] = useState(false);
   useSheetHistory(isOpen, onClose);
   useModalDialog({ isOpen, onClose, surfaceRef, rootRef, disableEscape: disableWindowEscape });
 
+  useEffect(() => {
+    if (!isOpen) {
+      setIsBodyOverflowing(false);
+      return;
+    }
+
+    const el = bodyRef.current;
+    if (!el) return;
+
+    return observeContainerOverflow(el, (nextOverflow) => {
+      setIsBodyOverflowing((prev) => (prev === nextOverflow ? prev : nextOverflow));
+    });
+  }, [isOpen, children]);
+
   if (!isOpen) return null;
+
+  const bodyAttributes = getScrollableSheetBodyAttributes(isBodyOverflowing);
 
   const { overlayClass, surfaceClass, closeButtonClass } = getMobileSheetFrameClasses({
     maxWidthClass,
@@ -166,16 +200,23 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
 
         {/* Scrollable Sheet Body */}
         <div
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${bodyClassName}`}
-          style={
-            footer && !footerClassName.includes('hidden')
-              ? undefined
-              : {
-                  paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
-                }
-          }
+          ref={bodyRef}
+          data-scrollable-sheet-body="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
+          {...bodyAttributes}
         >
-          {children}
+          <div
+            className={bodyClassName}
+            style={
+              footer && !footerClassName.includes('hidden')
+                ? undefined
+                : {
+                    paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))',
+                  }
+            }
+          >
+            {children}
+          </div>
         </div>
 
         {/* Sticky footer: custom footer when provided, or built-in one-thumb Close bar on mobile */}
