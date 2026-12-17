@@ -1,12 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { Crosshair } from 'lucide-react';
+import { Crosshair, Download, Shield } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { DataTable } from './DataTable';
+import { MobileViewLensPicker, type MobileViewLensOption } from './mobile/MobileViewLensPicker';
+import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
-import { PlayerRecord } from '../types/fm27';
+import { PlayerRecord, SetPieceHubGroup, SetPiecePhase, SetPieceRoutine } from '../types/fm27';
 import { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
-import { formatDecodedSetPiecesSummary } from '../utils/trainingPlanner';
+import {
+  decodeSetPiecesByCategory,
+  formatDecodedSetPiecesForCategory,
+  formatDecodedSetPiecesSummary,
+} from '../utils/trainingPlanner';
+import {
+  serializeSetPiecePackFmf,
+  serializeSetPieceRoutineFmf,
+  triggerFmfDownload,
+} from '../utils/fmfSetPieceExporter';
+import { useRovingTablist } from '../hooks/useRovingTablist';
+import { feedback } from '../utils/feedbackBus';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 
 interface SetPiecesAndTrainingProps {
@@ -22,6 +36,52 @@ interface SetPiecesAndTrainingProps {
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
+const CATEGORY_OPTIONS: readonly MobileViewLensOption<SetPieceHubGroup>[] = [
+  {
+    id: 'corners',
+    label: 'Corners',
+    detail: 'Attacking & defending corner routines (.acspr / .dcspr)',
+  },
+  {
+    id: 'free_kicks',
+    label: 'Free Kicks',
+    detail: 'Direct, wide, and indirect routines (.afkspr / .dfkspr)',
+  },
+  {
+    id: 'throw_ins',
+    label: 'Throw-ins',
+    detail: 'Attacking & defending throw-in routines (.tispr)',
+  },
+  { id: 'penalties', label: 'Penalties', detail: 'Penalty taker ladder synced with Matchday' },
+];
+
+const CATEGORY_IDS: readonly SetPieceHubGroup[] = CATEGORY_OPTIONS.map((o) => o.id);
+
+interface SpecialistRow {
+  rankLabel: string;
+  name: string;
+  metrics: string;
+}
+
+interface SpecialistCardSpec {
+  title: string;
+  badge: string;
+  tone: 'positive' | 'info' | 'neutral';
+  rows: SpecialistRow[];
+}
+
+const toRows = <T extends { name: string }>(
+  items: T[],
+  limit: number,
+  rankFn: (item: T, idx: number) => string,
+  metricsFn: (item: T) => string,
+): SpecialistRow[] =>
+  items.slice(0, limit).map((item, idx) => ({
+    rankLabel: rankFn(item, idx),
+    name: item.name,
+    metrics: metricsFn(item),
+  }));
+
 export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   players,
   setPieces = null,
@@ -29,9 +89,20 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   onRequestImport,
 }) => {
   const decodedSetPiecesLine = useMemo(() => formatDecodedSetPiecesSummary(setPieces), [setPieces]);
-  const setPieceSummary = buildDynamicSetPieceRoutines(players);
+  const decodedByCategory = useMemo(() => decodeSetPiecesByCategory(setPieces), [setPieces]);
+  const setPieceSummary = useMemo(() => buildDynamicSetPieceRoutines(players), [players]);
 
-  const [activeRoutineId, setActiveRoutineId] = useState<string>('routine-2-centre');
+  const [activeCategory, setActiveCategory] = useState<SetPieceHubGroup>('corners');
+  const [activePhase, setActivePhase] = useState<SetPiecePhase>('attacking');
+  const [selectedRoutineByKey, setSelectedRoutineByKey] = useState<Record<string, string>>({});
+
+  const categoryTablist = useRovingTablist<SetPieceHubGroup>({
+    items: CATEGORY_IDS,
+    activeId: activeCategory,
+    onChange: setActiveCategory,
+    ariaLabel: 'Set Piece Categories',
+    idPrefix: 'set-pieces-category',
+  });
 
   if (players.length === 0) {
     return (
@@ -43,244 +114,661 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     );
   }
 
-  const routines = setPieceSummary.routines;
-  const activeRoutine = routines.find((r) => r.id === activeRoutineId) || routines[0];
   const displayClub =
     clubName && clubName !== '--' && clubName !== 'Awaiting .fm Save' ? clubName : 'Managed Club';
 
+  const filteredRoutines: SetPieceRoutine[] =
+    activeCategory === 'penalties'
+      ? []
+      : setPieceSummary.routines.filter(
+          (r) => r.hubGroup === activeCategory && r.phase === activePhase,
+        );
+
+  const selectionKey = `${activeCategory}:${activePhase}`;
+  const preferredId = selectedRoutineByKey[selectionKey];
+  const activeRoutine =
+    filteredRoutines.find((r) => r.id === preferredId) || filteredRoutines[0] || null;
+
+  const categoryDecodedLine =
+    formatDecodedSetPiecesForCategory(decodedByCategory, activeCategory) || decodedSetPiecesLine;
+
+  const activeCategoryLabel =
+    CATEGORY_OPTIONS.find((o) => o.id === activeCategory)?.label ?? 'Corners';
+
+  const specialistCards: SpecialistCardSpec[] = (() => {
+    const s = setPieceSummary;
+    const rankNum = (i: { rank: number }) => String(i.rank);
+    const penMetrics = (i: (typeof s.penaltyTakers)[number]) =>
+      `Pen ${i.penalties} · Cmp ${i.composure} · Fin ${i.finishing}`;
+    const aerialRows = (n: number) =>
+      toRows(
+        s.aerialThreats,
+        n,
+        rankNum,
+        (i) => `JR ${i.jumpingReach} · Hdr ${i.heading} · Brv ${i.bravery}`,
+      );
+    const markerRows = () =>
+      toRows(
+        s.defensiveMarkers,
+        3,
+        rankNum,
+        (i) => `Mrk ${i.marking} · Pos ${i.positioning} · JR ${i.jumpingReach}`,
+      );
+    const recoveryRows = (n: number) =>
+      toRows(
+        s.recoveryDefenders,
+        n,
+        (_, idx) => `D${idx + 1}`,
+        (i) => `Pac ${i.pace} · Acc ${i.acceleration} · Tck ${i.tackling}`,
+      );
+
+    if (activeCategory === 'corners') {
+      return [
+        {
+          title: 'Aerial Box Targets',
+          badge: 'JR + HDR',
+          tone: 'positive',
+          rows: toRows(
+            s.aerialThreats,
+            4,
+            (i) => `A${i.rank}`,
+            (i) => `JR ${i.jumpingReach} · Hdr ${i.heading}`,
+          ),
+        },
+        {
+          title: 'Corner Takers (L / R)',
+          badge: 'INSWING',
+          tone: 'info',
+          rows: [
+            ...toRows(
+              s.leftFootTakers,
+              2,
+              () => 'L',
+              (i) => `Cor ${i.corners} · Cro ${i.crossing} · Tec ${i.technique}`,
+            ),
+            ...toRows(
+              s.rightFootTakers,
+              2,
+              () => 'R',
+              (i) => `Cor ${i.corners} · Cro ${i.crossing} · Tec ${i.technique}`,
+            ),
+          ],
+        },
+        {
+          title: 'Fast Recovery Defenders',
+          badge: 'REST DEF',
+          tone: 'neutral',
+          rows: recoveryRows(4),
+        },
+      ];
+    }
+
+    if (activeCategory === 'free_kicks') {
+      return [
+        {
+          title: 'Direct Free Kick Takers',
+          badge: 'TOP 3',
+          tone: 'positive',
+          rows: toRows(
+            s.directFreeKickTakers,
+            3,
+            rankNum,
+            (i) => `FK ${i.freeKicks} · Tec ${i.technique} · LSh ${i.longShots}`,
+          ),
+        },
+        {
+          title: 'Wide Delivery Takers',
+          badge: 'IN / OUT',
+          tone: 'info',
+          rows: toRows(
+            s.wideFreeKickTakers,
+            3,
+            rankNum,
+            (i) => `FK ${i.freeKicks} · Cro ${i.crossing} · Pas ${i.passing}`,
+          ),
+        },
+        {
+          title: activePhase === 'defending' ? 'Set-Piece Markers' : 'Aerial Box Targets',
+          badge: activePhase === 'defending' ? 'MARKING' : 'FAR POST',
+          tone: 'neutral',
+          rows: activePhase === 'defending' ? markerRows() : aerialRows(3),
+        },
+      ];
+    }
+
+    if (activeCategory === 'throw_ins') {
+      return [
+        {
+          title: 'Long Throw Specialists',
+          badge: 'LONG THROW',
+          tone: 'positive',
+          rows: toRows(
+            s.longThrowTakers,
+            3,
+            rankNum,
+            (i) => `LTh ${i.longThrows} · Str ${i.strength} · Bal ${i.balance}`,
+          ),
+        },
+        {
+          title: 'Aerial Box Targets',
+          badge: 'FLICK-ON',
+          tone: 'info',
+          rows: aerialRows(3),
+        },
+        {
+          title: activePhase === 'defending' ? 'Touchline Markers' : 'Rest Defence Cover',
+          badge: activePhase === 'defending' ? 'LOCKDOWN' : 'RECOVERY',
+          tone: 'neutral',
+          rows: activePhase === 'defending' ? markerRows() : recoveryRows(3),
+        },
+      ];
+    }
+
+    const topPen = s.penaltyTakers.slice(0, 3);
+    const backupPen = s.penaltyTakers.slice(3, 6);
+    const composureSorted = [...s.penaltyTakers].sort(
+      (a, b) => b.composure - a.composure || b.penalties - a.penalties,
+    );
+
+    return [
+      {
+        title: 'Primary Penalty Takers',
+        badge: 'TOP 3',
+        tone: 'positive',
+        rows: toRows(topPen, 3, rankNum, penMetrics),
+      },
+      {
+        title: 'Shootout Backups',
+        badge: '4TH - 6TH',
+        tone: 'info',
+        rows: toRows(backupPen.length > 0 ? backupPen : topPen, 3, rankNum, penMetrics),
+      },
+      {
+        title: 'Highest Composure',
+        badge: 'PRESSURE',
+        tone: 'neutral',
+        rows: toRows(
+          composureSorted,
+          3,
+          (_, idx) => String(idx + 1),
+          (i) => `Cmp ${i.composure} · Pen ${i.penalties} · Fin ${i.finishing}`,
+        ),
+      },
+    ];
+  })();
+
+  const handleExportRoutine = (routine: SetPieceRoutine) => {
+    const file = serializeSetPieceRoutineFmf(routine, displayClub);
+    triggerFmfDownload(file.filename, file.bytes);
+    feedback.success(`Exported ${file.filename} (${file.extension})`);
+  };
+
+  const handleExportAllPack = () => {
+    const pack = serializeSetPiecePackFmf(setPieceSummary.routines, displayClub);
+    triggerFmfDownload(pack.filename, pack.bytes);
+    feedback.success(
+      `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories)`,
+    );
+  };
+
   return (
-    <div className="space-y-6 sm:space-y-8">
-      {decodedSetPiecesLine && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-300">
-          <span className="font-mono text-2xs uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold">
-            Saved Set Pieces
-          </span>
-          <span className="text-slate-600 dark:text-slate-300">{decodedSetPiecesLine}</span>
-        </div>
-      )}
-      {/* Dynamic Set-Piece Specialist Rankings (Aerial Threats, L/R Takers, Recovery Defenders) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            1. Top Aerial Threats (JR + Hdr)
-          </div>
-          <div className="space-y-1.5 text-xs">
-            {setPieceSummary.aerialThreats.slice(0, 5).map((item) => (
-              <div key={item.name} className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  A{item.rank}. {item.name}
-                </span>
-                <span className="font-mono text-micro text-emerald-600 dark:text-emerald-400 shrink-0">
-                  JR {item.jumpingReach} · Hdr {item.heading}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+    <div className="space-y-4 sm:space-y-6">
+      {/* 1. Category Control Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {/* Mobile (< md): Lens picker so there is at most one visible tablist on mobile */}
+          <MobileViewLensPicker
+            options={CATEGORY_OPTIONS}
+            activeId={activeCategory}
+            onChange={setActiveCategory}
+            prefix="Category"
+            dialogTitle="Set Piece Category"
+            dialogSubtitle="Switch between Corners, Free Kicks, Throw-ins, and Penalties"
+            className="md:hidden"
+          />
 
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            2. Left-Footed Takers (Right Corner)
-          </div>
-          <div className="space-y-1.5 text-xs">
-            {setPieceSummary.leftFootTakers.map((item, idx) => (
-              <div key={item.name} className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {idx + 1}. {item.name}
-                </span>
-                <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Cor {item.corners} · Cro {item.crossing} · Tec {item.technique}
-                </span>
-              </div>
-            ))}
+          {/* Desktop (md+): Category pill bar */}
+          <div
+            {...categoryTablist.getTablistProps()}
+            className="hidden md:inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+          >
+            {CATEGORY_OPTIONS.map((opt, idx) => {
+              const isActive = opt.id === activeCategory;
+              return (
+                <button
+                  key={opt.id}
+                  {...categoryTablist.getTabProps(opt.id, idx)}
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    isActive
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-800/70'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            3. Right-Footed Takers (Left Corner)
-          </div>
-          <div className="space-y-1.5 text-xs">
-            {setPieceSummary.rightFootTakers.map((item, idx) => (
-              <div key={item.name} className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  {idx + 1}. {item.name}
-                </span>
-                <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Cor {item.corners} · Cro {item.crossing} · Tec {item.technique}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            4. Fast Recovery Defenders (Pac + Acc)
-          </div>
-          <div className="space-y-1.5 text-xs">
-            {setPieceSummary.recoveryDefenders.map((item, idx) => (
-              <div key={item.name} className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                  D{idx + 1}. {item.name}
-                </span>
-                <span className="font-mono text-micro text-slate-600 dark:text-slate-400 shrink-0">
-                  Pac {item.pace} · Acc {item.acceleration} · Tck {item.tackling}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Calibrated Set-Piece Routines Built from Imported Squad */}
-      {activeRoutine && (
-        <div className="p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                {displayClub} · Calibrated FM27 Set-Piece Routines (Auto-Built from Squad
-                Attributes)
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Inswinging Centre &amp; Far-Post attacking routines paired with the Zonal 6-Yard
-                Wall + Edge-of-Area Counter-Attack Hub.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              {routines.map((routine) => {
-                const isActive = activeRoutine.id === routine.id;
+        <div className="flex flex-wrap items-center gap-2">
+          {activeCategory !== 'penalties' && (
+            <div
+              role="group"
+              aria-label="Phase toggle"
+              className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
+            >
+              {(['attacking', 'defending'] as const).map((phase) => {
+                const isActive = activePhase === phase;
                 return (
                   <button
-                    key={routine.id}
+                    key={phase}
                     type="button"
                     aria-pressed={isActive}
-                    onClick={() => setActiveRoutineId(routine.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-2 px-3 py-1.5 text-left sm:text-center text-xs font-medium rounded-md transition-colors sm:whitespace-nowrap shrink-0 cursor-pointer ${
+                    onClick={() => setActivePhase(phase)}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                       isActive
-                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-semibold'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                        ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-slate-200 dark:border-slate-700 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
-                    <span>{routine.name.split('—')[1]?.trim() || routine.name}</span>
-                    {isActive && (
-                      <span
-                        aria-hidden="true"
-                        className="sm:hidden w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
-                      />
-                    )}
+                    {phase === 'attacking' ? 'Attacking' : 'Defending'}
                   </button>
                 );
               })}
             </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportAllPack}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Download
+              className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0"
+              aria-hidden="true"
+            />
+            <span>Export All Pack (.fmf)</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Compact Decoded Save Banner */}
+      {categoryDecodedLine && (
+        <div className="w-full rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 border-l-4 border-l-sky-500 px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Shield
+              className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="font-semibold text-sky-700 dark:text-sky-400">
+              Saved Set Pieces · {activeCategoryLabel}
+            </span>
+            <span className="text-slate-400 dark:text-slate-400" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono text-slate-700 dark:text-slate-200 break-words">
+              {categoryDecodedLine}
+            </span>
           </div>
-
-          <div className="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 p-4 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg space-y-3">
-              <div>
-                <span className="text-xs text-slate-500 dark:text-slate-400">Active Routine</span>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
-                  {activeRoutine.name}
-                </h3>
-                <p className="text-xs font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {activeRoutine.delivery}
-                </p>
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs space-y-1.5">
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Left-Side Taker (R-Foot Inswinger):
-                  </span>
-                  <div className="font-semibold text-slate-900 dark:text-slate-100">
-                    {activeRoutine.leftTaker}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Right-Side Taker (L-Foot Inswinger):
-                  </span>
-                  <div className="font-semibold text-slate-900 dark:text-slate-100">
-                    {activeRoutine.rightTaker}
-                  </div>
-                </div>
-              </div>
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                <strong className="text-slate-900 dark:text-slate-200">Calibration Note:</strong>{' '}
-                {activeRoutine.auditNote}
-              </div>
-            </div>
-
-            <div className="md:hidden space-y-2.5" role="region" aria-label="Set-piece assignments">
-              {activeRoutine.assignments.map((a) => (
-                <article
-                  key={a.code}
-                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                      {a.code}
-                    </span>
-                    <span className="text-xs text-slate-600 dark:text-slate-400 text-right">
-                      {a.role}
-                    </span>
-                  </div>
-                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
-                    {a.player}
-                  </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words">
-                    {a.instruction}
-                  </p>
-                </article>
-              ))}
-            </div>
-
-            <div className="hidden md:block lg:col-span-8">
-              <DataTable
-                label="Set-piece assignments"
-                containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
-                rows={activeRoutine.assignments}
-                getRowKey={(a) => a.code}
-                rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
-                columns={[
-                  {
-                    id: 'slot',
-                    header: 'Slot',
-                    align: 'left',
-                    numeric: true,
-                    cellClassName:
-                      'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
-                    render: (a) => a.code,
-                  },
-                  {
-                    id: 'bucket',
-                    header: 'Role Group',
-                    align: 'left',
-                    cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
-                    render: (a) => a.role,
-                  },
-                  {
-                    id: 'specialist',
-                    header: 'Assigned Specialist',
-                    align: 'left',
-                    cellClassName:
-                      'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
-                    render: (a) => a.player,
-                  },
-                  {
-                    id: 'instruction',
-                    header: 'Exact FM27 Instruction',
-                    align: 'left',
-                    numeric: true,
-                    cellClassName: 'text-slate-700 dark:text-slate-300',
-                    render: (a) => a.instruction,
-                  },
-                ]}
-              />
-            </div>
-          </div>
+          {decodedByCategory && (
+            <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
+              {decodedByCategory.totalRoutines} decoded · {decodedByCategory.totalSlots} slots
+            </span>
+          )}
         </div>
       )}
+
+      {/* 3. Contextual Specialist Cards */}
+      <div {...categoryTablist.getPanelProps(activeCategory)} className="space-y-4 sm:space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {specialistCards.map((card) => (
+            <article
+              key={card.title}
+              className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <SectionHeading
+                  level={3}
+                  scale="card"
+                  className="text-slate-900 dark:text-slate-100"
+                >
+                  {card.title}
+                </SectionHeading>
+                <StatusBadge tone={card.tone} size="xs">
+                  {card.badge}
+                </StatusBadge>
+              </div>
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {card.rows.map((row, idx) => (
+                  <div
+                    key={`${row.rankLabel}-${row.name}-${idx}`}
+                    className="py-2 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`font-mono font-bold w-6 shrink-0 tabular-nums ${
+                          idx === 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {row.rankLabel}
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        {row.name}
+                      </span>
+                    </div>
+                    <span className="font-mono type-meta text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 shrink-0 tabular-nums">
+                      {row.metrics}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {/* 4. Main Routine Card or Penalty Taker Ladder */}
+        {activeCategory === 'penalties' ? (
+          <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/70">
+              <div>
+                <SectionHeading
+                  level={2}
+                  scale="card"
+                  className="text-slate-900 dark:text-slate-100"
+                >
+                  {displayClub} · Penalty Taker Ladder (Synced with Matchday)
+                </SectionHeading>
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                  Ranked strictly from visible FM27 attributes (Penalties, Composure, Finishing,
+                  Technique) and shared directly with the Matchday Companion checklist.
+                </p>
+              </div>
+              <StatusBadge tone="positive" size="sm">
+                #1 {setPieceSummary.penaltyTakers[0]?.name ?? 'Unassigned'}
+              </StatusBadge>
+            </div>
+
+            <div className="p-4">
+              <div
+                className="md:hidden space-y-2.5"
+                role="region"
+                aria-label="Penalty taker ladder"
+              >
+                {setPieceSummary.penaltyTakers.map((taker) => (
+                  <article
+                    key={taker.playerId}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                        #{taker.rank}
+                      </span>
+                      <span className="text-xs text-slate-600 dark:text-slate-400">
+                        {taker.position}
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {taker.name}
+                    </div>
+                    <div className="font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums">
+                      Pen {taker.penalties} · Cmp {taker.composure} · Fin {taker.finishing}
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              <div className="hidden md:block">
+                <DataTable
+                  label="Penalty taker ladder"
+                  containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
+                  rows={setPieceSummary.penaltyTakers}
+                  getRowKey={(t) => t.playerId}
+                  rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                  columns={[
+                    {
+                      id: 'rank',
+                      header: 'Order',
+                      align: 'left',
+                      numeric: true,
+                      cellClassName:
+                        'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                      render: (t) => `#${t.rank}`,
+                    },
+                    {
+                      id: 'player',
+                      header: 'Penalty Taker',
+                      align: 'left',
+                      cellClassName:
+                        'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                      render: (t) => t.name,
+                    },
+                    {
+                      id: 'position',
+                      header: 'Position',
+                      align: 'left',
+                      cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                      render: (t) => t.position,
+                    },
+                    {
+                      id: 'penalties',
+                      header: 'Penalties',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'font-mono font-semibold text-slate-900 dark:text-slate-100',
+                      render: (t) => t.penalties,
+                    },
+                    {
+                      id: 'composure',
+                      header: 'Composure',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'font-mono text-slate-700 dark:text-slate-300',
+                      render: (t) => t.composure,
+                    },
+                    {
+                      id: 'finishing',
+                      header: 'Finishing',
+                      align: 'right',
+                      numeric: true,
+                      cellClassName: 'font-mono text-slate-700 dark:text-slate-300',
+                      render: (t) => t.finishing,
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+          </section>
+        ) : (
+          activeRoutine && (
+            <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
+              {/* Card Header */}
+              <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/70">
+                <div className="flex flex-wrap items-center gap-3 min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
+                    {displayClub} · {activeRoutine.name.split('—')[0]?.trim() || activeRoutine.name}
+                  </SectionHeading>
+
+                  {filteredRoutines.length > 1 && (
+                    <div
+                      role="group"
+                      aria-label="Sub-routine switcher"
+                      className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"
+                    >
+                      {filteredRoutines.map((routine) => {
+                        const isActive = activeRoutine.id === routine.id;
+                        return (
+                          <button
+                            key={routine.id}
+                            type="button"
+                            aria-pressed={isActive}
+                            onClick={() =>
+                              setSelectedRoutineByKey((prev) => ({
+                                ...prev,
+                                [selectionKey]: routine.id,
+                              }))
+                            }
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                              isActive
+                                ? 'bg-emerald-700 text-white shadow-xs'
+                                : 'text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100'
+                            }`}
+                          >
+                            <span>
+                              {routine.subType ||
+                                routine.name.split('—')[1]?.trim() ||
+                                routine.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleExportRoutine(activeRoutine)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-4 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Export .fmf</span>
+                  {activeRoutine.fmfExtension && (
+                    <span className="font-mono type-meta bg-slate-900/50 px-1.5 py-0.5 rounded-md">
+                      {activeRoutine.fmfExtension}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 5. 2-Column Split Inside Routine Card */}
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <aside className="lg:col-span-4 p-4 bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-col justify-between space-y-4">
+                  <div className="space-y-3">
+                    <div>
+                      <span className="type-meta uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                        Active Routine
+                      </span>
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                        {activeRoutine.name.split('—')[1]?.trim() || activeRoutine.name}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+                      <span className="type-meta text-slate-600 dark:text-slate-400">Delivery</span>
+                      <p className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        {activeRoutine.delivery}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-800 text-xs space-y-2">
+                      <div>
+                        <span className="text-slate-600 dark:text-slate-400">
+                          Left Flank Taker:
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                          {activeRoutine.leftTaker}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="text-slate-600 dark:text-slate-400">
+                          Right Flank Taker:
+                        </span>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100 break-words">
+                          {activeRoutine.rightTaker}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg bg-white dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-1">
+                    <div className="flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                      <Crosshair className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="text-xs font-semibold">Calibration Note</span>
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {activeRoutine.auditNote}
+                    </p>
+                  </div>
+                </aside>
+
+                <div className="md:hidden space-y-2.5">
+                  <div role="region" aria-label="Set-piece assignments" className="space-y-2.5">
+                    {activeRoutine.assignments.map((a) => (
+                      <article
+                        key={a.code}
+                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                            {a.code}
+                          </span>
+                          <span className="text-xs text-slate-600 dark:text-slate-400 text-right">
+                            {a.role}
+                          </span>
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
+                          {a.player}
+                        </div>
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words">
+                          {a.instruction}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="hidden md:block lg:col-span-8">
+                  <DataTable
+                    label="Set-piece assignments"
+                    containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
+                    rows={activeRoutine.assignments}
+                    getRowKey={(a) => a.code}
+                    rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                    columns={[
+                      {
+                        id: 'slot',
+                        header: 'Slot',
+                        align: 'left',
+                        numeric: true,
+                        cellClassName:
+                          'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                        render: (a) => a.code,
+                      },
+                      {
+                        id: 'bucket',
+                        header: 'Role Group',
+                        align: 'left',
+                        cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                        render: (a) => a.role,
+                      },
+                      {
+                        id: 'specialist',
+                        header: 'Assigned Specialist',
+                        align: 'left',
+                        cellClassName:
+                          'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                        render: (a) => a.player,
+                      },
+                      {
+                        id: 'instruction',
+                        header: 'Exact FM27 Instruction',
+                        align: 'left',
+                        numeric: true,
+                        cellClassName: 'text-slate-700 dark:text-slate-300',
+                        render: (a) => a.instruction,
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+            </section>
+          )
+        )}
+      </div>
     </div>
   );
 };
