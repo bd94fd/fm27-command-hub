@@ -4,6 +4,7 @@
  */
 
 import type { ChangeEvent } from 'react';
+import type { RecruitmentTarget } from '../types/fmSave';
 import { loadTrackedScoutTargets } from '../services/fmStorage';
 import type {
   BackupImportErrorCode,
@@ -22,6 +23,24 @@ export type { BackupImportErrorCode, CommitFmStateBackupResult, ParsedFmStateBac
 
 export function backupFileName(saveDate: string): string {
   return `fm27-hub-backup-${saveDate.replace(/\//g, '-')}.json`;
+}
+
+export function resolveBackupSaveDate(json: string, fallbackSaveDate: string): string {
+  try {
+    const parsed = JSON.parse(json) as { saveDate?: unknown } | null;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      typeof parsed.saveDate === 'string' &&
+      parsed.saveDate.trim().length > 0
+    ) {
+      return parsed.saveDate.trim();
+    }
+  } catch {
+    // Fall back to the provided saveDate if json is not parseable.
+  }
+  return fallbackSaveDate;
 }
 
 export interface BackupComparisonSummary {
@@ -77,6 +96,8 @@ export function buildBackupComparisonSummary(input: {
 export interface BackupTransferOptions {
   snapshot: PersistableSnapshot;
   clubName?: string;
+  isDemoMode?: boolean;
+  trackedTargets?: RecruitmentTarget[];
   trackedTargetsCount?: number;
   pauseAutosave: () => void;
   cancelPendingRestore: () => void;
@@ -97,6 +118,8 @@ export interface BackupTransfer {
 }
 
 export interface BackupExportDeps {
+  isDemoMode?: boolean;
+  trackedTargets?: RecruitmentTarget[];
   exportStoredJson?: () => Promise<string | null>;
   loadSaveHistory?: () => Promise<
     Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
@@ -114,6 +137,8 @@ export async function runBackupExport(
   deps: BackupExportDeps = {},
 ): Promise<boolean> {
   const {
+    isDemoMode = false,
+    trackedTargets,
     exportStoredJson = () =>
       import('../services/fmBackup').then(({ exportFmStateBackupJson }) =>
         exportFmStateBackupJson(),
@@ -132,30 +157,59 @@ export async function runBackupExport(
     notifyFeedback = emitFeedback,
   } = deps;
 
+  if (isDemoMode) {
+    notifyFeedback({
+      text: 'Demo Mode uses sample club data and cannot be backed up. Import your own save to export a backup.',
+      tone: 'info',
+    });
+    return false;
+  }
+
   try {
-    let json = await exportStoredJson();
-    if (!json && hasPersistableContent(current)) {
+    let json: string | null = null;
+    if (hasPersistableContent(current)) {
       const [saveHistory, fmBackupMod, companionMod] = await Promise.all([
-        loadSaveHistory(),
+        Promise.resolve()
+          .then(() => loadSaveHistory())
+          .catch(() => []),
         buildJson ? Promise.resolve(null) : import('../services/fmBackup'),
         loadCompanionStores ? Promise.resolve(null) : import('../services/companionStores'),
       ]);
       const build = buildJson ?? fmBackupMod!.buildFmStateBackupJson;
       const readCompanion = loadCompanionStores ?? companionMod!.readCompanionStoresForBackup;
+      let resolvedTrackedTargets: RecruitmentTarget[];
+      if (trackedTargets !== undefined) {
+        resolvedTrackedTargets = trackedTargets;
+      } else {
+        try {
+          resolvedTrackedTargets = loadTrackedTargets();
+        } catch {
+          resolvedTrackedTargets = [];
+        }
+      }
+      let companionStores: CompanionStoresBackup;
+      try {
+        companionStores = readCompanion();
+      } catch {
+        companionStores = {};
+      }
       json = build(
         { version: 1, lastSyncedAt: new Date().toISOString(), ...current },
         {
-          trackedScoutTargets: loadTrackedTargets(),
+          trackedScoutTargets: resolvedTrackedTargets,
           saveHistory,
-          companionStores: readCompanion(),
+          companionStores,
         },
       );
+    } else {
+      json = await exportStoredJson();
     }
     if (!json) {
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return false;
     }
-    const downloaded = await downloadFile(json, backupFileName(current.saveDate));
+    const exportSaveDate = resolveBackupSaveDate(json, current.saveDate);
+    const downloaded = await downloadFile(json, backupFileName(exportSaveDate));
     if (downloaded === false) {
       notifyFeedback({
         text: 'Could not export campaign backup. Please try again.',
@@ -448,6 +502,8 @@ export async function confirmPendingBackupRestore(
 export interface BackupTransferControllerState {
   snapshot: PersistableSnapshot;
   clubName?: string;
+  isDemoMode?: boolean;
+  trackedTargets?: RecruitmentTarget[];
   trackedTargetsCount: number;
   pauseAutosave: () => void;
   cancelPendingRestore: () => void;
@@ -485,7 +541,11 @@ export function createBackupTransferController(
   const exportBackup = async () => {
     await runGuardedExport(async () => {
       const d = depsRef.current;
-      await runBackupExport(d.snapshot, d.onExported, deps.exportDeps);
+      await runBackupExport(d.snapshot, d.onExported, {
+        ...deps.exportDeps,
+        isDemoMode: deps.exportDeps?.isDemoMode ?? d.isDemoMode,
+        trackedTargets: deps.exportDeps?.trackedTargets ?? d.trackedTargets,
+      });
     });
   };
 

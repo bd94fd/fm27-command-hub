@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StaffDirectory } from '../components/StaffDirectory';
 import { NAV_TABS } from './navigationUrl';
 import {
   EMPTY_STATE_ACTION,
@@ -80,6 +83,44 @@ test('R239: resolveImportCoverage distinguishes none, squad_view, and full_save 
   assert.match(matchPrep, /PARTIAL_IMPORT_EMPTY_STATES\.matchPrep/);
   const staff = readSrc('src/components/StaffDirectory.tsx');
   assert.match(staff, /PARTIAL_IMPORT_EMPTY_STATES\.staff/);
+});
+
+test('R391: resolveImportCoverage ignores Demo Mode and StaffDirectory hides Try Sample Club when Demo Mode is active', () => {
+  assert.equal(
+    resolveImportCoverage({ hasHydratedFmSave: false, playerCount: 22, isDemoMode: true }),
+    'none',
+  );
+  assert.equal(
+    resolveImportCoverage({ hasHydratedFmSave: false, playerCount: 22, isDemoMode: false }),
+    'squad_view',
+  );
+  assert.equal(
+    resolveImportCoverage({ hasHydratedFmSave: true, playerCount: 22, isDemoMode: true }),
+    'full_save',
+  );
+
+  const demoEmptyStaffHtml = renderToStaticMarkup(
+    React.createElement(StaffDirectory, {
+      staff: [],
+      importCoverage: resolveImportCoverage({
+        hasHydratedFmSave: false,
+        playerCount: 22,
+        isDemoMode: true,
+      }),
+      clubName: 'FC Northbridge',
+      onSelectStaff: () => {},
+      onRequestImport: () => {},
+      onTrySampleClub: undefined,
+    }),
+  );
+  assert.match(demoEmptyStaffHtml, /FC Northbridge · Backroom Staff/);
+  assert.match(demoEmptyStaffHtml, /No staff loaded yet/);
+  assert.doesNotMatch(demoEmptyStaffHtml, /Squad view loaded/);
+  assert.doesNotMatch(demoEmptyStaffHtml, /Try Sample Club/);
+
+  const appMainContent = readSrc('src/components/shell/AppMainContent.tsx');
+  assert.match(appMainContent, /resolveImportCoverage\(\{[\s\S]*?isDemoMode/);
+  assert.match(appMainContent, /isDemoMode \? undefined : onTrySampleClub/);
 });
 
 test('every tab renders the shared panel instead of its own wording', () => {

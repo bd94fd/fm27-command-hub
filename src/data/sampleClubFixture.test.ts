@@ -15,6 +15,11 @@ import { parseFmStructuredExport } from '../utils/fmFileImporter.ts';
 import { EmptyStatePanel } from '../components/EmptyStatePanel.tsx';
 import { EMPTY_STATES } from '../utils/emptyStateCopy.ts';
 import { DemoModeBanner } from '../components/shell/DemoModeBanner.tsx';
+import {
+  classifyStaffDepartment,
+  STAFF_ATTRIBUTE_LABELS,
+  type StaffDepartmentGroup,
+} from '../utils/staffRatings.ts';
 
 const readText = (relPath: string) => readFileSync(path.join(process.cwd(), relPath), 'utf8');
 const SAMPLE_CLUB_FIXTURE = JSON.parse(
@@ -96,7 +101,60 @@ test('R306: campaignFromSampleClub enters isolated demo mode and clearedCampaign
   assert.equal(cleared.isDemoMode, false);
   assert.equal(cleared.players.length, 0);
   assert.equal(cleared.matches.length, 0);
+  assert.equal(cleared.staff.length, 0);
   assert.equal(cleared.clubName, undefined);
+});
+
+test('R391: SAMPLE_CLUB_FIXTURE populates valid backroom staff across all departments and falls back cleanly when omitted', () => {
+  const staff = SAMPLE_CLUB_FIXTURE.staff ?? [];
+  assert.ok(staff.length >= 12, `expected at least 12 sample staff records, got ${staff.length}`);
+
+  const ids = new Set<string>();
+  const departments = new Set<StaffDepartmentGroup>();
+  const attrKeys = Object.keys(STAFF_ATTRIBUTE_LABELS) as Array<
+    keyof typeof STAFF_ATTRIBUTE_LABELS
+  >;
+
+  for (const member of staff) {
+    assert.ok(!ids.has(member.id), `duplicate staff id ${member.id}`);
+    ids.add(member.id);
+    assert.equal(member.club, SAMPLE_CLUB_FIXTURE.clubName);
+    assert.ok(member.name.length > 0);
+    assert.ok(member.role.length > 0);
+    assert.ok(member.age >= 25 && member.age <= 75, `unrealistic age for ${member.name}`);
+    assert.match(member.expires, /^\d{2}\/\d{2}\/\d{4}$/, `invalid expiry date for ${member.name}`);
+    assert.ok(
+      member.wagePw === null || (Number.isFinite(member.wagePw) && member.wagePw > 0),
+      `invalid wagePw for ${member.name}: ${String(member.wagePw)}`,
+    );
+
+    departments.add(classifyStaffDepartment(member));
+
+    for (const key of attrKeys) {
+      const val = member.attributes[key];
+      assert.ok(
+        Number.isInteger(val) && val >= 1 && val <= 20,
+        `attribute ${key} out of 1-20 integer range for ${member.name}: ${String(val)}`,
+      );
+    }
+
+    const rawKeys = Object.keys(member as unknown as Record<string, unknown>);
+    for (const forbidden of ['ca', 'pa', 'currentAbility', 'potentialAbility']) {
+      assert.ok(!rawKeys.includes(forbidden), `forbidden raw field ${forbidden} on ${member.name}`);
+    }
+  }
+
+  for (const requiredDept of ['coaching', 'scouting', 'medical', 'board'] as const) {
+    assert.ok(departments.has(requiredDept), `missing sample staff department: ${requiredDept}`);
+  }
+
+  const demo = campaignFromSampleClub(SAMPLE_CLUB_FIXTURE);
+  assert.equal(demo.staff.length, staff.length);
+  assert.deepEqual(demo.staff, staff);
+
+  const { staff: _omitted, ...partialFixture } = SAMPLE_CLUB_FIXTURE;
+  const partialDemo = campaignFromSampleClub(partialFixture);
+  assert.deepEqual(partialDemo.staff, []);
 });
 
 test('R306: public starter CSV template matches fixture headers exactly and parses cleanly', () => {

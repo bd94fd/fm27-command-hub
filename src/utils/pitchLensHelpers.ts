@@ -177,6 +177,9 @@ export function buildPitchTileLensBadge(
         ariaLabel: `Match sharpness ${Math.round(dur.sharpness)}%`,
       };
     }
+    if (dur.label === 'Unrated') {
+      return { text: '--', tone: 'slate', ariaLabel: 'Durability unrated' };
+    }
     return {
       text: dur.label === 'Ironman' ? 'Fit' : dur.label === 'Durable' ? 'OK' : 'Warn',
       tone: dur.label === 'Ironman' ? 'emerald' : dur.label === 'Durable' ? 'sky' : 'amber',

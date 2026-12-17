@@ -65,7 +65,9 @@ type LazyBackupController = Pick<
 export function useBackupTransfer({
   snapshot,
   clubName,
-  trackedTargetsCount = 0,
+  isDemoMode = false,
+  trackedTargets,
+  trackedTargetsCount = trackedTargets?.length ?? 0,
   pauseAutosave,
   cancelPendingRestore,
   resumeAutosave,
@@ -80,6 +82,8 @@ export function useBackupTransfer({
   const depsRef = useRef<BackupTransferControllerState>({
     snapshot,
     clubName,
+    isDemoMode,
+    trackedTargets,
     trackedTargetsCount,
     pauseAutosave,
     cancelPendingRestore,
@@ -92,6 +96,8 @@ export function useBackupTransfer({
   depsRef.current = {
     snapshot,
     clubName,
+    isDemoMode,
+    trackedTargets,
     trackedTargetsCount,
     pauseAutosave,
     cancelPendingRestore,

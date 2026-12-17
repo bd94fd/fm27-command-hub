@@ -523,37 +523,39 @@ export function AppHeader({
                       <span>Share</span>
                     </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setOverflowOpen(false);
-                        onExportBackup();
-                      }}
-                      disabled={isExportingBackup}
-                      aria-busy={isExportingBackup || undefined}
-                      aria-label={
-                        isExportingBackup
-                          ? 'Backing up… exporting campaign backup'
-                          : 'Backup: export campaign snapshot as a file'
-                      }
-                      title={
-                        isExportingBackup
-                          ? 'Exporting campaign backup…'
-                          : 'Export campaign snapshot as a backup file'
-                      }
-                      className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      {isExportingBackup ? (
-                        <Loader2
-                          className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      )}
-                      <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
-                    </button>
+                    {!isDemoMode && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOverflowOpen(false);
+                          onExportBackup();
+                        }}
+                        disabled={isExportingBackup}
+                        aria-busy={isExportingBackup || undefined}
+                        aria-label={
+                          isExportingBackup
+                            ? 'Backing up… exporting campaign backup'
+                            : 'Backup: export campaign snapshot as a file'
+                        }
+                        title={
+                          isExportingBackup
+                            ? 'Exporting campaign backup…'
+                            : 'Export campaign snapshot as a backup file'
+                        }
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {isExportingBackup ? (
+                          <Loader2
+                            className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 animate-spin shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        )}
+                        <span>{isExportingBackup ? 'Backing up…' : 'Backup'}</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"

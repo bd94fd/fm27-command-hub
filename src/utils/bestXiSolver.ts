@@ -5,6 +5,7 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, DeepTacticRecord } from '../types/fmSave';
+import { readPlayerAttribute } from './attributeValidity';
 import {
   doesPlayerMatchRolePositionGroup,
   Fm27RoleItem,
@@ -20,9 +21,9 @@ export type FormationPresetKey = '4-3-3 DM Wide' | '4-2-3-1 DM AM Wide' | '4-4-2
 
 export interface PlayerDurabilityProfile {
   score: number;
-  label: 'Ironman' | 'Durable' | 'Manage Load' | 'Low Sharpness' | 'Injury-Prone';
-  stamina: number;
-  naturalFitness: number;
+  label: 'Ironman' | 'Durable' | 'Manage Load' | 'Low Sharpness' | 'Injury-Prone' | 'Unrated';
+  stamina: number | null;
+  naturalFitness: number | null;
   sharpness: number | null;
   isInjuryProne: boolean;
   summary: string;
@@ -34,8 +35,8 @@ export interface PlayerDurabilityProfile {
  * single-day Condition % that fluctuates every in-game day.
  */
 export function computeDurabilityProfile(player: PlayerRecord): PlayerDurabilityProfile {
-  const stamina = Number(player.attributes?.stamina) || 10;
-  const naturalFitness = Number(player.attributes?.naturalFitness) || 10;
+  const stamina = readPlayerAttribute(player, 'stamina');
+  const naturalFitness = readPlayerAttribute(player, 'naturalFitness');
   const sharpness =
     typeof player.sharpness === 'number' && Number.isFinite(player.sharpness)
       ? Math.round(player.sharpness)
@@ -44,11 +45,26 @@ export function computeDurabilityProfile(player: PlayerRecord): PlayerDurability
     player.scoutBadges?.some((b) => b.toLowerCase().includes('injury')),
   );
 
-  // Weighted durability score (0–100): Stamina (45%) + Natural Fitness (35%) + Sharpness (20%)
-  const staScore = (Math.min(20, Math.max(1, stamina)) / 20) * 100;
-  const nfScore = (Math.min(20, Math.max(1, naturalFitness)) / 20) * 100;
-  const sharpScore = sharpness !== null ? sharpness : 80;
-  const rawScore = Math.round(staScore * 0.45 + nfScore * 0.35 + sharpScore * 0.2);
+  // Weighted durability score (0–100) from decoded components only:
+  // Stamina (45%) + Natural Fitness (35%) + Sharpness (20%), re-normalized to available weights.
+  let weightedSum = 0;
+  let totalWeight = 0;
+  if (stamina !== null) {
+    weightedSum += (stamina / 20) * 100 * 0.45;
+    totalWeight += 0.45;
+  }
+  if (naturalFitness !== null) {
+    weightedSum += (naturalFitness / 20) * 100 * 0.35;
+    totalWeight += 0.35;
+  }
+  if (sharpness !== null) {
+    weightedSum += sharpness * 0.2;
+    totalWeight += 0.2;
+  } else if (totalWeight > 0) {
+    weightedSum += 80 * 0.2;
+    totalWeight += 0.2;
+  }
+  const rawScore = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 50;
   const score = Math.max(10, Math.min(100, isInjuryProne ? rawScore - 12 : rawScore));
 
   let label: PlayerDurabilityProfile['label'] = 'Durable';
@@ -56,14 +72,25 @@ export function computeDurabilityProfile(player: PlayerRecord): PlayerDurability
     label = 'Injury-Prone';
   } else if (sharpness !== null && sharpness < 65) {
     label = 'Low Sharpness';
-  } else if (stamina <= 10 || naturalFitness <= 9) {
+  } else if (
+    (stamina !== null && stamina <= 10) ||
+    (naturalFitness !== null && naturalFitness <= 9)
+  ) {
     label = 'Manage Load';
-  } else if (stamina >= 14 && naturalFitness >= 13 && (sharpness === null || sharpness >= 80)) {
+  } else if (stamina === null && naturalFitness === null) {
+    label = 'Unrated';
+  } else if (
+    stamina !== null &&
+    stamina >= 14 &&
+    naturalFitness !== null &&
+    naturalFitness >= 13 &&
+    (sharpness === null || sharpness >= 80)
+  ) {
     label = 'Ironman';
   }
 
   const sharpPart = sharpness !== null ? `Sharp ${sharpness}%` : 'Sharp --';
-  const summary = `Sta ${stamina} · NatFit ${naturalFitness} · ${sharpPart}${isInjuryProne ? ' · Injury-Prone' : ''}`;
+  const summary = `Sta ${stamina ?? '--'} · NatFit ${naturalFitness ?? '--'} · ${sharpPart}${isInjuryProne ? ' · Injury-Prone' : ''}`;
 
   return {
     score,
