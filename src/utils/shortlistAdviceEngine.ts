@@ -17,6 +17,7 @@ import type {
 } from '../types/fmSave';
 import { ClubDnaPillarWeights, evaluatePlayerClubDna } from './clubDnaEngine';
 import { evaluateDualPhaseRoles } from './dualPhaseRoleEngine';
+import { parseFmDate } from './fmDate';
 import {
   buildScoutTargetPlayerRecord,
   buildTargetVsStarterComparison,
@@ -391,8 +392,15 @@ function evaluateBudgetGate(
       ? target.transferValue
       : null;
 
+  const effectiveExpiryMonths =
+    target.contractExpiryMonths > 0
+      ? target.contractExpiryMonths
+      : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
+        ? 1
+        : 0;
+
   let estimatedFee: number | null;
-  if (target.isFreeAgent || (target.contractExpiryMonths > 0 && target.contractExpiryMonths <= 6)) {
+  if (target.isFreeAgent || (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6)) {
     estimatedFee = 0;
   } else if (minReleaseClause && (!rawTransferVal || minReleaseClause < rawTransferVal)) {
     estimatedFee = minReleaseClause;
@@ -429,10 +437,10 @@ function evaluateBudgetGate(
       ),
     );
     feeLabel = '£0 Free Transfer';
-  } else if (target.contractExpiryMonths > 0 && target.contractExpiryMonths <= 6) {
+  } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6) {
     dealRoute = 'pre_contract';
     expectedWagePw = knownDemandedWage > 0 ? knownDemandedWage : currentClubWage;
-    feeLabel = `£0 Pre-Contract (${target.contractExpiryMonths}m left)`;
+    feeLabel = `£0 Pre-Contract (${effectiveExpiryMonths}m left)`;
   } else if (target.transferValueState === 'capped') {
     // R141: Never turn a Not For Sale player into a speculative £0 Loan Path
     dealRoute = 'not_for_sale';
@@ -543,7 +551,7 @@ function evaluateBudgetGate(
           ? `£0 fee · est. £${expectedWagePw.toLocaleString()}/wk (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves £${Math.abs(netWeeklyWageDelta).toLocaleString()}/wk vs ${incumbent.name}` : `within budget`})`
           : `£0 Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
-      budgetSummary = `£0 Pre-Contract (${target.contractExpiryMonths}m left) · current club wage £${currentWage.toLocaleString()}/wk (check domestic rules, interest & wage demand)`;
+      budgetSummary = `£0 Pre-Contract (${effectiveExpiryMonths}m left) · current club wage £${currentWage.toLocaleString()}/wk (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
       budgetSummary = `1-season loan enquiry only · parent club wage £${currentWage.toLocaleString()}/wk (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
@@ -551,8 +559,8 @@ function evaluateBudgetGate(
     }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
-    if (!feePasses && target.contractExpiryMonths > 6) {
-      const monthsToBosman = Math.max(1, target.contractExpiryMonths - 6);
+    if (!feePasses && effectiveExpiryMonths > 6) {
+      const monthsToBosman = Math.max(1, effectiveExpiryMonths - 6);
       whenViableNote =
         target.age !== null && target.age <= 23
           ? `Check if loan-listed for a 1-season stopgap (ask parent club for terms), or revisit in ${monthsToBosman}m near his pre-contract window.`
@@ -1058,7 +1066,13 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       dealStructureAdvice =
         'Offer a 2-week Free Trial first and Ask Agent About Availability in FM27 to confirm interest, wage demand, signing fee, and any U23 compensation.';
     } else if (budget.dealRoute === 'pre_contract') {
-      dealStructureAdvice = `Check domestic Bosman eligibility (${target.contractExpiryMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
+      const adviceMonths =
+        target.contractExpiryMonths > 0
+          ? target.contractExpiryMonths
+          : target.contractExpiryMonths === 0 && parseFmDate(target.expires) !== null
+            ? 1
+            : 0;
+      dealStructureAdvice = `Check domestic Bosman eligibility (${adviceMonths}m left) and Ask Agent in FM27 for interest & wage demands before offering a pre-contract.`;
     } else if (budget.dealRoute === 'loan_option') {
       dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
     } else {

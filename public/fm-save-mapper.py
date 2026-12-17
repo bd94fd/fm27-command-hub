@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=68"
+MAPPER_CACHE_BUSTER = "?v=69"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -1012,9 +1012,9 @@ def _months_until(target_date: Any, game_date: Any) -> int:
         return 0
     if isinstance(target_date, date) and isinstance(game_date, date):
         diff_days = (target_date - game_date).days
-        if diff_days <= 0:
+        if diff_days < 0:
             return 0
-        return max(0, round(diff_days / 30.4375))
+        return max(1, round(diff_days / 30.4375))
     return 12
 
 
@@ -3921,10 +3921,10 @@ def _build_shortlist_target_dict(
     contract_end = getattr(contract, "end", None) if contract else None
     contract_months = _int(
         getattr(p, "contract_expiry_months", None),
-        _months_until(contract_end, game_date) if contract_end else (0 if is_unattached else 12),
+        _months_until(contract_end, game_date) if contract_end else 0,
     )
     if contract_months is None:
-        contract_months = 0 if is_unattached else 12
+        contract_months = 0
 
     is_free_agent = is_unattached or (contract is None and not club_name_raw)
     is_already_on_loan = bool(getattr(p, "on_loan", False))

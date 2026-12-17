@@ -43,6 +43,7 @@ export interface ShortlistTargetSnapshot {
   transferValueState?: ShortlistTargetValueState;
   currentWagePw: number | null;
   contractExpiryMonths: number;
+  expires?: string | null;
   isFreeAgent: boolean;
   minReleaseClause: number | null;
 }
@@ -95,6 +96,8 @@ function normalizeShortlistTargetsMap(
       typeof entry.contractExpiryMonths === 'number' && Number.isFinite(entry.contractExpiryMonths)
         ? Math.max(0, Math.round(entry.contractExpiryMonths))
         : 0;
+    const expires =
+      typeof entry.expires === 'string' && entry.expires.trim() ? entry.expires.trim() : undefined;
 
     result[cleanUid] = {
       uid: cleanUid,
@@ -104,6 +107,7 @@ function normalizeShortlistTargetsMap(
       ...(transferValueState ? { transferValueState } : {}),
       currentWagePw: parseNullableFiniteNumber(entry.currentWagePw),
       contractExpiryMonths,
+      ...(expires ? { expires } : {}),
       isFreeAgent: Boolean(entry.isFreeAgent),
       minReleaseClause: parseNullableFiniteNumber(entry.minReleaseClause),
     };
