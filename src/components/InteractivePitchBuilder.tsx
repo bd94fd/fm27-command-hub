@@ -9,6 +9,7 @@ import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -1248,18 +1249,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           )}
 
           {/* Compact Rest Defence Score Pill */}
-          <span
-            className={`hidden sm:inline-flex rounded-full px-2.5 py-1 font-mono type-meta font-semibold border whitespace-nowrap shrink-0 ${
+          <StatusBadge
+            tone={
               restDefenseMatrix.stabilityScore >= 75
-                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                ? 'positive'
                 : restDefenseMatrix.stabilityScore >= 58
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
-                  : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35'
-            }`}
+                  ? 'warning'
+                  : 'critical'
+            }
+            className="hidden sm:inline-flex font-mono shrink-0"
           >
             {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
             {restDefenseMatrix.stabilityScore}
-          </span>
+          </StatusBadge>
 
           {guardrails.length > 0 && (
             <span className="hidden xl:inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0">
@@ -1402,18 +1404,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 })}
               </div>
             )}
-            <span
-              className={`inline-flex rounded-full px-3 py-1 font-mono type-meta font-semibold border whitespace-nowrap ${
+            <StatusBadge
+              tone={
                 restDefenseMatrix.stabilityScore >= 75
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35'
+                  ? 'positive'
                   : restDefenseMatrix.stabilityScore >= 58
-                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35'
-                    : 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35'
-              }`}
+                    ? 'warning'
+                    : 'critical'
+              }
+              className="font-mono"
             >
               {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
               {restDefenseMatrix.stabilityScore}
-            </span>
+            </StatusBadge>
             {onOpenShareTactics && (
               <button
                 type="button"
@@ -2495,10 +2498,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     Cover ({selectedSlotCoverCandidates.length})
                   </button>
                   {selectedSlot.player && (
-                    <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 shrink-0">
+                    <StatusBadge tone="positive" className="font-mono shrink-0">
                       Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
                       {selectedSlot.oopFitPct}%)
-                    </span>
+                    </StatusBadge>
                   )}
                 </div>
               </div>

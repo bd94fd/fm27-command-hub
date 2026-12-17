@@ -25,6 +25,7 @@ export interface StatusBadgeProps {
   title?: string;
   ariaLabel?: string;
   className?: string;
+  'data-testid'?: string;
 }
 
 const SIZE_CLASSES: Readonly<Record<StatusBadgeSize, string>> = {
@@ -41,10 +42,12 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   title,
   ariaLabel,
   className = '',
+  'data-testid': dataTestId,
 }) => {
   const toneClass = interactive ? getStatusInteractiveBadgeClass(tone) : getStatusBadgeClass(tone);
   return (
     <span
+      data-testid={dataTestId}
       title={title}
       aria-label={ariaLabel}
       className={`inline-flex items-center gap-1 rounded-md border whitespace-nowrap ${SIZE_CLASSES[size]} ${toneClass} ${className}`.trim()}

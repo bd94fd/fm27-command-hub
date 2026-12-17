@@ -51,6 +51,8 @@ import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { PersonalPlaybookManager } from './playbook/PersonalPlaybookManager';
 import { LabeledInput, LabeledTextarea } from './form/FormField';
 import { IconButton } from './IconButton';
+import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 import { useRovingTablist } from '../hooks/useRovingTablist';
 
 interface KnowledgeBasePanelProps {
@@ -70,6 +72,18 @@ const DRAWER_TAB_ORDER: readonly DrawerTab[] = ['mechanics', 'roles', 'playbook'
 const CATEGORIES: Array<'All' | KnowledgeCategory> = ['All', ...KNOWLEDGE_CATEGORIES];
 
 const TIER_META = VERIFICATION_TIER_META;
+
+function getVerificationTierTone(tier: VerificationTier): SemanticTone {
+  switch (tier) {
+    case 'developer-primary':
+      return 'positive';
+    case 'reproducible-test':
+    case 'community-benchmark':
+      return 'info';
+    case 'personal-heuristic':
+      return 'warning';
+  }
+}
 
 const TIER_FILTERS: Array<'All' | VerificationTier> = ['All', ...VERIFICATION_TIERS];
 
@@ -425,55 +439,63 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       </button>
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-1.5">
-                    {CATEGORIES.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setSelectedCategory(cat)}
-                        className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-medium transition cursor-pointer ${
-                          selectedCategory === cat
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                            : 'bg-slate-800/70 text-slate-400 border border-slate-700/60 hover:text-slate-200'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
                   <div
-                    className="flex flex-wrap items-center gap-1.5"
+                    className="flex flex-wrap gap-1.5"
                     role="group"
-                    aria-label="Filter by verification tier"
+                    aria-label="Filter by category"
                   >
-                    {TIER_FILTERS.map((tier) => {
-                      const active = selectedTier === tier;
-                      const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
+                    {CATEGORIES.map((cat) => {
+                      const active = selectedCategory === cat;
                       return (
                         <button
-                          key={tier}
+                          key={cat}
                           type="button"
-                          onClick={() => setSelectedTier(tier)}
-                          className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-medium border transition cursor-pointer ${
+                          aria-pressed={active}
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                             active
-                              ? tier === 'All'
-                                ? 'bg-slate-100 text-slate-900 border-white'
-                                : TIER_META[tier].badgeClass
-                              : 'surface-recessed text-slate-400 hover:text-slate-200'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
                           }`}
                         >
-                          {label}
+                          {cat}
                         </button>
                       );
                     })}
                   </div>
-                  <div
-                    className="flex flex-wrap items-center gap-2 pt-0.5"
-                    role="group"
-                    aria-label="Filter by lifecycle status"
-                  >
-                    <span className="type-meta font-medium text-slate-400">Status:</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Filter by verification tier"
+                    >
+                      <span className="type-meta font-medium text-slate-400">Tier:</span>
+                      {TIER_FILTERS.map((tier) => {
+                        const active = selectedTier === tier;
+                        const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
+                        return (
+                          <button
+                            key={tier}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setSelectedTier(tier)}
+                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                              active
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Filter by lifecycle status"
+                    >
+                      <span className="type-meta font-medium text-slate-400">Status:</span>
                       {STATUS_FILTERS.map((opt) => {
                         const active = selectedStatus === opt.id;
                         return (
@@ -482,10 +504,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             type="button"
                             aria-pressed={active}
                             onClick={() => setSelectedStatus(opt.id)}
-                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-full px-3 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
                               active
-                                ? 'bg-emerald-700 text-white border-emerald-500'
-                                : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:text-white'
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
                             }`}
                           >
                             {opt.label}
@@ -502,15 +524,15 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 open={shouldAutoOpenRatingsGuide(query)}
                 className="group rounded-xl border border-emerald-500/30 surface-recessed"
               >
-                <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-[44px] desktop-shell:min-h-[34px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-2 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center gap-2">
                     <BookOpen className="h-4 w-4 shrink-0" />
                     How Ratings &amp; Scores Work
                   </span>
-                  <span className="text-micro font-normal text-slate-400 group-open:hidden">
+                  <span className="type-meta font-normal text-slate-400 group-open:hidden">
                     Tap to read guide
                   </span>
-                  <span className="text-micro font-normal text-slate-400 hidden group-open:inline">
+                  <span className="type-meta font-normal text-slate-400 hidden group-open:inline">
                     Hide guide
                   </span>
                 </summary>
@@ -528,12 +550,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="text-xs font-bold text-white">{item.title}</div>
-                            {itemTier && (
-                              <span
-                                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${itemTier.badgeClass}`}
-                              >
+                            {item.verificationTier && itemTier && (
+                              <StatusBadge tone={getVerificationTierTone(item.verificationTier)}>
                                 {itemTier.label}
-                              </span>
+                              </StatusBadge>
                             )}
                           </div>
                           {item.patchNote && (
@@ -615,16 +635,14 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-emerald-300">
+                            <StatusBadge tone="positive" className="uppercase tracking-wider">
                               {entry.category}
-                            </span>
-                            <span
-                              className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${tierInfo.badgeClass}`}
-                            >
+                            </StatusBadge>
+                            <StatusBadge tone={getVerificationTierTone(entry.verificationTier)}>
                               {tierInfo.label}
-                            </span>
+                            </StatusBadge>
                           </div>
-                          <span className="text-micro font-mono text-slate-400">
+                          <span className="type-meta font-mono text-slate-400">
                             v{entry.introducedInBuild}–{entry.lastVerifiedBuild} · Verified{' '}
                             {entry.verifiedDate}
                           </span>

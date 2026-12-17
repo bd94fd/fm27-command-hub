@@ -140,6 +140,29 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
         /\bmin-h-\[44px\]/,
         `Filter chip "${chip.textContent}" must declare min-h-[44px] for mobile touch targets`,
       );
+      assert.match(
+        chip.className,
+        /\brounded-md\b/,
+        `Filter chip "${chip.textContent}" must use unified rounded-md geometry`,
+      );
+      assert.match(
+        chip.className,
+        /\btype-meta\b/,
+        `Filter chip "${chip.textContent}" must use 12px type-meta typography`,
+      );
+    }
+
+    // Active chips across Category, Tier, and Status all share the translucent emerald active style
+    const activeChips = chipButtons.filter((chip) => chip.getAttribute('aria-pressed') === 'true');
+    assert.equal(
+      activeChips.length,
+      3,
+      'Expected one active chip per filter group (Category, Tier, Status)',
+    );
+    for (const activeChip of activeChips) {
+      assert.match(activeChip.className, /\bbg-emerald-500\/15\b/);
+      assert.match(activeChip.className, /\bborder-emerald-500\/40\b/);
+      assert.match(activeChip.className, /\btext-emerald-300\b/);
     }
   });
 });

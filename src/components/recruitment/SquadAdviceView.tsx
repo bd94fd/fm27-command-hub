@@ -17,7 +17,8 @@ import {
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
-import { verdictBadgeClass } from './recruitmentBadges';
+import { StatusBadge } from '../ui/StatusBadge';
+import { getTransferVerdictTone } from '../../design/statusTokens';
 import type { PlayerAdviceItem } from './recruitmentTypes';
 import { useCurrency } from '../../context/CurrencyContext';
 
@@ -195,25 +196,24 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                   <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:shrink-0">
                     {(p.status === 'Surplus' ||
                       /surplus/i.test(p.contractDetails?.promisedPlayingTime || '')) && (
-                      <span
+                      <StatusBadge
+                        tone="critical"
                         title="Player is marked Surplus To Requirements in your FM27 save"
-                        className="rounded-full border border-rose-500/60 bg-rose-500/20 px-2 py-0.5 type-meta font-bold uppercase tracking-wide text-rose-200"
+                        className="uppercase tracking-wide"
                       >
                         In-Game: Surplus
-                      </span>
+                      </StatusBadge>
                     )}
-                    <span
+                    <StatusBadge
+                      tone={getTransferVerdictTone(item.verdict)}
                       title={
                         item.verdict === 'Sell / Transfer List'
                           ? 'App recommendation based on squad depth, wages, and age'
                           : undefined
                       }
-                      className={`rounded-full border px-2.5 py-0.5 type-meta font-bold ${verdictBadgeClass(
-                        item.verdict,
-                      )}`}
                     >
                       {item.verdict === 'Sell / Transfer List' ? 'App Advice: Sell' : item.verdict}
-                    </span>
+                    </StatusBadge>
                   </div>
                 </div>
 

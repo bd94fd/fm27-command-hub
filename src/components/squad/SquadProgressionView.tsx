@@ -4,6 +4,7 @@ import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
 import { SectionHeading } from '../ui/SectionHeading';
+import { StatusBadge } from '../ui/StatusBadge';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
@@ -449,9 +450,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                         <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-800 dark:text-emerald-300 font-semibold">
                           DNA Fit {n.clubDnaFitPct}% ({n.bestArchetypeShortLabel})
                         </span>
-                        <span className="rounded-md bg-indigo-500/15 border border-indigo-500/35 px-1.5 py-0.5 text-indigo-800 dark:text-indigo-300">
+                        <StatusBadge tone="info" className="font-mono">
                           Phys {n.physicalEngineScore}/100
-                        </span>
+                        </StatusBadge>
                         <span className="text-slate-600 dark:text-slate-400">
                           Det {n.determination} · Pac {n.pace}
                         </span>

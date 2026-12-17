@@ -20,6 +20,7 @@ import type { FmSaveProgressStage } from '../services/fmSaveReader';
 import { isMobileUserAgent } from '../utils/decodeTarget';
 import { PLAYER_COPY, resolveSaveImportStageCopy } from '../utils/playerCopyCatalog';
 import { formatBytesMb, formatEtaSeconds, formatTransferSpeed } from '../utils/uploadMetrics';
+import { StatusBadge } from './ui/StatusBadge';
 
 interface FmUploadProgressCardProps {
   stage: FmSaveProgressStage;
@@ -101,10 +102,9 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
                     : resolvedCopy.title}
               </span>
               {wakeLockActive && !isPaused && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-2xs font-medium text-emerald-300">
-                  <Sun className="w-2.5 h-2.5" />
+                <StatusBadge tone="positive" icon={<Sun className="w-2.5 h-2.5" />}>
                   Screen awake
-                </span>
+                </StatusBadge>
               )}
             </div>
 

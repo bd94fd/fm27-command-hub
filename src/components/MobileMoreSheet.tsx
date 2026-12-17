@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getFocusableElements } from './MobileSheetFrame';
+import { StatusBadge } from './ui/StatusBadge';
 import {
   BookOpen,
   Briefcase,
@@ -635,23 +636,12 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold border ${
-                    isOnline
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/15 text-amber-200 border-amber-500/35'
-                  }`}
+                <StatusBadge
+                  tone={isOnline ? 'positive' : 'warning'}
+                  icon={isOnline ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
                 >
-                  {isOnline ? (
-                    <>
-                      <Wifi className="w-3 h-3" /> Online
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="w-3 h-3" /> Offline
-                    </>
-                  )}
-                </span>
+                  {isOnline ? 'Online' : 'Offline'}
+                </StatusBadge>
                 {storageDetailsOpen ? (
                   <ChevronUp className="w-4 h-4 text-slate-400" />
                 ) : (
@@ -680,21 +670,21 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                       <span className="whitespace-normal break-words">
                         {PRIVACY_COPY.usageSignalsLabel}
                       </span>
-                      <span
-                        className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-2xs font-semibold border ${
+                      <StatusBadge
+                        tone={
                           browserPrivacyOptOut
-                            ? 'bg-amber-500/15 text-amber-200 border-amber-500/35'
+                            ? 'warning'
                             : effectiveUsageSignalsEnabled
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                              : 'bg-slate-800 text-slate-300 border-slate-700'
-                        }`}
+                              ? 'positive'
+                              : 'neutral'
+                        }
                       >
                         {browserPrivacyOptOut
                           ? 'Paused (DNT/GPC)'
                           : effectiveUsageSignalsEnabled
                             ? 'On'
                             : 'Off'}
-                      </span>
+                      </StatusBadge>
                     </span>
                     <span className="block text-2xs text-slate-400 whitespace-normal break-words">
                       {PRIVACY_COPY.usageSignalsSubline}

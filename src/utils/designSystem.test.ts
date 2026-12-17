@@ -136,19 +136,16 @@ test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions 
   }
 });
 
-test('R236 status palette gate: zero non-canonical hue classes outside R237-owned parallel files', () => {
-  const R237_PARALLEL_HUE_ALLOWLIST = new Set([
-    'src/components/MatchPrepCard.tsx',
-    'src/components/squad/SquadProgressionView.tsx',
-  ]);
+test('R236/R365 status palette gate: zero non-canonical hue classes in components or utils', () => {
   const nonCanonicalHueRe =
     /\b(?:bg|text|border|ring|from|to|via)-(?:purple|teal|indigo|cyan|orange|violet)-\d+/g;
   const offenders: string[] = [];
 
   for (const { file, text } of sources()) {
     const rel = file.replace(/\\/g, '/');
-    if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
-    if (R237_PARALLEL_HUE_ALLOWLIST.has(rel)) continue;
+    const isComponent = rel.startsWith('src/components/') && rel.endsWith('.tsx');
+    const isUtil = rel.startsWith('src/utils/') && rel.endsWith('.ts');
+    if (!isComponent && !isUtil) continue;
     const matches = text.match(nonCanonicalHueRe);
     if (matches) {
       offenders.push(`${rel}: ${[...new Set(matches)].join(', ')}`);

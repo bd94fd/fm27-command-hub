@@ -19,6 +19,8 @@ import { DataTable, type DataTableColumn } from './DataTable';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -344,14 +346,17 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             <div className="flex flex-col items-end gap-0.5">
               <div className="text-slate-300">{headline.label}</div>
               {headline.stars === null ? (
-                <span className="inline-flex items-center rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 font-mono tabular-nums font-bold text-slate-400">
+                <StatusBadge tone="neutral" className="font-mono tabular-nums">
                   --
-                </span>
+                </StatusBadge>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono tabular-nums font-bold text-amber-300">
-                  <Star className="h-3 w-3" />
+                <StatusBadge
+                  tone="warning"
+                  icon={<Star className="h-3 w-3" />}
+                  className="font-mono tabular-nums"
+                >
                   {formatStars(headline.stars)}
-                </span>
+                </StatusBadge>
               )}
             </div>
           );
@@ -377,10 +382,13 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             <div className="inline-flex items-center justify-end gap-1.5">
               <span>{formatContractExpiry(s.expires)}</span>
               {expiringSoon && (
-                <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 type-meta font-sans font-semibold text-amber-300">
-                  <Clock className="h-2.5 w-2.5" />
+                <StatusBadge
+                  tone="warning"
+                  icon={<Clock className="h-2.5 w-2.5" />}
+                  className="font-sans"
+                >
                   Expiring
-                </span>
+                </StatusBadge>
               )}
             </div>
           );
@@ -530,14 +538,17 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                             {s.name}
                           </span>
                           {headline.stars === null ? (
-                            <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 font-mono text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
+                            <StatusBadge tone="neutral" className="font-mono shrink-0">
                               {MISSING_VALUE}
-                            </span>
+                            </StatusBadge>
                           ) : (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0">
-                              <Star className="h-3 w-3" />
+                            <StatusBadge
+                              tone="warning"
+                              icon={<Star className="h-3 w-3" />}
+                              className="font-mono shrink-0"
+                            >
                               {formatStars(headline.stars)}
-                            </span>
+                            </StatusBadge>
                           )}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 type-meta min-w-0">
@@ -558,16 +569,22 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
                             {actionPlan.overloadedCoachNames.has(s.name) && (
-                              <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 px-1.5 py-0.5 font-sans font-semibold text-rose-700 dark:text-rose-300">
-                                <AlertTriangle className="h-2.5 w-2.5" />
+                              <StatusBadge
+                                tone="critical"
+                                icon={<AlertTriangle className="h-2.5 w-2.5" />}
+                                className="font-sans"
+                              >
                                 Overloaded
-                              </span>
+                              </StatusBadge>
                             )}
                             {expiringSoon && (
-                              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 font-sans font-semibold text-amber-800 dark:text-amber-300">
-                                <Clock className="h-2.5 w-2.5" />
+                              <StatusBadge
+                                tone="warning"
+                                icon={<Clock className="h-2.5 w-2.5" />}
+                                className="font-sans"
+                              >
                                 Expiring
-                              </span>
+                              </StatusBadge>
                             )}
                           </div>
                         </div>
@@ -662,22 +679,18 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                 </p>
               </div>
               {overloadedLeads.length > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 type-meta font-semibold text-amber-300">
-                  <AlertTriangle className="h-3.5 w-3.5" />
+                <StatusBadge tone="warning" icon={<AlertTriangle className="h-3.5 w-3.5" />}>
                   {overloadedLeads.length === 1
                     ? `Overloaded: ${overloadedLeads[0].name} (${overloadedLeads[0].units} units)`
                     : `${overloadedLeads.length} coaches overloaded`}
-                </span>
+                </StatusBadge>
               ) : overloadedCount > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/35 px-2.5 py-0.5 type-meta font-semibold text-amber-300">
-                  <AlertTriangle className="h-3.5 w-3.5" />
+                <StatusBadge tone="warning" icon={<AlertTriangle className="h-3.5 w-3.5" />}>
                   {overloadedCount} Overloaded Unit
                   {overloadedCount === 1 ? '' : 's'}
-                </span>
+                </StatusBadge>
               ) : (
-                <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2.5 py-0.5 type-meta font-semibold text-emerald-300">
-                  Coaching Workload Balanced
-                </span>
+                <StatusBadge tone="positive">Coaching Workload Balanced</StatusBadge>
               )}
             </div>
 
@@ -690,12 +703,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
             <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
               {unifiedMatrix.map((row) => {
-                const workloadCls =
+                const workloadTone: SemanticTone =
                   row.workload === 'Heavy / Overloaded'
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                    ? 'critical'
                     : row.workload === 'Average'
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
-                      : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+                      ? 'warning'
+                      : 'positive';
 
                 return (
                   <div
@@ -707,10 +720,13 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                       <span className="text-xs font-bold text-white break-words min-w-0">
                         {row.label}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 font-mono type-meta font-bold text-amber-300 shrink-0">
-                        <Star className="h-3 w-3" />
+                      <StatusBadge
+                        tone="warning"
+                        icon={<Star className="h-3 w-3" />}
+                        className="font-mono shrink-0"
+                      >
                         {formatStars(row.stars)}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <div className="text-xs text-slate-300 break-words">
                       Lead: <strong className="text-white">{row.leadStaffName}</strong>{' '}
@@ -724,11 +740,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
                         {row.qualifiedCount} qualified ≥ 2.5★
                       </span>
                       {row.workload !== 'n/a' && (
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold shrink-0 ${workloadCls}`}
-                        >
+                        <StatusBadge tone={workloadTone} className="shrink-0">
                           {row.workload}
-                        </span>
+                        </StatusBadge>
                       )}
                     </div>
                   </div>

@@ -23,7 +23,7 @@ test('pitch familiarity badges step at 18, 15, 12 and 9', () => {
   assert.match(pitchBadgeClass(18), /emerald/);
   assert.match(pitchBadgeClass(15), /lime/);
   assert.match(pitchBadgeClass(12), /amber/);
-  assert.match(pitchBadgeClass(9), /orange/);
+  assert.match(pitchBadgeClass(9), /rose/);
   assert.match(pitchBadgeClass(8), /slate-700/);
 });
 
