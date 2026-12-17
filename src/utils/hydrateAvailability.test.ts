@@ -105,3 +105,31 @@ test('a save with no injuries or bans returns an empty index', () => {
   assert.equal(index.injuredCount, 0);
   assert.equal(index.isInjured(1, 'Anyone'), false);
 });
+
+test('R398: a UID-bearing injury never marks a healthy namesake with a different positive UID as injured', () => {
+  const index = buildAvailabilityIndex({
+    activeSuspensions: [],
+    activeInjuries: [{ playerUid: 1001, playerName: 'João Silva' }],
+    players: [],
+  });
+
+  assert.equal(index.injuredCount, 1);
+  assert.equal(index.isInjured(1001, 'João Silva'), true);
+  assert.equal(index.isInjured(2002, 'João Silva'), false);
+  assert.equal(index.isInjured(undefined, 'João Silva'), true);
+  assert.equal(index.isInjured(0, 'João Silva'), true);
+});
+
+test('R398: a UID-less injury still matches both UID-bearing and UID-less lookups by normalised name', () => {
+  const index = buildAvailabilityIndex({
+    activeSuspensions: [],
+    activeInjuries: [{ playerUid: null, playerName: 'René Vanden Borre' }],
+    players: [],
+  });
+
+  assert.equal(index.injuredCount, 1);
+  assert.equal(index.isInjured(2005, 'René Vanden Borre'), true);
+  assert.equal(index.isInjured(2005, '  rené   vanden borre '), true);
+  assert.equal(index.isInjured(undefined, 'René Vanden Borre'), true);
+  assert.equal(index.isInjured(2005, 'Someone Else'), false);
+});
