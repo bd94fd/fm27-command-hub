@@ -21,6 +21,21 @@ import type { PersistedCustomSlot, PresetTeamInstructions } from '../services/fm
 import { buildTacticsReportData } from '../utils/pitchTacticHelpers';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
 import { buildShareableShortlistOptions } from '../utils/shortlistShareBuilder';
+import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAwards';
+import {
+  listChronicleChapters,
+  listSaveHistoryPoints,
+  type ChronicleChapter,
+  type SaveHistoryPoint,
+} from '../services/saveCache';
+import { enrichChronicleChapters } from '../utils/saveChronicle';
+import {
+  buildChronicleExportFilename,
+  buildSaveChronicleHtml,
+  buildSaveChronicleMarkdown,
+  buildSeasonRecapHtml,
+  buildSeasonRecapMarkdown,
+} from '../utils/chronicleExport';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -78,7 +93,7 @@ interface ShareReportModalProps {
   onToast?: (message: string, tone?: FeedbackTone) => void;
 }
 
-const REPORT_HINTS: Record<ReportKind, string> = {
+export const REPORT_HINTS: Record<ReportKind, string> = {
   squad: 'Every player with season totals, ability, wage and contract.',
   staff: 'The backroom with department, wage and contract.',
   matches: 'Every match with result, xG, shots and player of the match.',
@@ -86,6 +101,10 @@ const REPORT_HINTS: Record<ReportKind, string> = {
   contracts: 'Players and staff sorted by the soonest expiry.',
   tactics: 'Active formation, Rest-Defence stability score, and all 11 IP/OOP role assignments.',
   shortlist: 'Saved recruitment targets with visible-only scouting metrics and zero raw CA/PA.',
+  season_recap:
+    'Magazine-style season awards, competitive record, and standalone HTML or Markdown export.',
+  save_chronicle:
+    'Your authored career chapters enriched with snapshot milestones, transfers, and standalone HTML or Markdown export.',
 };
 
 const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
@@ -122,6 +141,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [chronicleChapters, setChronicleChapters] = useState<ChronicleChapter[]>([]);
+  const [chronicleSnapshots, setChronicleSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [seasonRecapBuilder, setSeasonRecapBuilder] = useState<
+    ((input: SeasonRecapInput) => SeasonRecapReport) | null
+  >(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -129,6 +153,30 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       setShareUrl(null);
     }
   }, [isOpen, initialKind]);
+
+  useEffect(() => {
+    if (!isOpen || (kind !== 'season_recap' && kind !== 'save_chronicle')) return;
+    let cancelled = false;
+    if (!seasonRecapBuilder) {
+      void import('../utils/seasonRecapAwards').then((mod) => {
+        if (!cancelled) {
+          setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
+        }
+      });
+    }
+    if (kind === 'save_chronicle') {
+      void Promise.all([listChronicleChapters(clubName), listSaveHistoryPoints()]).then(
+        ([loadedChapters, loadedSnapshots]) => {
+          if (cancelled) return;
+          setChronicleChapters(loadedChapters);
+          setChronicleSnapshots(loadedSnapshots);
+        },
+      );
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, kind, clubName, seasonRecapBuilder]);
 
   const resolvedFinances = useMemo(
     () =>
@@ -218,6 +266,40 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     );
   }, [shortlistOptions, selectedShortlistId]);
 
+  const seasonRecapInput: SeasonRecapInput = useMemo(
+    () => ({
+      clubName,
+      saveDate,
+      players,
+      matches,
+      leagueStanding: hydratedFmSave?.decodedPayload?.leagueStanding ?? null,
+      bankBalance: hydratedFmSave?.decodedPayload?.finances?.balance ?? null,
+      runwayLabel: hydratedFmSave?.financialRunway?.status
+        ? `Runway: ${hydratedFmSave.financialRunway.status}`
+        : null,
+      currencySymbol: shareCurrency,
+    }),
+    [clubName, saveDate, players, matches, hydratedFmSave, shareCurrency],
+  );
+
+  const seasonRecapReport = useMemo(
+    () => (seasonRecapBuilder ? seasonRecapBuilder(seasonRecapInput) : null),
+    [seasonRecapBuilder, seasonRecapInput],
+  );
+
+  const enrichedChronicleChapters = useMemo(
+    () =>
+      enrichChronicleChapters({
+        clubName,
+        chapters: chronicleChapters,
+        snapshots: chronicleSnapshots,
+        matches,
+        recapReport: seasonRecapReport,
+        currencySymbol: shareCurrency,
+      }),
+    [clubName, chronicleChapters, chronicleSnapshots, matches, seasonRecapReport, shareCurrency],
+  );
+
   const context: ReportContext = useMemo(
     () => ({
       clubName,
@@ -234,6 +316,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             items: activeShortlist.csvRows,
           }
         : null,
+      seasonRecap: seasonRecapReport,
+      chronicleChapters: enrichedChronicleChapters,
       currencySymbol: shareCurrency,
     }),
     [
@@ -245,6 +329,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       resolvedFinances,
       tacticsReport,
       activeShortlist,
+      seasonRecapReport,
+      enrichedChronicleChapters,
       shareCurrency,
     ],
   );
@@ -369,6 +455,65 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const handleSelectKind = (nextKind: ReportKind) => {
     setKind(nextKind);
     setShareUrl(null);
+  };
+
+  const resolveSeasonRecapReport = async (): Promise<SeasonRecapReport> => {
+    if (seasonRecapReport) return seasonRecapReport;
+    const mod = await import('../utils/seasonRecapAwards');
+    setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
+    return mod.buildSeasonRecapReport(seasonRecapInput);
+  };
+
+  const handleExportStandaloneHtml = async () => {
+    const isChronicle = kind === 'save_chronicle';
+    const recap = await resolveSeasonRecapReport();
+    const html = isChronicle
+      ? buildSaveChronicleHtml({
+          clubName,
+          saveDate,
+          chapters: enrichedChronicleChapters,
+          recap: recap.hasData ? recap : null,
+        })
+      : buildSeasonRecapHtml(recap);
+    const filename = buildChronicleExportFilename(
+      clubName,
+      saveDate,
+      isChronicle ? 'save-chronicle' : 'season-recap',
+      'html',
+    );
+    const ok = downloadTextFile(filename, html, 'text/html');
+    if (ok) {
+      captureEvent('report_exported', { report_kind: kind, format: 'html' });
+      notify(`${REPORT_LABELS[kind]} HTML saved.`);
+    } else {
+      notify('Could not save the HTML file in this browser.', 'error');
+    }
+  };
+
+  const handleExportMarkdown = async () => {
+    const isChronicle = kind === 'save_chronicle';
+    const recap = await resolveSeasonRecapReport();
+    const markdown = isChronicle
+      ? buildSaveChronicleMarkdown({
+          clubName,
+          saveDate,
+          chapters: enrichedChronicleChapters,
+          recap: recap.hasData ? recap : null,
+        })
+      : buildSeasonRecapMarkdown(recap);
+    const filename = buildChronicleExportFilename(
+      clubName,
+      saveDate,
+      isChronicle ? 'save-chronicle' : 'season-recap',
+      'md',
+    );
+    const ok = downloadTextFile(filename, markdown, 'text/markdown');
+    if (ok) {
+      captureEvent('report_exported', { report_kind: kind, format: 'markdown' });
+      notify(`${REPORT_LABELS[kind]} Markdown saved.`);
+    } else {
+      notify('Could not save the Markdown file in this browser.', 'error');
+    }
   };
 
   const handleCsv = () => {
@@ -532,6 +677,36 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             2. Export {REPORT_LABELS[kind]}
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(kind === 'season_recap' || kind === 'save_chronicle') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleExportStandaloneHtml()}
+                  className={actionClass}
+                >
+                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span className="min-w-0">
+                    Export {REPORT_LABELS[kind]} HTML
+                    <span className="block type-meta font-normal text-slate-400">
+                      Self-contained offline HTML magazine
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportMarkdown()}
+                  className={actionClass}
+                >
+                  <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="min-w-0">
+                    Export {REPORT_LABELS[kind]} Markdown
+                    <span className="block type-meta font-normal text-slate-400">
+                      Portable .md story for notes or posts
+                    </span>
+                  </span>
+                </button>
+              </>
+            )}
             <button type="button" onClick={handleCsv} className={actionClass}>
               <Download className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="min-w-0">

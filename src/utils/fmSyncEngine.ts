@@ -55,6 +55,54 @@ export function computeFm27EngineMetrics(player: PlayerRecord): {
   };
 }
 
+export interface DirectFreeKickTakerRanking {
+  rank: number;
+  name: string;
+  foot: string;
+  freeKicks: number;
+  technique: number;
+  longShots: number;
+}
+
+export interface WideFreeKickTakerRanking {
+  rank: number;
+  name: string;
+  foot: string;
+  freeKicks: number;
+  crossing: number;
+  passing: number;
+}
+
+export interface LongThrowTakerRanking {
+  rank: number;
+  name: string;
+  position: string;
+  longThrows: number;
+  strength: number;
+  balance: number;
+}
+
+export interface DefensiveMarkerRanking {
+  rank: number;
+  name: string;
+  position: string;
+  marking: number;
+  positioning: number;
+  jumpingReach: number;
+  heading: number;
+}
+
+export interface PenaltyTakerRanking {
+  rank: number;
+  playerId: string;
+  name: string;
+  position: string;
+  penalties: number;
+  composure: number;
+  finishing: number;
+  score: number;
+}
+
 export interface DynamicSetPieceSummary {
   routines: SetPieceRoutine[];
   aerialThreats: Array<{
@@ -63,6 +111,7 @@ export interface DynamicSetPieceSummary {
     position: string;
     jumpingReach: number;
     heading: number;
+    bravery: number;
     aerialScore: number;
   }>;
   leftFootTakers: Array<{
@@ -84,12 +133,77 @@ export interface DynamicSetPieceSummary {
     pace: number;
     acceleration: number;
     tackling: number;
+    positioning: number;
   }>;
+  directFreeKickTakers: DirectFreeKickTakerRanking[];
+  wideFreeKickTakers: WideFreeKickTakerRanking[];
+  longThrowTakers: LongThrowTakerRanking[];
+  defensiveMarkers: DefensiveMarkerRanking[];
+  penaltyTakers: PenaltyTakerRanking[];
 }
 
 /**
- * Dynamically ranks Set-Piece Aerial Threats (Jumping Reach + Heading),
- * Left/Right-footed Corner Takers, and Recovery Defenders strictly from the imported squad.
+ * Shared penalty-taker ranking strictly from visible 1-20 attributes
+ * (Penalties, Composure, Finishing, Technique) with zero raw CA/PA.
+ * Consumed by both SetPiecesAndTraining and MatchdayCompanionView.
+ */
+export function rankPenaltyTakers(players: PlayerRecord[]): PenaltyTakerRanking[] {
+  if (!players || players.length === 0) return [];
+  const outfield = players.filter((p) => !isGoalkeeperPlayer(p));
+  const pool = outfield.length > 0 ? outfield : players;
+
+  const scored = pool.map((p) => {
+    const penalties = readAttr1To20(p.attributes?.penalties ?? p.attributes?.finishing, 10);
+    const composure = readAttr1To20(p.attributes?.composure ?? p.attributes?.decisions, 10);
+    const finishing = readAttr1To20(p.attributes?.finishing, 10);
+    const technique = readAttr1To20(p.attributes?.technique, 10);
+    const score = Number(
+      (penalties * 1.8 + composure * 1.2 + finishing * 0.8 + technique * 0.4).toFixed(2),
+    );
+    return {
+      player: p,
+      penalties,
+      composure,
+      finishing,
+      score,
+    };
+  });
+
+  scored.sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.penalties - a.penalties ||
+      b.composure - a.composure ||
+      a.player.name.localeCompare(b.player.name),
+  );
+
+  return scored.map((entry, idx) => ({
+    rank: idx + 1,
+    playerId: entry.player.id,
+    name: entry.player.name,
+    position: entry.player.position,
+    penalties: entry.penalties,
+    composure: entry.composure,
+    finishing: entry.finishing,
+    score: entry.score,
+  }));
+}
+
+/**
+ * Picks the highest-ranked penalty taker from a player list (e.g. Matchday starters)
+ * using the shared `rankPenaltyTakers` formula.
+ */
+export function pickBestPenaltyTaker(players: PlayerRecord[]): PlayerRecord | null {
+  const ranked = rankPenaltyTakers(players);
+  if (ranked.length === 0) return null;
+  return players.find((p) => p.id === ranked[0].playerId) ?? null;
+}
+
+/**
+ * Dynamically ranks Set-Piece specialists and builds calibrated routines across
+ * all 10 FM27 set-piece categories (attacking/defending corners, direct/wide/indirect
+ * free kicks, attacking/defending throw-ins) plus the penalty taker ladder strictly
+ * from visible 1-20 squad attributes (zero raw CA/PA).
  */
 export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSetPieceSummary {
   if (!players || players.length === 0) {
@@ -99,6 +213,11 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
       leftFootTakers: [],
       rightFootTakers: [],
       recoveryDefenders: [],
+      directFreeKickTakers: [],
+      wideFreeKickTakers: [],
+      longThrowTakers: [],
+      defensiveMarkers: [],
+      penaltyTakers: [],
     };
   }
 
@@ -140,6 +259,7 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     position: p.position,
     jumpingReach: p.attributes.jumpingReach || 10,
     heading: p.attributes.heading || 10,
+    bravery: readAttr1To20(p.attributes.bravery, 10),
     aerialScore: (p.attributes.jumpingReach || 10) + (p.attributes.heading || 10),
   }));
 
@@ -217,6 +337,7 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     pace: p.attributes.pace || 10,
     acceleration: p.attributes.acceleration || 10,
     tackling: p.attributes.tackling || 10,
+    positioning: readAttr1To20(p.attributes.positioning, 10),
   }));
 
   // 4. Creators / Box Threats from remaining players
@@ -237,6 +358,75 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
       return scoreB - scoreA;
     });
 
+  // 5. Direct Free Kick Takers (Free Kicks + Technique + Long Shots)
+  const directFkScore = (p: PlayerRecord) =>
+    readAttr1To20(p.attributes.freeKicks, 10) * 1.8 +
+    readAttr1To20(p.attributes.technique, 10) * 1.2 +
+    readAttr1To20(p.attributes.longShots, 10) * 1.1 +
+    readAttr1To20(p.attributes.composure, 10) * 0.5;
+  const sortedDirectFk = [...pool].sort((a, b) => directFkScore(b) - directFkScore(a));
+  const directFreeKickTakers: DirectFreeKickTakerRanking[] = sortedDirectFk
+    .slice(0, 4)
+    .map((p, idx) => ({
+      rank: idx + 1,
+      name: p.name,
+      foot: p.preferredFoot || (isLeftFoot(p) ? 'Left' : 'Right'),
+      freeKicks: readAttr1To20(p.attributes.freeKicks, 10),
+      technique: readAttr1To20(p.attributes.technique, 10),
+      longShots: readAttr1To20(p.attributes.longShots, 10),
+    }));
+
+  // 6. Wide / Indirect Free Kick Delivery Takers (Free Kicks + Crossing + Passing)
+  const wideFkScore = (p: PlayerRecord) =>
+    readAttr1To20(p.attributes.freeKicks, 10) * 1.5 +
+    readAttr1To20(p.attributes.crossing, 10) * 1.4 +
+    readAttr1To20(p.attributes.passing, 10) * 1.1 +
+    readAttr1To20(p.attributes.technique, 10) * 0.8;
+  const sortedWideFk = [...pool].sort((a, b) => wideFkScore(b) - wideFkScore(a));
+  const wideFreeKickTakers: WideFreeKickTakerRanking[] = sortedWideFk.slice(0, 4).map((p, idx) => ({
+    rank: idx + 1,
+    name: p.name,
+    foot: p.preferredFoot || (isLeftFoot(p) ? 'Left' : 'Right'),
+    freeKicks: readAttr1To20(p.attributes.freeKicks, 10),
+    crossing: readAttr1To20(p.attributes.crossing, 10),
+    passing: readAttr1To20(p.attributes.passing, 10),
+  }));
+
+  // 7. Long Throw-in Specialists (Long Throws + Strength + Balance)
+  const longThrowScore = (p: PlayerRecord) =>
+    readAttr1To20(p.attributes.longThrows, 10) * 2.0 +
+    readAttr1To20(p.attributes.strength, 10) * 0.9 +
+    readAttr1To20(p.attributes.balance, 10) * 0.6;
+  const sortedLongThrows = [...pool].sort((a, b) => longThrowScore(b) - longThrowScore(a));
+  const longThrowTakers: LongThrowTakerRanking[] = sortedLongThrows.slice(0, 4).map((p, idx) => ({
+    rank: idx + 1,
+    name: p.name,
+    position: p.position,
+    longThrows: readAttr1To20(p.attributes.longThrows, 10),
+    strength: readAttr1To20(p.attributes.strength, 10),
+    balance: readAttr1To20(p.attributes.balance, 10),
+  }));
+
+  // 8. Defensive Set-Piece Markers (Marking + Positioning + Jumping Reach + Heading)
+  const markerScore = (p: PlayerRecord) =>
+    readAttr1To20(p.attributes.marking, 10) * 1.5 +
+    readAttr1To20(p.attributes.positioning, 10) * 1.4 +
+    readAttr1To20(p.attributes.jumpingReach, 10) * 1.1 +
+    readAttr1To20(p.attributes.heading, 10) * 0.9;
+  const sortedMarkers = [...pool].sort((a, b) => markerScore(b) - markerScore(a));
+  const defensiveMarkers: DefensiveMarkerRanking[] = sortedMarkers.slice(0, 5).map((p, idx) => ({
+    rank: idx + 1,
+    name: p.name,
+    position: p.position,
+    marking: readAttr1To20(p.attributes.marking, 10),
+    positioning: readAttr1To20(p.attributes.positioning, 10),
+    jumpingReach: readAttr1To20(p.attributes.jumpingReach, 10),
+    heading: readAttr1To20(p.attributes.heading, 10),
+  }));
+
+  // 9. Penalty Taker Ladder (shared with MatchdayCompanionView)
+  const penaltyTakers = rankPenaltyTakers(pool).slice(0, 6);
+
   const a1 = sortedAerial[0] || pool[0];
   const a2 = sortedAerial[1] || a1;
   const a3 = sortedAerial[2] || a2;
@@ -246,6 +436,15 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
   const c1 = creators[0] || pool[0];
   const c2 = creators[1] || c1;
   const b1 = creators[2] || c1;
+  const m1 = sortedMarkers[0] || a1;
+  const m2 = sortedMarkers[1] || a2;
+  const m3 = sortedMarkers[2] || a3;
+  const fkDirectPrimary = sortedDirectFk[0] || pool[0];
+  const fkDirectBackup = sortedDirectFk[1] || fkDirectPrimary;
+  const fkWideLeft = sortedWideFk.find((p) => !isLeftFoot(p)) || sortedWideFk[0] || pool[0];
+  const fkWideRight = sortedWideFk.find((p) => isLeftFoot(p)) || sortedWideFk[1] || fkWideLeft;
+  const lt1 = sortedLongThrows[0] || pool[0];
+  const lt2 = sortedLongThrows[1] || lt1;
 
   const rTaker = rightFootTakers[0];
   const lTaker = leftFootTakers[0];
@@ -257,169 +456,308 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     ? `${lTaker.name} (L-Foot: Cor ${lTaker.corners}, Cro ${lTaker.crossing}, Tec ${lTaker.technique})`
     : 'Best Left-Footed Taker';
 
+  const ATTR_KEYS: Record<string, keyof PlayerRecord['attributes']> = {
+    JR: 'jumpingReach',
+    Hdr: 'heading',
+    Fin: 'finishing',
+    OtB: 'offTheBall',
+    Fir: 'firstTouch',
+    Pas: 'passing',
+    Pac: 'pace',
+    Acc: 'acceleration',
+    Dec: 'decisions',
+    Tck: 'tackling',
+    FK: 'freeKicks',
+    Tec: 'technique',
+    LSh: 'longShots',
+    Cro: 'crossing',
+    Brv: 'bravery',
+    Pos: 'positioning',
+    Mrk: 'marking',
+    LTh: 'longThrows',
+    Str: 'strength',
+    Bal: 'balance',
+  };
+  const pa = (p: PlayerRecord, ...tags: string[]) =>
+    `${p.name} (${tags.map((t) => `${t} ${formatAttrDisplay(p.attributes[ATTR_KEYS[t]])}`).join(', ')})`;
+  const slot = (code: string, role: string, player: string, instruction: string) => ({
+    code,
+    role,
+    player,
+    instruction,
+  });
+  const rt = (
+    id: string,
+    name: string,
+    delivery: string,
+    leftTaker: string,
+    rightTaker: string,
+    category: SetPieceRoutine['category'],
+    hubGroup: SetPieceRoutine['hubGroup'],
+    phase: SetPieceRoutine['phase'],
+    subType: string,
+    fmfExtension: SetPieceRoutine['fmfExtension'],
+    assignments: SetPieceRoutine['assignments'],
+    auditNote: string,
+  ): SetPieceRoutine => ({
+    id,
+    name,
+    delivery,
+    leftTaker,
+    rightTaker,
+    category,
+    hubGroup,
+    phase,
+    subType,
+    fmfExtension,
+    assignments,
+    auditNote,
+  });
+
+  const isLongThrow = readAttr1To20(lt1.attributes.longThrows, 10) >= 14;
   const routines: SetPieceRoutine[] = [
-    {
-      id: 'routine-2-centre',
-      name: 'Attacking Corners — Routine 2 (Primary Active)',
-      delivery: 'Inswinger · Aim For Centre',
-      leftTaker: leftSideTakerStr,
-      rightTaker: rightSideTakerStr,
-      assignments: [
-        {
-          code: 'A1',
-          role: 'Aerial Threat 1',
-          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a1.attributes.heading)})`,
-          instruction: 'Attack Near Post',
-        },
-        {
-          code: 'A2',
-          role: 'Aerial Threat 2',
-          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a2.attributes.heading)})`,
-          instruction: 'Mark Keeper',
-        },
-        {
-          code: 'A3',
-          role: 'Aerial Threat 3',
-          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)}, Hdr ${formatAttrDisplay(a3.attributes.heading)})`,
-          instruction: 'Attack Far Post',
-        },
-        {
-          code: 'B1',
-          role: 'Box Threat 1',
-          player: `${b1.name} (Fin ${formatAttrDisplay(b1.attributes.finishing)}, OtB ${formatAttrDisplay(b1.attributes.offTheBall)})`,
-          instruction: 'Attack Ball from Edge of Area',
-        },
-        {
-          code: 'C1',
-          role: 'Creator 1',
-          player: `${c1.name} (Fir ${formatAttrDisplay(c1.attributes.firstTouch)}, Pas ${formatAttrDisplay(c1.attributes.passing)})`,
-          instruction: 'Lurk Outside Area (Near Side)',
-        },
-        {
-          code: 'C2',
-          role: 'Creator 2',
-          player: `${c2.name} (Fin ${formatAttrDisplay(c2.attributes.finishing)}, Pas ${formatAttrDisplay(c2.attributes.passing)})`,
-          instruction: 'Lurk Outside Area (Far Side)',
-        },
-        {
-          code: 'D1',
-          role: 'Recovery Def 1',
-          player: `${d1.name} (Pac ${formatAttrDisplay(d1.attributes.pace)}, Acc ${formatAttrDisplay(d1.attributes.acceleration)})`,
-          instruction: 'Stay Back',
-        },
-        {
-          code: 'D2',
-          role: 'Recovery Def 2',
-          player: `${d2.name} (Pac ${formatAttrDisplay(d2.attributes.pace)}, Acc ${formatAttrDisplay(d2.attributes.acceleration)})`,
-          instruction: 'Stay Back',
-        },
-        {
-          code: 'D3',
-          role: 'Recovery Def 3',
-          player: `${d3.name} (Dec ${formatAttrDisplay(d3.attributes.decisions)}, Tck ${formatAttrDisplay(d3.attributes.tackling)})`,
-          instruction: 'Lurk Outside Area (Centre)',
-        },
+    rt(
+      'routine-2-centre',
+      'Attacking Corners — Routine 2 (Primary Active)',
+      'Inswinger · Aim For Centre',
+      leftSideTakerStr,
+      rightSideTakerStr,
+      'attacking_corners',
+      'corners',
+      'attacking',
+      'Centre',
+      '.acspr',
+      [
+        slot('A1', 'Aerial Threat 1', pa(a1, 'JR', 'Hdr'), 'Attack Near Post'),
+        slot('A2', 'Aerial Threat 2', pa(a2, 'JR', 'Hdr'), 'Mark Keeper'),
+        slot('A3', 'Aerial Threat 3', pa(a3, 'JR', 'Hdr'), 'Attack Far Post'),
+        slot('B1', 'Box Threat 1', pa(b1, 'Fin', 'OtB'), 'Attack Ball from Edge of Area'),
+        slot('C1', 'Creator 1', pa(c1, 'Fir', 'Pas'), 'Lurk Outside Area (Near Side)'),
+        slot('C2', 'Creator 2', pa(c2, 'Fin', 'Pas'), 'Lurk Outside Area (Far Side)'),
+        slot('D1', 'Recovery Def 1', pa(d1, 'Pac', 'Acc'), 'Stay Back'),
+        slot('D2', 'Recovery Def 2', pa(d2, 'Pac', 'Acc'), 'Stay Back'),
+        slot('D3', 'Recovery Def 3', pa(d3, 'Dec', 'Tck'), 'Lurk Outside Area (Centre)'),
       ],
-      auditNote: `Auto-built from imported squad: separates top 3 aerial threats (${a1.name}, ${a2.name}, ${a3.name}) across Near Post, Mark Keeper, and Far Post, backed by a 3-man counter-press wall on the 18-yard arc.`,
-    },
-    {
-      id: 'routine-1-far',
-      name: 'Attacking Corners — Routine 1 (Back-Post Isolation)',
-      delivery: 'Inswinger · Aim For Far Post',
-      leftTaker: leftSideTakerStr,
-      rightTaker: rightSideTakerStr,
-      assignments: [
-        {
-          code: 'A1',
-          role: 'Aerial Threat 1',
-          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)})`,
-          instruction: 'Attack Far Post (1v1 Isolation)',
-        },
-        {
-          code: 'A2',
-          role: 'Aerial Threat 2',
-          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)})`,
-          instruction: 'Attack Near Post',
-        },
-        {
-          code: 'A3',
-          role: 'Aerial Threat 3',
-          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)})`,
-          instruction: 'Mark Keeper',
-        },
-        {
-          code: 'B1',
-          role: 'Box Threat 1',
-          player: b1.name,
-          instruction: 'Attack Ball from Edge of Area',
-        },
-        {
-          code: 'C1',
-          role: 'Creator 1',
-          player: c1.name,
-          instruction: 'Lurk Outside Area (Near Side)',
-        },
-        {
-          code: 'C2',
-          role: 'Creator 2',
-          player: c2.name,
-          instruction: 'Lurk Outside Area (Far Side)',
-        },
-        {
-          code: 'D1/D2',
-          role: 'Recovery Pair',
-          player: `${d1.name} & ${d2.name}`,
-          instruction: 'Stay Back',
-        },
+      `Splits top 3 aerial targets (${a1.name}, ${a2.name}, ${a3.name}) across Near Post, Keeper, and Far Post with a 3-man edge screen.`,
+    ),
+    rt(
+      'routine-1-far',
+      'Attacking Corners — Routine 1 (Back-Post Isolation)',
+      'Inswinger · Aim For Far Post',
+      leftSideTakerStr,
+      rightSideTakerStr,
+      'attacking_corners',
+      'corners',
+      'attacking',
+      'Far Post',
+      '.acspr',
+      [
+        slot('A1', 'Aerial Threat 1', pa(a1, 'JR'), 'Attack Far Post (1v1 Isolation)'),
+        slot('A2', 'Aerial Threat 2', pa(a2, 'JR'), 'Attack Near Post'),
+        slot('A3', 'Aerial Threat 3', pa(a3, 'JR'), 'Mark Keeper'),
+        slot('B1', 'Box Threat 1', b1.name, 'Attack Ball from Edge of Area'),
+        slot('C1', 'Creator 1', c1.name, 'Lurk Outside Area (Near Side)'),
+        slot('C2', 'Creator 2', c2.name, 'Lurk Outside Area (Far Side)'),
+        slot('D1/D2', 'Recovery Pair', `${d1.name} & ${d2.name}`, 'Stay Back'),
       ],
-      auditNote: `Isolates #1 aerial target ${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}) at the Far Post while ${a2.name} pins the near-post zone.`,
-    },
-    {
-      id: 'defending-corners',
-      name: 'Defending Corners — Routine 1 (Zonal Wall + Edge Hub)',
-      delivery: 'Zonal 6-Yard Wall + Edge Second-Ball Hub',
-      leftTaker: 'Opposition Left Corner',
-      rightTaker: 'Opposition Right Corner',
-      assignments: [
-        {
-          code: 'A1',
-          role: '6-Yard Centre',
-          player: `${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)})`,
-          instruction: 'Zonal Mark 6-Yd Centre',
-        },
-        {
-          code: 'A2',
-          role: '6-Yard Near Centre',
-          player: `${a2.name} (JR ${formatAttrDisplay(a2.attributes.jumpingReach)})`,
-          instruction: 'Zonal Mark 6-Yd Near Centre',
-        },
-        {
-          code: 'A3',
-          role: '6-Yard Far Centre',
-          player: `${a3.name} (JR ${formatAttrDisplay(a3.attributes.jumpingReach)})`,
-          instruction: 'Zonal Mark 6-Yd Far Centre',
-        },
-        {
-          code: 'B1',
-          role: 'Tracker 1',
-          player: `${d1.name} (Tck ${formatAttrDisplay(d1.attributes.tackling)})`,
-          instruction: 'Player Mark Secondary Runner',
-        },
-        {
-          code: 'B2',
-          role: 'Second-Ball Hub',
-          player: `${c1.name} (Fir ${formatAttrDisplay(c1.attributes.firstTouch)}, Pas ${formatAttrDisplay(c1.attributes.passing)})`,
-          instruction: 'Edge of Area (Win 2nd Balls & Launch Counter)',
-        },
-        {
-          code: 'C1',
-          role: 'Counter Outlet',
-          player: `${d2.name} (Pac ${formatAttrDisplay(d2.attributes.pace)}, Acc ${formatAttrDisplay(d2.attributes.acceleration)})`,
-          instruction: 'Stay Forward (Centre)',
-        },
+      `Isolates ${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}) at Far Post while ${a2.name} pins near post.`,
+    ),
+    rt(
+      'defending-corners',
+      'Defending Corners — Routine 1 (Zonal Wall + Edge Hub)',
+      'Zonal 6-Yard Wall + Edge Second-Ball Hub',
+      'Opposition Left Corner',
+      'Opposition Right Corner',
+      'defending_corners',
+      'corners',
+      'defending',
+      'Zonal Wall',
+      '.dcspr',
+      [
+        slot('A1', '6-Yard Centre', pa(a1, 'JR'), 'Zonal Mark 6-Yd Centre'),
+        slot('A2', '6-Yard Near Centre', pa(a2, 'JR'), 'Zonal Mark 6-Yd Near Centre'),
+        slot('A3', '6-Yard Far Centre', pa(a3, 'JR'), 'Zonal Mark 6-Yd Far Centre'),
+        slot('B1', 'Tracker 1', pa(d1, 'Tck'), 'Player Mark Secondary Runner'),
+        slot('B2', 'Second-Ball Hub', pa(c1, 'Fir', 'Pas'), 'Edge of Area (Win 2nd Balls)'),
+        slot('C1', 'Counter Outlet', pa(d2, 'Pac', 'Acc'), 'Stay Forward (Centre)'),
       ],
-      auditNote: `Stations top 3 aerial headers (${a1.name}, ${a2.name}, ${a3.name}) across the 6-yard line and places ${c1.name} at Edge of Area to clear second balls.`,
-    },
+      `Stations ${a1.name}, ${a2.name}, ${a3.name} on the 6-yard line with ${c1.name} clearing second balls.`,
+    ),
+    rt(
+      'attacking-fk-direct',
+      'Attacking Free Kicks (Direct) — Shot & Rebound Screen',
+      'Direct Strike · Wall Disruptor + Rebound Runners',
+      pa(fkDirectPrimary, 'FK', 'Tec'),
+      pa(fkDirectBackup, 'FK', 'LSh'),
+      'attacking_fk_direct',
+      'free_kicks',
+      'attacking',
+      'Direct',
+      '.afkspr',
+      [
+        slot('A1', 'Wall Disruptor', pa(a1, 'JR', 'Brv'), 'Disrupt Wall (Sightline)'),
+        slot('A2', 'Rebound Poacher 1', pa(a2, 'Fin', 'OtB'), 'Attack Far Post Rebound'),
+        slot('A3', 'Rebound Poacher 2', pa(a3, 'OtB', 'Hdr'), 'Attack Near Post Rebound'),
+        slot('B1', 'Decoy / Lay-Off', pa(c1, 'Pas', 'Tec'), 'Stand Over Ball / Lay-Off'),
+        slot('D1', 'Rest Defence 1', pa(d1, 'Pac', 'Acc'), 'Stay Back If Needed'),
+        slot('D2', 'Rest Defence 2', pa(d2, 'Pac', 'Tck'), 'Stay Back'),
+      ],
+      `Prioritises ${fkDirectPrimary.name} (FK ${formatAttrDisplay(fkDirectPrimary.attributes.freeKicks)}) with ${a1.name} screening the keeper.`,
+    ),
+    rt(
+      'attacking-fk-wide',
+      'Attacking Free Kicks (Wide) — Far-Post Overload',
+      'Inswinger · Aim For Far Post',
+      pa(fkWideLeft, 'FK', 'Cro'),
+      pa(fkWideRight, 'FK', 'Cro'),
+      'attacking_fk_wide',
+      'free_kicks',
+      'attacking',
+      'Wide',
+      '.afkspr',
+      [
+        slot('A1', 'Primary Target', pa(a1, 'JR', 'Hdr'), 'Attack Far Post'),
+        slot('A2', 'Secondary Target', pa(a2, 'JR', 'Hdr'), 'Attack Near Post'),
+        slot('A3', 'Central Disruptor', pa(a3, 'JR', 'Brv'), 'Mark Keeper / Disrupt'),
+        slot('B1', 'Creator / Short', pa(c1, 'Pas', 'Fir'), 'Lurk Outside Area'),
+        slot('B2', 'Edge Collector', pa(c2, 'Dec', 'Pas'), 'Edge of Area (Screen)'),
+        slot('D1', 'Rest Defence', pa(d1, 'Pac', 'Acc'), 'Stay Back If Needed'),
+        slot('D2', 'Rest Defence', pa(d2, 'Pac', 'Tck'), 'Stay Back'),
+      ],
+      `Targets ${a1.name} (JR ${formatAttrDisplay(a1.attributes.jumpingReach)}) at the far post with an edge-of-box screen.`,
+    ),
+    rt(
+      'attacking-fk-indirect',
+      'Attacking Free Kicks (Indirect) — Deep Diagonal & Recycle',
+      'Lofted Diagonal · Back-Post Knockdown',
+      pa(fkWideLeft, 'FK', 'Pas'),
+      pa(fkWideRight, 'FK', 'Pas'),
+      'attacking_fk_indirect',
+      'free_kicks',
+      'attacking',
+      'Indirect',
+      '.afkspr',
+      [
+        slot('A1', 'Back-Post Target', pa(a1, 'JR', 'Hdr'), 'Attack Far Post (Knockdown)'),
+        slot('A2', 'Central Runner', pa(a2, 'JR', 'OtB'), 'Attack Penalty Spot'),
+        slot('B1', 'Short Pivot', pa(c1, 'Pas', 'Fir'), 'Offer Short Recycle Option'),
+        slot('B2', 'Second-Phase Runner', pa(b1, 'OtB', 'Fin'), 'Lurk Outside Area'),
+        slot('D1', 'Rest Defence 1', pa(d1, 'Pac', 'Pos'), 'Stay Back'),
+        slot('D2', 'Rest Defence 2', pa(d2, 'Pac', 'Tck'), 'Stay Back'),
+      ],
+      `Lofts deep diagonal to ${a1.name} for knockdowns to ${a2.name} and ${b1.name} with ${d1.name}/${d2.name} back.`,
+    ),
+    rt(
+      'defending-fk-direct',
+      'Defending Free Kicks (Direct) — Compact Wall + Rebound Line',
+      '4-Man Wall · Edge Rebound Screen',
+      'Opposition Direct (Left)',
+      'Opposition Direct (Right)',
+      'defending_fk_direct',
+      'free_kicks',
+      'defending',
+      'Direct',
+      '.dfkspr',
+      [
+        slot('W1', 'Wall Anchor 1', pa(a1, 'JR', 'Brv'), 'Form Wall (Inside Post)'),
+        slot('W2', 'Wall Anchor 2', pa(a2, 'JR', 'Brv'), 'Form Wall (Centre)'),
+        slot('M1', 'Primary Marker', pa(m1, 'Mrk', 'Pos'), 'Man Mark Tallest Runner'),
+        slot('M2', 'Secondary Marker', pa(m2, 'Mrk', 'Pos'), 'Man Mark Penalty Spot'),
+        slot('E1', 'Short-Pass Disruptor', pa(d1, 'Pac', 'Tck'), 'Close Down Lay-Off'),
+        slot('C1', 'Counter Outlet', pa(d2, 'Pac', 'Acc'), 'Stay Forward (Halfway)'),
+      ],
+      `Pairs ${a1.name} and ${a2.name} in the wall with ${m1.name} and ${m2.name} holding the rebound line.`,
+    ),
+    rt(
+      'defending-fk-wide',
+      'Defending Free Kicks (Wide) — High Zonal Line + Far-Post Guard',
+      '2-Man Wall · High Offside Line',
+      'Opposition Wide (Left)',
+      'Opposition Wide (Right)',
+      'defending_fk_wide',
+      'free_kicks',
+      'defending',
+      'Wide',
+      '.dfkspr',
+      [
+        slot('Z1', 'Near-Post Zonal', pa(a1, 'JR', 'Hdr'), 'Zonal Mark Near Post'),
+        slot('Z2', 'Central Zonal', pa(a2, 'JR', 'Pos'), 'Zonal Mark Penalty Spot'),
+        slot('Z3', 'Far-Post Zonal', pa(a3, 'JR', 'Hdr'), 'Zonal Mark Far Post'),
+        slot('M1', 'Tracker 1', pa(m1, 'Mrk', 'Pos'), 'Man Mark Primary Aerial Threat'),
+        slot('W1', 'Wide Wall Screen', pa(d1, 'Pac', 'Tck'), 'Form 2-Man Wall'),
+        slot('C1', 'Counter Outlet', pa(d2, 'Pac', 'Acc'), 'Stay Forward (Channel)'),
+      ],
+      `Holds a 3-man zonal line (${a1.name}, ${a2.name}, ${a3.name}) while ${m1.name} tracks the main runner.`,
+    ),
+    rt(
+      'defending-fk-indirect',
+      'Defending Free Kicks (Indirect) — High Squeeze + Second-Ball Cover',
+      'High Line Squeeze · Edge Second-Ball Cover',
+      'Opposition Deep (Left)',
+      'Opposition Deep (Right)',
+      'defending_fk_indirect',
+      'free_kicks',
+      'defending',
+      'Indirect',
+      '.dfkspr',
+      [
+        slot('Z1', 'Central Sweeper', pa(a1, 'JR', 'Pos'), 'Hold 18-Yd Line (Centre)'),
+        slot('Z2', 'Back-Post Guard', pa(a2, 'JR', 'Hdr'), 'Protect Far-Post Diagonal'),
+        slot('M1', 'Marker 1', pa(m1, 'Mrk', 'Pos'), 'Man Mark Central Runner'),
+        slot('M2', 'Marker 2', pa(m3, 'Mrk', 'Tck'), 'Screen Short Pass Option'),
+        slot('C1', 'Counter Outlet', pa(d2, 'Pac', 'Acc'), 'Stay Forward (Press Taker)'),
+      ],
+      `Squeezes the 18-yard line with ${a1.name}/${a2.name} while ${m3.name} shuts down short lay-offs.`,
+    ),
+    rt(
+      'attacking-throw-ins',
+      'Attacking Throw-ins — Long Throw Overload & Short Triangle',
+      isLongThrow
+        ? 'Long Throw Into Box · Near-Post Flick-On'
+        : 'Short Triangle · Quick Recycle & Cross',
+      pa(lt1, 'LTh', 'Str'),
+      pa(lt2, 'LTh', 'Bal'),
+      'attacking_throw_ins',
+      'throw_ins',
+      'attacking',
+      'Final Third',
+      '.tispr',
+      [
+        slot(
+          'T1',
+          'Throw-In Taker',
+          pa(lt1, 'LTh', 'Str'),
+          isLongThrow ? 'Launch Long Throw (Near Post)' : 'Take Quick Short Throw',
+        ),
+        slot('A1', 'Near-Post Flick-On', pa(a1, 'JR', 'Hdr'), 'Attack Near Post (Flick-On)'),
+        slot('A2', 'Far-Post Finisher', pa(a2, 'JR', 'Fin'), 'Attack Far Post'),
+        slot('B1', 'Short Support', pa(c1, 'Fir', 'Pas'), 'Come Short (Bounce Pass)'),
+        slot('B2', 'Edge Recycle', pa(c2, 'Pas', 'Dec'), 'Lurk Outside Area'),
+        slot('D1', 'Rest Defence 1', pa(d1, 'Pac', 'Acc'), 'Stay Back (Channel)'),
+        slot('D2', 'Rest Defence 2', pa(d2, 'Pac', 'Tck'), 'Stay Back (Centre)'),
+      ],
+      `Assigns ${lt1.name} (LTh ${formatAttrDisplay(lt1.attributes.longThrows)}) to throw-ins with ${a1.name} at near post and ${c1.name} short.`,
+    ),
+    rt(
+      'defending-throw-ins',
+      'Defending Throw-ins — Touchline Lock & Box Protection',
+      'Man-Mark Short Options · Zonal Near Post',
+      'Opposition Left Throw-In',
+      'Opposition Right Throw-In',
+      'defending_throw_ins',
+      'throw_ins',
+      'defending',
+      'Touchline Lock',
+      '.tispr',
+      [
+        slot('M1', 'Touchline Marker', pa(m1, 'Mrk', 'Tck'), 'Mark Short Receiver Tightly'),
+        slot('A1', 'Near-Post Guard', pa(a1, 'JR', 'Hdr'), 'Zonal Mark Near Post'),
+        slot('A2', 'Central Box Guard', pa(a2, 'JR', 'Pos'), 'Zonal Mark 6-Yd Centre'),
+        slot('M2', 'Edge Screener', pa(m2, 'Pos', 'Mrk'), 'Cut Back-Pass Lane'),
+        slot('C1', 'Counter Outlet', pa(d2, 'Pac', 'Acc'), 'Stay Forward (Transition)'),
+      ],
+      `Locks the short receiver with ${m1.name} while ${a1.name}/${a2.name} guard the near post.`,
+    ),
   ];
 
   return {
@@ -428,6 +766,11 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
     leftFootTakers,
     rightFootTakers,
     recoveryDefenders,
+    directFreeKickTakers,
+    wideFreeKickTakers,
+    longThrowTakers,
+    defensiveMarkers,
+    penaltyTakers,
   };
 }
 

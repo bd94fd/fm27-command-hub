@@ -23,7 +23,6 @@
     "src/components/player-detail/EngineTab.tsx": 4,
     "src/components/player-detail/RolesTab.tsx": 3,
     "src/components/PlayVsInstructionsCard.tsx": 4,
-    "src/components/SetPiecesAndTraining.tsx": 5,
     "src/components/ShareReportModal.tsx": 6,
     "src/components/TacticalWarRoom.tsx": 7
   }

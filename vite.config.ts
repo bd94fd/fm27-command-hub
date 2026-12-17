@@ -421,7 +421,9 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:reportExport|reportDelivery)\.ts$/.test(moduleId)
+                    /[\\/]src[\\/]utils[\\/](?:reportExport|reportDelivery|saveChronicle|chronicleExport)\.ts$/.test(
+                      moduleId,
+                    )
                   ) {
                     return 'shared-lazy-report-export';
                   }
@@ -517,7 +519,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx|utils[\\/]fmfSetPieceExporter\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -573,7 +575,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:FmUploadProgressCard|SeasonRecapAwardsCard|SaveChroniclePanel|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx$/.test(
                       moduleId,
                     )
                   ) {

@@ -10,11 +10,13 @@
  */
 
 export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
-export const SAVE_CACHE_DB_VERSION = 2;
+export const SAVE_CACHE_DB_VERSION = 3;
 export const SAVE_CACHE_STORE = 'parsed_saves';
 export const SNAPSHOT_HISTORY_STORE = 'snapshot_history';
+export const CHRONICLE_CHAPTERS_STORE = 'chronicle_chapters';
 export const SAVE_CACHE_CACHED_AT_INDEX = 'by_cached_at';
 export const SNAPSHOT_HISTORY_CAPTURED_AT_INDEX = 'by_captured_at';
+export const CHRONICLE_CHAPTERS_CLUB_INDEX = 'by_club_scope';
 export const MAX_CACHED_SAVES = 5;
 export const MAX_CACHED_BRIEFINGS = 20;
 
@@ -96,6 +98,13 @@ export function openSaveCacheDb(): Promise<IDBDatabase | null> {
           SNAPSHOT_HISTORY_STORE,
           SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
           'capturedAt',
+        );
+        ensureStoreWithTimestampIndex(
+          db,
+          upgradeTx,
+          CHRONICLE_CHAPTERS_STORE,
+          CHRONICLE_CHAPTERS_CLUB_INDEX,
+          'clubScope',
         );
       };
       req.onsuccess = () => finish(req.result);
