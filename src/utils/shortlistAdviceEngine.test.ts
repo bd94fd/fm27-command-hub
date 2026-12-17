@@ -923,3 +923,132 @@ test('R399: shortlistAdviceEngine classifies 1m imminent and legacy 0m targets w
   assert.equal(byUid[9303]?.budget.dealRoute, 'cash_fee');
   assert.equal(byUid[9303]?.budget.estimatedFee, 50_000);
 });
+
+test('R407: evaluateInGameShortlist produces zero £ characters for EUR and USD clubs', () => {
+  const squad = [
+    makeSquadPlayer({
+      id: 'st-inc',
+      name: 'Incumbent Striker',
+      position: 'STC',
+      age: 27,
+      wagePw: 1_200,
+      attributes: {
+        pace: 10,
+        acceleration: 10,
+        finishing: 10,
+        offTheBall: 10,
+        dribbling: 10,
+        passing: 10,
+        determination: 10,
+      },
+    }),
+    makeSquadPlayer({
+      id: 'cm-inc',
+      name: 'Incumbent Mid',
+      position: 'MC',
+      age: 26,
+      wagePw: 900,
+    }),
+  ];
+
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget({
+      uid: 9401,
+      name: 'Free Upgrade ST',
+      primaryPosition: 'STC',
+      age: 22,
+      isFreeAgent: true,
+      demandedWageEur: 800,
+      attributes: {
+        pace: 15,
+        acceleration: 15,
+        finishing: 15,
+        offTheBall: 15,
+        dribbling: 14,
+        passing: 13,
+        determination: 15,
+      },
+    }),
+    makeShortlistTarget({
+      uid: 9402,
+      name: 'Pre-Contract CM',
+      primaryPosition: 'MC',
+      age: 24,
+      isFreeAgent: false,
+      contractExpiryMonths: 4,
+      expires: '30/06/2028',
+      currentWagePw: 850,
+    }),
+    makeShortlistTarget({
+      uid: 9403,
+      name: 'Over-Cap Blocked ST',
+      primaryPosition: 'STC',
+      age: 25,
+      isFreeAgent: true,
+      demandedWageEur: 5_000,
+      attributes: {
+        pace: 15,
+        acceleration: 15,
+        finishing: 15,
+        offTheBall: 15,
+        dribbling: 14,
+        passing: 13,
+        determination: 15,
+      },
+    }),
+  ];
+
+  for (const symbol of ['€', '$'] as const) {
+    const underCapAudit = buildSquadTransferAudit(squad, '01/07/2027', {
+      balanceNum: 500_000,
+      wagePayrollWeekly: 4_000,
+      wageBudgetWeekly: 6_000,
+      transferBudgetRemaining: 200_000,
+      currencySymbol: symbol,
+    });
+    const overCapAudit = buildSquadTransferAudit(squad, '01/07/2027', {
+      balanceNum: -100_000,
+      wagePayrollWeekly: 8_000,
+      wageBudgetWeekly: 6_000,
+      transferBudgetRemaining: 0,
+      currencySymbol: symbol,
+    });
+
+    const underRes = evaluateInGameShortlist({
+      shortlistTargets: targets,
+      squadPlayers: squad,
+      audit: underCapAudit,
+      transferBudgetRemaining: 200_000,
+    });
+    const overRes = evaluateInGameShortlist({
+      shortlistTargets: targets,
+      squadPlayers: squad,
+      audit: overCapAudit,
+      transferBudgetRemaining: 0,
+    });
+
+    const allStrings = [...underRes.items, ...overRes.items]
+      .flatMap((item) => [
+        item.headline,
+        item.howFitsNow,
+        item.howFitsFuture,
+        item.whyUpgradeOrHold,
+        item.dealStructureAdvice,
+        item.budget.feeLabel,
+        item.budget.budgetSummary,
+        item.budget.whenViableNote ?? '',
+      ])
+      .join('\n');
+
+    assert.equal(
+      allStrings.includes('£'),
+      false,
+      `Expected zero £ characters for ${symbol} shortlist advice, got:\n${allStrings
+        .split('\n')
+        .filter((line) => line.includes('£'))
+        .join('\n')}`,
+    );
+    assert.ok(allStrings.includes(`${symbol}0 Free Transfer`));
+    assert.ok(allStrings.includes(`${symbol}0 Pre-Contract`));
+  }
+});

@@ -9,7 +9,9 @@ import { computeSquadWageSubtotal } from './clubFinances';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatExactWeeklyWage,
   formatSignedClubMoney,
+  formatSignedWeeklyWageDelta,
   formatStarRating,
   resolveCurrencySymbol,
   type CurrencySymbol,
@@ -599,15 +601,15 @@ export function buildDeepJourneyReport(
       improved.push({
         category: 'finances',
         title: 'Playing squad wage bill trimmed',
-        detail: `Weekly squad wages reduced from £${baseDiff.kpiDeltas.fromTotalWagePw.toLocaleString()}/wk to £${baseDiff.kpiDeltas.toTotalWagePw.toLocaleString()}/wk.`,
-        deltaLabel: `-£${Math.abs(wageDelta).toLocaleString()}/wk`,
+        detail: `Weekly squad wages reduced from ${formatExactWeeklyWage(baseDiff.kpiDeltas.fromTotalWagePw, currencySymbol)} to ${formatExactWeeklyWage(baseDiff.kpiDeltas.toTotalWagePw, currencySymbol)}.`,
+        deltaLabel: formatSignedWeeklyWageDelta(wageDelta, currencySymbol),
       });
     } else {
       worsened.push({
         category: 'finances',
         title: 'Playing squad wage bill increased',
-        detail: `Weekly squad wages rose from £${baseDiff.kpiDeltas.fromTotalWagePw.toLocaleString()}/wk to £${baseDiff.kpiDeltas.toTotalWagePw.toLocaleString()}/wk.`,
-        deltaLabel: `+£${wageDelta.toLocaleString()}/wk`,
+        detail: `Weekly squad wages rose from ${formatExactWeeklyWage(baseDiff.kpiDeltas.fromTotalWagePw, currencySymbol)} to ${formatExactWeeklyWage(baseDiff.kpiDeltas.toTotalWagePw, currencySymbol)}.`,
+        deltaLabel: formatSignedWeeklyWageDelta(wageDelta, currencySymbol),
       });
     }
   }
@@ -727,7 +729,7 @@ export function buildDeepJourneyReport(
         .slice(0, 3)
         .map(
           (c) =>
-            `${c.name} (${c.wageDeltaPw >= 0 ? '+' : '-'}£${Math.abs(c.wageDeltaPw)}/wk, exp ${c.currentExpires})`,
+            `${c.name} (${formatSignedWeeklyWageDelta(c.wageDeltaPw, currencySymbol)}, exp ${c.currentExpires})`,
         )
         .join(' · '),
     });

@@ -9,7 +9,14 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, resolveCurrencySymbol } from './formatting';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatExactMoney,
+  formatExactWeeklyWage,
+  formatSignedWeeklyWageDelta,
+  resolveCurrencySymbol,
+} from './formatting';
 import type {
   DivisionBenchmarks,
   LastMatchTacticBlueprint,
@@ -423,6 +430,7 @@ function evaluateBudgetGate(
   let expectedWagePw = currentWage;
   let feeLabel = 'Fee Required';
 
+  const zeroFeeLabel = formatExactMoney(0, currencySymbol);
   if (target.isFreeAgent) {
     dealRoute = 'free_agent';
     expectedWagePw = Math.max(
@@ -436,11 +444,11 @@ function evaluateBudgetGate(
             ),
       ),
     );
-    feeLabel = '£0 Free Transfer';
+    feeLabel = `${zeroFeeLabel} Free Transfer`;
   } else if (effectiveExpiryMonths > 0 && effectiveExpiryMonths <= 6) {
     dealRoute = 'pre_contract';
     expectedWagePw = knownDemandedWage > 0 ? knownDemandedWage : currentClubWage;
-    feeLabel = `£0 Pre-Contract (${effectiveExpiryMonths}m left)`;
+    feeLabel = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left)`;
   } else if (target.transferValueState === 'capped') {
     // R141: Never turn a Not For Sale player into a speculative £0 Loan Path
     dealRoute = 'not_for_sale';
@@ -511,10 +519,10 @@ function evaluateBudgetGate(
     // When materially over wage cap, must either be cheaper/equal to incumbent or virtually free (<= £120/wk)
     if (incumbent && expectedWagePw > incumbentWage) {
       wagePasses = false;
-      wageBlockReason = `Wage (£${expectedWagePw.toLocaleString()}/wk) is +£${(expectedWagePw - incumbentWage).toLocaleString()}/wk higher than ${incumbent.name} while over wage cap`;
+      wageBlockReason = `Wage (${formatExactWeeklyWage(expectedWagePw, currencySymbol)}) is ${formatSignedWeeklyWageDelta(expectedWagePw - incumbentWage, currencySymbol)} higher than ${incumbent.name} while over wage cap`;
     } else if (!incumbent && expectedWagePw > 120) {
       wagePasses = false;
-      wageBlockReason = `Wage (£${expectedWagePw.toLocaleString()}/wk) adds payroll while ${clubProfile.wageComplianceLabel}`;
+      wageBlockReason = `Wage (${formatExactWeeklyWage(expectedWagePw, currencySymbol)}) adds payroll while ${clubProfile.wageComplianceLabel}`;
     }
   } else if (wageHeadroom !== null) {
     const allowedWage = incumbent ? maxFundedWage : maxSoloWage;
@@ -523,8 +531,8 @@ function evaluateBudgetGate(
     if (expectedWagePw > ceiling && expectedWagePw > 0) {
       wagePasses = false;
       wageBlockReason = incumbent
-        ? `Wage (£${expectedWagePw.toLocaleString()}/wk) exceeds headroom even after offloading ${incumbent.name} (£${incumbentWage.toLocaleString()}/wk)`
-        : `Wage (£${expectedWagePw.toLocaleString()}/wk) exceeds remaining weekly headroom (£${Math.max(0, wageHeadroom).toLocaleString()}/wk)`;
+        ? `Wage (${formatExactWeeklyWage(expectedWagePw, currencySymbol)}) exceeds headroom even after offloading ${incumbent.name} (${formatExactWeeklyWage(incumbentWage, currencySymbol)})`
+        : `Wage (${formatExactWeeklyWage(expectedWagePw, currencySymbol)}) exceeds remaining weekly headroom (${formatExactWeeklyWage(Math.max(0, wageHeadroom), currencySymbol)})`;
     }
   }
 
@@ -537,7 +545,7 @@ function evaluateBudgetGate(
       leagueLevelCalibration.divisionMedianWeeklyWage < 600)
   ) {
     wagePasses = false;
-    wageBlockReason = `Parent club wage (£${currentWage.toLocaleString()}/wk) is far above ${leagueLevelCalibration.competitionName} scale`;
+    wageBlockReason = `Parent club wage (${formatExactWeeklyWage(currentWage, currencySymbol)}) is far above ${leagueLevelCalibration.competitionName} scale`;
   }
 
   const passesBudgetGate = feePasses && wagePasses;
@@ -548,14 +556,14 @@ function evaluateBudgetGate(
     if (dealRoute === 'free_agent') {
       budgetSummary =
         knownDemandedWage > 0 && incumbent
-          ? `£0 fee · est. £${expectedWagePw.toLocaleString()}/wk (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves £${Math.abs(netWeeklyWageDelta).toLocaleString()}/wk vs ${incumbent.name}` : `within budget`})`
-          : `£0 Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
+          ? `${zeroFeeLabel} fee · est. ${formatExactWeeklyWage(expectedWagePw, currencySymbol)} (${netWeeklyWageDelta !== null && netWeeklyWageDelta <= 0 ? `saves ${formatExactWeeklyWage(Math.abs(netWeeklyWageDelta), currencySymbol)} vs ${incumbent.name}` : `within budget`})`
+          : `${zeroFeeLabel} Free Transfer · offer 2-week trial & Ask Agent in FM27 (wage demand & interest unverified)`;
     } else if (dealRoute === 'pre_contract') {
-      budgetSummary = `£0 Pre-Contract (${effectiveExpiryMonths}m left) · current club wage £${currentWage.toLocaleString()}/wk (check domestic rules, interest & wage demand)`;
+      budgetSummary = `${zeroFeeLabel} Pre-Contract (${effectiveExpiryMonths}m left) · current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (check domestic rules, interest & wage demand)`;
     } else if (dealRoute === 'loan_option') {
-      budgetSummary = `1-season loan enquiry only · parent club wage £${currentWage.toLocaleString()}/wk (loan listing, wage %, monthly fees & interest unverified)`;
+      budgetSummary = `1-season loan enquiry only · parent club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (loan listing, wage %, monthly fees & interest unverified)`;
     } else {
-      budgetSummary = `${feeLabel} · current club wage £${currentWage.toLocaleString()}/wk (wage demand & interest unverified)`;
+      budgetSummary = `${feeLabel} · current club wage ${formatExactWeeklyWage(currentWage, currencySymbol)} (wage demand & interest unverified)`;
     }
   } else {
     budgetSummary = feeBlockReason || wageBlockReason || 'Outside current club budget';
@@ -567,7 +575,7 @@ function evaluateBudgetGate(
           : `Revisit in ${monthsToBosman}m for a pre-contract check, or once club debt/transfer budget clears.`;
     } else if (!wagePasses) {
       whenViableNote = incumbent
-        ? `Only viable after offloading ${incumbent.name} (£${incumbentWage.toLocaleString()}/wk) or clearing surplus wages first.`
+        ? `Only viable after offloading ${incumbent.name} (${formatExactWeeklyWage(incumbentWage, currencySymbol)}) or clearing surplus wages first.`
         : `Only viable once surplus wages are actually cleared from the payroll.`;
     }
   }
@@ -674,6 +682,10 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
   }
 
   const bucketPlayersIndex = buildBucketPlayersIndex(audit);
+  const currencySymbol = resolveCurrencySymbol(
+    audit.clubProfile.balanceLabel,
+    audit.clubProfile.wageComplianceLabel,
+  );
 
   // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
   const squadBaseCache = new Map<
@@ -980,10 +992,10 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       const wagePhrase = !hasKnownTargetWage
         ? 'within budget (wage TBD)'
         : budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0
-          ? `saving £${Math.abs(budget.netWeeklyWageDelta).toLocaleString()}/wk`
+          ? `saving ${formatExactWeeklyWage(Math.abs(budget.netWeeklyWageDelta), currencySymbol)}`
           : budget.netWeeklyWageDelta === 0
             ? 'on matching wages'
-            : `for +£${(budget.netWeeklyWageDelta ?? 0).toLocaleString()}/wk within budget`;
+            : `for ${formatSignedWeeklyWageDelta(budget.netWeeklyWageDelta ?? 0, currencySymbol)} within budget`;
       const safeDelta = footballDelta ?? 0;
       const deltaPhrase =
         safeDelta > 0
@@ -1015,8 +1027,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       whyUpgradeOrHold = `Directly resolves your ${bucketCode} shortage${attrEdgeText}${charBit}. ${budget.budgetSummary}.`;
     } else if (tier === 'cheaper_squad_upgrade' && targetIncumbent) {
       const savedPw = Math.abs(budget.netWeeklyWageDelta ?? 0);
-      headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves £${savedPw.toLocaleString()}/wk)`;
-      howFitsNow = `Replaces ${targetIncumbent.name} (£${targetIncumbent.wagePw.toLocaleString()}/wk) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming £${savedPw.toLocaleString()}/wk off payroll.`;
+      headline = `Cheaper ${bucketCode} Upgrade vs ${targetIncumbent.name} (Saves ${formatExactWeeklyWage(savedPw, currencySymbol)})`;
+      howFitsNow = `Replaces ${targetIncumbent.name} (${formatExactWeeklyWage(targetIncumbent.wagePw, currencySymbol)}) in the ${bucketCode} rotation as ${bestIpRole} / ${bestOopRole} (${ipRoleFitPct}% IP fit) while trimming ${formatExactWeeklyWage(savedPw, currencySymbol)} off payroll.`;
       howFitsFuture =
         target.age !== null && targetIncumbent.age !== null && target.age < targetIncumbent.age
           ? `${targetIncumbent.age - target.age} years younger than ${targetIncumbent.name} — lowers squad age and wage bill simultaneously.`

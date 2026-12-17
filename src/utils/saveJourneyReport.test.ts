@@ -753,3 +753,62 @@ test('timeline orders snapshots via canonical parseSaveDateMs without rolling ov
     ['bad', 'feb', 'mar'],
   );
 });
+
+test('R407: buildDeepJourneyReport formats squad wage deltas and contract changes in EUR and USD with zero £ characters', () => {
+  for (const symbol of ['€', '$'] as const) {
+    const prev = snap({
+      cacheKey: `prev-${symbol}`,
+      inGameDate: '01/10/2027',
+      capturedAt: '2027-10-01T10:00:00.000Z',
+      balance: `${symbol}1.00M`,
+      balanceNum: 1_000_000,
+      players: [player({ uid: 1, name: 'Lucas Peeters', wagePw: 10_000, expires: '30/06/2028' })],
+    });
+    const currRise = snap({
+      cacheKey: `curr-rise-${symbol}`,
+      inGameDate: '15/11/2027',
+      capturedAt: '2027-11-15T10:00:00.000Z',
+      balance: `${symbol}1.20M`,
+      balanceNum: 1_200_000,
+      players: [player({ uid: 1, name: 'Lucas Peeters', wagePw: 15_000, expires: '30/06/2030' })],
+    });
+    const currTrim = snap({
+      cacheKey: `curr-trim-${symbol}`,
+      inGameDate: '15/12/2027',
+      capturedAt: '2027-12-15T10:00:00.000Z',
+      balance: `${symbol}1.30M`,
+      balanceNum: 1_300_000,
+      players: [player({ uid: 1, name: 'Lucas Peeters', wagePw: 8_000, expires: '30/06/2030' })],
+    });
+
+    const riseReport = buildDeepJourneyReport(prev, currRise, [prev, currRise], [], symbol);
+    const trimReport = buildDeepJourneyReport(prev, currTrim, [prev, currTrim], [], symbol);
+
+    const riseWage = riseReport.worsened.find(
+      (i) => i.title === 'Playing squad wage bill increased',
+    );
+    assert.ok(riseWage);
+    assert.equal(
+      riseWage.detail,
+      `Weekly squad wages rose from ${symbol}10,000/wk to ${symbol}15,000/wk.`,
+    );
+    assert.equal(riseWage.deltaLabel, `+${symbol}5,000/wk`);
+
+    const contractNote = riseReport.thingsToNote.find((i) =>
+      i.title.includes('contract/wage adjustment'),
+    );
+    assert.ok(contractNote);
+    assert.equal(contractNote.detail.includes(`+${symbol}5,000/wk`), true);
+
+    const trimWage = trimReport.improved.find((i) => i.title === 'Playing squad wage bill trimmed');
+    assert.ok(trimWage);
+    assert.equal(
+      trimWage.detail,
+      `Weekly squad wages reduced from ${symbol}10,000/wk to ${symbol}8,000/wk.`,
+    );
+    assert.equal(trimWage.deltaLabel, `-${symbol}2,000/wk`);
+
+    const combined = JSON.stringify({ riseReport, trimReport });
+    assert.equal(combined.includes('£'), false, `Expected zero £ in ${symbol} journey report`);
+  }
+});

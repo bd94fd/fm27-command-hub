@@ -30,6 +30,7 @@ const MONEY_FORMATTER_NAMES = [
   'formatCompactCurrency',
   'formatExactMoney',
   'formatAnnualMoney',
+  'formatMonthlyMoney',
   'formatCompactWeeklyWage',
   'formatWeeklyWage',
   'formatExactWeeklyWage',

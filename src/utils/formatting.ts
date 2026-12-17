@@ -96,6 +96,17 @@ export function formatAnnualMoney(
   return `${formatExactMoney(amount, currencySymbol)}/yr`;
 }
 
+/** Exact monthly currency amount (`£40,000/mo`, `-€12,500/mo`, or `MISSING_VALUE`). */
+export function formatMonthlyMoney(
+  amount: number | null | undefined,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
+    return MISSING_VALUE;
+  }
+  return `${formatExactMoney(amount, currencySymbol)}/mo`;
+}
+
 /**
  * Compact weekly wage formatter (`£1.36M/wk`, `£10.3K/wk`, `€4.50K/wk`, `£450/wk`).
  * Returns `MISSING_VALUE` when the wage is missing, zero, or invalid.
