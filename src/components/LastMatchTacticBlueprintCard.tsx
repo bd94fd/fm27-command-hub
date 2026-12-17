@@ -677,7 +677,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       ) : (
                         <div className="pt-1.5 border-t border-slate-800/80 type-meta text-slate-500 leading-relaxed">
                           {ipFlagCount > 0
-                            ? `${ipFlagCount} binary IP setting unit${ipFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
+                            ? `${ipFlagCount} custom in-possession instruction${ipFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
                             : 'Standard in-possession role defaults active.'}
                         </div>
                       )}
@@ -779,7 +779,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                       ) : (
                         <div className="pt-1.5 border-t border-slate-800/80 type-meta text-slate-500 leading-relaxed">
                           {oopFlagCount > 0
-                            ? `${oopFlagCount} binary OOP setting unit${oopFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
+                            ? `${oopFlagCount} custom out-of-possession instruction${oopFlagCount === 1 ? '' : 's'} detected in save (confirming a role calibrates matching slots automatically).`
                             : 'Standard out-of-possession role defaults active.'}
                         </div>
                       )}

@@ -343,7 +343,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
             {contractNotes.length > 0 && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1 text-amber-200">
                 <div className="text-2xs font-bold uppercase tracking-wider text-amber-300">
-                  Playbook v2.0 Contract Notes
+                  Contract Notes
                 </div>
                 <ul className="list-disc pl-4 space-y-0.5 text-micro">
                   {contractNotes.map((note, idx) => (

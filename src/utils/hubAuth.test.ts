@@ -4,6 +4,7 @@ import {
   HUB_TOKEN_STORAGE_KEY,
   hubAuthFetch,
   readStoredHubToken,
+  registerHubTokenRequester,
   resetHubAuthPromptStateForTests,
   storeHubToken,
 } from './hubAuth.ts';
@@ -161,5 +162,133 @@ test('a streaming body is not replayed after a 401', async () => {
 
     assert.equal(response.status, 401);
     assert.equal(calls, 1);
+  });
+});
+
+test('R337: concurrent 401 requests coalesce into one registered async modal session and retry together', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    let promptCalls = 0;
+    let resolvePrompt: ((token: string | null) => void) | null = null;
+    const unregister = registerHubTokenRequester(
+      () =>
+        new Promise<string | null>((resolve) => {
+          promptCalls += 1;
+          resolvePrompt = resolve;
+        }),
+    );
+
+    const seenByUrl = new Map<string, string[]>();
+    const fetchImpl = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = String(input);
+      const token = new Headers(init.headers).get('x-hub-access-token') ?? '';
+      seenByUrl.set(url, [...(seenByUrl.get(url) ?? []), token]);
+      return new Response('{}', { status: token === 'batch-secret' ? 200 : 401 });
+    }) as typeof fetch;
+
+    try {
+      const first = hubAuthFetch(
+        '/api/fm27/tactical-chat',
+        { method: 'POST', body: '{}' },
+        { fetchImpl },
+      );
+      const second = hubAuthFetch(
+        '/api/fm27/match-debrief',
+        { method: 'POST', body: '{}' },
+        { fetchImpl },
+      );
+
+      // Wait a microtask tick so both initial 401s reach the coalesced prompt gate
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(promptCalls, 1);
+      assert.ok(resolvePrompt);
+      (resolvePrompt as (token: string | null) => void)('  batch-secret  ');
+
+      const [resA, resB] = await Promise.all([first, second]);
+      assert.equal(resA.status, 200);
+      assert.equal(resB.status, 200);
+      assert.equal(promptCalls, 1);
+      assert.equal(readStoredHubToken(), 'batch-secret');
+      assert.deepEqual(seenByUrl.get('/api/fm27/tactical-chat'), ['', 'batch-secret']);
+      assert.deepEqual(seenByUrl.get('/api/fm27/match-debrief'), ['', 'batch-secret']);
+    } finally {
+      unregister();
+      resetHubAuthPromptStateForTests();
+    }
+  });
+});
+
+test('R337: cancelling the registered prompt resolves coalesced 401s without prompting again on the same page load', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    let promptCalls = 0;
+    let resolvePrompt: ((token: string | null) => void) | null = null;
+    const unregister = registerHubTokenRequester(
+      () =>
+        new Promise<string | null>((resolve) => {
+          promptCalls += 1;
+          resolvePrompt = resolve;
+        }),
+    );
+
+    const fetchImpl = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+
+    try {
+      const first = hubAuthFetch(
+        '/api/fm27/tactical-chat',
+        { method: 'POST', body: '{}' },
+        { fetchImpl },
+      );
+      const second = hubAuthFetch(
+        '/api/fm27/journey-report',
+        { method: 'POST', body: '{}' },
+        { fetchImpl },
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(promptCalls, 1);
+      (resolvePrompt as ((token: string | null) => void) | null)?.(null);
+
+      const [resA, resB] = await Promise.all([first, second]);
+      assert.equal(resA.status, 401);
+      assert.equal(resB.status, 401);
+
+      const third = await hubAuthFetch(
+        '/api/fm27/match-debrief',
+        { method: 'POST', body: '{}' },
+        { fetchImpl },
+      );
+      assert.equal(third.status, 401);
+      assert.equal(promptCalls, 1);
+      assert.equal(readStoredHubToken(), null);
+    } finally {
+      unregister();
+      resetHubAuthPromptStateForTests();
+    }
+  });
+});
+
+test('R337: background requests with promptOnUnauthorized: false never trigger the registered requester', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    let promptCalls = 0;
+    const unregister = registerHubTokenRequester(async () => {
+      promptCalls += 1;
+      return 'should-not-be-used';
+    });
+    const fetchImpl = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+
+    try {
+      const response = await hubAuthFetch(
+        '/api/fm27/usage-signals',
+        { method: 'POST', body: '{}' },
+        { fetchImpl, promptOnUnauthorized: false },
+      );
+      assert.equal(response.status, 401);
+      assert.equal(promptCalls, 0);
+    } finally {
+      unregister();
+      resetHubAuthPromptStateForTests();
+    }
   });
 });

@@ -74,7 +74,7 @@ export interface PostMatchDebriefData {
   inGameAdjustmentRecommendations: string[];
   sourceCitations?: string[];
   accuracyWarnings?: string[];
-  source: 'Playbook v2.0 Engine' | 'Tactical Analyst';
+  source: 'Tactical Playbook' | 'Tactical Analyst';
 }
 
 export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchDebriefData {
@@ -159,7 +159,7 @@ export function buildDeterministicPostMatchDebrief(m: MatchLogEntry): PostMatchD
     primaryTacticalFlaws,
     subOptimalRoleCombinations,
     inGameAdjustmentRecommendations,
-    source: 'Playbook v2.0 Engine',
+    source: 'Tactical Playbook',
   };
 }
 

@@ -2231,8 +2231,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 {importCoverage === 'squad_view'
-                  ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and layout health require a full .fm save.'
-                  : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and layout health.'}
+                  ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
+                  : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
               </p>
             </div>
           )}
