@@ -1,4 +1,5 @@
 import type { MatchLogEntry } from '../types/fm27';
+import { parseFmDate } from './fmDate';
 
 export type MatchCompetitionBucket = 'league' | 'cup' | 'friendly';
 export type MatchCompetitionFilter = 'competitive' | 'league' | 'cup' | 'friendly' | 'all';
@@ -26,28 +27,87 @@ export interface CompetitionScopeBreakdown {
   all: CompetitionBucketRecord;
 }
 
-/**
- * Derives a European football season label (Jul 1 -> Jun 30) from DD/MM/YYYY or YYYY-MM-DD.
- * Example: '11/08/2027' -> '2027/28', '15/05/2027' -> '2026/27'.
- */
-export function deriveFootballSeasonLabel(dateStr?: string | null): string {
-  const s = (dateStr || '').trim();
-  let year: number | null = null;
-  let month: number | null = null;
+export type ChronologicalMatchInput = Pick<MatchLogEntry, 'date'> & {
+  eventNumber?: number;
+};
 
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    month = Number(dmy[2]);
-    year = Number(dmy[3]);
-  } else {
-    const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (iso) {
-      year = Number(iso[1]);
-      month = Number(iso[2]);
-    }
+function compareMatchTimestamps(timeA: number | null, timeB: number | null): number {
+  if (timeA !== null && timeB !== null) {
+    if (timeA !== timeB) return timeA - timeB;
+    return 0;
+  }
+  if (timeA === null && timeB === null) return 0;
+  // Undated/unparseable fixtures sort before dated fixtures so the most recent
+  // dated matches remain at the tail for rolling windows and recent-pulse slices.
+  return timeA === null ? -1 : 1;
+}
+
+/**
+ * Shared chronological comparator for FM27 match entries (R396).
+ * Parses `match.date` via `parseFmDate` with `allowBareYear: false`, breaking ties
+ * by ascending finite `eventNumber` and then optional original array index.
+ */
+export function compareMatchesChronologically(
+  a: ChronologicalMatchInput,
+  b: ChronologicalMatchInput,
+  indexA = 0,
+  indexB = 0,
+): number {
+  const timeA = parseFmDate(a.date, { allowBareYear: false })?.getTime() ?? null;
+  const timeB = parseFmDate(b.date, { allowBareYear: false })?.getTime() ?? null;
+  const dateDiff = compareMatchTimestamps(timeA, timeB);
+  if (dateDiff !== 0) return dateDiff;
+
+  const evA =
+    typeof a.eventNumber === 'number' && Number.isFinite(a.eventNumber) ? a.eventNumber : null;
+  const evB =
+    typeof b.eventNumber === 'number' && Number.isFinite(b.eventNumber) ? b.eventNumber : null;
+  if (evA !== null && evB !== null && evA !== evB) {
+    return evA - evB;
   }
 
-  if (!year || !month || month < 1 || month > 12) return 'Unknown Season';
+  return indexA - indexB;
+}
+
+/**
+ * Returns a new match array sorted chronologically (oldest -> newest) without mutating
+ * the input array. Ties on date break by ascending `eventNumber`, then original array index.
+ */
+export function sortMatchesChronologically<T extends ChronologicalMatchInput>(
+  matches: readonly T[],
+): T[] {
+  if (matches.length <= 1) return [...matches];
+  return matches
+    .map((match, index) => ({
+      match,
+      index,
+      timestamp: parseFmDate(match.date, { allowBareYear: false })?.getTime() ?? null,
+      eventNumber:
+        typeof match.eventNumber === 'number' && Number.isFinite(match.eventNumber)
+          ? match.eventNumber
+          : null,
+    }))
+    .sort((a, b) => {
+      const dateDiff = compareMatchTimestamps(a.timestamp, b.timestamp);
+      if (dateDiff !== 0) return dateDiff;
+      if (a.eventNumber !== null && b.eventNumber !== null && a.eventNumber !== b.eventNumber) {
+        return a.eventNumber - b.eventNumber;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.match);
+}
+
+/**
+ * Derives a European football season label (Jul 1 -> Jun 30) from FM date formats
+ * (`D Mon YYYY`, `DD/MM/YYYY`, `YYYY-MM-DD`, etc.) via `parseFmDate`.
+ * Example: '11/08/2027' -> '2027/28', '5 Nov 2026' -> '2026/27', '15/05/2027' -> '2026/27'.
+ */
+export function deriveFootballSeasonLabel(dateStr?: string | null): string {
+  const parsed = parseFmDate(dateStr, { allowBareYear: false });
+  if (!parsed) return 'Unknown Season';
+  const year = parsed.getUTCFullYear();
+  const month = parsed.getUTCMonth() + 1;
   const startYear = month >= 7 ? year : year - 1;
   const endShort = String((startYear + 1) % 100).padStart(2, '0');
   return `${startYear}/${endShort}`;
@@ -59,22 +119,11 @@ const AMBIGUOUS_FALLBACK_COMP_RE =
 const GROUP_STAGE_OR_LEAGUE_CUP_RE =
   /\b(champions\s+league|europa\s+league|conference\s+league|nations\s+league|world\s+cup|euro\s*20\d\d|copa\s+am[eé]rica|afcon|asian\s+cup|club\s+world\s+cup|checkatrade|efl\s+trophy|vertu\s+trophy|group\s+stage|league\s+phase)\b/i;
 
-function isPreSeasonCalendarWindow(dateStr?: string | null): boolean {
-  const s = (dateStr || '').trim();
-  let month: number | null = null;
-  let day: number | null = null;
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    day = Number(dmy[1]);
-    month = Number(dmy[2]);
-  } else {
-    const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    if (iso) {
-      month = Number(iso[2]);
-      day = Number(iso[3]);
-    }
-  }
-  if (!month || !day) return false;
+export function isPreSeasonCalendarWindow(dateStr?: string | null): boolean {
+  const parsed = parseFmDate(dateStr, { allowBareYear: false });
+  if (!parsed) return false;
+  const month = parsed.getUTCMonth() + 1;
+  const day = parsed.getUTCDate();
   if (month === 6 && day >= 15) return true;
   if (month === 7) return true;
   if (month === 8 && day <= 18) return true;

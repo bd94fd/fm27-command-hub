@@ -9,7 +9,7 @@
  */
 
 import type { MatchLogEntry } from '../types/fm27';
-import { classifyMatchEntryBucket } from './matchScopeHelpers';
+import { classifyMatchEntryBucket, sortMatchesChronologically } from './matchScopeHelpers';
 
 export type RollingXgDirection = 'improving' | 'steady' | 'declining';
 
@@ -102,18 +102,20 @@ export function buildRollingXgTrend(
 ): RollingXgTrendModel {
   const safeWindow = Math.max(2, Math.round(windowSize));
   const includeFriendlies = options?.includeFriendlies ?? false;
-  const eligible = matches.filter((m) => {
-    if (!includeFriendlies) {
-      const bucket = classifyMatchEntryBucket(m, matches);
-      if (bucket !== 'league' && bucket !== 'cup') return false;
-    }
-    return (
-      typeof m.xGFor === 'number' &&
-      Number.isFinite(m.xGFor) &&
-      typeof m.xGAgainst === 'number' &&
-      Number.isFinite(m.xGAgainst)
-    );
-  });
+  const eligible = sortMatchesChronologically(
+    matches.filter((m) => {
+      if (!includeFriendlies) {
+        const bucket = classifyMatchEntryBucket(m, matches);
+        if (bucket !== 'league' && bucket !== 'cup') return false;
+      }
+      return (
+        typeof m.xGFor === 'number' &&
+        Number.isFinite(m.xGFor) &&
+        typeof m.xGAgainst === 'number' &&
+        Number.isFinite(m.xGAgainst)
+      );
+    }),
+  );
 
   if (eligible.length < MIN_ROLLING_XG_MATCHES) {
     return {

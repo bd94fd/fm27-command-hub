@@ -354,3 +354,61 @@ test('buildMatchdayXgPulse keeps competitive League/Cup fixtures only and exclud
   assert.equal(withFriendlies[0].xgDiff, 3.3);
   assert.equal(withFriendlies[0].dominance, 'dominated');
 });
+
+test('R396: buildMatchdayXgPulse sorts newest-first D Mon YYYY fixtures chronologically before slicing recent matches', () => {
+  const newestFirst = [
+    makeMatch({
+      id: 'm5',
+      eventNumber: 5,
+      date: '5 Nov 2026',
+      opponent: 'Club E',
+      xGFor: 2.5,
+      xGAgainst: 0.6,
+    }),
+    makeMatch({
+      id: 'm4',
+      eventNumber: 4,
+      date: '29 Oct 2026',
+      opponent: 'Club D',
+      xGFor: 2.1,
+      xGAgainst: 0.8,
+    }),
+    makeMatch({
+      id: 'm3',
+      eventNumber: 3,
+      date: '22 Oct 2026',
+      opponent: 'Club C',
+      xGFor: 1.4,
+      xGAgainst: 1.3,
+    }),
+    makeMatch({
+      id: 'm2',
+      eventNumber: 2,
+      date: '15 Oct 2026',
+      opponent: 'Club B',
+      xGFor: 0.8,
+      xGAgainst: 1.7,
+    }),
+    makeMatch({
+      id: 'm1',
+      eventNumber: 1,
+      date: '1 Oct 2026',
+      opponent: 'Club A',
+      xGFor: 0.5,
+      xGAgainst: 1.9,
+    }),
+  ];
+  const originalOrder = newestFirst.map((m) => m.id);
+
+  const pulse = buildMatchdayXgPulse(newestFirst, 3);
+  assert.deepEqual(
+    pulse.map((p) => p.match.id),
+    ['m3', 'm4', 'm5'],
+  );
+  assert.equal(pulse[0].dominance, 'even');
+  assert.equal(pulse[2].dominance, 'dominated');
+  assert.deepEqual(
+    newestFirst.map((m) => m.id),
+    originalOrder,
+  );
+});

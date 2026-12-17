@@ -237,3 +237,29 @@ test('R256: buildMatchMomentumSummary and buildSeasonChronicle parse AET, penalt
   assert.equal(unicodeSeparators.goalsFor, 6);
   assert.equal(unicodeSeparators.goalsAgainst, 3);
 });
+
+test('R396: buildSeasonChronicle groups D Mon YYYY fixtures into real seasons and rejects bare years', () => {
+  const input = [
+    match({ id: 'd1', date: '5 Nov 2026', score: '2 - 0', result: 'W' }),
+    match({ id: 'd2', date: '14 Mar 2027', score: '1 - 1', result: 'D' }),
+    match({ id: 'd3', date: '15 Aug 2027', score: '3 - 1', result: 'W' }),
+    match({ id: 'd4', date: '2026', score: '0 - 1', result: 'L' }),
+  ];
+  const originalIds = input.map((m) => m.id);
+
+  const chronicle = buildSeasonChronicle(input);
+  const byLabel = Object.fromEntries(chronicle.map((entry) => [entry.seasonLabel, entry]));
+
+  assert.deepEqual(Object.keys(byLabel).sort(), ['2026/27', '2027/28', 'Current Season']);
+  assert.equal(byLabel['2026/27'].played, 2);
+  assert.equal(byLabel['2026/27'].wins, 1);
+  assert.equal(byLabel['2026/27'].draws, 1);
+  assert.equal(byLabel['2027/28'].played, 1);
+  assert.equal(byLabel['2027/28'].wins, 1);
+  assert.equal(byLabel['Current Season'].played, 1);
+  assert.equal(byLabel['Current Season'].losses, 1);
+  assert.deepEqual(
+    input.map((m) => m.id),
+    originalIds,
+  );
+});

@@ -7,6 +7,7 @@ import {
   buildVenueSplits,
   classifyMatchCompetitionBucket,
   classifyMatchEntryBucket,
+  compareMatchesChronologically,
   deriveFootballSeasonLabel,
   extractMatchFormations,
   extractMatchSeasons,
@@ -19,6 +20,7 @@ import {
   formatSignedCurrency,
   getCupOutcomeNote,
   isKnockoutCupDraw,
+  isPreSeasonCalendarWindow,
   matchesEntryCompetitionFilter,
   matchesFormationFilter,
   matchesVenueFilter,
@@ -26,6 +28,7 @@ import {
   parseScoreGoals,
   removeMatchFromList,
   restoreMatchAtIndex,
+  sortMatchesChronologically,
   summarizeMatchesByScope,
   UNTAGGED_FORMATION,
   updateMatchInList,
@@ -729,4 +732,71 @@ test('R256: buildBucketRecord excludes NaN and non-finite xG values without pois
   assert.equal(allNonFinite.xgFor, null);
   assert.equal(allNonFinite.xgAgainst, null);
   assert.equal(allNonFinite.xgDiff, null);
+});
+
+test('R396: deriveFootballSeasonLabel and isPreSeasonCalendarWindow parse D Mon YYYY dates and reject bare years', () => {
+  assert.equal(deriveFootballSeasonLabel('5 Nov 2026'), '2026/27');
+  assert.equal(deriveFootballSeasonLabel('15 Jul 2026'), '2026/27');
+  assert.equal(deriveFootballSeasonLabel('30 Jun 2026'), '2025/26');
+  assert.equal(deriveFootballSeasonLabel('1 Jul 2026'), '2026/27');
+  assert.equal(deriveFootballSeasonLabel('2026'), 'Unknown Season');
+
+  assert.equal(isPreSeasonCalendarWindow('15 Jul 2026'), true);
+  assert.equal(isPreSeasonCalendarWindow('15 Jun 2026'), true);
+  assert.equal(isPreSeasonCalendarWindow('14 Jun 2026'), false);
+  assert.equal(isPreSeasonCalendarWindow('18 Aug 2026'), true);
+  assert.equal(isPreSeasonCalendarWindow('19 Aug 2026'), false);
+  assert.equal(isPreSeasonCalendarWindow('5 Nov 2026'), false);
+  assert.equal(isPreSeasonCalendarWindow('2026'), false);
+
+  const textDatePreSeasonCup = [
+    makeMatch({ id: 'tp1', date: '15 Jul 2026', competition: 'Domestic Cup', result: 'W' }),
+    makeMatch({ id: 'tp2', date: '22 Jul 2026', competition: 'Domestic Cup', result: 'D' }),
+    makeMatch({ id: 'tp3', date: '5 Aug 2026', competition: 'Domestic Cup', result: 'W' }),
+  ];
+  assert.equal(classifyMatchEntryBucket(textDatePreSeasonCup[0], textDatePreSeasonCup), 'friendly');
+});
+
+test('R396: compareMatchesChronologically and sortMatchesChronologically order mixed FM dates stably without mutation', () => {
+  const input: MatchLogEntry[] = [
+    makeMatch({ id: 'nov', eventNumber: 5, date: '5 Nov 2026' }),
+    makeMatch({ id: 'oct-b', eventNumber: 3, date: '15/10/2026' }),
+    makeMatch({ id: 'oct-a', eventNumber: 2, date: '2026-10-15' }),
+    makeMatch({ id: 'same-1', eventNumber: 4, date: '22 Oct 2026' }),
+    makeMatch({ id: 'same-2', eventNumber: 4, date: '22 Oct 2026' }),
+    makeMatch({ id: 'undated', eventNumber: 1, date: '2026' }),
+  ];
+  const originalOrder = input.map((m) => m.id);
+
+  const sorted = sortMatchesChronologically(input);
+  assert.deepEqual(
+    sorted.map((m) => m.id),
+    ['undated', 'oct-a', 'oct-b', 'same-1', 'same-2', 'nov'],
+  );
+  // Original array is never mutated
+  assert.deepEqual(
+    input.map((m) => m.id),
+    originalOrder,
+  );
+
+  assert.ok(
+    compareMatchesChronologically(
+      { date: '1 Oct 2026', eventNumber: 1 },
+      { date: '5 Nov 2026', eventNumber: 2 },
+    ) < 0,
+  );
+  assert.ok(
+    compareMatchesChronologically(
+      { date: '15 Oct 2026', eventNumber: 1 },
+      { date: '15/10/2026', eventNumber: 2 },
+    ) < 0,
+  );
+  assert.ok(
+    compareMatchesChronologically(
+      { date: '15 Oct 2026', eventNumber: 1 },
+      { date: '15 Oct 2026', eventNumber: 1 },
+      0,
+      1,
+    ) < 0,
+  );
 });

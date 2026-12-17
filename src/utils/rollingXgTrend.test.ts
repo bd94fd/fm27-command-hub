@@ -152,4 +152,91 @@ describe('rollingXgTrend (R116)', () => {
     assert.doesNotMatch(tooFewFriendlies.verdict, /competitive/i);
     assert.match(tooFewFriendlies.verdict, /matches with decoded xG in this scope/);
   });
+
+  it('sorts newest-first D Mon YYYY matches chronologically without mutating input (R396)', () => {
+    const chronological: MatchLogEntry[] = [
+      makeMatch({
+        id: 'm1',
+        eventNumber: 1,
+        date: '1 Oct 2026',
+        opponent: 'Club One',
+        xGFor: 0.6,
+        xGAgainst: 1.8,
+      }),
+      makeMatch({
+        id: 'm2',
+        eventNumber: 2,
+        date: '8 Oct 2026',
+        opponent: 'Club Two',
+        xGFor: 0.7,
+        xGAgainst: 1.8,
+      }),
+      makeMatch({
+        id: 'm3',
+        eventNumber: 3,
+        date: '15 Oct 2026',
+        opponent: 'Club Three',
+        xGFor: 0.8,
+        xGAgainst: 1.8,
+      }),
+      makeMatch({
+        id: 'm4',
+        eventNumber: 4,
+        date: '22 Oct 2026',
+        opponent: 'Club Four',
+        xGFor: 2.2,
+        xGAgainst: 0.6,
+      }),
+      makeMatch({
+        id: 'm5',
+        eventNumber: 5,
+        date: '29 Oct 2026',
+        opponent: 'Club Five',
+        xGFor: 2.4,
+        xGAgainst: 0.5,
+      }),
+      makeMatch({
+        id: 'm6',
+        eventNumber: 6,
+        date: '5 Nov 2026',
+        opponent: 'Club Six',
+        xGFor: 2.5,
+        xGAgainst: 0.7,
+      }),
+    ];
+
+    const newestFirst = [...chronological].reverse();
+    const originalNewestFirstIds = newestFirst.map((m) => m.id);
+
+    const fromChronoW3 = buildRollingXgTrend(chronological, 3);
+    const fromNewestW3 = buildRollingXgTrend(newestFirst, 3);
+    assert.deepEqual(fromNewestW3, fromChronoW3);
+    assert.equal(fromNewestW3.direction, 'improving');
+    assert.equal(fromNewestW3.netDelta, 2.87);
+    assert.equal(fromNewestW3.latest?.match.id, 'm6');
+    assert.deepEqual(
+      fromNewestW3.points.map((p) => p.match.id),
+      ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'],
+    );
+
+    const fromChronoW5 = buildRollingXgTrend(chronological, 5);
+    const fromNewestW5 = buildRollingXgTrend(newestFirst, 5);
+    assert.deepEqual(fromNewestW5, fromChronoW5);
+    assert.equal(fromNewestW5.direction, 'improving');
+    assert.ok(fromNewestW5.netDelta > 0);
+    assert.equal(
+      formatRollingXgTrendSummary(newestFirst, 5),
+      formatRollingXgTrendSummary(chronological, 5),
+    );
+    assert.equal(
+      formatRollingXgTrendSummary(newestFirst, 3),
+      formatRollingXgTrendSummary(chronological, 3),
+    );
+
+    // Must not mutate input array
+    assert.deepEqual(
+      newestFirst.map((m) => m.id),
+      originalNewestFirstIds,
+    );
+  });
 });
