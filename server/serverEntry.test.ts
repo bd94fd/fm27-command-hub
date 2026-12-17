@@ -1,0 +1,531 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+import { createApiErrorMiddleware, createApp, startServer, type ApiErrorLike } from '../server.ts';
+import { loadServerConfig } from './config.ts';
+import { GeminiService } from './geminiService.ts';
+import type { ServerSentryRuntime } from './sentryObservability.ts';
+
+async function listenOnEphemeralPort(app: express.Express): Promise<{
+  baseUrl: string;
+  close: () => Promise<void>;
+}> {
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') {
+    throw new Error('Failed to bind ephemeral port for serverEntry test');
+  }
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      }),
+  };
+}
+
+function createTempDistDir(): string {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fm27-server-entry-dist-'));
+  fs.mkdirSync(path.join(tmpDir, 'assets'), { recursive: true });
+  fs.writeFileSync(
+    path.join(tmpDir, 'index.html'),
+    '<!doctype html><html><body>FM27 Test SPA Shell</body></html>',
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(tmpDir, 'assets', 'index-abc123.js'),
+    'console.log("fm27-asset");\n',
+    'utf8',
+  );
+  fs.writeFileSync(path.join(tmpDir, 'sw.js'), '// service worker\n', 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'workbox-1234abcd.js'), '// workbox runtime\n', 'utf8');
+  fs.writeFileSync(path.join(tmpDir, 'robots.txt'), 'User-agent: *\nAllow: /\n', 'utf8');
+  return tmpDir;
+}
+
+function createMockSentryRuntime(enabled: boolean): {
+  runtime: ServerSentryRuntime;
+  setupCalls: express.Express[];
+  flushTimeouts: number[];
+} {
+  const setupCalls: express.Express[] = [];
+  const flushTimeouts: number[] = [];
+  const runtime: ServerSentryRuntime = {
+    enabled,
+    setupExpressErrorHandler: (app: express.Express) => {
+      setupCalls.push(app);
+    },
+    captureException: () => {},
+    flush: async (timeoutMs = 2000) => {
+      flushTimeouts.push(timeoutMs);
+    },
+  };
+  return { runtime, setupCalls, flushTimeouts };
+}
+
+interface MockResponseCapture {
+  headersSent: boolean;
+  locals: Record<string, unknown>;
+  statusCode: number | null;
+  jsonBody: unknown;
+  status: (code: number) => MockResponseCapture;
+  json: (payload: unknown) => MockResponseCapture;
+}
+
+function createMockResponse(
+  options: {
+    headersSent?: boolean;
+    locals?: Record<string, unknown>;
+  } = {},
+): MockResponseCapture {
+  const res: MockResponseCapture = {
+    headersSent: options.headersSent ?? false,
+    locals: { ...(options.locals ?? {}) },
+    statusCode: null,
+    jsonBody: null,
+    status(code: number) {
+      res.statusCode = code;
+      return res;
+    },
+    json(payload: unknown) {
+      res.jsonBody = payload;
+      return res;
+    },
+  };
+  return res;
+}
+
+describe('server.ts entry seams and lifecycle integration', () => {
+  it('supports default createApp() options without explicit arguments', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    let close: (() => Promise<void>) | undefined;
+    try {
+      const app = await createApp();
+      const srv = await listenOnEphemeralPort(app);
+      close = srv.close;
+
+      const healthRes = await fetch(`${srv.baseUrl}/api/health`);
+      assert.equal(healthRes.status, 200);
+      assert.ok(healthRes.headers.get('x-request-id'));
+    } finally {
+      if (close) await close();
+      if (prevNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
+    }
+  });
+
+  it('rejects unauthenticated /api/fm27 requests and passes valid HUB_ACCESS_TOKEN through next()', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      HUB_ACCESS_TOKEN: 'entry-secret-token',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await listenOnEphemeralPort(app);
+    try {
+      const rejected = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`);
+      assert.equal(rejected.status, 401);
+      const rejectedBody = (await rejected.json()) as { error?: string };
+      assert.match(String(rejectedBody.error), /HUB_ACCESS_TOKEN/);
+
+      const invalid = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { Authorization: 'Bearer wrong-token' },
+      });
+      assert.equal(invalid.status, 401);
+
+      const allowed = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`, {
+        headers: { Authorization: 'Bearer entry-secret-token' },
+      });
+      assert.equal(allowed.status, 200);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('registers Sentry Express error handler only when sentryRuntime.enabled is true', async () => {
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+
+    const enabledSentry = createMockSentryRuntime(true);
+    const appWithSentry = await createApp({
+      config,
+      sentryRuntime: enabledSentry.runtime,
+      serveFrontend: false,
+    });
+    assert.equal(enabledSentry.setupCalls.length, 1);
+    assert.equal(enabledSentry.setupCalls[0], appWithSentry);
+
+    const disabledSentry = createMockSentryRuntime(false);
+    await createApp({
+      config,
+      sentryRuntime: disabledSentry.runtime,
+      serveFrontend: false,
+    });
+    assert.equal(disabledSentry.setupCalls.length, 0);
+  });
+
+  it('handles every createApiErrorMiddleware branch cleanly', () => {
+    const middleware = createApiErrorMiddleware();
+
+    // 1. Non-API request delegates to next(err)
+    {
+      const err: ApiErrorLike = { message: 'non-api failure' };
+      const req = { path: '/squad', originalUrl: '/squad', method: 'GET' } as express.Request;
+      const res = createMockResponse();
+      let forwarded: unknown;
+      middleware(err, req, res as unknown as express.Response, (nextErr?: unknown) => {
+        forwarded = nextErr;
+      });
+      assert.equal(forwarded, err);
+      assert.equal(res.statusCode, null);
+    }
+
+    // 2. headersSent=true delegates to next(err)
+    {
+      const err: ApiErrorLike = { message: 'streamed error' };
+      const req = { path: '/api/fm27/tactical-chat', method: 'POST' } as express.Request;
+      const res = createMockResponse({ headersSent: true });
+      let forwarded: unknown;
+      middleware(err, req, res as unknown as express.Response, (nextErr?: unknown) => {
+        forwarded = nextErr;
+      });
+      assert.equal(forwarded, err);
+      assert.equal(res.statusCode, null);
+    }
+
+    // 3. 413 PayloadTooLarge variants (type, status, statusCode, name)
+    for (const payloadErr of [
+      { type: 'entity.too.large' },
+      { status: 413 },
+      { statusCode: 413 },
+      { name: 'PayloadTooLargeError' },
+    ] satisfies ApiErrorLike[]) {
+      const req = { path: '/api/fm27/tactical-chat', method: 'POST' } as express.Request;
+      const res = createMockResponse({ locals: { requestId: 'req-413' } });
+      middleware(payloadErr, req, res as unknown as express.Response, () => {
+        assert.fail('413 error should not delegate to next');
+      });
+      assert.equal(res.statusCode, 413);
+      const body = res.jsonBody as { error?: string; requestId?: string };
+      assert.match(String(body.error), /too large/i);
+      assert.equal(body.requestId, 'req-413');
+    }
+
+    // 4. 400 entity.parse.failed
+    {
+      const req = { path: '/api/fm27/tactical-chat', method: 'POST' } as express.Request;
+      const res = createMockResponse({ locals: { requestId: 'req-400' } });
+      middleware({ type: 'entity.parse.failed' }, req, res as unknown as express.Response, () => {
+        assert.fail('400 parse error should not delegate to next');
+      });
+      assert.equal(res.statusCode, 400);
+      const body = res.jsonBody as { error?: string; requestId?: string };
+      assert.match(String(body.error), /Malformed JSON/i);
+      assert.equal(body.requestId, 'req-400');
+    }
+
+    // 5. Custom 4xx via status and statusCode (no 5xx server error log)
+    {
+      const req = { path: '', originalUrl: '/api', method: 'POST' } as express.Request;
+      const resByStatus = createMockResponse({ locals: { requestId: 'req-422' } });
+      middleware(
+        { status: 422, message: 'Unprocessable entity' },
+        req,
+        resByStatus as unknown as express.Response,
+        () => assert.fail('422 should not call next'),
+      );
+      assert.equal(resByStatus.statusCode, 422);
+      assert.deepEqual(resByStatus.jsonBody, {
+        error: 'Unprocessable entity',
+        status: 422,
+        requestId: 'req-422',
+      });
+
+      const resByStatusCode = createMockResponse();
+      middleware(
+        { statusCode: 429, message: 'Too many requests' },
+        req,
+        resByStatusCode as unknown as express.Response,
+        () => assert.fail('429 should not call next'),
+      );
+      assert.equal(resByStatusCode.statusCode, 429);
+      const body = resByStatusCode.jsonBody as {
+        error?: string;
+        status?: number;
+        requestId?: string;
+      };
+      assert.equal(body.error, 'Too many requests');
+      assert.equal(body.status, 429);
+      assert.ok(typeof body.requestId === 'string' && body.requestId.length > 0);
+    }
+
+    // 6. 5xx errors log structured server errors, redact secrets, and handle missing message/status
+    {
+      const originalConsoleError = console.error;
+      const loggedLines: string[] = [];
+      console.error = (...args: unknown[]) => {
+        loggedLines.push(args.map(String).join(' '));
+      };
+      try {
+        const req = { path: '/api/fm27/boom', method: 'POST' } as express.Request;
+        const res = createMockResponse({
+          locals: { requestId: 'req-500', requestStartedAtMs: Date.now() - 25 },
+        });
+        middleware(
+          { message: 'Database failed with GEMINI_API_KEY=AIzaSySecretTokenValue123456' },
+          req,
+          res as unknown as express.Response,
+          () => assert.fail('500 should not call next'),
+        );
+        assert.equal(res.statusCode, 500);
+        const body = res.jsonBody as { error?: string; status?: number; requestId?: string };
+        assert.equal(body.status, 500);
+        assert.equal(body.requestId, 'req-500');
+        assert.doesNotMatch(String(body.error), /AIzaSySecretTokenValue123456/);
+        assert.equal(loggedLines.length, 1);
+
+        const resEmptyMsg = createMockResponse();
+        middleware(
+          { status: 503, message: '' },
+          req,
+          resEmptyMsg as unknown as express.Response,
+          () => assert.fail('503 should not call next'),
+        );
+        assert.equal(resEmptyMsg.statusCode, 503);
+        const emptyBody = resEmptyMsg.jsonBody as { error?: string; status?: number };
+        assert.equal(emptyBody.error, 'Unexpected server API error.');
+        assert.equal(emptyBody.status, 503);
+        assert.equal(loggedLines.length, 2);
+      } finally {
+        console.error = originalConsoleError;
+      }
+    }
+  });
+
+  it('serves production static assets with cache headers, SPA index fallback, and strict JSON 404 for /api/*', async () => {
+    const tmpDist = createTempDistDir();
+    const config = loadServerConfig({
+      NODE_ENV: 'production',
+      GEMINI_API_KEY: 'test-key',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({
+      config,
+      serveFrontend: true,
+      distPath: tmpDist,
+    });
+    const srv = await listenOnEphemeralPort(app);
+    try {
+      const assetRes = await fetch(`${srv.baseUrl}/assets/index-abc123.js`);
+      assert.equal(assetRes.status, 200);
+      const assetCache = assetRes.headers.get('cache-control') ?? '';
+      assert.match(assetCache, /max-age=31536000/);
+      assert.match(assetCache, /immutable/);
+
+      const swRes = await fetch(`${srv.baseUrl}/sw.js`);
+      assert.equal(swRes.status, 200);
+      assert.equal(swRes.headers.get('cache-control'), 'no-cache, no-store, must-revalidate');
+
+      const wbRes = await fetch(`${srv.baseUrl}/workbox-1234abcd.js`);
+      assert.equal(wbRes.status, 200);
+      assert.equal(wbRes.headers.get('cache-control'), 'no-cache, no-store, must-revalidate');
+
+      const robotsRes = await fetch(`${srv.baseUrl}/robots.txt`);
+      assert.equal(robotsRes.status, 200);
+      assert.notEqual(
+        robotsRes.headers.get('cache-control'),
+        'no-cache, no-store, must-revalidate',
+      );
+
+      const spaRes = await fetch(`${srv.baseUrl}/squad/players/42`);
+      assert.equal(spaRes.status, 200);
+      assert.equal(spaRes.headers.get('cache-control'), 'no-cache, no-store, must-revalidate');
+      const spaHtml = await spaRes.text();
+      assert.match(spaHtml, /FM27 Test SPA Shell/);
+
+      const apiMissRes = await fetch(`${srv.baseUrl}/api/does-not-exist`);
+      assert.equal(apiMissRes.status, 404);
+      assert.match(apiMissRes.headers.get('content-type') ?? '', /application\/json/);
+      const apiMissJson = (await apiMissRes.json()) as { error?: string };
+      assert.equal(apiMissJson.error, 'API endpoint not found: GET /api/does-not-exist');
+
+      const apiRootRes = await fetch(`${srv.baseUrl}/api`);
+      assert.equal(apiRootRes.status, 404);
+      const apiRootJson = (await apiRootRes.json()) as { error?: string };
+      assert.equal(apiRootJson.error, 'API endpoint not found: GET /api');
+    } finally {
+      await srv.close();
+      fs.rmSync(tmpDist, { recursive: true, force: true });
+    }
+  });
+
+  it('boots via startServer on port 0, handles SIGTERM gracefully once, ignores duplicate signals, and cleans up listeners via dispose()', async () => {
+    const tmpDist = createTempDistDir();
+    const signalBus = new EventEmitter();
+
+    const config = {
+      ...loadServerConfig({
+        NODE_ENV: 'production',
+        GEMINI_API_KEY: 'test-key',
+      } as NodeJS.ProcessEnv),
+      port: 0,
+    };
+
+    const geminiService = new GeminiService({ config });
+    let geminiShutdownCalls = 0;
+    geminiService.shutdown = async () => {
+      geminiShutdownCalls += 1;
+    };
+
+    const mockSentry = createMockSentryRuntime(false);
+    let warmCalls = 0;
+    let cleanupCalls = 0;
+    let posthogShutdownCalls = 0;
+    const exitCodes: number[] = [];
+
+    let resolveExit: (() => void) | undefined;
+    const exited = new Promise<void>((resolve) => {
+      resolveExit = resolve;
+    });
+
+    const started = await startServer({
+      config,
+      host: '127.0.0.1',
+      distPath: tmpDist,
+      serveFrontend: true,
+      geminiService,
+      sentryRuntime: mockSentry.runtime,
+      signalTarget: signalBus,
+      warmPythonRuntime: () => {
+        warmCalls += 1;
+      },
+      cleanupUploadsAndJobs: async () => {
+        cleanupCalls += 1;
+      },
+      shutdownPostHog: async () => {
+        posthogShutdownCalls += 1;
+      },
+      exit: (code: number) => {
+        exitCodes.push(code);
+        resolveExit?.();
+      },
+    });
+
+    try {
+      assert.equal(warmCalls, 1);
+      assert.equal(signalBus.listenerCount('SIGTERM'), 1);
+      assert.equal(signalBus.listenerCount('SIGINT'), 1);
+
+      const address = started.server.address();
+      assert.ok(address && typeof address !== 'string');
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+
+      const healthRes = await fetch(`${baseUrl}/api/health`);
+      assert.equal(healthRes.status, 200);
+
+      const spaRes = await fetch(`${baseUrl}/`);
+      assert.equal(spaRes.status, 200);
+      assert.match(await spaRes.text(), /FM27 Test SPA Shell/);
+
+      // Emit SIGTERM followed immediately by SIGINT to verify shuttingDown deduplication
+      signalBus.emit('SIGTERM');
+      signalBus.emit('SIGINT');
+      await exited;
+
+      assert.deepEqual(exitCodes, [0]);
+      assert.equal(cleanupCalls, 1);
+      assert.equal(geminiShutdownCalls, 1);
+      assert.equal(posthogShutdownCalls, 1);
+      assert.deepEqual(mockSentry.flushTimeouts, [2000]);
+    } finally {
+      started.dispose();
+      await new Promise<void>((resolve) => started.server.close(() => resolve()));
+      fs.rmSync(tmpDist, { recursive: true, force: true });
+    }
+
+    assert.equal(signalBus.listenerCount('SIGTERM'), 0);
+    assert.equal(signalBus.listenerCount('SIGINT'), 0);
+  });
+
+  it('handles SIGINT graceful shutdown via startServer and registers/disposes default process listeners cleanly', async () => {
+    const signalBus = new EventEmitter();
+    const config = {
+      ...loadServerConfig({
+        NODE_ENV: 'production',
+        GEMINI_API_KEY: 'test-key',
+      } as NodeJS.ProcessEnv),
+      port: 0,
+    };
+
+    const geminiService = new GeminiService({ config });
+    geminiService.shutdown = async () => {};
+    const mockSentry = createMockSentryRuntime(false);
+
+    let cleanupCalls = 0;
+    const exitCodes: number[] = [];
+    let resolveExit: (() => void) | undefined;
+    const exited = new Promise<void>((resolve) => {
+      resolveExit = resolve;
+    });
+
+    const started = await startServer({
+      config,
+      host: '127.0.0.1',
+      serveFrontend: false,
+      geminiService,
+      sentryRuntime: mockSentry.runtime,
+      signalTarget: signalBus,
+      warmPythonRuntime: () => {},
+      cleanupUploadsAndJobs: async () => {
+        cleanupCalls += 1;
+      },
+      shutdownPostHog: async () => {},
+      exit: (code: number) => {
+        exitCodes.push(code);
+        resolveExit?.();
+      },
+    });
+
+    try {
+      signalBus.emit('SIGINT');
+      await exited;
+      assert.deepEqual(exitCodes, [0]);
+      assert.equal(cleanupCalls, 1);
+    } finally {
+      started.dispose();
+      await new Promise<void>((resolve) => started.server.close(() => resolve()));
+    }
+
+    assert.equal(signalBus.listenerCount('SIGTERM'), 0);
+    assert.equal(signalBus.listenerCount('SIGINT'), 0);
+
+    // Also verify default process signal registration and clean disposal without emitting on process
+    const initialSigTermCount = process.listenerCount('SIGTERM');
+    const initialSigIntCount = process.listenerCount('SIGINT');
+    const defaultSignalServer = await startServer({
+      config,
+      host: '127.0.0.1',
+      serveFrontend: false,
+      geminiService,
+      sentryRuntime: mockSentry.runtime,
+      warmPythonRuntime: () => {},
+      exit: () => {},
+    });
+    try {
+      assert.equal(process.listenerCount('SIGTERM'), initialSigTermCount + 1);
+      assert.equal(process.listenerCount('SIGINT'), initialSigIntCount + 1);
+    } finally {
+      defaultSignalServer.dispose();
+      await new Promise<void>((resolve) => defaultSignalServer.server.close(() => resolve()));
+    }
+    assert.equal(process.listenerCount('SIGTERM'), initialSigTermCount);
+    assert.equal(process.listenerCount('SIGINT'), initialSigIntCount);
+  });
+});
