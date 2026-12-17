@@ -3,11 +3,12 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Live Knowledge Base & Guidance Registry citation URL audit (R278).
+ * Live Knowledge Base, Guidance Registry & Role Catalog citation URL audit (R278 / R395).
  *
  * Extracts every unique citation URL from:
  *   - src/data/fm27KnowledgeBase.ts
  *   - src/data/fm27GuidanceRegistry.ts
+ *   - src/data/fm27Roles.json
  *
  * Probing strategy:
  *   - Direct hosts: HTTP HEAD (with GET fallback on 403/405), requiring HTTP 2xx.
@@ -34,12 +35,13 @@ export const STEAM_NEWS_API_URL = `https://api.steampowered.com/ISteamNews/GetNe
 export const KB_SOURCE_FILES = [
   'src/data/fm27KnowledgeBase.ts',
   'src/data/fm27GuidanceRegistry.ts',
+  'src/data/fm27Roles.json',
 ];
 
 const SI_FORUM_HOST = 'community.sports-interactive.com';
 const SI_TOPIC_PATH_RE = /\/forums\/topic\/(\d+)(?:-[^/?#]*)?\/?$/i;
 const SI_TOPIC_IN_TEXT_RE = /community\.sports-interactive\.com\/forums\/topic\/(\d+)/gi;
-const CITATION_URL_RE = /(?:sourceUrl|url)\s*:\s*['"](https?:\/\/[^'"]+)['"]/g;
+const CITATION_URL_RE = /['"]?\b(?:sourceUrl|url)\b['"]?\s*:\s*['"](https?:\/\/[^'"]+)['"]/g;
 const USER_AGENT = 'fm27-command-hub-kb-source-audit';
 
 /**

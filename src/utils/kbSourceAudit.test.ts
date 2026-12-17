@@ -6,6 +6,7 @@ import {
   extractCitationUrls,
   extractSiTopicId,
   FM27_STEAM_APP_ID,
+  KB_SOURCE_FILES,
   STEAM_NEWS_API_URL,
 } from '../../scripts/check-kb-sources.mjs';
 
@@ -45,6 +46,18 @@ test('R278: extractCitationUrls collects unique live KB & guidance URLs with zer
       'https://steamstore-a.akamaihd.net/news/externalpost/steam_community_announcements/1849458702693861',
     ),
     'Expected Steam News 27.1.0 primary mirror URL',
+  );
+  assert.deepEqual(KB_SOURCE_FILES, [
+    'src/data/fm27KnowledgeBase.ts',
+    'src/data/fm27GuidanceRegistry.ts',
+    'src/data/fm27Roles.json',
+  ]);
+
+  const saveRayEntry = entries.find((e) => e.url === 'https://github.com/Malm4l/SaveRay');
+  assert.ok(saveRayEntry, 'Expected SaveRay citation URL extracted from src/data/fm27Roles.json');
+  assert.ok(
+    saveRayEntry.files.includes('src/data/fm27Roles.json'),
+    'Expected SaveRay URL to be attributed to src/data/fm27Roles.json',
   );
 });
 
@@ -173,7 +186,7 @@ test('R278: auditKbSources fails on HTTP 404 direct links and unconfirmed SI for
   assert.match(report.failures[1].reason, /590001 not confirmed in Steam News API/);
 });
 
-test('R278: package.json and weekly-upstream-check.yml wire check-kb-sources and issue upsert alerts', () => {
+test('R278 / R395: package.json and weekly-upstream-check.yml wire check-kb-sources, single alert issue, and auto-close on recovery', () => {
   const packageJson = JSON.parse(readRepoFile('../../package.json')) as {
     scripts?: Record<string, string>;
   };
@@ -183,4 +196,20 @@ test('R278: package.json and weekly-upstream-check.yml wire check-kb-sources and
   assert.match(weekly, /npm run check:kb-sources -- --report-file=\/tmp\/kb-sources-report\.json/);
   assert.match(weekly, /\/tmp\/kb-sources-report\.json/);
   assert.match(weekly, /\[Upstream Watch\] Knowledge Base citation link failures detected/);
+  assert.match(
+    weekly,
+    /const legacyTitle = '\[Upstream Watch\] Knowledge base provenance link failures';/,
+  );
+  assert.doesNotMatch(
+    weekly,
+    /const title = '\[Upstream Watch\] Knowledge base provenance link failures';/,
+  );
+  assert.doesNotMatch(weekly, /report\.knowledgeLinks/);
+  assert.match(weekly, /if \(!report\.hasFailures\)/);
+  assert.match(weekly, /issue\.title === title \|\| issue\.title === legacyTitle/);
+  assert.match(weekly, /state:\s*'closed'/);
+  assert.match(
+    weekly,
+    /`src\/data\/fm27KnowledgeBase\.ts`, `src\/data\/fm27GuidanceRegistry\.ts`, or `src\/data\/fm27Roles\.json`/,
+  );
 });

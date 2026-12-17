@@ -274,19 +274,10 @@ test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, 
     forumUrls: [],
     error: null,
   };
-  const baseLinks = {
-    checked: 2,
-    uniqueUrls: 2,
-    healthy: 2,
-    brokenCount: 0,
-    broken: [],
-  };
-
   const clean = computeUpstreamDrift({
     fmsave: baseFmsave,
     watchedRepos: [{ slug: 'rhiever/fmsave', archived: false, error: null }],
     fm27Patch: basePatch,
-    knowledgeLinks: baseLinks,
   });
   assert.equal(clean.hasDrift, false);
   assert.equal(clean.hasPypiError, false);
@@ -302,7 +293,6 @@ test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, 
     fmsave: fmsaveWithPypiError,
     watchedRepos: [],
     fm27Patch: basePatch,
-    knowledgeLinks: baseLinks,
   });
   assert.equal(withPypiError.hasDrift, true);
   assert.equal(withPypiError.hasPypiError, true);
@@ -327,7 +317,6 @@ test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, 
     fmsave: fmsaveWithPypiError,
     watchedRepos,
     fm27Patch: basePatch,
-    knowledgeLinks: baseLinks,
   });
   assert.equal(withRepoIssues.hasDrift, true);
   assert.equal(withRepoIssues.hasWatchedRepoIssues, true);
@@ -340,7 +329,6 @@ test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, 
     watchedRepos,
     npmOutdated: { count: 0, packages: [], skipped: true, reason: 'node_modules not installed' },
     fm27Patch: basePatch,
-    knowledgeLinks: baseLinks,
   });
   assert.match(summary, /PyPI Lookup Error.*PyPI returned HTTP 503/);
   assert.match(summary, /Archived repositories.*`example\/archived-tool`/);
