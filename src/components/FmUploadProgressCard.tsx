@@ -109,7 +109,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
             </div>
 
             {clubCoreReady && (
-              <div className="text-micro font-semibold text-emerald-200 leading-snug">
+              <div className="type-meta font-semibold text-emerald-200 leading-snug">
                 Squad, Staff &amp; Tactics ready — browse tabs now while stats finish in background
               </div>
             )}
@@ -120,7 +120,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
           </div>
         </div>
 
-        <span className="font-mono text-micro text-slate-300 tabular-nums shrink-0 pt-0.5">
+        <span className="font-mono type-meta text-slate-300 tabular-nums shrink-0 pt-0.5">
           {elapsedSec}s
         </span>
       </div>
@@ -147,7 +147,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
 
         {/* Metrics Row: MB Uploaded / Total MB, %, Speed (MB/s), ETA */}
         {(hasBytes || clampedPct !== null || isPaused) && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
             <span>
               {hasBytes
                 ? `${formatBytesMb(stage.bytesUploaded!)} / ${formatBytesMb(stage.totalBytes!)} MB${
@@ -171,7 +171,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
 
       {/* Google Drive Android Stall Tip */}
       {stage.stallTipVisible && (
-        <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 text-micro text-amber-100 leading-snug">
+        <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/35 flex items-start gap-2 type-meta text-amber-100 leading-snug">
           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="min-w-0">
             <strong className="font-semibold text-amber-200">Google Drive tip: </strong>
@@ -190,7 +190,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
             type="button"
             aria-expanded={showTechnicalDetails}
             onClick={() => setShowTechnicalDetails((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 text-micro font-medium text-slate-300 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-700/70 bg-slate-950/60 hover:bg-slate-900 type-meta font-medium text-slate-300 transition-colors cursor-pointer"
           >
             {showTechnicalDetails ? (
               <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -200,7 +200,7 @@ export const FmUploadProgressCard: React.FC<FmUploadProgressCardProps> = ({
             <span>{PLAYER_COPY.saveImport.technicalDetailsLabel}</span>
           </button>
           {showTechnicalDetails && (
-            <div className="mt-1.5 px-2.5 py-2 rounded-lg bg-slate-950/85 border border-slate-800 font-mono text-2xs text-slate-300 break-words">
+            <div className="mt-1.5 px-2.5 py-2 rounded-lg bg-slate-950/85 border border-slate-800 font-mono type-meta text-slate-300 break-words">
               {resolvedCopy.technicalDetail}
             </div>
           )}

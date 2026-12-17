@@ -46,7 +46,7 @@ const Stat: React.FC<{ label: string; value: string; hint?: string; tone?: strin
   tone,
 }) => (
   <div className="rounded-xl border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
-    <div className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
+    <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
       {label}
     </div>
     <div
@@ -56,7 +56,7 @@ const Stat: React.FC<{ label: string; value: string; hint?: string; tone?: strin
     >
       {value}
     </div>
-    {hint && <div className="text-micro text-slate-500 dark:text-slate-400 mt-0.5">{hint}</div>}
+    {hint && <div className="type-meta text-slate-500 dark:text-slate-400 mt-0.5">{hint}</div>}
   </div>
 );
 
@@ -372,7 +372,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
         </p>
       ) : (
         <div className="rounded-xl border border-slate-300 dark:border-slate-800 overflow-hidden">
-          <div className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-950/60 text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <div className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-950/60 type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Planned moves ({moves.length})
           </div>
           <ul className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -382,7 +382,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                   <div className="text-xs font-semibold text-slate-900 dark:text-white break-words">
                     {row.label}
                   </div>
-                  <div className="mt-0.5 text-micro text-slate-500 dark:text-slate-400 break-words">
+                  <div className="mt-0.5 type-meta text-slate-500 dark:text-slate-400 break-words">
                     {row.wageDeltaWeekly === 0
                       ? 'no wage change'
                       : `${row.wageDeltaWeekly > 0 ? '+' : '-'}${formatWeeklyWage(Math.abs(row.wageDeltaWeekly), currencySymbol)}`}
@@ -477,7 +477,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
                     : 'border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60'
                 }`}
               >
-                <div className="text-micro uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {row.label}
                 </div>
                 <div className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">

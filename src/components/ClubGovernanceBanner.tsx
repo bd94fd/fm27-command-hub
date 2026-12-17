@@ -87,7 +87,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           <h2 className="text-sm font-semibold text-white">
             Manager Mandate, Board Standing &amp; Promises
           </h2>
-          <span className="text-micro text-slate-400">{PLAYER_COPY.governance.loadedFromSave}</span>
+          <span className="type-meta text-slate-400">{PLAYER_COPY.governance.loadedFromSave}</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -99,7 +99,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                   'Audit my manager contract, board/supporter expectations, and every At-Risk squad playing-time promise in the current save. Give me an exact rotation and contract plan so I satisfy board targets and prevent dressing-room unrest.',
                 )
               }
-              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 text-micro font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
+              className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-semibold text-emerald-300 hover:border-emerald-500/40 transition-colors"
             >
               Audit Governance in Analyst
             </button>
@@ -218,7 +218,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
           {captaincySummary && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Club Leadership
               </div>
               <p className="text-slate-200 leading-snug break-words">{captaincySummary}</p>
@@ -227,7 +227,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
           {boardObjectives.length > 0 && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-slate-400 font-semibold">
                 <Target className="h-3.5 w-3.5 text-emerald-400" /> Board Targets &amp; Rules (
                 {boardObjectives.length})
               </div>
@@ -242,7 +242,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                       {obj.target ? <span className="text-slate-300"> — {obj.target}</span> : null}
                     </span>
                     {obj.importance && (
-                      <span className="text-2xs font-mono text-slate-400 shrink-0 self-start sm:self-auto">
+                      <span className="type-meta font-mono text-slate-400 shrink-0 self-start sm:self-auto">
                         {obj.importance}
                       </span>
                     )}
@@ -254,7 +254,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
           {clubPromises.length > 0 && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Active Promises ({clubPromises.length})
               </div>
               <ul className="space-y-1 text-slate-200">
@@ -271,7 +271,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                         : ''}
                     </span>
                     {pr.dueDate && (
-                      <span className="text-2xs font-mono text-amber-300 shrink-0">
+                      <span className="type-meta font-mono text-amber-300 shrink-0">
                         {pr.dueDate}
                       </span>
                     )}
@@ -283,7 +283,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
           {boardRequestsSummary && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Board Requests ({boardRequests.length})
               </div>
               <p className="text-slate-200 leading-snug break-words">{boardRequestsSummary}</p>
@@ -292,7 +292,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
           {pendingRenewalsSummary && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Pending Contract Renewals ({pendingContractRenewals.length})
               </div>
               <p className="text-slate-200 leading-snug break-words">{pendingRenewalsSummary}</p>
@@ -301,7 +301,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
 
           {agentDiscussionsSummary && (
             <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-slate-400 font-semibold">
                 Agent Contract Talks ({agentContractDiscussions.length})
               </div>
               <p className="text-slate-200 leading-snug break-words">{agentDiscussionsSummary}</p>
@@ -317,7 +317,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showPromises}
             controlsId={promisesPanelId}
             onClick={() => setShowPromises((v) => !v)}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-micro font-semibold text-slate-300 hover:text-white transition-colors"
+            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-300 hover:text-white transition-colors"
           >
             {showPromises ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -333,7 +333,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
             expanded={showAudit}
             controlsId={auditPanelId}
             onClick={() => setShowAudit((v) => !v)}
-            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 text-micro font-semibold text-slate-400 hover:text-slate-200 transition-colors"
+            className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 type-meta font-semibold text-slate-400 hover:text-slate-200 transition-colors"
           >
             <Database className="h-3.5 w-3.5 text-sky-400" />
             {showAudit ? 'Hide' : 'Show'} .fm Extraction Coverage
@@ -355,7 +355,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
                 <span className="font-semibold text-white">{a.playerName}</span>
                 <span className="ml-2 text-slate-400">Promised: {a.promisedPlayingTime}</span>
               </div>
-              <div className="flex items-center gap-3 font-mono text-micro tabular-nums">
+              <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
                 <span className="text-slate-300">
                   {a.minutesPlayed}m ({a.actualMinutesSharePct}% share)
                 </span>
@@ -379,7 +379,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {developerDiagnosticsEnabled && showAudit && extractionManifest && (
         <div
           id={auditPanelId}
-          className="rounded-lg border surface-recessed p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2"
+          className="rounded-lg border surface-recessed p-3 type-meta font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2"
         >
           <div>Squad: {extractionManifest.totalPlayers}</div>
           <div>Matches: {extractionManifest.playedMatches}</div>

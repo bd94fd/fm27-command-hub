@@ -164,16 +164,16 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   </StatusBadge>
                 </div>
                 <p className="type-body text-slate-300 leading-relaxed">{item.rationale}</p>
-                <div className="text-micro font-mono text-emerald-300">
+                <div className="type-meta font-mono text-emerald-300">
                   Terms: {item.recommendedWageSplitLabel}
                 </div>
-                <div className="text-micro text-slate-400">Profile: {item.targetRoles}</div>
+                <div className="type-meta text-slate-400">Profile: {item.targetRoles}</div>
                 {loanCandidatesCount > 0 && (
                   <div className="pt-1">
                     <button
                       type="button"
                       onClick={() => onJumpToLoanTargets(item.bucketCode)}
-                      className="target-min inline-flex items-center text-micro font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer"
+                      className="target-min inline-flex items-center type-meta font-semibold text-sky-300 hover:text-sky-200 underline cursor-pointer"
                     >
                       Filter Scouted Loan Candidates for {item.bucketCode} →
                     </button>
@@ -192,7 +192,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
             <ArrowUpRight className="h-4 w-4 text-emerald-400" />
             Outgoing Development Loans (Age 18–23 · Blocked Pathway)
           </SectionHeading>
-          <span className="text-micro font-mono text-slate-400">
+          <span className="type-meta font-mono text-slate-400">
             Lock &ldquo;Regular Starter&rdquo; + Recall Clause
           </span>
         </div>
@@ -223,7 +223,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                   </span>
                 </div>
                 <p className="type-body text-slate-300 leading-relaxed">{item.rationale}</p>
-                <div className="text-micro text-emerald-300 font-medium">
+                <div className="type-meta text-emerald-300 font-medium">
                   Action: {item.recommendedMove}
                 </div>
               </div>

@@ -177,7 +177,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setSquadUnitFilter(opt.id)}
-                    className={`min-h-[36px] desktop-shell:min-h-[30px] px-2 py-1 text-micro font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
+                    className={`min-h-[36px] desktop-shell:min-h-[30px] px-2 py-1 type-meta font-semibold rounded-md transition whitespace-nowrap cursor-pointer ${
                       squadUnitFilter === opt.id
                         ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -244,7 +244,7 @@ export const SquadListToolbar: React.FC<SquadListToolbarProps> = ({
             <Filter aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Filters</span>
             {activeSecondaryFilterCount > 0 && (
-              <span className="rounded-md bg-emerald-500 px-1.5 text-2xs font-bold text-slate-950 tabular-nums">
+              <span className="rounded-md bg-emerald-500 px-1.5 type-meta font-bold text-slate-950 tabular-nums">
                 {activeSecondaryFilterCount}
               </span>
             )}

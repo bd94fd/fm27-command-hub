@@ -147,7 +147,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
 
       <div {...cohortTablist.getPanelProps(baseline)} className="space-y-3">
         {model.baselineFallbackReason && (
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-2xs text-amber-200">
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 type-meta text-amber-200">
             {model.baselineFallbackReason}
           </div>
         )}
@@ -322,13 +322,13 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                           : MISSING_VALUE}
                       </span>
                     </div>
-                    <div className="text-2xs text-slate-300 font-mono">
+                    <div className="type-meta text-slate-300 font-mono">
                       {model.playerName}: {activeSlice.formattedValue} · Cohort median:{' '}
                       {activeSlice.cohortMedianFormatted} ({activeSlice.cohortSampleSize} players)
                     </div>
                   </div>
                 ) : (
-                  <div className="text-2xs text-slate-400">
+                  <div className="type-meta text-slate-400">
                     Tap any slice to compare against the cohort median.
                   </div>
                 )}
@@ -355,7 +355,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                             : 'border-slate-800/80 bg-slate-950/60 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 text-2xs truncate">
+                      <span className="inline-flex items-center gap-1.5 type-meta truncate">
                         <span className={`h-2 w-2 rounded-full shrink-0 ${colors.dot}`} />
                         <span className="truncate">{slice.label}</span>
                         {isRoleKey && (
@@ -364,7 +364,7 @@ export const OutputPercentilePizzaChart: React.FC<OutputPercentilePizzaChartProp
                           </span>
                         )}
                       </span>
-                      <span className="inline-flex items-center gap-2 font-mono text-2xs shrink-0 tabular-nums">
+                      <span className="inline-flex items-center gap-2 font-mono type-meta shrink-0 tabular-nums">
                         <span className="text-slate-200 font-semibold">{slice.formattedValue}</span>
                         <span className="w-9 text-right text-slate-400">
                           {slice.percentile !== null ? `${slice.percentile}p` : '--'}

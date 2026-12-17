@@ -101,7 +101,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
         {healthChecks.map((item) => (
           <span
             key={item.label}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs font-mono border ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md type-meta font-mono border ${
               item.ok
                 ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
                 : 'bg-amber-500/15 border-amber-500/35 text-amber-300'
@@ -197,7 +197,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       </div>
 
       {removedPlayers.length > 0 && (
-        <div className="px-3 py-2 rounded-lg bg-slate-900/95 border border-slate-700 text-micro text-slate-300 flex flex-wrap items-center gap-2">
+        <div className="px-3 py-2 rounded-lg bg-slate-900/95 border border-slate-700 type-meta text-slate-300 flex flex-wrap items-center gap-2">
           <span className="font-mono font-semibold uppercase tracking-wider text-amber-300">
             Squad Sync Diff:
           </span>
@@ -216,7 +216,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       )}
 
       {timingEntries.length > 0 && (
-        <div className="px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800 text-micro flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="px-3 py-2 rounded-lg bg-slate-950/60 border border-slate-800 type-meta flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase tracking-wider text-emerald-400">
             <Clock className="w-3.5 h-3.5 shrink-0" />
             Load timings{hydrated.fastSync ? ' (Fast Sync)' : ''}:
@@ -249,7 +249,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
             expanded={showReaderNotes}
             controlsId={readerNotesPanelId}
             onClick={() => setShowReaderNotes((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-md bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-micro font-medium text-slate-300 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-md bg-slate-800/70 hover:bg-slate-800 border border-slate-700 type-meta font-medium text-slate-300 transition cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Save Reader Info ({warningsList.length})</span>
@@ -262,7 +262,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
           {showReaderNotes && (
             <div
               id={readerNotesPanelId}
-              className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 text-micro text-amber-200"
+              className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25 type-meta text-amber-200"
             >
               <ul className="list-disc pl-4 space-y-0.5">
                 {warningsList.map((note, idx) => (
@@ -278,11 +278,11 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
         {/* 1. Live League Table Top 5 */}
         <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
-          <div className="font-mono text-micro uppercase tracking-wider text-emerald-400">
+          <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Live League Table ({d.leagueStanding?.totalTeams || '?'} Teams)
           </div>
           {d.leagueStanding ? (
-            <div className="space-y-1 font-mono text-micro">
+            <div className="space-y-1 font-mono type-meta">
               {d.leagueStanding.top5.map((row) => (
                 <div
                   key={row.pos}
@@ -328,7 +328,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                   : null;
                 if (!splitLabel && !trSummary && !facilitiesLabel) return null;
                 return (
-                  <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 space-y-0.5 text-micro text-slate-400">
+                  <div className="pt-1.5 mt-1.5 border-t border-slate-800/80 space-y-0.5 type-meta text-slate-400">
                     {splitLabel && <div>{splitLabel}</div>}
                     {trSummary && (
                       <div className="truncate" title={trSummary.analystLine}>
@@ -348,17 +348,17 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               })()}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">No league table found in this save.</div>
+            <div className="type-meta text-slate-400">No league table found in this save.</div>
           )}
         </div>
 
         {/* 2. Last 5 Played Results */}
         <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
-          <div className="font-mono text-micro uppercase tracking-wider text-emerald-400">
+          <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Last 5 Results (From .fm)
           </div>
           {d.playedMatches.length > 0 ? (
-            <div className="space-y-1 font-mono text-micro">
+            <div className="space-y-1 font-mono type-meta">
               {d.playedMatches.slice(0, 5).map((m, idx) => (
                 <div
                   key={`${m.dateDmy}-${m.opponent}-${idx}`}
@@ -382,17 +382,17 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">No completed fixtures decoded.</div>
+            <div className="type-meta text-slate-400">No completed fixtures decoded.</div>
           )}
         </div>
 
         {/* 3. Next 5 Upcoming Fixtures */}
         <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
-          <div className="font-mono text-micro uppercase tracking-wider text-emerald-400">
+          <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Next 5 Fixtures (From {hydrated.saveDateLabel})
           </div>
           {d.upcomingFixtures.length > 0 ? (
-            <div className="space-y-1 font-mono text-micro text-slate-300">
+            <div className="space-y-1 font-mono type-meta text-slate-300">
               {d.upcomingFixtures.slice(0, 5).map((f, idx) => (
                 <div
                   key={`${f.dateDmy}-${f.opponent}-${idx}`}
@@ -406,17 +406,17 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">No upcoming fixtures decoded.</div>
+            <div className="type-meta text-slate-400">No upcoming fixtures decoded.</div>
           )}
         </div>
 
         {/* 4. Top 5 Synced Players (Season Stats) */}
         <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-1.5">
-          <div className="font-mono text-micro uppercase tracking-wider text-emerald-400">
+          <div className="font-mono type-label uppercase tracking-wider text-emerald-400">
             Top 5 Active Players (Live Season Output)
           </div>
           {topPlayers.length > 0 ? (
-            <div className="space-y-1 font-mono text-micro text-slate-300">
+            <div className="space-y-1 font-mono type-meta text-slate-300">
               {topPlayers.map((p) => (
                 <div key={p.uid} className="flex items-center justify-between gap-2">
                   <span className="truncate">
@@ -430,7 +430,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               ))}
             </div>
           ) : (
-            <div className="text-micro text-slate-400">No squad players found for this club.</div>
+            <div className="type-meta text-slate-400">No squad players found for this club.</div>
           )}
         </div>
       </div>
@@ -441,7 +441,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
           id={rawInspectorPanelId}
           className="p-3 rounded-lg bg-slate-950 border border-slate-800 space-y-2"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 text-micro font-mono text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-400">
             <span>Decoded save data (loaded locally in your browser):</span>
             {d.meta.fmsaveVersion && (
               <span>
@@ -450,7 +450,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
               </span>
             )}
           </div>
-          <pre className="max-h-72 overflow-auto text-micro font-mono text-emerald-200 leading-relaxed whitespace-pre-wrap break-words">
+          <pre className="max-h-72 overflow-auto type-meta font-mono text-emerald-200 leading-relaxed whitespace-pre-wrap break-words">
             {JSON.stringify(
               {
                 meta: d.meta,

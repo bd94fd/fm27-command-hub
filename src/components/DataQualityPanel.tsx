@@ -25,11 +25,11 @@ const DataQualityTile: React.FC<{
   hint: string;
 }> = ({ label, value, hint }) => (
   <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-    <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">{label}</div>
+    <div className="type-label font-bold uppercase tracking-wider text-slate-400">{label}</div>
     <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums truncate">
       {value}
     </div>
-    <div className="mt-0.5 text-micro text-slate-400 truncate">{hint}</div>
+    <div className="mt-0.5 type-meta text-slate-400 truncate">{hint}</div>
   </div>
 );
 
@@ -78,7 +78,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
           </p>
         </div>
         <span
-          className={`rounded-md border px-2 py-0.5 font-mono text-micro font-semibold tabular-nums ${scoreTone(
+          className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold tabular-nums ${scoreTone(
             report.scorePct,
           )}`}
         >
@@ -139,7 +139,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
                     {gap.missing} of {gap.total} missing
                   </span>
                 </span>
-                <span className="shrink-0 font-mono text-micro font-bold text-amber-700 dark:text-amber-300 tabular-nums">
+                <span className="shrink-0 font-mono type-meta font-bold text-amber-700 dark:text-amber-300 tabular-nums">
                   {gap.pct}% complete
                 </span>
               </li>
@@ -150,13 +150,13 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
 
       {report.missingSections.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-micro font-bold uppercase tracking-wider text-slate-400">
+          <span className="type-label font-bold uppercase tracking-wider text-slate-400">
             Missing sections
           </span>
           {report.missingSections.map((section) => (
             <span
               key={section}
-              className="rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-micro font-semibold text-amber-700 dark:text-amber-300"
+              className="rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300"
             >
               {section}
             </span>
@@ -197,7 +197,7 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
                     <span className="text-slate-700 dark:text-slate-300">
                       {gap.section} · {gap.label}
                     </span>
-                    <span className="shrink-0 font-mono text-micro text-slate-400 tabular-nums">
+                    <span className="shrink-0 font-mono type-meta text-slate-400 tabular-nums">
                       {gap.missing}/{gap.total}
                     </span>
                   </li>

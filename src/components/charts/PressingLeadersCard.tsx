@@ -40,11 +40,11 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
         </div>
         {leaderboard.teamAvgPressuresPer90 !== null && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-2xs font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+            <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta font-mono font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
               Avg {leaderboard.teamAvgPressuresPer90.toFixed(1)}/90
             </span>
             {leaderboard.teamAvgSuccessPct !== null && (
-              <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-2xs font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+              <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 type-meta font-mono font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
                 {leaderboard.teamAvgSuccessPct}% won
               </span>
             )}
@@ -78,21 +78,21 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
               <div className="w-full space-y-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-mono text-2xs text-slate-400 w-4 shrink-0 tabular-nums">
+                    <span className="font-mono type-meta text-slate-400 w-4 shrink-0 tabular-nums">
                       {idx + 1}.
                     </span>
                     <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {row.name}
                     </span>
-                    <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.25 text-2xs font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                    <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.25 type-meta font-mono text-slate-600 dark:text-slate-300 shrink-0">
                       {row.position}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 font-mono text-micro tabular-nums">
+                  <div className="flex items-center gap-2 shrink-0 font-mono type-meta tabular-nums">
                     <span className="font-bold text-slate-900 dark:text-white">
                       {row.pressuresPer90.toFixed(1)}/90
                     </span>
-                    <span className="text-2xs text-slate-500 dark:text-slate-400">{pctBadge}</span>
+                    <span className="type-meta text-slate-500 dark:text-slate-400">{pctBadge}</span>
                   </div>
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">

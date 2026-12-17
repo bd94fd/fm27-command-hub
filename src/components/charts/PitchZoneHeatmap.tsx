@@ -75,7 +75,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
         }`}
       >
         <span className="text-xs font-bold tracking-wide">{zone.code}</span>
-        <span className="text-micro font-mono tabular-nums">
+        <span className="type-meta font-mono tabular-nums">
           {zone.topStars !== null ? `${zone.topStars.toFixed(1)}★` : '--'} · {zone.count}
         </span>
       </button>
@@ -93,7 +93,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
             Tap any zone to inspect real squad cover &amp; top star rating
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-2xs font-semibold">
+        <div className="flex flex-wrap items-center gap-1.5 type-meta font-semibold">
           <span className="rounded-md border border-emerald-500/40 bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
             Strong
           </span>
@@ -152,13 +152,13 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
                   {activeZone.label} ({activeZone.code})
                 </div>
-                <div className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                <div className="type-meta font-mono text-slate-500 dark:text-slate-400">
                   {activeZone.count} player{activeZone.count === 1 ? '' : 's'}
                   {activeZone.avgStars !== null ? ` · Avg ${activeZone.avgStars.toFixed(1)}★` : ''}
                 </div>
               </div>
               <span
-                className={`rounded-md border px-2 py-0.5 text-micro font-semibold ${HEALTH_STYLE[activeZone.health].badge}`}
+                className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${HEALTH_STYLE[activeZone.health].badge}`}
               >
                 {HEALTH_STYLE[activeZone.health].label}
               </span>
@@ -181,7 +181,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
                       <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                         {p.name}
                       </div>
-                      <div className="text-micro font-mono text-slate-500 dark:text-slate-400 truncate">
+                      <div className="type-meta font-mono text-slate-500 dark:text-slate-400 truncate">
                         {p.position} · {formatAge(p.age)}y ·{' '}
                         {formatWeeklyWage(p.wagePw, currencySymbol)}
                       </div>

@@ -9,7 +9,7 @@ export const SVG_CHART_FILES = new Set([
 ]);
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
-const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label']);
+const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label', 'button']);
 const SUB12_TOKEN_RX =
   /\b(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover):)*text-(?:3xs|2xs|micro)\b/g;
 const TEXT_3XS_RX =
@@ -218,8 +218,11 @@ export function runTypographyAudit({
     baselineCaps = raw.files || {};
   }
 
+  const scannedRelPaths = new Set();
+
   for (const fullPath of files) {
     const relPath = relative(repoRoot, fullPath).replace(/\\/g, '/');
+    scannedRelPaths.add(relPath);
     const sourceText = readFileSync(fullPath, 'utf8');
     const result = scanSourceTypography(relPath, sourceText);
     violations.push(...result.violations);
@@ -230,12 +233,29 @@ export function runTypographyAudit({
     }
 
     if (baselineCaps !== null) {
-      const cap = Object.prototype.hasOwnProperty.call(baselineCaps, relPath)
-        ? baselineCaps[relPath]
-        : 0;
+      const hasEntry = Object.prototype.hasOwnProperty.call(baselineCaps, relPath);
+      const cap = hasEntry ? baselineCaps[relPath] : 0;
       if (result.sub12Count > cap) {
         violations.push(
           `${relPath}: has ${result.sub12Count} sub-12px token(s), exceeding baseline cap of ${cap} (use 12px type-label/type-meta instead of text-micro/text-2xs/text-3xs)`,
+        );
+      } else if (hasEntry && cap > result.sub12Count) {
+        violations.push(
+          `${relPath}: baseline cap ${cap} exceeds actual sub-12px token count ${result.sub12Count} (prune stale slack in scripts/typography-baseline.json)`,
+        );
+      } else if (hasEntry && cap <= 0) {
+        violations.push(
+          `${relPath}: baseline cap ${cap} is zero or negative (remove redundant entry from scripts/typography-baseline.json)`,
+        );
+      }
+    }
+  }
+
+  if (baselineCaps !== null) {
+    for (const relPath of Object.keys(baselineCaps)) {
+      if (!scannedRelPaths.has(relPath)) {
+        violations.push(
+          `${relPath}: stale baseline entry for missing source file (remove from scripts/typography-baseline.json)`,
         );
       }
     }

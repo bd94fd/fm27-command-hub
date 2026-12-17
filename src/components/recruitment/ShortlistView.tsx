@@ -1696,14 +1696,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           {quoteBadge.label}
                         </StatusBadge>
                         {quote?.notes && (
-                          <span className="text-2xs text-slate-400 truncate">{quote.notes}</span>
+                          <span className="type-meta text-slate-400 truncate">{quote.notes}</span>
                         )}
                       </div>
                     )}
 
                     {/* Line 2 (Compact shell): Balanced unboxed inline stat strip */}
                     {isMobileViewport && (
-                      <div className="desktop-shell:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                      <div className="desktop-shell:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
                         <span className="font-semibold text-emerald-300">
                           {item.ipRoleFitPct}% {item.bestIpRole}
                         </span>
@@ -1772,7 +1772,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     )}
 
                     {/* Line 3: Concise Headline (compact 1-line on mobile, full Now/Why on sm+) */}
-                    <div className="text-micro space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
+                    <div className="type-meta space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
                       <div className="font-semibold text-slate-100 flex items-center gap-1">
                         <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
                         <span className="truncate">{item.headline}</span>
@@ -1793,7 +1793,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleCompareTray(target)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
                           inCompareTray
                             ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                             : 'bg-slate-800/70 hover:bg-slate-700/80 border-slate-700 text-slate-300'
@@ -1804,7 +1804,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setCompareTarget(target)}
-                        className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-micro font-semibold text-sky-300 transition cursor-pointer"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 type-meta font-semibold text-sky-300 transition cursor-pointer"
                       >
                         <GitCompare className="h-3 w-3 shrink-0" />
                         <span>Compare</span>
@@ -1813,7 +1813,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onLogAgentQuote(target)}
-                          className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                          className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
                             quote
                               ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-200'
                               : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
@@ -1825,7 +1825,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleTrack(target)}
-                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-micro font-semibold transition cursor-pointer ${
+                        className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
                           isPinned
                             ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
                             : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 text-emerald-300'
@@ -1885,7 +1885,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           >
                             {target.name}
                           </button>
-                          <span className="text-micro text-slate-400 font-mono">
+                          <span className="type-meta text-slate-400 font-mono">
                             {formatAge(target.age)}y ·{' '}
                             <span className="text-emerald-300 font-semibold">
                               {target.primaryPosition}
@@ -1895,7 +1895,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <StatusBadge tone="warning">Missed: {nm.missedReasons[0]}</StatusBadge>
-                          <span className="text-2xs text-slate-400 truncate">
+                          <span className="type-meta text-slate-400 truncate">
                             {target.currentClub || 'Free Agent'} · {nm.item.budget.feeLabel}
                           </span>
                         </div>
@@ -1904,7 +1904,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setCompareTarget(target)}
-                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 text-micro font-semibold text-sky-200 transition cursor-pointer"
+                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare className="h-3 w-3 shrink-0" />
                           <span>VS Starter</span>
@@ -1913,7 +1913,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRelaxFilter(nm.relaxAction!)}
-                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 text-micro font-semibold text-amber-200 transition cursor-pointer"
+                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 type-meta font-semibold text-amber-200 transition cursor-pointer"
                           >
                             {nm.relaxAction.label}
                           </button>
@@ -1932,7 +1932,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               const nextStep = Math.min(SHORTLIST_PAGE_SIZE, remaining);
               return (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="text-micro text-slate-400">
+                  <span className="type-meta text-slate-400">
                     Showing {visibleItems.length} of {filteredItems.length} shortlisted players
                   </span>
                   <div className="flex items-center gap-2">

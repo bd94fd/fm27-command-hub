@@ -39,7 +39,7 @@ export function BackgroundSyncPill({ status, onOpenSync }: BackgroundSyncPillPro
       <button
         type="button"
         onClick={() => onOpenSync()}
-        className={`shrink-0 min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2.5 py-1 rounded-lg md:rounded-md text-xs md:text-micro font-semibold border cursor-pointer whitespace-nowrap ${
+        className={`shrink-0 min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2.5 py-1 rounded-lg md:rounded-md type-meta font-semibold border cursor-pointer whitespace-nowrap ${
           status.paused
             ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 border-amber-500/40'
             : 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-900 dark:text-emerald-100 border-emerald-500/40'

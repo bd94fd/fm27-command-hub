@@ -141,16 +141,16 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
                     <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {row.player.name}
                     </span>
-                    <span className="text-micro font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="type-meta font-mono text-slate-500 dark:text-slate-400 shrink-0">
                       {row.player.position}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
-                    <span className="text-micro text-slate-600 dark:text-slate-300">
+                    <span className="type-meta text-slate-600 dark:text-slate-300">
                       {row.actual} {actualLabel} / {row.expected.toFixed(1)} {expectedLabel}
                     </span>
                     <span
-                      className={`rounded-md border px-1.5 py-0.5 text-2xs font-bold ${TREND_BADGE[row.trend]}`}
+                      className={`rounded-md border px-1.5 py-0.5 type-meta font-bold ${TREND_BADGE[row.trend]}`}
                     >
                       {signedDelta}
                     </span>

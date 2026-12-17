@@ -111,7 +111,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           </p>
         </div>
         <span
-          className={`rounded-md border px-2 py-0.5 font-mono text-micro font-semibold tabular-nums ${
+          className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold tabular-nums ${
             financesPanel.payroll.wageSeverity === 'over'
               ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/40'
               : financesPanel.payroll.wageSeverity === 'minor_over'
@@ -303,7 +303,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                     <>
                       {row.monthLabel}
                       {row.isLumpSumMonth && (
-                        <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 text-micro font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                        <span className="ml-1.5 rounded-md bg-emerald-500/20 px-1 py-0.5 type-label font-bold uppercase text-emerald-700 dark:text-emerald-300">
                           Lump sum
                         </span>
                       )}
@@ -423,13 +423,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         </div>
         {financesPanel.payroll.combinedKnownWeeklyPayroll !== null && (
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-            <span className="text-micro font-semibold text-slate-700 dark:text-slate-300">
+            <span className="type-meta font-semibold text-slate-700 dark:text-slate-300">
               Combined Weekly Wages (Players + Known Staff)
             </span>
             <span className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums">
               ~{financesPanel.payroll.combinedKnownWeeklyPayrollLabel}
             </span>
-            <span className="w-full text-micro text-slate-500 dark:text-slate-400">
+            <span className="w-full type-meta text-slate-500 dark:text-slate-400">
               Player Wage Bill ({financesPanel.payroll.clubPayrollLabel}) + known backroom staff
               {financesPanel.payroll.staffMissingWageCount > 0
                 ? ` (${financesPanel.payroll.staffMissingWageCount} staff without a listed wage excluded)`
@@ -462,7 +462,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
         {projectedWageRoom.available && projectedWageRoom.expiringCount > 0 && (
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="text-micro font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Projected Wage Room After ≤{projectedWageRoom.maxMonths}m Leavers
               </div>
               <span className="font-mono text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
@@ -472,7 +472,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="min-w-0">
-                <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Current Wage Room
                 </div>
                 <div className="font-mono text-xs sm:text-sm font-bold text-slate-900 dark:text-white tabular-nums">
@@ -480,7 +480,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 </div>
               </div>
               <div className="min-w-0">
-                <div className="text-2xs uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <div className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   After ≤{projectedWageRoom.maxMonths}m Expiring Contracts
                 </div>
                 <div className="font-mono text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
@@ -489,7 +489,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
               </div>
             </div>
             {projectedWageRoom.topExpiringEarners.length > 0 && (
-              <div className="text-micro text-slate-600 dark:text-slate-400">
+              <div className="type-meta text-slate-600 dark:text-slate-400">
                 Largest expiring deals:{' '}
                 {projectedWageRoom.topExpiringEarners
                   .map((e) => `${e.name} (${e.wageLabel})`)
@@ -548,7 +548,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                       {deal.datesReordered && (
                         <span
                           title="The save file stored this ended contract's start and end dates in reverse order"
-                          className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-micro font-semibold text-amber-700 dark:text-amber-300"
+                          className="inline-flex items-center gap-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 type-meta font-semibold text-amber-700 dark:text-amber-300"
                         >
                           <AlertTriangle className="h-2.5 w-2.5" />
                           Dates reordered

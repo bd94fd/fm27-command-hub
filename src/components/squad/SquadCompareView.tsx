@@ -169,7 +169,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   />
                 </div>
                 {comparePlayerA && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-mono tabular-nums text-slate-300">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
                     <span className="text-emerald-200 font-semibold">
                       {comparePlayerA.position}
                     </span>
@@ -187,7 +187,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
               {/* Centre VS Badge + optional +3rd */}
               <div className="flex flex-col items-center justify-center gap-1 shrink-0">
-                <span className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-2xs font-bold tracking-wider text-slate-200">
+                <span className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 type-meta font-bold tracking-wider text-slate-200">
                   VS
                 </span>
                 {!comparePlayerC && players.length >= 3 && (
@@ -217,7 +217,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                 </div>
                 {comparePlayerB && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-mono tabular-nums text-slate-300">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
                     <span className="text-sky-200 font-semibold">{comparePlayerB.position}</span>
                     <span className="text-slate-500">·</span>
                     <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : MISSING_VALUE}</span>
@@ -242,13 +242,13 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                   className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
                 >
                   <div className="min-w-0 flex items-center gap-2">
-                    <span className="text-2xs font-bold uppercase tracking-wider text-amber-300 shrink-0">
+                    <span className="type-label font-bold uppercase tracking-wider text-amber-300 shrink-0">
                       3rd
                     </span>
                     <span className="text-xs font-bold text-amber-200 truncate">
                       {comparePlayerC.name}
                     </span>
-                    <span className="text-2xs font-mono text-slate-400 shrink-0">
+                    <span className="type-meta font-mono text-slate-400 shrink-0">
                       {comparePlayerC.position} · {comparePlayerC.ability.toFixed(1)}★ ·{' '}
                       {formatWeeklyWage(comparePlayerC.wagePw, currencySymbol)}
                     </span>
@@ -262,7 +262,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     setCompareCId('');
                     setH2hPairKey('ab');
                   }}
-                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[40px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
                 >
                   <X aria-hidden="true" className="h-3.5 w-3.5" />
                   Remove
@@ -311,7 +311,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     <div
                       role="group"
                       aria-label="Choose pair for head-to-head"
-                      className="flex flex-wrap items-center gap-1.5 text-2xs"
+                      className="flex flex-wrap items-center gap-1.5 type-meta"
                     >
                       <span className="text-slate-400 font-semibold uppercase tracking-wider mr-1">
                         Matchup:
@@ -497,7 +497,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
             bodyClassName="p-3.5 space-y-3"
             header={
               <div className="min-w-0">
-                <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400">
+                <div className="type-label font-semibold uppercase tracking-wider text-emerald-400">
                   Switch Comparison Player
                 </div>
                 <h3 className="text-sm font-bold text-white">
@@ -523,7 +523,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
             {pickerGrouped.samePosition.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-2xs font-bold uppercase tracking-wider text-emerald-300 px-1">
+                <div className="type-label font-bold uppercase tracking-wider text-emerald-300 px-1">
                   Same Position ({pickerGrouped.samePosition.length})
                 </div>
                 <div className="space-y-1">
@@ -542,7 +542,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{p.name}</div>
-                          <div className="text-2xs font-mono text-slate-400">
+                          <div className="type-meta font-mono text-slate-400">
                             {p.position} · {p.age > 0 ? `${p.age}y` : MISSING_VALUE} ·{' '}
                             {formatWeeklyWage(p.wagePw, currencySymbol)}
                           </div>
@@ -559,7 +559,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
 
             {pickerGrouped.others.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-2xs font-bold uppercase tracking-wider text-slate-400 px-1">
+                <div className="type-label font-bold uppercase tracking-wider text-slate-400 px-1">
                   Rest of Squad ({pickerGrouped.others.length})
                 </div>
                 <div className="space-y-1">
@@ -578,7 +578,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-bold truncate">{p.name}</div>
-                          <div className="text-2xs font-mono text-slate-400">
+                          <div className="type-meta font-mono text-slate-400">
                             {p.position} · {p.age > 0 ? `${p.age}y` : MISSING_VALUE} ·{' '}
                             {formatWeeklyWage(p.wagePw, currencySymbol)}
                           </div>

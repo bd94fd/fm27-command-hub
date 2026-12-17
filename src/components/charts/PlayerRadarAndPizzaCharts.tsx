@@ -254,7 +254,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
               : null;
             const delta = p2Val !== null ? p1Val - p2Val : null;
             return (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-white">{activeAxis.label}</span>
                 <span className="font-mono tabular-nums text-emerald-300">
                   {p1Val}/20
@@ -281,7 +281,7 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
             );
           })()
         ) : (
-          <div className="flex flex-wrap items-center justify-center gap-3 text-micro">
+          <div className="flex flex-wrap items-center justify-center gap-3 type-meta">
             <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
               <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
               {player.name} ({player.position})
@@ -467,13 +467,13 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         <div className="text-xs font-bold text-slate-200">
           Position Attribute Profile ({player.position})
         </div>
-        <div className="text-2xs text-slate-400">
+        <div className="type-meta text-slate-400">
           {useSquadBaseline
             ? `Compared against your ${squadPlayers.length}-player squad`
             : 'Compared against division baseline'}
         </div>
         {(ipRoleName || oopRoleName) && (
-          <div className="text-micro text-slate-400 mt-0.5">
+          <div className="type-meta text-slate-400 mt-0.5">
             IP: <span className="text-emerald-300 font-semibold">{ipRoleName || '--'}</span>
             {' · '}OOP: <span className="text-sky-300 font-semibold">{oopRoleName || '--'}</span>
           </div>
@@ -596,10 +596,10 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
               .replace(/[^a-z]/g, '');
             const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
             return (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="font-semibold text-white">{activeSlice.label}</span>
-                  <span className="ml-1.5 text-2xs text-slate-400">
+                  <span className="ml-1.5 type-meta text-slate-400">
                     ({activeSlice.category}
                     {isRoleKey ? ' · Key Role Attr' : ''})
                   </span>
@@ -612,7 +612,7 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
           })()
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
+            <div className="flex flex-wrap items-center justify-center gap-3 type-meta text-slate-400">
               <span className="inline-flex items-center gap-1">
                 <span className="h-2.5 w-2.5 rounded-md bg-emerald-500" /> Physical
               </span>
@@ -724,7 +724,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
         <span className="font-semibold text-slate-200">
           Progression Timeline ({points.length} saves)
         </span>
-        <div className="flex items-center gap-2 font-mono text-micro tabular-nums">
+        <div className="flex items-center gap-2 font-mono type-meta tabular-nums">
           <span
             className={activePoint.netDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}
           >
@@ -783,7 +783,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
         })}
       </svg>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs font-mono text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-400">
         <span>{first.saveDate}</span>
         <span>{latest.saveDate}</span>
       </div>
@@ -878,7 +878,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
     <div className="flex flex-col items-center space-y-2 w-full min-w-0">
       <div className="text-center">
         <div className="text-xs font-semibold text-slate-100">Position Percentile Profile</div>
-        {subtitle && <div className="text-micro text-slate-400 mt-0.5">{subtitle}</div>}
+        {subtitle && <div className="type-meta text-slate-400 mt-0.5">{subtitle}</div>}
       </div>
 
       <ResponsiveChartFrame
@@ -979,7 +979,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
 
       <div aria-live="polite" aria-atomic="true" className="w-full">
         {activeSlice ? (
-          <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+          <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-slate-100">{activeSlice.label}</span>
             <span className="font-mono tabular-nums text-emerald-300">
               {activeSlice.value !== null && activeSlice.percentile !== null
@@ -991,7 +991,7 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
             </span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-3 type-meta text-slate-400">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-md bg-emerald-500" /> Physical
             </span>

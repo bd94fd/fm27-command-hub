@@ -57,7 +57,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Mentoring Group Optimiser
             </SectionHeading>
-            <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-2xs font-semibold text-slate-300">
+            <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 type-meta font-semibold text-slate-300">
               Visible Personality &amp; Stars Only
             </span>
           </div>
@@ -113,7 +113,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 1. Bad Influences to Keep Out */}
           {plan.badInfluences.length > 0 && (
             <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-rose-300">
+              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Keep Out of Mentoring ({plan.badInfluences.length})</span>
               </div>
@@ -126,16 +126,16 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-1">
                       <span className="font-semibold text-slate-100">
                         {b.name}{' '}
-                        <span className="font-mono text-2xs text-slate-400">
+                        <span className="font-mono type-meta text-slate-400">
                           ({b.position}, {b.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-2xs font-semibold text-rose-200">
+                      <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 type-meta font-semibold text-rose-200">
                         {b.personality} · Det {b.determination ?? MISSING_VALUE}
                       </span>
                     </div>
                     {b.inActiveGroup && (
-                      <div className="text-2xs font-semibold text-amber-300">
+                      <div className="type-meta font-semibold text-amber-300">
                         Currently in {b.inActiveGroup} — remove from group
                       </div>
                     )}
@@ -149,7 +149,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 2. Existing Group Audit */}
           {plan.existingGroupAudits.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Current In-Game Groups ({plan.existingGroupAudits.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -161,7 +161,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-100">{g.label}</span>
                       <span
-                        className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${
+                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${
                           g.status === 'healthy'
                             ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                             : g.status === 'bad_influence'
@@ -176,7 +176,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             : 'Needs Stronger Mentor'}
                       </span>
                     </div>
-                    <div className="text-micro text-slate-400">{g.members.join(', ')}</div>
+                    <div className="type-meta text-slate-400">{g.members.join(', ')}</div>
                     <p className="type-body text-slate-300">{g.note}</p>
                   </div>
                 ))}
@@ -187,7 +187,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 3. Recommended Mentoring Groups */}
           {plan.recommendedGroups.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Recommended First-Team Groups ({plan.recommendedGroups.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -201,20 +201,20 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         Group {g.groupIndex} · {g.unitLabel}
                       </span>
                       {g.alreadySetUp && (
-                        <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-2xs font-semibold text-emerald-300">
+                        <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 type-meta font-semibold text-emerald-300">
                           Already Set Up
                         </span>
                       )}
                     </div>
                     <div className="space-y-1">
-                      <div className="text-2xs uppercase text-emerald-300 font-semibold">
+                      <div className="type-label uppercase text-emerald-300 font-semibold">
                         Role Models (Mentors)
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {g.mentors.map((m) => (
                           <span
                             key={m.playerId}
-                            className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-micro text-emerald-200"
+                            className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta text-emerald-200"
                           >
                             {m.name} · {m.personality} (Det {m.determination ?? MISSING_VALUE})
                           </span>
@@ -222,14 +222,14 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <div className="text-2xs uppercase text-sky-300 font-semibold">
+                      <div className="type-label uppercase text-sky-300 font-semibold">
                         Prospects (Mentees)
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {g.mentees.map((m) => (
                           <span
                             key={m.playerId}
-                            className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-micro text-sky-200"
+                            className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 type-meta text-sky-200"
                           >
                             {m.name} ({m.age}y · {formatStarRating(m.potential)} pot)
                           </span>
@@ -246,7 +246,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 4. U18 / U21 Youth Worth Promoting for Mentoring */}
           {plan.worthPromoting.length > 0 && (
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
-              <div className="text-2xs font-bold uppercase tracking-wider text-sky-300">
+              <div className="type-label font-bold uppercase tracking-wider text-sky-300">
                 Youth Worth Promoting to First-Team Training ({plan.worthPromoting.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -258,11 +258,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-1">
                       <span className="font-semibold text-slate-100">
                         {y.name}{' '}
-                        <span className="font-mono text-2xs text-slate-400">
+                        <span className="font-mono type-meta text-slate-400">
                           ({y.position}, {y.squadUnit}, {y.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-2xs font-semibold text-sky-200">
+                      <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200">
                         {y.suggestedGroupLabel}
                       </span>
                     </div>

@@ -88,32 +88,32 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
         <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
           <div className="rounded-xl border border-emerald-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
             <div className="text-xs font-bold text-emerald-300 truncate">{model.left.name}</div>
-            <div className="text-2xs text-slate-300 font-mono leading-snug">
+            <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.left.position} · {model.left.age ?? '--'}y · {model.left.starsLabel}
             </div>
-            <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+            <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
               {model.left.wageLabel}
             </div>
-            <div className="text-2xs text-slate-400 truncate">
+            <div className="type-meta text-slate-400 truncate">
               IP: {model.left.bestIpRole || '--'} ({model.left.bestIpFit ?? '--'}%)
             </div>
-            <div className="text-2xs text-slate-400 truncate">
+            <div className="type-meta text-slate-400 truncate">
               OOP: {model.left.bestOopRole || '--'} ({model.left.bestOopFit ?? '--'}%)
             </div>
           </div>
 
           <div className="rounded-xl border border-sky-500/35 bg-slate-950/60 p-2.5 sm:p-3 space-y-1 min-w-0">
             <div className="text-xs font-bold text-sky-300 truncate">{model.right.name}</div>
-            <div className="text-2xs text-slate-300 font-mono leading-snug">
+            <div className="type-meta text-slate-300 font-mono leading-snug">
               {model.right.position} · {model.right.age ?? '--'}y · {model.right.starsLabel}
             </div>
-            <div className="text-2xs text-slate-200 font-mono tabular-nums break-words">
+            <div className="type-meta text-slate-200 font-mono tabular-nums break-words">
               {model.right.wageLabel}
             </div>
-            <div className="text-2xs text-slate-400 truncate">
+            <div className="type-meta text-slate-400 truncate">
               IP: {model.right.bestIpRole || '--'} ({model.right.bestIpFit ?? '--'}%)
             </div>
-            <div className="text-2xs text-slate-400 truncate">
+            <div className="type-meta text-slate-400 truncate">
               OOP: {model.right.bestOopRole || '--'} ({model.right.bestOopFit ?? '--'}%)
             </div>
           </div>
@@ -134,7 +134,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               type="button"
               onClick={() => setShowEdgeDetails((prev) => !prev)}
               aria-expanded={showEdgeDetails}
-              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer"
             >
               Why
               {showEdgeDetails ? (
@@ -152,7 +152,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               <span
                 key={chip.key}
                 title={chip.detail}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-2xs font-semibold ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 type-meta font-semibold ${
                   chip.winner === 'left'
                     ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
                     : chip.winner === 'right'

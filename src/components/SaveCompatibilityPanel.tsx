@@ -60,7 +60,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
           </p>
         </div>
         <span
-          className={`rounded-md border px-2 py-0.5 font-mono text-micro font-semibold ${levelTone(
+          className={`rounded-md border px-2 py-0.5 font-mono type-meta font-semibold ${levelTone(
             compatibility.level,
           )}`}
         >
@@ -70,33 +70,33 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Detected Build
           </div>
           <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
             {compatibility.build}
           </div>
-          <div className="mt-0.5 text-micro text-slate-400 truncate">
+          <div className="mt-0.5 type-meta text-slate-400 truncate">
             Save Format {compatibility.fmsaveVersion}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Save Structure
           </div>
           <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
             {compatibility.layoutBase ?? '--'}
           </div>
-          <div className="mt-0.5 text-micro text-slate-400 truncate">{compatibility.label}</div>
+          <div className="mt-0.5 type-meta text-slate-400 truncate">{compatibility.label}</div>
         </div>
         <div className="col-span-2 sm:col-span-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Changed Fields
           </div>
           <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
             {compatibility.fieldsChanged.length}
           </div>
-          <div className="mt-0.5 text-micro text-slate-400 truncate">
+          <div className="mt-0.5 type-meta text-slate-400 truncate">
             {compatibility.fieldsChanged.length > 0 ? 'listed below' : 'none recorded'}
           </div>
         </div>
@@ -118,7 +118,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
           {compatibility.fieldsChanged.map((field) => (
             <span
               key={field}
-              className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-1.5 py-0.5 text-micro text-slate-500 dark:text-slate-400"
+              className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-1.5 py-0.5 type-meta text-slate-500 dark:text-slate-400"
             >
               {field}
             </span>
@@ -127,7 +127,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
       )}
 
       <details className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
-        <summary className="cursor-pointer list-none px-2.5 py-2 text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-lg">
+        <summary className="cursor-pointer list-none px-2.5 py-2 type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-lg">
           Known builds and changed fields
         </summary>
         <div className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -138,13 +138,13 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                   {row.label}
                 </span>
                 <span
-                  className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs font-semibold ${levelTone(
+                  className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${levelTone(
                     row.level,
                   )}`}
                 >
                   {LEVEL_LABEL[row.level]}
                 </span>
-                <span className="text-micro text-slate-400">
+                <span className="type-meta text-slate-400">
                   save structure {row.layoutBase ?? '--'}
                 </span>
               </div>
@@ -160,7 +160,7 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                 Any other build
               </span>
               <span
-                className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs font-semibold ${levelTone(
+                className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-semibold ${levelTone(
                   'unsupported',
                 )}`}
               >
