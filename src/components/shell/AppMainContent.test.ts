@@ -566,6 +566,7 @@ test('buildClubFinancialInput matches prior output for hydrated, null, and missi
     currencySymbol: '£',
   });
 
+  assert.ok(hydrated.decodedPayload);
   // Returns null when both decodedPayload.finances is missing and canonicalBalanceNum is null
   const missingBoth = makeHydratedSave({
     canonicalBalanceNum: null,
@@ -607,7 +608,7 @@ test('buildRecruitmentLeagueContext matches prior output and applies liveGoverna
     competitionRules: hydrated.competitionRules,
     transferWindowOpen: true,
     boardObjectiveSummary: 'Avoid relegation',
-    mentoringGroups: hydrated.decodedPayload.mentoring,
+    mentoringGroups: hydrated.decodedPayload?.mentoring ?? null,
   });
 
   // liveGovernance overrides boardObjectives without a new hydratedFmSave reference

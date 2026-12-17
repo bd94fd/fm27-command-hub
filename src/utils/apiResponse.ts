@@ -329,15 +329,26 @@ export function formatAiErrorMessage(
     return 'The server returned an unexpected response. Wait a moment and try again.';
   }
 
-  const sanitized = shortenReason(
-    raw
-      .replace(/^HTTP\s+\d{3}:\s*/i, '')
-      .replace(INTERNAL_ENV_VAR_RE, 'server configuration')
-      .replace(/\s*in your \.env file[^.]*\.?/gi, ''),
-  );
+  const isJsRuntimeError =
+    err instanceof TypeError ||
+    err instanceof ReferenceError ||
+    err instanceof RangeError ||
+    err instanceof SyntaxError ||
+    /\b(?:TypeError|ReferenceError|RangeError|SyntaxError)\b|cannot read propert|cannot set propert|is not a function|is not iterable|undefined is not|null is not|cannot destructure|maximum call stack/i.test(
+      raw,
+    );
 
-  if (sanitized && !/^network error:/i.test(sanitized)) {
-    return /[.!?]$/.test(sanitized) ? sanitized : `${sanitized}.`;
+  if (!isJsRuntimeError) {
+    const sanitized = shortenReason(
+      raw
+        .replace(/^HTTP\s+\d{3}:\s*/i, '')
+        .replace(INTERNAL_ENV_VAR_RE, 'server configuration')
+        .replace(/\s*in your \.env file[^.]*\.?/gi, ''),
+    );
+
+    if (sanitized && !/^network error:/i.test(sanitized)) {
+      return /[.!?]$/.test(sanitized) ? sanitized : `${sanitized}.`;
+    }
   }
 
   if (surface === 'match-debrief') {
