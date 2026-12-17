@@ -2,7 +2,7 @@ import { PlayerRecord } from '../types/fm27';
 import { clampAttributeValue, type RecruitmentTarget } from '../types/fmSave';
 import { inferFm27Roles } from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
-import { normalizePlayerName } from './displayValue';
+import { isPlaceholderValue, normalizePlayerName } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -164,6 +164,190 @@ export function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  // Core HTML/XML & whitespace
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  ensp: ' ',
+  emsp: ' ',
+  thinsp: ' ',
+  // Currencies
+  pound: '£',
+  euro: '€',
+  yen: '¥',
+  cent: '¢',
+  curren: '¤',
+  // Punctuation & symbols
+  ndash: '\u2013',
+  mdash: '\u2014',
+  lsquo: '‘',
+  rsquo: '’',
+  ldquo: '“',
+  rdquo: '”',
+  laquo: '«',
+  raquo: '»',
+  hellip: '…',
+  middot: '·',
+  bull: '•',
+  deg: '°',
+  plusmn: '±',
+  times: '×',
+  divide: '÷',
+  iexcl: '¡',
+  iquest: '¿',
+  ordm: 'º',
+  ordf: 'ª',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  // Latin-1 Supplement & common Latin Extended-A accented letters
+  Agrave: 'À',
+  Aacute: 'Á',
+  Acirc: 'Â',
+  Atilde: 'Ã',
+  Auml: 'Ä',
+  Aring: 'Å',
+  AElig: 'Æ',
+  Ccedil: 'Ç',
+  Cacute: 'Ć',
+  Ccaron: 'Č',
+  ETH: 'Ð',
+  Dstrok: 'Đ',
+  Egrave: 'È',
+  Eacute: 'É',
+  Ecirc: 'Ê',
+  Euml: 'Ë',
+  Ecaron: 'Ě',
+  Eogon: 'Ę',
+  Gbreve: 'Ğ',
+  Igrave: 'Ì',
+  Iacute: 'Í',
+  Icirc: 'Î',
+  Iuml: 'Ï',
+  Idot: 'İ',
+  Lstrok: 'Ł',
+  Ntilde: 'Ñ',
+  Nacute: 'Ń',
+  Ncaron: 'Ň',
+  Ograve: 'Ò',
+  Oacute: 'Ó',
+  Ocirc: 'Ô',
+  Otilde: 'Õ',
+  Ouml: 'Ö',
+  Oslash: 'Ø',
+  OElig: 'Œ',
+  Odblac: 'Ő',
+  Rcaron: 'Ř',
+  Scaron: 'Š',
+  Scedil: 'Ş',
+  Sacute: 'Ś',
+  THORN: 'Þ',
+  Tcaron: 'Ť',
+  Tcedil: 'Ţ',
+  Ugrave: 'Ù',
+  Uacute: 'Ú',
+  Ucirc: 'Û',
+  Uuml: 'Ü',
+  Uring: 'Ů',
+  Udblac: 'Ű',
+  Yacute: 'Ý',
+  Yuml: 'Ÿ',
+  Zcaron: 'Ž',
+  Zacute: 'Ź',
+  Zdot: 'Ż',
+  agrave: 'à',
+  aacute: 'á',
+  acirc: 'â',
+  atilde: 'ã',
+  auml: 'ä',
+  aring: 'å',
+  aelig: 'æ',
+  ccedil: 'ç',
+  cacute: 'ć',
+  ccaron: 'č',
+  eth: 'ð',
+  dstrok: 'đ',
+  egrave: 'è',
+  eacute: 'é',
+  ecirc: 'ê',
+  euml: 'ë',
+  ecaron: 'ě',
+  eogon: 'ę',
+  gbreve: 'ğ',
+  igrave: 'ì',
+  iacute: 'í',
+  icirc: 'î',
+  iuml: 'ï',
+  inodot: 'ı',
+  lstrok: 'ł',
+  ntilde: 'ñ',
+  nacute: 'ń',
+  ncaron: 'ň',
+  ograve: 'ò',
+  oacute: 'ó',
+  ocirc: 'ô',
+  otilde: 'õ',
+  ouml: 'ö',
+  oslash: 'ø',
+  oelig: 'œ',
+  odblac: 'ő',
+  rcaron: 'ř',
+  scaron: 'š',
+  scedil: 'ş',
+  sacute: 'ś',
+  szlig: 'ß',
+  thorn: 'þ',
+  tcaron: 'ť',
+  tcedil: 'ţ',
+  ugrave: 'ù',
+  uacute: 'ú',
+  ucirc: 'û',
+  uuml: 'ü',
+  uring: 'ů',
+  udblac: 'ű',
+  yacute: 'ý',
+  yuml: 'ÿ',
+  zcaron: 'ž',
+  zacute: 'ź',
+  zdot: 'ż',
+};
+
+function decodeHtmlEntities(text: string): string {
+  return text.replace(
+    /&(?:#(\d+)|#x([0-9a-f]+)|([a-zA-Z][a-zA-Z0-9]+));/gi,
+    (match, dec: string | undefined, hex: string | undefined, named: string | undefined) => {
+      if (dec !== undefined) {
+        const cp = Number.parseInt(dec, 10);
+        if (Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)) {
+          return String.fromCodePoint(cp);
+        }
+        return match;
+      }
+      if (hex !== undefined) {
+        const cp = Number.parseInt(hex, 16);
+        if (Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff)) {
+          return String.fromCodePoint(cp);
+        }
+        return match;
+      }
+      if (named !== undefined) {
+        if (Object.prototype.hasOwnProperty.call(NAMED_HTML_ENTITIES, named)) {
+          return NAMED_HTML_ENTITIES[named];
+        }
+        const lower = named.toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(NAMED_HTML_ENTITIES, lower)) {
+          return NAMED_HTML_ENTITIES[lower];
+        }
+      }
+      return match;
+    },
+  );
+}
+
 /**
  * Parses FM27 Ctrl+P HTML table exports (<table><tr><th>/<td>...) into a 2D matrix.
  */
@@ -176,14 +360,7 @@ export function parseHtmlTableRows(html: string): string[][] {
     if (cellMatches.length === 0) continue;
 
     const cells = cellMatches.map((cell) =>
-      cell
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/&amp;/gi, '&')
-        .replace(/&lt;/gi, '<')
-        .replace(/&gt;/gi, '>')
-        .replace(/&#39;/gi, "'")
-        .replace(/&quot;/gi, '"')
+      decodeHtmlEntities(cell.replace(/<[^>]+>/g, ' '))
         .replace(/\s+/g, ' ')
         .trim(),
     );
@@ -260,9 +437,6 @@ function normalizeLocaleNumericString(
     if (commaCount > 1) {
       return compact.replace(/,/g, '');
     }
-    if (mode === 'decimal') {
-      return compact.replace(',', '.');
-    }
     if (/^[+-]?[1-9]\d{0,2},\d{3}$/.test(compact)) {
       return compact.replace(',', '');
     }
@@ -330,7 +504,7 @@ export function parseWageToWeekly(
   if (!match) return undefined;
 
   const suffix = (match[2] || '').toLowerCase();
-  const base = toNumber(match[1], suffix ? 'decimal' : 'integer');
+  const base = toNumber(match[1], suffix ? 'auto' : 'integer');
   if (base === undefined || base < 0) return undefined;
 
   const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
@@ -368,7 +542,7 @@ export function parseTransferValueToAmount(raw: string | undefined): number | un
   const parsedAmounts: number[] = [];
   for (const m of tokenMatches.slice(0, 2)) {
     const suffix = (m[2] || '').toLowerCase();
-    const base = toNumber(m[1], suffix ? 'decimal' : 'integer');
+    const base = toNumber(m[1], suffix ? 'auto' : 'integer');
     if (base === undefined || base < 0) continue;
     const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
     parsedAmounts.push(Math.round(base * multiplier));
@@ -684,7 +858,7 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
     const xa90Idx = colIndex(['xa/90']);
     const drb90Idx = colIndex(['drb/90', 'drb pg']);
     const prPassIdx = colIndex(['pr passes/90', 'prog passes/90', 'pr pass/90']);
-    const hdrIdx = colIndex(['hdr %', 'hdr%', 'hdrs w/90']);
+    const hdrIdx = colIndex(['hdr %', 'hdr%']);
     const intIdx = colIndex(['int/90']);
     const tckRIdx = colIndex(['tck r', 'tck %', 'tck%']);
     const persIdx = colIndex(['personality', 'pers']);
@@ -722,8 +896,8 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
           delta.transferValue = parsedValue;
         }
       }
-      if (posIdx !== -1 && row[posIdx]) delta.position = row[posIdx];
-      if (appsIdx !== -1 && row[appsIdx]) delta.apps = row[appsIdx];
+      if (posIdx !== -1 && !isPlaceholderValue(row[posIdx])) delta.position = row[posIdx].trim();
+      if (appsIdx !== -1 && !isPlaceholderValue(row[appsIdx])) delta.apps = row[appsIdx].trim();
       if (minsIdx !== -1) delta.minutes = toNumber(row[minsIdx], 'integer');
       if (ratingIdx !== -1) {
         const r = toNumber(row[ratingIdx], 'decimal');
@@ -740,7 +914,9 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
       if (hdrIdx !== -1) delta.hdrPct = toNumber(row[hdrIdx], 'decimal');
       if (intIdx !== -1) delta.intPer90 = toNumber(row[intIdx], 'decimal');
       if (tckRIdx !== -1) delta.tckPct = toNumber(row[tckRIdx], 'decimal');
-      if (persIdx !== -1 && row[persIdx]) delta.personality = row[persIdx];
+      if (persIdx !== -1 && !isPlaceholderValue(row[persIdx])) {
+        delta.personality = row[persIdx].trim();
+      }
       if (ageIdx !== -1) delta.age = toNumber(row[ageIdx], 'integer');
       if (abilIdx !== -1) {
         const star = parseStarRating(row[abilIdx]);
@@ -750,8 +926,8 @@ export function parseFmStructuredExport(content: string, fileName: string): Pars
         const star = parseStarRating(row[potIdx]);
         if (star !== undefined) delta.potential = star;
       }
-      if (expIdx !== -1 && row[expIdx]) delta.expires = row[expIdx];
-      if (natIdx !== -1 && row[natIdx]) delta.nation = row[natIdx];
+      if (expIdx !== -1 && !isPlaceholderValue(row[expIdx])) delta.expires = row[expIdx].trim();
+      if (natIdx !== -1 && !isPlaceholderValue(row[natIdx])) delta.nation = row[natIdx].trim();
       if (wageIdx !== -1) {
         const weeklyWage = parseWageToWeekly(row[wageIdx], wageHeader);
         if (weeklyWage !== undefined) {
@@ -876,8 +1052,8 @@ function buildImportedPlayerRecord(
     id,
     number,
     name: p.name,
-    position: p.position || 'UTL',
-    apps: p.apps || '0',
+    position: !isPlaceholderValue(p.position) ? p.position!.trim() : 'UTL',
+    apps: !isPlaceholderValue(p.apps) ? p.apps!.trim() : '0',
     minutes: p.minutes || 0,
     rating: p.rating ?? null,
     goals: p.goals || 0,
@@ -891,12 +1067,12 @@ function buildImportedPlayerRecord(
     hdrPct: p.hdrPct || 0,
     intPer90: p.intPer90 || 0,
     tckPct: p.tckPct || 0,
-    personality: p.personality || MISSING_VALUE,
+    personality: !isPlaceholderValue(p.personality) ? p.personality!.trim() : MISSING_VALUE,
     age: typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0 ? p.age : NaN,
     ability: typeof p.ability === 'number' && Number.isFinite(p.ability) ? p.ability : NaN,
     potential: typeof p.potential === 'number' && Number.isFinite(p.potential) ? p.potential : NaN,
-    expires: p.expires || MISSING_VALUE,
-    nation: p.nation || MISSING_VALUE,
+    expires: !isPlaceholderValue(p.expires) ? p.expires!.trim() : MISSING_VALUE,
+    nation: !isPlaceholderValue(p.nation) ? p.nation!.trim() : MISSING_VALUE,
     wagePw: typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
     status: assignedStatus,
     attributes: finalAttrs,
@@ -962,30 +1138,70 @@ export function mergeParsedPlayersIntoSquad(
     byNormalizedName.set(normalizePlayerName(p.name), p);
   }
 
-  let matchedCount = 0;
   const matchedNormalizedNames = new Set<string>();
+  const matchedDeltaBySquadIdx: Array<ParsedPlayerDelta | undefined> = new Array(
+    currentSquad.length,
+  ).fill(undefined);
+  const squadNorms = currentSquad.map((player) => normalizePlayerName(player.name));
+
+  // Pass 1: Resolve all exact normalized-name matches and mark those import rows as claimed.
+  for (let i = 0; i < currentSquad.length; i++) {
+    const norm = squadNorms[i];
+    const exact = byNormalizedName.get(norm);
+    if (exact) {
+      matchedDeltaBySquadIdx[i] = exact;
+      matchedNormalizedNames.add(norm);
+    }
+  }
+
+  // Pass 2: Surname fallback only when an unclaimed import row matches a single unmatched
+  // squad player and that surname is unique across the full squad and remaining import rows.
+  const extractFallbackSurname = (norm: string): string | null => {
+    const lastName = norm.split(' ').slice(-1)[0];
+    return lastName && lastName.length >= 5 ? lastName : null;
+  };
+
+  const squadSurnameCounts = new Map<string, number>();
+  for (const norm of squadNorms) {
+    const surname = extractFallbackSurname(norm);
+    if (surname) {
+      squadSurnameCounts.set(surname, (squadSurnameCounts.get(surname) || 0) + 1);
+    }
+  }
+
+  const remainingBySurname = new Map<string, Array<{ norm: string; delta: ParsedPlayerDelta }>>();
+  for (const [norm, delta] of byNormalizedName.entries()) {
+    if (matchedNormalizedNames.has(norm)) continue;
+    const surname = extractFallbackSurname(norm);
+    if (!surname) continue;
+    const bucket = remainingBySurname.get(surname);
+    if (bucket) {
+      bucket.push({ norm, delta });
+    } else {
+      remainingBySurname.set(surname, [{ norm, delta }]);
+    }
+  }
+
+  for (let i = 0; i < currentSquad.length; i++) {
+    if (matchedDeltaBySquadIdx[i]) continue;
+    const surname = extractFallbackSurname(squadNorms[i]);
+    if (!surname) continue;
+    if (squadSurnameCounts.get(surname) !== 1) continue;
+    const remainingMatches = remainingBySurname.get(surname);
+    if (!remainingMatches || remainingMatches.length !== 1) continue;
+    const candidate = remainingMatches[0];
+    if (!candidate.norm.endsWith(` ${surname}`)) continue;
+    matchedDeltaBySquadIdx[i] = candidate.delta;
+    matchedNormalizedNames.add(candidate.norm);
+  }
+
+  let matchedCount = 0;
   const changedPlayers: Array<{ name: string; changes: string[] }> = [];
 
-  const updatedExisting = currentSquad.map((player) => {
-    const norm = normalizePlayerName(player.name);
-    let delta = byNormalizedName.get(norm);
-
-    // Fallback last-name match when unique
-    if (!delta) {
-      const lastName = norm.split(' ').slice(-1)[0];
-      if (lastName && lastName.length >= 5) {
-        const matches = parsedPlayers.filter((p) =>
-          normalizePlayerName(p.name).endsWith(` ${lastName}`),
-        );
-        if (matches.length === 1) {
-          delta = matches[0];
-        }
-      }
-    }
-
+  const updatedExisting = currentSquad.map((player, idx) => {
+    const delta = matchedDeltaBySquadIdx[idx];
     if (!delta) return player;
     matchedCount++;
-    matchedNormalizedNames.add(normalizePlayerName(delta.name));
 
     const changes: string[] = [];
     const next: PlayerRecord = {
@@ -993,9 +1209,12 @@ export function mergeParsedPlayersIntoSquad(
       attributes: { ...player.attributes },
     };
 
-    if (delta.apps !== undefined && delta.apps !== player.apps) {
-      changes.push(`Apps ${player.apps}→${delta.apps}`);
-      next.apps = delta.apps;
+    if (delta.apps !== undefined && !isPlaceholderValue(delta.apps) && delta.apps !== player.apps) {
+      const nextApps = delta.apps.trim();
+      if (nextApps !== player.apps) {
+        changes.push(`Apps ${player.apps}→${nextApps}`);
+        next.apps = nextApps;
+      }
     }
     if (delta.minutes !== undefined && delta.minutes !== player.minutes) {
       changes.push(`Mins ${player.minutes}→${delta.minutes}`);
@@ -1028,7 +1247,9 @@ export function mergeParsedPlayersIntoSquad(
     if (delta.hdrPct !== undefined) next.hdrPct = delta.hdrPct;
     if (delta.intPer90 !== undefined) next.intPer90 = delta.intPer90;
     if (delta.tckPct !== undefined) next.tckPct = delta.tckPct;
-    if (delta.personality !== undefined) next.personality = delta.personality;
+    if (delta.personality !== undefined && !isPlaceholderValue(delta.personality)) {
+      next.personality = delta.personality.trim();
+    }
     if (delta.age !== undefined) next.age = delta.age;
     if (delta.ability !== undefined && delta.ability !== player.ability) {
       changes.push(`CA ${formatStarRating(player.ability)}→${formatStarRating(delta.ability)}`);
@@ -1038,8 +1259,12 @@ export function mergeParsedPlayersIntoSquad(
       changes.push(`PA ${formatStarRating(player.potential)}→${formatStarRating(delta.potential)}`);
       next.potential = delta.potential;
     }
-    if (delta.expires !== undefined) next.expires = delta.expires;
-    if (delta.nation !== undefined) next.nation = delta.nation;
+    if (delta.expires !== undefined && !isPlaceholderValue(delta.expires)) {
+      next.expires = delta.expires.trim();
+    }
+    if (delta.nation !== undefined && !isPlaceholderValue(delta.nation)) {
+      next.nation = delta.nation.trim();
+    }
     if (
       typeof delta.wagePw === 'number' &&
       Number.isFinite(delta.wagePw) &&
