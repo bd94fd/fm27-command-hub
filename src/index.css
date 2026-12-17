@@ -280,7 +280,8 @@
   outline-color: #34d399;
 }
 
-[data-scrollable-table-region]:focus-visible {
+[data-scrollable-table-region]:focus-visible,
+[data-scrollable-sheet-body]:focus-visible {
   outline-offset: -2px;
 }
 
