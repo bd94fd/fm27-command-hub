@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { createDomTestEnv, renderHook } from '../testUtils/hookTestHarness.ts';
 import {
+  PWA_INSTALL_DISMISSED_KEY,
   isIosSafariUserAgent,
   parsePwaLaunchParams,
   resolveControllerChangeAction,
   shouldShowInstallBanner,
   shouldShowUpdatePrompt,
+  usePwaLifecycle,
 } from './usePwaLifecycle.ts';
 
 test('parsePwaLaunchParams parses Android PWA shortcuts and open-fm actions', () => {
@@ -195,4 +198,234 @@ test('R263: usePwaLifecycle requests persistent storage once per session when in
     hookSrc,
     /useEffect\(\(\) => \{\s*if \(!isInstalled\) return;\s*void requestPersistentStorageOnce\(\);\s*\}, \[isInstalled\]\);/,
   );
+});
+
+test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal persistence, and standalone media changes', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  const mq = env.stubMatchMedia(() => false);
+
+  const { result, unmount, act } = renderHook(() => usePwaLifecycle(), { env });
+  t.after(unmount);
+
+  assert.equal(result.current.isOnline, true);
+  assert.equal(result.current.isInstalled, false);
+  assert.equal(result.current.canPromptInstall, false);
+  assert.equal(await result.current.promptInstall(), 'unavailable');
+
+  // Online/offline listeners
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('offline'));
+  });
+  assert.equal(result.current.isOnline, false);
+
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('online'));
+  });
+  assert.equal(result.current.isOnline, true);
+
+  // beforeinstallprompt captures deferred prompt and calls preventDefault
+  let promptCalls = 0;
+  const bipEvent = new env.window.Event('beforeinstallprompt', { cancelable: true }) as Event & {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+  };
+  bipEvent.prompt = async () => {
+    promptCalls += 1;
+  };
+  bipEvent.userChoice = Promise.resolve({ outcome: 'dismissed', platform: 'web' });
+
+  act(() => {
+    env.window.dispatchEvent(bipEvent);
+  });
+  assert.equal(bipEvent.defaultPrevented, true);
+  assert.equal(result.current.canPromptInstall, true);
+  assert.equal(result.current.showInstallBanner, true);
+
+  const dismissedOutcome = await act(async () => result.current.promptInstall());
+  assert.equal(dismissedOutcome, 'dismissed');
+  assert.equal(promptCalls, 1);
+  assert.equal(result.current.canPromptInstall, false);
+
+  // dismissInstallBanner persists flag to localStorage
+  act(() => {
+    result.current.dismissInstallBanner();
+  });
+  assert.equal(env.window.localStorage.getItem(PWA_INSTALL_DISMISSED_KEY), '1');
+  assert.equal(result.current.showInstallBanner, false);
+
+  // Accepted install prompt marks installed
+  const acceptedEvent = new env.window.Event('beforeinstallprompt', {
+    cancelable: true,
+  }) as Event & {
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+  };
+  acceptedEvent.prompt = async () => {};
+  acceptedEvent.userChoice = Promise.resolve({ outcome: 'accepted', platform: 'web' });
+
+  act(() => {
+    env.window.dispatchEvent(acceptedEvent);
+  });
+  const acceptedOutcome = await act(async () => result.current.promptInstall());
+  assert.equal(acceptedOutcome, 'accepted');
+  assert.equal(result.current.isInstalled, true);
+
+  // Standalone display-mode change event also sets isInstalled
+  unmount();
+  const env2 = createDomTestEnv({ onLine: true });
+  t.after(env2.cleanup);
+  const mq2 = env2.stubMatchMedia(() => false);
+  const second = renderHook(() => usePwaLifecycle(), { env: env2 });
+  t.after(second.unmount);
+
+  assert.equal(second.result.current.isInstalled, false);
+  second.act(() => {
+    mq2.triggerChange('(display-mode: standalone)', true);
+  });
+  assert.equal(second.result.current.isInstalled, true);
+  assert.ok(mq);
+});
+
+test('runtime: usePwaLifecycle handles service worker update detection, applyUpdate, checkForUpdate, controllerchange, and launchQueue', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  const launchQueue = env.stubLaunchQueue();
+
+  const postedMessages: unknown[] = [];
+  const waitingWorker = Object.assign(new env.window.EventTarget(), {
+    state: 'installed',
+    postMessage: (msg: unknown) => {
+      postedMessages.push(msg);
+    },
+  }) as unknown as ServiceWorker;
+
+  const activeController = Object.assign(new env.window.EventTarget(), {
+    state: 'activated',
+  }) as unknown as ServiceWorker;
+
+  let updateCalls = 0;
+  const registration = Object.assign(new env.window.EventTarget(), {
+    waiting: waitingWorker,
+    installing: null,
+    update: async () => {
+      updateCalls += 1;
+    },
+  }) as unknown as ServiceWorkerRegistration;
+
+  const sw = env.stubServiceWorker({
+    controller: activeController,
+    registration,
+  });
+
+  // Allow immediate foreground check
+  const prevInterval = (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown })
+    .__FM27_PWA_UPDATE_INTERVAL_MS__;
+  (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown }).__FM27_PWA_UPDATE_INTERVAL_MS__ = 0;
+  t.after(() => {
+    if (prevInterval === undefined) {
+      delete (globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown })
+        .__FM27_PWA_UPDATE_INTERVAL_MS__;
+    } else {
+      (
+        globalThis as { __FM27_PWA_UPDATE_INTERVAL_MS__?: unknown }
+      ).__FM27_PWA_UPDATE_INTERVAL_MS__ = prevInterval;
+    }
+  });
+
+  let reloadCalls = 0;
+  Object.defineProperty(env.window.location, 'reload', {
+    value: () => {
+      reloadCalls += 1;
+    },
+    configurable: true,
+    writable: true,
+  });
+
+  const { result, unmount, act } = renderHook(() => usePwaLifecycle({ isBusy: false }), { env });
+  t.after(unmount);
+
+  // Wait for getRegistration() promise to attach registration and surface waiting worker
+  await act(async () => {
+    await env.flushMicrotasks(8);
+  });
+  assert.equal(result.current.updateAvailable, true);
+  assert.equal(result.current.showUpdateBanner, true);
+
+  // dismissUpdateBanner hides banner until another update/controllerchange
+  act(() => {
+    result.current.dismissUpdateBanner();
+  });
+  assert.equal(result.current.showUpdateBanner, false);
+
+  // Sibling tab controllerchange re-prompts update banner instead of reloading
+  act(() => {
+    sw.dispatchControllerChange();
+  });
+  assert.equal(result.current.updateAvailable, true);
+  assert.equal(result.current.showUpdateBanner, true);
+  assert.equal(reloadCalls, 0);
+
+  // Foreground visibilitychange triggers reg.update()
+  Object.defineProperty(env.document, 'visibilityState', {
+    value: 'visible',
+    configurable: true,
+  });
+  act(() => {
+    env.document.dispatchEvent(new env.window.Event('visibilitychange'));
+  });
+  assert.equal(updateCalls, 1);
+
+  // checkForUpdate surfaces waiting worker immediately
+  const manualFound = await act(async () => result.current.checkForUpdate());
+  assert.equal(manualFound, 'update-found');
+
+  // applyUpdate posts SKIP_WAITING to waiting worker; subsequent controllerchange reloads
+  act(() => {
+    result.current.applyUpdate();
+  });
+  assert.deepEqual(postedMessages, [{ type: 'SKIP_WAITING' }]);
+  assert.equal(reloadCalls, 0);
+
+  act(() => {
+    sw.dispatchControllerChange();
+  });
+  assert.equal(reloadCalls, 1);
+
+  // launchQueue ignores non-.fm files and accepts .fm files
+  const txtFile = new env.window.File(['note'], 'notes.txt', { type: 'text/plain' });
+  const fmFile = new env.window.File(['save'], 'derby_2027.fm', {
+    type: 'application/octet-stream',
+  });
+
+  await act(async () => {
+    launchQueue.dispatchFiles([{ getFile: async () => txtFile }]);
+    await env.flushMicrotasks(6);
+  });
+  assert.equal(result.current.launchedFmFile, null);
+
+  await act(async () => {
+    launchQueue.dispatchFiles([{ getFile: async () => fmFile }]);
+    await env.flushMicrotasks(6);
+  });
+  const launched = result.current.launchedFmFile as File | null;
+  assert.equal(launched?.name, 'derby_2027.fm');
+
+  act(() => {
+    result.current.clearLaunchedFmFile();
+  });
+  assert.equal(result.current.launchedFmFile, null);
+});
+
+test('runtime: usePwaLifecycle checkForUpdate returns unavailable when serviceWorker is absent', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  const { result, unmount, act } = renderHook(() => usePwaLifecycle(), { env });
+  t.after(unmount);
+
+  const outcome = await act(async () => result.current.checkForUpdate());
+  assert.equal(outcome, 'unavailable');
 });
