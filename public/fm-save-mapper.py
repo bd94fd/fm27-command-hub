@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=67"
+MAPPER_CACHE_BUSTER = "?v=68"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -3849,6 +3849,7 @@ def _build_shortlist_target_dict(
     game_date: Any,
     nation_lookup: dict[int, str],
     shortlist_dt: Any = None,
+    shortlist_origin: str = "in_game_shortlist",
 ) -> dict[str, Any] | None:
     """Convert a decoded Player object from the manager's in-game shortlist into a sanitized
     `RecruitmentTarget` dict with full personality, traits, transfer value, contract details,
@@ -3989,7 +3990,7 @@ def _build_shortlist_target_dict(
         "secondaryPositions": secondary_pos if secondary_pos else None,
         "positionRatings": pos_ratings if pos_ratings else None,
         "currentClub": "Free Agent" if is_free_agent else (str(club_name_raw) if club_name_raw else "Club"),
-        "shortlistOrigin": "in_game_shortlist",
+        "shortlistOrigin": shortlist_origin,
         "shortlistDate": _dmy(shortlist_dt) if shortlist_dt else None,
         "personality": personality_label,
         "preferredFoot": preferred_foot,
@@ -4063,6 +4064,142 @@ def _extract_manager_shortlist(
         resolve_club_team_ids=_resolve_club_team_ids,
         record_warning=_record_warning,
     )
+
+
+_MARKET_SCAN_BUDGET_SECONDS = 4.0 if _IS_PYODIDE else 6.0
+_MARKET_SCAN_MAX_TARGETS = 250
+
+
+def _estimate_club_wage_cap_pw() -> int:
+    """Estimate club-relative weekly wage ceiling from decoded squad wages or wage budget."""
+    wages = sorted(
+        int(p.get("wagePw") or 0)
+        for p in (_STATE.get("players_out") or [])
+        if isinstance(p, dict) and (p.get("wagePw") or 0) > 0
+    )
+    if wages:
+        p90_idx = min(len(wages) - 1, int(len(wages) * 0.9))
+        return max(wages[p90_idx], 1)
+    finances = _STATE.get("finances")
+    if isinstance(finances, dict):
+        wb = _int(finances.get("wageBudgetWeekly"), 0) or 0
+        if wb > 0:
+            return max(wb // 25, 1)
+    return 0
+
+
+def _extract_expiring_market_scan(
+    save: Any,
+    club_uid: int | None,
+    game_date: Any,
+    *,
+    existing_shortlist_uids: set[int] | None = None,
+    time_budget_s: float | None = None,
+    max_targets: int = _MARKET_SCAN_MAX_TARGETS,
+) -> list[dict[str, Any]]:
+    """Bounded Full Sync market scan for external free agents and contracts expiring <=12m.
+    Excludes own squad, club team IDs, and existing in-game shortlist targets, and strips
+    all raw CA/PA or hidden integer keys."""
+    if save is None or max_targets <= 0:
+        return []
+
+    budget = _MARKET_SCAN_BUDGET_SECONDS if time_budget_s is None else float(time_budget_s)
+    if budget <= 0:
+        return []
+
+    nation_lookup = _build_nation_lookup(save)
+    squad_uids = {
+        int(p.get("uid"))
+        for p in (_STATE.get("players_out") or [])
+        if isinstance(p, dict) and p.get("uid") is not None
+    }
+    excluded_shortlist = set(existing_shortlist_uids or ())
+    club_wage_cap_pw = _estimate_club_wage_cap_pw()
+
+    def _build_market_target(
+        p_obj: Any,
+        clock: Any,
+        nations: dict[int, str],
+        shortlist_dt: Any = None,
+    ) -> dict[str, Any] | None:
+        built = _build_shortlist_target_dict(
+            p_obj,
+            clock,
+            nations,
+            shortlist_dt,
+            shortlist_origin="save_market_scan",
+        )
+        if built is None:
+            return None
+        return deep_scrub_ca_pa(built)
+
+    ctx = getattr(save, "_context", None)
+    if ctx is None:
+        # Lightweight test-double support (never falls back to global save.players() dump)
+        market_fn = getattr(save, "market_scan_candidates", None)
+        if not callable(market_fn):
+            return []
+        t0 = time.monotonic()
+        club_team_ids = set(_STATE.get("club_team_ids") or ())
+        seen_uids = set(squad_uids) | excluded_shortlist
+        out_mock: list[dict[str, Any]] = []
+        for raw_p in market_fn() or ():
+            if len(out_mock) >= max_targets or (time.monotonic() - t0) >= budget:
+                break
+            p_cuid = getattr(raw_p, "club_uid", None)
+            if club_uid is not None and p_cuid == club_uid:
+                continue
+            p_tid = getattr(raw_p, "team_id", None)
+            if p_tid is not None and p_tid in club_team_ids:
+                continue
+            built = _build_market_target(raw_p, game_date, nation_lookup)
+            if built is None:
+                continue
+            uid_val = int(built.get("uid") or 0)
+            if uid_val in seen_uids:
+                continue
+            is_fa = bool(built.get("isFreeAgent"))
+            exp_m = _int(built.get("contractExpiryMonths"), 0) or 0
+            if not is_fa and not (0 < exp_m <= 12):
+                continue
+            seen_uids.add(uid_val)
+            out_mock.append(built)
+        out_mock.sort(
+            key=lambda target: (
+                0
+                if (
+                    bool(target.get("isFreeAgent"))
+                    or int(target.get("currentWagePw") or 0) <= 0
+                    or (club_wage_cap_pw > 0 and int(target.get("currentWagePw") or 0) <= club_wage_cap_pw)
+                )
+                else 1,
+                0
+                if bool(target.get("isFreeAgent"))
+                else (1 if int(target.get("contractExpiryMonths") or 12) <= 6 else 2),
+                int(target.get("contractExpiryMonths") or 0),
+                int(target.get("currentWagePw") or 0),
+            )
+        )
+        return out_mock[:max_targets]
+
+    if _fmsave_adapter is None:
+        return []
+    raw_results = _fmsave_adapter.extract_expiring_market_scan_fast(
+        save,
+        club_uid,
+        game_date,
+        _STATE,
+        squad_uids=squad_uids,
+        existing_shortlist_uids=excluded_shortlist,
+        nation_lookup=nation_lookup,
+        build_shortlist_target=_build_market_target,
+        club_wage_cap_pw=club_wage_cap_pw,
+        time_budget_s=budget,
+        max_targets=max_targets,
+        resolve_club_team_ids=_resolve_club_team_ids,
+        record_warning=_record_warning,
+    )
+    return [deep_scrub_ca_pa(item) for item in raw_results[:max_targets]]
 
 
 def _extract_club_finances_fast(save: Any, club_uid: int | None) -> list[Any] | None:
@@ -6287,24 +6424,41 @@ def _prefetch_fixture_gamedb_indexes(save: Any) -> None:
 
 
 def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> str:
-    """Step 3/6: Extract strictly the manager's own In-Game Shortlist from `humans` via O(1)
-    `player_records` offset lookup (< 50ms even in Fast Sync), pre-warm lightweight fixture
-    indexes, and release game_db borrow & heavy caches."""
+    """Step 3/6: Extract the manager's own In-Game Shortlist from `humans` via O(1)
+    `player_records` offset lookup, run a bounded Full Sync expiring-contract market scan
+    while `game_db` is warm in memory (skipped when `fast_sync=True`), pre-warm lightweight
+    fixture indexes, and release `game_db` borrow & heavy caches."""
     t0 = time.monotonic()
     use_fast = _STATE.get("fast_sync", False) if fast_sync is None else bool(fast_sync)
     save = _STATE["save"]
     club_uid = _STATE["club_uid"]
     game_date = _STATE["game_date"]
 
-    recruitment_targets: list[dict[str, Any]] = []
+    in_game_targets: list[dict[str, Any]] = []
+    market_scan_targets: list[dict[str, Any]] = []
     if use_fast:
         _STATE["squad_match_windows"] = {}
         _record_fast_sync_skip_note()
     if save is not None:
-        recruitment_targets = _extract_manager_shortlist(
+        in_game_targets = _extract_manager_shortlist(
             save, club_uid, game_date
         )
+        if not use_fast:
+            shortlist_uids = {
+                int(t.get("uid"))
+                for t in in_game_targets
+                if isinstance(t, dict) and t.get("uid") is not None
+            }
+            market_scan_targets = _extract_expiring_market_scan(
+                save,
+                club_uid,
+                game_date,
+                existing_shortlist_uids=shortlist_uids,
+                time_budget_s=_MARKET_SCAN_BUDGET_SECONDS,
+                max_targets=_MARKET_SCAN_MAX_TARGETS,
+            )
 
+    recruitment_targets = [*in_game_targets, *market_scan_targets]
     _STATE["recruitment_targets"] = recruitment_targets
 
     # Capture stage/stadium/summary indexes while game_db is STILL warm in RAM
@@ -6321,6 +6475,9 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
     return json.dumps({
         "skipped": False,
         "recruitmentTargets": len(recruitment_targets),
+        "inGameTargets": len(in_game_targets),
+        "marketScanTargets": len(market_scan_targets),
+        "marketScanSkipped": use_fast,
         "elapsedMs": elapsed_ms,
     })
 
