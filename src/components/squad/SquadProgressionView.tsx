@@ -10,6 +10,13 @@ import type { PlayerRecord } from '../../types/fm27';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
 import { formatAge } from '../../utils/squadViewHelpers';
 import type { ProgressionDiffReport, ProgressionSnapshot } from '../../utils/progressionDiff';
+import type { InlineConfirmStatusRegionProps } from '../../hooks/useInlineConfirm';
+
+const DEFAULT_CLEAR_STATUS_REGION_PROPS: InlineConfirmStatusRegionProps = {
+  role: 'status',
+  'aria-live': 'polite',
+  'aria-atomic': 'true',
+};
 
 interface SquadProgressionViewProps {
   progressionArchive: ProgressionSnapshot[];
@@ -18,6 +25,10 @@ interface SquadProgressionViewProps {
   setBaselineIdx: Dispatch<SetStateAction<number>>;
   confirmClearProgression: boolean;
   handleClearProgressionSnapshots: () => void;
+  onCancelClearProgression?: () => void;
+  clearTriggerRef?: React.RefObject<HTMLButtonElement | null>;
+  clearStatusMessage?: string;
+  clearStatusRegionProps?: InlineConfirmStatusRegionProps;
   progressionDirection: 'ALL' | 'RISERS' | 'FALLERS';
   setProgressionDirection: Dispatch<SetStateAction<'ALL' | 'RISERS' | 'FALLERS'>>;
   showMinorProgressionShifts: boolean;
@@ -35,6 +46,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   setBaselineIdx,
   confirmClearProgression,
   handleClearProgressionSnapshots,
+  onCancelClearProgression,
+  clearTriggerRef,
+  clearStatusMessage = '',
+  clearStatusRegionProps = DEFAULT_CLEAR_STATUS_REGION_PROPS,
   progressionDirection,
   setProgressionDirection,
   showMinorProgressionShifts,
@@ -45,8 +60,19 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
   onSelectPlayer,
 }) => {
   const minorShiftsPanelPrefix = useId();
+  const clearButtonClass = (idleDarkBg: string, padding: string) =>
+    `target-min inline-flex items-center justify-center gap-1.5 rounded-lg border ${padding} text-xs font-semibold transition-colors cursor-pointer ${
+      confirmClearProgression
+        ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
+        : `border-slate-300 dark:border-slate-700 bg-white ${idleDarkBg} text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400`
+    }`;
+  const cancelButtonClass = (darkBg: string, padding: string) =>
+    `target-min inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white ${darkBg} ${padding} text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer`;
   return (
     <div className="pt-4 space-y-5">
+      <div {...clearStatusRegionProps} className="sr-only">
+        {clearStatusMessage}
+      </div>
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3">
           <TrendingUp className="w-6 h-6 text-emerald-500 mx-auto" />
@@ -59,18 +85,26 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
               : `Sync at least two .fm saves from different in-game dates to track rolling ${MAX_PROGRESSION_SNAPSHOTS}-save progression diffs.`}
           </p>
           {progressionArchive.length === 1 && (
-            <button
-              type="button"
-              onClick={() => void handleClearProgressionSnapshots()}
-              className={`min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                confirmClearProgression
-                  ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
-                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400'
-              }`}
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {confirmClearProgression ? 'Tap Again to Clear Snapshot' : 'Clear Stored Snapshot'}
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                ref={clearTriggerRef}
+                type="button"
+                onClick={() => void handleClearProgressionSnapshots()}
+                className={clearButtonClass('dark:bg-slate-900', 'px-3 py-1.5')}
+              >
+                <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
+                {confirmClearProgression ? 'Tap Again to Clear Snapshot' : 'Clear Stored Snapshot'}
+              </button>
+              {confirmClearProgression && (
+                <button
+                  type="button"
+                  onClick={() => onCancelClearProgression?.()}
+                  className={cancelButtonClass('dark:bg-slate-900', 'px-3 py-1.5')}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           )}
         </div>
       ) : (
@@ -104,17 +138,23 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 </select>
               </label>
               <button
+                ref={clearTriggerRef}
                 type="button"
                 onClick={() => void handleClearProgressionSnapshots()}
-                className={`target-min inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  confirmClearProgression
-                    ? 'border-rose-500/60 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:bg-rose-950/80 dark:text-rose-200 dark:hover:bg-rose-900/80'
-                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 hover:border-rose-500/40 hover:text-rose-700 dark:hover:text-rose-400'
-                }`}
+                className={clearButtonClass('dark:bg-slate-950', 'px-2.5 py-1')}
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 aria-hidden="true" className="w-3.5 h-3.5" />
                 {confirmClearProgression ? 'Confirm Clear?' : 'Clear Snapshots'}
               </button>
+              {confirmClearProgression && (
+                <button
+                  type="button"
+                  onClick={() => onCancelClearProgression?.()}
+                  className={cancelButtonClass('dark:bg-slate-950', 'px-3 py-1')}
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </div>
 

@@ -44,6 +44,7 @@ import {
   formatWeeklyWage,
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
@@ -82,7 +83,15 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const [aiBriefing, setAiBriefing] = useState<AiJourneyBriefingResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const clearAllConfirm = useInlineConfirm({
+    armedMessage:
+      'Confirm clearing all saved snapshots. Activate Tap Again to Clear All to proceed, or press Escape or Cancel.',
+    cancelledMessage: 'Clear snapshots cancelled.',
+    confirmedMessage: 'Snapshot history cleared.',
+    focusConfirmOnArm: false,
+    restoreFocusOnCancel: true,
+  });
+  const cancelClearAllSnapshots = clearAllConfirm.cancel;
   const autoTriggeredPairsRef = useRef<Set<string>>(new Set());
   const latestSeenTopKeyRef = useRef<string>('');
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
@@ -283,30 +292,42 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (snapshots.length === 0) {
+      cancelClearAllSnapshots({ restoreFocus: false, silent: true });
+    }
+  }, [snapshots.length, cancelClearAllSnapshots]);
+
   const handleClearAllSnapshots = async () => {
-    if (!confirmClearAll) {
-      setConfirmClearAll(true);
-      window.setTimeout(() => setConfirmClearAll(false), 5000);
+    if (!clearAllConfirm.armed) {
+      clearAllConfirm.arm();
       return;
     }
-    setConfirmClearAll(false);
     const removedCount = snapshots.length;
     const ok = await clearSaveHistoryPoints();
     if (!ok) {
+      clearAllConfirm.cancel({ restoreFocus: false, silent: true });
       feedback.error('Could not clear snapshot history — storage is unavailable.');
       return;
     }
+    const clearedSummary =
+      removedCount === 1
+        ? 'Snapshot history cleared (1 snapshot)'
+        : `Snapshot history cleared (${removedCount} snapshots)`;
+    clearAllConfirm.complete(`${clearedSummary}.`);
     setAiBriefing(null);
     setAiError(null);
     onJourneyReportChange?.(null);
     await loadSnapshots();
     // Clears only SNAPSHOT_HISTORY_STORE; cached decoded saves and AI briefings in SAVE_CACHE_STORE remain intact.
-    feedback.success(
-      removedCount === 1
-        ? 'Snapshot history cleared (1 snapshot)'
-        : `Snapshot history cleared (${removedCount} snapshots)`,
-    );
+    feedback.success(clearedSummary);
   };
+
+  const statusLiveRegion = (
+    <div {...clearAllConfirm.statusRegionProps} className="sr-only">
+      {clearAllConfirm.statusMessage}
+    </div>
+  );
 
   if (loading) {
     return <JourneyPanelSkeleton />;
@@ -314,18 +335,21 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   if (snapshots.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-1.5">
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
-          <History className="h-4 w-4 text-sky-400" />
-          Save-to-Save Journey Report &amp; Progression Archive
+      <>
+        {statusLiveRegion}
+        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
+            <History className="h-4 w-4 text-sky-400" />
+            Save-to-Save Journey Report &amp; Progression Archive
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Every full <span className="font-mono text-emerald-400">.fm</span> save sync is stored
+            locally on this device. Sync two different in-game dates to unlock the instant
+            Save-to-Save Journey Report (trajectory chart, what improved/worsened, player stat
+            deltas, and an on-demand AI Journey Briefing).
+          </p>
         </div>
-        <p className="text-xs text-slate-400 leading-relaxed">
-          Every full <span className="font-mono text-emerald-400">.fm</span> save sync is stored
-          locally on this device. Sync two different in-game dates to unlock the instant
-          Save-to-Save Journey Report (trajectory chart, what improved/worsened, player stat deltas,
-          and an on-demand AI Journey Briefing).
-        </p>
-      </div>
+      </>
     );
   }
 
@@ -515,868 +539,893 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   })();
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <SectionHeading level={2} scale="card" className="text-white flex items-center gap-2">
-            <Database className="h-4 w-4 text-sky-400" />
-            Save-to-Save Deep Journey Report
-          </SectionHeading>
-          <p className="type-body text-slate-400 mt-0.5">
-            {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant
-            trajectory breakdown plus on-demand AI Journey Briefing.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void handleClearAllSnapshots()}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap ${
-            confirmClearAll
-              ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
-              : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
-          }`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          {confirmClearAll ? 'Tap Again to Clear All' : 'Clear Snapshots'}
-        </button>
-      </div>
-
-      {snapshots.length === 1 && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 surface-recessed rounded-lg px-3 py-3 text-xs">
-          <div className="min-w-0">
-            <div className="font-mono font-semibold text-sky-300">
-              1 snapshot stored: {snapshots[0].inGameDate} · {snapshots[0].clubName}
-            </div>
-            <div className="type-meta text-slate-400">
-              {snapshots[0].players.length} players cached — sync a newer save date to compare, or
-              remove this snapshot to start fresh.
-            </div>
+    <>
+      {statusLiveRegion}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <SectionHeading level={2} scale="card" className="text-white flex items-center gap-2">
+              <Database className="h-4 w-4 text-sky-400" />
+              Save-to-Save Deep Journey Report
+            </SectionHeading>
+            <p className="type-body text-slate-400 mt-0.5">
+              {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant
+              trajectory breakdown plus on-demand AI Journey Briefing.
+            </p>
           </div>
-          <button
-            type="button"
-            title="Delete stored snapshot"
-            onClick={() => void handleDeleteSnapshot(snapshots[0].cacheKey)}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-rose-500/40 hover:text-rose-300 transition shrink-0 whitespace-nowrap"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Remove Snapshot
-          </button>
-        </div>
-      )}
-
-      {snapshots.length >= 2 && (
-        <>
-          {/* Snapshot selectors */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block space-y-1">
-              <span className="type-label text-slate-400">Baseline Save (From)</span>
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label="Baseline snapshot"
-                  value={fromKey}
-                  onChange={(e) => setFromKey(e.target.value)}
-                  className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
-                >
-                  {snapshots.map((s) => {
-                    const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                    return (
-                      <option key={s.cacheKey} value={s.cacheKey}>
-                        {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                      </option>
-                    );
-                  })}
-                </select>
-                {fromSnapshot && (
-                  <button
-                    type="button"
-                    aria-label="Delete baseline snapshot"
-                    title="Delete baseline snapshot"
-                    onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
-                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </label>
-
-            <label className="block space-y-1">
-              <span className="type-label text-slate-400">Current Save (To)</span>
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label="Comparison snapshot"
-                  value={toKey}
-                  onChange={(e) => setToKey(e.target.value)}
-                  className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
-                >
-                  {snapshots.map((s) => {
-                    const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                    return (
-                      <option key={s.cacheKey} value={s.cacheKey}>
-                        {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                      </option>
-                    );
-                  })}
-                </select>
-                {toSnapshot && (
-                  <button
-                    type="button"
-                    aria-label="Delete comparison snapshot"
-                    title="Delete comparison snapshot"
-                    onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
-                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </label>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              ref={clearAllConfirm.triggerRef}
+              type="button"
+              onClick={() => void handleClearAllSnapshots()}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors shrink-0 whitespace-nowrap cursor-pointer ${
+                clearAllConfirm.armed
+                  ? 'border-rose-500/60 bg-rose-950/80 text-rose-200 hover:bg-rose-900/80'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-rose-500/40 hover:text-rose-300'
+              }`}
+            >
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+              {clearAllConfirm.armed ? 'Tap Again to Clear All' : 'Clear Snapshots'}
+            </button>
+            {clearAllConfirm.armed && (
+              <button
+                type="button"
+                onClick={() => clearAllConfirm.cancel({ restoreFocus: true })}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700 transition-colors shrink-0 whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+            )}
           </div>
+        </div>
 
-          {!journey || !diff ? (
-            <div className="surface-strip p-3 text-xs text-slate-400">
-              Select two different saves above to generate the full Journey Report.
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
-              <div className="surface-recessed rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs">
-                <div className="p-3">
-                  <div className="type-label text-slate-400">Squad Size</div>
-                  <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                    <span className="text-sm font-bold text-white">
-                      {diff.kpiDeltas.toSquadCount}
-                    </span>
-                    <span
-                      className={
-                        diff.kpiDeltas.squadCountDelta > 0
-                          ? 'text-emerald-400'
-                          : diff.kpiDeltas.squadCountDelta < 0
-                            ? 'text-rose-400'
-                            : 'text-slate-400'
-                      }
-                    >
-                      {diff.kpiDeltas.squadCountDelta >= 0 ? '+' : ''}
-                      {diff.kpiDeltas.squadCountDelta}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3">
-                  <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
-                  <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                    <span className="text-sm font-bold text-white">
-                      {formatStarRating(diff.kpiDeltas.toAvgAbility)}
-                    </span>
-                    <span
-                      className={
-                        diff.kpiDeltas.avgAbilityDelta > 0
-                          ? 'text-emerald-400'
-                          : diff.kpiDeltas.avgAbilityDelta < 0
-                            ? 'text-rose-400'
-                            : 'text-slate-400'
-                      }
-                    >
-                      {formatStarRating(diff.kpiDeltas.avgAbilityDelta, { signed: true })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3">
-                  <div className="type-label text-slate-400">Player Wages (Basic)</div>
-                  <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
-                    <span className="text-sm font-bold text-white">
-                      {formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
-                    </span>
-                    <span
-                      className={
-                        diff.kpiDeltas.totalWageDeltaPw <= 0 ? 'text-emerald-400' : 'text-amber-400'
-                      }
-                    >
-                      {formatSignedWeeklyWageDelta(diff.kpiDeltas.totalWageDeltaPw, currencySymbol)}
-                    </span>
-                  </div>
-                  {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
-                    diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
-                      <div className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums truncate">
-                        Player Wage Bill:{' '}
-                        {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
-                        {typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
-                        diff.kpiDeltas.toWageBudgetWeekly > 0
-                          ? ` / ${formatExactMoney(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
-                          : ''}
-                        /wk
-                      </div>
-                    )}
-                  {typeof diff.kpiDeltas.toWageMissingCount === 'number' &&
-                    diff.kpiDeltas.toWageMissingCount > 0 && (
-                      <div className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums">
-                        Known wages only — {diff.kpiDeltas.toWageMissingCount} of{' '}
-                        {diff.kpiDeltas.toSquadCount} players have no decoded weekly wage
-                      </div>
-                    )}
-                </div>
-
-                <div className="p-3">
-                  <div className="type-label text-slate-400">Balance / Table</div>
-                  <div className="mt-1 text-xs font-mono text-white truncate tabular-nums">
-                    {diff.kpiDeltas.toBalance || MISSING_VALUE}
-                    {diff.kpiDeltas.toLeaguePosition != null && (
-                      <span className="text-sky-400 ml-1.5">
-                        #{diff.kpiDeltas.toLeaguePosition}
-                      </span>
-                    )}
-                  </div>
-                </div>
+        {snapshots.length === 1 && (
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 surface-recessed rounded-lg px-3 py-3 text-xs">
+            <div className="min-w-0">
+              <div className="font-mono font-semibold text-sky-300">
+                1 snapshot stored: {snapshots[0].inGameDate} · {snapshots[0].clubName}
               </div>
+              <div className="type-meta text-slate-400">
+                {snapshots[0].players.length} players cached — sync a newer save date to compare, or
+                remove this snapshot to start fresh.
+              </div>
+            </div>
+            <button
+              type="button"
+              title="Delete stored snapshot"
+              onClick={() => void handleDeleteSnapshot(snapshots[0].cacheKey)}
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-rose-500/40 hover:text-rose-300 transition shrink-0 whitespace-nowrap"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Remove Snapshot
+            </button>
+          </div>
+        )}
 
-              {/* Season & Competition Scope Split (League vs Cup vs Friendlies — never mixed!) */}
-              {journey.competitionComparison.to && (
-                <div className="surface-recessed rounded-xl p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-100">
-                        {journey.toSeason} Competition Breakdown
-                      </span>
-                      <StatusBadge tone="positive" className="font-mono">
-                        Competitive: {journey.competitionComparison.to.competitive.played} GP
-                        {journey.competitionComparison.to.competitive.xgDiff !== null
-                          ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff >= 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
-                          : ''}
-                      </StatusBadge>
-                    </div>
-                    <span className="font-mono type-meta text-slate-400">
-                      {journey.sameSeason
-                        ? `Same Season (${journey.toSeason})`
-                        : `Cross-Season (${journey.fromSeason} → ${journey.toSeason})`}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                    {(
-                      [
-                        {
-                          label: 'League',
-                          isLeague: true,
-                          rec: journey.competitionComparison.to.league,
-                          prev: journey.sameSeason
-                            ? (journey.competitionComparison.from?.league ?? null)
-                            : null,
-                          tone: 'text-emerald-300 border-emerald-500/30 bg-emerald-950/15',
-                          subtitle: 'Counts toward table & competitive xG',
-                        },
-                        {
-                          label: 'Cup',
-                          isLeague: false,
-                          rec: journey.competitionComparison.to.cup,
-                          prev: journey.sameSeason
-                            ? (journey.competitionComparison.from?.cup ?? null)
-                            : null,
-                          tone: 'text-sky-300 border-sky-500/30 bg-sky-950/15',
-                          subtitle: 'Knockout ties · 0 league pts · in comp xG',
-                        },
-                        {
-                          label: 'Friendlies',
-                          isLeague: false,
-                          rec: journey.competitionComparison.to.friendly,
-                          prev: journey.sameSeason
-                            ? (journey.competitionComparison.from?.friendly ?? null)
-                            : null,
-                          tone: 'text-amber-300 border-amber-500/25 bg-amber-950/10',
-                          subtitle: 'Excluded from competitive xG & form',
-                        },
-                      ] as const
-                    ).map((bucket) => {
-                      const ppg =
-                        bucket.isLeague && bucket.rec.played > 0
-                          ? (bucket.rec.points / bucket.rec.played).toFixed(2)
-                          : null;
-                      const winPct =
-                        bucket.rec.played > 0
-                          ? Math.round((bucket.rec.won / bucket.rec.played) * 100)
-                          : null;
-                      const gd = bucket.rec.goalsFor - bucket.rec.goalsAgainst;
-                      const gpDelta =
-                        bucket.prev != null ? bucket.rec.played - bucket.prev.played : null;
+        {snapshots.length >= 2 && (
+          <>
+            {/* Snapshot selectors */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="type-label text-slate-400">Baseline Save (From)</span>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Baseline snapshot"
+                    value={fromKey}
+                    onChange={(e) => setFromKey(e.target.value)}
+                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
+                  >
+                    {snapshots.map((s) => {
+                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
                       return (
-                        <div
-                          key={bucket.label}
-                          className={`rounded-lg border px-3 py-3 space-y-1 ${bucket.tone}`}
-                        >
-                          <div className="flex items-center justify-between type-label">
-                            <span>{bucket.label}</span>
-                            <span className="font-mono">
-                              {bucket.rec.played} GP
-                              {gpDelta != null && gpDelta > 0 ? ` (+${gpDelta})` : ''}
-                            </span>
-                          </div>
-                          {bucket.rec.played === 0 ? (
-                            <div className="type-meta text-slate-400 py-0.5">
-                              No matches recorded yet
-                            </div>
-                          ) : (
-                            <div className="space-y-1 font-mono tabular-nums type-meta">
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="text-white font-bold">
-                                  {bucket.rec.won}W-{bucket.rec.drawn}D-{bucket.rec.lost}L
-                                </span>
-                                <span className="type-meta text-slate-300">
-                                  {bucket.rec.goalsFor}:{bucket.rec.goalsAgainst} (
-                                  {gd >= 0 ? '+' : ''}
-                                  {gd})
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center justify-between gap-1 type-meta text-slate-300">
-                                <span>
-                                  {bucket.isLeague
-                                    ? `${bucket.rec.points} Pts · ${ppg} PPG · ${winPct}% Win`
-                                    : `${winPct}% Win`}
-                                </span>
-                                <span>
-                                  {bucket.rec.xgFor !== null && bucket.rec.xgAgainst !== null
-                                    ? `xG ${bucket.rec.xgFor.toFixed(2)}–${bucket.rec.xgAgainst.toFixed(2)} (${
-                                        (bucket.rec.xgDiff ?? 0) >= 0 ? '+' : ''
-                                      }${(bucket.rec.xgDiff ?? 0).toFixed(2)})`
-                                    : 'No xG data'}
-                                </span>
-                              </div>
-                            </div>
-                          )}
-                          <div className="type-meta text-slate-400 pt-0.5">{bucket.subtitle}</div>
-                        </div>
+                        <option key={s.cacheKey} value={s.cacheKey}>
+                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                        </option>
                       );
                     })}
-                  </div>
-                </div>
-              )}
-
-              {/* At-a-Glance Journey Change Summary Strip */}
-              <InlineMetricStrip
-                ariaLabel="Journey change summary"
-                items={[
-                  {
-                    id: 'improved',
-                    label: 'Improved',
-                    value: `${journey.improved.length} signal${journey.improved.length === 1 ? '' : 's'}`,
-                    valueClassName: 'text-emerald-300',
-                  },
-                  {
-                    id: 'worsened',
-                    label: 'Worsened',
-                    value: `${journey.worsened.length} watchpoint${journey.worsened.length === 1 ? '' : 's'}`,
-                    valueClassName: 'text-rose-300',
-                  },
-                  {
-                    id: 'stat-movers',
-                    label: 'Stat Movers',
-                    value: `${journey.playerStatDeltas.length} player${journey.playerStatDeltas.length === 1 ? '' : 's'}`,
-                    valueClassName: 'text-sky-300',
-                  },
-                  {
-                    id: 'roster-turnover',
-                    label: 'Roster Turnover',
-                    value: `+${diff.newgens.length} in · -${diff.departed.length} out`,
-                  },
-                ]}
-              />
-
-              {/* Trajectory Chart */}
-              {timelineSvg}
-
-              {/* AI Career Journey Narrative Box */}
-              <div className="surface-recessed rounded-xl p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-white flex flex-wrap items-center gap-1.5">
-                      <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                      AI Career Journey Narrative ({journey.fromDate} → {journey.toDate})
-                    </div>
-                    <p className="type-body text-slate-400">
-                      Deep scouting, tactical &amp; governance review separating League, Cup &amp;
-                      Friendlies — cached locally.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  </select>
+                  {fromSnapshot && (
                     <button
                       type="button"
-                      disabled={aiLoading}
-                      onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing), false)}
-                      className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-60 px-3 text-xs font-semibold text-white dark:text-slate-950 transition-colors whitespace-nowrap"
+                      aria-label="Delete baseline snapshot"
+                      title="Delete baseline snapshot"
+                      onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
                     >
-                      {aiLoading ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />{' '}
-                          Generating...
-                        </>
-                      ) : aiBriefing ? (
-                        <>
-                          <RefreshCw className="h-3.5 w-3.5" /> Refresh Briefing
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5" /> Generate AI Briefing
-                        </>
-                      )}
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
-                    {onAskAnalyst && (
+                  )}
+                </div>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="type-label text-slate-400">Current Save (To)</span>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Comparison snapshot"
+                    value={toKey}
+                    onChange={(e) => setToKey(e.target.value)}
+                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
+                  >
+                    {snapshots.map((s) => {
+                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
+                      return (
+                        <option key={s.cacheKey} value={s.cacheKey}>
+                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {toSnapshot && (
+                    <button
+                      type="button"
+                      aria-label="Delete comparison snapshot"
+                      title="Delete comparison snapshot"
+                      onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </label>
+            </div>
+
+            {!journey || !diff ? (
+              <div className="surface-strip p-3 text-xs text-slate-400">
+                Select two different saves above to generate the full Journey Report.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* KPI Deltas Strip (Zero raw CA/PA — Star Rating ★ only) */}
+                <div className="surface-recessed rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-800/80 text-xs">
+                  <div className="p-3">
+                    <div className="type-label text-slate-400">Squad Size</div>
+                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
+                      <span className="text-sm font-bold text-white">
+                        {diff.kpiDeltas.toSquadCount}
+                      </span>
+                      <span
+                        className={
+                          diff.kpiDeltas.squadCountDelta > 0
+                            ? 'text-emerald-400'
+                            : diff.kpiDeltas.squadCountDelta < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-400'
+                        }
+                      >
+                        {diff.kpiDeltas.squadCountDelta >= 0 ? '+' : ''}
+                        {diff.kpiDeltas.squadCountDelta}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3">
+                    <div className="type-label text-slate-400">Avg Squad Rating (★)</div>
+                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
+                      <span className="text-sm font-bold text-white">
+                        {formatStarRating(diff.kpiDeltas.toAvgAbility)}
+                      </span>
+                      <span
+                        className={
+                          diff.kpiDeltas.avgAbilityDelta > 0
+                            ? 'text-emerald-400'
+                            : diff.kpiDeltas.avgAbilityDelta < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-400'
+                        }
+                      >
+                        {formatStarRating(diff.kpiDeltas.avgAbilityDelta, { signed: true })}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3">
+                    <div className="type-label text-slate-400">Player Wages (Basic)</div>
+                    <div className="mt-1 flex items-baseline justify-between font-mono tabular-nums">
+                      <span className="text-sm font-bold text-white">
+                        {formatExactWeeklyWage(diff.kpiDeltas.toTotalWagePw, currencySymbol)}
+                      </span>
+                      <span
+                        className={
+                          diff.kpiDeltas.totalWageDeltaPw <= 0
+                            ? 'text-emerald-400'
+                            : 'text-amber-400'
+                        }
+                      >
+                        {formatSignedWeeklyWageDelta(
+                          diff.kpiDeltas.totalWageDeltaPw,
+                          currencySymbol,
+                        )}
+                      </span>
+                    </div>
+                    {typeof diff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
+                      diff.kpiDeltas.toClubWagePayrollWeekly > 0 && (
+                        <div className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums truncate">
+                          Player Wage Bill:{' '}
+                          {formatExactMoney(diff.kpiDeltas.toClubWagePayrollWeekly, currencySymbol)}
+                          {typeof diff.kpiDeltas.toWageBudgetWeekly === 'number' &&
+                          diff.kpiDeltas.toWageBudgetWeekly > 0
+                            ? ` / ${formatExactMoney(diff.kpiDeltas.toWageBudgetWeekly, currencySymbol)}`
+                            : ''}
+                          /wk
+                        </div>
+                      )}
+                    {typeof diff.kpiDeltas.toWageMissingCount === 'number' &&
+                      diff.kpiDeltas.toWageMissingCount > 0 && (
+                        <div className="mt-0.5 type-meta font-mono text-slate-400 tabular-nums">
+                          Known wages only — {diff.kpiDeltas.toWageMissingCount} of{' '}
+                          {diff.kpiDeltas.toSquadCount} players have no decoded weekly wage
+                        </div>
+                      )}
+                  </div>
+
+                  <div className="p-3">
+                    <div className="type-label text-slate-400">Balance / Table</div>
+                    <div className="mt-1 text-xs font-mono text-white truncate tabular-nums">
+                      {diff.kpiDeltas.toBalance || MISSING_VALUE}
+                      {diff.kpiDeltas.toLeaguePosition != null && (
+                        <span className="text-sky-400 ml-1.5">
+                          #{diff.kpiDeltas.toLeaguePosition}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Season & Competition Scope Split (League vs Cup vs Friendlies — never mixed!) */}
+                {journey.competitionComparison.to && (
+                  <div className="surface-recessed rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-100">
+                          {journey.toSeason} Competition Breakdown
+                        </span>
+                        <StatusBadge tone="positive" className="font-mono">
+                          Competitive: {journey.competitionComparison.to.competitive.played} GP
+                          {journey.competitionComparison.to.competitive.xgDiff !== null
+                            ? ` · xGD ${journey.competitionComparison.to.competitive.xgDiff >= 0 ? '+' : ''}${journey.competitionComparison.to.competitive.xgDiff.toFixed(2)}`
+                            : ''}
+                        </StatusBadge>
+                      </div>
+                      <span className="font-mono type-meta text-slate-400">
+                        {journey.sameSeason
+                          ? `Same Season (${journey.toSeason})`
+                          : `Cross-Season (${journey.fromSeason} → ${journey.toSeason})`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      {(
+                        [
+                          {
+                            label: 'League',
+                            isLeague: true,
+                            rec: journey.competitionComparison.to.league,
+                            prev: journey.sameSeason
+                              ? (journey.competitionComparison.from?.league ?? null)
+                              : null,
+                            tone: 'text-emerald-300 border-emerald-500/30 bg-emerald-950/15',
+                            subtitle: 'Counts toward table & competitive xG',
+                          },
+                          {
+                            label: 'Cup',
+                            isLeague: false,
+                            rec: journey.competitionComparison.to.cup,
+                            prev: journey.sameSeason
+                              ? (journey.competitionComparison.from?.cup ?? null)
+                              : null,
+                            tone: 'text-sky-300 border-sky-500/30 bg-sky-950/15',
+                            subtitle: 'Knockout ties · 0 league pts · in comp xG',
+                          },
+                          {
+                            label: 'Friendlies',
+                            isLeague: false,
+                            rec: journey.competitionComparison.to.friendly,
+                            prev: journey.sameSeason
+                              ? (journey.competitionComparison.from?.friendly ?? null)
+                              : null,
+                            tone: 'text-amber-300 border-amber-500/25 bg-amber-950/10',
+                            subtitle: 'Excluded from competitive xG & form',
+                          },
+                        ] as const
+                      ).map((bucket) => {
+                        const ppg =
+                          bucket.isLeague && bucket.rec.played > 0
+                            ? (bucket.rec.points / bucket.rec.played).toFixed(2)
+                            : null;
+                        const winPct =
+                          bucket.rec.played > 0
+                            ? Math.round((bucket.rec.won / bucket.rec.played) * 100)
+                            : null;
+                        const gd = bucket.rec.goalsFor - bucket.rec.goalsAgainst;
+                        const gpDelta =
+                          bucket.prev != null ? bucket.rec.played - bucket.prev.played : null;
+                        return (
+                          <div
+                            key={bucket.label}
+                            className={`rounded-lg border px-3 py-3 space-y-1 ${bucket.tone}`}
+                          >
+                            <div className="flex items-center justify-between type-label">
+                              <span>{bucket.label}</span>
+                              <span className="font-mono">
+                                {bucket.rec.played} GP
+                                {gpDelta != null && gpDelta > 0 ? ` (+${gpDelta})` : ''}
+                              </span>
+                            </div>
+                            {bucket.rec.played === 0 ? (
+                              <div className="type-meta text-slate-400 py-0.5">
+                                No matches recorded yet
+                              </div>
+                            ) : (
+                              <div className="space-y-1 font-mono tabular-nums type-meta">
+                                <div className="flex items-baseline justify-between gap-2">
+                                  <span className="text-white font-bold">
+                                    {bucket.rec.won}W-{bucket.rec.drawn}D-{bucket.rec.lost}L
+                                  </span>
+                                  <span className="type-meta text-slate-300">
+                                    {bucket.rec.goalsFor}:{bucket.rec.goalsAgainst} (
+                                    {gd >= 0 ? '+' : ''}
+                                    {gd})
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-1 type-meta text-slate-300">
+                                  <span>
+                                    {bucket.isLeague
+                                      ? `${bucket.rec.points} Pts · ${ppg} PPG · ${winPct}% Win`
+                                      : `${winPct}% Win`}
+                                  </span>
+                                  <span>
+                                    {bucket.rec.xgFor !== null && bucket.rec.xgAgainst !== null
+                                      ? `xG ${bucket.rec.xgFor.toFixed(2)}–${bucket.rec.xgAgainst.toFixed(2)} (${
+                                          (bucket.rec.xgDiff ?? 0) >= 0 ? '+' : ''
+                                        }${(bucket.rec.xgDiff ?? 0).toFixed(2)})`
+                                      : 'No xG data'}
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                            <div className="type-meta text-slate-400 pt-0.5">{bucket.subtitle}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* At-a-Glance Journey Change Summary Strip */}
+                <InlineMetricStrip
+                  ariaLabel="Journey change summary"
+                  items={[
+                    {
+                      id: 'improved',
+                      label: 'Improved',
+                      value: `${journey.improved.length} signal${journey.improved.length === 1 ? '' : 's'}`,
+                      valueClassName: 'text-emerald-300',
+                    },
+                    {
+                      id: 'worsened',
+                      label: 'Worsened',
+                      value: `${journey.worsened.length} watchpoint${journey.worsened.length === 1 ? '' : 's'}`,
+                      valueClassName: 'text-rose-300',
+                    },
+                    {
+                      id: 'stat-movers',
+                      label: 'Stat Movers',
+                      value: `${journey.playerStatDeltas.length} player${journey.playerStatDeltas.length === 1 ? '' : 's'}`,
+                      valueClassName: 'text-sky-300',
+                    },
+                    {
+                      id: 'roster-turnover',
+                      label: 'Roster Turnover',
+                      value: `+${diff.newgens.length} in · -${diff.departed.length} out`,
+                    },
+                  ]}
+                />
+
+                {/* Trajectory Chart */}
+                {timelineSvg}
+
+                {/* AI Career Journey Narrative Box */}
+                <div className="surface-recessed rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-white flex flex-wrap items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                        AI Career Journey Narrative ({journey.fromDate} → {journey.toDate})
+                      </div>
+                      <p className="type-body text-slate-400">
+                        Deep scouting, tactical &amp; governance review separating League, Cup &amp;
+                        Friendlies — cached locally.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
-                          onAskAnalyst(
-                            `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
-                          )
-                        }
-                        className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition-colors whitespace-nowrap"
+                        disabled={aiLoading}
+                        onClick={() => void handleGenerateAiBriefing(Boolean(aiBriefing), false)}
+                        className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-60 px-3 text-xs font-semibold text-white dark:text-slate-950 transition-colors whitespace-nowrap"
                       >
-                        <MessageSquare className="h-3.5 w-3.5" /> Discuss in Analyst
+                        {aiLoading ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />{' '}
+                            Generating...
+                          </>
+                        ) : aiBriefing ? (
+                          <>
+                            <RefreshCw className="h-3.5 w-3.5" /> Refresh Briefing
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" /> Generate AI Briefing
+                          </>
+                        )}
                       </button>
-                    )}
+                      {onAskAnalyst && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAskAnalyst(
+                              `Review my Save-to-Save Career Journey (${journey.fromDate} -> ${journey.toDate}, ${journey.toSeason}). Separate League, Cup, and Friendlies clearly — what improved, what worsened, which players stepped up or dropped off, and what should we adjust next?`,
+                            )
+                          }
+                          className="min-h-[44px] desktop-shell:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition-colors whitespace-nowrap"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" /> Discuss in Analyst
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {aiError && (
+                    <InlineAiErrorBanner
+                      message={aiError}
+                      onRetry={() => void handleGenerateAiBriefing(true, false)}
+                      retryDisabled={aiLoading}
+                      onDismiss={() => setAiError(null)}
+                    />
+                  )}
+
+                  {aiBriefing && (
+                    <div className="space-y-3 pt-2 border-t border-slate-800 text-xs">
+                      {aiBriefing.accuracyWarnings && aiBriefing.accuracyWarnings.length > 0 && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 break-words">
+                            Notice: {aiBriefing.accuracyWarnings.join(' · ')}
+                          </span>
+                        </div>
+                      )}
+                      <div>
+                        <div className="text-sm font-bold text-emerald-300">
+                          {aiBriefing.headline}
+                        </div>
+                        <p className="mt-1 text-slate-200 leading-relaxed">
+                          {aiBriefing.journeyArc}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div className="surface-strip p-3 space-y-1">
+                          <div className="type-label text-emerald-400">What Improved</div>
+                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                            {aiBriefing.whatImproved.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="surface-strip p-3 space-y-1">
+                          <div className="type-label text-rose-400">What Worsened</div>
+                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                            {aiBriefing.whatWorsened.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="surface-strip p-3 space-y-1">
+                          <div className="type-label text-amber-300">Things To Note</div>
+                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                            {aiBriefing.thingsToNote.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
+                        <div className="surface-strip p-3">
+                          <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
+                          <p className="text-slate-200 leading-relaxed">
+                            {aiBriefing.tacticalEvolution}
+                          </p>
+                        </div>
+                        <div className="surface-strip p-3">
+                          <div className="type-label text-amber-300 mb-1">
+                            Governance &amp; Promises Audit
+                          </div>
+                          <p className="text-slate-200 leading-relaxed">
+                            {aiBriefing.governanceAndPromisesAudit}
+                          </p>
+                        </div>
+                      </div>
+
+                      {aiBriefing.priorityNextActions.length > 0 && (
+                        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
+                          <div className="type-label text-emerald-300">Priority Next Actions</div>
+                          <ol className="list-decimal pl-4 space-y-1 text-slate-200">
+                            {aiBriefing.priorityNextActions.map((act, idx) => (
+                              <li key={idx}>{act}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      {(() => {
+                        const briefingCitations = normalizeAnalystCitations(
+                          aiBriefing.sourceCitations,
+                        );
+                        if (briefingCitations.length === 0) return null;
+                        return (
+                          <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 type-label text-slate-400">
+                              <BookOpen
+                                className="h-3.5 w-3.5 shrink-0 text-emerald-400"
+                                aria-hidden="true"
+                              />
+                              Grounded in
+                            </span>
+                            {briefingCitations.map((citation) => (
+                              <span
+                                key={citation}
+                                className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
+                              >
+                                {citation}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
 
-                {aiError && (
-                  <InlineAiErrorBanner
-                    message={aiError}
-                    onRetry={() => void handleGenerateAiBriefing(true, false)}
-                    retryDisabled={aiLoading}
-                    onDismiss={() => setAiError(null)}
-                  />
-                )}
+                {/* Filterable Journey Category Tabs */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      {
+                        id: 'summary',
+                        label: `Improved / Worsened (${journey.improved.length + journey.worsened.length})`,
+                        icon: TrendingUp,
+                      },
+                      {
+                        id: 'stats',
+                        label: `Match Stat Deltas (${journey.playerStatDeltas.length})`,
+                        icon: Sparkles,
+                      },
+                      {
+                        id: 'risers',
+                        label: `Star Risers (${diff.risers.length})`,
+                        icon: ArrowUpRight,
+                      },
+                      {
+                        id: 'fallers',
+                        label: `Star Fallers (${diff.fallers.length})`,
+                        icon: ArrowDownRight,
+                      },
+                      {
+                        id: 'contracts',
+                        label: `Contracts (${diff.contractChanges.length})`,
+                        icon: FileSignature,
+                      },
+                      {
+                        id: 'arrivals',
+                        label: `Arrivals (${diff.newgens.length})`,
+                        icon: Sparkles,
+                      },
+                      {
+                        id: 'departed',
+                        label: `Departed (${diff.departed.length})`,
+                        icon: UserMinus,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                            : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                {aiBriefing && (
-                  <div className="space-y-3 pt-2 border-t border-slate-800 text-xs">
-                    {aiBriefing.accuracyWarnings && aiBriefing.accuracyWarnings.length > 0 && (
-                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 type-meta text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 break-words">
-                          Notice: {aiBriefing.accuracyWarnings.join(' · ')}
-                        </span>
+                {/* Active Tab Content */}
+                {activeTab === 'summary' ? (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <div className="surface-recessed rounded-xl p-3 space-y-2">
+                      <div className="type-label text-emerald-400">
+                        Improved ({journey.improved.length})
                       </div>
-                    )}
-                    <div>
-                      <div className="text-sm font-bold text-emerald-300">
-                        {aiBriefing.headline}
-                      </div>
-                      <p className="mt-1 text-slate-200 leading-relaxed">{aiBriefing.journeyArc}</p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <div className="surface-strip p-3 space-y-1">
-                        <div className="type-label text-emerald-400">What Improved</div>
-                        <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                          {aiBriefing.whatImproved.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="surface-strip p-3 space-y-1">
-                        <div className="type-label text-rose-400">What Worsened</div>
-                        <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                          {aiBriefing.whatWorsened.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="surface-strip p-3 space-y-1">
-                        <div className="type-label text-amber-300">Things To Note</div>
-                        <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                          {aiBriefing.thingsToNote.map((item, idx) => (
-                            <li key={idx}>{item}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
-                      <div className="surface-strip p-3">
-                        <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
-                        <p className="text-slate-200 leading-relaxed">
-                          {aiBriefing.tacticalEvolution}
+                      {journey.improved.length === 0 ? (
+                        <p className="text-slate-400">
+                          No major upward shifts between these two saves.
                         </p>
+                      ) : (
+                        journey.improved.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white">{item.title}</span>
+                              {item.deltaLabel && (
+                                <span className="font-mono type-meta text-emerald-400 shrink-0">
+                                  {item.deltaLabel}
+                                </span>
+                              )}
+                            </div>
+                            <p className="type-body text-slate-400">{item.detail}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="surface-recessed rounded-xl p-3 space-y-2">
+                      <div className="type-label text-rose-400">
+                        Worsened ({journey.worsened.length})
                       </div>
-                      <div className="surface-strip p-3">
-                        <div className="type-label text-amber-300 mb-1">
-                          Governance &amp; Promises Audit
+                      {journey.worsened.length === 0 ? (
+                        <p className="text-slate-400">No downward regressions detected.</p>
+                      ) : (
+                        journey.worsened.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white">{item.title}</span>
+                              {item.deltaLabel && (
+                                <span className="font-mono type-meta text-rose-400 shrink-0">
+                                  {item.deltaLabel}
+                                </span>
+                              )}
+                            </div>
+                            <p className="type-body text-slate-400">{item.detail}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="surface-recessed rounded-xl p-3 space-y-2">
+                      <div className="type-label text-amber-300">
+                        Things To Note ({journey.thingsToNote.length})
+                      </div>
+                      {journey.thingsToNote.length === 0 ? (
+                        <p className="text-slate-400">No structural or governance alerts.</p>
+                      ) : (
+                        journey.thingsToNote.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-white">{item.title}</span>
+                              {item.deltaLabel && (
+                                <span className="font-mono type-meta text-amber-300 shrink-0">
+                                  {item.deltaLabel}
+                                </span>
+                              )}
+                            </div>
+                            <p className="type-body text-slate-400">{item.detail}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
+                    {activeTab === 'stats' &&
+                      (journey.playerStatDeltas.length === 0 ? (
+                        <div className="p-4 text-slate-400">
+                          No match-stat changes recorded between {diff.fromDate} and {diff.toDate}.
                         </div>
-                        <p className="text-slate-200 leading-relaxed">
-                          {aiBriefing.governanceAndPromisesAudit}
-                        </p>
-                      </div>
-                    </div>
+                      ) : (
+                        journey.playerStatDeltas.map((p) => (
+                          <div
+                            key={p.uid}
+                            className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-semibold text-white">{p.name}</span>
+                              <span className="ml-2 text-slate-400">{p.position}</span>
+                            </div>
+                            <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
+                              {p.minutesDelta !== 0 && (
+                                <span className="text-slate-300">
+                                  {p.minutesDelta > 0 ? '+' : ''}
+                                  {p.minutesDelta}m
+                                </span>
+                              )}
+                              {p.goalsDelta !== 0 && (
+                                <span className="text-emerald-400">
+                                  {p.goalsDelta > 0 ? '+' : ''}
+                                  {p.goalsDelta}G
+                                </span>
+                              )}
+                              {p.assistsDelta !== 0 && (
+                                <span className="text-sky-300">
+                                  {p.assistsDelta > 0 ? '+' : ''}
+                                  {p.assistsDelta}A
+                                </span>
+                              )}
+                              {p.ratingDelta != null && Math.abs(p.ratingDelta) >= 0.05 && (
+                                <span
+                                  className={
+                                    p.ratingDelta > 0 ? 'text-emerald-300' : 'text-rose-400'
+                                  }
+                                >
+                                  {p.ratingDelta > 0 ? '+' : ''}
+                                  {p.ratingDelta.toFixed(2)} rt
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      ))}
 
-                    {aiBriefing.priorityNextActions.length > 0 && (
-                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-1">
-                        <div className="type-label text-emerald-300">Priority Next Actions</div>
-                        <ol className="list-decimal pl-4 space-y-1 text-slate-200">
-                          {aiBriefing.priorityNextActions.map((act, idx) => (
-                            <li key={idx}>{act}</li>
-                          ))}
-                        </ol>
-                      </div>
-                    )}
+                    {activeTab === 'risers' &&
+                      (diff.risers.length === 0 ? (
+                        <div className="p-4 text-slate-400">
+                          No star-rating risers detected between {diff.fromDate} and {diff.toDate}.
+                        </div>
+                      ) : (
+                        diff.risers.map((p) => (
+                          <div
+                            key={p.uid}
+                            className="flex items-center justify-between gap-2 px-4 py-3"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-semibold text-white">{p.name}</span>
+                              <span className="ml-2 text-slate-400">
+                                {p.position} · Age {formatAge(p.age)}
+                              </span>
+                            </div>
+                            <div className="font-mono text-emerald-400 shrink-0 tabular-nums">
+                              +{p.abilityDelta.toFixed(1)}★
+                              {p.potentialDelta !== 0 && (
+                                <span className="ml-2 text-sky-300">
+                                  Pot {p.potentialDelta > 0 ? '+' : ''}
+                                  {p.potentialDelta.toFixed(1)}★
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      ))}
 
-                    {(() => {
-                      const briefingCitations = normalizeAnalystCitations(
-                        aiBriefing.sourceCitations,
-                      );
-                      if (briefingCitations.length === 0) return null;
-                      return (
-                        <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 type-label text-slate-400">
-                            <BookOpen
-                              className="h-3.5 w-3.5 shrink-0 text-emerald-400"
-                              aria-hidden="true"
-                            />
-                            Grounded in
-                          </span>
-                          {briefingCitations.map((citation) => (
-                            <span
-                              key={citation}
-                              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 type-meta text-slate-300"
-                            >
-                              {citation}
+                    {activeTab === 'fallers' &&
+                      (diff.fallers.length === 0 ? (
+                        <div className="p-4 text-slate-400">
+                          No star-rating declines detected between {diff.fromDate} and {diff.toDate}
+                          .
+                        </div>
+                      ) : (
+                        diff.fallers.map((p) => (
+                          <div
+                            key={p.uid}
+                            className="flex items-center justify-between gap-2 px-4 py-3"
+                          >
+                            <div className="min-w-0">
+                              <span className="font-semibold text-white">{p.name}</span>
+                              <span className="ml-2 text-slate-400">
+                                {p.position} · Age {formatAge(p.age)}
+                              </span>
+                            </div>
+                            <div className="font-mono text-rose-400 shrink-0 tabular-nums">
+                              {p.abilityDelta.toFixed(1)}★
+                            </div>
+                          </div>
+                        ))
+                      ))}
+
+                    {activeTab === 'contracts' &&
+                      (diff.contractChanges.length === 0 ? (
+                        <div className="p-4 text-slate-400">
+                          No contract expiry or wage changes detected.
+                        </div>
+                      ) : (
+                        diff.contractChanges.map((c) => (
+                          <div
+                            key={c.uid}
+                            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 px-4 py-3"
+                          >
+                            <div>
+                              <span className="font-semibold text-white">{c.name}</span>
+                              <span className="ml-2 text-slate-400">{c.position}</span>
+                            </div>
+                            <div className="font-mono type-meta text-slate-300 tabular-nums">
+                              {c.previousExpires !== c.currentExpires && (
+                                <span className="mr-3 text-sky-300">
+                                  Exp: {c.previousExpires} → {c.currentExpires}
+                                </span>
+                              )}
+                              {c.wageDeltaPw !== 0 && (
+                                <span
+                                  className={
+                                    c.wageDeltaPw > 0 ? 'text-amber-300' : 'text-emerald-400'
+                                  }
+                                >
+                                  {formatExactMoney(c.previousWagePw, currencySymbol)} →{' '}
+                                  {formatExactWeeklyWage(c.currentWagePw, currencySymbol)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      ))}
+
+                    {activeTab === 'arrivals' &&
+                      (diff.newgens.length === 0 ? (
+                        <div className="p-4 text-slate-400">
+                          No new arrivals or youth intake players detected.
+                        </div>
+                      ) : (
+                        diff.newgens.map((p) => (
+                          <div
+                            key={p.uid}
+                            className="flex items-center justify-between gap-2 px-4 py-3"
+                          >
+                            <div>
+                              <span className="font-semibold text-white">{p.name}</span>
+                              <span className="ml-2 text-slate-400">
+                                {p.position} · Age {formatAge(p.age)}
+                              </span>
+                            </div>
+                            <span className="font-mono type-meta text-emerald-300">
+                              New Arrival
+                              {p.abilityDelta > 0 ? ` · +${p.abilityDelta.toFixed(1)}★` : ''}
                             </span>
-                          ))}
-                        </div>
-                      );
-                    })()}
+                          </div>
+                        ))
+                      ))}
+
+                    {activeTab === 'departed' &&
+                      (diff.departed.length === 0 ? (
+                        <div className="p-4 text-slate-400">No squad departures detected.</div>
+                      ) : (
+                        diff.departed.map((p) => (
+                          <div
+                            key={p.uid}
+                            className="flex items-center justify-between gap-2 px-4 py-3"
+                          >
+                            <div>
+                              <span className="font-semibold text-white">{p.name}</span>
+                              <span className="ml-2 text-slate-400">
+                                {p.position} · Age {formatAge(p.age)}
+                              </span>
+                            </div>
+                            <span className="font-mono text-slate-400 tabular-nums">
+                              {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw, currencySymbol)}
+                            </span>
+                          </div>
+                        ))
+                      ))}
                   </div>
                 )}
               </div>
-
-              {/* Filterable Journey Category Tabs */}
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    {
-                      id: 'summary',
-                      label: `Improved / Worsened (${journey.improved.length + journey.worsened.length})`,
-                      icon: TrendingUp,
-                    },
-                    {
-                      id: 'stats',
-                      label: `Match Stat Deltas (${journey.playerStatDeltas.length})`,
-                      icon: Sparkles,
-                    },
-                    {
-                      id: 'risers',
-                      label: `Star Risers (${diff.risers.length})`,
-                      icon: ArrowUpRight,
-                    },
-                    {
-                      id: 'fallers',
-                      label: `Star Fallers (${diff.fallers.length})`,
-                      icon: ArrowDownRight,
-                    },
-                    {
-                      id: 'contracts',
-                      label: `Contracts (${diff.contractChanges.length})`,
-                      icon: FileSignature,
-                    },
-                    {
-                      id: 'arrivals',
-                      label: `Arrivals (${diff.newgens.length})`,
-                      icon: Sparkles,
-                    },
-                    {
-                      id: 'departed',
-                      label: `Departed (${diff.departed.length})`,
-                      icon: UserMinus,
-                    },
-                  ] as const
-                ).map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                          : 'bg-slate-900/70 text-slate-400 border border-slate-800 hover:text-slate-200'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Active Tab Content */}
-              {activeTab === 'summary' ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="surface-recessed rounded-xl p-3 space-y-2">
-                    <div className="type-label text-emerald-400">
-                      Improved ({journey.improved.length})
-                    </div>
-                    {journey.improved.length === 0 ? (
-                      <p className="text-slate-400">
-                        No major upward shifts between these two saves.
-                      </p>
-                    ) : (
-                      journey.improved.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-white">{item.title}</span>
-                            {item.deltaLabel && (
-                              <span className="font-mono type-meta text-emerald-400 shrink-0">
-                                {item.deltaLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="type-body text-slate-400">{item.detail}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="surface-recessed rounded-xl p-3 space-y-2">
-                    <div className="type-label text-rose-400">
-                      Worsened ({journey.worsened.length})
-                    </div>
-                    {journey.worsened.length === 0 ? (
-                      <p className="text-slate-400">No downward regressions detected.</p>
-                    ) : (
-                      journey.worsened.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-white">{item.title}</span>
-                            {item.deltaLabel && (
-                              <span className="font-mono type-meta text-rose-400 shrink-0">
-                                {item.deltaLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="type-body text-slate-400">{item.detail}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  <div className="surface-recessed rounded-xl p-3 space-y-2">
-                    <div className="type-label text-amber-300">
-                      Things To Note ({journey.thingsToNote.length})
-                    </div>
-                    {journey.thingsToNote.length === 0 ? (
-                      <p className="text-slate-400">No structural or governance alerts.</p>
-                    ) : (
-                      journey.thingsToNote.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-white">{item.title}</span>
-                            {item.deltaLabel && (
-                              <span className="font-mono type-meta text-amber-300 shrink-0">
-                                {item.deltaLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="type-body text-slate-400">{item.detail}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">
-                  {activeTab === 'stats' &&
-                    (journey.playerStatDeltas.length === 0 ? (
-                      <div className="p-4 text-slate-400">
-                        No match-stat changes recorded between {diff.fromDate} and {diff.toDate}.
-                      </div>
-                    ) : (
-                      journey.playerStatDeltas.map((p) => (
-                        <div
-                          key={p.uid}
-                          className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-semibold text-white">{p.name}</span>
-                            <span className="ml-2 text-slate-400">{p.position}</span>
-                          </div>
-                          <div className="flex items-center gap-3 font-mono type-meta tabular-nums">
-                            {p.minutesDelta !== 0 && (
-                              <span className="text-slate-300">
-                                {p.minutesDelta > 0 ? '+' : ''}
-                                {p.minutesDelta}m
-                              </span>
-                            )}
-                            {p.goalsDelta !== 0 && (
-                              <span className="text-emerald-400">
-                                {p.goalsDelta > 0 ? '+' : ''}
-                                {p.goalsDelta}G
-                              </span>
-                            )}
-                            {p.assistsDelta !== 0 && (
-                              <span className="text-sky-300">
-                                {p.assistsDelta > 0 ? '+' : ''}
-                                {p.assistsDelta}A
-                              </span>
-                            )}
-                            {p.ratingDelta != null && Math.abs(p.ratingDelta) >= 0.05 && (
-                              <span
-                                className={p.ratingDelta > 0 ? 'text-emerald-300' : 'text-rose-400'}
-                              >
-                                {p.ratingDelta > 0 ? '+' : ''}
-                                {p.ratingDelta.toFixed(2)} rt
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    ))}
-
-                  {activeTab === 'risers' &&
-                    (diff.risers.length === 0 ? (
-                      <div className="p-4 text-slate-400">
-                        No star-rating risers detected between {diff.fromDate} and {diff.toDate}.
-                      </div>
-                    ) : (
-                      diff.risers.map((p) => (
-                        <div
-                          key={p.uid}
-                          className="flex items-center justify-between gap-2 px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-semibold text-white">{p.name}</span>
-                            <span className="ml-2 text-slate-400">
-                              {p.position} · Age {formatAge(p.age)}
-                            </span>
-                          </div>
-                          <div className="font-mono text-emerald-400 shrink-0 tabular-nums">
-                            +{p.abilityDelta.toFixed(1)}★
-                            {p.potentialDelta !== 0 && (
-                              <span className="ml-2 text-sky-300">
-                                Pot {p.potentialDelta > 0 ? '+' : ''}
-                                {p.potentialDelta.toFixed(1)}★
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    ))}
-
-                  {activeTab === 'fallers' &&
-                    (diff.fallers.length === 0 ? (
-                      <div className="p-4 text-slate-400">
-                        No star-rating declines detected between {diff.fromDate} and {diff.toDate}.
-                      </div>
-                    ) : (
-                      diff.fallers.map((p) => (
-                        <div
-                          key={p.uid}
-                          className="flex items-center justify-between gap-2 px-4 py-3"
-                        >
-                          <div className="min-w-0">
-                            <span className="font-semibold text-white">{p.name}</span>
-                            <span className="ml-2 text-slate-400">
-                              {p.position} · Age {formatAge(p.age)}
-                            </span>
-                          </div>
-                          <div className="font-mono text-rose-400 shrink-0 tabular-nums">
-                            {p.abilityDelta.toFixed(1)}★
-                          </div>
-                        </div>
-                      ))
-                    ))}
-
-                  {activeTab === 'contracts' &&
-                    (diff.contractChanges.length === 0 ? (
-                      <div className="p-4 text-slate-400">
-                        No contract expiry or wage changes detected.
-                      </div>
-                    ) : (
-                      diff.contractChanges.map((c) => (
-                        <div
-                          key={c.uid}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 px-4 py-3"
-                        >
-                          <div>
-                            <span className="font-semibold text-white">{c.name}</span>
-                            <span className="ml-2 text-slate-400">{c.position}</span>
-                          </div>
-                          <div className="font-mono type-meta text-slate-300 tabular-nums">
-                            {c.previousExpires !== c.currentExpires && (
-                              <span className="mr-3 text-sky-300">
-                                Exp: {c.previousExpires} → {c.currentExpires}
-                              </span>
-                            )}
-                            {c.wageDeltaPw !== 0 && (
-                              <span
-                                className={
-                                  c.wageDeltaPw > 0 ? 'text-amber-300' : 'text-emerald-400'
-                                }
-                              >
-                                {formatExactMoney(c.previousWagePw, currencySymbol)} →{' '}
-                                {formatExactWeeklyWage(c.currentWagePw, currencySymbol)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    ))}
-
-                  {activeTab === 'arrivals' &&
-                    (diff.newgens.length === 0 ? (
-                      <div className="p-4 text-slate-400">
-                        No new arrivals or youth intake players detected.
-                      </div>
-                    ) : (
-                      diff.newgens.map((p) => (
-                        <div
-                          key={p.uid}
-                          className="flex items-center justify-between gap-2 px-4 py-3"
-                        >
-                          <div>
-                            <span className="font-semibold text-white">{p.name}</span>
-                            <span className="ml-2 text-slate-400">
-                              {p.position} · Age {formatAge(p.age)}
-                            </span>
-                          </div>
-                          <span className="font-mono type-meta text-emerald-300">
-                            New Arrival
-                            {p.abilityDelta > 0 ? ` · +${p.abilityDelta.toFixed(1)}★` : ''}
-                          </span>
-                        </div>
-                      ))
-                    ))}
-
-                  {activeTab === 'departed' &&
-                    (diff.departed.length === 0 ? (
-                      <div className="p-4 text-slate-400">No squad departures detected.</div>
-                    ) : (
-                      diff.departed.map((p) => (
-                        <div
-                          key={p.uid}
-                          className="flex items-center justify-between gap-2 px-4 py-3"
-                        >
-                          <div>
-                            <span className="font-semibold text-white">{p.name}</span>
-                            <span className="ml-2 text-slate-400">
-                              {p.position} · Age {formatAge(p.age)}
-                            </span>
-                          </div>
-                          <span className="font-mono text-slate-400 tabular-nums">
-                            {p.ability.toFixed(1)}★ · {formatWeeklyWage(p.wagePw, currencySymbol)}
-                          </span>
-                        </div>
-                      ))
-                    ))}
-                </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 };
