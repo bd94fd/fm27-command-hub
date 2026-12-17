@@ -17,12 +17,16 @@ export interface IconButtonProps extends Omit<
   'aria-label': string;
   /** Defaults to 'button' so icon actions never submit surrounding forms accidentally. */
   type?: 'button' | 'submit' | 'reset';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
-export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { className = '', type = 'button', children, ...rest },
+export function IconButton({
+  className = '',
+  type = 'button',
   ref,
-) {
+  children,
+  ...rest
+}: IconButtonProps) {
   return (
     <button
       ref={ref}
@@ -33,4 +37,4 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
       {children}
     </button>
   );
-});
+}

@@ -19,14 +19,20 @@ export interface DisclosureButtonProps extends Omit<
   controlsId?: string;
   /** Defaults to 'button' so disclosure toggles never submit surrounding forms accidentally. */
   type?: 'button' | 'submit' | 'reset';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
-export const DisclosureButton = React.forwardRef<HTMLButtonElement, DisclosureButtonProps>(
-  function DisclosureButton({ expanded, controlsId, type = 'button', children, ...rest }, ref) {
-    return (
-      <button ref={ref} type={type} aria-expanded={expanded} aria-controls={controlsId} {...rest}>
-        {children}
-      </button>
-    );
-  },
-);
+export function DisclosureButton({
+  expanded,
+  controlsId,
+  type = 'button',
+  ref,
+  children,
+  ...rest
+}: DisclosureButtonProps) {
+  return (
+    <button ref={ref} type={type} aria-expanded={expanded} aria-controls={controlsId} {...rest}>
+      {children}
+    </button>
+  );
+}

@@ -83,10 +83,10 @@ export interface AnalystDispatchParams {
 export interface AnalystDispatchOptions {
   activeShape?: FormationPresetKey;
   activeTacticPresetId?: string;
-  analystAbortRef: React.MutableRefObject<AbortController | null>;
+  analystAbortRef: React.RefObject<AbortController | null>;
   applyToAnalystOnly?: boolean;
   balance?: string;
-  chatClubKeyRef: React.MutableRefObject<string>;
+  chatClubKeyRef: React.RefObject<string>;
   clubName?: string;
   currentSaveDate: string;
   customSlots?: PersistedCustomSlot[];
