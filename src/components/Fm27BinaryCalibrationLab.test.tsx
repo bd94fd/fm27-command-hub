@@ -1,0 +1,474 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import type { DeepTacticRecord } from '../types/fmSave';
+import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { Fm27BinaryCalibrationLab } from './Fm27BinaryCalibrationLab';
+
+function makeRawTiBytes(overrides: Record<number, number> = {}): number[] {
+  const bytes = new Array<number>(19).fill(0);
+  bytes[0] = 0x04;
+  bytes[2] = 0x11;
+  bytes[5] = 0x22;
+  for (const [k, v] of Object.entries(overrides)) {
+    bytes[Number(k)] = v;
+  }
+  return bytes;
+}
+
+function makeTactic(overrides: Partial<DeepTacticRecord> = {}): DeepTacticRecord {
+  return {
+    index: 0,
+    name: '4-3-3 Press',
+    styleName: 'Gegenpress',
+    mentality: 'Positive',
+    inPossessionFormation: '4-3-3 DM Wide',
+    outOfPossessionFormation: '4-4-2',
+    isActive: true,
+    teamInstructions: {
+      styleCode: 7,
+      rawTeamInstructionBytes: makeRawTiBytes(),
+    },
+    slots: [
+      {
+        slotIndex: 0,
+        position: 'ST (C)',
+        outOfPossessionPosition: 'ST (C)',
+        playerUid: 2011,
+        playerName: 'Sam Peeters',
+        ipRoleBits: '00001010',
+        oopRoleBits: '00001100',
+        ipTrailBits: '0101',
+        oopTrailBits: '0110',
+        ipRoleCoreSignature: 'core-ip-st-1',
+        oopRoleCoreSignature: 'core-oop-st-1',
+        ipSettingUnits: [
+          {
+            index: 0,
+            headHex: '0x1a',
+            firstBits: 3,
+            secondLow: 1,
+            secondMid: 2,
+            secondHigh: 0,
+            signature: 'u-ip-01',
+          },
+        ],
+        oopSettingUnits: [
+          {
+            index: 0,
+            headHex: '0x2b',
+            firstBits: 5,
+            secondLow: 2,
+            secondMid: 1,
+            secondHigh: 0,
+            signature: 'u-oop-01',
+          },
+        ],
+      },
+      {
+        slotIndex: 1,
+        position: 'M (C)',
+        outOfPossessionPosition: 'DM',
+        playerUid: 2007,
+        playerName: 'Milo Vermeulen',
+        ipRoleBits: '00110011',
+        oopRoleBits: '00110101',
+        ipRoleCoreSignature: 'core-ip-mc-1',
+        oopRoleCoreSignature: 'core-oop-dm-1',
+        ipSettingUnits: [],
+        oopSettingUnits: [],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeDecodedPayload(overrides: Partial<DecodedFmSavePayload> = {}): DecodedFmSavePayload {
+  const base = makeComponentHydratedSave().decodedPayload!;
+  return {
+    ...base,
+    meta: {
+      ...base.meta,
+      build: '27.9.0-test',
+      knownBuild: false,
+      patchCompatibility: {
+        detectedBuild: '27.9.0-test',
+        isFm27: true,
+        layoutStatus: 'dynamic',
+        layoutBase: '27.2',
+        isUntestedBuild: true,
+        runtimePatchesApplied: true,
+        dynamicBuildRegistered: true,
+        sections: [{ id: 'tactics', label: 'Tactics', status: 'clean' }],
+        summary: 'Dynamic layout inheritance active for 27.9.0-test',
+      },
+    },
+    tactics: [
+      makeTactic({ index: 0, name: '4-3-3 Press' }),
+      makeTactic({
+        index: 1,
+        name: '5-3-2 Block',
+        slots: [
+          {
+            slotIndex: 0,
+            position: 'D (C)',
+            outOfPossessionPosition: 'D (C)',
+            playerUid: 2003,
+            playerName: 'Bram Maes',
+            ipRoleBits: '10000001',
+            oopRoleBits: '10000010',
+            ipRoleCoreSignature: 'core-ip-dc-2',
+            oopRoleCoreSignature: 'core-oop-dc-2',
+            ipSettingUnits: [],
+            oopSettingUnits: [],
+          },
+        ],
+      }),
+    ],
+    binaryForensics: {
+      fmBuild: '27.9.0-test',
+      fmsaveVersion: '0.18.6',
+      sections: [{ name: 'tactics', schema: 12, sizeBytes: 4096 }],
+      governanceProbes: [
+        {
+          id: 'probe-1',
+          section: 'club_governance',
+          anchorLabel: 'board_block',
+          anchorOffset: 100,
+          windowStart: 96,
+          bytesHex: '00460000',
+          u8Values: [0, 70, 0, 0],
+        },
+      ],
+      promiseCandidates: [],
+      managerContractProbes: [],
+    },
+    ...overrides,
+  };
+}
+
+function makeValidFmFile(name = 'compare.fm'): File {
+  // Valid FMF header: 0x02 0x01 'f' 'm' 'f' '.' plus padding >= 8 bytes
+  const header = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x00, 0x00, 0x01, 0x02]);
+  return new File([header], name, { type: 'application/octet-stream' });
+}
+
+describe('Fm27BinaryCalibrationLab interactive handlers', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+    harness.window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    harness.window.localStorage.clear();
+    harness.cleanup();
+  });
+
+  test('switches tabs (roles, instructions, diff, governance), switches tactic slots, and toggles technical details', async () => {
+    const payload = makeDecodedPayload();
+    const players = makeComponentSquad();
+    let closeCalls = 0;
+
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        decodedPayload={payload}
+        players={players}
+        onClose={() => {
+          closeCalls += 1;
+        }}
+        onDictionaryChanged={() => {}}
+      />,
+    );
+
+    // Roles tab active initially with Slot 1 player
+    assert.ok(screen.getByText('Sam Peeters'));
+
+    // Switch tactic slot to Slot 2
+    fireEvent.click(screen.getByRole('button', { name: 'Slot 2: 5-3-2 Block' }));
+    assert.ok(screen.getByText('Bram Maes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Slot 1: 4-3-3 Press' }));
+    assert.ok(screen.getByText('Sam Peeters'));
+
+    // Toggle Technical Details disclosure footer
+    const techBtn = screen.getByRole('button', {
+      name: new RegExp(PLAYER_COPY.calibration.technicalDetailsLabel),
+    });
+    assert.equal(techBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(techBtn);
+    assert.equal(techBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText('IP Core Signature'));
+    assert.ok(screen.getByText('OOP Core Signature'));
+
+    // Switch to instructions tab
+    fireEvent.click(
+      screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.instructions) }),
+    );
+    assert.ok(screen.getByText(/19-Byte Team Instruction Matrix/));
+
+    // Switch to diff tab
+    fireEvent.click(
+      screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.diff) }),
+    );
+    assert.ok(screen.getByText('Pure .fm-to-.fm Binary Diff Engine'));
+
+    // Switch to governance tab and await lazy Suspense resolution
+    fireEvent.click(
+      screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.governance) }),
+    );
+    await waitFor(() => {
+      assert.ok(screen.getByText('Patch Compatibility Self-Diagnostics'));
+    });
+
+    // Close modal button
+    fireEvent.click(screen.getByRole('button', { name: PLAYER_COPY.calibration.closeAriaLabel }));
+    assert.equal(closeCalls, 1);
+    await harness.flushMicrotasks(10);
+  });
+
+  test('executes handleBindRole, handleBindTiByte, handleBindPiUnit, and handleCopyPatchDiagnosticReport', async () => {
+    const payload = makeDecodedPayload();
+    const players = makeComponentSquad();
+    let dictChangedCount = 0;
+
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        decodedPayload={payload}
+        players={players}
+        onClose={() => {}}
+        onDictionaryChanged={() => {
+          dictChangedCount += 1;
+        }}
+      />,
+    );
+
+    // 1. handleBindRole (IP and OOP)
+    const ipSelect = screen.getByLabelText('Bind IP Role for Sam Peeters') as HTMLSelectElement;
+    const firstIpOption = Array.from(ipSelect.options).find((o) => o.value !== '');
+    assert.ok(firstIpOption, 'Expected at least one valid IP role option');
+    fireEvent.change(ipSelect, { target: { value: firstIpOption.value } });
+    assert.equal(dictChangedCount, 1);
+    assert.ok(screen.getByText(new RegExp(`Bound ST \\(C\\) IP.*${firstIpOption.value}`)));
+
+    const oopSelect = screen.getByLabelText('Bind OOP Role for Sam Peeters') as HTMLSelectElement;
+    const firstOopOption = Array.from(oopSelect.options).find((o) => o.value !== '');
+    assert.ok(firstOopOption, 'Expected at least one valid OOP role option');
+    fireEvent.change(oopSelect, { target: { value: firstOopOption.value } });
+    assert.equal(dictChangedCount, 2);
+
+    // 2. handleCopyPatchDiagnosticReport (success + failure)
+    const copyBannerBtn = screen.getByRole('button', { name: /Copy Patch Diagnostic Report/i });
+    fireEvent.click(copyBannerBtn);
+    await waitFor(() => {
+      assert.ok(screen.getByText('Patch diagnostic report copied to clipboard.'));
+    });
+    assert.equal(harness.clipboard.writtenTexts.length, 1);
+
+    harness.clipboard.setFailNext(true);
+    fireEvent.click(copyBannerBtn);
+    await waitFor(() => {
+      assert.ok(screen.getByText('Could not copy the patch diagnostic report automatically.'));
+    });
+
+    // 3. Switch to Instructions tab -> styleCode, handleBindTiByte, handleBindPiUnit
+    fireEvent.click(
+      screen.getByRole('tab', { name: new RegExp(PLAYER_COPY.calibration.tabs.instructions) }),
+    );
+
+    const styleSelect = screen.getByLabelText('Map tactical preset styleCode') as HTMLSelectElement;
+    const firstStyle = Array.from(styleSelect.options).find((o) => o.value !== '');
+    assert.ok(firstStyle);
+    fireEvent.change(styleSelect, { target: { value: firstStyle.value } });
+    assert.equal(dictChangedCount, 3);
+
+    // Select TI[02] byte and bind it
+    const ti02Button = screen.getByRole('button', { name: /TI\[02\]/ });
+    fireEvent.click(ti02Button);
+    fireEvent.change(screen.getByLabelText('Phase'), { target: { value: 'out_of_possession' } });
+    fireEvent.change(screen.getByLabelText('Match type'), { target: { value: 'bitmask' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Rule' }));
+    assert.equal(dictChangedCount, 4);
+    assert.ok(screen.getByText(/Bound TI\[02\] = 0x11/));
+
+    // Close TI editor
+    fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
+    assert.equal(screen.queryByRole('button', { name: 'Save Rule' }), null);
+
+    // 4. handleBindPiUnit (IP and OOP)
+    const ipUnitSelect = screen.getByLabelText(
+      /Mapped FM27 IP player instruction for unit u-ip-01/,
+    ) as HTMLSelectElement;
+    const firstIpPi = Array.from(ipUnitSelect.options).find((o) => o.value !== '');
+    assert.ok(firstIpPi);
+    fireEvent.change(ipUnitSelect, { target: { value: firstIpPi.value } });
+    assert.equal(dictChangedCount, 5);
+    assert.ok(screen.getByText(/Bound IP unit u-ip-01/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'OOP Units' }));
+    const oopUnitSelect = screen.getByLabelText(
+      /Mapped FM27 OOP player instruction for unit u-oop-01/,
+    ) as HTMLSelectElement;
+    const firstOopPi = Array.from(oopUnitSelect.options).find((o) => o.value !== '');
+    assert.ok(firstOopPi);
+    fireEvent.change(oopUnitSelect, { target: { value: firstOopPi.value } });
+    assert.equal(dictChangedCount, 6);
+    assert.ok(screen.getByText(/Bound OOP unit u-oop-01/));
+
+    await harness.flushMicrotasks(10);
+  });
+
+  test('executes handleLoadComparisonFmSave (success + handleBindGovOffset) and error path', async () => {
+    const payloadA = makeDecodedPayload();
+    const payloadB = makeDecodedPayload({
+      meta: {
+        ...payloadA.meta,
+        gameDateDmy: '21/03/2027',
+        saveName: 'compare.fm',
+      },
+      tactics: [
+        makeTactic({
+          index: 0,
+          name: '4-3-3 Press',
+          teamInstructions: {
+            styleCode: 7,
+            rawTeamInstructionBytes: makeRawTiBytes({ 2: 0x33 }),
+          },
+          slots: [
+            {
+              ...payloadA.tactics![0].slots![0],
+              ipRoleBits: '00001111',
+              ipRoleCoreSignature: 'core-ip-st-changed',
+              ipSettingUnits: [
+                {
+                  index: 0,
+                  headHex: '0x1a',
+                  firstBits: 3,
+                  secondLow: 1,
+                  secondMid: 2,
+                  secondHigh: 0,
+                  signature: 'u-ip-01',
+                },
+                {
+                  index: 1,
+                  headHex: '0x4c',
+                  firstBits: 7,
+                  secondLow: 3,
+                  secondMid: 0,
+                  secondHigh: 0,
+                  signature: 'u-ip-added',
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+      binaryForensics: {
+        ...payloadA.binaryForensics!,
+        governanceProbes: [
+          {
+            id: 'probe-1',
+            section: 'club_governance',
+            anchorLabel: 'board_block',
+            anchorOffset: 100,
+            windowStart: 96,
+            bytesHex: '00550000',
+            u8Values: [0, 85, 0, 0],
+          },
+        ],
+      },
+    });
+
+    harness.fetchStub.setHandler((url) => {
+      if (url.includes('/api/fm27/decode-save/init')) {
+        return new Response(JSON.stringify({ uploadId: 'up-1', supportsParallelChunks: false }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/chunk')) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/finish')) {
+        return new Response(JSON.stringify({ jobId: 'job-1' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/fm27/decode-save/job/job-1')) {
+        return new Response(JSON.stringify({ status: 'done', payload: payloadB }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return undefined;
+    });
+
+    let dictChangedCount = 0;
+    render(
+      <Fm27BinaryCalibrationLab
+        isOpen={true}
+        initialTab="diff"
+        decodedPayload={payloadA}
+        players={makeComponentSquad()}
+        onClose={() => {}}
+        onDictionaryChanged={() => {
+          dictChangedCount += 1;
+        }}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText('Load comparison .fm save') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [makeValidFmFile('compare.fm')] } });
+
+    await waitFor(() => {
+      assert.ok(screen.getByText('Loaded compare.fm for side-by-side binary diffing.'));
+    });
+
+    // Verify diff sections rendered
+    assert.ok(screen.getByText(/Changed Slot Role Bitfields/));
+    assert.ok(screen.getByText(/Changed Team Instruction Bytes/));
+    assert.ok(screen.getByText(/Changed Governance Binary Probe Offsets \(1\)/));
+
+    // Bind governance offset via handleBindGovOffset
+    fireEvent.change(screen.getByLabelText('Governance probe target field'), {
+      target: { value: 'supporter_confidence' },
+    });
+    fireEvent.change(screen.getByLabelText('Governance probe value encoding'), {
+      target: { value: 'u8_grade_0_12' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Bind Offset' }));
+    assert.equal(dictChangedCount, 1);
+    assert.ok(screen.getByText(/Bound club_governance\.board_block \+1 → supporter_confidence/));
+
+    // Now test decode failure error path (invalid .fm file fails prevalidation)
+    const badFile = new File([new Uint8Array([0x00, 0x01, 0x02])], 'corrupt.fm', {
+      type: 'application/octet-stream',
+    });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/NotAFmSaveError/));
+    });
+    await harness.flushMicrotasks(10);
+  });
+});

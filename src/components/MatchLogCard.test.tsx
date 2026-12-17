@@ -1,0 +1,363 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  within,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentMatch } from '../test/componentFixtures';
+import type { MatchLogEntry } from '../types/fm27';
+import type { PostMatchDebriefData } from './MatchLogArchive';
+import { MatchLogCard } from './MatchLogCard';
+import { MISSING_VALUE } from '../utils/formatting';
+
+function makeDebrief(overrides: Partial<PostMatchDebriefData> = {}): PostMatchDebriefData {
+  return {
+    headlineVerdict: 'Clinical home control',
+    xgAndExecutionAudit: '2.10 xG vs 0.70 xGA (+1.40)',
+    source: 'Tactical Playbook',
+    primaryTacticalFlaws: ['High line exposed once on transition'],
+    subOptimalRoleCombinations: ['Channel Forward drifted wide'],
+    inGameAdjustmentRecommendations: ['Drop defensive line to Standard after 75m'],
+    accuracyWarnings: ['Shots on target estimated from summary'],
+    sourceCitations: ['FM27 Tactical Guide', 'Match Engine Notes'],
+    ...overrides,
+  };
+}
+
+describe('MatchLogCard interactive handlers', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('opens inline editor, cancels edits, and resets draft values', async () => {
+    const match = makeComponentMatch({
+      opponent: 'RWDM',
+      score: '2-1',
+      formation: '4-3-3 DM Wide',
+    });
+    const updates: MatchLogEntry[] = [];
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={(updated) => updates.push(updated)}
+        formationSuggestions={['4-3-3 DM Wide', '4-2-3-1 DM AM Wide']}
+      />,
+    );
+
+    const editButtons = screen.getAllByRole('button', { name: /Edit/i });
+    assert.ok(editButtons.length > 0);
+    assert.equal(editButtons[0].getAttribute('aria-expanded'), 'false');
+
+    fireEvent.click(editButtons[0]);
+    const form = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
+    assert.ok(form, 'Expected inline edit form to open');
+    assert.equal(editButtons[0].getAttribute('aria-expanded'), 'true');
+
+    const opponentInput = within(form as HTMLElement).getByLabelText(
+      'Opponent',
+    ) as HTMLInputElement;
+    fireEvent.change(opponentInput, { target: { value: 'Temporary FC' } });
+    assert.equal(opponentInput.value, 'Temporary FC');
+
+    const cancelBtn = within(form as HTMLElement).getByRole('button', { name: 'Cancel' });
+    fireEvent.click(cancelBtn);
+    assert.equal(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'), null);
+    assert.equal(updates.length, 0);
+
+    // Reopen and verify draft was reset back to original opponent
+    fireEvent.click(editButtons[0]);
+    const reopenedForm = harness.document.querySelector('form[data-purpose="inline-edit-panel"]');
+    assert.ok(reopenedForm);
+    const reopenedOpponent = within(reopenedForm as HTMLElement).getByLabelText(
+      'Opponent',
+    ) as HTMLInputElement;
+    assert.equal(reopenedOpponent.value, 'RWDM');
+    await harness.flushMicrotasks(5);
+  });
+
+  test('saves edited match details with decimals, zero, and normalized formation', async () => {
+    const match = makeComponentMatch({
+      opponent: 'RWDM',
+      venue: 'H',
+      result: 'W',
+      score: '2-1',
+      xGFor: 2.1,
+      xGAgainst: 0.7,
+      possession: 56,
+      passCompletion: 84,
+      shotsFor: '15 (7)',
+      shotsAgainst: '6 (2)',
+    });
+    const updates: MatchLogEntry[] = [];
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="cup"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={(updated) => updates.push(updated)}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+    const form = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLElement;
+    assert.ok(form);
+
+    fireEvent.change(within(form).getByLabelText('Opponent'), {
+      target: { value: '  Club NXT  ' },
+    });
+    fireEvent.change(within(form).getByLabelText('Score'), {
+      target: { value: ' 0 - 0 ' },
+    });
+    fireEvent.change(within(form).getByLabelText('Venue'), {
+      target: { value: 'A' },
+    });
+    fireEvent.change(within(form).getByLabelText('Result'), {
+      target: { value: 'D' },
+    });
+    fireEvent.change(within(form).getByLabelText('Formation'), {
+      target: { value: '  4-2-3-1 DM AM Wide  ' },
+    });
+    fireEvent.change(within(form).getByLabelText('xG For'), {
+      target: { value: '0' },
+    });
+    fireEvent.change(within(form).getByLabelText('xG Against'), {
+      target: { value: '1.35' },
+    });
+    fireEvent.change(within(form).getByLabelText('Possession %'), {
+      target: { value: '51.5' },
+    });
+    fireEvent.change(within(form).getByLabelText('Pass Acc. %'), {
+      target: { value: '0' },
+    });
+    fireEvent.change(within(form).getByLabelText('Shots For'), {
+      target: { value: ' 8 (3) ' },
+    });
+    fireEvent.change(within(form).getByLabelText('Shots Against'), {
+      target: { value: ' 9 (4) ' },
+    });
+
+    fireEvent.submit(form);
+
+    assert.equal(updates.length, 1);
+    const saved = updates[0];
+    assert.equal(saved.opponent, 'Club NXT');
+    assert.equal(saved.score, '0 - 0');
+    assert.equal(saved.venue, 'A');
+    assert.equal(saved.result, 'D');
+    assert.equal(saved.formation, '4-2-3-1 DM AM Wide');
+    assert.equal(saved.xGFor, 0);
+    assert.equal(saved.xGAgainst, 1.35);
+    assert.equal(saved.possession, 51.5);
+    assert.equal(saved.passCompletion, 0);
+    assert.equal(saved.shotsFor, '8 (3)');
+    assert.equal(saved.shotsAgainst, '9 (4)');
+    assert.equal(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('parseOptionalNumber converts blank/negative to null, keeps opponent/score fallbacks, and clears formation', async () => {
+    const match = makeComponentMatch({
+      opponent: 'Lommel SK',
+      score: '1-2',
+      result: 'L',
+      venue: 'A',
+      formation: '4-3-3 DM Wide',
+      xGFor: 1.2,
+      xGAgainst: 1.8,
+      possession: 48,
+      passCompletion: 80,
+      shotsFor: '10 (4)',
+      shotsAgainst: '12 (5)',
+    });
+    const updates: MatchLogEntry[] = [];
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="friendly"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {}}
+        debrief={null}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={(updated) => updates.push(updated)}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+    const form = harness.document.querySelector(
+      'form[data-purpose="inline-edit-panel"]',
+    ) as HTMLElement;
+
+    // Whitespace-only opponent & score should fall back to original values
+    fireEvent.change(within(form).getByLabelText('Opponent'), { target: { value: '   ' } });
+    fireEvent.change(within(form).getByLabelText('Score'), { target: { value: '  ' } });
+    fireEvent.change(within(form).getByLabelText('Result'), { target: { value: 'L' } });
+    // Blank formation should delete formation property
+    fireEvent.change(within(form).getByLabelText('Formation'), { target: { value: '   ' } });
+    // Negative and blank numbers should become null
+    fireEvent.change(within(form).getByLabelText('xG For'), { target: { value: '-0.5' } });
+    fireEvent.change(within(form).getByLabelText('xG Against'), { target: { value: '' } });
+    fireEvent.change(within(form).getByLabelText('Possession %'), { target: { value: '-10' } });
+    fireEvent.change(within(form).getByLabelText('Pass Acc. %'), { target: { value: '   ' } });
+    fireEvent.change(within(form).getByLabelText('Shots For'), { target: { value: '  ' } });
+    fireEvent.change(within(form).getByLabelText('Shots Against'), { target: { value: '' } });
+
+    fireEvent.submit(form);
+
+    assert.equal(updates.length, 1);
+    const saved = updates[0];
+    assert.equal(saved.opponent, 'Lommel SK');
+    assert.equal(saved.score, '1-2');
+    assert.equal(saved.xGFor, null);
+    assert.equal(saved.xGAgainst, null);
+    assert.equal(saved.possession, null);
+    assert.equal(saved.passCompletion, null);
+    assert.equal(saved.shotsFor, MISSING_VALUE);
+    assert.equal(saved.shotsAgainst, MISSING_VALUE);
+    assert.equal('formation' in saved, false);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('triggers delete callback, debrief disclosure toggle, and AI debrief retry/dismiss paths', async () => {
+    const match = makeComponentMatch({ id: 'match-42' });
+    const deletedIds: string[] = [];
+    let debriefToggles = 0;
+    let aiRequests = 0;
+    let aiDismissals = 0;
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="league"
+        isDebriefOpen={true}
+        onToggleDebrief={() => {
+          debriefToggles += 1;
+        }}
+        debrief={makeDebrief()}
+        hasAiDebrief={false}
+        isLoadingAi={false}
+        aiError="Analyst service rate-limited"
+        onRequestAiDebrief={() => {
+          aiRequests += 1;
+        }}
+        onDismissAiError={() => {
+          aiDismissals += 1;
+        }}
+        onUpdateMatch={() => {}}
+        onDeleteMatch={(id) => deletedIds.push(id)}
+      />,
+    );
+
+    // Delete buttons (mobile + desktop)
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+    fireEvent.click(deleteButtons[0]);
+    fireEvent.click(deleteButtons[deleteButtons.length - 1]);
+    assert.deepEqual(deletedIds, ['match-42', 'match-42']);
+
+    // Debrief disclosure toggle
+    const hideButtons = screen.getAllByRole('button', { name: /Hide/i });
+    fireEvent.click(hideButtons[0]);
+    assert.equal(debriefToggles, 1);
+
+    // Debrief panel content, accuracy warning, and citations
+    assert.ok(screen.getByText('Clinical home control'));
+    assert.ok(screen.getByText(/Shots on target estimated from summary/));
+    assert.ok(screen.getByText('FM27 Tactical Guide'));
+
+    // Deep AI Debrief button
+    fireEvent.click(screen.getByRole('button', { name: 'Deep AI Debrief' }));
+    assert.equal(aiRequests, 1);
+
+    // AI error banner Retry + Dismiss
+    assert.ok(screen.getByText('Analyst service rate-limited'));
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    assert.equal(aiRequests, 2);
+
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss/i }));
+    assert.equal(aiDismissals, 1);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('renders no-metrics fallback row and allows editing/deleting/debriefing when stats are unavailable', async () => {
+    const match = makeComponentMatch({
+      id: 'match-no-metrics',
+      xGFor: null,
+      xGAgainst: null,
+      possession: null,
+      passCompletion: null,
+      shotsFor: '—',
+      shotsAgainst: '—',
+      result: 'D',
+      score: '1-1',
+      competition: 'Belgian Cup',
+    });
+    const deletedIds: string[] = [];
+    let debriefToggles = 0;
+
+    render(
+      <MatchLogCard
+        match={match}
+        seasonLabel="2026/27"
+        compBucket="cup"
+        isDebriefOpen={false}
+        onToggleDebrief={() => {
+          debriefToggles += 1;
+        }}
+        debrief={null}
+        hasAiDebrief={true}
+        isLoadingAi={false}
+        onRequestAiDebrief={() => {}}
+        onUpdateMatch={() => {}}
+        onDeleteMatch={(id) => deletedIds.push(id)}
+      />,
+    );
+
+    assert.ok(screen.getByText('Scoreline recorded · Detailed stats unavailable in save'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    assert.deepEqual(deletedIds, ['match-no-metrics']);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+    assert.equal(debriefToggles, 1);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+    assert.ok(harness.document.querySelector('form[data-purpose="inline-edit-panel"]'));
+    await harness.flushMicrotasks(5);
+  });
+});
