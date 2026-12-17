@@ -20,7 +20,7 @@ const EXPECTED = {
   'public/fm-save-worker.js': '26dd720fe1c1e170f1038860ecbc8d2e88864cff44fcabe6d1ce92cadceeb49d',
   'public/fm-save-mapper.py': 'b4d397a92ecccfa18a62c2b035d233f84af9fe38010a615da5ff22a5ec8e0371',
   'public/fm_fmsave_adapter.py': '65a598699e5a78f64bfaa46976435965fbb6c7ade6274cf2d47cb6f2cc777aa2',
-  'public/fm_layout_patcher.py': '5bb8ea0dac2db897063ca191967ea703f8a9e2efa91a665df2c50791fd9151e4',
+  'public/fm_layout_patcher.py': '21dc43c995c10152a80c0e3259350c7f1ad9e684ececf4aa25ba549f5722325a',
 };
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));

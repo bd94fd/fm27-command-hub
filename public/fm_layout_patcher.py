@@ -757,9 +757,7 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
         from fmsave._layouts import (
             LayoutEntry,
             fm27_27_0_0,
-            fm27_27_1_0,
             fm27_27_1_1,
-            fm27_27_2_0,
             fm27_27_2_1,
         )
     except (ImportError, AttributeError):
