@@ -1,8 +1,8 @@
 import { useCallback, useState } from 'react';
-import { SpeedInsights } from '@vercel/speed-insights/react';
 import { createRoot } from 'react-dom/client';
 import App, { preloadCommandHubApp } from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
+import { GatedSpeedInsights } from './components/GatedSpeedInsights.tsx';
 import { parseShareToken } from './hooks/useShareSummary.ts';
 import './index.css';
 
@@ -43,8 +43,6 @@ function installDeferredGlobalErrorReporting(): void {
   window.addEventListener('unhandledrejection', onUnhandledRejection);
 }
 
-installDeferredGlobalErrorReporting();
-
 const initialShareActive = Boolean(
   typeof window !== 'undefined' && parseShareToken(window.location.search),
 );
@@ -65,7 +63,7 @@ function RootEntry() {
   return (
     <AppErrorBoundary scopeLabel="FM27 Command Hub Shell" headingLevel={1}>
       <App onEnterHub={handleEnterHub} />
-      {hubEntered && <SpeedInsights />}
+      {hubEntered && <GatedSpeedInsights />}
     </AppErrorBoundary>
   );
 }
@@ -95,6 +93,7 @@ function scheduleDeferredClientTelemetry(): void {
 function activateHubRuntime(): void {
   if (hubRuntimeActivated) return;
   hubRuntimeActivated = true;
+  installDeferredGlobalErrorReporting();
   void preloadCommandHubApp();
   void Promise.all([import('./utils/usageSignals.ts'), import('./utils/telemetry.ts')]).then(
     ([{ installUsageSignalLifecycle }, { installUsageSignalTelemetryBridge }]) => {

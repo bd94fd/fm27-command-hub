@@ -7,6 +7,7 @@ import {
   formatErrorReport,
   getLastErrorReport,
   rememberLastErrorReport,
+  sendErrorReport,
 } from './errorReport.ts';
 import {
   normalizeErrorDetails,
@@ -17,7 +18,12 @@ import {
   sanitizeErrorPath,
   sanitizeErrorText,
 } from './errorRedaction.ts';
-import { resetUsageSignalStateForTests, trackSectionView } from './usageSignals.ts';
+import {
+  resetUsageSignalStateForTests,
+  setUsageSignalsEnabled,
+  trackSectionView,
+  type UsageStorage,
+} from './usageSignals.ts';
 
 describe('error report redaction', () => {
   beforeEach(() => {
@@ -402,5 +408,121 @@ describe('error report redaction', () => {
     assert.equal(logPayload.clubName, '[omitted]');
     assert.equal(logPayload.club, '[omitted]');
     assert.equal(logPayload.stage, 'export_import');
+  });
+
+  it('R383: gates sendErrorReport on usage signals, DNT/GPC, and inactive ?share= mode while preserving local report capture and copy', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+    const fetchCalls: string[] = [];
+    let copiedText = '';
+    const mockLocation = { pathname: '/hub', search: '' };
+
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          clipboard: {
+            writeText: async (text: string) => {
+              copiedText = text;
+            },
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: mockLocation,
+          fetch: async (url: string) => {
+            fetchCalls.push(String(url));
+            return new Response('{}', { status: 200 });
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+
+      const report = buildErrorReport({ error: new Error('privacy gate test'), scope: 'Hub' });
+
+      // 1. Usage signals disabled -> returns false with 0 fetch calls, local remember + copy still work
+      setUsageSignalsEnabled(false);
+      rememberLastErrorReport(report);
+      assert.equal(await sendErrorReport(report), false);
+      assert.equal(fetchCalls.length, 0);
+      assert.equal(getLastErrorReport()?.scope, 'Hub');
+      assert.equal(await copyErrorReport(report), true);
+      assert.equal(copiedText, formatErrorReport(report));
+
+      // 2. Browser GPC active -> returns false with 0 fetch calls even when preference is on
+      setUsageSignalsEnabled(true);
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { globalPrivacyControl: true },
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(await sendErrorReport(report), false);
+      assert.equal(fetchCalls.length, 0);
+
+      // 3. Browser DNT active -> returns false with 0 fetch calls
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { doNotTrack: '1' },
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(await sendErrorReport(report), false);
+      assert.equal(fetchCalls.length, 0);
+
+      // 4. Active ?share= query param -> returns false with 0 fetch calls
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {},
+        configurable: true,
+        writable: true,
+      });
+      mockLocation.search = '?share=validToken123';
+      assert.equal(await sendErrorReport(report), false);
+      assert.equal(fetchCalls.length, 0);
+
+      // 5. Normal Hub session with usage signals on -> posts once to /api/fm27/client-error
+      mockLocation.search = '';
+      assert.equal(await sendErrorReport(report), true);
+      assert.equal(fetchCalls.length, 1);
+      assert.match(fetchCalls[0], /\/api\/fm27\/client-error$/);
+    } finally {
+      resetUsageSignalStateForTests();
+      clearLastErrorReport();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
   });
 });
