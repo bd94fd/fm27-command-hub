@@ -187,7 +187,10 @@ test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics an
   const palette = read('src/components/CommandPaletteModal.tsx');
   assert.match(palette, /role="combobox"/);
   assert.match(palette, /aria-expanded=\{filteredItems\.length > 0\}/);
-  assert.match(palette, /aria-controls="command-palette-listbox"/);
+  assert.match(
+    palette,
+    /aria-controls=\{filteredItems\.length > 0 \? 'command-palette-listbox' : undefined\}/,
+  );
   assert.match(palette, /aria-autocomplete="list"/);
   assert.match(palette, /aria-activedescendant=\{activeOptionId\}/);
   assert.match(palette, /id="command-palette-listbox"/);
@@ -782,4 +785,44 @@ test('R237 light-mode contrast: six migrated views avoid KpiTile text-white over
     read('src/components/squad/SquadProgressionView.tsx'),
     /STATUS_TONE_CLASSES\.warning\.badge/,
   );
+});
+
+test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and AnalystComposer enforce shared menu/listbox ARIA and keyboard contracts', () => {
+  const switcher = read('src/components/DetailEntitySwitcherBar.tsx');
+  assert.match(switcher, /usePopoverDialog\(\{/);
+  assert.match(switcher, /roleMode:\s*'listbox'/);
+  assert.match(switcher, /getOptionTabIndex\(/);
+  assert.match(switcher, /role="status"/);
+  // Search input must appear before role="listbox" (never nested inside it)
+  const searchIdx = switcher.indexOf('type="text"');
+  const listboxIdx = switcher.indexOf('role="listbox"');
+  assert.ok(
+    searchIdx > 0 && listboxIdx > searchIdx,
+    'Search input must be a sibling above role="listbox"',
+  );
+
+  const palette = read('src/components/CommandPaletteModal.tsx');
+  assert.match(palette, /getNextListboxIndex\(/);
+  assert.match(palette, /role="status"/);
+  assert.match(
+    palette,
+    /aria-controls=\{filteredItems\.length > 0 \? 'command-palette-listbox' : undefined\}/,
+  );
+  // Empty-state status block must be outside role="listbox"
+  const paletteStatusIdx = palette.indexOf('role="status"');
+  const paletteListboxIdx = palette.indexOf('role="listbox"');
+  assert.ok(
+    paletteStatusIdx > 0 && paletteListboxIdx > paletteStatusIdx,
+    'Empty-state role="status" must render outside role="listbox"',
+  );
+
+  const header = read('src/components/shell/AppHeader.tsx');
+  assert.match(header, /import\('\.\.\/\.\.\/hooks\/usePopoverDialog'\)/);
+  assert.match(header, /roleMode:\s*'menu'/);
+
+  const composer = read('src/components/analyst/AnalystComposer.tsx');
+  assert.match(composer, /usePopoverDialog\(\{/);
+  assert.match(composer, /roleMode:\s*'menu'/);
+  assert.match(composer, /ref=\{attachMenuRef\}/);
+  assert.match(composer, /tabIndex=\{-1\}/);
 });

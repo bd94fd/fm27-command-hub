@@ -1,0 +1,224 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import {
+  DetailEntitySwitcherBar,
+  type SwitcherOption,
+} from '../components/DetailEntitySwitcherBar';
+import { CommandPaletteModal } from '../components/CommandPaletteModal';
+import { AnalystComposer } from '../components/analyst/AnalystComposer';
+import {
+  getModalStackDepth,
+  isTopModalLayer,
+  pushModalLayer,
+  removeModalLayer,
+  resetModalStackForTests,
+} from '../hooks/useModalDialog';
+
+const PLAYERS: SwitcherOption[] = [
+  { id: 'p1', name: 'Alex Morgan', subtitle: 'ST · 24', badge: '4.5★' },
+  { id: 'p2', name: 'Bruno Silva', subtitle: 'CM · 26', badge: '4.0★' },
+  { id: 'p3', name: 'Carlos Diaz', subtitle: 'CB · 27', badge: '4.0★' },
+  { id: 'p4', name: 'David Kim', subtitle: 'GK · 29', badge: '3.5★' },
+  { id: 'p5', name: 'Ethan Cole', subtitle: 'RB · 22', badge: '3.5★' },
+  { id: 'p6', name: 'Felix Brandt', subtitle: 'LW · 25', badge: '4.0★' },
+  { id: 'p7', name: 'Gareth Owen', subtitle: 'DM · 28', badge: '4.0★' },
+];
+
+describe('R327: Popover menu and listbox accessibility', () => {
+  let harness: ComponentTestHarness;
+  let originalGetClientRects: typeof Element.prototype.getClientRects;
+
+  beforeEach(() => {
+    resetModalStackForTests();
+    harness = createComponentTestHarness();
+    originalGetClientRects = globalThis.Element.prototype.getClientRects;
+    globalThis.Element.prototype.getClientRects = function () {
+      return [{} as DOMRect] as unknown as DOMRectList;
+    };
+  });
+
+  afterEach(() => {
+    globalThis.Element.prototype.getClientRects = originalGetClientRects;
+    harness.cleanup();
+    resetModalStackForTests();
+  });
+
+  test('DetailEntitySwitcherBar keeps search input & empty status outside role="listbox", supports Arrow/Home/End, and isolates Escape above parent modal', () => {
+    const parentModalId = Symbol('parent-player-modal');
+    pushModalLayer(parentModalId);
+    let selectedId = 'p2';
+    let parentEscapes = 0;
+    const onParentKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') parentEscapes += 1;
+    };
+    window.addEventListener('keydown', onParentKeyDown);
+
+    try {
+      render(
+        <DetailEntitySwitcherBar
+          entityLabel="player"
+          items={PLAYERS}
+          currentId={selectedId}
+          onSelectId={(id) => {
+            selectedId = id;
+          }}
+        />,
+      );
+
+      const trigger = screen.getByRole('button', { name: /Bruno Silva/i });
+      fireEvent.click(trigger);
+
+      // Pushed above parent modal layer
+      assert.equal(getModalStackDepth(), 2);
+      assert.equal(isTopModalLayer(parentModalId), false);
+
+      // Search input is rendered outside role="listbox" and receives initial focus
+      const searchInput = screen.getByLabelText('Filter player list');
+      const listbox = screen.getByRole('listbox', { name: 'Choose player' });
+      assert.equal(listbox.contains(searchInput), false);
+      assert.equal(document.activeElement, searchInput);
+
+      // Pressing Home inside search input does NOT hijack caret movement
+      fireEvent.keyDown(window, { key: 'Home' });
+      assert.equal(document.activeElement, searchInput);
+
+      // Pressing ArrowDown from search input moves focus to first option
+      fireEvent.keyDown(window, { key: 'ArrowDown' });
+      const options = screen.getAllByRole('option');
+      assert.equal(document.activeElement, options[0]);
+      assert.equal(options[0].tabIndex, 0);
+      assert.equal(options[1].tabIndex, -1);
+
+      // End jumps to last option, Home jumps back to first option
+      fireEvent.keyDown(window, { key: 'End' });
+      assert.equal(document.activeElement, options[options.length - 1]);
+      fireEvent.keyDown(window, { key: 'Home' });
+      assert.equal(document.activeElement, options[0]);
+
+      // Unmatched filter removes role="listbox" and shows sibling role="status"
+      fireEvent.change(searchInput, { target: { value: 'zzzz-no-match' } });
+      assert.equal(screen.queryByRole('listbox'), null);
+      const status = screen.getByRole('status');
+      assert.match(status.textContent ?? '', /No matching player found/);
+
+      // Escape closes only the picker, does not bubble to parent modal, and restores focus to trigger
+      fireEvent.keyDown(window, { key: 'Escape' });
+      assert.equal(parentEscapes, 0);
+      assert.equal(screen.queryByLabelText('Filter player list'), null);
+      assert.equal(isTopModalLayer(parentModalId), true);
+      assert.equal(document.activeElement, trigger);
+    } finally {
+      window.removeEventListener('keydown', onParentKeyDown);
+      removeModalLayer(parentModalId);
+    }
+  });
+
+  test('CommandPaletteModal removes role="listbox" and clears aria-controls on empty search, renders sibling role="status", and supports Home/End', () => {
+    render(
+      <CommandPaletteModal
+        isOpen={true}
+        onClose={() => {}}
+        players={[]}
+        staff={[]}
+        scoutTargets={[]}
+        activeShape="4-3-3 DM Wide"
+        onSelectTab={() => {}}
+        onSelectPlayer={() => {}}
+        onSelectStaff={() => {}}
+        onChangeShape={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        usageSignalsEnabled={false}
+        onToggleUsageSignals={() => {}}
+        developerDiagnosticsEnabled={false}
+        onToggleDeveloperDiagnostics={() => {}}
+      />,
+    );
+
+    const combobox = screen.getByRole('combobox');
+    assert.equal(combobox.getAttribute('aria-expanded'), 'true');
+    assert.equal(combobox.getAttribute('aria-controls'), 'command-palette-listbox');
+    const initialOptions = screen.getAllByRole('option');
+    assert.ok(initialOptions.length > 2);
+
+    // End jumps to last option, Home jumps back to first option
+    fireEvent.keyDown(combobox, { key: 'End' });
+    assert.equal(
+      combobox.getAttribute('aria-activedescendant'),
+      initialOptions[initialOptions.length - 1].id,
+    );
+    fireEvent.keyDown(combobox, { key: 'Home' });
+    assert.equal(combobox.getAttribute('aria-activedescendant'), initialOptions[0].id);
+
+    // Unmatched query removes role="listbox", clears aria-controls, sets aria-expanded="false", and renders role="status"
+    fireEvent.change(combobox, { target: { value: 'xyznomatch999' } });
+    assert.equal(screen.queryByRole('listbox'), null);
+    assert.equal(combobox.getAttribute('aria-expanded'), 'false');
+    assert.equal(combobox.getAttribute('aria-controls'), null);
+    const status = screen.getByRole('status');
+    assert.match(status.textContent ?? '', /No matching players, staff, formations, or tabs/);
+  });
+
+  test('AnalystComposer mobile attach menu focuses first menuitem, supports Arrow/Home/End, and restores focus to trigger on Escape', async () => {
+    render(
+      <AnalystComposer
+        messageInput=""
+        onMessageInputChange={() => {}}
+        onSubmit={() => {}}
+        isSending={false}
+        isDecoding={false}
+        hasLoadedSave={true}
+        decodeTarget="local"
+        onDecodeTargetChange={() => {}}
+        fastSync={false}
+        onFastSyncToggle={() => {}}
+        onFilesSelected={() => {}}
+        onPasteButtonClick={() => {}}
+        onTextareaPaste={() => {}}
+        syncStatusLabel="On-device Sync Selected"
+        syncStatusWarning={false}
+      />,
+    );
+
+    const attachTrigger = screen.getByRole('button', {
+      name: /Attach \.fm save, squad view, image, or paste/i,
+    });
+    fireEvent.click(attachTrigger);
+
+    const items = screen.getAllByRole('menuitem');
+    assert.equal(items.length, 2);
+    await waitFor(() => {
+      assert.equal(document.activeElement, items[0]);
+    });
+    assert.equal(items[0].tabIndex, 0);
+    assert.equal(items[1].tabIndex, -1);
+
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    assert.equal(document.activeElement, items[1]);
+    assert.equal(items[1].tabIndex, 0);
+    assert.equal(items[0].tabIndex, -1);
+
+    fireEvent.keyDown(window, { key: 'Home' });
+    assert.equal(document.activeElement, items[0]);
+
+    fireEvent.keyDown(window, { key: 'End' });
+    assert.equal(document.activeElement, items[1]);
+
+    // Escape closes menu and restores focus to attachTrigger
+    fireEvent.keyDown(window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('menu'), null);
+    assert.equal(document.activeElement, attachTrigger);
+  });
+});

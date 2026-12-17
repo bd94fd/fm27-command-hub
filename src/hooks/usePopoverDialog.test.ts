@@ -489,3 +489,100 @@ test('portalled popover opened above an active modal sits atop modalStack and un
   removeModalLayer(baseModalId);
   assert.equal(getModalStackDepth(), 0);
 });
+
+test('R327: roleMode "menu" focuses first enabled menuitem, skips disabled items on Arrow/Home/End, and updates roving tabIndex on focusin', () => {
+  const env = createFakeEnv(['disabled-first', 'share', 'backup-disabled', 'restore']);
+  const [disabledFirst, share, backupDisabled, restore] = env.controls as Array<
+    FakeControl & { disabled?: boolean; getAttribute?: (name: string) => string | null }
+  >;
+  disabledFirst.disabled = true;
+  backupDisabled.getAttribute = (name: string) => (name === 'aria-disabled' ? 'true' : null);
+
+  let closed = 0;
+  const cleanup = attachPopoverFocusManagement({
+    isNarrow: false,
+    roleMode: 'menu',
+    getPanel: () => env.panel,
+    getTrigger: () => env.trigger,
+    onClose: () => {
+      closed += 1;
+    },
+    win: env.win,
+    doc: env.doc,
+  });
+
+  // Initial focus lands on first enabled item ('share') with roving tabIndex
+  assert.equal(share.focused, 1);
+  assert.equal(disabledFirst.focused, 0);
+  assert.equal(disabledFirst.tabIndex, -1);
+  assert.equal(share.tabIndex, 0);
+  assert.equal(backupDisabled.tabIndex, -1);
+  assert.equal(restore.tabIndex, -1);
+
+  // ArrowDown skips aria-disabled="true" item and lands on 'restore'
+  const down = env.fireKeyDown('ArrowDown');
+  assert.equal(down.prevented, 1);
+  assert.equal(down.stopped, 1);
+  assert.equal(restore.focused, 1);
+  assert.equal(restore.tabIndex, 0);
+  assert.equal(share.tabIndex, -1);
+
+  // ArrowDown wraps back to 'share', skipping leading disabled item
+  env.fireKeyDown('ArrowDown');
+  assert.equal(share.focused, 2);
+  assert.equal(share.tabIndex, 0);
+
+  // End jumps to last enabled item ('restore')
+  env.fireKeyDown('End');
+  assert.equal(restore.focused, 2);
+
+  // Home jumps to first enabled item ('share')
+  env.fireKeyDown('Home');
+  assert.equal(share.focused, 3);
+
+  // Programmatic focusin on 'restore' syncs roving tabIndex
+  env.fireFocusIn(restore as unknown as EventTarget);
+  assert.equal(restore.tabIndex, 0);
+  assert.equal(share.tabIndex, -1);
+
+  // Escape closes and restores focus to trigger
+  const esc = env.fireKeyDown('Escape');
+  assert.equal(esc.prevented, 1);
+  assert.equal(esc.stopped, 1);
+  assert.equal(closed, 1);
+
+  cleanup();
+  assert.equal(env.trigger.focused, 1);
+});
+
+test('R327: roleMode "listbox" syncs roving tabIndex to aria-selected option and focuses search input or selected option', () => {
+  const env = createFakeEnv(['opt-1', 'opt-2', 'opt-3']);
+  const [opt1, opt2, opt3] = env.controls as Array<
+    FakeControl & { getAttribute?: (name: string) => string | null }
+  >;
+  opt2.getAttribute = (name: string) => (name === 'aria-selected' ? 'true' : null);
+
+  const cleanup = attachPopoverFocusManagement({
+    isNarrow: false,
+    roleMode: 'listbox',
+    getPanel: () => env.panel,
+    getTrigger: () => env.trigger,
+    onClose: () => {},
+    win: env.win,
+    doc: env.doc,
+  });
+
+  // Selected option receives roving tabIndex=0 and initial focus
+  assert.equal(opt1.tabIndex, -1);
+  assert.equal(opt2.tabIndex, 0);
+  assert.equal(opt3.tabIndex, -1);
+  assert.equal(opt2.focused, 1);
+
+  env.fireKeyDown('ArrowUp');
+  assert.equal(opt1.focused, 1);
+  assert.equal(opt1.tabIndex, 0);
+  assert.equal(opt2.tabIndex, -1);
+
+  cleanup();
+  assert.equal(env.trigger.focused, 1);
+});
