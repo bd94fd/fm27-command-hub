@@ -166,16 +166,58 @@ describe('headToHeadComparison (R117)', () => {
 
     const model = buildHeadToHeadComparison(keyAttrTarget, baselineTarget);
     assert.equal(model.mode, 'shortlist_vs_shortlist');
-    assert.ok(model.left.bestIpFit !== null && model.right.bestIpFit !== null);
-    assert.ok(model.left.bestOopFit !== null && model.right.bestOopFit !== null);
+    assert.ok(model.left.bestIpFit !== null && model.left.bestIpFit > 70);
+    assert.ok(model.left.bestOopFit !== null && model.left.bestOopFit > 70);
+    assert.equal(model.right.bestIpFit, null);
+    assert.equal(model.right.bestOopFit, null);
+  });
+
+  it('R403: scales negative vs positive goalkeeper xGPrevented bars monotonically without inverting bars', () => {
+    const negGk = makeSquadPlayer({
+      id: 'gk-neg',
+      name: 'Negative GK',
+      position: 'GK',
+      xGPrevented: -2.5,
+      savesTotal: 30,
+      minutes: 900,
+    });
+    const posGk = makeSquadPlayer({
+      id: 'gk-pos',
+      name: 'Positive GK',
+      position: 'GK',
+      xGPrevented: 1.0,
+      savesTotal: 32,
+      minutes: 900,
+    });
+
+    const model = buildHeadToHeadComparison(negGk, posGk);
+    assert.equal(model.isGoalkeeperMatchup, true);
+    const xgpRow = model.outputRows.find((r) => r.key === 'xGPrevented');
+    assert.ok(xgpRow);
+    assert.equal(xgpRow.edge, 'right');
     assert.ok(
-      model.left.bestIpFit > model.right.bestIpFit,
-      `Expected key* fallbacks to raise IP fit (${model.left.bestIpFit} vs ${model.right.bestIpFit})`,
+      xgpRow.rightBarPct > xgpRow.leftBarPct,
+      `Expected +1.00 GK bar (${xgpRow.rightBarPct}) > -2.50 GK bar (${xgpRow.leftBarPct})`,
     );
-    assert.ok(
-      model.left.bestOopFit > model.right.bestOopFit,
-      `Expected key* fallbacks to raise OOP fit (${model.left.bestOopFit} vs ${model.right.bestOopFit})`,
-    );
+    assert.ok(xgpRow.leftBarPct < 100);
+    assert.equal(xgpRow.rightBarPct, 100);
+
+    // Two negative GKs: less-negative GK gets wider bar, neither reaches 100%
+    const lessNegGk = makeSquadPlayer({
+      id: 'gk-less-neg',
+      name: 'Less Negative GK',
+      position: 'GK',
+      xGPrevented: -0.5,
+      savesTotal: 30,
+      minutes: 900,
+    });
+    const bothNeg = buildHeadToHeadComparison(negGk, lessNegGk);
+    const bothNegRow = bothNeg.outputRows.find((r) => r.key === 'xGPrevented');
+    assert.ok(bothNegRow);
+    assert.equal(bothNegRow.edge, 'right');
+    assert.ok(bothNegRow.rightBarPct > bothNegRow.leftBarPct);
+    assert.ok(bothNegRow.rightBarPct < 100);
+    assert.ok(bothNegRow.leftBarPct < 100);
   });
 
   it('keeps explicit standard attributes ahead of key* fallbacks and treats invalid wages/ages as missing', () => {

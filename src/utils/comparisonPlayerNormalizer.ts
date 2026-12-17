@@ -8,6 +8,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { readValidAttribute } from './attributeValidity';
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -27,24 +28,29 @@ export function extractComparisonAttributes(
   const raw = input.attributes || {};
   const attrs: Record<string, number> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (isFiniteNumber(value)) {
-      attrs[key] = value;
+    const valid = readValidAttribute(value);
+    if (valid !== null) {
+      attrs[key] = valid;
     }
   }
 
   if (!isPlayerRecord(input)) {
     const targetAttrs = input.attributes || {};
-    if (attrs.pace === undefined && isFiniteNumber(targetAttrs.keyPace)) {
-      attrs.pace = targetAttrs.keyPace;
+    const keyPace = readValidAttribute(targetAttrs.keyPace);
+    if (attrs.pace === undefined && keyPace !== null) {
+      attrs.pace = keyPace;
     }
-    if (attrs.vision === undefined && isFiniteNumber(targetAttrs.keyVision)) {
-      attrs.vision = targetAttrs.keyVision;
+    const keyVision = readValidAttribute(targetAttrs.keyVision);
+    if (attrs.vision === undefined && keyVision !== null) {
+      attrs.vision = keyVision;
     }
-    if (attrs.decisions === undefined && isFiniteNumber(targetAttrs.keyDecision)) {
-      attrs.decisions = targetAttrs.keyDecision;
+    const keyDecision = readValidAttribute(targetAttrs.keyDecision);
+    if (attrs.decisions === undefined && keyDecision !== null) {
+      attrs.decisions = keyDecision;
     }
-    if (attrs.stamina === undefined && isFiniteNumber(targetAttrs.keyStamina)) {
-      attrs.stamina = targetAttrs.keyStamina;
+    const keyStamina = readValidAttribute(targetAttrs.keyStamina);
+    if (attrs.stamina === undefined && keyStamina !== null) {
+      attrs.stamina = keyStamina;
     }
   }
 

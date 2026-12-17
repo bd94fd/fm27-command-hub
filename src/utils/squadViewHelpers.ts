@@ -1,4 +1,5 @@
 import { PlayerRecord } from '../types/fm27';
+import { hasRecordedAppearances } from './attributeValidity';
 import { isPlaceholderValue } from './displayValue';
 import { classifyPositionGroup } from './positionGroup';
 
@@ -559,7 +560,7 @@ export function cleanPlayerNote(notes?: string): string | null {
 export function hasPlayerMatchStats(player: PlayerRecord): boolean {
   return (
     (player.minutes || 0) > 0 ||
-    (Boolean(player.apps) && player.apps !== '0') ||
+    hasRecordedAppearances(player.apps) ||
     (player.goals || 0) > 0 ||
     (player.assists || 0) > 0 ||
     (typeof player.rating === 'number' && player.rating > 0)
@@ -602,7 +603,7 @@ export interface EnrichedSquadRow {
   durability: DurabilityAssessment;
   durabilityRank: number;
   physical: PhysicalVerdictCard;
-  dnaFitPct: number;
+  dnaFitPct: number | null;
   dnaArchetype: string;
   bestRoleFitPct: number | null;
   metaCurrent: number | null;

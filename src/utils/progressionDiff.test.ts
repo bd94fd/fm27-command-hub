@@ -217,7 +217,7 @@ test('computeProgressionDiff detects risers, fallers, Mentoring Determination Ju
   assert.equal(diff.newgenRadar[0].isYouthIntakeHighlight, true);
   assert.equal(diff.newgenRadar[0].abilityStars, 3.0);
   assert.equal(diff.newgenRadar[0].potentialStars, 4.0);
-  assert.ok(diff.newgenRadar[0].clubDnaFitPct >= 50);
+  assert.ok(diff.newgenRadar[0].clubDnaFitPct !== null && diff.newgenRadar[0].clubDnaFitPct >= 50);
   assert.ok(diff.newgenRadar[0].physicalEngineScore >= 50);
   assert.equal(diff.newgenRadar[1].uid, 9002);
   assert.equal(diff.newgenRadar[1].isYouthIntakeHighlight, false);
@@ -281,7 +281,9 @@ test('Pack 5 Youth Intake Radar ranks U18 intake players strictly by Star Rating
   assert.equal(diff.youthIntakeHighlights[1].uid, 9102);
   assert.equal(diff.youthIntakeHighlights[2].uid, 9103);
   assert.ok(
-    diff.youthIntakeHighlights[0].clubDnaFitPct > diff.youthIntakeHighlights[1].clubDnaFitPct,
+    diff.youthIntakeHighlights[0].clubDnaFitPct !== null &&
+      diff.youthIntakeHighlights[1].clubDnaFitPct !== null &&
+      diff.youthIntakeHighlights[0].clubDnaFitPct > diff.youthIntakeHighlights[1].clubDnaFitPct,
   );
   assert.ok(
     diff.youthIntakeHighlights[0].physicalEngineScore >

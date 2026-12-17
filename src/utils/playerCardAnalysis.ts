@@ -25,7 +25,7 @@ import {
   loadPersistedClubDnaWeights,
 } from './clubDnaEngine';
 import { parseContractDate, resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
-import { readPlayerAttribute } from './attributeValidity';
+import { hasRecordedAppearances, readPlayerAttribute } from './attributeValidity';
 import { formatStarRating } from './formatting';
 
 export interface PlayerTraitInsight {
@@ -331,7 +331,7 @@ export function rankRolesForPlayer(
 
   return pool
     .map((role) => {
-      const fitPct = scorePlayerForFm27Role(player, role);
+      const fitPct = scorePlayerForFm27Role(player, role) ?? 0;
       const tier: RankedRoleFit['tier'] =
         fitPct >= 68 ? 'Natural Fit' : fitPct >= 54 ? 'Solid' : 'Makeshift';
 
@@ -663,7 +663,7 @@ export function evaluateSeasonProduction(
 ): SeasonProductionState {
   const hasPlayed =
     (player.minutes || 0) > 0 ||
-    (Boolean(player.apps) && player.apps !== '0') ||
+    hasRecordedAppearances(player.apps) ||
     (player.goals || 0) > 0 ||
     (player.assists || 0) > 0;
 
@@ -671,7 +671,7 @@ export function evaluateSeasonProduction(
     const squadHasAnyStats = squadPlayers.some(
       (p) =>
         (p.minutes || 0) > 0 ||
-        (Boolean(p.apps) && p.apps !== '0') ||
+        hasRecordedAppearances(p.apps) ||
         (p.goals || 0) > 0 ||
         (p.assists || 0) > 0,
     );

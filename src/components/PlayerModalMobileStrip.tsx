@@ -149,7 +149,7 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
         size="compact"
         label="Club DNA Fit"
         badge={<MetricInfoPopover metricId="club_dna_fit" />}
-        value={`${dnaPct}%`}
+        value={dnaPct !== null ? `${dnaPct}%` : MISSING_VALUE}
         valueClassName="text-sky-300"
         sublabel={analysis.clubDna.bestArchetypeLabel}
       />

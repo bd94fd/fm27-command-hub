@@ -179,8 +179,7 @@ export function scoreVisiblePersonality(
   determination: number | null | undefined,
 ): PersonalityAssessment {
   const label = (personality || '').trim() || 'Unknown';
-  const det =
-    typeof determination === 'number' && Number.isFinite(determination) ? determination : null;
+  const det = readValidAttribute(determination);
 
   for (const [re, score] of ELITE_PERSONALITY_SCORES) {
     if (re.test(label)) {
@@ -238,10 +237,14 @@ export function scoreVisiblePersonality(
 
 type TacticalUnit = 'Goalkeepers' | 'Defenders' | 'Midfielders' | 'Attackers';
 
-function classifyTacticalUnit(position: string): TacticalUnit {
+export function classifyTacticalUnit(position: string): TacticalUnit {
   const p = (position || '').toUpperCase();
   if (/\bGK\b/.test(p)) return 'Goalkeepers';
-  if (/\b(DC|CB|SW|DL|DR|WBL|WBR|LB|RB|LWB|RWB)\b/.test(p) || /D\s*\(/.test(p)) {
+  if (
+    /\b(DC|CB|SW|DL|DR|WBL|WBR|LB|RB|LWB|RWB)\b/.test(p) ||
+    /\bD\s*\(/.test(p) ||
+    /\bWB\s*\(/.test(p)
+  ) {
     return 'Defenders';
   }
   if (/\b(ST|STC|CF|AML|AMR|AMC|LW|RW)\b/.test(p) || /AM\s*\(/.test(p) || /ST\s*\(/.test(p)) {

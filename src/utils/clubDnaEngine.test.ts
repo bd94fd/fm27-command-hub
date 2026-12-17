@@ -15,7 +15,7 @@ test('evaluatePlayerClubDna classifies fast pressing winger as HIGH_PRESS_WINGER
   });
 
   assert.equal(res.bestArchetypeId, 'HIGH_PRESS_WINGER');
-  assert.ok(res.overallDnaScore >= 70);
+  assert.ok(res.overallDnaScore !== null && res.overallDnaScore >= 70);
   assert.equal(res.keyAttrChips.length, 3);
 });
 
@@ -79,7 +79,11 @@ test('evaluatePlayerClubDna applies division benchmark calibration bonus when pl
   );
 
   assert.ok(withBench.divisionCalibrationBonus > 0);
-  assert.ok(withBench.overallDnaScore > withoutBench.overallDnaScore);
+  assert.ok(
+    withBench.overallDnaScore !== null &&
+      withoutBench.overallDnaScore !== null &&
+      withBench.overallDnaScore > withoutBench.overallDnaScore,
+  );
 });
 
 test('evaluatePlayerClubDna scores elite goalkeepers with GK pillars and GK division benchmarks despite weak outfield stats', () => {
@@ -138,11 +142,20 @@ test('evaluatePlayerClubDna scores elite goalkeepers with GK pillars and GK divi
 
   const noBench = evaluatePlayerClubDna('GK', eliteGkAttrs, DEFAULT_CLUB_DNA_WEIGHTS, null);
   assert.equal(noBench.bestArchetypeId, 'SWEEPER_KEEPER_WALL');
-  assert.ok(noBench.pillarScores.physicalIntensity >= 80);
-  assert.ok(noBench.pillarScores.technicalSecurity >= 75);
-  assert.ok(noBench.pillarScores.tacticalDiscipline >= 80);
-  assert.ok(noBench.pillarScores.aerialDominance >= 80);
-  assert.ok(noBench.vectorScore >= 80);
+  assert.ok(
+    noBench.pillarScores.physicalIntensity !== null && noBench.pillarScores.physicalIntensity >= 80,
+  );
+  assert.ok(
+    noBench.pillarScores.technicalSecurity !== null && noBench.pillarScores.technicalSecurity >= 75,
+  );
+  assert.ok(
+    noBench.pillarScores.tacticalDiscipline !== null &&
+      noBench.pillarScores.tacticalDiscipline >= 80,
+  );
+  assert.ok(
+    noBench.pillarScores.aerialDominance !== null && noBench.pillarScores.aerialDominance >= 80,
+  );
+  assert.ok(noBench.vectorScore !== null && noBench.vectorScore >= 80);
 
   const withBench = evaluatePlayerClubDna(
     'GK',
@@ -154,5 +167,63 @@ test('evaluatePlayerClubDna scores elite goalkeepers with GK pillars and GK divi
     withBench.divisionCalibrationBonus > 0,
     `Expected positive GK benchmark bonus, got ${withBench.divisionCalibrationBonus}`,
   );
-  assert.ok(withBench.overallDnaScore > noBench.overallDnaScore);
+  assert.ok(
+    withBench.overallDnaScore !== null &&
+      noBench.overallDnaScore !== null &&
+      withBench.overallDnaScore > noBench.overallDnaScore,
+  );
+});
+
+test('R403: evaluatePlayerClubDna returns nullable unrated result for empty attributes without fabricated 50s or chips', () => {
+  const emptyRes = evaluatePlayerClubDna('MC', {});
+  assert.equal(emptyRes.overallDnaScore, null);
+  assert.equal(emptyRes.vectorScore, null);
+  assert.equal(emptyRes.divisionCalibrationBonus, 0);
+  assert.equal(emptyRes.bestArchetypeId, null);
+  assert.equal(emptyRes.bestArchetypeLabel, 'Unrated');
+  assert.equal(emptyRes.bestArchetypeShortLabel, 'Unrated');
+  assert.deepEqual(emptyRes.pillarScores, {
+    physicalIntensity: null,
+    technicalSecurity: null,
+    tacticalDiscipline: null,
+    aerialDominance: null,
+  });
+  assert.deepEqual(emptyRes.keyAttrChips, []);
+
+  const undefRes = evaluatePlayerClubDna('GK', undefined);
+  assert.equal(undefRes.overallDnaScore, null);
+  assert.deepEqual(undefRes.keyAttrChips, []);
+});
+
+test('R403: evaluatePlayerClubDna guards key* fallbacks against NaN and 0 and omits missing chips', () => {
+  const nanKeyPace = evaluatePlayerClubDna('AMR', {
+    keyPace: Number.NaN,
+    stamina: 15,
+    workRate: 15,
+  });
+  assert.ok(nanKeyPace.overallDnaScore !== null && Number.isFinite(nanKeyPace.overallDnaScore));
+  assert.ok(
+    nanKeyPace.pillarScores.physicalIntensity !== null &&
+      Number.isFinite(nanKeyPace.pillarScores.physicalIntensity) &&
+      nanKeyPace.pillarScores.physicalIntensity > 0,
+  );
+  assert.ok(nanKeyPace.keyAttrChips.every((chip) => !chip.startsWith('Pac ')));
+
+  const zeroKeyPace = evaluatePlayerClubDna('AMR', {
+    keyPace: 0,
+    stamina: 16,
+  });
+  assert.equal(zeroKeyPace.pillarScores.physicalIntensity, 80);
+  assert.ok(zeroKeyPace.overallDnaScore !== null && Number.isFinite(zeroKeyPace.overallDnaScore));
+  assert.deepEqual(zeroKeyPace.keyAttrChips, ['Sta 16']);
+
+  const onlyInvalidKeys = evaluatePlayerClubDna('MC', {
+    keyPace: 0,
+    keyStamina: Number.NaN,
+    keyDecision: -5,
+    keyVision: Number.POSITIVE_INFINITY,
+  });
+  assert.equal(onlyInvalidKeys.overallDnaScore, null);
+  assert.equal(onlyInvalidKeys.pillarScores.physicalIntensity, null);
+  assert.deepEqual(onlyInvalidKeys.keyAttrChips, []);
 });

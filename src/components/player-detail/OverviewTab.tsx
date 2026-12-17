@@ -195,7 +195,7 @@ export function OverviewTab({
             <PercentilePizzaChart
               slices={cardIntel.pizzaSlices}
               playerName={player.name}
-              subtitle={`Club DNA ${cardIntel.dnaFitPct}% · ${cardIntel.valueTag}`}
+              subtitle={`Club DNA ${cardIntel.dnaFitPct !== null ? `${cardIntel.dnaFitPct}%` : '--'} · ${cardIntel.valueTag}`}
               size={238}
             />
           </div>
@@ -377,8 +377,13 @@ export function OverviewTab({
               <span>Club DNA Fit</span>
               <MetricInfoPopover metricId="club_dna_fit" />
             </span>
-            <StatusBadge tone="positive" className="font-mono font-bold">
-              {analysis.clubDna.overallDnaScore}/100
+            <StatusBadge
+              tone={analysis.clubDna.overallDnaScore !== null ? 'positive' : 'neutral'}
+              className="font-mono font-bold"
+            >
+              {analysis.clubDna.overallDnaScore !== null
+                ? `${analysis.clubDna.overallDnaScore}/100`
+                : 'Unrated'}
             </StatusBadge>
           </div>
           <div className="text-xs font-semibold text-white">
@@ -388,25 +393,25 @@ export function OverviewTab({
             <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Physical</span>
               <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.physicalIntensity}
+                {analysis.clubDna.pillarScores.physicalIntensity ?? '--'}
               </span>
             </div>
             <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Technical</span>
               <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.technicalSecurity}
+                {analysis.clubDna.pillarScores.technicalSecurity ?? '--'}
               </span>
             </div>
             <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Tactical</span>
               <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.tacticalDiscipline}
+                {analysis.clubDna.pillarScores.tacticalDiscipline ?? '--'}
               </span>
             </div>
             <div className="flex justify-between rounded-md bg-slate-900/70 px-2 py-1">
               <span className="text-slate-400">Aerial</span>
               <span className="font-mono text-slate-200">
-                {analysis.clubDna.pillarScores.aerialDominance}
+                {analysis.clubDna.pillarScores.aerialDominance ?? '--'}
               </span>
             </div>
           </div>

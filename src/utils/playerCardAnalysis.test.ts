@@ -146,6 +146,43 @@ test('evaluateSeasonProduction distinguishes fast_sync_missing, no_appearances, 
   assert.ok(clinical.finishingNote?.includes('above xG'));
 });
 
+test('R403: evaluateSeasonProduction treats "0 (0)" and zero-start variants as unplayed', () => {
+  const zeroZeroPlayer = makePlayer({
+    apps: '0 (0)',
+    minutes: 0,
+    goals: 0,
+    assists: 0,
+  });
+  const subAppearancePlayer = makePlayer({
+    id: 'p-sub',
+    apps: '0 (2)',
+    minutes: 0,
+    goals: 0,
+    assists: 0,
+  });
+
+  const preseason = evaluateSeasonProduction(zeroZeroPlayer, [zeroZeroPlayer], {
+    isFastSync: false,
+    playedMatchesCount: 0,
+  });
+  assert.equal(preseason.hasPlayed, false);
+  assert.equal(preseason.mode, 'preseason_no_matches');
+
+  const unusedWithSubTeammate = evaluateSeasonProduction(zeroZeroPlayer, [
+    zeroZeroPlayer,
+    subAppearancePlayer,
+  ]);
+  assert.equal(unusedWithSubTeammate.hasPlayed, false);
+  assert.equal(unusedWithSubTeammate.mode, 'no_appearances');
+
+  const subPlayed = evaluateSeasonProduction(subAppearancePlayer, [
+    zeroZeroPlayer,
+    subAppearancePlayer,
+  ]);
+  assert.equal(subPlayed.hasPlayed, true);
+  assert.equal(subPlayed.mode, 'has_stats');
+});
+
 test('evaluateContractStanding detects Star Player promise vs Rotation status mismatch', () => {
   const player = makePlayer({
     wagePw: 625,

@@ -610,7 +610,8 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5 type-meta font-mono">
                         <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-800 dark:text-emerald-300 font-semibold">
-                          DNA Fit {n.clubDnaFitPct}% ({n.bestArchetypeShortLabel})
+                          DNA Fit {n.clubDnaFitPct !== null ? `${n.clubDnaFitPct}%` : '--'} (
+                          {n.bestArchetypeShortLabel})
                         </span>
                         <StatusBadge tone="info" className="font-mono">
                           Phys {n.physicalEngineScore}/100

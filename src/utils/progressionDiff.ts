@@ -218,7 +218,7 @@ export interface YouthIntakeFlag {
   isYouthIntakeHighlight: boolean;
   abilityStars: number;
   potentialStars: number;
-  clubDnaFitPct: number;
+  clubDnaFitPct: number | null;
   bestArchetypeShortLabel: string;
   physicalEngineScore: number;
   determination: number;
@@ -965,7 +965,7 @@ export function computeProgressionDiff(
     (a, b) =>
       Number(b.isYouthIntakeHighlight) - Number(a.isYouthIntakeHighlight) ||
       b.potentialStars - a.potentialStars ||
-      b.clubDnaFitPct - a.clubDnaFitPct ||
+      (b.clubDnaFitPct ?? -1) - (a.clubDnaFitPct ?? -1) ||
       b.physicalEngineScore - a.physicalEngineScore ||
       b.abilityStars - a.abilityStars ||
       a.age - b.age ||

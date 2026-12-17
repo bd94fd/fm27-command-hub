@@ -77,7 +77,7 @@ export interface ShortlistTargetAdvice {
   bestOopRole: string;
   ipRoleFitPct: number;
   oopRoleFitPct: number;
-  dnaFitPct: number;
+  dnaFitPct: number | null;
   archetypeName: string;
   archetypeScore: number;
   /** The specific squad player this shortlisted target upgrades or replaces (First-Team starter or paid backup). */
@@ -345,7 +345,7 @@ function hasAllArchetypeAttributes(
 function computeHolisticFootballScore(
   player: PlayerRecord,
   positionRef: string,
-  dnaScore: number,
+  dnaScore: number | null,
   ipFitPct: number,
   oopFitPct: number,
   charMod: number,
@@ -354,6 +354,9 @@ function computeHolisticFootballScore(
   const archScore =
     precomputedArchScore ?? evaluatePlaybookArchetype(positionRef, player.attributes).score;
   const dualRole = ipFitPct * 0.6 + oopFitPct * 0.4;
+  if (dnaScore === null) {
+    return Math.round(((dualRole * 0.45 + archScore * 0.2) / 0.65 + charMod) * 10) / 10;
+  }
   return Math.round((dualRole * 0.45 + dnaScore * 0.35 + archScore * 0.2 + charMod) * 10) / 10;
 }
 
@@ -678,11 +681,11 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
   // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
   const squadBaseCache = new Map<
     string,
-    { dna: number; ipFit: number; oopFit: number; charMod: number }
+    { dna: number | null; ipFit: number; oopFit: number; charMod: number }
   >();
   const squadScoreCache = new Map<
     string,
-    { score: number; dna: number; ipFit: number; oopFit: number }
+    { score: number; dna: number | null; ipFit: number; oopFit: number }
   >();
   const getSquadPlayerScore = (p: PlayerRecord, posRef: string) => {
     const key = `${p.id}::${posRef}`;
@@ -773,7 +776,10 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       const delta = Math.round((targetHolistic - stEval.score) * 10) / 10;
       const stDualFit = stEval.ipFit * 0.6 + stEval.oopFit * 0.4;
       const trailsOnBothFitAndDna =
-        targetDualFit < stDualFit - 0.5 && dna.overallDnaScore < stEval.dna - 0.5;
+        targetDualFit < stDualFit - 0.5 &&
+        dna.overallDnaScore !== null &&
+        stEval.dna !== null &&
+        dna.overallDnaScore < stEval.dna - 0.5;
       if (!bestStarterToUpgrade || delta > bestStarterToUpgrade.delta) {
         bestStarterToUpgrade = { player: st, delta, trailsOnBothFitAndDna };
       }
@@ -845,12 +851,16 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
 
     // Determine whether target meets division/squad baseline quality
     const meetsStarterBaseline =
-      ipRoleFitPct >= 58 || dna.overallDnaScore >= 56 || (footballDelta ?? -99) >= -1;
+      ipRoleFitPct >= 58 ||
+      (dna.overallDnaScore !== null && dna.overallDnaScore >= 56) ||
+      (footballDelta ?? -99) >= -1;
     const isYoungSuccessorProfile =
       target.age !== null &&
       target.age <= 23 &&
       !character.hasSeriousRedFlag &&
-      (dna.overallDnaScore >= 52 || ipRoleFitPct >= 55 || (footballDelta ?? -99) >= -4);
+      ((dna.overallDnaScore !== null && dna.overallDnaScore >= 52) ||
+        ipRoleFitPct >= 55 ||
+        (footballDelta ?? -99) >= -4);
     const hasLetExpireExit = exitCandidates.some((e) => e.verdict === 'Let Expire');
 
     // Classify into exact tier
@@ -1090,7 +1100,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     const priorityScore =
       tierBaseScore[tier] +
       (footballDelta ?? 0) * 6 +
-      dna.overallDnaScore * 0.5 +
+      (dna.overallDnaScore ?? 0) * 0.5 +
       ipRoleFitPct * 0.4 +
       (budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0 ? 18 : 0);
 

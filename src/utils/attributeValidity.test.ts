@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  hasRecordedAppearances,
   isValidAttribute,
+  parseAppearanceCount,
+  readAttributeWithScoutFallback,
   readPlayerAttribute,
   readStaffAttribute,
   readValidAttribute,
@@ -38,4 +41,37 @@ test('readPlayerAttribute and readStaffAttribute safely handle absent maps and z
   assert.equal(readStaffAttribute(null, 'attacking' as never), null);
   assert.equal(readStaffAttribute({ attacking: 0, defending: 17 }, 'attacking'), null);
   assert.equal(readStaffAttribute({ attacking: 0, defending: 17 }, 'defending'), 17);
+});
+
+test('R403: readAttributeWithScoutFallback validates direct and key* scout attributes without accepting 0 or NaN', () => {
+  assert.equal(readAttributeWithScoutFallback(null, 'pace'), null);
+  assert.equal(readAttributeWithScoutFallback({ pace: 15, keyPace: 19 }, 'pace'), 15);
+  assert.equal(readAttributeWithScoutFallback({ pace: 0, keyPace: 17 }, 'pace'), 17);
+  assert.equal(readAttributeWithScoutFallback({ keyPace: 0 }, 'pace'), null);
+  assert.equal(readAttributeWithScoutFallback({ keyPace: Number.NaN }, 'pace'), null);
+  assert.equal(readAttributeWithScoutFallback({ keyStamina: 14 }, 'stamina'), 14);
+  assert.equal(readAttributeWithScoutFallback({ keyDecision: 13 }, 'decisions'), 13);
+  assert.equal(readAttributeWithScoutFallback({ keyVision: 16 }, 'vision'), 16);
+  assert.equal(readAttributeWithScoutFallback({ keyVision: -2 }, 'vision'), null);
+  assert.equal(readAttributeWithScoutFallback({ keyPace: 15 }, 'finishing'), null);
+});
+
+test('R403: parseAppearanceCount and hasRecordedAppearances treat 0 (0) and placeholders as unplayed', () => {
+  assert.equal(parseAppearanceCount('0'), 0);
+  assert.equal(parseAppearanceCount('0 (0)'), 0);
+  assert.equal(parseAppearanceCount('0(0)'), 0);
+  assert.equal(parseAppearanceCount(' 0 ( 0 ) '), 0);
+  assert.equal(parseAppearanceCount('--'), 0);
+  assert.equal(parseAppearanceCount(''), 0);
+  assert.equal(parseAppearanceCount(null), 0);
+  assert.equal(parseAppearanceCount(0), 0);
+  assert.equal(hasRecordedAppearances('0 (0)'), false);
+  assert.equal(hasRecordedAppearances('0'), false);
+
+  assert.equal(parseAppearanceCount('0 (2)'), 2);
+  assert.equal(parseAppearanceCount('1 (0)'), 1);
+  assert.equal(parseAppearanceCount('12 (3)'), 15);
+  assert.equal(parseAppearanceCount(5), 5);
+  assert.equal(hasRecordedAppearances('0 (2)'), true);
+  assert.equal(hasRecordedAppearances('12 (3)'), true);
 });

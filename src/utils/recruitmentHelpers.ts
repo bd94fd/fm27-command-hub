@@ -409,7 +409,7 @@ export function computeTargetBestRoleFit(target: RecruitmentTarget): TargetRoleF
 
   for (const role of pool) {
     const score = scorePlayerForFm27Role(adapter, role);
-    if (score > bestScore) {
+    if (score !== null && score > bestScore) {
       bestScore = score;
       bestRole = role.name;
     }

@@ -960,8 +960,8 @@ function evaluatePlayerForSlotCore(
   surplus: boolean,
 ): SlotScore {
   const slotContext = { positionGroup, flank, indexedPositionRatings: indexedRatings };
-  const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext);
-  const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext);
+  const ipFitPct = scorePlayerForFm27Role(player, ipRole, slotContext) ?? 0;
+  const oopFitPct = scorePlayerForFm27Role(player, oopRole, slotContext) ?? 0;
   const fam = getFlankAwareFamiliarity(player, positionGroup, flank, indexedRatings);
   const isNaturalPosition =
     fam !== null ? fam >= 15 : doesPlayerMatchFlankText(player, positionGroup, flank);

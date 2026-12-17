@@ -5,6 +5,7 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { DivisionBenchmarks, PlayerAttributes } from '../types/fmSave';
+import { readAttributeWithScoutFallback } from './attributeValidity';
 import {
   DEFAULT_CLUB_DNA_WEIGHTS,
   DNA_STORAGE_KEY,
@@ -130,18 +131,18 @@ export const STRATEGIC_DNA_ARCHETYPES: StrategicDnaArchetypeDefinition[] = [
 ];
 
 export interface ClubDnaEvaluationResult {
-  overallDnaScore: number; // 0-100 hybrid score
-  vectorScore: number; // 0-100 raw role vector score
+  overallDnaScore: number | null; // 0-100 hybrid score, or null when unrated
+  vectorScore: number | null; // 0-100 raw role vector score, or null when unrated
   divisionCalibrationBonus: number; // -8..+12 division benchmark adjustment
-  bestArchetypeId: StrategicDnaArchetypeId;
+  bestArchetypeId: StrategicDnaArchetypeId | null;
   bestArchetypeLabel: string;
   bestArchetypeShortLabel: string;
   badgeTone: StrategicDnaArchetypeDefinition['badgeTone'];
   pillarScores: {
-    physicalIntensity: number;
-    technicalSecurity: number;
-    tacticalDiscipline: number;
-    aerialDominance: number;
+    physicalIntensity: number | null;
+    technicalSecurity: number | null;
+    tacticalDiscipline: number | null;
+    aerialDominance: number | null;
   };
   keyAttrChips: string[];
 }
@@ -159,23 +160,38 @@ export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
   }
 }
 
-function readAttr(
-  attrs: Partial<PlayerRecord['attributes']> | Partial<PlayerAttributes> | undefined,
-  key: string,
-  fallback = 10,
-): number {
-  if (!attrs) return fallback;
-  const record = attrs as Record<string, number | undefined>;
-  const direct = record[key];
-  if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) {
-    return Math.min(20, Math.max(1, direct));
+export type ClubDnaAttributeInput =
+  | (Partial<PlayerRecord['attributes']> & {
+      keyPace?: number;
+      keyStamina?: number;
+      keyDecision?: number;
+      keyVision?: number;
+    })
+  | (Partial<PlayerAttributes> & {
+      keyPace?: number;
+      keyStamina?: number;
+      keyDecision?: number;
+      keyVision?: number;
+    });
+
+function readAttr(attrs: ClubDnaAttributeInput | undefined, key: string): number | null {
+  return readAttributeWithScoutFallback(attrs, key);
+}
+
+function computeWeightedPillarScore(
+  entries: ReadonlyArray<readonly [number | null, number]>,
+): number | null {
+  let weightedSum = 0;
+  let totalWeight = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const [val, weight] = entries[i];
+    if (val !== null && weight > 0) {
+      weightedSum += val * weight;
+      totalWeight += weight;
+    }
   }
-  // Fallbacks for scouted targets with keyPace / keyStamina / keyDecision / keyVision
-  if (key === 'pace' && typeof record.keyPace === 'number') return record.keyPace;
-  if (key === 'stamina' && typeof record.keyStamina === 'number') return record.keyStamina;
-  if (key === 'decisions' && typeof record.keyDecision === 'number') return record.keyDecision;
-  if (key === 'vision' && typeof record.keyVision === 'number') return record.keyVision;
-  return fallback;
+  if (totalWeight <= 0) return null;
+  return Math.round((weightedSum / totalWeight / 20) * 100);
 }
 
 /**
@@ -185,86 +201,122 @@ function readAttr(
  */
 export function evaluatePlayerClubDna(
   position: string,
-  attrs: Partial<PlayerRecord['attributes']> | Partial<PlayerAttributes> | undefined,
+  attrs: ClubDnaAttributeInput | undefined,
   pillarWeights: ClubDnaPillarWeights = DEFAULT_CLUB_DNA_WEIGHTS,
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): ClubDnaEvaluationResult {
   const posGroup = getPositionGroup(position || 'MC');
   const posUpper = (position || '').toUpperCase();
 
-  // 1. Compute 4 Pillar Scores (0-100)
+  // 1. Compute 4 Pillar Scores (0-100) from decoded attributes only, renormalizing weights
   let pillarScores: ClubDnaEvaluationResult['pillarScores'];
   if (posGroup === 'GK') {
     const ref = readAttr(attrs, 'reflexes');
-    const agi = readAttr(attrs, 'agility', ref);
-    const oneVOne = readAttr(attrs, 'oneOnOnes', ref);
+    const agi = readAttr(attrs, 'agility');
+    const oneVOne = readAttr(attrs, 'oneOnOnes');
 
     const han = readAttr(attrs, 'handling');
-    const kic = readAttr(attrs, 'kicking', han);
-    const thr = readAttr(attrs, 'throwing', han);
-    const pas = readAttr(attrs, 'passing', han);
+    const kic = readAttr(attrs, 'kicking');
+    const thr = readAttr(attrs, 'throwing');
+    const pas = readAttr(attrs, 'passing');
 
     const pos = readAttr(attrs, 'positioning');
-    const dec = readAttr(attrs, 'decisions', pos);
-    const con = readAttr(attrs, 'concentration', dec);
-    const ant = readAttr(attrs, 'anticipation', dec);
+    const dec = readAttr(attrs, 'decisions');
+    const con = readAttr(attrs, 'concentration');
+    const ant = readAttr(attrs, 'anticipation');
 
     const aer = readAttr(attrs, 'aerialReach');
-    const cmd = readAttr(attrs, 'commandOfArea', aer);
-    const com = readAttr(attrs, 'communication', cmd);
+    const cmd = readAttr(attrs, 'commandOfArea');
+    const com = readAttr(attrs, 'communication');
 
     pillarScores = {
-      physicalIntensity: Math.round(((ref * 0.4 + agi * 0.3 + oneVOne * 0.3) / 20) * 100),
-      technicalSecurity: Math.round(
-        ((han * 0.45 + kic * 0.25 + thr * 0.15 + pas * 0.15) / 20) * 100,
-      ),
-      tacticalDiscipline: Math.round(
-        ((pos * 0.3 + dec * 0.25 + con * 0.25 + ant * 0.2) / 20) * 100,
-      ),
-      aerialDominance: Math.round(((aer * 0.45 + cmd * 0.35 + com * 0.2) / 20) * 100),
+      physicalIntensity: computeWeightedPillarScore([
+        [ref, 0.4],
+        [agi, 0.3],
+        [oneVOne, 0.3],
+      ]),
+      technicalSecurity: computeWeightedPillarScore([
+        [han, 0.45],
+        [kic, 0.25],
+        [thr, 0.15],
+        [pas, 0.15],
+      ]),
+      tacticalDiscipline: computeWeightedPillarScore([
+        [pos, 0.3],
+        [dec, 0.25],
+        [con, 0.25],
+        [ant, 0.2],
+      ]),
+      aerialDominance: computeWeightedPillarScore([
+        [aer, 0.45],
+        [cmd, 0.35],
+        [com, 0.2],
+      ]),
     };
   } else {
     const pac = readAttr(attrs, 'pace');
-    const acc = readAttr(attrs, 'acceleration', pac);
+    const acc = readAttr(attrs, 'acceleration');
     const sta = readAttr(attrs, 'stamina');
-    const wor = readAttr(attrs, 'workRate', sta);
+    const wor = readAttr(attrs, 'workRate');
 
     const pas = readAttr(attrs, 'passing');
-    const fir = readAttr(attrs, 'firstTouch', pas);
-    const tec = readAttr(attrs, 'technique', fir);
-    const drb = readAttr(attrs, 'dribbling', tec);
+    const fir = readAttr(attrs, 'firstTouch');
+    const tec = readAttr(attrs, 'technique');
+    const drb = readAttr(attrs, 'dribbling');
 
     const dec = readAttr(attrs, 'decisions');
-    const pos = readAttr(attrs, 'positioning', dec);
-    const ant = readAttr(attrs, 'anticipation', dec);
-    const cmp = readAttr(attrs, 'composure', dec);
+    const pos = readAttr(attrs, 'positioning');
+    const ant = readAttr(attrs, 'anticipation');
+    const cmp = readAttr(attrs, 'composure');
 
     const jum = readAttr(attrs, 'jumpingReach');
-    const str = readAttr(attrs, 'strength', jum);
-    const hea = readAttr(attrs, 'heading', jum);
+    const str = readAttr(attrs, 'strength');
+    const hea = readAttr(attrs, 'heading');
 
     pillarScores = {
-      physicalIntensity: Math.round(((pac * 0.3 + acc * 0.25 + sta * 0.25 + wor * 0.2) / 20) * 100),
-      technicalSecurity: Math.round(((pas * 0.35 + fir * 0.3 + tec * 0.2 + drb * 0.15) / 20) * 100),
-      tacticalDiscipline: Math.round(((dec * 0.3 + pos * 0.3 + ant * 0.2 + cmp * 0.2) / 20) * 100),
-      aerialDominance: Math.round(((jum * 0.45 + str * 0.35 + hea * 0.2) / 20) * 100),
+      physicalIntensity: computeWeightedPillarScore([
+        [pac, 0.3],
+        [acc, 0.25],
+        [sta, 0.25],
+        [wor, 0.2],
+      ]),
+      technicalSecurity: computeWeightedPillarScore([
+        [pas, 0.35],
+        [fir, 0.3],
+        [tec, 0.2],
+        [drb, 0.15],
+      ]),
+      tacticalDiscipline: computeWeightedPillarScore([
+        [dec, 0.3],
+        [pos, 0.3],
+        [ant, 0.2],
+        [cmp, 0.2],
+      ]),
+      aerialDominance: computeWeightedPillarScore([
+        [jum, 0.45],
+        [str, 0.35],
+        [hea, 0.2],
+      ]),
     };
   }
 
-  const totalPillarWeight = Math.max(
-    1,
-    pillarWeights.physicalIntensity +
-      pillarWeights.technicalSecurity +
-      pillarWeights.tacticalDiscipline +
-      pillarWeights.aerialDominance,
-  );
-
+  let pillarWeightedSum = 0;
+  let totalPillarWeight = 0;
+  const pillarEntries: ReadonlyArray<readonly [number | null, number]> = [
+    [pillarScores.physicalIntensity, pillarWeights.physicalIntensity],
+    [pillarScores.technicalSecurity, pillarWeights.technicalSecurity],
+    [pillarScores.tacticalDiscipline, pillarWeights.tacticalDiscipline],
+    [pillarScores.aerialDominance, pillarWeights.aerialDominance],
+  ];
+  for (let i = 0; i < pillarEntries.length; i++) {
+    const [score, weight] = pillarEntries[i];
+    if (score !== null && weight > 0) {
+      pillarWeightedSum += score * weight;
+      totalPillarWeight += weight;
+    }
+  }
   const customPillarComposite =
-    (pillarScores.physicalIntensity * pillarWeights.physicalIntensity +
-      pillarScores.technicalSecurity * pillarWeights.technicalSecurity +
-      pillarScores.tacticalDiscipline * pillarWeights.tacticalDiscipline +
-      pillarScores.aerialDominance * pillarWeights.aerialDominance) /
-    totalPillarWeight;
+    totalPillarWeight > 0 ? pillarWeightedSum / totalPillarWeight : null;
 
   // 2. Score candidate archetypes matching player's position group
   const candidateArchetypes = STRATEGIC_DNA_ARCHETYPES.filter((a) => {
@@ -284,30 +336,54 @@ export function evaluatePlayerClubDna(
 
   const pool = candidateArchetypes.length > 0 ? candidateArchetypes : STRATEGIC_DNA_ARCHETYPES;
 
-  let bestDef = pool[0];
-  let bestArchRaw = -1;
+  let bestDef: StrategicDnaArchetypeDefinition | null = null;
+  let bestArchRaw: number | null = null;
   let bestChips: string[] = [];
 
   for (const def of pool) {
     let weightedSum = 0;
+    let totalWeight = 0;
     const chips: string[] = [];
     for (const w of def.weights) {
       const val = readAttr(attrs, String(w.attr));
-      weightedSum += val * w.weight;
-      if (chips.length < 3) {
-        chips.push(`${w.label} ${Math.round(val)}`);
+      if (val !== null) {
+        weightedSum += val * w.weight;
+        totalWeight += w.weight;
+        if (chips.length < 3) {
+          chips.push(`${w.label} ${Math.round(val)}`);
+        }
       }
     }
-    const archPct = Math.round((weightedSum / 20) * 100);
-    if (archPct > bestArchRaw) {
+    if (totalWeight <= 0) continue;
+    const archPct = Math.round((weightedSum / totalWeight / 20) * 100);
+    if (bestArchRaw === null || archPct > bestArchRaw) {
       bestArchRaw = archPct;
       bestDef = def;
       bestChips = chips;
     }
   }
 
+  if (bestArchRaw === null && customPillarComposite === null) {
+    return {
+      overallDnaScore: null,
+      vectorScore: null,
+      divisionCalibrationBonus: 0,
+      bestArchetypeId: null,
+      bestArchetypeLabel: 'Unrated',
+      bestArchetypeShortLabel: 'Unrated',
+      badgeTone: pool[0].badgeTone,
+      pillarScores,
+      keyAttrChips: [],
+    };
+  }
+
   // Combine 65% best archetype vector + 35% custom Club DNA pillar slider composite
-  const vectorScore = Math.round(bestArchRaw * 0.65 + customPillarComposite * 0.35);
+  const vectorScore =
+    bestArchRaw !== null && customPillarComposite !== null
+      ? Math.round(bestArchRaw * 0.65 + customPillarComposite * 0.35)
+      : bestArchRaw !== null
+        ? bestArchRaw
+        : Math.round(customPillarComposite!);
 
   // 3. Division Benchmark Calibration (Hybrid 80% Vector / 20% Division Z-Delta)
   let divisionCalibrationBonus = 0;
@@ -322,8 +398,9 @@ export function evaluatePlayerClubDna(
     let count = 0;
     for (const k of benchKeys) {
       const medVal = med[k];
-      if (typeof medVal === 'number' && medVal > 0) {
-        deltaSum += readAttr(attrs, k) - medVal;
+      const playerVal = readAttr(attrs, k);
+      if (typeof medVal === 'number' && medVal > 0 && playerVal !== null) {
+        deltaSum += playerVal - medVal;
         count += 1;
       }
     }
@@ -342,10 +419,10 @@ export function evaluatePlayerClubDna(
     overallDnaScore,
     vectorScore,
     divisionCalibrationBonus,
-    bestArchetypeId: bestDef.id,
-    bestArchetypeLabel: bestDef.label,
-    bestArchetypeShortLabel: bestDef.shortLabel,
-    badgeTone: bestDef.badgeTone,
+    bestArchetypeId: bestDef?.id ?? null,
+    bestArchetypeLabel: bestDef?.label ?? 'Unrated',
+    bestArchetypeShortLabel: bestDef?.shortLabel ?? 'Unrated',
+    badgeTone: bestDef?.badgeTone ?? pool[0].badgeTone,
     pillarScores,
     keyAttrChips: bestChips,
   };

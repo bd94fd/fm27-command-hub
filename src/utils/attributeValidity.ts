@@ -46,3 +46,55 @@ export function readStaffAttribute<T extends object>(
   if (!attrs) return null;
   return readValidAttribute((attrs as Record<string, unknown>)[key]);
 }
+
+const SCOUT_KEY_FALLBACK_MAP: Readonly<Record<string, string>> = {
+  pace: 'keyPace',
+  stamina: 'keyStamina',
+  decisions: 'keyDecision',
+  vision: 'keyVision',
+};
+
+/**
+ * Reads a valid 1..20 attribute from an attribute map, falling back to validated
+ * scout `key*` fields (`keyPace`, `keyStamina`, `keyDecision`, `keyVision`) when
+ * the canonical attribute is absent or invalid.
+ */
+export function readAttributeWithScoutFallback(
+  attrs: object | null | undefined,
+  key: string,
+): number | null {
+  if (!attrs) return null;
+  const record = attrs as Record<string, unknown>;
+  const direct = readValidAttribute(record[key]);
+  if (direct !== null) return direct;
+  const fallbackKey = SCOUT_KEY_FALLBACK_MAP[key];
+  if (fallbackKey) {
+    return readValidAttribute(record[fallbackKey]);
+  }
+  return null;
+}
+
+/**
+ * Parses an FM appearance string (e.g. `"12 (3)"`, `"0 (2)"`, `"0 (0)"`, `"0"`, `"--"`)
+ * or numeric count into total recorded appearances (starts + sub appearances).
+ */
+export function parseAppearanceCount(apps: unknown): number {
+  if (typeof apps === 'number') {
+    return Number.isFinite(apps) && apps > 0 ? Math.floor(apps) : 0;
+  }
+  if (typeof apps !== 'string') return 0;
+  const matches = apps.match(/\d+/g);
+  if (!matches) return 0;
+  let total = 0;
+  for (let i = 0; i < matches.length; i++) {
+    total += Number(matches[i]);
+  }
+  return total;
+}
+
+/**
+ * Returns true only when an appearance value records at least one start or sub appearance.
+ */
+export function hasRecordedAppearances(apps: unknown): boolean {
+  return parseAppearanceCount(apps) > 0;
+}

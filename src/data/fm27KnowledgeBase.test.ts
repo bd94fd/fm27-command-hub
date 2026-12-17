@@ -194,12 +194,16 @@ test('Pass 1: scorePlayerForFm27Role & rankSquadForFm27Role rank natural positio
     rushingOut: 2,
   });
 
+  const gkSk = scorePlayerForFm27Role(gk, sweeperKeeper);
+  const stSk = scorePlayerForFm27Role(st, sweeperKeeper);
   assert.ok(
-    scorePlayerForFm27Role(gk, sweeperKeeper) > scorePlayerForFm27Role(st, sweeperKeeper),
+    gkSk !== null && stSk !== null && gkSk > stSk,
     'Natural GK must outscore Striker for Sweeper Keeper',
   );
+  const stPoacher = scorePlayerForFm27Role(st, poacher);
+  const gkPoacher = scorePlayerForFm27Role(gk, poacher);
   assert.ok(
-    scorePlayerForFm27Role(st, poacher) > scorePlayerForFm27Role(gk, poacher),
+    stPoacher !== null && gkPoacher !== null && stPoacher > gkPoacher,
     'Natural Striker must outscore GK for Poacher',
   );
 

@@ -76,8 +76,8 @@ export function buildPlayerCardModel({
   const oopRoleObj = FM27_ROLES.find(
     (r) => r.phase === 'Out of Possession' && r.name === effectiveOopRole,
   );
-  const ipFitScore = ipRoleObj ? scorePlayerForFm27Role(player, ipRoleObj) : 75;
-  const oopFitScore = oopRoleObj ? scorePlayerForFm27Role(player, oopRoleObj) : 75;
+  const ipFitScore = ipRoleObj ? scorePlayerForFm27Role(player, ipRoleObj) : null;
+  const oopFitScore = oopRoleObj ? scorePlayerForFm27Role(player, oopRoleObj) : null;
 
   const keyGrid: PlayerCardKeyTile[] = isGoalkeeper
     ? [
@@ -114,8 +114,8 @@ export function buildPlayerCardModel({
     name: player.name,
     starLine: `${formatStarRating(player.ability)} / ${formatStarRating(player.potential)} Pot  ·  ${player.position}`,
     metaLine: `Age ${formatAge(player.age)} · ${formatNation(player.nation)} · ${player.preferredFoot || 'Right'} Foot · ${player.personality} · ${formatWeeklyWage(player.wagePw, currencySymbol)} (exp ${formatContractExpiry(player.expires)})`,
-    ipLine: `IN POSSESSION (IP): ${effectiveIpRole || player.ipRole} (${ipFitScore}% Fit)`,
-    oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore}% Fit)`,
+    ipLine: `IN POSSESSION (IP): ${effectiveIpRole || player.ipRole} (${ipFitScore !== null ? `${ipFitScore}% Fit` : 'Unrated'})`,
+    oopLine: `OUT OF POSSESSION (OOP): ${effectiveOopRole || player.oopRole} (${oopFitScore !== null ? `${oopFitScore}% Fit` : 'Unrated'})`,
     engineSummary: `Physical ${analysis.physical.score !== null ? `${analysis.physical.score}/100` : '--'} (${analysis.physical.tier}) · Speed ${analysis.physical.speedIndex !== null ? `${analysis.physical.speedIndex}/100` : '--'} · Aerial ${analysis.physical.aerialIndex !== null ? `${analysis.physical.aerialIndex}/100` : '--'} · Durability: ${analysis.physical.durability.tier}`,
     keyGrid,
     badgeLine:
