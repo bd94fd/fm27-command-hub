@@ -53,6 +53,8 @@ interface AppHeaderProps {
   isImportingBackup?: boolean;
   isClearingMemory?: boolean;
   usageSignalsEnabled?: boolean;
+  canPromptInstall?: boolean;
+  isInstalled?: boolean;
   quickFmInputRef: React.RefObject<HTMLInputElement | null>;
   backupInputRef: React.RefObject<HTMLInputElement | null>;
   onSelectTab: (tab: AppActiveTabId) => void;
@@ -68,6 +70,7 @@ interface AppHeaderProps {
   onOpenKnowledgeBase: () => void;
   onOpenShare: () => void;
   onExportBackup: () => void;
+  onPromptInstall?: () => void;
   onResetMemory: () => void;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   onExitDemoMode?: () => void;
@@ -97,6 +100,8 @@ export function AppHeader({
   isImportingBackup = false,
   isClearingMemory = false,
   usageSignalsEnabled,
+  canPromptInstall = false,
+  isInstalled = false,
   quickFmInputRef,
   backupInputRef,
   onSelectTab,
@@ -112,6 +117,7 @@ export function AppHeader({
   onOpenKnowledgeBase,
   onOpenShare,
   onExportBackup,
+  onPromptInstall,
   onResetMemory,
   onCancelResetMemory,
   onExitDemoMode,
@@ -568,6 +574,26 @@ export function AppHeader({
                       )}
                       <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
                     </button>
+
+                    {canPromptInstall && !isInstalled && onPromptInstall && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOverflowOpen(false);
+                          onPromptInstall();
+                        }}
+                        aria-label="Install App: install FM27 Command Hub for offline access"
+                        title="Install FM27 Command Hub as a desktop app"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                      >
+                        <Download
+                          className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Install App</span>
+                      </button>
+                    )}
 
                     <div
                       role="separator"
