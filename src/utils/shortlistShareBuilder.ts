@@ -97,7 +97,9 @@ function inferVerdictTier(target: RecruitmentTarget, fitPct: number | null): str
     if (fitPct >= 66) return 'Watchlist';
     return 'Depth Option';
   }
-  return target.shortlistOrigin === 'manual_tracked' ? 'Tracked' : 'Shortlisted';
+  if (target.shortlistOrigin === 'manual_tracked') return 'Tracked';
+  if (target.shortlistOrigin === 'save_market_scan') return 'Expiring Market';
+  return 'Shortlisted';
 }
 
 function recruitmentTargetToShareItem(

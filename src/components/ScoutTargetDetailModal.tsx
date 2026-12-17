@@ -232,8 +232,13 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               {target.primaryPosition}
             </span>
             {target.shortlistOrigin === 'in_game_shortlist' && (
-              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-1.5 py-0.5 type-label font-bold uppercase tracking-wide text-sky-300">
+              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 type-label font-bold uppercase tracking-wide text-sky-300">
                 In-Game Shortlist
+              </span>
+            )}
+            {target.shortlistOrigin === 'save_market_scan' && (
+              <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 type-label font-bold uppercase tracking-wide text-emerald-300">
+                Expiring Market
               </span>
             )}
             <span className="text-xs text-slate-400">

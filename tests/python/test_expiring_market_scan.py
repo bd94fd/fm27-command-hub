@@ -1,0 +1,422 @@
+"""Unit tests for Roadmap R368 — Bounded expiring-contract market scan.
+
+Verifies:
+1. Bounded wall-clock budget enforcement and 250-target cap.
+2. Exclusion of managed squad UIDs, club team IDs, managed club UID, and in-game shortlist UIDs.
+3. Prioritization by club-relative wage affordability and expiry urgency.
+4. Strict ZERO raw CA/PA and ZERO hidden attribute keys on every `save_market_scan` target.
+5. Fast Sync skip vs Full Sync execution in `step_3_4_market_scan_and_release_gamedb`,
+   including `game_db` borrow release before Stage 4.
+6. Byte-level `extract_expiring_market_scan_fast` scanning of `GAME_DB_SECTION` with
+   `player_records` and `contract_layout` offsets.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import date
+import importlib.util
+import json
+import os
+import struct
+import sys
+import types
+import unittest
+from unittest import mock
+
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+PUBLIC_DIR = os.path.join(REPO_ROOT, "public")
+
+
+def _install_stub_fmsave() -> types.ModuleType:
+    if "fmsave" in sys.modules:
+        return sys.modules["fmsave"]
+    try:
+        import fmsave
+
+        return fmsave
+    except Exception:
+        pass
+    mod = types.ModuleType("fmsave")
+    mod.__version__ = "0.18.6"
+    mod.open = lambda *_a, **_kw: None  # type: ignore[attr-defined]
+    sys.modules["fmsave"] = mod
+    return mod
+
+
+def _load_module(name: str, file_path: str) -> types.ModuleType:
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, file_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_install_stub_fmsave()
+adapter = _load_module("fm_fmsave_adapter", os.path.join(PUBLIC_DIR, "fm_fmsave_adapter.py"))
+mapper = _load_module("fm_save_mapper_r368_test", os.path.join(PUBLIC_DIR, "fm-save-mapper.py"))
+
+
+def _pack_fm_date(d: date) -> bytes:
+    day_of_year = d.timetuple().tm_yday
+    return struct.pack("<HH", day_of_year & 0x1FF, d.year)
+
+
+def _make_player_obj(
+    uid: int,
+    name: str,
+    *,
+    club_uid: int | None = 999,
+    club_name: str | None = "Rival FC",
+    team_id: int | None = 5000,
+    wage: int = 20_000,
+    contract_end: date | None = date(2027, 6, 30),
+    is_free_agent: bool = False,
+    age: int = 24,
+    pos: str = "MC",
+) -> types.SimpleNamespace:
+    if is_free_agent:
+        club_uid = None
+        club_name = None
+        team_id = 0
+        contract = None
+    else:
+        contract = types.SimpleNamespace(end=contract_end, wage=wage)
+    return types.SimpleNamespace(
+        uid=uid,
+        name=name,
+        age=age,
+        position=pos,
+        natural_positions=[pos],
+        accomplished_positions=[],
+        club_uid=club_uid,
+        club_name=club_name,
+        team_id=team_id,
+        contract=contract,
+        wage=wage,
+        # Intentionally attach prohibited raw fields to prove they are never emitted
+        ca=165,
+        pa=182,
+        current_ability=165,
+        potential_ability=182,
+        internal_reliability=19,
+        hidden_personality={"professionalism": 18},
+        attributes=types.SimpleNamespace(
+            pace=14,
+            vision=15,
+            decisions=14,
+            stamina=15,
+            passing=15,
+            determination=16,
+            ca=165,
+            pa=182,
+        ),
+        personality=types.SimpleNamespace(
+            professionalism=18,
+            consistency=16,
+            important_matches=15,
+        ),
+    )
+
+
+def _assert_zero_prohibited_keys(node: object, path: str = "root") -> None:
+    prohibited = {
+        "ca",
+        "pa",
+        "current_ability",
+        "currentability",
+        "potential_ability",
+        "potentialability",
+        "internal_reliability",
+        "internalreliability",
+        "hidden_personality",
+        "hiddenpersonality",
+    }
+    if isinstance(node, dict):
+        for k, v in node.items():
+            assert str(k).lower() not in prohibited, f"Prohibited key {k!r} leaked at {path}"
+            _assert_zero_prohibited_keys(v, f"{path}.{k}")
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            _assert_zero_prohibited_keys(item, f"{path}[{i}]")
+
+
+class TestExpiringMarketScan(unittest.TestCase):
+    def setUp(self) -> None:
+        mapper.step_close()
+
+    def tearDown(self) -> None:
+        mapper.step_close()
+
+    def test_decode_fm_game_date_and_priority_ordering(self) -> None:
+        raw = _pack_fm_date(date(2027, 6, 30))
+        self.assertEqual(adapter._decode_fm_game_date(raw, 0, len(raw)), date(2027, 6, 30))
+        self.assertIsNone(adapter._decode_fm_game_date(b"\x00\x00\x00\x00", 0, 4))
+
+        # Club wage cap 50k: affordable free agent < affordable 4m Bosman < affordable 10m < expensive 4m
+        fa_key = adapter._market_candidate_priority_key(True, 0, 0, 50_000)
+        bosman_affordable = adapter._market_candidate_priority_key(False, 4, 35_000, 50_000)
+        exp12_affordable = adapter._market_candidate_priority_key(False, 10, 35_000, 50_000)
+        bosman_over_cap = adapter._market_candidate_priority_key(False, 4, 150_000, 50_000)
+        self.assertLess(fa_key, bosman_affordable)
+        self.assertLess(bosman_affordable, exp12_affordable)
+        self.assertLess(exp12_affordable, bosman_over_cap)
+
+    def test_full_sync_vs_fast_sync_and_exclusions_in_step_3_4(self) -> None:
+        clock = date(2027, 1, 15)
+        squad_player = _make_player_obj(101, "Own Squad Star", club_uid=10, team_id=1001, contract_end=date(2027, 6, 30))
+        club_team_player = _make_player_obj(102, "Own U21 Star", club_uid=99, team_id=1002, contract_end=date(2027, 6, 30))
+        shortlist_player = _make_player_obj(201, "Shortlisted Target", club_uid=20, team_id=2001, contract_end=date(2027, 6, 30))
+        bosman_affordable = _make_player_obj(301, "Bosman Bargain", club_uid=30, team_id=3001, wage=30_000, contract_end=date(2027, 6, 30))
+        free_agent = _make_player_obj(302, "Free Agent Gem", is_free_agent=True)
+        exp12_expensive = _make_player_obj(303, "Expensive Expiring", club_uid=31, team_id=3002, wage=180_000, contract_end=date(2027, 11, 30))
+        long_contract = _make_player_obj(304, "Long Deal Player", club_uid=32, team_id=3003, wage=20_000, contract_end=date(2029, 6, 30))
+
+        class _FakeSave:
+            def shortlist(self):
+                return [shortlist_player]
+
+            def market_scan_candidates(self):
+                return [
+                    squad_player,
+                    club_team_player,
+                    shortlist_player,
+                    exp12_expensive,
+                    bosman_affordable,
+                    free_agent,
+                    long_contract,
+                ]
+
+        # Full Sync: runs market scan, excludes squad / club_team_ids / shortlist / >12m contracts
+        mapper._STATE["save"] = _FakeSave()
+        mapper._STATE["club_uid"] = 10
+        mapper._STATE["game_date"] = clock
+        mapper._STATE["club_team_ids"] = {1001, 1002}
+        mapper._STATE["players_out"] = [{"uid": 101, "wagePw": 45_000}]
+
+        exited_borrow = {"called": False}
+
+        def _fake_exit_borrow() -> None:
+            exited_borrow["called"] = True
+
+        with mock.patch.object(mapper, "_exit_game_db_borrow", side_effect=_fake_exit_borrow):
+            summary = json.loads(mapper.step_3_4_market_scan_and_release_gamedb(fast_sync=False))
+
+        self.assertTrue(exited_borrow["called"])
+        self.assertFalse(summary["marketScanSkipped"])
+        self.assertEqual(summary["inGameTargets"], 1)
+        self.assertEqual(summary["marketScanTargets"], 3)
+        self.assertEqual(summary["recruitmentTargets"], 4)
+
+        targets = mapper._STATE["recruitment_targets"]
+        in_game = [t for t in targets if t["shortlistOrigin"] == "in_game_shortlist"]
+        market = [t for t in targets if t["shortlistOrigin"] == "save_market_scan"]
+        self.assertEqual([t["uid"] for t in in_game], [201])
+        # Free agent first, then affordable Bosman <=6m, then expensive 11m
+        self.assertEqual([t["uid"] for t in market], [302, 301, 303])
+        _assert_zero_prohibited_keys(targets)
+
+        # Fast Sync: skips whole-save market scan while preserving in-game shortlist
+        mapper.step_close()
+        mapper._STATE["save"] = _FakeSave()
+        mapper._STATE["club_uid"] = 10
+        mapper._STATE["game_date"] = clock
+        mapper._STATE["club_team_ids"] = {1001, 1002}
+        mapper._STATE["players_out"] = [{"uid": 101, "wagePw": 45_000}]
+
+        fast_summary = json.loads(mapper.step_3_4_market_scan_and_release_gamedb(fast_sync=True))
+        self.assertTrue(fast_summary["marketScanSkipped"])
+        self.assertEqual(fast_summary["inGameTargets"], 1)
+        self.assertEqual(fast_summary["marketScanTargets"], 0)
+        self.assertEqual(
+            [t["shortlistOrigin"] for t in mapper._STATE["recruitment_targets"]],
+            ["in_game_shortlist"],
+        )
+
+    def test_250_target_cap_enforced(self) -> None:
+        clock = date(2027, 1, 15)
+        candidates = [
+            _make_player_obj(
+                1000 + i,
+                f"Expiring Player {i}",
+                club_uid=500 + i,
+                team_id=9000 + i,
+                wage=10_000 + i * 100,
+                contract_end=date(2027, 6, 30),
+            )
+            for i in range(320)
+        ]
+
+        class _ManySave:
+            def market_scan_candidates(self):
+                return candidates
+
+        results = mapper._extract_expiring_market_scan(
+            _ManySave(),
+            club_uid=10,
+            game_date=clock,
+            existing_shortlist_uids=set(),
+            time_budget_s=6.0,
+            max_targets=250,
+        )
+        self.assertEqual(len(results), 250)
+        self.assertTrue(all(t["shortlistOrigin"] == "save_market_scan" for t in results))
+        _assert_zero_prohibited_keys(results)
+
+    def test_byte_level_adapter_scan_and_wall_clock_budget_cap(self) -> None:
+        clock = date(2027, 1, 15)
+        tag = b"\x01\x00\x6c\x07"
+        # Build a synthetic game_db buffer with 3 player records:
+        # pos 0 (uid 501, pindex 0): expiring in 5m (2027-06-30), external team 7001
+        # pos 1 (uid 502, pindex 1): free agent (team_id=0), external
+        # pos 2 (uid 503, pindex 2): managed club team_id=1001 (must be excluded)
+        buf = bytearray(512)
+        rec_offsets = [64, 192, 320]
+        team_off = 8
+        # Write player record team_ids
+        struct.pack_into("<I", buf, rec_offsets[0] + team_off, 7001)
+        struct.pack_into("<I", buf, rec_offsets[1] + team_off, 0xFFFFFFFF)  # unattached FA
+        struct.pack_into("<I", buf, rec_offsets[2] + team_off, 1001)  # own club team
+
+        # Write a contract chain record for pos 0 at offset 120, with tail at 120 - 32 = 88
+        chain_off = 120
+        tail_off = chain_off - 32
+        buf[tail_off + 0] = 0xAA  # sentinel byte
+        struct.pack_into("<I", buf, tail_off + 1, 0x11223344)  # sentinel word
+        buf[tail_off + 5] = 0  # event_count == 0
+        buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(date(2027, 6, 30))
+        buf[chain_off : chain_off + 4] = tag
+        struct.pack_into("<I", buf, chain_off + 4, 1)  # selector = pindex + 1 = 1 -> pindex 0
+        struct.pack_into("<I", buf, chain_off + 8, 7001)  # contract team_id
+        struct.pack_into("<I", buf, chain_off + 12, 25_000)  # wage
+
+        game_db_bytes = bytes(buf)
+
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=[0, 1, 2],
+            uids=[501, 502, 503],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            chain_window_start_offset=-30,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+
+        decoded_by_off = {
+            rec_offsets[0]: _make_player_obj(
+                501, "Byte Scanned Bosman", club_uid=70, team_id=7001, wage=25_000, contract_end=date(2027, 6, 30)
+            ),
+            rec_offsets[1]: _make_player_obj(502, "Byte Scanned FA", is_free_agent=True),
+            rec_offsets[2]: _make_player_obj(
+                503, "Own Club Excluded", club_uid=10, team_id=1001, contract_end=date(2027, 6, 30)
+            ),
+        }
+
+        class _FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                return decoded_by_off[off], None
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                game_date=clock,
+                section_schemas={"game_db": None},
+                build="27.2.0+2531741",
+                file_name="test.fm",
+            )
+
+            @contextmanager
+            def section(self, _name):
+                yield game_db_bytes
+
+            def club_index(self):
+                return types.SimpleNamespace(club_by_uid={})
+
+            def player_records(self):
+                return pr
+
+            def name_pools(self):
+                return None
+
+        fake_save = types.SimpleNamespace(_context=_FakeCtx())
+
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = object
+        fake_layouts_mod.PersonBlockLayout = object
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(
+            layout=contract_layout
+        )
+
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: _FakeDecoder()
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._layouts": fake_layouts_mod,
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.player_scan": fake_pscan_mod,
+                "fmsave.readers.players": fake_players_mod,
+            },
+        ):
+            results = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state={"club_team_ids": {1001}},
+                squad_uids=set(),
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=250,
+            )
+            self.assertEqual([t["uid"] for t in results], [502, 501])
+            self.assertTrue(all(t["shortlistOrigin"] == "save_market_scan" for t in results))
+
+            # Simulate wall-clock budget exhaustion: monotonic jumps past 4.0s immediately after t0
+            ticks = iter([100.0, 105.0, 106.0, 107.0])
+            timed_out = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state={"club_team_ids": {1001}},
+                squad_uids=set(),
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=250,
+                monotonic_fn=lambda: next(ticks, 200.0),
+            )
+            self.assertEqual(timed_out, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

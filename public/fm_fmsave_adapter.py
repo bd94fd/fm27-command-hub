@@ -11,8 +11,9 @@ all `fmsave` internal imports are deferred to function bodies.
 
 from __future__ import annotations
 
+import calendar
 from collections import Counter
-from datetime import date, time as dt_time
+from datetime import date, time as dt_time, timedelta
 import gc
 import re
 import struct
@@ -744,6 +745,366 @@ def extract_manager_shortlist_fast(
             return results
     except Exception as exc:
         record_warning(f"shortlist_extract: {type(exc).__name__}")
+        return []
+
+
+def _decode_fm_game_date(buf: Any, offset: int, buf_len: int) -> date | None:
+    """Decode a 4-byte FM packed game date (u16 day_of_year + u16 year) without private imports."""
+    if offset < 0 or offset + 4 > buf_len:
+        return None
+    packed, year = struct.unpack_from("<HH", buf, offset)
+    day_of_year = packed & 0x1FF
+    if year < 1900 or year > 2200:
+        return None
+    max_day = 366 if calendar.isleap(year) else 365
+    if day_of_year < 1 or day_of_year > max_day:
+        return None
+    return date(year, 1, 1) + timedelta(days=day_of_year - 1)
+
+
+def _locate_contract_tail_end_date(
+    game_db: Any,
+    chain_tag_off: int,
+    db_len: int,
+    *,
+    tail_base_offset: int,
+    tail_step_bytes: int,
+    tail_max_event_count: int,
+    sentinel_byte_off: int,
+    sentinel_byte_val: int,
+    sentinel_word_off: int,
+    sentinel_word_val: int,
+    event_count_off: int,
+    end_off: int,
+    u32_unpack: Callable[[Any, int], tuple[int, ...]],
+) -> date | None:
+    """Locate a contract chain record's tail block and decode its contract end date."""
+    for event_count in range(tail_max_event_count + 1):
+        tail_off = chain_tag_off - tail_base_offset - tail_step_bytes * event_count
+        if tail_off < 0:
+            break
+        sb_pos = tail_off + sentinel_byte_off
+        sw_pos = tail_off + sentinel_word_off
+        ev_pos = tail_off + event_count_off
+        end_pos = tail_off + end_off
+        if (
+            sb_pos < 0
+            or sw_pos < 0
+            or ev_pos < 0
+            or end_pos < 0
+            or sb_pos >= db_len
+            or sw_pos + 4 > db_len
+            or ev_pos >= db_len
+            or end_pos + 4 > db_len
+        ):
+            continue
+        if (
+            game_db[sb_pos] == sentinel_byte_val
+            and u32_unpack(game_db, sw_pos)[0] == sentinel_word_val
+            and game_db[ev_pos] == event_count
+        ):
+            return _decode_fm_game_date(game_db, end_pos, db_len)
+    return None
+
+
+def _market_candidate_priority_key(
+    is_free_agent: bool,
+    months_left: int,
+    wage_pw: int,
+    club_wage_cap_pw: int,
+) -> tuple[int, int, int, int]:
+    """Rank expiring-contract & free-agent candidates by club-relative wage affordability
+    and expiry urgency (lower tuple = higher priority)."""
+    if is_free_agent or wage_pw <= 0:
+        affordability_tier = 0
+    elif club_wage_cap_pw > 0:
+        if wage_pw <= club_wage_cap_pw:
+            affordability_tier = 0
+        elif wage_pw <= int(club_wage_cap_pw * 1.35):
+            affordability_tier = 1
+        else:
+            affordability_tier = 2
+    else:
+        affordability_tier = 0
+
+    if is_free_agent:
+        urgency_tier = 0
+    elif months_left <= 6:
+        urgency_tier = 1
+    else:
+        urgency_tier = 2
+
+    return (affordability_tier, urgency_tier, max(0, months_left), max(0, wage_pw))
+
+
+def extract_expiring_market_scan_fast(
+    save: Any,
+    club_uid: int | None,
+    game_date: Any,
+    state: dict[str, Any],
+    *,
+    squad_uids: set[int],
+    existing_shortlist_uids: set[int],
+    nation_lookup: dict[int, str],
+    build_shortlist_target: Callable[[Any, Any, dict[int, str], Any], dict[str, Any] | None],
+    club_wage_cap_pw: int = 0,
+    time_budget_s: float = 4.0,
+    max_targets: int = 250,
+    resolve_club_team_ids: Callable[[Any, int | None], set[int]] = _default_resolve_club_team_ids,
+    record_warning: Callable[[str], None] = _noop_warning,
+    monotonic_fn: Callable[[], float] = time.monotonic,
+) -> list[dict[str, Any]]:
+    """Bounded read-only scan of GAME_DB_SECTION while warm in memory to surface external
+    free agents and contracts expiring within 12 months.
+
+    Pre-filters via `player_records` and `contract_layout` offsets without decoding all
+    160k players, excludes managed squad / club team IDs / manager's in-game shortlist,
+    and terminates immediately when `time_budget_s` or `max_targets` is reached."""
+    ctx = getattr(save, "_context", None)
+    if ctx is None or max_targets <= 0 or time_budget_s <= 0:
+        return []
+    try:
+        from fmsave._layouts import ContractLayout, PersonBlockLayout, find_layout
+        from fmsave._save import GAME_DB_SECTION
+        from fmsave.readers.player_scan import window_end
+        from fmsave.readers.players import build_player_decoder
+
+        t0 = monotonic_fn()
+        save_info = ctx.info
+        clock = game_date or save_info.game_date
+        if clock is None:
+            return []
+        clock_date = clock.date() if hasattr(clock, "date") and callable(clock.date) else clock
+        if not isinstance(clock_date, date):
+            return []
+        cutoff_12m = clock_date + timedelta(days=366)
+
+        game_db_schema = save_info.section_schemas.get(GAME_DB_SECTION)
+        with ctx.section(GAME_DB_SECTION) as game_db:
+            ci = ctx.club_index()
+            pr = ctx.player_records()
+            np = ctx.name_pools()
+            record_offsets = pr.record_offsets
+            if not record_offsets:
+                return []
+
+            person_layout = find_layout(
+                PersonBlockLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            contract_layout = find_layout(
+                ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
+            ).layout
+            decoder = build_player_decoder(
+                pr.layout, ci, np, clock, person_layout, contract_layout, save_info.file_name
+            )
+
+            db_len = len(game_db)
+            ambiguous = pr.ambiguous_positions
+            last_pos = len(record_offsets) - 1
+            club_team_ids = state.get("club_team_ids") or resolve_club_team_ids(ci, club_uid)
+            excluded_uids = set(squad_uids) | set(existing_shortlist_uids)
+            u32_unpack = struct.Struct("<I").unpack_from
+            team_off = getattr(pr.layout, "team_id_offset", None)
+            uids_arr = getattr(pr, "uids", ())
+
+            # Candidate map: pos -> (is_free_agent, months_left, wage_raw)
+            candidates: dict[int, tuple[bool, int, int]] = {}
+            max_candidates = max_targets * 3
+            contract_phase_budget = time_budget_s * 0.55
+            free_agent_phase_budget = time_budget_s * 0.72
+
+            tag_bytes = getattr(contract_layout, "tag", b"")
+            c_tid_off = getattr(contract_layout, "team_id_offset", None)
+            c_sel_off = getattr(contract_layout, "selector_offset", None)
+            c_wage_off = getattr(contract_layout, "wage_offset", None)
+            c_win_start = getattr(contract_layout, "chain_window_start_offset", -30)
+            tail_base_off = getattr(contract_layout, "tail_base_offset", None)
+            tail_step = getattr(contract_layout, "tail_step_bytes", None)
+            tail_max_ev = getattr(contract_layout, "tail_max_event_count", 0)
+            sb_off = getattr(contract_layout, "tail_sentinel_byte_offset", None)
+            sb_val = getattr(contract_layout, "tail_sentinel_byte_value", None)
+            sw_off = getattr(contract_layout, "tail_sentinel_word_offset", None)
+            sw_val = getattr(contract_layout, "tail_sentinel_word_value", None)
+            ev_off = getattr(contract_layout, "tail_event_count_offset", None)
+            end_off = getattr(contract_layout, "tail_end_offset", None)
+
+            # Phase A: Bounded byte-level scan of contract_layout tags for expiring <=12m players
+            if (
+                isinstance(tag_bytes, (bytes, bytearray))
+                and len(tag_bytes) > 0
+                and isinstance(c_tid_off, int)
+                and isinstance(c_sel_off, int)
+                and isinstance(tail_base_off, int)
+                and isinstance(tail_step, int)
+                and isinstance(sb_off, int)
+                and isinstance(sb_val, int)
+                and isinstance(sw_off, int)
+                and isinstance(sw_val, int)
+                and isinstance(ev_off, int)
+                and isinstance(end_off, int)
+            ):
+                pindex_to_pos = {
+                    pi: idx_pos
+                    for idx_pos, pi in enumerate(pr.pindexes)
+                    if idx_pos not in ambiguous
+                }
+                scan_start = max(0, record_offsets[0] + int(c_win_start))
+                scan_end = window_end(pr, last_pos, db_len)
+                pat = re.compile(re.escape(bytes(tag_bytes)))
+
+                for mo in pat.finditer(game_db, scan_start, scan_end):
+                    if (
+                        len(candidates) >= max_candidates
+                        or (monotonic_fn() - t0) >= contract_phase_budget
+                    ):
+                        break
+                    chain_tag_off = mo.start()
+                    sel_pos = chain_tag_off + c_sel_off
+                    tid_pos = chain_tag_off + c_tid_off
+                    if (
+                        sel_pos < 0
+                        or tid_pos < 0
+                        or sel_pos + 4 > db_len
+                        or tid_pos + 4 > db_len
+                    ):
+                        continue
+                    pindex = u32_unpack(game_db, sel_pos)[0] - 1
+                    pos_cand = pindex_to_pos.get(pindex)
+                    if pos_cand is None:
+                        continue
+                    if pos_cand < len(uids_arr) and uids_arr[pos_cand] in excluded_uids:
+                        continue
+                    rec_team_id = (
+                        u32_unpack(game_db, record_offsets[pos_cand] + team_off)[0]
+                        if isinstance(team_off, int)
+                        and record_offsets[pos_cand] + team_off + 4 <= db_len
+                        else None
+                    )
+                    contract_team_id = u32_unpack(game_db, tid_pos)[0]
+                    if (
+                        (rec_team_id is not None and rec_team_id in club_team_ids)
+                        or contract_team_id in club_team_ids
+                    ):
+                        continue
+
+                    end_dt = _locate_contract_tail_end_date(
+                        game_db,
+                        chain_tag_off,
+                        db_len,
+                        tail_base_offset=tail_base_off,
+                        tail_step_bytes=tail_step,
+                        tail_max_event_count=int(tail_max_ev),
+                        sentinel_byte_off=sb_off,
+                        sentinel_byte_val=sb_val,
+                        sentinel_word_off=sw_off,
+                        sentinel_word_val=sw_val,
+                        event_count_off=ev_off,
+                        end_off=end_off,
+                        u32_unpack=u32_unpack,
+                    )
+                    if end_dt is None or end_dt < clock_date or end_dt > cutoff_12m:
+                        continue
+                    days_left = (end_dt - clock_date).days
+                    months_left = max(1, min(12, (days_left + 29) // 30))
+                    wage_raw = 0
+                    if isinstance(c_wage_off, int):
+                        w_pos = chain_tag_off + c_wage_off
+                        if 0 <= w_pos and w_pos + 4 <= db_len:
+                            wage_raw = u32_unpack(game_db, w_pos)[0]
+                            if wage_raw == 0xFFFFFFFF:
+                                wage_raw = 0
+
+                    prev = candidates.get(pos_cand)
+                    if prev is None or months_left < prev[1]:
+                        candidates[pos_cand] = (False, months_left, int(wage_raw))
+
+            # Phase B: Bounded pass over player_records for unattached free agents
+            if isinstance(team_off, int) and (monotonic_fn() - t0) < free_agent_phase_budget:
+                free_agent_cap = max(max_targets // 2, 60)
+                free_agents_found = 0
+                for idx_pos, rec_off in enumerate(record_offsets):
+                    if (
+                        free_agents_found >= free_agent_cap
+                        or len(candidates) >= max_candidates + free_agent_cap
+                        or (monotonic_fn() - t0) >= free_agent_phase_budget
+                    ):
+                        break
+                    if idx_pos in ambiguous or idx_pos in candidates:
+                        continue
+                    if idx_pos < len(uids_arr) and uids_arr[idx_pos] in excluded_uids:
+                        continue
+                    t_pos = rec_off + team_off
+                    if t_pos < 0 or t_pos + 4 > db_len:
+                        continue
+                    tid = u32_unpack(game_db, t_pos)[0]
+                    if tid in (0, 0xFFFFFFFF):
+                        candidates[idx_pos] = (True, 0, 0)
+                        free_agents_found += 1
+
+            if not candidates:
+                return []
+
+            # Phase C: Prioritize by club-relative wage affordability & expiry urgency,
+            # then decode within remaining wall-clock budget and max_targets cap.
+            ranked_positions = sorted(
+                candidates.items(),
+                key=lambda item: _market_candidate_priority_key(
+                    item[1][0], item[1][1], item[1][2], club_wage_cap_pw
+                ),
+            )
+
+            results: list[dict[str, Any]] = []
+            seen_uids: set[int] = set(excluded_uids)
+
+            for pos_cand, _cand_meta in ranked_positions:
+                if len(results) >= max_targets or (monotonic_fn() - t0) >= time_budget_s:
+                    break
+                off = record_offsets[pos_cand]
+                rec_end = window_end(pr, pos_cand, db_len)
+                try:
+                    p_obj, _ = decoder.decode(
+                        game_db,
+                        off,
+                        rec_end,
+                        is_last_record=(pos_cand == last_pos),
+                        next_record_ambiguous=(pos_cand + 1) in ambiguous,
+                        suspension_entries=(),
+                    )
+                except (ValueError, TypeError, IndexError, struct.error):
+                    continue
+
+                p_uid = _to_int(getattr(p_obj, "uid", None), 0) or 0
+                if p_uid in seen_uids:
+                    continue
+                p_club_uid = getattr(p_obj, "club_uid", None)
+                if club_uid is not None and p_club_uid == club_uid:
+                    continue
+                p_team_id = getattr(p_obj, "team_id", None)
+                if p_team_id is not None and p_team_id in club_team_ids:
+                    continue
+
+                cand = build_shortlist_target(p_obj, clock, nation_lookup, None)
+                if cand is None:
+                    continue
+                is_fa = bool(cand.get("isFreeAgent"))
+                exp_m = _to_int(cand.get("contractExpiryMonths"), 0) or 0
+                if not is_fa and not (0 < exp_m <= 12):
+                    continue
+                cand["shortlistOrigin"] = "save_market_scan"
+                seen_uids.add(p_uid)
+                results.append(cand)
+
+            results.sort(
+                key=lambda target: _market_candidate_priority_key(
+                    bool(target.get("isFreeAgent")),
+                    int(target.get("contractExpiryMonths") or 0),
+                    int(target.get("currentWagePw") or target.get("demandedWageEur") or 0),
+                    club_wage_cap_pw,
+                )
+            )
+            return results[:max_targets]
+    except Exception as exc:
+        record_warning(f"market_scan_extract: {type(exc).__name__}")
         return []
 
 
