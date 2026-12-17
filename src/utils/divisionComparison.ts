@@ -122,9 +122,8 @@ export function selectCohortPlayers(
   scope: LeagueComparisonScope,
   startingXiIds?: ReadonlySet<string> | readonly string[] | null,
 ): PlayerRecord[] {
-  if (players.length === 0) return [];
-
-  const pool = [...players];
+  const pool = players.filter((p) => !p.onTrial);
+  if (pool.length === 0) return [];
 
   const hasUnitMetadata = pool.some((p) => Boolean(p.squadUnit));
   const firstTeamCandidates = hasUnitMetadata
@@ -331,7 +330,7 @@ function clubNamesMatch(a: string, b: string): boolean {
   const normA = a.trim().toLowerCase();
   const normB = b.trim().toLowerCase();
   if (!normA || !normB) return false;
-  return normA === normB || normA.includes(normB) || normB.includes(normA);
+  return normA === normB;
 }
 
 /**
@@ -357,10 +356,11 @@ export function normalizeStandingRows(options: {
   const isManaged = (rowUid: number | null, rowClub: string): boolean => {
     if (
       typeof managedClubUid === 'number' &&
+      Number.isFinite(managedClubUid) &&
       typeof rowUid === 'number' &&
-      managedClubUid === rowUid
+      Number.isFinite(rowUid)
     ) {
-      return true;
+      return managedClubUid === rowUid;
     }
     return Boolean(managedClubName && clubNamesMatch(rowClub, managedClubName));
   };

@@ -398,3 +398,168 @@ test('R374: divisionComparison.ts and LeagueReportPanel.tsx enforce Zero Raw CA/
   assert.doesNotMatch(helperSrc, forbidden);
   assert.doesNotMatch(panelSrc, forbidden);
 });
+
+test('R406: normalizeStandingRows treats numeric clubUid as authoritative and uses exact normalized name matching', () => {
+  const baseStanding: DecodedFmSavePayload['leagueStanding'] = {
+    competitionName: 'National League',
+    position: 2,
+    totalTeams: 24,
+    played: 10,
+    won: 6,
+    drawn: 2,
+    lost: 2,
+    goalsFor: 18,
+    goalsAgainst: 10,
+    goalDiff: 8,
+    points: 20,
+    homeSplit: { played: 5, won: 4, drawn: 1, lost: 0, goalsFor: 11, goalsAgainst: 3, points: 13 },
+    awaySplit: { played: 5, won: 2, drawn: 1, lost: 2, goalsFor: 7, goalsAgainst: 7, points: 7 },
+    nextOpponentStanding: null,
+    top5: [],
+    rows: [
+      {
+        position: 1,
+        clubUid: 200,
+        clubName: 'Colchester',
+        played: 10,
+        won: 7,
+        drawn: 2,
+        lost: 1,
+        goalsFor: 20,
+        goalsAgainst: 8,
+        goalDifference: 12,
+        points: 23,
+        form: ['W', 'W', 'D', 'W', 'W'],
+      },
+      {
+        position: 2,
+        clubUid: 100,
+        clubName: 'Chester',
+        played: 10,
+        won: 6,
+        drawn: 2,
+        lost: 2,
+        goalsFor: 18,
+        goalsAgainst: 10,
+        goalDifference: 8,
+        points: 20,
+        form: ['W', 'D', 'W', 'L', 'W'],
+      },
+      {
+        position: 3,
+        clubUid: 300,
+        clubName: 'Manchester United',
+        played: 10,
+        won: 5,
+        drawn: 3,
+        lost: 2,
+        goalsFor: 15,
+        goalsAgainst: 11,
+        goalDifference: 4,
+        points: 18,
+        form: ['D', 'W', 'W', 'D', 'L'],
+      },
+      {
+        position: 4,
+        clubUid: 400,
+        clubName: 'Chester',
+        played: 10,
+        won: 5,
+        drawn: 2,
+        lost: 3,
+        goalsFor: 14,
+        goalsAgainst: 12,
+        goalDifference: 2,
+        points: 17,
+        form: ['L', 'W', 'D', 'W', 'L'],
+      },
+    ],
+  };
+
+  // With numeric UIDs: only clubUid 100 is managed, even though row 4 shares the exact name "Chester"
+  const withUids = normalizeStandingRows({
+    leagueStanding: baseStanding,
+    managedClubName: 'Chester',
+    managedClubUid: 100,
+  });
+  assert.deepEqual(
+    withUids.rows.filter((r) => r.isManagedClub).map((r) => r.clubUid),
+    [100],
+  );
+
+  // In top5 name-only fallback mode: exact normalized equality matches only Chester, not Colchester or Manchester United
+  const top5Fallback = normalizeStandingRows({
+    leagueStanding: {
+      ...baseStanding,
+      rows: undefined,
+      top5: [
+        { pos: 1, club: 'Colchester', played: 10, pts: 23, gd: 12 },
+        { pos: 2, club: 'Chester', played: 10, pts: 20, gd: 8 },
+        { pos: 3, club: 'Manchester United', played: 10, pts: 18, gd: 4 },
+      ],
+    },
+    managedClubName: '  chester ',
+  });
+  assert.equal(top5Fallback.isFallbackTop5, true);
+  assert.deepEqual(
+    top5Fallback.rows.filter((r) => r.isManagedClub).map((r) => r.clubName),
+    ['Chester'],
+  );
+});
+
+test('R406: selectCohortPlayers and buildDivisionComparison exclude onTrial players from cohorts and averages', () => {
+  const permanentForward = makePlayer({
+    id: 'fwd-perm',
+    name: 'Permanent Striker',
+    position: 'ST',
+    wagePw: 20_000,
+    attributes: { finishing: 15, pace: 15, acceleration: 15, decisions: 14 },
+  });
+  const trialistOne = makePlayer({
+    id: 'fwd-trial-1',
+    name: 'Trialist One',
+    position: 'ST',
+    onTrial: true,
+    wagePw: 0,
+    attributes: { finishing: 5, pace: 5, acceleration: 5, decisions: 5 },
+  });
+  const trialistTwo = makePlayer({
+    id: 'fwd-trial-2',
+    name: 'Trialist Two',
+    position: 'ST',
+    onTrial: true,
+    wagePw: 0,
+    attributes: { finishing: 5, pace: 5, acceleration: 5, decisions: 5 },
+  });
+
+  const baselineReport = buildDivisionComparison(
+    [permanentForward],
+    SAMPLE_BENCHMARKS,
+    'firstTeam',
+  );
+  const withTrialistsReport = buildDivisionComparison(
+    [permanentForward, trialistOne, trialistTwo],
+    SAMPLE_BENCHMARKS,
+    'firstTeam',
+  );
+
+  assert.ok(baselineReport && withTrialistsReport);
+  assert.equal(withTrialistsReport.cohortSize, 1);
+  assert.equal(withTrialistsReport.cohortSize, baselineReport.cohortSize);
+
+  const baselineFwd = baselineReport.groups.find((g) => g.group === 'FWD');
+  const withTrialistsFwd = withTrialistsReport.groups.find((g) => g.group === 'FWD');
+  assert.ok(baselineFwd && withTrialistsFwd);
+  assert.equal(withTrialistsFwd.clubSampleSize, 1);
+  assert.deepEqual(withTrialistsFwd.attributes, baselineFwd.attributes);
+
+  // Starting XI explicit slots also ignore trialists
+  const xiCohort = selectCohortPlayers([permanentForward, trialistOne], 'startingXI', [
+    'fwd-perm',
+    'fwd-trial-1',
+  ]);
+  assert.deepEqual(
+    xiCohort.map((p) => p.id),
+    ['fwd-perm'],
+  );
+});

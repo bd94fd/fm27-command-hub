@@ -13,6 +13,7 @@ import { parseFmDate } from './fmDate';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import {
+  compareProgressionSnapshots,
   FM27_PROGRESSION_ARCHIVE_KEY,
   MAX_PROGRESSION_SNAPSHOTS,
   normalizeProgressionArchive,
@@ -604,7 +605,8 @@ export function saveProgressionArchive(
 
 /**
  * Captures a new snapshot into the rolling archive, deduplicating by
- * `saveDate` and auto-pruning oldest entries on quota exhaustion.
+ * `(clubName, saveDate)`, sorting chronologically, and auto-pruning oldest
+ * entries on quota exhaustion.
  */
 export function captureProgressionSnapshot(
   saveDate: string,
@@ -643,11 +645,15 @@ export function captureProgressionSnapshot(
   }
 
   const existing = loadProgressionArchive(storage);
-  const normalizedDate = snapshot.saveDate.toLowerCase();
+  const normalizedDate = snapshot.saveDate.trim().toLowerCase();
+  const normalizedClub = snapshot.clubName.trim().toLowerCase();
   const deduped = existing.filter(
-    (entry) => entry.saveDate.trim().toLowerCase() !== normalizedDate,
+    (entry) =>
+      entry.saveDate.trim().toLowerCase() !== normalizedDate ||
+      entry.clubName.trim().toLowerCase() !== normalizedClub,
   );
   deduped.push(snapshot);
+  deduped.sort(compareProgressionSnapshots);
 
   const capped = deduped.slice(-MAX_PROGRESSION_SNAPSHOTS);
   const result = saveProgressionArchive(capped, storage);
