@@ -177,7 +177,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
   return (
     <div
       title={compactMatchStats || undefined}
-      className={`rounded-xl border ${resultHairlineBorder} bg-white dark:bg-slate-950/60 p-3 sm:p-3.5 space-y-2`}
+      className={`rounded-xl border ${resultHairlineBorder} surface-elevated p-3 sm:p-4 space-y-2`}
     >
       {/* Top Row: Clean unboxed metadata + crisp scoreline badge */}
       <div className="flex items-start justify-between gap-2">
@@ -235,14 +235,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
         </div>
 
         <span
-          className={`shrink-0 rounded-lg border px-2.5 py-1 text-sm font-mono font-bold tabular-nums whitespace-nowrap ${resultBadge}`}
+          className={`shrink-0 rounded-lg border px-3 py-1 text-sm font-mono font-bold tabular-nums whitespace-nowrap ${resultBadge}`}
         >
           {formatMatchScoreBadgeLabel(m)}
         </span>
       </div>
 
       {cupOutcomeNote && (
-        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-1.5 type-meta text-sky-900 dark:text-sky-200 leading-snug">
+        <div className="rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-1.5 type-meta text-sky-900 dark:text-sky-200 leading-snug">
           {cupOutcomeNote}
         </div>
       )}
@@ -293,7 +293,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   aria-expanded={isEditing}
                   aria-controls={editPanelId}
                   onClick={handleOpenEdit}
-                  className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap ${
                     isEditing
                       ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                       : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700'
@@ -307,7 +307,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteMatch(m.id)}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-500/40 transition cursor-pointer whitespace-nowrap"
                 >
                   <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>Delete</span>
@@ -317,7 +317,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 expanded={isDebriefOpen}
                 controlsId={debriefPanelId}
                 onClick={onToggleDebrief}
-                className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-2.5 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] inline-flex items-center justify-center gap-1 rounded-lg border px-3 py-1 type-meta font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                   isDebriefOpen
                     ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                     : 'bg-slate-100 dark:bg-slate-900/70 text-slate-800 dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-emerald-500/40'
@@ -336,14 +336,14 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
 
           {/* Desktop (desktop-shell): Complete 4-column Match Stat Grid */}
           <div className="hidden desktop-shell:grid desktop-shell:grid-cols-4 gap-1.5">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">xG Battle</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasXg ? `${m.xGFor?.toFixed(2)} – ${m.xGAgainst?.toFixed(2)}` : MISSING_VALUE}
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Shots</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {hasShots
@@ -354,7 +354,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Possession</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {m.possession !== null
@@ -363,7 +363,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
+            <div className="rounded-lg border surface-recessed px-3 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">Pass Acc.</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
                 {m.passCompletion !== null ? `${m.passCompletion}%` : MISSING_VALUE}
@@ -383,7 +383,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 aria-expanded={isEditing}
                 aria-controls={editPanelId}
                 onClick={handleOpenEdit}
-                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 cursor-pointer"
               >
                 <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Edit</span>
@@ -393,7 +393,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <button
                 type="button"
                 onClick={() => onDeleteMatch(m.id)}
-                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-700 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
                 <span>Delete</span>
@@ -403,7 +403,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               expanded={isDebriefOpen}
               controlsId={debriefPanelId}
               onClick={onToggleDebrief}
-              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 shrink-0 cursor-pointer"
             >
               <span>{isDebriefOpen ? 'Hide' : 'Debrief'}</span>
             </DisclosureButton>
@@ -465,7 +465,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           id={editPanelId}
           onSubmit={handleSaveEdit}
           data-purpose="inline-edit-panel"
-          className="rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-3.5 space-y-3"
+          className="rounded-xl border surface-recessed p-4 space-y-3"
         >
           <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
             Edit Match Details
@@ -480,7 +480,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 type="text"
                 value={draft.opponent}
                 onChange={(e) => setDraft((prev) => ({ ...prev, opponent: e.target.value }))}
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -493,7 +493,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.score}
                 onChange={(e) => setDraft((prev) => ({ ...prev, score: e.target.value }))}
                 placeholder="2 - 1"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -506,7 +506,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 onChange={(e) =>
                   setDraft((prev) => ({ ...prev, venue: e.target.value === 'H' ? 'H' : 'A' }))
                 }
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               >
                 <option value="H">Home</option>
                 <option value="A">Away</option>
@@ -525,7 +525,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                     result: e.target.value === 'W' || e.target.value === 'L' ? e.target.value : 'D',
                   }))
                 }
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               >
                 <option value="W">Win (W)</option>
                 <option value="D">Draw (D)</option>
@@ -543,7 +543,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.formation}
                 onChange={(e) => setDraft((prev) => ({ ...prev, formation: e.target.value }))}
                 placeholder="Untagged (e.g. 4-3-3 DM Wide)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
               <datalist id={formationListId}>
                 {formationSuggestions.map((f) => (
@@ -563,7 +563,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.xGFor}
                 onChange={(e) => setDraft((prev) => ({ ...prev, xGFor: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -578,7 +578,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.xGAgainst}
                 onChange={(e) => setDraft((prev) => ({ ...prev, xGAgainst: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -594,7 +594,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.possession}
                 onChange={(e) => setDraft((prev) => ({ ...prev, possession: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -610,7 +610,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.passCompletion}
                 onChange={(e) => setDraft((prev) => ({ ...prev, passCompletion: e.target.value }))}
                 placeholder="—"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -623,7 +623,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.shotsFor}
                 onChange={(e) => setDraft((prev) => ({ ...prev, shotsFor: e.target.value }))}
                 placeholder="e.g. 16 (6)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
 
@@ -636,7 +636,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                 value={draft.shotsAgainst}
                 onChange={(e) => setDraft((prev) => ({ ...prev, shotsAgainst: e.target.value }))}
                 placeholder="e.g. 7 (2)"
-                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950/60 px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
+                className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-700 surface-elevated px-3 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
               />
             </label>
           </div>
@@ -651,7 +651,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </button>
             <button
               type="submit"
-              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-3.5 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 px-4 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer"
             >
               Save Changes
             </button>
@@ -663,7 +663,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {isDebriefOpen && debrief && (
         <div
           id={debriefPanelId}
-          className="rounded-xl border border-emerald-500/30 bg-slate-50 dark:bg-slate-950/85 p-3.5 space-y-2.5 text-xs"
+          className="rounded-xl border border-emerald-500/30 surface-recessed p-4 space-y-2.5 text-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -710,7 +710,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
+            <div className="rounded-lg border surface-elevated p-3 space-y-1">
               <div className="type-label text-rose-700 dark:text-rose-300">
                 Primary Tactical Flaws
               </div>
@@ -721,7 +721,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </ul>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
+            <div className="rounded-lg border surface-elevated p-3 space-y-1">
               <div className="type-label text-sky-700 dark:text-sky-300">Dual-Phase Role Audit</div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.subOptimalRoleCombinations.map((r, idx) => (
@@ -730,7 +730,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </ul>
             </div>
 
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-2.5 space-y-1">
+            <div className="rounded-lg border surface-elevated p-3 space-y-1">
               <div className="type-label text-emerald-800 dark:text-emerald-300">
                 In-Game Adjustments
               </div>

@@ -162,7 +162,7 @@ test('R236 status palette gate: zero non-canonical hue classes outside R237-owne
   );
 });
 
-test('R236 surface & spacing ratchet: zero half-step paddings or dark nested boxes in the 7 flattened hotspots and capped repo-wide', () => {
+test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim dark nested boxes in the 13 flattened hotspots and capped repo-wide', () => {
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -171,9 +171,16 @@ test('R236 surface & spacing ratchet: zero half-step paddings or dark nested box
     'src/components/recruitment/ShortlistView.tsx',
     'src/components/player-detail/OverviewTab.tsx',
     'src/components/SaveSnapshotDiffPanel.tsx',
+    'src/components/MatchLogCard.tsx',
+    'src/components/ScoutTargetDetailModal.tsx',
+    'src/components/ClubGovernanceBanner.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx',
   ]);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
-  const darkBoxRe = /\bbg-slate-950\/(?:60|70|75|80|85|90)\b/g;
+  // Excludes bg-slate-950/75 modal backdrop scrims (already enforced to inset-0 above).
+  const darkBoxRe = /\bbg-slate-950\/(?:60|70|80|85|90)\b/g;
 
   const hotspotViolations: string[] = [];
   let totalHalfStepPaddings = 0;
@@ -200,14 +207,14 @@ test('R236 surface & spacing ratchet: zero half-step paddings or dark nested box
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236 hotspot files must stay at 0 half-step paddings and 0 bg-slate-950/* nested dark boxes',
+    'Flattened R236/R364 hotspot files must stay at 0 half-step paddings and 0 non-scrim bg-slate-950/* nested dark boxes',
   );
   assert.ok(
-    totalHalfStepPaddings <= 510,
-    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 510); use p-3 / p-4 / px-3 / py-2 instead`,
+    totalHalfStepPaddings <= 433,
+    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 433); use p-3 / p-4 / px-3 / py-2 instead`,
   );
   assert.ok(
-    totalDarkBoxes <= 281,
-    `Repo-wide bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 281); use surface-recessed / surface-strip / InlineMetricStrip instead`,
+    totalDarkBoxes <= 208,
+    `Repo-wide non-scrim bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 208); use surface-recessed / surface-strip / InlineMetricStrip instead`,
   );
 });

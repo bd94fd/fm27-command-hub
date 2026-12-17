@@ -404,7 +404,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
       : `No players have recorded values for both ${xMetric.label} and ${yMetric.label}.`;
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
+    <div className="rounded-xl border surface-elevated p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <SectionHeading level={2} scale="card" className="text-white">
@@ -436,10 +436,10 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               key={p.key}
               type="button"
               onClick={() => applyPreset(p.key)}
-              className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 activePreset === p.key
                   ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'surface-recessed text-slate-400 hover:text-slate-200'
               }`}
             >
               {p.label}
@@ -453,7 +453,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               key={g}
               type="button"
               onClick={() => setPosGroup(g)}
-              className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 posGroup === g
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -480,7 +480,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               aria-label="Select X axis metric"
               value={xAxisId}
               onChange={(e) => setXAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
             >
               {SCATTER_METRIC_GROUPS.map((group) => (
                 <optgroup key={group.id} label={group.label}>
@@ -516,7 +516,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               aria-label="Select Y axis metric"
               value={yAxisId}
               onChange={(e) => setYAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-3 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
             >
               {SCATTER_METRIC_GROUPS.map((group) => (
                 <optgroup key={group.id} label={group.label}>
@@ -566,7 +566,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               type="button"
               aria-pressed={benchmarkMode === 'starters'}
               onClick={() => setBenchmarkMode('starters')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 benchmarkMode === 'starters'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -578,7 +578,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               type="button"
               aria-pressed={benchmarkMode === 'squad'}
               onClick={() => setBenchmarkMode('squad')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 benchmarkMode === 'squad'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -681,7 +681,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   key={entry.id}
                   type="button"
                   onClick={() => onSelectPlayer?.(p)}
-                  className="w-full min-h-[52px] text-left rounded-xl border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
+                  className="w-full min-h-[52px] text-left rounded-xl border surface-recessed hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
@@ -780,7 +780,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                       viewBox={`0 0 ${width} ${height}`}
                       role="img"
                       aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
-                      className="block w-full rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+                      className="block w-full rounded-lg surface-recessed border select-none"
                     >
                       {/* Quadrant baseline crosshairs (own-squad / starters only) */}
                       <line
@@ -1003,7 +1003,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
                   const activePlayer = activeEntry.player;
                   return (
-                    <div className="rounded-xl border border-emerald-500/35 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="rounded-xl border border-emerald-500/35 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-semibold text-white truncate">
@@ -1039,7 +1039,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                   );
                 })()
               ) : (
-                <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-1.5 type-meta text-slate-400">
+                <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
                   Tap any marker to inspect player or target details &amp; quadrant verdict, or
                   switch to Ranked List.
                 </div>
@@ -1210,10 +1210,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                       ? 'text-sky-300'
                       : 'text-emerald-400';
             return (
-              <div
-                key={n.code}
-                className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-1.5"
-              >
+              <div key={n.code} className="rounded-lg border surface-recessed p-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-white">
                     {n.code}{' '}
@@ -1287,11 +1284,11 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             </div>
 
             {canFilterXi && (
-              <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/85 p-0.5 self-start shrink-0">
+              <div className="inline-flex rounded-lg border surface-recessed p-0.5 self-start shrink-0">
                 <button
                   type="button"
                   onClick={() => setPlannerScope('xi')}
-                  className={`px-2.5 py-1 rounded-md text-micro font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded-md text-micro font-semibold transition-colors ${
                     effectiveScope === 'xi'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1302,7 +1299,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 <button
                   type="button"
                   onClick={() => setPlannerScope('all')}
-                  className={`px-2.5 py-1 rounded-md text-micro font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded-md text-micro font-semibold transition-colors ${
                     effectiveScope === 'all'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1325,10 +1322,10 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     key={offset}
                     type="button"
                     onClick={() => setSelectedSeason(offset)}
-                    className={`rounded-md border px-2.5 py-1 text-micro font-medium transition-colors ${
+                    className={`rounded-md border px-3 py-1 text-micro font-medium transition-colors ${
                       isSelected
                         ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                        : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        : 'surface-recessed text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     {formatSquadPlannerSeasonLabel(offset)}{' '}
@@ -1353,7 +1350,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
               return (
                 <div
                   key={`${slot.seasonOffset}-${slot.slot}-${idx}`}
-                  className="rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-2.5 space-y-1.5"
+                  className="rounded-lg border surface-recessed p-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">

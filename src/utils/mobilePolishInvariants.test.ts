@@ -43,7 +43,7 @@ test('MatchLogCard uses crisp 1px hairline framing (zero border-l-4) and >= 44px
   const src = readSrc('src/components/MatchLogCard.tsx');
   assert.doesNotMatch(src, /border-l-4/);
   assert.match(src, /min-h-\[44px\]\s+desktop-shell:min-h-\[36px\]/);
-  assert.match(src, /bg-white\s+dark:bg-slate-950\/60/);
+  assert.match(src, /surface-elevated/);
 });
 
 test('Mobile sticky chrome (header + 4-world mobile strip) stays strictly within <= 15% of 360x800–430x932 viewports', () => {
