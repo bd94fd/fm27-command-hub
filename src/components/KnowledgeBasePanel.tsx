@@ -320,7 +320,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'mechanics'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'surface-recessed text-slate-400 hover:text-slate-200'
               }`}
             >
               <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -331,7 +331,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'roles'
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'surface-recessed text-slate-400 hover:text-slate-200'
               }`}
             >
               <Compass aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -342,7 +342,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition cursor-pointer ${
                 drawerTab === 'playbook'
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                  : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                  : 'surface-recessed text-slate-400 hover:text-slate-200'
               }`}
             >
               <BookOpen aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -459,7 +459,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                               ? tier === 'All'
                                 ? 'bg-slate-100 text-slate-900 border-white'
                                 : TIER_META[tier].badgeClass
-                              : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                              : 'surface-recessed text-slate-400 hover:text-slate-200'
                           }`}
                         >
                           {label}
@@ -500,9 +500,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               {/* Single "How Ratings & Scores Work" Reference Card (R130) */}
               <details
                 open={shouldAutoOpenRatingsGuide(query)}
-                className="group rounded-xl border border-emerald-500/30 bg-slate-950/60"
+                className="group rounded-xl border border-emerald-500/30 surface-recessed"
               >
-                <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-emerald-300 [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center gap-2">
                     <BookOpen className="h-4 w-4 shrink-0" />
                     How Ratings &amp; Scores Work
@@ -514,7 +514,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     Hide guide
                   </span>
                 </summary>
-                <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-slate-800/80">
+                <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-800/80">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {METRIC_EXPLAINER_ORDER.map((id) => {
                       const item = METRIC_EXPLAINERS[id];
@@ -524,7 +524,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       return (
                         <div
                           key={item.id}
-                          className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1"
+                          className="rounded-lg border surface-elevated p-3 space-y-1"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5">
                             <div className="text-xs font-bold text-white">{item.title}</div>
@@ -550,7 +550,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     })}
                   </div>
 
-                  <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1.5">
+                  <div className="rounded-lg border surface-elevated p-3 space-y-1.5">
                     <div className="text-xs font-bold text-white">AI Analyst Reasoning Levels</div>
                     <div className="space-y-1">
                       {ANALYST_LEVEL_OPTIONS.map((opt) => (
@@ -569,7 +569,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               {/* Knowledge Entries */}
               <div className="space-y-3">
                 {results.length === 0 ? (
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 text-center space-y-2.5">
+                  <div className="rounded-xl border surface-recessed p-5 text-center space-y-2.5">
                     <p className="text-sm font-semibold text-white">
                       No matching FM27 knowledge entries
                     </p>
@@ -605,7 +605,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         ref={(node) => {
                           cardRefs.current[entry.id] = node;
                         }}
-                        className={`rounded-xl border bg-slate-950/60 p-4 space-y-2.5 transition ${
+                        className={`rounded-xl border surface-recessed p-4 space-y-2.5 transition ${
                           isHighlighted
                             ? 'border-emerald-500/60 ring-2 ring-emerald-400/50'
                             : isDeprecatedForBuild
@@ -647,7 +647,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleJumpToReplacement(replacement)}
-                                  className="target-min inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 type-meta font-semibold text-white hover:opacity-90 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                                  className="target-min inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-0.5 type-meta font-semibold text-white hover:opacity-90 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                                 >
                                   <span>Jump to replacement: {replacement.title}</span>
                                   <span aria-hidden="true">→</span>
@@ -777,7 +777,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     value={roleSearch}
                     onChange={(e) => setRoleSearch(e.target.value)}
                     placeholder={`Search ${FM27_ROLE_CATALOG.length} FM27 IP/OOP roles or key attributes (e.g. Tracking Winger, Pressing, Pace)…`}
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                   />
                 </div>
 
@@ -800,7 +800,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         key={ph.id}
                         type="button"
                         onClick={() => setPhaseFilter(ph.id)}
-                        className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-semibold border transition cursor-pointer ${
+                        className={`target-min inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-semibold border transition cursor-pointer ${
                           phaseFilter === ph.id
                             ? ph.id === 'OOP'
                               ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -843,7 +843,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   return (
                     <div
                       key={role.id}
-                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                      className="rounded-xl border surface-recessed p-4 space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -911,7 +911,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             {topMatches.map((m) => (
                               <div
                                 key={m.player.id}
-                                className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-micro"
+                                className="rounded-lg border surface-elevated px-3 py-1.5 text-micro"
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span className="font-semibold text-slate-100 truncate">
@@ -946,7 +946,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
             </div>
           ) : (
             <div className="space-y-3" data-default-rules={PLAYBOOK_V2_REFERENCE_RULES.length}>
-              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-1">
+              <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 space-y-1">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
                   <BookOpen aria-hidden="true" className="h-4 w-4 text-amber-300" />
                   Personal Playbook — Manager Rules &amp; Preferences

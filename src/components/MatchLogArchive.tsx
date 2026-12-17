@@ -554,7 +554,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       {matches.length > 0 && (
         <div
           data-surface="recessed"
-          className="space-y-2 sm:space-y-3 md:rounded-xl md:border md:surface-recessed md:p-3.5"
+          className="space-y-2 sm:space-y-3 md:rounded-xl md:border md:surface-recessed md:p-4"
         >
           <MobileSummaryBar
             expanded={showMobileSummary}
@@ -576,7 +576,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           <div
             className={
               showMobileSummary
-                ? 'rounded-xl border surface-recessed p-2.5 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
+                ? 'rounded-xl border surface-recessed p-3 md:p-0 md:border-0 md:bg-transparent space-y-2 sm:space-y-3'
                 : 'hidden md:block space-y-2 sm:space-y-3'
             }
           >
@@ -590,7 +590,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   >
                     Match Analytics
                   </SectionHeading>
-                  <span className="rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  <span className="rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
                     {activeScopeLabel}
                   </span>
                 </div>
@@ -600,7 +600,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 </p>
               </div>
               {liveLeagueRecord && (
-                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 font-semibold">
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-xs font-mono text-slate-700 dark:text-slate-200 font-semibold">
                   {liveLeagueRecord}
                 </span>
               )}
@@ -617,7 +617,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     activeCls:
                       'border-emerald-600 bg-emerald-50 dark:border-emerald-500/60 dark:bg-emerald-950/35',
                     idleCls:
-                      'border-slate-200 bg-white hover:border-emerald-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-emerald-500/35',
+                      'surface-elevated hover:border-emerald-500/50 dark:hover:border-emerald-500/35',
                     accent: 'text-emerald-700 dark:text-emerald-300',
                   },
                   {
@@ -626,7 +626,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     rec: seasonScopeBreakdown.cup,
                     activeCls: 'border-sky-600 bg-sky-50 dark:border-sky-500/60 dark:bg-sky-950/35',
                     idleCls:
-                      'border-slate-200 bg-white hover:border-sky-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-sky-500/35',
+                      'surface-elevated hover:border-sky-500/50 dark:hover:border-sky-500/35',
                     accent: 'text-sky-700 dark:text-sky-300',
                   },
                   {
@@ -636,7 +636,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     activeCls:
                       'border-amber-600 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-950/25',
                     idleCls:
-                      'border-slate-200 bg-white hover:border-amber-500/50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:border-amber-500/35',
+                      'surface-elevated hover:border-amber-500/50 dark:hover:border-amber-500/35',
                     accent: 'text-amber-700 dark:text-amber-300',
                   },
                 ] as const
@@ -870,7 +870,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                             key={opt.id}
                             pressed={chronicleScope === opt.id}
                             onClick={() => setChronicleScope(opt.id)}
-                            className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 px-2.5 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
+                            className={`inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 px-3 desktop-shell:px-2 py-1 desktop-shell:py-0.5 rounded-md transition cursor-pointer ${
                               chronicleScope === opt.id
                                 ? 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -885,7 +885,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       {seasonChronicle.slice(0, 3).map((s) => (
                         <div
                           key={s.seasonLabel}
-                          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70"
+                          className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 text-xs px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70"
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono font-semibold text-slate-900 dark:text-white">
@@ -936,12 +936,12 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums text-slate-700 dark:text-slate-300">
               {liveLeagueRecord && (
-                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200 font-semibold">
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200 font-semibold">
                   League Table Only: {liveLeagueRecord}
                 </span>
               )}
               {filteredMatches.length > 0 && (
-                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2.5 py-1 text-slate-700 dark:text-slate-200">
+                <span className="rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-1 text-slate-700 dark:text-slate-200">
                   {`${formatCompetitionFilterLabel(activeCompFilter)} (${filteredMatches.length} GP${
                     activeCompFilter === 'all' &&
                     leagueOnlyCountInSeason > 0 &&
@@ -974,10 +974,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={s}
                     pressed={activeSeason === s}
                     onClick={() => setSelectedSeason(s)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === s
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {s}
@@ -988,10 +988,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   <ToggleButton
                     pressed={activeSeason === 'ALL'}
                     onClick={() => setSelectedSeason('ALL')}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeSeason === 'ALL'
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     All Seasons
@@ -1027,10 +1027,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={c.id}
                     pressed={activeCompFilter === c.id}
                     onClick={() => setCompFilter(c.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] desktop-shell:min-h-[30px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       activeCompFilter === c.id
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {c.label} <span className="font-mono type-meta opacity-75">({c.count})</span>
@@ -1063,10 +1063,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     key={v.id}
                     pressed={venueFilter === v.id}
                     onClick={() => setVenueFilter(v.id)}
-                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                       venueFilter === v.id
                         ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                        : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                        : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {v.label}
@@ -1093,10 +1093,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                     <ToggleButton
                       pressed={effectiveFormationFilter === 'all'}
                       onClick={() => setFormationFilter('all')}
-                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                         effectiveFormationFilter === 'all'
                           ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                          : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                          : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
                       All
@@ -1106,10 +1106,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                         key={formation}
                         pressed={effectiveFormationFilter === formation}
                         onClick={() => setFormationFilter(formation)}
-                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                           effectiveFormationFilter === formation
                             ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                            : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                            : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         {formation}
@@ -1119,10 +1119,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                       <ToggleButton
                         pressed={effectiveFormationFilter === UNTAGGED_FORMATION}
                         onClick={() => setFormationFilter(UNTAGGED_FORMATION)}
-                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-2.5 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg px-3 py-1 text-xs font-semibold border transition cursor-pointer whitespace-nowrap shrink-0 ${
                           effectiveFormationFilter === UNTAGGED_FORMATION
                             ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
-                            : 'bg-slate-100 dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+                            : 'surface-recessed text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         {UNTAGGED_FORMATION}

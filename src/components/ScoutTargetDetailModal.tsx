@@ -27,6 +27,7 @@ import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
 import { formatAgentQuoteBadge, type ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
 import { AttributeRadarChart, PercentilePizzaChart } from './charts/PlayerRadarAndPizzaCharts';
 import { MobileSheetFrame } from './MobileSheetFrame';
+import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { formatAge, formatContractExpiry, formatNation } from '../utils/squadViewHelpers';
 
 interface ScoutTargetDetailModalProps {
@@ -286,7 +287,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       }
     >
       {/* 3-Tab Dossier Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-950/85 border border-slate-800 p-1">
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl surface-recessed border p-1">
         {(
           [
             { id: 'fit', label: 'Fit & Verdict' },
@@ -314,7 +315,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
         <div className="space-y-4">
           {/* Verdict Banner */}
           <div
-            className={`rounded-xl border p-3.5 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}
+            className={`rounded-xl border p-4 space-y-2 ${TONE_BORDER[displayTone] || TONE_BORDER.slate}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={`text-sm font-bold ${TONE_TEXT[displayTone] || 'text-white'}`}>
@@ -333,14 +334,14 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           {/* How He Fits NOW vs IN FUTURE */}
           {shortlistAdvice && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3.5 space-y-1.5">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-emerald-300">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   How He Helps Right Now
                 </div>
                 <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsNow}</p>
               </div>
-              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-3.5 space-y-1.5">
+              <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-sky-300">
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   1–3 Year Future Outlook
@@ -351,64 +352,59 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           )}
 
           {/* Deal Economics & Strict Budget Gate Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-              <div className="text-2xs uppercase tracking-wider text-slate-400">
-                FM27 Dual-Phase Roles
-              </div>
-              <div className="font-semibold text-emerald-300">
-                IP: {displayIpRole} ({displayRoleFit}%)
-              </div>
-              <div className="font-semibold text-sky-300">
-                OOP: {displayOopRole}
-                {shortlistAdvice ? ` (${shortlistAdvice.oopRoleFitPct}%)` : ''}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-              <div className="text-2xs uppercase tracking-wider text-slate-400">
-                vs. {shortlistAdvice?.incumbentRoleLabel || 'Current Starter'}
-              </div>
-              <div className="font-semibold text-white truncate">
-                {incumbentName || 'Fills open depth slot'}
-              </div>
-              <div
-                className={`font-mono text-micro tabular-nums ${
+          <InlineMetricStrip
+            ariaLabel="Deal economics and role fit summary"
+            className="grid-cols-1 sm:grid-cols-3 py-2"
+            items={[
+              {
+                id: 'dual-phase-roles',
+                label: 'FM27 Dual-Phase Roles',
+                value: `IP: ${displayIpRole} (${displayRoleFit}%)`,
+                valueClassName: 'text-emerald-300',
+                sublabel: `OOP: ${displayOopRole}${shortlistAdvice ? ` (${shortlistAdvice.oopRoleFitPct}%)` : ''}`,
+                sublabelClassName: 'font-semibold text-sky-300',
+              },
+              {
+                id: 'incumbent-comparison',
+                label: `vs. ${shortlistAdvice?.incumbentRoleLabel || 'Current Starter'}`,
+                value: incumbentName || 'Fills open depth slot',
+                valueClassName: 'text-white',
+                sublabel:
+                  shortlistAdvice?.footballDelta != null
+                    ? `${shortlistAdvice.footballDelta >= 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
+                    : intel.starterDnaDelta != null
+                      ? `${intel.starterDnaDelta >= 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
+                      : 'Direct gap coverage',
+                sublabelClassName: `font-mono tabular-nums ${
                   (shortlistAdvice?.footballDelta ?? intel.starterDnaDelta ?? 0) >= 0
                     ? 'text-emerald-400'
                     : 'text-amber-300'
-                }`}
-              >
-                {shortlistAdvice?.footballDelta != null
-                  ? `${shortlistAdvice.footballDelta >= 0 ? '+' : ''}${shortlistAdvice.footballDelta.toFixed(1)} overall role/DNA delta`
-                  : intel.starterDnaDelta != null
-                    ? `${intel.starterDnaDelta >= 0 ? '+' : ''}${intel.starterDnaDelta}% Club DNA delta`
-                    : 'Direct gap coverage'}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-              <div className="text-2xs uppercase tracking-wider text-slate-400 flex items-center gap-1">
-                {shortlistAdvice?.budget.passesBudgetGate === false ? (
-                  <AlertTriangle className="h-3 w-3 text-amber-400" />
-                ) : (
-                  <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                )}
-                Budget Gate &amp; Deal
-              </div>
-              <div className="font-semibold text-slate-100">
-                {shortlistAdvice?.budget.feeLabel || intel.valueTag}
-              </div>
-              <div className="text-micro text-slate-400 leading-snug">
-                {shortlistAdvice?.dealStructureAdvice ||
+                }`,
+              },
+              {
+                id: 'budget-gate',
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    {shortlistAdvice?.budget.passesBudgetGate === false ? (
+                      <AlertTriangle className="h-3 w-3 text-amber-400 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="h-3 w-3 text-emerald-400 shrink-0" />
+                    )}
+                    Budget Gate &amp; Deal
+                  </span>
+                ),
+                value: shortlistAdvice?.budget.feeLabel || intel.valueTag,
+                valueClassName: 'text-slate-100',
+                sublabel:
+                  shortlistAdvice?.dealStructureAdvice ||
                   intel.promiseTag ||
-                  'Within club guidelines'}
-              </div>
-            </div>
-          </div>
+                  'Within club guidelines',
+              },
+            ]}
+          />
 
           {/* Personality, Scout Badges & Traits */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2 text-xs">
+          <div className="rounded-xl border surface-recessed p-4 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
                 Personality, Reliability &amp; Player Traits
@@ -452,14 +448,14 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           </div>
 
           {/* Tactical Fit, Strengths & Risks */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border surface-recessed divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 text-xs">
+            <div className="p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-emerald-400 font-semibold">
                 <TrendingUp className="h-3.5 w-3.5" /> Top Strength
               </div>
               <p className="text-slate-200">{intel.topStrength}</p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
+            <div className="p-3 space-y-1">
               <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-amber-400 font-semibold">
                 <ShieldCheck className="h-3.5 w-3.5" /> Primary Risk
               </div>
@@ -469,7 +465,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                   : intel.primaryRisk}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
+            <div className="p-3 space-y-1">
               <div className="text-2xs uppercase tracking-wider text-sky-400 font-semibold">
                 Active Tactic Fit
               </div>
@@ -483,7 +479,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       {activeTab === 'attributes' && (
         <div className="space-y-4">
           {posEntries.length > 0 && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
+            <div className="rounded-xl border surface-recessed p-4 space-y-2">
               <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
                 Positional Familiarity (1–20)
               </div>
@@ -515,10 +511,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 ]
               : OUTFIELD_ATTR_GROUPS
             ).map((group) => (
-              <div
-                key={group.title}
-                className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5"
-              >
+              <div key={group.title} className="rounded-xl border surface-recessed p-3 space-y-1.5">
                 <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800">
                   {group.title}
                 </div>
@@ -546,7 +539,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       {activeTab === 'compare' && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 flex items-center justify-center">
+            <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
               <PercentilePizzaChart
                 slices={intel.pizzaSlices}
                 playerName={target.name}
@@ -554,7 +547,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 size={255}
               />
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 flex items-center justify-center">
+            <div className="rounded-xl border surface-recessed p-4 flex items-center justify-center">
               <AttributeRadarChart
                 player={intel.syntheticPlayerRecord}
                 comparePlayer={incumbent}
@@ -568,7 +561,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               {shortlistAdvice.comparison.radarAxes.map((ax) => (
                 <div
                   key={ax.label}
-                  className="rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 flex items-center justify-between text-xs font-mono"
+                  className="rounded-xl border surface-recessed px-3 py-2 flex items-center justify-between text-xs font-mono"
                 >
                   <span className="text-slate-300 font-semibold">{ax.label}</span>
                   <div className="flex items-center gap-1.5">

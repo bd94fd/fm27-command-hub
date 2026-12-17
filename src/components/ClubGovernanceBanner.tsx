@@ -21,6 +21,7 @@ import { formatContractExpiry } from '../utils/squadViewHelpers';
 import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
+import { InlineMetricStrip } from './shell/InlineMetricStrip';
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
@@ -107,114 +108,105 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       </div>
 
       {/* 4-column flat governance KPI strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-        {/* Manager Contract */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-          <div className="text-2xs uppercase tracking-wider text-slate-400">Manager Contract</div>
-          <div className="font-semibold text-white truncate">{managerContract.managerName}</div>
-          {managerContract.available ? (
-            <div className="font-mono text-micro tabular-nums text-emerald-300">
-              {managerContract.wagePw != null
-                ? formatWeeklyWage(managerContract.wagePw, currencySymbol)
-                : MISSING_VALUE}
-              {' · '}
-              {managerContract.expires
-                ? formatContractExpiry(managerContract.expires)
-                : MISSING_VALUE}
-              {managerContract.contractExpiryMonths != null && (
-                <span className="text-slate-400"> ({managerContract.contractExpiryMonths}m)</span>
-              )}
-            </div>
-          ) : (
-            <div className="text-micro text-slate-500">
-              Contract wage/expiry not exposed in this FM27 save
-            </div>
-          )}
-        </div>
-
-        {/* Board Rating */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-sky-400" /> Board Rating
-          </div>
-          {boardConfidence.available ? (
-            <>
-              <div className="font-mono text-base font-bold text-white tabular-nums">
-                {boardConfidence.grade ||
-                  (boardConfidence.score != null ? `${boardConfidence.score}/100` : 'Active')}
-              </div>
-              {boardConfidence.summary && (
-                <div className="text-micro text-slate-400 truncate">{boardConfidence.summary}</div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="text-xs font-medium text-slate-400">
-                Not exposed in this FM27 save
-              </div>
-              <div className="text-2xs text-slate-500">Not recorded in this save</div>
-            </>
-          )}
-        </div>
-
-        {/* Supporter Rating */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400">
-            <Users className="h-3.5 w-3.5 text-amber-400" /> Supporter Rating
-          </div>
-          {supporterConfidence.available ? (
-            <>
-              <div className="font-mono text-base font-bold text-white tabular-nums">
-                {supporterConfidence.grade ||
-                  (supporterConfidence.score != null
-                    ? `${supporterConfidence.score}/100`
-                    : 'Active')}
-              </div>
-              {supporterConfidence.summary && (
-                <div className="text-micro text-slate-400 truncate">
-                  {supporterConfidence.summary}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="text-xs font-medium text-slate-400">
-                Not exposed in this FM27 save
-              </div>
-              <div className="text-2xs text-slate-500">Not recorded in this save</div>
-            </>
-          )}
-        </div>
-
-        {/* Playing-Time & Club Promises */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-          <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400">
-            <AlertTriangle
-              className={`h-3.5 w-3.5 ${
-                atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'
-              }`}
-            />{' '}
-            Playing-Time Promises
-          </div>
-          <div className="font-mono text-sm font-bold tabular-nums text-white">
-            <span className={atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'}>
-              {atRiskAudits.length} At Risk
-            </span>
-            <span className="text-slate-500 font-normal">
-              {' '}
-              · {onTrackAudits.length} On Track · {playerPromiseAudits.length} Audited
-            </span>
-          </div>
-          <div className="text-micro text-slate-400 truncate">
-            {atRiskAudits.length > 0
-              ? `Flagged: ${atRiskAudits
-                  .slice(0, 2)
-                  .map((a) => a.playerName)
-                  .join(', ')}`
-              : 'All tracked squad promises currently on track'}
-          </div>
-        </div>
-      </div>
+      <InlineMetricStrip
+        ariaLabel="Club governance summary"
+        className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 py-2"
+        items={[
+          {
+            id: 'manager-contract',
+            label: 'Manager Contract',
+            value: managerContract.managerName,
+            sublabel: managerContract.available ? (
+              <>
+                {managerContract.wagePw != null
+                  ? formatWeeklyWage(managerContract.wagePw, currencySymbol)
+                  : MISSING_VALUE}
+                {' · '}
+                {managerContract.expires
+                  ? formatContractExpiry(managerContract.expires)
+                  : MISSING_VALUE}
+                {managerContract.contractExpiryMonths != null && (
+                  <span className="text-slate-400"> ({managerContract.contractExpiryMonths}m)</span>
+                )}
+              </>
+            ) : (
+              'Contract wage/expiry not exposed in this FM27 save'
+            ),
+            sublabelClassName: managerContract.available
+              ? 'font-mono tabular-nums text-emerald-300'
+              : 'text-slate-500',
+          },
+          {
+            id: 'board-rating',
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                Board Rating
+              </span>
+            ),
+            value: boardConfidence.available
+              ? boardConfidence.grade ||
+                (boardConfidence.score != null ? `${boardConfidence.score}/100` : 'Active')
+              : 'Not exposed in this FM27 save',
+            valueClassName: boardConfidence.available
+              ? 'text-white'
+              : 'text-xs font-medium text-slate-400',
+            sublabel: boardConfidence.available
+              ? boardConfidence.summary || undefined
+              : 'Not recorded in this save',
+          },
+          {
+            id: 'supporter-rating',
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                Supporter Rating
+              </span>
+            ),
+            value: supporterConfidence.available
+              ? supporterConfidence.grade ||
+                (supporterConfidence.score != null ? `${supporterConfidence.score}/100` : 'Active')
+              : 'Not exposed in this FM27 save',
+            valueClassName: supporterConfidence.available
+              ? 'text-white'
+              : 'text-xs font-medium text-slate-400',
+            sublabel: supporterConfidence.available
+              ? supporterConfidence.summary || undefined
+              : 'Not recorded in this save',
+          },
+          {
+            id: 'playing-time-promises',
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <AlertTriangle
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                />
+                Playing-Time Promises
+              </span>
+            ),
+            value: (
+              <>
+                <span className={atRiskAudits.length > 0 ? 'text-rose-400' : 'text-emerald-400'}>
+                  {atRiskAudits.length} At Risk
+                </span>
+                <span className="text-slate-500 font-normal">
+                  {' '}
+                  · {onTrackAudits.length} On Track · {playerPromiseAudits.length} Audited
+                </span>
+              </>
+            ),
+            sublabel:
+              atRiskAudits.length > 0
+                ? `Flagged: ${atRiskAudits
+                    .slice(0, 2)
+                    .map((a) => a.playerName)
+                    .join(', ')}`
+                : 'All tracked squad promises currently on track',
+          },
+        ]}
+      />
 
       {/* Board Objectives + Club Promises + Board Requests + Contract Talks + Captaincy row (only rendered when extracted from save) */}
       {(boardObjectives.length > 0 ||
@@ -225,7 +217,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
         captaincySummary) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
           {captaincySummary && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 Club Leadership
               </div>
@@ -234,7 +226,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           )}
 
           {boardObjectives.length > 0 && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 <Target className="h-3.5 w-3.5 text-emerald-400" /> Board Targets &amp; Rules (
                 {boardObjectives.length})
@@ -261,7 +253,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           )}
 
           {clubPromises.length > 0 && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 Active Promises ({clubPromises.length})
               </div>
@@ -290,7 +282,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           )}
 
           {boardRequestsSummary && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 Board Requests ({boardRequests.length})
               </div>
@@ -299,7 +291,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           )}
 
           {pendingRenewalsSummary && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 Pending Contract Renewals ({pendingContractRenewals.length})
               </div>
@@ -308,7 +300,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
           )}
 
           {agentDiscussionsSummary && (
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+            <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
               <div className="text-2xs uppercase tracking-wider text-slate-400 font-semibold">
                 Agent Contract Talks ({agentContractDiscussions.length})
               </div>
@@ -352,7 +344,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {showPromises && playerPromiseAudits.length > 0 && (
         <div
           id={promisesPanelId}
-          className="rounded-lg border border-slate-800 bg-slate-950/60 divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
+          className="rounded-lg border surface-recessed divide-y divide-slate-800/70 max-h-56 overflow-y-auto text-xs"
         >
           {playerPromiseAudits.map((a) => (
             <div
@@ -387,7 +379,7 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       {developerDiagnosticsEnabled && showAudit && extractionManifest && (
         <div
           id={auditPanelId}
-          className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2"
+          className="rounded-lg border surface-recessed p-3 text-micro font-mono text-slate-300 grid grid-cols-2 sm:grid-cols-4 gap-2"
         >
           <div>Squad: {extractionManifest.totalPlayers}</div>
           <div>Matches: {extractionManifest.playedMatches}</div>
