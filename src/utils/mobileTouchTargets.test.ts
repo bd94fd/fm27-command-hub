@@ -75,6 +75,14 @@ const knowledgeBaseSource = readFileSync(
   new URL('../components/KnowledgeBasePanel.tsx', import.meta.url),
   'utf8',
 );
+const presetTeamInstructionsSource = readFileSync(
+  new URL('../components/pitch/PresetTeamInstructionsEditor.tsx', import.meta.url),
+  'utf8',
+);
+const tacticalWarRoomSource = readFileSync(
+  new URL('../components/TacticalWarRoom.tsx', import.meta.url),
+  'utf8',
+);
 
 test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
   assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\?:\s*boolean/);
@@ -188,6 +196,7 @@ test('shared primary components never shrink touch targets below 36px via sm:min
     '../components/StaffDirectory.tsx',
     '../components/KnowledgeBasePanel.tsx',
     '../components/SetPiecesAndTraining.tsx',
+    '../components/pitch/PresetTeamInstructionsEditor.tsx',
   ];
 
   const violations: string[] = [];
@@ -215,7 +224,12 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
     squadListToolbarSource,
     /inline-flex items-center flex-1 sm:flex-initial min-w-\[148px\] sm:min-w-0/,
   );
-  assert.match(setPiecesSource, /target-min inline-flex items-center justify-center px-3 py-1\.5/);
+  assert.match(
+    setPiecesSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*inline-flex items-center/,
+  );
+  assert.match(setPiecesSource, /<div className="md:hidden space-y-2\.5"/);
+  assert.match(setPiecesSource, /<div className="hidden md:block lg:col-span-8">/);
   assert.match(pitchBuilderSource, /grid-cols-4[^"]*min-w-\[240px\]/);
 
   assert.match(
@@ -252,4 +266,42 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
     kbRolePillTargets.length >= 2,
     `Expected target-min on KnowledgeBasePanel role phase and position pills, found ${kbRolePillTargets.length}`,
   );
+});
+
+test('R347: Tactics mobile controls enforce 44px touch targets with desktop-shell compaction', () => {
+  // PresetTeamInstructionsEditor Mentality select + wrapper padding
+  assert.match(presetTeamInstructionsSource, /px-3 py-0 desktop-shell:py-1/);
+  assert.match(presetTeamInstructionsSource, /min-h-\[44px\] desktop-shell:min-h-\[30px\]/);
+
+  // PresetTeamInstructionsEditor action buttons, compact/expanded instruction chips, and disclosure toggle
+  const editor44Buttons =
+    presetTeamInstructionsSource.match(/min-h-\[44px\] desktop-shell:min-h-\[36px\]/g) ?? [];
+  assert.equal(
+    editor44Buttons.length,
+    6,
+    `Expected 6 44px mobile / 36px desktop-shell buttons in PresetTeamInstructionsEditor, found ${editor44Buttons.length}`,
+  );
+
+  const editorChipGaps =
+    presetTeamInstructionsSource.match(/flex flex-wrap gap-2 desktop-shell:gap-1\.5/g) ?? [];
+  assert.equal(
+    editorChipGaps.length,
+    2,
+    `Expected compact and expanded chip groups to use gap-2 desktop-shell:gap-1.5, found ${editorChipGaps.length}`,
+  );
+
+  // TacticalWarRoom Export Tactic, Touchline View, and mobile Active Suspensions buttons
+  assert.match(
+    tacticalWarRoomSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*[\s\S]*?Export Tactic/,
+  );
+  assert.match(
+    tacticalWarRoomSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[34px\][^"]*[\s\S]*?Touchline View/,
+  );
+  assert.match(
+    tacticalWarRoomSource,
+    /md:hidden w-full min-h-\[44px\][^"]*[\s\S]*?Active Suspension/,
+  );
+  assert.doesNotMatch(tacticalWarRoomSource, /min-h-\[44px\] sm:min-h-\[36px\]/);
 });

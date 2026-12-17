@@ -441,26 +441,6 @@ export function extractTargetScatterValue(
   return null;
 }
 
-/**
- * Merges shortlisted/scouted targets with manually tracked targets, deduplicating by `uid`.
- */
-export function mergeUniqueRecruitmentTargets(
-  scoutedTargets: readonly RecruitmentTarget[] | null | undefined,
-  trackedTargets: readonly RecruitmentTarget[] | null | undefined,
-): RecruitmentTarget[] {
-  const seen = new Set<number>();
-  const merged: RecruitmentTarget[] = [];
-  for (const list of [trackedTargets, scoutedTargets]) {
-    if (!Array.isArray(list)) continue;
-    for (const target of list) {
-      if (!target || typeof target.uid !== 'number' || seen.has(target.uid)) continue;
-      seen.add(target.uid);
-      merged.push(target);
-    }
-  }
-  return merged;
-}
-
 export interface ResponsiveChartBox {
   width: number;
   height: number;
@@ -593,16 +573,6 @@ export function resolveTouchTooltipSelection<T>(
   return hovered ?? pinned ?? fallback;
 }
 
-export interface RankedScatterRow {
-  rank: number;
-  player: PlayerRecord;
-  xVal: number;
-  yVal: number;
-  score: number;
-  quadrantLabel: string;
-  quadrantTone: 'emerald' | 'sky' | 'amber' | 'rose';
-}
-
 export function classifyScatterQuadrant(
   preset: ScatterExplorerPresetKey,
   xVal: number,
@@ -639,59 +609,6 @@ export function classifyScatterQuadrant(
   if (!highX && !highY) return { label: 'Low-Cost Youth', tone: 'sky' };
   if (highX && highY) return { label: 'High-Cost Veteran', tone: 'amber' };
   return { label: 'Experienced Cover', tone: 'amber' };
-}
-
-export function rankScatterExplorerPlayers(
-  players: PlayerRecord[],
-  preset: ScatterExplorerPresetKey,
-  getX: (p: PlayerRecord) => number | undefined,
-  getY: (p: PlayerRecord) => number | undefined,
-  midX: number,
-  midY: number,
-): RankedScatterRow[] {
-  const safeMidX = Math.max(1, Math.abs(midX));
-  const safeMidY = Math.max(0.01, Math.abs(midY));
-
-  const scored = players.map((player) => {
-    const rawX = getX(player);
-    const rawY = getY(player);
-    const xVal = typeof rawX === 'number' && Number.isFinite(rawX) ? rawX : 0;
-    const yVal = typeof rawY === 'number' && Number.isFinite(rawY) ? rawY : 0;
-    const quadrant = classifyScatterQuadrant(preset, xVal, yVal, midX, midY);
-
-    let score = 0;
-    if (preset === 'transitionEngine') {
-      // Pace + Stamina combined score for high-tempo transitions
-      score = xVal + yVal;
-    } else if (preset === 'attackOutput') {
-      score = xVal + yVal;
-    } else if (preset === 'valueEfficiency') {
-      // Higher rating relative to wage ratio ranks best
-      score = yVal - (xVal / safeMidX) * 0.25;
-    } else {
-      // Age vs Value/Wage: surface highest value/wage asset first, slight youth tiebreak
-      score = yVal / safeMidY - xVal * 0.005;
-    }
-
-    return {
-      player,
-      xVal,
-      yVal,
-      score,
-      quadrantLabel: quadrant.label,
-      quadrantTone: quadrant.tone,
-    };
-  });
-
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return (b.player.ability || 0) - (a.player.ability || 0);
-  });
-
-  return scored.map((row, index) => ({
-    rank: index + 1,
-    ...row,
-  }));
 }
 
 export type ScatterPlotEntry =
@@ -906,30 +823,6 @@ export function rankScatterExplorerEntries(
     rank: index + 1,
     ...row,
   }));
-}
-
-export interface RankedAgeValueRow {
-  rank: number;
-  player: PlayerRecord;
-  xVal: number;
-  yVal: number;
-}
-
-export function rankAgeValuePlayers(
-  players: PlayerRecord[],
-  getX: (p: PlayerRecord) => number,
-  getY: (p: PlayerRecord) => number,
-): RankedAgeValueRow[] {
-  const rows = players.map((player) => ({
-    player,
-    xVal: getX(player),
-    yVal: getY(player),
-  }));
-  rows.sort((a, b) => {
-    if (b.yVal !== a.yVal) return b.yVal - a.yVal;
-    return (b.player.ability || 0) - (a.player.ability || 0);
-  });
-  return rows.map((row, idx) => ({ rank: idx + 1, ...row }));
 }
 
 export interface XgMomentumRankedRow {
