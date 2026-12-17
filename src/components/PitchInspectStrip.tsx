@@ -8,6 +8,7 @@ import {
   SlidersHorizontal,
   Shield,
   AlertTriangle,
+  ArrowLeftRight,
   UserRound,
   Users,
   ChevronDown,
@@ -23,6 +24,8 @@ interface PitchInspectStripProps {
   slot: SolvedSlot | undefined;
   restNode: RestDefenseSlotNode | undefined;
   coverCount?: number;
+  transitionShiftLabel?: string;
+  opposingLaneLabel?: string;
   onViewCard?: () => void;
   onOpenCover?: () => void;
   onJumpToEditor?: () => void;
@@ -39,6 +42,8 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   slot,
   restNode,
   coverCount = 0,
+  transitionShiftLabel,
+  opposingLaneLabel,
   onViewCard,
   onOpenCover,
   onJumpToEditor,
@@ -248,6 +253,32 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Transition & Matchup Summary */}
+        {(transitionShiftLabel || opposingLaneLabel) && (
+          <div className="rounded-lg border border-sky-500/35 bg-slate-900 px-3 py-2 space-y-1 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-sky-300">
+              <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Transition &amp; Matchup</span>
+            </div>
+            {transitionShiftLabel && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Shift</span>
+                <span className="font-mono font-semibold text-slate-100">
+                  {transitionShiftLabel}
+                </span>
+              </div>
+            )}
+            {opposingLaneLabel && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400">Opposing Lane</span>
+                <span className="font-mono font-semibold text-rose-300 text-right">
+                  {opposingLaneLabel}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Plain-English Rest Defence Job */}
         {restNode && (
