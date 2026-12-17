@@ -40,10 +40,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
-          npm run check:upstream -- --report-file=/tmp/upstream-report.json
+          npm run check:upstream -- --report-file="${RUNNER_TEMP}/upstream-report.json"
           status=$?
           echo "check_exit_code=$status" >> "$GITHUB_OUTPUT"
-          if [ -f /tmp/upstream-report.json ]; then
+          if [ -f "${RUNNER_TEMP}/upstream-report.json" ]; then
             echo "has_report=true" >> "$GITHUB_OUTPUT"
           fi
           exit 0
@@ -53,7 +53,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: upstream-report
-          path: /tmp/upstream-report.json
+          path: ${{ runner.temp }}/upstream-report.json
           if-no-files-found: error
           retention-days: 1
 
@@ -107,30 +107,40 @@ jobs:
     steps:
       - name: Download upstream report artifact
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: upstream-report
 
       - name: Upsert upstream drift and link-health alert issues
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
-            const report = JSON.parse(fs.readFileSync('upstream-report.json', 'utf8'));
+            const reportPath = 'upstream-report.json';
+            if (!fs.existsSync(reportPath)) {
+              core.warning(`Upstream report not found at ${reportPath}; skipping alert processing.`);
+              return;
+            }
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
 
+            const fmsaveIssueTitle = '[Upstream Watch] fmsave drift detected';
+            const pypiError = report.fmsave?.pypiError ? String(report.fmsave.pypiError) : '';
+            const watchedRepos = Array.isArray(report.watchedRepos) ? report.watchedRepos : [];
+            const archivedRepos = watchedRepos.filter((repo) => repo.archived);
+            const watchedRepoErrors = watchedRepos.filter((repo) => Boolean(repo.error));
+
             const hasFmsaveDrift = Boolean(report.fmsave?.pinMismatch || report.fmsave?.behind);
+            const hasUpstreamErrors = Boolean(
+              pypiError || archivedRepos.length > 0 || watchedRepoErrors.length > 0,
+            );
+            const hasFmsaveAlert = hasFmsaveDrift || hasUpstreamErrors;
             const hasPatchDrift = Boolean(report.fm27Patch?.behind);
             const brokenLinks = Array.isArray(report.knowledgeLinks?.broken)
               ? report.knowledgeLinks.broken
               : [];
             const hasBrokenLinks = brokenLinks.length > 0;
-
-            if (!hasFmsaveDrift && !hasPatchDrift && !hasBrokenLinks) {
-              core.info('No fmsave drift, FM27 patch drift, or broken knowledge links detected; skipping issue alerts.');
-              return;
-            }
 
             const { data: openIssues } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
@@ -162,24 +172,76 @@ jobs:
               }
             }
 
-            if (hasFmsaveDrift) {
-              const title = '[Upstream Watch] fmsave drift detected';
+            if (hasFmsaveAlert) {
               const pinned = (report.fmsave?.uniquePinned || []).join(', ') || 'none';
               const latest = report.fmsave?.latest || 'unknown';
               const missing = (report.fmsave?.missingSites || []).join(', ');
               const lines = [
-                'Automated weekly upstream check detected `fmsave` drift:',
+                'Automated weekly upstream check detected `fmsave` drift or upstream watch issues:',
                 '',
                 `- **Pinned version(s):** \`${pinned}\``,
                 `- **Latest on PyPI:** \`${latest}\``,
                 `- **Internal pin mismatch:** ${report.fmsave?.pinMismatch ? 'Yes' : 'No'}`,
                 ...(missing ? [`- **Missing pin sites:** ${missing}`] : []),
+                ...(pypiError ? [`- **PyPI lookup error:** \`${pypiError}\``] : []),
                 `- **Checked at:** ${report.generatedAt}`,
                 `- **Workflow run:** ${runUrl}`,
+              ];
+
+              if (archivedRepos.length > 0) {
+                lines.push('', '### Archived watched repositories');
+                for (const repo of archivedRepos) {
+                  lines.push(`- \`${repo.slug}\` (${repo.status})`);
+                }
+              }
+
+              if (watchedRepoErrors.length > 0) {
+                lines.push('', '### Watched repository lookup errors');
+                for (const repo of watchedRepoErrors) {
+                  lines.push(`- \`${repo.slug}\`: ${repo.error}`);
+                }
+              }
+
+              lines.push(
                 '',
                 'Review upstream release notes and run `npm run check:fmsave` / `npm run check:fmsave:sync` before bumping.',
-              ];
-              await upsertIssue(title, lines.join('\n'));
+              );
+              await upsertIssue(fmsaveIssueTitle, lines.join('\n'));
+            } else if (!pypiError) {
+              const existingFmsaveIssue = openIssues.find(
+                (issue) => !issue.pull_request && issue.title === fmsaveIssueTitle,
+              );
+              if (existingFmsaveIssue) {
+                const pinned = (report.fmsave?.uniquePinned || []).join(', ') || 'none';
+                const latest = report.fmsave?.latest || 'unknown';
+                const resolutionLines = [
+                  'Automated weekly upstream check confirmed `fmsave` drift and watched-repository checks are resolved:',
+                  '',
+                  `- **Pinned version(s):** \`${pinned}\``,
+                  `- **Latest on PyPI:** \`${latest}\``,
+                  `- **Checked at:** ${report.generatedAt}`,
+                  `- **Workflow run:** ${runUrl}`,
+                  '',
+                  'Closing this tracking issue automatically.',
+                ];
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existingFmsaveIssue.number,
+                  body: resolutionLines.join('\n'),
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existingFmsaveIssue.number,
+                  state: 'closed',
+                });
+                core.info(`Closed resolved issue #${existingFmsaveIssue.number}: ${fmsaveIssueTitle}`);
+              } else if (!hasPatchDrift && !hasBrokenLinks) {
+                core.info(
+                  'No fmsave drift, upstream errors, FM27 patch drift, or broken knowledge links detected; skipping issue alerts.',
+                );
+              }
             }
 
             if (hasPatchDrift) {
@@ -259,13 +321,13 @@ jobs:
 
       - name: Download KB sources report artifact
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: kb-sources-report
 
       - name: Upsert drift alert issue when KB source URLs fail liveness verification
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');

@@ -6,6 +6,7 @@ import type {
   ClubGovernanceState,
   DivisionBenchmarks,
   LastMatchTacticBlueprint,
+  RecruitmentTarget,
   SquadPlannerSlot,
 } from '../../types/fmSave';
 import type { SquadTransferAuditSummary, TransferActionVerdict } from '../../utils/transferAudit';
@@ -40,6 +41,7 @@ interface SquadAnalyticsViewProps {
   setRadarPlayerId: Dispatch<SetStateAction<string>>;
   squadTransferAudit: SquadTransferAuditSummary;
   transferVerdictById: Map<string, TransferActionVerdict>;
+  recruitmentTargets?: RecruitmentTarget[];
 }
 
 export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
@@ -51,6 +53,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   activeRadarPlayer,
   setRadarPlayerId,
   squadTransferAudit,
+  recruitmentTargets,
 }) => {
   const isMobileDeck = useIsMobileViewport('md');
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
@@ -116,6 +119,7 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
           <FinishingDumbbellChart players={players} onSelectPlayer={onSelectPlayer} />
           <InteractiveScatterExplorer
             players={players}
+            recruitmentTargets={recruitmentTargets}
             selectedPlayerId={activeRadarPlayer?.id || null}
             onSelectPlayer={(p) => {
               setRadarPlayerId(p.id);

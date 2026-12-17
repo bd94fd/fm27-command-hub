@@ -610,7 +610,7 @@ export interface RecruitmentTarget {
   secondaryPositions?: string[];
   positionRatings?: Record<string, number> | null;
   currentClub?: string;
-  shortlistOrigin?: 'in_game_shortlist' | 'manual_tracked';
+  shortlistOrigin?: 'in_game_shortlist' | 'manual_tracked' | 'scouting_view_import';
   shortlistDate?: string | null;
   personality?: string | null;
   preferredFoot?: 'Left' | 'Right' | 'Either' | null;

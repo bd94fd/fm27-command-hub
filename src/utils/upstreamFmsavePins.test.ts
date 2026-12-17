@@ -5,6 +5,12 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { readPins } from '../../scripts/check-fmsave-upstream.mjs';
+import {
+  checkGithubRepo,
+  checkNpmOutdated,
+  computeUpstreamDrift,
+  formatSummaryMarkdown,
+} from '../../scripts/check-upstream.mjs';
 import { readWatchlistRepos } from '../../scripts/lib/watchlist.mjs';
 
 function read(relativePath: string): string {
@@ -140,8 +146,20 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   );
   assert.match(reportDriftJob, /timeout-minutes:\s*5/);
   assert.match(reportDriftJob, /permissions:\s*\n\s*issues:\s*write/);
-  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v7/);
+  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v8/);
   assert.match(reportDriftJob, /upstream-report\.json/);
+  assert.doesNotMatch(
+    weekly,
+    /hashFiles\([^)]*\/tmp\/[^)]*\)/,
+    'weekly-upstream-check.yml must not pass /tmp/ paths to hashFiles()',
+  );
+  assert.match(reportDriftJob, /fs\.existsSync\(reportPath\)/);
+  assert.match(reportDriftJob, /github\.rest\.issues\.createComment/);
+  assert.match(reportDriftJob, /state:\s*'closed'/);
+  assert.match(reportDriftJob, /!pypiError/);
+  assert.match(reportDriftJob, /Archived watched repositories/);
+  assert.match(reportDriftJob, /Watched repository lookup errors/);
+  assert.match(reportDriftJob, /PyPI lookup error/);
 
   const watchedRepos = readWatchlistRepos(process.cwd());
   assert.equal(watchedRepos.length, 13, 'Expected 12 FM27 ecosystem repos + pbakaus/impeccable');
@@ -156,4 +174,176 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   );
   assert.doesNotMatch(checkUpstreamSrc, /const\s+WATCHED_GITHUB_REPOS\s*=/);
   assert.doesNotMatch(radarSrc, /const\s+WATCHED_GITHUB_REPOS\s*=/);
+});
+
+test('R301: checkNpmOutdated returns skipped result without invoking npm when node_modules is absent', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fm27-no-node-modules-'));
+  let spawned = false;
+  try {
+    const result = checkNpmOutdated(tmpDir, {
+      spawnSyncImpl: (() => {
+        spawned = true;
+        throw new Error('spawnSync must not be called when node_modules is missing');
+      }) as never,
+    });
+    assert.equal(spawned, false);
+    assert.equal(result.count, 0);
+    assert.deepEqual(result.packages, {});
+    assert.equal(result.skipped, true);
+    assert.match(result.reason ?? '', /node_modules/);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('R301: checkGithubRepo records archived flag and HTTP/network lookup errors', async () => {
+  const archivedFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        pushed_at: '2026-10-12T08:00:00Z',
+        stargazers_count: 42,
+        archived: true,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as typeof fetch;
+
+  const archivedRepo = await checkGithubRepo('example/archived-tool', {
+    fetchImpl: archivedFetch,
+    token: '',
+  });
+  assert.equal(archivedRepo.archived, true);
+  assert.equal(archivedRepo.error, null);
+  assert.equal(archivedRepo.stars, 42);
+  assert.match(archivedRepo.status, /pushed 2026-10-12 \(archived\)/);
+
+  const healthyFetch = (async () =>
+    new Response(
+      JSON.stringify({
+        pushed_at: '2026-12-01T12:00:00Z',
+        stargazers_count: 99,
+        archived: false,
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )) as typeof fetch;
+
+  const healthyRepo = await checkGithubRepo('example/active-tool', {
+    fetchImpl: healthyFetch,
+    token: '',
+  });
+  assert.equal(healthyRepo.archived, false);
+  assert.equal(healthyRepo.error, null);
+  assert.equal(healthyRepo.status, 'pushed 2026-12-01');
+
+  const httpFailFetch = (async () => new Response('Rate limited', { status: 403 })) as typeof fetch;
+  const httpErrorRepo = await checkGithubRepo('example/rate-limited', {
+    fetchImpl: httpFailFetch,
+    token: '',
+  });
+  assert.equal(httpErrorRepo.archived, false);
+  assert.equal(httpErrorRepo.error, 'HTTP 403');
+  assert.equal(httpErrorRepo.status, 'HTTP 403');
+
+  const networkFailFetch = (async () => {
+    throw new Error('fetch failed: ENOTFOUND');
+  }) as typeof fetch;
+  const networkErrorRepo = await checkGithubRepo('example/offline-repo', {
+    fetchImpl: networkFailFetch,
+    token: '',
+  });
+  assert.equal(networkErrorRepo.archived, false);
+  assert.match(networkErrorRepo.error ?? '', /ENOTFOUND/);
+  assert.match(networkErrorRepo.status, /error:.*ENOTFOUND/);
+});
+
+test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, archived repos, and lookup errors', () => {
+  const baseFmsave = {
+    pins: [{ site: 'Dockerfile', version: '0.18.6' }],
+    missingSites: [],
+    uniquePinned: ['0.18.6'],
+    pinMismatch: false,
+    latest: '0.18.6',
+    behind: false,
+    pypiError: null as string | null,
+  };
+  const basePatch = {
+    appId: 4530370,
+    verifiedPatch: '27.2.1',
+    latestPatch: '27.2.1',
+    behind: false,
+    announcements: [],
+    forumUrls: [],
+    error: null,
+  };
+  const baseLinks = {
+    checked: 2,
+    uniqueUrls: 2,
+    healthy: 2,
+    brokenCount: 0,
+    broken: [],
+  };
+
+  const clean = computeUpstreamDrift({
+    fmsave: baseFmsave,
+    watchedRepos: [{ slug: 'rhiever/fmsave', archived: false, error: null }],
+    fm27Patch: basePatch,
+    knowledgeLinks: baseLinks,
+  });
+  assert.equal(clean.hasDrift, false);
+  assert.equal(clean.hasPypiError, false);
+  assert.equal(clean.hasWatchedRepoIssues, false);
+
+  const fmsaveWithPypiError = {
+    ...baseFmsave,
+    latest: null,
+    pypiError: 'PyPI returned HTTP 503',
+  };
+
+  const withPypiError = computeUpstreamDrift({
+    fmsave: fmsaveWithPypiError,
+    watchedRepos: [],
+    fm27Patch: basePatch,
+    knowledgeLinks: baseLinks,
+  });
+  assert.equal(withPypiError.hasDrift, true);
+  assert.equal(withPypiError.hasPypiError, true);
+
+  const watchedRepos = [
+    {
+      slug: 'example/archived-tool',
+      status: 'pushed 2026-10-12 (archived)',
+      stars: 12,
+      archived: true,
+      error: null,
+    },
+    {
+      slug: 'example/unreachable',
+      status: 'HTTP 404',
+      stars: null,
+      archived: false,
+      error: 'HTTP 404',
+    },
+  ];
+  const withRepoIssues = computeUpstreamDrift({
+    fmsave: fmsaveWithPypiError,
+    watchedRepos,
+    fm27Patch: basePatch,
+    knowledgeLinks: baseLinks,
+  });
+  assert.equal(withRepoIssues.hasDrift, true);
+  assert.equal(withRepoIssues.hasWatchedRepoIssues, true);
+  assert.equal(withRepoIssues.archivedWatchedRepos.length, 1);
+  assert.equal(withRepoIssues.failedWatchedRepos.length, 1);
+
+  const summary = formatSummaryMarkdown({
+    hasFmsaveDrift: false,
+    fmsave: fmsaveWithPypiError,
+    watchedRepos,
+    npmOutdated: { count: 0, packages: [], skipped: true, reason: 'node_modules not installed' },
+    fm27Patch: basePatch,
+    knowledgeLinks: baseLinks,
+  });
+  assert.match(summary, /PyPI Lookup Error.*PyPI returned HTTP 503/);
+  assert.match(summary, /Archived repositories.*`example\/archived-tool`/);
+  assert.match(summary, /Lookup errors.*`example\/unreachable` \(HTTP 404\)/);
+  assert.match(summary, /Skipped \(node_modules not installed\)/);
 });

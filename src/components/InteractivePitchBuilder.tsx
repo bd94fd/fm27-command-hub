@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -50,6 +49,7 @@ import {
   type CustomTacticPreset,
   type PersistedCustomSlot,
   type PersistedCustomSlotsByShape,
+  type PresetTeamInstructions,
 } from '../services/fmStorage';
 import {
   buildSwappedCustomSlots,
@@ -77,6 +77,15 @@ import { useCurrency } from '../context/CurrencyContext';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
 import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
+import { PresetTeamInstructionsEditor } from './pitch/PresetTeamInstructionsEditor';
+import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
+import {
+  DEFAULT_PRESET_MENTALITY,
+  EMPTY_PRESET_TEAM_INSTRUCTIONS,
+  evaluateTacticalSynergy,
+  extractPresetInstructionsFromSavedTactic,
+  normalizeSolvedSlotsToSynergySlots,
+} from '../utils/tacticalSynergyEngine';
 
 export interface PlaybookGuardrailAlert {
   id: string;
@@ -249,6 +258,10 @@ export interface InteractivePitchBuilderProps {
   onSelectTacticPreset?: (presetId: string) => void;
   onRenameTacticPreset?: (presetId: string, nextName: string) => void;
   onDuplicateTacticPreset?: (sourcePresetId: string) => void;
+  onUpdateTacticPresetInstructions?: (
+    presetId: string,
+    update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+  ) => void;
   applyToAnalystOnly: boolean;
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
@@ -322,6 +335,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onSelectTacticPreset,
   onRenameTacticPreset,
   onDuplicateTacticPreset,
+  onUpdateTacticPresetInstructions,
   applyToAnalystOnly,
   onChangeShape,
   onChangeCustomSlots,
@@ -580,10 +594,79 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     callback(activeSlots);
   }, [activeSlots, effectiveLineupMode]);
 
+  const [localPresetInstructions, setLocalPresetInstructions] = useState<
+    Record<string, { mentality?: string; teamInstructions?: PresetTeamInstructions }>
+  >({});
+
+  const activePreset = useMemo(
+    () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId) ?? null,
+    [customTacticPresets, activeTacticPresetId],
+  );
+
+  const activePresetMentality = onUpdateTacticPresetInstructions
+    ? (activePreset?.mentality ?? DEFAULT_PRESET_MENTALITY)
+    : (localPresetInstructions[activeTacticPresetId]?.mentality ??
+      activePreset?.mentality ??
+      DEFAULT_PRESET_MENTALITY);
+
+  const activePresetTeamInstructions = onUpdateTacticPresetInstructions
+    ? (activePreset?.teamInstructions ?? EMPTY_PRESET_TEAM_INSTRUCTIONS)
+    : (localPresetInstructions[activeTacticPresetId]?.teamInstructions ??
+      activePreset?.teamInstructions ??
+      EMPTY_PRESET_TEAM_INSTRUCTIONS);
+
+  const savedTacticInstructions = useMemo(
+    () => extractPresetInstructionsFromSavedTactic(activeSavedTactic),
+    [activeSavedTactic],
+  );
+
+  const handleUpdateActivePresetInstructions = useCallback(
+    (update: { mentality?: string; teamInstructions?: PresetTeamInstructions }) => {
+      if (onUpdateTacticPresetInstructions) {
+        onUpdateTacticPresetInstructions(activeTacticPresetId, update);
+      } else {
+        setLocalPresetInstructions((prev) => ({
+          ...prev,
+          [activeTacticPresetId]: {
+            ...prev[activeTacticPresetId],
+            ...update,
+          },
+        }));
+      }
+    },
+    [activeTacticPresetId, onUpdateTacticPresetInstructions],
+  );
+
+  const handleLoadInstructionsFromSave = useCallback(() => {
+    if (!savedTacticInstructions) return;
+    handleUpdateActivePresetInstructions({
+      mentality: savedTacticInstructions.mentality,
+      teamInstructions: savedTacticInstructions.teamInstructions,
+    });
+  }, [savedTacticInstructions, handleUpdateActivePresetInstructions]);
+
+  const handleResetPresetInstructions = useCallback(() => {
+    handleUpdateActivePresetInstructions({
+      mentality: undefined,
+      teamInstructions: undefined,
+    });
+  }, [handleUpdateActivePresetInstructions]);
+
   const guardrails = useMemo(
     () =>
       evaluatePlaybookGuardrails(activeSlots, activeShape, activeSuspensions, nextCompetitionName),
     [activeSlots, activeShape, activeSuspensions, nextCompetitionName],
+  );
+
+  const synergyReport = useMemo(
+    () =>
+      evaluateTacticalSynergy({
+        slots: normalizeSolvedSlotsToSynergySlots(activeSlots),
+        mentality: activePresetMentality,
+        teamInstructions: activePresetTeamInstructions,
+        shape: activeShape,
+      }),
+    [activeSlots, activePresetMentality, activePresetTeamInstructions, activeShape],
   );
 
   const restDefenseMatrix = useMemo(
@@ -2199,6 +2282,21 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </div>
             )}
           </div>
+
+          {/* Editable Preset Team Instructions Card */}
+          <PresetTeamInstructionsEditor
+            presetName={activePreset?.name ?? 'Home'}
+            mentality={activePresetMentality}
+            teamInstructions={activePresetTeamInstructions}
+            canLoadFromSave={Boolean(savedTacticInstructions)}
+            saveTacticLabel={activeSavedTactic?.name || undefined}
+            onChangeMentality={(mentality) => handleUpdateActivePresetInstructions({ mentality })}
+            onChangeTeamInstructions={(teamInstructions) =>
+              handleUpdateActivePresetInstructions({ teamInstructions })
+            }
+            onLoadFromSave={handleLoadInstructionsFromSave}
+            onResetDefaults={handleResetPresetInstructions}
+          />
         </div>
 
         {/* Slot Role & Player Editor */}
@@ -2375,50 +2473,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
           )}
 
-          {/* Live Playbook v2.0 Guardrails Panel */}
-          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
-                <Shield className="w-4 h-4 text-emerald-500" />
-                Playbook v2.0 Live Guardrails
-              </div>
-              <span className="type-meta font-mono text-slate-500">Avg Fit: {activeAvgFit}%</span>
-            </div>
-
-            {guardrails.length === 0 ? (
-              <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>
-                  All Playbook v2.0 rest-defence, wide OOP, central pivot, and fitness checks
-                  passed.
-                </span>
-              </div>
-            ) : (
-              <div
-                role="region"
-                aria-label="Playbook guardrail warnings"
-                tabIndex={0}
-                className="space-y-2 max-h-48 overflow-y-auto pr-1"
-              >
-                {guardrails.map((alert) => (
-                  <div
-                    key={alert.id}
-                    className={`p-2.5 rounded-lg border text-xs ${
-                      alert.severity === 'error'
-                        ? 'bg-rose-500/10 border-rose-500/40 text-rose-800 dark:text-rose-200'
-                        : 'bg-amber-500/10 border-amber-500/40 text-amber-900 dark:text-amber-200'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{alert.title}</span>
-                    </div>
-                    <p className="mt-0.5 type-body opacity-90">{alert.detail}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* Live Playbook v2.0 Guardrails & Pre-Match Diagnostics Panel */}
+          <PreMatchDiagnosticsPanel
+            synergyReport={synergyReport}
+            guardrails={guardrails}
+            avgFitPct={activeAvgFit}
+          />
         </div>
       </div>
     </div>

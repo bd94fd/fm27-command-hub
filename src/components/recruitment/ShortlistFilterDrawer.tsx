@@ -1,0 +1,329 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * R305: Collapsible Recruitment Shortlist Filter Drawer with Saved Named Presets,
+ * numeric ranges (Age, Wage, Est. Fee, Expiry), canonical IP/OOP role fit, and
+ * composable 47-attribute threshold rules. Reuses PlayerFilterControls with zero
+ * static cross-imports from src/components/squad/.
+ */
+
+import React, { useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useCurrency } from '../../context/CurrencyContext';
+import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
+import type { ShortlistNumericRangeFilters } from '../../utils/shortlistFilterEngine';
+import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
+import {
+  AttributeRuleBuilder,
+  DualPhaseRoleFilterControls,
+  NumericRangeInputs,
+  type NumericRangeFieldSpec,
+} from '../filters/PlayerFilterControls';
+
+export interface ShortlistFilterDrawerProps {
+  filtersOpen: boolean;
+  numericRanges: ShortlistNumericRangeFilters;
+  setNumericRanges: Dispatch<SetStateAction<ShortlistNumericRangeFilters>>;
+  ipRoleFilter: string;
+  setIpRoleFilter: Dispatch<SetStateAction<string>>;
+  oopRoleFilter: string;
+  setOopRoleFilter: Dispatch<SetStateAction<string>>;
+  roleMatchMode: RoleMatchMode;
+  setRoleMatchMode: Dispatch<SetStateAction<RoleMatchMode>>;
+  roleFitMinPct: number;
+  setRoleFitMinPct: Dispatch<SetStateAction<number>>;
+  attributeRules: AttributeFilterRule[];
+  setAttributeRules: Dispatch<SetStateAction<AttributeFilterRule[]>>;
+  presets: readonly ShortlistFilterPreset[];
+  activePresetId: string | null;
+  onApplyPreset: (preset: ShortlistFilterPreset) => void;
+  onSavePreset: (name: string) => void;
+  onRenamePreset: (id: string, nextName: string) => void;
+  onDeletePreset: (id: string) => void;
+  hasAnyActiveFilter: boolean;
+  onResetFilters: () => void;
+}
+
+export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
+  filtersOpen,
+  numericRanges,
+  setNumericRanges,
+  ipRoleFilter,
+  setIpRoleFilter,
+  oopRoleFilter,
+  setOopRoleFilter,
+  roleMatchMode,
+  setRoleMatchMode,
+  roleFitMinPct,
+  setRoleFitMinPct,
+  attributeRules,
+  setAttributeRules,
+  presets,
+  activePresetId,
+  onApplyPreset,
+  onSavePreset,
+  onRenamePreset,
+  onDeletePreset,
+  hasAnyActiveFilter,
+  onResetFilters,
+}) => {
+  const { currencySymbol } = useCurrency();
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [draftPresetName, setDraftPresetName] = useState('');
+  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+
+  if (!filtersOpen) return null;
+
+  const rangeFields: readonly NumericRangeFieldSpec<keyof ShortlistNumericRangeFilters>[] = [
+    {
+      key: 'age',
+      label: 'Age',
+      ariaBase: 'Age',
+      inputMode: 'numeric',
+      min: 14,
+      max: 50,
+      step: 1,
+      minPlaceholder: 'Min',
+      maxPlaceholder: 'Max',
+    },
+    {
+      key: 'wage',
+      label: `Wage (${currencySymbol}/wk)`,
+      ariaBase: 'Expected Weekly Wage',
+      inputMode: 'numeric',
+      min: 0,
+      step: 500,
+      minPlaceholder: 'Min',
+      maxPlaceholder: 'Max',
+      wide: true,
+    },
+    {
+      key: 'fee',
+      label: 'Est. Fee',
+      ariaBase: 'Estimated Transfer Fee',
+      inputMode: 'text',
+      minPlaceholder: 'Min',
+      maxPlaceholder: 'e.g. 8M',
+      compactMoney: true,
+    },
+    {
+      key: 'expiryMonths',
+      label: 'Expiry (m)',
+      ariaBase: 'Contract Expiry Months',
+      inputMode: 'numeric',
+      min: 0,
+      max: 120,
+      step: 1,
+      minPlaceholder: 'Min',
+      maxPlaceholder: '12',
+    },
+  ];
+
+  const handleRangeChange = (
+    field: keyof ShortlistNumericRangeFilters,
+    bound: 'min' | 'max',
+    parsed: number | null,
+  ) => {
+    setNumericRanges((prev) => ({
+      ...prev,
+      [field]: { ...(prev[field] ?? { min: null, max: null }), [bound]: parsed },
+    }));
+  };
+
+  const handleSavePresetSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = draftPresetName.trim();
+    if (!trimmed) return;
+    onSavePreset(trimmed);
+    setDraftPresetName('');
+    setIsSavingPreset(false);
+  };
+
+  const handleRenameSubmit = (event: React.FormEvent, id: string) => {
+    event.preventDefault();
+    const trimmed = renameDraft.trim();
+    if (!trimmed) return;
+    onRenamePreset(id, trimmed);
+    setRenamingPresetId(null);
+    setRenameDraft('');
+  };
+
+  return (
+    <div
+      aria-label="Shortlist filter drawer"
+      className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-3"
+    >
+      {/* 1. Saved Presets Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          <span className="type-label uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
+            Saved Presets
+          </span>
+          {presets.length === 0 && !isSavingPreset && (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              No saved presets yet — save current criteria for repeatable scouting.
+            </span>
+          )}
+          {presets.map((preset) => {
+            const isActive = activePresetId === preset.id;
+            if (renamingPresetId === preset.id) {
+              return (
+                <form
+                  key={preset.id}
+                  onSubmit={(e) => handleRenameSubmit(e, preset.id)}
+                  className="inline-flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    aria-label="Rename filter preset"
+                    className="target-min w-40 px-2 py-1 rounded-md border border-emerald-500/60 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Confirm rename preset"
+                    className="target-min inline-flex items-center justify-center rounded-md bg-emerald-500/20 border border-emerald-500/45 text-emerald-300 px-2 py-1 cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Cancel rename preset"
+                    onClick={() => {
+                      setRenamingPresetId(null);
+                      setRenameDraft('');
+                    }}
+                    className="target-min inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 px-2 py-1 cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </form>
+              );
+            }
+            return (
+              <div
+                key={preset.id}
+                className={`inline-flex items-center rounded-lg border transition ${
+                  isActive
+                    ? 'bg-emerald-500/15 border-emerald-500/50'
+                    : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onApplyPreset(preset)}
+                  className={`target-min inline-flex items-center px-3 py-1 text-xs font-semibold rounded-l-lg cursor-pointer transition ${
+                    isActive
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  {preset.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Rename preset ${preset.name}`}
+                  onClick={() => {
+                    setRenamingPresetId(preset.id);
+                    setRenameDraft(preset.name);
+                  }}
+                  className="target-min inline-flex items-center justify-center px-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                >
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete preset ${preset.name}`}
+                  onClick={() => onDeletePreset(preset.id)}
+                  className="target-min inline-flex items-center justify-center px-1.5 rounded-r-lg text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-300 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {isSavingPreset ? (
+          <form onSubmit={handleSavePresetSubmit} className="inline-flex items-center gap-1.5">
+            <input
+              type="text"
+              value={draftPresetName}
+              onChange={(e) => setDraftPresetName(e.target.value)}
+              placeholder="Preset name (e.g. U23 Pressing WB)"
+              aria-label="New filter preset name"
+              required
+              className="target-min w-48 px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              autoFocus
+            />
+            <button
+              type="submit"
+              disabled={!draftPresetName.trim()}
+              className="target-min inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              aria-label="Cancel saving preset"
+              onClick={() => {
+                setIsSavingPreset(false);
+                setDraftPresetName('');
+              }}
+              className="target-min inline-flex items-center justify-center px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsSavingPreset(true)}
+            className="target-min inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Save Preset
+          </button>
+        )}
+      </div>
+
+      {/* 2. Numeric Ranges Row */}
+      <NumericRangeInputs
+        fields={rangeFields}
+        values={numericRanges}
+        onChangeBound={handleRangeChange}
+        layout="grid"
+      />
+
+      {/* 3. Dual-Phase Role Row */}
+      <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">
+        <DualPhaseRoleFilterControls
+          ipRoleFilter={ipRoleFilter}
+          onChangeIpRole={setIpRoleFilter}
+          oopRoleFilter={oopRoleFilter}
+          onChangeOopRole={setOopRoleFilter}
+          roleMatchMode={roleMatchMode}
+          onChangeRoleMatchMode={setRoleMatchMode}
+          roleFitMinPct={roleFitMinPct}
+          onChangeRoleFitMinPct={setRoleFitMinPct}
+        />
+      </div>
+
+      {/* 4. Composable 47-Attribute Rules + Reset */}
+      <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">
+        <AttributeRuleBuilder
+          attributeRules={attributeRules}
+          setAttributeRules={setAttributeRules}
+          showReset={hasAnyActiveFilter}
+          onReset={onResetFilters}
+        />
+      </div>
+    </div>
+  );
+};

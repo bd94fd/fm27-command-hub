@@ -2,15 +2,38 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * R145: Pure Shortlist quick-search filters and "Near Misses" finder.
- * Inspired by small-club FM27 scouting workflows (strictly read-only, zero raw CA/PA,
- * zero invented defaults). Surfaces Free Agents, Expiring <=12m targets, and closest
- * near-miss candidates with the exact filter each candidate missed on.
+ * R145 / R305: Pure Shortlist quick-search filters, multi-criteria numeric range,
+ * dual-phase IP/OOP role fit, composable 47-attribute rules, and "Near Misses" finder.
+ * Strictly read-only, zero raw CA/PA, zero invented defaults.
  */
 
+import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
-import type { ShortlistRecommendationTier, ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import {
+  DEFAULT_CURRENCY_SYMBOL,
+  formatClubMoney,
+  formatWeeklyWage,
+  type CurrencySymbol,
+} from './formatting';
+import {
+  getAttributeFilterLabel,
+  hasActiveNumericRange,
+  isFiniteFilterNumber,
+  matchesNumericRange,
+  readPlayerAttributeValue,
+  scorePlayerRoleFit,
+  type AttributeFilterRule,
+  type NumericRangeFilter,
+  type PlayerAttributeFilterKey,
+  type RoleMatchMode,
+} from './playerFilterPredicates';
+import { classifyExactPositionSlot } from './recruitmentHelpers';
+import {
+  mapExactSlotToBucketCode,
+  type ShortlistRecommendationTier,
+  type ShortlistTargetAdvice,
+} from './shortlistAdviceEngine';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import type { PositionBucketCode } from './transferAudit';
 
@@ -23,10 +46,46 @@ export type ShortlistFilterKey =
   | 'LOAN'
   | 'PINNED';
 
+export interface ShortlistNumericRangeFilters {
+  age?: NumericRangeFilter;
+  wage?: NumericRangeFilter;
+  fee?: NumericRangeFilter;
+  expiryMonths?: NumericRangeFilter;
+}
+
+export interface ShortlistAdvancedFilters {
+  ranges: ShortlistNumericRangeFilters;
+  ipRole: string;
+  oopRole: string;
+  roleMatchMode: RoleMatchMode;
+  roleFitMinPct: number;
+  attributeRules: AttributeFilterRule[];
+}
+
+export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
+  age: { min: null, max: null },
+  wage: { min: null, max: null },
+  fee: { min: null, max: null },
+  expiryMonths: { min: null, max: null },
+};
+
+export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
+  ranges: EMPTY_SHORTLIST_NUMERIC_RANGES,
+  ipRole: 'ALL',
+  oopRole: 'ALL',
+  roleMatchMode: 'fit',
+  roleFitMinPct: 75,
+  attributeRules: [],
+};
+
 export type ShortlistRelaxAction =
   | { kind: 'clear_pos'; label: string }
   | { kind: 'clear_tier'; label: string }
-  | { kind: 'clear_search'; label: string };
+  | { kind: 'clear_search'; label: string }
+  | { kind: 'clear_range'; field: keyof ShortlistNumericRangeFilters; label: string }
+  | { kind: 'clear_ip_role'; label: string }
+  | { kind: 'clear_oop_role'; label: string }
+  | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
 
 export interface ShortlistNearMiss {
   item: ShortlistTargetAdvice;
@@ -45,7 +104,337 @@ export interface FindShortlistNearMissesOptions {
   trackedTargets: RecruitmentTarget[];
   trackedTargetKeys?: ReadonlySet<string>;
   agentQuotes?: ShortlistAgentQuoteMap;
+  advancedFilters?: ShortlistAdvancedFilters;
+  ipRoleFitByKey?: ReadonlyMap<string, number>;
+  oopRoleFitByKey?: ReadonlyMap<string, number>;
+  currencySymbol?: CurrencySymbol;
   limit?: number;
+}
+
+export interface ShortlistRoleFitMaps {
+  ipRoleFitByKey: Map<string, number>;
+  oopRoleFitByKey: Map<string, number>;
+}
+
+const LEGACY_ATTR_FALLBACK_KEY: Partial<
+  Record<PlayerAttributeFilterKey, 'keyPace' | 'keyVision' | 'keyDecision' | 'keyStamina'>
+> = {
+  attr_pace: 'keyPace',
+  attr_vision: 'keyVision',
+  attr_decisions: 'keyDecision',
+  attr_stamina: 'keyStamina',
+};
+
+export function getShortlistItemFitKey(item: ShortlistTargetAdvice): string {
+  return item.target.uid !== 0 ? String(item.target.uid) : item.target.name;
+}
+
+export function readShortlistAge(item: ShortlistTargetAdvice): number | null {
+  const age = item.target.age;
+  return isFiniteFilterNumber(age) && age > 0 ? age : null;
+}
+
+export function readShortlistWagePw(item: ShortlistTargetAdvice): number | null {
+  if (isFiniteFilterNumber(item.budget.expectedWagePw) && item.budget.expectedWagePw > 0) {
+    return item.budget.expectedWagePw;
+  }
+  if (isFiniteFilterNumber(item.target.demandedWageEur) && item.target.demandedWageEur > 0) {
+    return item.target.demandedWageEur;
+  }
+  if (isFiniteFilterNumber(item.target.currentWagePw) && item.target.currentWagePw > 0) {
+    return item.target.currentWagePw;
+  }
+  return null;
+}
+
+export function readShortlistEstimatedFee(item: ShortlistTargetAdvice): number | null {
+  if (item.budget.dealRoute === 'free_agent' || item.target.isFreeAgent) return 0;
+  if (isFiniteFilterNumber(item.budget.estimatedFee) && item.budget.estimatedFee >= 0) {
+    return item.budget.estimatedFee;
+  }
+  if (
+    item.target.transferValueState !== 'unset' &&
+    item.target.transferValueState !== 'capped' &&
+    isFiniteFilterNumber(item.target.transferValue) &&
+    item.target.transferValue >= 0
+  ) {
+    return item.target.transferValue;
+  }
+  return null;
+}
+
+export function readShortlistExpiryMonths(item: ShortlistTargetAdvice): number | null {
+  if (isShortlistFreeAgent(item)) return 0;
+  const months = item.target.contractExpiryMonths;
+  return isFiniteFilterNumber(months) && months > 0 ? months : null;
+}
+
+/**
+ * Reads an attribute value from a shortlisted target without inventing defaults.
+ * Imported scouting views omit missing attributes cleanly (returning null) instead
+ * of falling back to syntheticPlayer's padded defaults.
+ */
+export function readShortlistTargetAttribute(
+  item: ShortlistTargetAdvice,
+  key: PlayerAttributeFilterKey,
+): number | null {
+  const targetAttrs = item.target.attributes;
+  if (targetAttrs) {
+    const direct = readPlayerAttributeValue(targetAttrs, key);
+    if (direct !== null) return direct;
+    const legacyKey = LEGACY_ATTR_FALLBACK_KEY[key];
+    if (legacyKey) {
+      const legacyVal = targetAttrs[legacyKey];
+      if (isFiniteFilterNumber(legacyVal) && legacyVal > 0) return legacyVal;
+    }
+  }
+  if (item.target.shortlistOrigin === 'scouting_view_import') {
+    return null;
+  }
+  return readPlayerAttributeValue(item.syntheticPlayer?.attributes, key);
+}
+
+export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedFilters): number {
+  if (!filters) return 0;
+  let count = 0;
+  if (hasActiveNumericRange(filters.ranges.age)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.wage)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.fee)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.expiryMonths)) count += 1;
+  if (filters.ipRole && filters.ipRole !== 'ALL') count += 1;
+  if (filters.oopRole && filters.oopRole !== 'ALL') count += 1;
+  for (const rule of filters.attributeRules) {
+    if (hasActiveNumericRange(rule)) count += 1;
+  }
+  return count;
+}
+
+export function computeShortlistRoleFitMaps(
+  items: readonly ShortlistTargetAdvice[],
+  customPlayers: readonly PlayerRecord[],
+  filters: ShortlistAdvancedFilters,
+): ShortlistRoleFitMaps {
+  const ipRoleFitByKey = new Map<string, number>();
+  const oopRoleFitByKey = new Map<string, number>();
+  if (filters.roleMatchMode !== 'fit') {
+    return { ipRoleFitByKey, oopRoleFitByKey };
+  }
+  const activeIp = filters.ipRole && filters.ipRole !== 'ALL' ? filters.ipRole.trim() : '';
+  const activeOop = filters.oopRole && filters.oopRole !== 'ALL' ? filters.oopRole.trim() : '';
+  if (!activeIp && !activeOop) {
+    return { ipRoleFitByKey, oopRoleFitByKey };
+  }
+
+  for (const item of items) {
+    const key = getShortlistItemFitKey(item);
+    if (activeIp) {
+      const fit = scorePlayerRoleFit(item.syntheticPlayer, activeIp, 'in');
+      if (fit !== null) ipRoleFitByKey.set(key, fit);
+    }
+    if (activeOop) {
+      const fit = scorePlayerRoleFit(item.syntheticPlayer, activeOop, 'out');
+      if (fit !== null) oopRoleFitByKey.set(key, fit);
+    }
+  }
+
+  for (const player of customPlayers) {
+    if (activeIp) {
+      const fit = scorePlayerRoleFit(player, activeIp, 'in');
+      if (fit !== null) ipRoleFitByKey.set(`player:${player.id}`, fit);
+    }
+    if (activeOop) {
+      const fit = scorePlayerRoleFit(player, activeOop, 'out');
+      if (fit !== null) oopRoleFitByKey.set(`player:${player.id}`, fit);
+    }
+  }
+
+  return { ipRoleFitByKey, oopRoleFitByKey };
+}
+
+function getTargetRoleFit(
+  item: ShortlistTargetAdvice,
+  roleName: string,
+  phase: 'in' | 'out',
+  fitMap?: ReadonlyMap<string, number>,
+): number | null {
+  const key = getShortlistItemFitKey(item);
+  if (fitMap && fitMap.has(key)) {
+    return fitMap.get(key) ?? null;
+  }
+  return scorePlayerRoleFit(item.syntheticPlayer, roleName, phase);
+}
+
+export function matchesShortlistAdvancedFilters(
+  item: ShortlistTargetAdvice,
+  filters?: ShortlistAdvancedFilters,
+  fitMaps?: Partial<ShortlistRoleFitMaps>,
+): boolean {
+  if (!filters) return true;
+  const { ranges } = filters;
+
+  if (
+    hasActiveNumericRange(ranges.age) &&
+    !matchesNumericRange(readShortlistAge(item), ranges.age)
+  ) {
+    return false;
+  }
+  if (
+    hasActiveNumericRange(ranges.wage) &&
+    !matchesNumericRange(readShortlistWagePw(item), ranges.wage)
+  ) {
+    return false;
+  }
+  if (
+    hasActiveNumericRange(ranges.fee) &&
+    !matchesNumericRange(readShortlistEstimatedFee(item), ranges.fee)
+  ) {
+    return false;
+  }
+  if (
+    hasActiveNumericRange(ranges.expiryMonths) &&
+    !matchesNumericRange(readShortlistExpiryMonths(item), ranges.expiryMonths)
+  ) {
+    return false;
+  }
+
+  const activeIp = filters.ipRole && filters.ipRole !== 'ALL' ? filters.ipRole.trim() : '';
+  const activeOop = filters.oopRole && filters.oopRole !== 'ALL' ? filters.oopRole.trim() : '';
+  const minFit = isFiniteFilterNumber(filters.roleFitMinPct) ? filters.roleFitMinPct : 75;
+
+  if (activeIp) {
+    if (filters.roleMatchMode === 'fit') {
+      const fit = getTargetRoleFit(item, activeIp, 'in', fitMaps?.ipRoleFitByKey);
+      if (fit === null || fit < minFit) return false;
+    } else if (item.bestIpRole.trim().toLowerCase() !== activeIp.toLowerCase()) {
+      return false;
+    }
+  }
+
+  if (activeOop) {
+    if (filters.roleMatchMode === 'fit') {
+      const fit = getTargetRoleFit(item, activeOop, 'out', fitMaps?.oopRoleFitByKey);
+      if (fit === null || fit < minFit) return false;
+    } else if (item.bestOopRole.trim().toLowerCase() !== activeOop.toLowerCase()) {
+      return false;
+    }
+  }
+
+  for (const rule of filters.attributeRules) {
+    if (!hasActiveNumericRange(rule)) continue;
+    const val = readShortlistTargetAttribute(item, rule.key);
+    if (!matchesNumericRange(val, rule)) return false;
+  }
+
+  return true;
+}
+
+export function matchesCustomPlayerFilters(
+  player: PlayerRecord,
+  options: {
+    posFilter: string;
+    search: string;
+    normalizedSearch?: string;
+    advancedFilters?: ShortlistAdvancedFilters;
+    fitMaps?: Partial<ShortlistRoleFitMaps>;
+  },
+): boolean {
+  const { posFilter, search, advancedFilters, fitMaps } = options;
+  const query =
+    options.normalizedSearch !== undefined
+      ? options.normalizedSearch
+      : normalizeShortlistSearchQuery(search);
+
+  if (posFilter !== 'ALL') {
+    const bucket = mapExactSlotToBucketCode(classifyExactPositionSlot(player.position));
+    if (bucket !== posFilter) return false;
+  }
+
+  if (query) {
+    const haystack = [
+      player.name,
+      player.position,
+      player.ipRole,
+      player.oopRole,
+      player.personality,
+      player.nation,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    if (!haystack.includes(query)) return false;
+  }
+
+  if (!advancedFilters) return true;
+  const { ranges } = advancedFilters;
+
+  const age = isFiniteFilterNumber(player.age) && player.age > 0 ? player.age : null;
+  if (hasActiveNumericRange(ranges.age) && !matchesNumericRange(age, ranges.age)) {
+    return false;
+  }
+
+  const wage = isFiniteFilterNumber(player.wagePw) && player.wagePw > 0 ? player.wagePw : null;
+  if (hasActiveNumericRange(ranges.wage) && !matchesNumericRange(wage, ranges.wage)) {
+    return false;
+  }
+
+  const fee =
+    player.marketValueCapped || player.marketValueState === 'capped'
+      ? null
+      : isFiniteFilterNumber(player.marketValue) && player.marketValue >= 0
+        ? player.marketValue
+        : null;
+  if (hasActiveNumericRange(ranges.fee) && !matchesNumericRange(fee, ranges.fee)) {
+    return false;
+  }
+
+  const expiryMonths =
+    isFiniteFilterNumber(player.contractExpiryMonths) && player.contractExpiryMonths > 0
+      ? player.contractExpiryMonths
+      : null;
+  if (
+    hasActiveNumericRange(ranges.expiryMonths) &&
+    !matchesNumericRange(expiryMonths, ranges.expiryMonths)
+  ) {
+    return false;
+  }
+
+  const activeIp =
+    advancedFilters.ipRole && advancedFilters.ipRole !== 'ALL' ? advancedFilters.ipRole.trim() : '';
+  const activeOop =
+    advancedFilters.oopRole && advancedFilters.oopRole !== 'ALL'
+      ? advancedFilters.oopRole.trim()
+      : '';
+  const minFit = isFiniteFilterNumber(advancedFilters.roleFitMinPct)
+    ? advancedFilters.roleFitMinPct
+    : 75;
+
+  if (activeIp) {
+    if (advancedFilters.roleMatchMode === 'fit') {
+      const cached = fitMaps?.ipRoleFitByKey?.get(`player:${player.id}`);
+      const fit = cached !== undefined ? cached : scorePlayerRoleFit(player, activeIp, 'in');
+      if (fit === null || fit < minFit) return false;
+    } else if ((player.ipRole || '').trim().toLowerCase() !== activeIp.toLowerCase()) {
+      return false;
+    }
+  }
+
+  if (activeOop) {
+    if (advancedFilters.roleMatchMode === 'fit') {
+      const cached = fitMaps?.oopRoleFitByKey?.get(`player:${player.id}`);
+      const fit = cached !== undefined ? cached : scorePlayerRoleFit(player, activeOop, 'out');
+      if (fit === null || fit < minFit) return false;
+    } else if ((player.oopRole || '').trim().toLowerCase() !== activeOop.toLowerCase()) {
+      return false;
+    }
+  }
+
+  for (const rule of advancedFilters.attributeRules) {
+    if (!hasActiveNumericRange(rule)) continue;
+    const val = readPlayerAttributeValue(player.attributes, rule.key);
+    if (!matchesNumericRange(val, rule)) return false;
+  }
+
+  return true;
 }
 
 const ADJACENT_BUCKETS: Record<PositionBucketCode, PositionBucketCode[]> = {
@@ -233,6 +622,46 @@ function hasPartialSearchOverlapInHaystack(haystack: string, tokens: readonly st
   return tokens.some((tok) => haystack.includes(tok));
 }
 
+function formatRangeBoundSummary(
+  range: NumericRangeFilter,
+  formatVal: (val: number) => string,
+): string {
+  const hasMin = isFiniteFilterNumber(range.min);
+  const hasMax = isFiniteFilterNumber(range.max);
+  if (hasMin && hasMax) return `${formatVal(range.min!)}–${formatVal(range.max!)}`;
+  if (hasMin) return `≥${formatVal(range.min!)}`;
+  if (hasMax) return `≤${formatVal(range.max!)}`;
+  return '';
+}
+
+function describeRangeMiss(
+  fieldLabel: string,
+  actual: number | null,
+  range: NumericRangeFilter,
+  formatVal: (val: number) => string,
+): string {
+  const boundText = formatRangeBoundSummary(range, formatVal);
+  if (actual === null) {
+    return `${fieldLabel}: unset (filter: ${boundText})`;
+  }
+  return `${fieldLabel}: ${formatVal(actual)} (filter: ${boundText})`;
+}
+
+function computeRangeProximityBonus(
+  actual: number | null,
+  range: NumericRangeFilter,
+  nearDelta: number,
+): number {
+  if (actual === null) return 0;
+  if (isFiniteFilterNumber(range.min) && actual < range.min) {
+    return range.min - actual <= nearDelta ? 18 : 4;
+  }
+  if (isFiniteFilterNumber(range.max) && actual > range.max) {
+    return actual - range.max <= nearDelta ? 18 : 4;
+  }
+  return 0;
+}
+
 export function findShortlistNearMisses(
   options: FindShortlistNearMissesOptions,
 ): ShortlistNearMiss[] {
@@ -245,6 +674,10 @@ export function findShortlistNearMisses(
     trackedTargets,
     trackedTargetKeys,
     agentQuotes = {},
+    advancedFilters,
+    ipRoleFitByKey,
+    oopRoleFitByKey,
+    currencySymbol = DEFAULT_CURRENCY_SYMBOL,
     limit = 3,
   } = options;
 
@@ -253,7 +686,9 @@ export function findShortlistNearMisses(
   const hasTier = tierFilter !== 'ALL';
   const hasPos = posFilter !== 'ALL';
   const hasSearch = normalizedSearch.length > 0;
-  const activeFilterCount = (hasTier ? 1 : 0) + (hasPos ? 1 : 0) + (hasSearch ? 1 : 0);
+  const activeAdvancedCount = countActiveShortlistAdvancedFilters(advancedFilters);
+  const activeFilterCount =
+    (hasTier ? 1 : 0) + (hasPos ? 1 : 0) + (hasSearch ? 1 : 0) + activeAdvancedCount;
 
   if (activeFilterCount === 0 || matchedItems.length > 2) {
     return [];
@@ -269,6 +704,23 @@ export function findShortlistNearMisses(
       : [];
 
   const matchedIds = new Set(matchedItems.map((m) => String(m.target.uid || m.target.name)));
+
+  const ranges = advancedFilters?.ranges;
+  const activeIp =
+    advancedFilters?.ipRole && advancedFilters.ipRole !== 'ALL'
+      ? advancedFilters.ipRole.trim()
+      : '';
+  const activeOop =
+    advancedFilters?.oopRole && advancedFilters.oopRole !== 'ALL'
+      ? advancedFilters.oopRole.trim()
+      : '';
+  const roleMatchMode: RoleMatchMode = advancedFilters?.roleMatchMode ?? 'fit';
+  const roleFitMinPct = isFiniteFilterNumber(advancedFilters?.roleFitMinPct)
+    ? advancedFilters!.roleFitMinPct
+    : 75;
+  const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
+    hasActiveNumericRange(rule),
+  );
 
   const candidates: Array<ShortlistNearMiss & { missedCount: number }> = [];
 
@@ -333,6 +785,107 @@ export function findShortlistNearMisses(
         }
         missedReasons.push(`Search: no match for "${trimmedSearch}"`);
         relaxAction = { kind: 'clear_search', label: 'Clear Search' };
+      }
+    }
+
+    if (ranges) {
+      if (hasActiveNumericRange(ranges.age)) {
+        const age = readShortlistAge(item);
+        if (!matchesNumericRange(age, ranges.age)) {
+          missedReasons.push(describeRangeMiss('Age', age, ranges.age!, (v) => `${v}y`));
+          relaxAction = { kind: 'clear_range', field: 'age', label: 'Clear Age' };
+          proximityBonus += computeRangeProximityBonus(age, ranges.age!, 2);
+        }
+      }
+      if (hasActiveNumericRange(ranges.wage)) {
+        const wage = readShortlistWagePw(item);
+        if (!matchesNumericRange(wage, ranges.wage)) {
+          missedReasons.push(
+            describeRangeMiss('Wage', wage, ranges.wage!, (v) =>
+              formatWeeklyWage(v, currencySymbol),
+            ),
+          );
+          relaxAction = { kind: 'clear_range', field: 'wage', label: 'Clear Wage' };
+          const wageNear = isFiniteFilterNumber(ranges.wage?.max)
+            ? Math.max(1000, Math.round(ranges.wage!.max! * 0.2))
+            : 2500;
+          proximityBonus += computeRangeProximityBonus(wage, ranges.wage!, wageNear);
+        }
+      }
+      if (hasActiveNumericRange(ranges.fee)) {
+        const fee = readShortlistEstimatedFee(item);
+        if (!matchesNumericRange(fee, ranges.fee)) {
+          missedReasons.push(
+            describeRangeMiss('Est. Fee', fee, ranges.fee!, (v) =>
+              v === 0 ? `${currencySymbol}0` : formatClubMoney(v, currencySymbol),
+            ),
+          );
+          relaxAction = { kind: 'clear_range', field: 'fee', label: 'Clear Fee' };
+          const feeNear = isFiniteFilterNumber(ranges.fee?.max)
+            ? Math.max(250_000, Math.round(ranges.fee!.max! * 0.25))
+            : 1_000_000;
+          proximityBonus += computeRangeProximityBonus(fee, ranges.fee!, feeNear);
+        }
+      }
+      if (hasActiveNumericRange(ranges.expiryMonths)) {
+        const months = readShortlistExpiryMonths(item);
+        if (!matchesNumericRange(months, ranges.expiryMonths)) {
+          missedReasons.push(
+            describeRangeMiss('Expiry', months, ranges.expiryMonths!, (v) => `${v}m`),
+          );
+          relaxAction = { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry' };
+          proximityBonus += computeRangeProximityBonus(months, ranges.expiryMonths!, 6);
+        }
+      }
+    }
+
+    if (activeIp) {
+      if (roleMatchMode === 'fit') {
+        const fit = getTargetRoleFit(item, activeIp, 'in', ipRoleFitByKey);
+        if (fit === null || fit < roleFitMinPct) {
+          missedReasons.push(
+            fit === null
+              ? `IP Role (${activeIp}): unrated (filter: ≥${roleFitMinPct}%)`
+              : `IP Role (${activeIp}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
+          );
+          relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+          if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
+        }
+      } else if (item.bestIpRole.trim().toLowerCase() !== activeIp.toLowerCase()) {
+        missedReasons.push(`IP Role: ${item.bestIpRole} (filter: ${activeIp})`);
+        relaxAction = { kind: 'clear_ip_role', label: 'Clear IP Role' };
+      }
+    }
+
+    if (activeOop) {
+      if (roleMatchMode === 'fit') {
+        const fit = getTargetRoleFit(item, activeOop, 'out', oopRoleFitByKey);
+        if (fit === null || fit < roleFitMinPct) {
+          missedReasons.push(
+            fit === null
+              ? `OOP Role (${activeOop}): unrated (filter: ≥${roleFitMinPct}%)`
+              : `OOP Role (${activeOop}): ${Math.round(fit)}% fit (filter: ≥${roleFitMinPct}%)`,
+          );
+          relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
+          if (fit !== null && roleFitMinPct - fit <= 8) proximityBonus += 20;
+        }
+      } else if (item.bestOopRole.trim().toLowerCase() !== activeOop.toLowerCase()) {
+        missedReasons.push(`OOP Role: ${item.bestOopRole} (filter: ${activeOop})`);
+        relaxAction = { kind: 'clear_oop_role', label: 'Clear OOP Role' };
+      }
+    }
+
+    for (const rule of activeAttributeRules) {
+      const val = readShortlistTargetAttribute(item, rule.key);
+      if (!matchesNumericRange(val, rule)) {
+        const label = getAttributeFilterLabel(rule.key);
+        missedReasons.push(describeRangeMiss(label, val, rule, (v) => String(v)));
+        relaxAction = {
+          kind: 'clear_attribute_rule',
+          ruleId: rule.id,
+          label: `Clear ${label}`,
+        };
+        proximityBonus += computeRangeProximityBonus(val, rule, 2);
       }
     }
 

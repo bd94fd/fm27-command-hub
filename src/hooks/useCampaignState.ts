@@ -36,6 +36,7 @@ import {
   selectTacticPresetState,
   setCustomSlotsForShape,
   syncActiveTacticPreset,
+  updateTacticPresetInstructions as updateTacticPresetInstructionsHelper,
   type CampaignPersistSnapshot,
   type CampaignState,
 } from '../utils/campaignState';
@@ -45,6 +46,7 @@ import type {
   PersistedCustomSlot,
   PersistedCustomSlotsByShape,
   PersistedImportedTrainingSchedule,
+  PresetTeamInstructions,
 } from '../services/fmStorage';
 
 export interface CampaignStateOwner {
@@ -77,6 +79,10 @@ export interface CampaignStateOwner {
   selectTacticPreset: (presetId: string) => void;
   renameTacticPreset: (presetId: string, nextName: string) => void;
   duplicateTacticPreset: (sourcePresetId: string, customName?: string) => void;
+  updateTacticPresetInstructions: (
+    presetId: string,
+    update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+  ) => void;
   setImportedTrainingSchedule: Dispatch<SetStateAction<PersistedImportedTrainingSchedule | null>>;
   setApplyToAnalystOnly: Dispatch<SetStateAction<boolean>>;
 }
@@ -278,6 +284,18 @@ export function useCampaignState(): CampaignStateOwner {
     }
   }, []);
 
+  const updateTacticPresetInstructions = useCallback(
+    (
+      presetId: string,
+      update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+    ) => {
+      setCustomTacticPresets((prevPresets) =>
+        updateTacticPresetInstructionsHelper(prevPresets, presetId, update),
+      );
+    },
+    [],
+  );
+
   const applyCampaign = useCallback((next: CampaignState) => {
     setPlayers(next.players);
     setMatches(next.matches);
@@ -405,6 +423,7 @@ export function useCampaignState(): CampaignStateOwner {
     selectTacticPreset,
     renameTacticPreset,
     duplicateTacticPreset,
+    updateTacticPresetInstructions,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   };

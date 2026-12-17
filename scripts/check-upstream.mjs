@@ -60,58 +60,156 @@ function runFmsaveCheck() {
   return { exitCode: result.status ?? 1, ...parsed };
 }
 
-async function checkGithubRepo(slug) {
+/**
+ * Query GitHub repository metadata for a watched `owner/repo` slug.
+ *
+ * @param {string} slug
+ * @param {{
+ *   fetchImpl?: typeof fetch,
+ *   timeoutMs?: number,
+ *   token?: string,
+ * }} [options]
+ */
+export async function checkGithubRepo(slug, options = {}) {
+  const { fetchImpl = fetch, timeoutMs = 10_000, token = process.env.GITHUB_TOKEN } = options;
   const headers = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'fm27-command-hub-upstream-check',
   };
-  if (process.env.GITHUB_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   try {
-    const res = await fetch(`https://api.github.com/repos/${slug}`, {
+    const res = await fetchImpl(`https://api.github.com/repos/${slug}`, {
       headers,
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return { slug, status: `HTTP ${res.status}`, pushedAt: null, stars: null };
+    if (!res.ok) {
+      const error = `HTTP ${res.status}`;
+      return {
+        slug,
+        status: error,
+        pushedAt: null,
+        stars: null,
+        archived: false,
+        error,
+      };
+    }
     const data = await res.json();
     const pushed = typeof data.pushed_at === 'string' ? data.pushed_at.slice(0, 10) : null;
+    const archived = Boolean(data.archived);
+    const statusBase = pushed ? `pushed ${pushed}` : 'unknown';
     return {
       slug,
-      status: pushed ? `pushed ${pushed}` : 'unknown',
+      status: archived ? `${statusBase} (archived)` : statusBase,
       pushedAt: pushed,
       stars: data.stargazers_count ?? 0,
+      archived,
+      error: null,
     };
   } catch (err) {
+    const error = err?.message || String(err);
     return {
       slug,
-      status: `error: ${err?.message || String(err)}`,
+      status: `error: ${error}`,
       pushedAt: null,
       stars: null,
+      archived: false,
+      error,
     };
   }
 }
 
-function checkNpmOutdated() {
-  const result = spawnSync('npm', ['outdated', '--json'], {
-    cwd: repoRoot,
+/**
+ * Run `npm outdated --json` when `node_modules` is present; otherwise return a
+ * skipped result so absent dependencies do not trigger false outdated counts.
+ *
+ * @param {string} [rootDir]
+ * @param {{
+ *   existsSyncImpl?: typeof fs.existsSync,
+ *   spawnSyncImpl?: typeof spawnSync,
+ * }} [options]
+ */
+export function checkNpmOutdated(rootDir = repoRoot, options = {}) {
+  const { existsSyncImpl = fs.existsSync, spawnSyncImpl = spawnSync } = options;
+  if (!existsSyncImpl(path.join(rootDir, 'node_modules'))) {
+    return {
+      count: 0,
+      packages: {},
+      skipped: true,
+      reason: 'node_modules not installed',
+    };
+  }
+  const result = spawnSyncImpl('npm', ['outdated', '--json'], {
+    cwd: rootDir,
     encoding: 'utf8',
     maxBuffer: 5 * 1024 * 1024,
   });
   const raw = (result.stdout || '').trim();
   if (!raw) {
-    return { count: 0, packages: {} };
+    return { count: 0, packages: {}, skipped: false, reason: null };
   }
   try {
     const parsed = JSON.parse(raw);
     const packages = parsed && typeof parsed === 'object' ? parsed : {};
-    return { count: Object.keys(packages).length, packages };
+    return { count: Object.keys(packages).length, packages, skipped: false, reason: null };
   } catch {
-    return { count: 0, packages: {} };
+    return { count: 0, packages: {}, skipped: false, reason: null };
   }
 }
 
-function formatSummaryMarkdown(report) {
+/**
+ * Compute aggregate drift and error flags from upstream check results.
+ *
+ * @param {{
+ *   fmsave?: { pinMismatch?: boolean, behind?: boolean, pypiError?: string | null },
+ *   watchedRepos?: Array<{ slug: string, archived?: boolean, error?: string | null }>,
+ *   fm27Patch?: { behind?: boolean },
+ *   knowledgeLinks?: { brokenCount?: number },
+ * }} input
+ */
+export function computeUpstreamDrift({ fmsave, watchedRepos = [], fm27Patch, knowledgeLinks }) {
+  const hasFmsaveDrift = Boolean(fmsave?.pinMismatch || fmsave?.behind);
+  const hasPypiError = Boolean(fmsave?.pypiError);
+  const archivedWatchedRepos = watchedRepos.filter((repo) => Boolean(repo.archived));
+  const failedWatchedRepos = watchedRepos.filter((repo) => Boolean(repo.error));
+  const hasWatchedRepoIssues = archivedWatchedRepos.length > 0 || failedWatchedRepos.length > 0;
+  const hasPatchDrift = Boolean(fm27Patch?.behind);
+  const hasBrokenKnowledgeLinks = (knowledgeLinks?.brokenCount ?? 0) > 0;
+  const hasDrift = Boolean(
+    hasFmsaveDrift ||
+    hasPypiError ||
+    hasWatchedRepoIssues ||
+    hasPatchDrift ||
+    hasBrokenKnowledgeLinks,
+  );
+  return {
+    hasDrift,
+    hasFmsaveDrift,
+    hasPypiError,
+    hasWatchedRepoIssues,
+    hasPatchDrift,
+    hasBrokenKnowledgeLinks,
+    archivedWatchedRepos,
+    failedWatchedRepos,
+  };
+}
+
+/**
+ * Format the upstream check report as GitHub Actions step summary Markdown.
+ *
+ * @param {any} report
+ * @returns {string}
+ */
+export function formatSummaryMarkdown(report) {
+  const archivedRepos = (report.watchedRepos || []).filter((repo) => Boolean(repo.archived));
+  const failedRepos = (report.watchedRepos || []).filter((repo) => Boolean(repo.error));
+  const fmsaveDriftLabel = report.hasFmsaveDrift
+    ? 'Drift detected'
+    : report.fmsave.pypiError
+      ? 'Warning (PyPI lookup failed)'
+      : 'Up to date';
+
   const lines = [
     '## Weekly Upstream & Tooling Check',
     '',
@@ -120,7 +218,8 @@ function formatSummaryMarkdown(report) {
     `- **Pinned:** \`${report.fmsave.uniquePinned.join(', ') || 'none'}\``,
     `- **Latest on PyPI:** \`${report.fmsave.latest ?? (report.fmsave.pypiError ? `unavailable (${report.fmsave.pypiError})` : 'unknown')}\``,
     `- **Internal Pin Status:** ${report.fmsave.pinMismatch ? 'MISMATCH / MISSING' : 'All 5 sites synced'}`,
-    `- **Drift Status:** ${report.hasFmsaveDrift ? 'Drift detected' : 'Up to date'}`,
+    `- **Drift Status:** ${fmsaveDriftLabel}`,
+    ...(report.fmsave.pypiError ? [`- **PyPI Lookup Error:** \`${report.fmsave.pypiError}\``] : []),
     '',
     '| Pin Site | Version |',
     '| :--- | :--- |',
@@ -140,10 +239,29 @@ function formatSummaryMarkdown(report) {
     ...report.watchedRepos.map(
       (repo) => `| \`${repo.slug}\` | ${repo.status} | ${repo.stars ?? '—'} |`,
     ),
+  );
+
+  if (archivedRepos.length > 0) {
+    lines.push(
+      '',
+      `- **Archived repositories:** ${archivedRepos.map((repo) => `\`${repo.slug}\``).join(', ')}`,
+    );
+  }
+
+  if (failedRepos.length > 0) {
+    lines.push(
+      '',
+      `- **Lookup errors:** ${failedRepos.map((repo) => `\`${repo.slug}\` (${repo.error})`).join(', ')}`,
+    );
+  }
+
+  lines.push(
     '',
     '### 3. npm Outdated Summary',
     '',
-    `- **Outdated packages:** ${report.npmOutdated.count}`,
+    report.npmOutdated.skipped
+      ? `- **Outdated packages:** Skipped (${report.npmOutdated.reason || 'node_modules not installed'})`
+      : `- **Outdated packages:** ${report.npmOutdated.count}`,
     '',
     `### 4. FM27 Steam Patch Watch (AppID \`${report.fm27Patch.appId}\`)`,
     '',
@@ -198,104 +316,118 @@ function formatSummaryMarkdown(report) {
   return lines.join('\n');
 }
 
-const fmsave = runFmsaveCheck();
-const watchedSlugs = readWatchlistRepos(repoRoot);
-const [watchedRepos, fm27Patch, knowledgeLinks] = await Promise.all([
-  Promise.all(watchedSlugs.map(checkGithubRepo)),
-  checkSteamFm27Patch({ repoRoot }),
-  checkKnowledgeBaseLinks({ repoRoot }),
-]);
-const npmOutdated = checkNpmOutdated();
-const hasFmsaveDrift = Boolean(fmsave.pinMismatch || fmsave.behind);
-const hasPatchDrift = Boolean(fm27Patch.behind);
-const hasBrokenKnowledgeLinks = knowledgeLinks.brokenCount > 0;
-const hasDrift = Boolean(hasFmsaveDrift || hasPatchDrift || hasBrokenKnowledgeLinks);
+const isDirectExecution =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-const report = {
-  generatedAt: new Date().toISOString(),
-  hasDrift,
-  hasFmsaveDrift,
-  hasPatchDrift,
-  hasBrokenKnowledgeLinks,
-  fmsave,
-  fm27Patch,
-  knowledgeLinks,
-  watchedRepos,
-  npmOutdated: {
-    count: npmOutdated.count,
-    packages: Object.keys(npmOutdated.packages),
-  },
-};
+if (isDirectExecution) {
+  const fmsave = runFmsaveCheck();
+  const watchedSlugs = readWatchlistRepos(repoRoot);
+  const [watchedRepos, fm27Patch, knowledgeLinks] = await Promise.all([
+    Promise.all(watchedSlugs.map((slug) => checkGithubRepo(slug))),
+    checkSteamFm27Patch({ repoRoot }),
+    checkKnowledgeBaseLinks({ repoRoot }),
+  ]);
+  const npmOutdated = checkNpmOutdated();
+  const {
+    hasDrift,
+    hasFmsaveDrift,
+    hasPypiError,
+    hasWatchedRepoIssues,
+    hasPatchDrift,
+    hasBrokenKnowledgeLinks,
+  } = computeUpstreamDrift({ fmsave, watchedRepos, fm27Patch, knowledgeLinks });
 
-const summaryMarkdown = formatSummaryMarkdown(report);
+  const report = {
+    generatedAt: new Date().toISOString(),
+    hasDrift,
+    hasFmsaveDrift,
+    hasPypiError,
+    hasWatchedRepoIssues,
+    hasPatchDrift,
+    hasBrokenKnowledgeLinks,
+    fmsave,
+    fm27Patch,
+    knowledgeLinks,
+    watchedRepos,
+    npmOutdated: {
+      count: npmOutdated.count,
+      packages: Object.keys(npmOutdated.packages),
+      ...(npmOutdated.skipped ? { skipped: true, reason: npmOutdated.reason } : {}),
+    },
+  };
 
-if (summaryFile) {
-  fs.mkdirSync(path.dirname(summaryFile), { recursive: true });
-  fs.appendFileSync(summaryFile, summaryMarkdown + '\n', 'utf8');
-}
+  const summaryMarkdown = formatSummaryMarkdown(report);
 
-if (reportFile) {
-  fs.mkdirSync(path.dirname(reportFile), { recursive: true });
-  fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', 'utf8');
-}
-
-if (jsonMode) {
-  console.log(JSON.stringify(report, null, 2));
-} else {
-  console.log('=== 1. fmsave PyPI Check ===');
-  console.log(`Pinned fmsave: ${fmsave.uniquePinned.join(', ') || '(none)'}`);
-  for (const pin of fmsave.pins) console.log(`  ${pin.site}: ${pin.version}`);
-  if (fmsave.missingSites.length > 0) {
-    console.error(`Missing pin sites: ${fmsave.missingSites.join(', ')}`);
-  }
-  if (fmsave.latest) {
-    console.log(`Latest fmsave on PyPI: ${fmsave.latest}`);
-    console.log(fmsave.behind ? 'A newer fmsave release is available.' : 'Up to date.');
-  } else if (fmsave.pypiError) {
-    console.warn(`Could not check PyPI: ${fmsave.pypiError}`);
+  if (summaryFile) {
+    fs.mkdirSync(path.dirname(summaryFile), { recursive: true });
+    fs.appendFileSync(summaryFile, summaryMarkdown + '\n', 'utf8');
   }
 
-  console.log('\n=== 2. Watched FM27 & Tooling GitHub Repos ===');
-  for (const r of watchedRepos) {
-    const starText = typeof r.stars === 'number' ? ` (${r.stars}★)` : '';
-    console.log(`  - ${r.slug}: ${r.status}${starText}`);
+  if (reportFile) {
+    fs.mkdirSync(path.dirname(reportFile), { recursive: true });
+    fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', 'utf8');
   }
 
-  console.log('\n=== 3. npm Outdated Summary ===');
-  if (npmOutdated.count === 0) {
-    console.log('All npm dependencies are up to date.');
+  if (jsonMode) {
+    console.log(JSON.stringify(report, null, 2));
   } else {
+    console.log('=== 1. fmsave PyPI Check ===');
+    console.log(`Pinned fmsave: ${fmsave.uniquePinned.join(', ') || '(none)'}`);
+    for (const pin of fmsave.pins) console.log(`  ${pin.site}: ${pin.version}`);
+    if (fmsave.missingSites.length > 0) {
+      console.error(`Missing pin sites: ${fmsave.missingSites.join(', ')}`);
+    }
+    if (fmsave.latest) {
+      console.log(`Latest fmsave on PyPI: ${fmsave.latest}`);
+      console.log(fmsave.behind ? 'A newer fmsave release is available.' : 'Up to date.');
+    } else if (fmsave.pypiError) {
+      console.warn(`Could not check PyPI: ${fmsave.pypiError}`);
+    }
+
+    console.log('\n=== 2. Watched FM27 & Tooling GitHub Repos ===');
+    for (const r of watchedRepos) {
+      const starText = typeof r.stars === 'number' ? ` (${r.stars}★)` : '';
+      console.log(`  - ${r.slug}: ${r.status}${starText}`);
+    }
+
+    console.log('\n=== 3. npm Outdated Summary ===');
+    if (npmOutdated.skipped) {
+      console.log(`Skipped npm outdated check (${npmOutdated.reason}).`);
+    } else if (npmOutdated.count === 0) {
+      console.log('All npm dependencies are up to date.');
+    } else {
+      console.log(
+        `${npmOutdated.count} outdated npm package(s): ${report.npmOutdated.packages.join(', ')}`,
+      );
+    }
+
+    console.log(`\n=== 4. FM27 Steam Patch Watch (AppID ${fm27Patch.appId}) ===`);
+    console.log(`Verified FM27 patch: ${fm27Patch.verifiedPatch ?? '(unknown)'}`);
+    if (fm27Patch.error) {
+      console.warn(`Could not check Steam News: ${fm27Patch.error}`);
+    } else if (fm27Patch.latestPatch) {
+      console.log(`Latest Steam News patch: ${fm27Patch.latestPatch}`);
+      console.log(
+        fm27Patch.behind
+          ? 'A newer official FM27 patch is available on Steam News.'
+          : 'FM27 verified patch is up to date with Steam News.',
+      );
+    } else {
+      console.log('No FM27 semantic patch versions detected in recent Steam News announcements.');
+    }
+
+    console.log('\n=== 5. Knowledge Base Provenance Links ===');
     console.log(
-      `${npmOutdated.count} outdated npm package(s): ${report.npmOutdated.packages.join(', ')}`,
+      `Checked ${knowledgeLinks.checked} source entries (${knowledgeLinks.uniqueUrls} unique URLs): ${knowledgeLinks.healthy} healthy, ${knowledgeLinks.brokenCount} broken.`,
     );
+    for (const item of knowledgeLinks.broken) {
+      console.warn(
+        `  - [${item.entryId}] ${item.status ? `HTTP ${item.status}` : item.error}: ${item.url}`,
+      );
+    }
   }
 
-  console.log(`\n=== 4. FM27 Steam Patch Watch (AppID ${fm27Patch.appId}) ===`);
-  console.log(`Verified FM27 patch: ${fm27Patch.verifiedPatch ?? '(unknown)'}`);
-  if (fm27Patch.error) {
-    console.warn(`Could not check Steam News: ${fm27Patch.error}`);
-  } else if (fm27Patch.latestPatch) {
-    console.log(`Latest Steam News patch: ${fm27Patch.latestPatch}`);
-    console.log(
-      fm27Patch.behind
-        ? 'A newer official FM27 patch is available on Steam News.'
-        : 'FM27 verified patch is up to date with Steam News.',
-    );
-  } else {
-    console.log('No FM27 semantic patch versions detected in recent Steam News announcements.');
+  if (fmsave.pinMismatch) {
+    process.exit(2);
   }
-
-  console.log('\n=== 5. Knowledge Base Provenance Links ===');
-  console.log(
-    `Checked ${knowledgeLinks.checked} source entries (${knowledgeLinks.uniqueUrls} unique URLs): ${knowledgeLinks.healthy} healthy, ${knowledgeLinks.brokenCount} broken.`,
-  );
-  for (const item of knowledgeLinks.broken) {
-    console.warn(
-      `  - [${item.entryId}] ${item.status ? `HTTP ${item.status}` : item.error}: ${item.url}`,
-    );
-  }
-}
-
-if (fmsave.pinMismatch) {
-  process.exit(2);
 }

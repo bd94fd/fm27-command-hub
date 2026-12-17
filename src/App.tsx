@@ -60,7 +60,12 @@ import {
   subscribeDeveloperDiagnosticsPreference,
 } from './utils/developerDiagnostics';
 import type { UsageSection } from './types/usageSignals';
-import { FmHubPersistedState } from './services/fmStorage';
+import {
+  FmHubPersistedState,
+  loadImportedScoutingTargets,
+  saveImportedScoutingTargets,
+} from './services/fmStorage';
+import type { RecruitmentTarget } from './types/fmSave';
 import type { DeepJourneyReport } from './services/saveCache';
 import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
 import { AppHeader } from './components/shell/AppHeader';
@@ -192,6 +197,7 @@ function CommandHubApp() {
     selectTacticPreset,
     renameTacticPreset,
     duplicateTacticPreset,
+    updateTacticPresetInstructions,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   } = campaignOwner;
@@ -221,6 +227,9 @@ function CommandHubApp() {
   const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
   const loadingSampleClubRef = useRef<boolean>(false);
   const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
+  const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
+    loadImportedScoutingTargets(),
+  );
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
@@ -635,6 +644,7 @@ function CommandHubApp() {
     onCleared: () => {
       captureEvent('all_data_cleared');
       clearCampaign();
+      setImportedScoutingTargets([]);
       clearJourneyReport();
       setIsRestoredFromMemory(false);
       setStorageWarningOpen(false);
@@ -815,6 +825,72 @@ function CommandHubApp() {
   const handleSetTargetsTrackedBulk = recruitment.setTargetsTrackedBulk;
   const handleToggleTrackPlayerFromModal = recruitment.toggleTrackPlayerFromModal;
 
+  const handleImportScoutingTargets = useCallback(
+    (incoming: RecruitmentTarget[], _meta: { fileName: string; parsedCount: number }) => {
+      if (incoming.length === 0) return;
+      setImportedScoutingTargets((prev) => {
+        const byName = new Map<string, number>();
+        const merged = prev.map((target, index) => {
+          byName.set(target.name.trim().toLowerCase(), index);
+          return target;
+        });
+        for (const next of incoming) {
+          const key = next.name.trim().toLowerCase();
+          if (!key) continue;
+          const existingIdx = byName.get(key);
+          if (existingIdx === undefined) {
+            byName.set(key, merged.length);
+            merged.push(next);
+          } else {
+            const current = merged[existingIdx];
+            merged[existingIdx] = {
+              ...current,
+              age: next.age !== null ? next.age : current.age,
+              nationality: next.nationality || current.nationality,
+              primaryPosition:
+                next.primaryPosition && next.primaryPosition !== 'UTL'
+                  ? next.primaryPosition
+                  : current.primaryPosition,
+              secondaryPositions:
+                next.secondaryPositions && next.secondaryPositions.length > 0
+                  ? next.secondaryPositions
+                  : current.secondaryPositions,
+              currentClub: next.currentClub ?? current.currentClub,
+              personality: next.personality ?? current.personality,
+              currentWagePw:
+                next.currentWagePw !== null && next.currentWagePw !== undefined
+                  ? next.currentWagePw
+                  : current.currentWagePw,
+              transferValue:
+                next.transferValue !== null && next.transferValue !== undefined
+                  ? next.transferValue
+                  : current.transferValue,
+              transferValueState:
+                next.transferValue !== null && next.transferValue !== undefined
+                  ? next.transferValueState
+                  : current.transferValueState,
+              isFreeAgent: next.isFreeAgent || current.isFreeAgent,
+              contractExpiryMonths:
+                next.contractExpiryMonths > 0
+                  ? next.contractExpiryMonths
+                  : current.contractExpiryMonths,
+              expires: next.expires ?? current.expires,
+              demandedWageEur:
+                next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
+              attributes: {
+                ...current.attributes,
+                ...next.attributes,
+              },
+            };
+          }
+        }
+        saveImportedScoutingTargets(merged);
+        return merged;
+      });
+    },
+    [],
+  );
+
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
     players,
     setPlayers,
@@ -956,6 +1032,7 @@ function CommandHubApp() {
             recruitmentCases={recruitmentCases}
             shortlists={shortlists}
             trackedTargets={trackedTargets}
+            importedScoutingTargets={importedScoutingTargets}
             activeShape={activeShape}
             customSlots={customSlots}
             customSlotsByShape={customSlotsByShape}
@@ -1012,6 +1089,7 @@ function CommandHubApp() {
             onSelectTacticPreset={selectTacticPreset}
             onRenameTacticPreset={renameTacticPreset}
             onDuplicateTacticPreset={duplicateTacticPreset}
+            onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
             onOpenShareTactics={handleOpenShareTactics}
             onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
             onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
@@ -1021,6 +1099,7 @@ function CommandHubApp() {
             onOpenCalibrationLab={handleOpenCalibrationLab}
             onToggleTrackTarget={handleToggleTrackTarget}
             onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
+            onImportScoutingTargets={handleImportScoutingTargets}
             onAddCase={handleAddRecruitmentCase}
             onUpdateCase={handleUpdateRecruitmentCase}
             onDeleteCase={handleDeleteRecruitmentCase}

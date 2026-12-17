@@ -7,7 +7,7 @@ R20. This page records how an installed app picks up a new deploy, what was meas
 - The service worker is built by `vite-plugin-pwa` in `prompt` mode, so a new build never swaps assets under a running session. The user accepts first.
 - `src/hooks/usePwaLifecycle.ts` detects a waiting worker, shows the "New version ready" banner, and `applyUpdate` sends `SKIP_WAITING`. The page reloads on `controllerchange`.
 - The shell (`index.html`) and the hashed bundles are precached, with `cleanupOutdatedCaches: true` so an old precache is dropped on activate.
-- The decoder (`fm-save-worker.js`, `fm-save-mapper.py`, `fm_layout_patcher.py`) is deliberately kept out of the precache (`globIgnores`) and fetched network-first with a `?v=` cache buster, so a phone cannot keep an old decoder across a deploy when it has a network.
+- The decoder (`fm-save-worker.js`, `fm-save-mapper.py`, `fm_fmsave_adapter.py`, `fm_layout_patcher.py`) is deliberately kept out of the precache (`globIgnores`) and fetched network-first with a `?v=` cache buster, so a phone cannot keep an old decoder across a deploy when it has a network.
 - `/api/*` is `NetworkOnly`, so server responses are never served from a cache.
 
 ## Freshness of the worker and the shell on the hosts
