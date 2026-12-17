@@ -159,3 +159,25 @@ export function clearMatchdayChecklistForFixture(
     wakeLockEnabled: state.wakeLockEnabled,
   };
 }
+
+export function restoreMatchdayChecklistForFixture(
+  state: PersistedMatchdayCompanionState,
+  fixtureKey: string,
+  checkedItems: Record<string, boolean>,
+): PersistedMatchdayCompanionState {
+  const trueOnly: Record<string, boolean> = {};
+  for (const [id, checked] of Object.entries(checkedItems)) {
+    if (checked) trueOnly[id] = true;
+  }
+  if (Object.keys(trueOnly).length === 0) return state;
+  const nextOrder = state.fixtureOrder.filter((k) => k !== fixtureKey);
+  nextOrder.push(fixtureKey);
+  return {
+    checkedByFixture: {
+      ...state.checkedByFixture,
+      [fixtureKey]: trueOnly,
+    },
+    fixtureOrder: nextOrder.slice(-MAX_STORED_FIXTURES),
+    wakeLockEnabled: state.wakeLockEnabled,
+  };
+}

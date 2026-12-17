@@ -13,6 +13,7 @@ import {
 
 export { getSlotPositionBucket, type SlotPositionBucket };
 import { decodeFm27RoleFromBinary } from './fm27NativeBinaryDecoder';
+import { writeJsonStorage, type StorageWriteResult } from './browserStorage';
 
 export type TacticRoleResolutionSource =
   'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
@@ -46,6 +47,7 @@ export interface StoredTacticRoleOverrides {
 }
 
 const STORAGE_KEY = 'fm27_tactic_role_overrides_v1';
+export const TACTIC_ROLE_OVERRIDES_STORAGE_KEY = STORAGE_KEY;
 
 export function buildTacticOverrideKey(tacticName: string, tacticIndex = 0): string {
   const clean = (tacticName || 'tactic').trim().toLowerCase().replace(/\s+/g, '_');
@@ -148,6 +150,51 @@ export function clearTacticRoleOverrides(tacticKey?: string): StoredTacticRoleOv
     }
   }
   return current;
+}
+
+export function restoreTacticRoleOverrides(
+  snapshot: StoredTacticRoleOverrides,
+  tacticKey?: string,
+): StorageWriteResult {
+  const sanitizedSlotEntries: Record<string, { ipRole?: string; oopRole?: string }> = {};
+  const sanitizedFingerprints: Record<string, string> = {};
+  for (const [k, v] of Object.entries(snapshot.bySlot)) {
+    if (v && (v.ipRole || v.oopRole)) {
+      sanitizedSlotEntries[k] = {
+        ...(v.ipRole ? { ipRole: v.ipRole } : {}),
+        ...(v.oopRole ? { oopRole: v.oopRole } : {}),
+      };
+    }
+  }
+  for (const [k, v] of Object.entries(snapshot.byFingerprint)) {
+    if (typeof v === 'string' && v) {
+      sanitizedFingerprints[k] = v;
+    }
+  }
+
+  let next: StoredTacticRoleOverrides;
+  if (!tacticKey) {
+    next = { bySlot: sanitizedSlotEntries, byFingerprint: sanitizedFingerprints };
+  } else {
+    const current = loadTacticRoleOverrides();
+    const prefix = `${tacticKey}::`;
+    for (const k of Object.keys(current.bySlot)) {
+      if (k.startsWith(prefix)) {
+        delete current.bySlot[k];
+      }
+    }
+    for (const [k, v] of Object.entries(sanitizedSlotEntries)) {
+      if (k.startsWith(prefix)) {
+        current.bySlot[k] = v;
+      }
+    }
+    next = {
+      bySlot: current.bySlot,
+      byFingerprint: { ...sanitizedFingerprints, ...current.byFingerprint },
+    };
+  }
+
+  return writeJsonStorage(STORAGE_KEY, next);
 }
 
 const BUCKET_TO_FM27_GROUP: Record<SlotPositionBucket, string> = {

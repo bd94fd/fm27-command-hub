@@ -22,9 +22,12 @@ import {
   getFm27RoleTendencies,
   getValidFm27RolesForSlot,
   loadTacticRoleOverrides,
+  restoreTacticRoleOverrides,
   saveTacticRoleOverride,
+  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
   TacticRoleResolutionSource,
 } from '../utils/fm27TacticRoleInference';
+import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import {
   evaluateTacticalSynergy,
   normalizeBlueprintStartersToSynergySlots,
@@ -173,8 +176,34 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   };
 
   const handleResetOverrides = () => {
+    const previousOverrides = loadTacticRoleOverrides();
+    const prefix = `${tacticKey}::`;
+    const previousTacticSlotCount = Object.keys(previousOverrides.bySlot).filter((k) =>
+      k.startsWith(prefix),
+    ).length;
     clearTacticRoleOverrides(tacticKey);
     setOverrideNonce((n) => n + 1);
+    if (previousTacticSlotCount === 0) return;
+
+    const targetTacticKey = tacticKey;
+    const roleLabel = previousTacticSlotCount === 1 ? 'role lock' : 'role locks';
+    let undone = false;
+    feedback.undo(
+      `Reset ${previousTacticSlotCount} confirmed ${roleLabel} for "${blueprint.tacticName}"`,
+      () => {
+        if (undone) return;
+        undone = true;
+        const writeResult = restoreTacticRoleOverrides(previousOverrides, targetTacticKey);
+        if (!writeResult.ok) {
+          emitStorageQuotaWarning({
+            storeKey: TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
+            featureLabel: 'Confirmed role locks',
+            quotaExceeded: writeResult.quotaExceeded,
+          });
+        }
+        setOverrideNonce((n) => n + 1);
+      },
+    );
   };
 
   const handleAuditTactic = () => {
