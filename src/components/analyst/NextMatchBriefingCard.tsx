@@ -1,16 +1,24 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Calendar, Sparkles } from 'lucide-react';
-import type { NextMatchBriefing } from '../../utils/nextMatchBriefing';
+import type { DecodedFmSavePayload } from '../../utils/fmSaveHydrator';
+import { buildNextMatchBriefing, type NextMatchBriefing } from '../../utils/nextMatchBriefing';
 
 interface NextMatchBriefingCardProps {
-  briefing: NextMatchBriefing;
+  briefing?: NextMatchBriefing | null;
+  decodedPayload?: Pick<DecodedFmSavePayload, 'upcomingFixtures' | 'leagueStanding'> | null;
   onAskAnalyst: (prompt: string) => void;
 }
 
 export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
-  briefing,
+  briefing: briefingProp,
+  decodedPayload,
   onAskAnalyst,
 }) => {
+  const briefing = useMemo(
+    () => briefingProp ?? buildNextMatchBriefing(decodedPayload),
+    [briefingProp, decodedPayload],
+  );
+  if (!briefing) return null;
   return (
     <section
       aria-label="Next match opponent briefing"

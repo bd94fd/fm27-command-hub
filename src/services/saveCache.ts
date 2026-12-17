@@ -172,32 +172,17 @@ export function buildFingerprintSaveCacheKey(
   }::${cleanFingerprint || 'unknown'}`;
 }
 
-/**
- * The cache key must describe the payload that was actually decoded. A phone
- * fallback can choose Fast Sync even when the UI requested Full Sync, so the
- * payload's own mode wins over the requested mode.
- */
-export function resolveDecodedPayloadFastSync(
-  payloadFastSync: boolean | undefined,
-  requestedFastSync: boolean,
-): boolean {
-  return typeof payloadFastSync === 'boolean' ? payloadFastSync : requestedFastSync;
-}
+import {
+  resolveDecodedPayloadFastSync,
+  isDecodedCacheSyncModeCompatible,
+  isPartialDecodedCheckpoint,
+} from '../utils/saveCachePredicates';
 
-export function isDecodedCacheSyncModeCompatible(
-  payloadFastSync: boolean | undefined,
-  requestedFastSync: boolean,
-): boolean {
-  return typeof payloadFastSync !== 'boolean' || payloadFastSync === requestedFastSync;
-}
-
-export function isPartialDecodedCheckpoint(payload: unknown): boolean {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return false;
-  }
-  const stage = (payload as { checkpointStage?: unknown }).checkpointStage;
-  return typeof stage === 'string' && stage.trim().length > 0;
-}
+export {
+  resolveDecodedPayloadFastSync,
+  isDecodedCacheSyncModeCompatible,
+  isPartialDecodedCheckpoint,
+};
 
 /**
  * Extracts a compact, mobile-safe snapshot from full PlayerRecord[].

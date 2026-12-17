@@ -208,8 +208,8 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | `buildUnifiedStaffMatrix` | `src/components/StaffDirectory.tsx` | `src/utils/tacticalAnalystContext.ts` |
 | `PREFERRED_JOB_AFFINITY_CAPTION` | `src/components/StaffDetailModal.tsx` | `src/utils/tacticalAnalystContext.ts` |
 | `computeStaffKpiSummary` | `src/components/StaffDirectory.tsx` | `src/utils/tacticalAnalystContext.ts` uses `formatWeeklyStaffPayroll` |
-| `buildClubFinancesPanel` | `src/components/AutoSyncWorkspace.tsx` | `src/utils/tacticalAnalystContext.ts` uses `buildSponsorshipPanelRows` |
-| `buildSponsorshipPanelRows` | `src/components/AutoSyncWorkspace.tsx` through the panel | `src/utils/tacticalAnalystContext.ts` |
+| `buildClubFinancesPanel` | `src/components/analyst/HubFinancesPanel.tsx` | `src/utils/tacticalAnalystContext.ts` uses `buildSponsorshipPanelRows` |
+| `buildSponsorshipPanelRows` | `src/components/analyst/HubFinancesPanel.tsx` through `buildFinancesPanelFromSave` | `src/utils/tacticalAnalystContext.ts` |
 | `resolveSaveCompatibility` | `src/components/AutoSyncWorkspace.tsx` → `SaveCompatibilityPanel` | `src/utils/tacticalAnalystContext.ts` `save_compatibility` |
 | `mergeAnalystCitations` | `src/components/AutoSyncWorkspace.tsx` Grounded in footer | `server/prompts.ts` citation law + `sourceCitations[]` |
 

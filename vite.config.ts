@@ -337,7 +337,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan|crossTabSync))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan|crossTabSync))\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -379,7 +379,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {

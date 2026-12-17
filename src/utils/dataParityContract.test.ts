@@ -163,14 +163,14 @@ const SELECTOR_PROBES: SelectorProbe[] = [
   },
   {
     label: 'Player Wage Bill (canonical)',
-    uiFile: 'src/components/AutoSyncWorkspace.tsx',
+    uiFile: 'src/components/analyst/HubFinancesPanel.tsx',
     uiSelectors: ['buildFinancesPanelFromSave'],
     analystFile: 'src/utils/tacticalAnalystContext.ts',
     analystSelectors: ['wageComplianceLabel'],
   },
   {
     label: 'Sponsorship deals',
-    uiFile: 'src/components/AutoSyncWorkspace.tsx',
+    uiFile: 'src/utils/clubFinances.ts',
     uiSelectors: ['filterUsableSponsorshipDeals'],
     analystFile: 'src/utils/tacticalAnalystContext.ts',
     analystSelectors: ['buildSponsorshipPanelRows'],

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, Info, Wallet } from 'lucide-react';
-import type { ClubFinancesPanelData } from '../../utils/clubFinances';
-import type { PlayerRecord } from '../../types/fm27';
+import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../../utils/clubFinances';
+import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
+import type { PlayerRecord, StaffRecord } from '../../types/fm27';
 import { buildProjectedWageRoomSummary } from '../../utils/projectedWageRoom';
 import { FinanceScenarioPanel } from '../FinanceScenarioPanel';
 import { TransferPlanSandbox } from '../TransferPlanSandbox';
@@ -28,20 +29,40 @@ const FinancesStat: React.FC<{
 );
 
 export interface HubFinancesPanelProps {
-  data: ClubFinancesPanelData;
+  data?: ClubFinancesPanelData;
+  hydratedSave?: HydratedSaveState | null;
   players: PlayerRecord[];
+  staff?: StaffRecord[];
+  balanceLabel?: string | null;
+  wageSpendLabel?: string | null;
   saveDate?: string | null;
   snapshotResetNonce?: number;
 }
 
 /** Cash, payroll, 12-month cashflow ledger, and sponsorship decoded from the save. */
 export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
-  data: financesPanel,
+  data,
+  hydratedSave,
   players,
+  staff,
+  balanceLabel,
+  wageSpendLabel,
   saveDate,
   snapshotResetNonce = 0,
 }) => {
   const [showFullLedger, setShowFullLedger] = useState(false);
+  const financesPanel = useMemo(
+    () =>
+      data ??
+      buildFinancesPanelFromSave({
+        hydratedSave,
+        players,
+        staff,
+        balanceLabel,
+        wageSpendLabel,
+      }),
+    [data, hydratedSave, players, staff, balanceLabel, wageSpendLabel],
+  );
   const ledger = financesPanel.cashflowLedger;
   const latest = ledger.latest;
   const projectedWageRoom = useMemo(
