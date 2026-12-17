@@ -10,7 +10,8 @@ import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 
 export const FM27_MATCHDAY_COMPANION_KEY = 'fm27_command_hub_matchday_companion_v1';
-const MAX_STORED_FIXTURES = 5;
+export const MAX_STORED_MATCHDAY_FIXTURES = 5;
+const MAX_STORED_FIXTURES = MAX_STORED_MATCHDAY_FIXTURES;
 
 export interface PersistedMatchdayCompanionState {
   checkedByFixture: Record<string, Record<string, boolean>>;
@@ -32,6 +33,48 @@ function emptyCompanionState(): PersistedMatchdayCompanionState {
   };
 }
 
+export function normalizeMatchdayCompanionState(raw: unknown): PersistedMatchdayCompanionState {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return emptyCompanionState();
+  }
+  const parsed = raw as Partial<PersistedMatchdayCompanionState>;
+  const checkedByFixture: Record<string, Record<string, boolean>> = {};
+  if (
+    parsed.checkedByFixture &&
+    typeof parsed.checkedByFixture === 'object' &&
+    !Array.isArray(parsed.checkedByFixture)
+  ) {
+    for (const [fixtureKey, map] of Object.entries(parsed.checkedByFixture)) {
+      if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+      const cleanMap: Record<string, boolean> = {};
+      for (const [itemId, val] of Object.entries(map)) {
+        if (val === true) cleanMap[itemId] = true;
+      }
+      if (Object.keys(cleanMap).length > 0) {
+        checkedByFixture[fixtureKey] = cleanMap;
+      }
+    }
+  }
+  const fixtureOrder = (
+    Array.isArray(parsed.fixtureOrder)
+      ? parsed.fixtureOrder.filter(
+          (k): k is string => typeof k === 'string' && Boolean(checkedByFixture[k]),
+        )
+      : Object.keys(checkedByFixture)
+  ).slice(-MAX_STORED_FIXTURES);
+
+  const prunedChecked: Record<string, Record<string, boolean>> = {};
+  for (const key of fixtureOrder) {
+    if (checkedByFixture[key]) prunedChecked[key] = checkedByFixture[key];
+  }
+
+  return {
+    checkedByFixture: prunedChecked,
+    fixtureOrder,
+    wakeLockEnabled: Boolean(parsed.wakeLockEnabled),
+  };
+}
+
 export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
   if (typeof window === 'undefined' || !window.localStorage) {
     return emptyCompanionState();
@@ -39,38 +82,7 @@ export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
   try {
     const raw = window.localStorage.getItem(FM27_MATCHDAY_COMPANION_KEY);
     if (!raw) return emptyCompanionState();
-    const parsed = JSON.parse(raw) as Partial<PersistedMatchdayCompanionState>;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return emptyCompanionState();
-    }
-    const checkedByFixture: Record<string, Record<string, boolean>> = {};
-    if (
-      parsed.checkedByFixture &&
-      typeof parsed.checkedByFixture === 'object' &&
-      !Array.isArray(parsed.checkedByFixture)
-    ) {
-      for (const [fixtureKey, map] of Object.entries(parsed.checkedByFixture)) {
-        if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
-        const cleanMap: Record<string, boolean> = {};
-        for (const [itemId, val] of Object.entries(map)) {
-          if (val === true) cleanMap[itemId] = true;
-        }
-        if (Object.keys(cleanMap).length > 0) {
-          checkedByFixture[fixtureKey] = cleanMap;
-        }
-      }
-    }
-    const fixtureOrder = Array.isArray(parsed.fixtureOrder)
-      ? parsed.fixtureOrder.filter(
-          (k): k is string => typeof k === 'string' && Boolean(checkedByFixture[k]),
-        )
-      : Object.keys(checkedByFixture);
-
-    return {
-      checkedByFixture,
-      fixtureOrder,
-      wakeLockEnabled: Boolean(parsed.wakeLockEnabled),
-    };
+    return normalizeMatchdayCompanionState(JSON.parse(raw));
   } catch {
     return emptyCompanionState();
   }
@@ -80,35 +92,8 @@ export function saveMatchdayCompanionState(
   state: PersistedMatchdayCompanionState,
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
 ): boolean {
-  const order = state.fixtureOrder
-    .filter((key) => {
-      const items = state.checkedByFixture[key];
-      return Boolean(items && Object.values(items).some(Boolean));
-    })
-    .slice(-MAX_STORED_FIXTURES);
-
-  const prunedChecked: Record<string, Record<string, boolean>> = {};
-  for (const key of order) {
-    const items = state.checkedByFixture[key];
-    if (!items) continue;
-    const trueOnly: Record<string, boolean> = {};
-    for (const [id, checked] of Object.entries(items)) {
-      if (checked) trueOnly[id] = true;
-    }
-    if (Object.keys(trueOnly).length > 0) {
-      prunedChecked[key] = trueOnly;
-    }
-  }
-
-  const result = writeJsonStorage(
-    FM27_MATCHDAY_COMPANION_KEY,
-    {
-      checkedByFixture: prunedChecked,
-      fixtureOrder: order,
-      wakeLockEnabled: Boolean(state.wakeLockEnabled),
-    },
-    storage,
-  );
+  const normalized = normalizeMatchdayCompanionState(state);
+  const result = writeJsonStorage(FM27_MATCHDAY_COMPANION_KEY, normalized, storage);
   if (result.ok) {
     publishCrossTabUpdate('matchdayCompanion');
   }

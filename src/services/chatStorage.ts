@@ -37,7 +37,7 @@ export interface StoredClubChatRecord {
   turns: ChatTurnPayload[];
 }
 
-interface PersistedChatStore {
+export interface PersistedChatStore {
   version: 1;
   clubs: Record<string, StoredClubChatRecord>;
 }
@@ -86,7 +86,7 @@ function sanitizeStringArray(value: unknown, limit = 16): string[] | undefined {
 }
 
 export function sanitizePersistedTurn(raw: unknown): ChatTurnPayload | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const obj = raw as Record<string, unknown>;
   const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : null;
   const role = obj.role === 'user' || obj.role === 'assistant' ? obj.role : null;
@@ -120,6 +120,36 @@ export function sanitizePersistedTurn(raw: unknown): ChatTurnPayload | null {
   return turn;
 }
 
+export function normalizeChatHistoryStore(raw: unknown): PersistedChatStore {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { version: 1, clubs: {} };
+  }
+  const rawClubs = (raw as { clubs?: unknown }).clubs;
+  if (!rawClubs || typeof rawClubs !== 'object' || Array.isArray(rawClubs)) {
+    return { version: 1, clubs: {} };
+  }
+  const clubs: Record<string, StoredClubChatRecord> = {};
+  for (const [key, entry] of Object.entries(rawClubs as Record<string, unknown>)) {
+    if (!key.trim() || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const record = entry as { turns?: unknown; updatedAt?: unknown };
+    if (!Array.isArray(record.turns)) continue;
+    const sanitizedTurns = record.turns
+      .map((t) => sanitizePersistedTurn(t))
+      .filter((t): t is ChatTurnPayload => t !== null)
+      .slice(-MAX_TURNS_PER_CLUB);
+    if (sanitizedTurns.length === 0) continue;
+    clubs[key] = {
+      clubKey: key,
+      updatedAt:
+        typeof record.updatedAt === 'string' && record.updatedAt
+          ? record.updatedAt
+          : new Date(0).toISOString(),
+      turns: sanitizedTurns,
+    };
+  }
+  return { version: 1, clubs: pruneClubs(clubs) };
+}
+
 function readStore(storage: StorageLike | null): PersistedChatStore {
   if (!storage) {
     return { version: 1, clubs: {} };
@@ -127,34 +157,7 @@ function readStore(storage: StorageLike | null): PersistedChatStore {
   try {
     const raw = storage.getItem(FM27_CHAT_STORAGE_KEY);
     if (!raw) return { version: 1, clubs: {} };
-    const parsed = JSON.parse(raw) as Partial<PersistedChatStore> | null;
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !parsed.clubs ||
-      typeof parsed.clubs !== 'object'
-    ) {
-      return { version: 1, clubs: {} };
-    }
-    const clubs: Record<string, StoredClubChatRecord> = {};
-    for (const [key, entry] of Object.entries(parsed.clubs)) {
-      if (!entry || typeof entry !== 'object') continue;
-      const rawTurns = Array.isArray(entry.turns) ? entry.turns : [];
-      const sanitizedTurns = rawTurns
-        .map((t) => sanitizePersistedTurn(t))
-        .filter((t): t is ChatTurnPayload => t !== null)
-        .slice(-MAX_TURNS_PER_CLUB);
-      if (sanitizedTurns.length === 0) continue;
-      clubs[key] = {
-        clubKey: key,
-        updatedAt:
-          typeof entry.updatedAt === 'string' && entry.updatedAt
-            ? entry.updatedAt
-            : new Date(0).toISOString(),
-        turns: sanitizedTurns,
-      };
-    }
-    return { version: 1, clubs };
+    return normalizeChatHistoryStore(JSON.parse(raw));
   } catch {
     return { version: 1, clubs: {} };
   }

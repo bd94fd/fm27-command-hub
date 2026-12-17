@@ -10,8 +10,12 @@ import {
   summarizeCompanionStores,
   type CompanionStoresBackup,
 } from './companionStores.ts';
-import { FM27_CHAT_STORAGE_KEY } from './chatStorage.ts';
-import { PERSONAL_PLAYBOOK_STORAGE_KEY } from '../utils/personalPlaybook.ts';
+import { FM27_CHAT_STORAGE_KEY, sanitizePersistedTurn } from './chatStorage.ts';
+import {
+  BUILT_IN_PLAYBOOK_IDS,
+  BUILT_IN_PLAYBOOK_TEMPLATES,
+  PERSONAL_PLAYBOOK_STORAGE_KEY,
+} from '../utils/personalPlaybook.ts';
 import { PLAN_STORAGE_KEY } from './transferPlan.ts';
 import { CONTRACT_PLAN_STORAGE_KEY } from './contractPlan.ts';
 import { SHORTLIST_AGENT_QUOTES_KEY } from '../utils/shortlistAgentQuotes.ts';
@@ -730,4 +734,51 @@ test('R331: normalizeCompanionStoresBackup drops staff sell contract decisions d
     },
   });
   assert.equal(onlyStaffSell.contractPlan, undefined);
+});
+
+test('R344: normalizeCompanionStoresBackup cleans sourceCitations identically to sanitizePersistedTurn', () => {
+  const rawTurn = {
+    id: 'turn-citations-1',
+    role: 'assistant' as const,
+    analysisMarkdown: 'Midfield shape analysis.',
+    sourceCitations: [
+      '[ Hub · Finances ]',
+      '[Squad · Roster]',
+      '  Hub · Finances  ',
+      '  ',
+      '[]',
+      '[  Matches · Match Log  ]',
+      'Squad · Roster',
+      123,
+    ],
+  };
+
+  const runtimeTurn = sanitizePersistedTurn(rawTurn);
+  const backup = normalizeCompanionStoresBackup({
+    chatHistory: {
+      version: 1,
+      clubs: {
+        'club:bristol-city': {
+          clubKey: 'club:bristol-city',
+          updatedAt: '2027-03-01T12:00:00.000Z',
+          turns: [rawTurn],
+        },
+      },
+    },
+  });
+
+  const backupTurn = backup.chatHistory?.clubs['club:bristol-city']?.turns[0];
+  assert.deepEqual(backupTurn?.sourceCitations, [
+    'Hub · Finances',
+    'Squad · Roster',
+    'Matches · Match Log',
+  ]);
+  assert.deepEqual(backupTurn, runtimeTurn);
+});
+
+test('R344: BUILT_IN_PLAYBOOK_IDS matches BUILT_IN_PLAYBOOK_TEMPLATES in exact order', () => {
+  assert.deepEqual(
+    BUILT_IN_PLAYBOOK_IDS,
+    BUILT_IN_PLAYBOOK_TEMPLATES.map((template) => template.id),
+  );
 });

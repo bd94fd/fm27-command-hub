@@ -5,7 +5,15 @@
 
 import { PlayerRecord } from '../types/fm27';
 import { DivisionBenchmarks, PlayerAttributes } from '../types/fmSave';
+import {
+  DEFAULT_CLUB_DNA_WEIGHTS,
+  DNA_STORAGE_KEY,
+  normalizeClubDnaWeights,
+  type ClubDnaPillarWeights,
+} from './clubDnaWeightsSchema';
 import { getPositionGroup } from './recruitmentHelpers';
+
+export { DEFAULT_CLUB_DNA_WEIGHTS, DNA_STORAGE_KEY, type ClubDnaPillarWeights };
 
 export type StrategicDnaArchetypeId =
   | 'HIGH_PRESS_WINGER'
@@ -14,20 +22,6 @@ export type StrategicDnaArchetypeId =
   | 'BALL_PLAYING_REST_CB'
   | 'RELENTLESS_TRANSITION_MID'
   | 'SWEEPER_KEEPER_WALL';
-
-export interface ClubDnaPillarWeights {
-  physicalIntensity: number;
-  technicalSecurity: number;
-  tacticalDiscipline: number;
-  aerialDominance: number;
-}
-
-export const DEFAULT_CLUB_DNA_WEIGHTS: ClubDnaPillarWeights = {
-  physicalIntensity: 35,
-  technicalSecurity: 25,
-  tacticalDiscipline: 25,
-  aerialDominance: 15,
-};
 
 export interface StrategicDnaArchetypeDefinition {
   id: StrategicDnaArchetypeId;
@@ -152,8 +146,6 @@ export interface ClubDnaEvaluationResult {
   keyAttrChips: string[];
 }
 
-export const DNA_STORAGE_KEY = 'fm27_club_dna_weights_v3';
-
 export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
   if (typeof window === 'undefined' || !window.localStorage) {
     return { ...DEFAULT_CLUB_DNA_WEIGHTS };
@@ -161,25 +153,7 @@ export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
   try {
     const raw = window.localStorage.getItem(DNA_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    const parsed = JSON.parse(raw) as Partial<ClubDnaPillarWeights>;
-    return {
-      physicalIntensity:
-        typeof parsed.physicalIntensity === 'number'
-          ? Math.max(0, Math.min(100, parsed.physicalIntensity))
-          : DEFAULT_CLUB_DNA_WEIGHTS.physicalIntensity,
-      technicalSecurity:
-        typeof parsed.technicalSecurity === 'number'
-          ? Math.max(0, Math.min(100, parsed.technicalSecurity))
-          : DEFAULT_CLUB_DNA_WEIGHTS.technicalSecurity,
-      tacticalDiscipline:
-        typeof parsed.tacticalDiscipline === 'number'
-          ? Math.max(0, Math.min(100, parsed.tacticalDiscipline))
-          : DEFAULT_CLUB_DNA_WEIGHTS.tacticalDiscipline,
-      aerialDominance:
-        typeof parsed.aerialDominance === 'number'
-          ? Math.max(0, Math.min(100, parsed.aerialDominance))
-          : DEFAULT_CLUB_DNA_WEIGHTS.aerialDominance,
-    };
+    return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
   } catch {
     return { ...DEFAULT_CLUB_DNA_WEIGHTS };
   }
