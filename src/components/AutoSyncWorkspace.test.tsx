@@ -695,4 +695,292 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       __resetFeedbackBusForTests();
     }
   });
+
+  test('R410: handles drag-and-drop CSV ingestion (handleDropFiles) and handleRemoveFmFile with undo restoration', async () => {
+    __resetFeedbackBusForTests();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    const mergedBatches: ParsedPlayerDelta[][] = [];
+
+    try {
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+      const players = makeComponentSquad();
+      const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+      const { container } = render(
+        <AutoSyncWorkspace
+          matches={hydrated.updatedMatches}
+          players={players}
+          staff={hydrated.updatedStaff}
+          currentSaveDate={hydrated.saveDateLabel}
+          clubName={hydrated.decodedPayload?.meta.clubName}
+          hydratedFmSave={hydrated}
+          panel="analyst"
+          onAddMatch={() => {}}
+          onBulkMergePlayers={(parsedPlayers) => {
+            mergedBatches.push(parsedPlayers);
+            return {
+              updatedSquad: players,
+              matchedCount: parsedPlayers.length,
+              addedCount: 0,
+              replacedCount: 0,
+              mode: 'merge',
+              changedPlayers: parsedPlayers.map((p) => ({ name: p.name, changes: ['updated'] })),
+            };
+          }}
+        />,
+      );
+
+      const dropZone = container.querySelector('[data-surface="elevated"]');
+      assert.ok(dropZone, 'Expected workspace drop zone container');
+
+      const csvContent = [
+        'Name,Position,Age,Wage,Pac,Acc,Fin,Pas',
+        'Sam Peeters,ST (C),22,£1.2K p/w,16,15,15,13',
+      ].join('\n');
+      const droppedFile = new harness.window.File([csvContent], 'squad-drop.csv', {
+        type: 'text/csv',
+      });
+
+      fireEvent.dragOver(dropZone);
+      fireEvent.dragLeave(dropZone);
+      fireEvent.drop(dropZone, { dataTransfer: { files: [droppedFile] } });
+
+      await waitFor(() => {
+        assert.equal(mergedBatches.length, 1);
+      });
+
+      const removeBtn = await waitFor(() => screen.getByLabelText('Remove squad-drop.csv'));
+      fireEvent.click(removeBtn);
+
+      await waitFor(() => {
+        assert.equal(screen.queryByLabelText('Remove squad-drop.csv'), null);
+      });
+
+      const undoMsg = [...feedbackMessages]
+        .reverse()
+        .find((m) => m.text.includes('Removed squad-drop.csv') && m.action);
+      assert.ok(undoMsg?.action, 'Expected undo toast for removed FM file');
+      await undoMsg.action.run();
+
+      await waitFor(() => {
+        assert.ok(screen.getByLabelText('Remove squad-drop.csv'));
+      });
+    } finally {
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
+  });
+
+  test('R410: handles dropped screenshot attachment and handleRemoveImage with undo restoration', async () => {
+    __resetFeedbackBusForTests();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    const origFileReader = globalThis.FileReader;
+    const origImage = globalThis.Image;
+
+    class StubFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL(): void {
+        this.result = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ';
+        queueMicrotask(() => {
+          this.onload?.();
+        });
+      }
+    }
+
+    class StubImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => {
+          this.onerror?.();
+        });
+      }
+    }
+
+    try {
+      Object.defineProperty(globalThis, 'FileReader', {
+        value: StubFileReader,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'Image', {
+        value: StubImage,
+        configurable: true,
+        writable: true,
+      });
+
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+      const players = makeComponentSquad();
+      const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+      const { container } = render(
+        <AutoSyncWorkspace
+          matches={hydrated.updatedMatches}
+          players={players}
+          staff={hydrated.updatedStaff}
+          currentSaveDate={hydrated.saveDateLabel}
+          clubName={hydrated.decodedPayload?.meta.clubName}
+          hydratedFmSave={hydrated}
+          panel="analyst"
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const dropZone = container.querySelector('[data-surface="elevated"]');
+      assert.ok(dropZone);
+
+      const pngFile = new harness.window.File([new Uint8Array([137, 80, 78, 71])], 'tactics.png', {
+        type: 'image/png',
+      });
+      fireEvent.drop(dropZone, { dataTransfer: { files: [pngFile] } });
+
+      const removeImgBtn = await waitFor(() => screen.getByLabelText('Remove tactics.png'));
+      fireEvent.click(removeImgBtn);
+
+      await waitFor(() => {
+        assert.equal(screen.queryByLabelText('Remove tactics.png'), null);
+      });
+
+      const undoMsg = [...feedbackMessages]
+        .reverse()
+        .find((m) => m.text.includes('Removed tactics.png') && m.action);
+      assert.ok(undoMsg?.action, 'Expected undo toast for removed screenshot');
+      await undoMsg.action.run();
+
+      await waitFor(() => {
+        assert.ok(screen.getByLabelText('Remove tactics.png'));
+      });
+    } finally {
+      Object.defineProperty(globalThis, 'FileReader', {
+        value: origFileReader,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'Image', {
+        value: origImage,
+        configurable: true,
+        writable: true,
+      });
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
+  });
+
+  test('R410: copies Analyst reply text via handleCopyText and surfaces clipboard failure error', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.fetchStub.respondJson('/api/fm27/tactical-chat', {
+      analysisMarkdown: '## Press Trap\nForce Lommel SK wide into the touchline.',
+      immediateClicks: ['Tactics → Out of Possession → Trap Outside'],
+    });
+
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload?.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const composer = screen.getByLabelText('Message your FM27 Tactical Analyst');
+    fireEvent.change(composer, { target: { value: 'How do we trap Lommel SK wide?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText(/Force Lommel SK wide into the touchline/));
+      },
+      { timeout: 4000 },
+    );
+
+    // Copy Analyst reply -> writes formatted markdown + immediate clicks to clipboard
+    const copyReplyBtn = screen.getByTitle('Copy this Analyst reply');
+    fireEvent.click(copyReplyBtn);
+
+    await waitFor(() => {
+      assert.equal(harness.clipboard.writtenTexts.length, 1);
+    });
+    assert.ok(
+      harness.clipboard.writtenTexts[0].includes('Force Lommel SK wide into the touchline'),
+    );
+    assert.ok(
+      harness.clipboard.writtenTexts[0].includes('Tactics → Out of Possession → Trap Outside'),
+    );
+
+    // Simulate clipboard failure on copying user message -> surfaces error message
+    harness.clipboard.setFailNext(true);
+    fireEvent.click(screen.getByLabelText('Copy message'));
+    await waitFor(() => {
+      assert.ok(screen.getByText('Could not copy to clipboard in this browser.'));
+    });
+    await harness.flushMicrotasks(10);
+  });
+
+  test('R410: recovers from failed server .fm import via Retry import and Decode on this device actions', async () => {
+    __resetFeedbackBusForTests();
+    try {
+      harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+      harness.fetchStub.respondJson(
+        '/api/fm27/decode-save/init',
+        { error: 'Failed to initialize server upload (HTTP 500).' },
+        { status: 500 },
+      );
+
+      render(
+        <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+      );
+
+      const fileInput = screen.getByLabelText(
+        'Import .fm save file or squad view export',
+      ) as HTMLInputElement;
+      const validHeader = new Uint8Array([
+        0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00, 0x01, 0x02,
+      ]);
+      const validFile = new harness.window.File([validHeader], 'retry-career.fm', {
+        type: 'application/octet-stream',
+      });
+
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+      await waitFor(() => {
+        assert.ok(screen.getByRole('button', { name: 'Retry import' }));
+      });
+      const initCallsBeforeRetry = harness.fetchStub.calls.filter((c) =>
+        c.url.includes('/api/fm27/decode-save/init'),
+      ).length;
+      assert.equal(initCallsBeforeRetry, 1);
+
+      // Click Retry import -> dispatches another server init request
+      fireEvent.click(screen.getByRole('button', { name: 'Retry import' }));
+      await waitFor(() => {
+        const initCallsAfterRetry = harness.fetchStub.calls.filter((c) =>
+          c.url.includes('/api/fm27/decode-save/init'),
+        ).length;
+        assert.equal(initCallsAfterRetry, 2);
+      });
+
+      // Click Decode on this device -> persists local decode target preference
+      const decodeLocalBtn = await waitFor(() =>
+        screen.getByRole('button', { name: 'Decode on this device' }),
+      );
+      fireEvent.click(decodeLocalBtn);
+      await waitFor(() => {
+        assert.equal(harness.window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'local');
+      });
+    } finally {
+      __resetFeedbackBusForTests();
+    }
+  });
 });
