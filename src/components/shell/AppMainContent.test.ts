@@ -7,7 +7,11 @@ import { RecruitmentWorkspace } from '../RecruitmentWorkspace';
 import { SquadAnalyticsTable } from '../SquadAnalyticsTable';
 import { EngineTab } from '../player-detail/EngineTab';
 import type { PlayerRecord } from '../../types/fm27';
-import type { ClubGovernanceState, RecruitmentTarget } from '../../types/fmSave';
+import type {
+  ClubGovernanceState,
+  LastMatchTacticBlueprint,
+  RecruitmentTarget,
+} from '../../types/fmSave';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { analyzePlayerCard } from '../../utils/playerCardAnalysis';
@@ -1348,4 +1352,258 @@ test('AppMainContent memoizes RecruitmentWorkspace props so buildSquadTransferAu
   const shortlistMemo3 = recruitmentHarness.findMemo(isShortlistAuditResult);
   assert.equal(auditMemo3?.computeCount, 2);
   assert.equal(shortlistMemo3?.computeCount, 2);
+});
+
+test('R357: AppMainContent memoizes merged scoutedTargets with importedScoutingTargets across unrelated shell renders and recomputes on target changes', () => {
+  const hydratedTarget = makeTarget(101, 'Lucas Janssens', 'CM');
+  const hydrated = makeHydratedSave({
+    recruitmentTargets: [hydratedTarget],
+  });
+  const importedDuplicate = makeTarget(901, '  lucas janssens  ', 'CM');
+  const importedUnique1 = makeTarget(902, 'Matteo Rossi', 'ST');
+  const importedUnique2 = makeTarget(903, 'Koji Tanaka', 'DM');
+  const importedList1 = [importedDuplicate, importedUnique1];
+
+  const baseProps = makeAppMainProps({
+    activeTab: 'recruitment',
+    hydratedFmSave: hydrated,
+    importedScoutingTargets: importedList1,
+  });
+
+  const shellHarness = createComponentHarness(AppMainContent);
+  const recruitmentHarness = createComponentHarness(
+    (props: ComponentProps<typeof RecruitmentWorkspace>) => RecruitmentWorkspace(props),
+  );
+
+  const extractRecruitmentProps = (tree: ReactNode) =>
+    findElementProps(
+      tree,
+      (el) => 'leagueContext' in el.props && 'scoutedTargets' in el.props,
+    ) as unknown as ComponentProps<typeof RecruitmentWorkspace>;
+
+  // Render 1: hydrated + non-duplicate imported target
+  const recProps1 = extractRecruitmentProps(shellHarness.render(baseProps));
+  assert.ok(recProps1, 'expected RecruitmentWorkspace props in rendered tree');
+  assert.deepEqual(
+    recProps1.scoutedTargets?.map((t) => t.name),
+    ['Lucas Janssens', 'Matteo Rossi'],
+    'should deduplicate case-insensitively and preserve target order',
+  );
+  recruitmentHarness.render(recProps1);
+  const shortlistMemo1 = recruitmentHarness.findMemo(isShortlistAuditResult);
+  assert.ok(shortlistMemo1, 'expected evaluateInGameShortlist useMemo in RecruitmentWorkspace');
+  assert.equal(shortlistMemo1.computeCount, 1);
+
+  // Render 2: unrelated shell props change -> scoutedTargets keeps Object.is identity and shortlist does not recompute
+  const recProps2 = extractRecruitmentProps(
+    shellHarness.render({
+      ...baseProps,
+      isKeyboardOpen: true,
+      showMobileDetails: true,
+      mobileHomeOpen: true,
+      swipeTransition: { direction: 'next', nonce: 7 },
+      backgroundSyncStatus: {
+        phase: 'done',
+        label: 'Synced',
+      } as unknown as AppMainContentProps['backgroundSyncStatus'],
+      pendingAnalystPrompt: 'Check shortlist budget',
+      snapshotResetNonce: 9,
+    }),
+  );
+  assert.equal(
+    Object.is(recProps1.scoutedTargets, recProps2.scoutedTargets),
+    true,
+    'scoutedTargets must keep Object.is identity across unrelated shell renders',
+  );
+  recruitmentHarness.render(recProps2);
+  const shortlistMemo2 = recruitmentHarness.findMemo(isShortlistAuditResult);
+  assert.equal(
+    shortlistMemo2?.computeCount,
+    1,
+    'evaluateInGameShortlist must not recompute on unrelated shell renders with imported targets',
+  );
+
+  // Render 3: updating importedScoutingTargets produces a new scoutedTargets reference and recomputes once
+  const importedList2 = [importedUnique1, importedUnique2];
+  const recProps3 = extractRecruitmentProps(
+    shellHarness.render({
+      ...baseProps,
+      importedScoutingTargets: importedList2,
+    }),
+  );
+  assert.equal(Object.is(recProps1.scoutedTargets, recProps3.scoutedTargets), false);
+  assert.deepEqual(
+    recProps3.scoutedTargets?.map((t) => t.name),
+    ['Lucas Janssens', 'Matteo Rossi', 'Koji Tanaka'],
+  );
+  recruitmentHarness.render(recProps3);
+  const shortlistMemo3 = recruitmentHarness.findMemo(isShortlistAuditResult);
+  assert.equal(shortlistMemo3?.computeCount, 2);
+
+  // Render 4: duplicate-only importedScoutingTargets returns hydratedRecruitmentTargets directly
+  const recProps4 = extractRecruitmentProps(
+    shellHarness.render({
+      ...baseProps,
+      importedScoutingTargets: [importedDuplicate],
+    }),
+  );
+  assert.equal(
+    Object.is(recProps4.scoutedTargets, hydrated.recruitmentTargets),
+    true,
+    'duplicate-only imported targets should return hydratedRecruitmentTargets directly',
+  );
+
+  // Render 5: updating hydratedFmSave.recruitmentTargets produces a new scoutedTargets reference and recomputes
+  const updatedHydratedTargets = [hydratedTarget, makeTarget(102, 'Sander Vermeulen', 'CB')];
+  const updatedHydrated = makeHydratedSave({
+    recruitmentTargets: updatedHydratedTargets,
+  });
+  const recProps5 = extractRecruitmentProps(
+    shellHarness.render({
+      ...baseProps,
+      hydratedFmSave: updatedHydrated,
+      importedScoutingTargets: importedList1,
+    }),
+  );
+  assert.equal(Object.is(recProps3.scoutedTargets, recProps5.scoutedTargets), false);
+  assert.deepEqual(
+    recProps5.scoutedTargets?.map((t) => t.name),
+    ['Lucas Janssens', 'Sander Vermeulen', 'Matteo Rossi'],
+  );
+  recruitmentHarness.render(recProps5);
+  const shortlistMemo5 = recruitmentHarness.findMemo(isShortlistAuditResult);
+  assert.equal(shortlistMemo5?.computeCount, 3);
+});
+
+test('R357: AppMainContent passes frozen EMPTY_ARRAY for undefined jobVacancies and memoizes activeTacticSummary', () => {
+  const hydrated = makeHydratedSave();
+  const staffHarness = createComponentHarness(AppMainContent);
+
+  const extractStaffProps = (tree: ReactNode) =>
+    findElementProps(tree, (el) => 'jobVacancies' in el.props && 'onSelectStaff' in el.props);
+
+  const staffBaseProps = makeAppMainProps({
+    activeTab: 'staff',
+    hydratedFmSave: hydrated,
+  });
+
+  const staffProps1 = extractStaffProps(staffHarness.render(staffBaseProps));
+  assert.ok(staffProps1, 'expected StaffDirectory props in rendered tree');
+  assert.equal(Array.isArray(staffProps1.jobVacancies), true);
+  assert.equal((staffProps1.jobVacancies as unknown[]).length, 0);
+  assert.equal(Object.isFrozen(staffProps1.jobVacancies), true);
+
+  const staffProps2 = extractStaffProps(
+    staffHarness.render({
+      ...staffBaseProps,
+      isKeyboardOpen: true,
+      mobileHomeOpen: true,
+      snapshotResetNonce: 4,
+    }),
+  );
+  assert.ok(staffProps2);
+  assert.equal(
+    Object.is(staffProps1.jobVacancies, staffProps2.jobVacancies),
+    true,
+    'undefined jobVacancies must reuse frozen EMPTY_ARRAY across unrelated shell renders',
+  );
+
+  // MatchLogArchive activeTacticSummary memoization
+  const liveTactic: LastMatchTacticBlueprint = {
+    tacticName: 'Vertical Press',
+    mentality: 'Positive',
+    inPossessionFormation: '4-3-3',
+    outOfPossessionFormation: '4-4-2',
+    starters: [
+      {
+        position: 'AM (R)',
+        outOfPossessionPosition: 'MR',
+        inPossessionRole: 'Inside Forward',
+        outOfPossessionRole: 'Tracking Winger',
+      },
+    ],
+    teamInstructions: {
+      inPossession: ['Shorter Passing', 'raw_flag_1'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['High Press', 'Counter-Press'],
+    },
+  } as unknown as LastMatchTacticBlueprint;
+
+  const matchesHarness = createComponentHarness(AppMainContent);
+  const extractMatchesProps = (tree: ReactNode) =>
+    findElementProps(
+      tree,
+      (el) => 'activeTacticSummary' in el.props && 'liveLeagueRecord' in el.props,
+    );
+
+  const matchesBaseProps = makeAppMainProps({
+    activeTab: 'matches',
+    hydratedFmSave: hydrated,
+    liveLastMatchTactic: liveTactic,
+  });
+
+  const matchesProps1 = extractMatchesProps(matchesHarness.render(matchesBaseProps));
+  assert.ok(matchesProps1, 'expected MatchLogArchive props in rendered tree');
+  assert.equal(
+    matchesProps1.activeTacticSummary,
+    'Vertical Press (Positive, IP 4-3-3 / OOP 4-4-2): AM (R)->MR (Inside Forward IP / Tracking Winger OOP) | TI: Shorter Passing, Counter-Press, High Press',
+  );
+  const tacticMemo1 = matchesHarness.findMemo(
+    (v) => typeof v === 'string' && v.startsWith('Vertical Press ('),
+  );
+  assert.ok(tacticMemo1, 'expected activeTacticSummary useMemo in AppMainContent');
+  assert.equal(tacticMemo1.computeCount, 1);
+
+  // Unrelated shell re-render must not recompute activeTacticSummary
+  const matchesProps2 = extractMatchesProps(
+    matchesHarness.render({
+      ...matchesBaseProps,
+      isKeyboardOpen: true,
+      swipeTransition: { direction: 'prev', nonce: 2 },
+      snapshotResetNonce: 11,
+    }),
+  );
+  assert.equal(matchesProps2?.activeTacticSummary, matchesProps1.activeTacticSummary);
+  assert.equal(
+    tacticMemo1.computeCount,
+    1,
+    'activeTacticSummary should not recompute on unrelated shell renders',
+  );
+
+  // Switching to customSlots recomputes activeTacticSummary
+  const matchesProps3 = extractMatchesProps(
+    matchesHarness.render({
+      ...matchesBaseProps,
+      liveLastMatchTactic: null,
+      customSlots: [
+        { slotId: 'ST', ipRole: 'Channel Forward', oopRole: 'Pressing Forward' },
+      ] as unknown as AppMainContentProps['customSlots'],
+    }),
+  );
+  assert.equal(
+    matchesProps3?.activeTacticSummary,
+    '4-2-3-1: ST (Channel Forward IP / Pressing Forward OOP)',
+  );
+  const tacticMemo3 = matchesHarness.findMemo(
+    (v) => typeof v === 'string' && v.startsWith('4-2-3-1: ST'),
+  );
+  assert.equal(tacticMemo3?.computeCount, 2);
+
+  // Falling back to default activeShape summary recomputes when activeShape changes
+  const matchesProps4 = extractMatchesProps(
+    matchesHarness.render({
+      ...matchesBaseProps,
+      liveLastMatchTactic: null,
+      customSlots: [],
+      activeShape: '4-3-3 DM Wide',
+    }),
+  );
+  assert.equal(
+    matchesProps4?.activeTacticSummary,
+    '4-3-3 DM Wide (No-Nonsense GK, Full-Backs, Centre-Back + Ball-Playing CB, Defensive Midfielder, Box-to-Box CM + Channel CM, Winger + Inside Forward / Tracking Wingers OOP, Channel Forward)',
+  );
+  const tacticMemo4 = matchesHarness.findMemo(
+    (v) => typeof v === 'string' && v.startsWith('4-3-3 DM Wide (No-Nonsense GK'),
+  );
+  assert.equal(tacticMemo4?.computeCount, 3);
 });
