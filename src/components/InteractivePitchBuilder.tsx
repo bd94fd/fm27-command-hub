@@ -62,6 +62,18 @@ import {
   PitchPhaseMode,
 } from '../utils/restDefenseEngine';
 import {
+  applyGamePhaseToNodes,
+  buildCombinedTransitionVectors,
+  buildOpponentMarkers,
+  countOpponentsInLane,
+  GAME_PHASE_STAGES,
+  OPPONENT_BLOCK_HEIGHTS,
+  OPPONENT_FORMATION_PRESETS,
+  type GamePhaseStage,
+  type OpponentBlockHeight,
+  type OpponentFormationKey,
+} from '../utils/pitchOverlayEngine';
+import {
   buildBenchRailPlayers,
   formatMobileSurname,
   resolveMobilePitchCoordinates,
@@ -483,14 +495,44 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     pitchLensRadioRefs.current[nextIndex]?.focus();
   };
   const [phaseToggle, setPhaseToggle] = useState<PitchPhaseToggle>('ip');
+  const [gamePhaseStage, setGamePhaseStage] = useState<GamePhaseStage>('midfield');
+  const [showOpponentOverlay, setShowOpponentOverlay] = useState(false);
+  const [opponentFormation, setOpponentFormation] = useState<OpponentFormationKey>('4-4-2');
+  const [opponentBlockHeight, setOpponentBlockHeight] = useState<OpponentBlockHeight>('mid-block');
+  const [showOpponentPopover, setShowOpponentPopover] = useState(false);
+  const opponentPopoverRef = useRef<HTMLDivElement | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const disclosureIdPrefix = useId();
   const setupDrawerId = `${disclosureIdPrefix}-setup-drawer`;
+  const opponentPopoverId = `${disclosureIdPrefix}-opponent-popover`;
+  const oopArrowMarkerId = `${disclosureIdPrefix}-oop-arrow`;
   const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
   const laneDetailPanelId = `${disclosureIdPrefix}-lane-detail`;
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showOpponentPopover) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowOpponentPopover(false);
+      }
+    };
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        opponentPopoverRef.current &&
+        !opponentPopoverRef.current.contains(event.target as Node)
+      ) {
+        setShowOpponentPopover(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [showOpponentPopover]);
   useEffect(() => {
     if (!showSetup) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -790,6 +832,31 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     [restDefenseMatrix],
   );
 
+  const phaseAdjustedCoords = useMemo(
+    () => applyGamePhaseToNodes(restDefenseMatrix.nodes, gamePhaseStage),
+    [restDefenseMatrix.nodes, gamePhaseStage],
+  );
+
+  const phaseCoordsMap = useMemo(
+    () => new Map(phaseAdjustedCoords.map((c) => [c.slotId, c])),
+    [phaseAdjustedCoords],
+  );
+
+  const combinedTransitionVectors = useMemo(
+    () => buildCombinedTransitionVectors(phaseAdjustedCoords, restDefenseMatrix.nodes),
+    [phaseAdjustedCoords, restDefenseMatrix.nodes],
+  );
+
+  const combinedVectorMap = useMemo(
+    () => new Map(combinedTransitionVectors.map((v) => [v.slotId, v])),
+    [combinedTransitionVectors],
+  );
+
+  const opponentMarkers = useMemo(
+    () => buildOpponentMarkers(opponentFormation, opponentBlockHeight),
+    [opponentFormation, opponentBlockHeight],
+  );
+
   const slotEditorRef = useRef<HTMLDivElement | null>(null);
   const pitchCanvasRef = useRef<HTMLDivElement | null>(null);
   const [isCompactPitch, setIsCompactPitch] = useState<boolean>(() =>
@@ -853,19 +920,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
 
   const mobilePitchCoords = useMemo(() => {
     const rawCoords = activeSlots.map((slot) => {
-      const restNode = restNodeMap.get(slot.slotId);
+      const adj = phaseCoordsMap.get(slot.slotId);
       const x =
-        pitchPhaseMode === 'ip'
-          ? (restNode?.ipX ?? slot.x)
+        pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+          ? (adj?.ipX ?? slot.x)
           : pitchPhaseMode === 'oop'
-            ? (restNode?.oopX ?? slot.x)
-            : (restNode?.restX ?? slot.x);
+            ? (adj?.oopX ?? slot.x)
+            : (adj?.restX ?? slot.x);
       const y =
-        pitchPhaseMode === 'ip'
-          ? (restNode?.ipY ?? slot.y)
+        pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+          ? (adj?.ipY ?? slot.y)
           : pitchPhaseMode === 'oop'
-            ? (restNode?.oopY ?? slot.y)
-            : (restNode?.restY ?? slot.y);
+            ? (adj?.oopY ?? slot.y)
+            : (adj?.restY ?? slot.y);
       return { slotId: slot.slotId, x, y };
     });
     return resolveMobilePitchCoordinates(rawCoords, {
@@ -877,7 +944,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     });
   }, [
     activeSlots,
-    restNodeMap,
+    phaseCoordsMap,
     pitchPhaseMode,
     pitchCanvasSize,
     isNarrowMobilePitch,
@@ -890,6 +957,35 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   );
 
   const selectedSlot = activeSlots.find((s) => s.slotId === selectedSlotId) || activeSlots[0];
+
+  const selectedTransitionVector = selectedSlot
+    ? combinedVectorMap.get(selectedSlot.slotId)
+    : undefined;
+
+  const selectedOpposingLane = useMemo(() => {
+    if (!selectedSlot) return undefined;
+    const adj = phaseCoordsMap.get(selectedSlot.slotId);
+    const refX =
+      pitchPhaseMode === 'oop'
+        ? (adj?.oopX ?? selectedSlot.x)
+        : pitchPhaseMode === 'rest-defense'
+          ? (adj?.restX ?? selectedSlot.x)
+          : (adj?.ipX ?? selectedSlot.x);
+    return countOpponentsInLane(opponentMarkers, refX, opponentFormation, opponentBlockHeight);
+  }, [
+    selectedSlot,
+    phaseCoordsMap,
+    pitchPhaseMode,
+    opponentMarkers,
+    opponentFormation,
+    opponentBlockHeight,
+  ]);
+
+  const selectedOpposingLaneLabel = selectedOpposingLane
+    ? showOpponentOverlay
+      ? selectedOpposingLane.summaryLabel
+      : `${selectedOpposingLane.summaryLabel} (Off)`
+    : undefined;
 
   const selectedSlotCoverCandidates = useMemo(
     () => (selectedSlot ? findPositionCoverPlayers(players, selectedSlot) : []),
@@ -1292,16 +1388,17 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <span>{swapMode ? 'Cancel Swap' : 'Swap Players'}</span>
           </ToggleButton>
 
-          {/* Compact [IP | OOP] Phase Coordinate Toggle */}
+          {/* Compact [IP | OOP | Combined] Phase Coordinate Toggle */}
           <div
             role="group"
-            aria-label="In Possession or Out of Possession shape"
+            aria-label="In Possession, Out of Possession, or Combined shape"
             className="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 shrink-0"
           >
             {(
               [
                 { id: 'ip', label: 'IP' },
                 { id: 'oop', label: 'OOP' },
+                { id: 'combined', label: 'Combined' },
               ] as const
             ).map((phase) => {
               const active = pitchLens !== 'rest-defense' && phaseToggle === phase.id;
@@ -1315,7 +1412,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setPitchLens('roles');
                     }
                   }}
-                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1325,6 +1422,113 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 </ToggleButton>
               );
             })}
+          </div>
+
+          {/* Opposition Overlay Toggle & Popover */}
+          <div ref={opponentPopoverRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowOpponentPopover((v) => !v)}
+              aria-expanded={showOpponentPopover}
+              aria-controls={opponentPopoverId}
+              className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                showOpponentOverlay
+                  ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Shield
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  showOpponentOverlay ? 'text-emerald-500' : 'text-rose-400'
+                }`}
+              />
+              <span>Opposition</span>
+              {showOpponentPopover ? (
+                <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+
+            {showOpponentPopover && (
+              <div
+                id={opponentPopoverId}
+                role="region"
+                aria-label="Opposition overlay controls"
+                className="absolute right-0 top-full mt-1 w-64 rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="type-meta font-mono uppercase tracking-wider text-slate-300">
+                    Opponent Shape
+                  </span>
+                  <ToggleButton
+                    pressed={showOpponentOverlay}
+                    onClick={() => setShowOpponentOverlay((prev) => !prev)}
+                    className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
+                      showOpponentOverlay
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 border-emerald-500'
+                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    {showOpponentOverlay ? 'Active' : 'Off'}
+                  </ToggleButton>
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${opponentPopoverId}-formation`}
+                    className="block type-meta text-slate-300"
+                  >
+                    Formation
+                  </label>
+                  <select
+                    id={`${opponentPopoverId}-formation`}
+                    aria-label="Opponent formation"
+                    value={opponentFormation}
+                    onChange={(event) => {
+                      setOpponentFormation(event.target.value as OpponentFormationKey);
+                      setShowOpponentOverlay(true);
+                    }}
+                    className="w-full min-h-[44px] desktop-shell:min-h-[32px] px-2 py-1 rounded-lg text-xs font-semibold bg-slate-950 border border-slate-700 text-slate-100"
+                  >
+                    {OPPONENT_FORMATION_PRESETS.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="type-meta text-slate-300">Defensive Block</div>
+                  <div
+                    role="group"
+                    aria-label="Opponent defensive block height"
+                    className="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800"
+                  >
+                    {OPPONENT_BLOCK_HEIGHTS.map((block) => {
+                      const active = opponentBlockHeight === block.id;
+                      return (
+                        <ToggleButton
+                          key={block.id}
+                          pressed={active}
+                          onClick={() => {
+                            setOpponentBlockHeight(block.id);
+                            setShowOpponentOverlay(true);
+                          }}
+                          className={`min-h-[44px] desktop-shell:min-h-[28px] px-1 py-1 rounded-md text-xs font-semibold transition cursor-pointer text-center ${
+                            active ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {block.label}
+                        </ToggleButton>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Compact Mobile Pitch Lens Picker (replaces lens radiogroup on < md) */}
@@ -1891,6 +2095,31 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </span>
           </div>
 
+          {/* Compact 3-Stage Game-Phase Selector directly above the pitch canvas */}
+          <div
+            role="group"
+            aria-label="Game phase stage"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800"
+          >
+            {GAME_PHASE_STAGES.map((stage) => {
+              const active = gamePhaseStage === stage.id;
+              return (
+                <ToggleButton
+                  key={stage.id}
+                  pressed={active}
+                  onClick={() => setGamePhaseStage(stage.id)}
+                  className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                    active
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
+                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  }`}
+                >
+                  {stage.label}
+                </ToggleButton>
+              );
+            })}
+          </div>
+
           {/* Slim Swap Mode Status Banner */}
           {swapMode && (
             <div
@@ -1999,6 +2228,99 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               </svg>
             )}
 
+            {/* Combined IP-to-OOP Transition Vectors SVG Overlay */}
+            {pitchPhaseMode === 'combined' && (
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                data-testid="combined-transition-svg"
+                className="absolute inset-0 w-full h-full pointer-events-none z-0"
+              >
+                <defs>
+                  <marker
+                    id={oopArrowMarkerId}
+                    viewBox="0 0 10 10"
+                    refX="7"
+                    refY="5"
+                    markerWidth="4.5"
+                    markerHeight="4.5"
+                    orient="auto-start-reverse"
+                  >
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                </defs>
+                {combinedTransitionVectors.map((vec) => {
+                  if (!vec.hasShift) return null;
+                  const isVecSelected = selectedSlot?.slotId === vec.slotId;
+                  const compactStart = isCompactPitch
+                    ? mobilePitchCoords.get(vec.slotId)
+                    : undefined;
+                  const x1 = compactStart?.x ?? vec.fromX;
+                  const y1 = compactStart?.y ?? vec.fromY;
+                  return (
+                    <line
+                      key={`vec-${vec.slotId}`}
+                      x1={x1}
+                      y1={y1}
+                      x2={vec.toX}
+                      y2={vec.toY}
+                      stroke="#38bdf8"
+                      strokeWidth={isVecSelected ? 0.95 : 0.65}
+                      strokeDasharray="1.8 1.4"
+                      opacity={isVecSelected ? 0.95 : 0.65}
+                      markerEnd={`url(#${oopArrowMarkerId})`}
+                    />
+                  );
+                })}
+              </svg>
+            )}
+
+            {/* Inverted Opponent Block Markers (non-interactive layer beneath user tiles) */}
+            {showOpponentOverlay && (
+              <div
+                data-testid="opponent-overlay-layer"
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none z-0"
+              >
+                {opponentMarkers.map((marker) => (
+                  <div
+                    key={marker.id}
+                    data-opponent-marker={marker.id}
+                    style={{ left: `${marker.x}%`, top: `${marker.y}%` }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border border-rose-400 bg-rose-950/35 text-rose-200 flex items-center justify-center type-pitch-chip font-mono font-bold"
+                  >
+                    {marker.label}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Combined Mode Non-Interactive OOP Ghost Markers */}
+            {pitchPhaseMode === 'combined' && (
+              <div
+                data-testid="combined-oop-ghost-layer"
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none z-[5]"
+              >
+                {combinedTransitionVectors.map((vec) => {
+                  if (!vec.hasShift) return null;
+                  const isVecSelected = selectedSlot?.slotId === vec.slotId;
+                  return (
+                    <div
+                      key={`ghost-${vec.slotId}`}
+                      data-oop-ghost-slot-id={vec.slotId}
+                      style={{ left: `${vec.toX}%`, top: `${vec.toY}%` }}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 px-2 py-1 rounded-lg border bg-sky-950/75 text-sky-200 type-pitch-chip font-mono font-bold whitespace-nowrap ${
+                        isVecSelected ? 'border-sky-300 shadow-md' : 'border-sky-400/55'
+                      }`}
+                    >
+                      OOP {vec.oopRoleCode}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Active Swap Connector Arrow */}
             {(() => {
               const fromId = dragSourceSlotId || swapSourceSlotId;
@@ -2007,32 +2329,32 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               const fromSlot = activeSlots.find((s) => s.slotId === fromId);
               const toSlot = activeSlots.find((s) => s.slotId === toId);
               if (!fromSlot || !toSlot) return null;
-              const fromNode = restNodeMap.get(fromId);
-              const toNode = restNodeMap.get(toId);
+              const fromAdj = phaseCoordsMap.get(fromId);
+              const toAdj = phaseCoordsMap.get(toId);
               const x1 =
-                pitchPhaseMode === 'ip'
-                  ? (fromNode?.ipX ?? fromSlot.x)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (fromAdj?.ipX ?? fromSlot.x)
                   : pitchPhaseMode === 'oop'
-                    ? (fromNode?.oopX ?? fromSlot.x)
-                    : (fromNode?.restX ?? fromSlot.x);
+                    ? (fromAdj?.oopX ?? fromSlot.x)
+                    : (fromAdj?.restX ?? fromSlot.x);
               const y1 =
-                pitchPhaseMode === 'ip'
-                  ? (fromNode?.ipY ?? fromSlot.y)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (fromAdj?.ipY ?? fromSlot.y)
                   : pitchPhaseMode === 'oop'
-                    ? (fromNode?.oopY ?? fromSlot.y)
-                    : (fromNode?.restY ?? fromSlot.y);
+                    ? (fromAdj?.oopY ?? fromSlot.y)
+                    : (fromAdj?.restY ?? fromSlot.y);
               const x2 =
-                pitchPhaseMode === 'ip'
-                  ? (toNode?.ipX ?? toSlot.x)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (toAdj?.ipX ?? toSlot.x)
                   : pitchPhaseMode === 'oop'
-                    ? (toNode?.oopX ?? toSlot.x)
-                    : (toNode?.restX ?? toSlot.x);
+                    ? (toAdj?.oopX ?? toSlot.x)
+                    : (toAdj?.restX ?? toSlot.x);
               const y2 =
-                pitchPhaseMode === 'ip'
-                  ? (toNode?.ipY ?? toSlot.y)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (toAdj?.ipY ?? toSlot.y)
                   : pitchPhaseMode === 'oop'
-                    ? (toNode?.oopY ?? toSlot.y)
-                    : (toNode?.restY ?? toSlot.y);
+                    ? (toAdj?.oopY ?? toSlot.y)
+                    : (toAdj?.restY ?? toSlot.y);
               const midX = (x1 + x2) / 2;
               const midY = Math.max(6, (y1 + y2) / 2 - 10);
               return (
@@ -2064,18 +2386,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 swapMode && Boolean(swapSourceSlotId) && swapSourceSlotId !== slot.slotId;
               const hasWarning = slot.warnings.length > 0 || !slot.isNaturalPosition;
               const restNode = restNodeMap.get(slot.slotId);
+              const adjCoords = phaseCoordsMap.get(slot.slotId);
               const rawX =
-                pitchPhaseMode === 'ip'
-                  ? (restNode?.ipX ?? slot.x)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (adjCoords?.ipX ?? restNode?.ipX ?? slot.x)
                   : pitchPhaseMode === 'oop'
-                    ? (restNode?.oopX ?? slot.x)
-                    : (restNode?.restX ?? slot.x);
+                    ? (adjCoords?.oopX ?? restNode?.oopX ?? slot.x)
+                    : (adjCoords?.restX ?? restNode?.restX ?? slot.x);
               const rawY =
-                pitchPhaseMode === 'ip'
-                  ? (restNode?.ipY ?? slot.y)
+                pitchPhaseMode === 'ip' || pitchPhaseMode === 'combined'
+                  ? (adjCoords?.ipY ?? restNode?.ipY ?? slot.y)
                   : pitchPhaseMode === 'oop'
-                    ? (restNode?.oopY ?? slot.y)
-                    : (restNode?.restY ?? slot.y);
+                    ? (adjCoords?.oopY ?? restNode?.oopY ?? slot.y)
+                    : (adjCoords?.restY ?? restNode?.restY ?? slot.y);
               const compactCoord = isCompactPitch ? mobilePitchCoords.get(slot.slotId) : undefined;
               const displayX = compactCoord?.x ?? rawX;
               const displayY = compactCoord?.y ?? rawY;
@@ -2264,6 +2587,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             slot={selectedSlot}
             restNode={selectedSlot ? restNodeMap.get(selectedSlot.slotId) : undefined}
             coverCount={selectedSlotCoverCandidates.length}
+            transitionShiftLabel={selectedTransitionVector?.shiftLabel}
+            opposingLaneLabel={selectedOpposingLaneLabel}
             onViewCard={
               selectedSlot?.player && onSelectPlayer
                 ? () => {
@@ -2533,6 +2858,35 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </div>
                 );
               })()}
+
+              {/* Transition & Matchup Callout */}
+              {(selectedTransitionVector || selectedOpposingLaneLabel) && (
+                <div
+                  data-testid="desktop-transition-matchup"
+                  className="rounded-lg border border-sky-500/35 bg-slate-100 dark:bg-slate-900 px-3 py-2 space-y-1 text-xs"
+                >
+                  <div className="flex items-center gap-1.5 font-semibold text-sky-700 dark:text-sky-300">
+                    <ArrowLeftRight aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Transition &amp; Matchup</span>
+                  </div>
+                  {selectedTransitionVector && (
+                    <div className="flex items-center justify-between gap-2 py-1 border-b border-slate-200 dark:border-slate-800">
+                      <span className="text-slate-600 dark:text-slate-400">Shift:</span>
+                      <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                        {selectedTransitionVector.shiftLabel}
+                      </span>
+                    </div>
+                  )}
+                  {selectedOpposingLaneLabel && (
+                    <div className="flex items-center justify-between gap-2 py-1">
+                      <span className="text-slate-600 dark:text-slate-400">Opposing Lane:</span>
+                      <span className="font-mono font-semibold text-rose-700 dark:text-rose-300 text-right">
+                        {selectedOpposingLaneLabel}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Player Override Selector */}
               <div className="space-y-1">
