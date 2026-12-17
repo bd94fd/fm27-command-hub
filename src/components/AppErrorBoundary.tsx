@@ -22,6 +22,8 @@ import {
   sendErrorReport,
   type ErrorReport,
 } from '../utils/errorReport';
+import { redactSensitiveText } from '../utils/errorRedaction';
+import { captureException } from '../utils/telemetry';
 
 const OVERLAY_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -354,13 +356,27 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    const scope = this.props.scopeLabel || 'Command Hub Workspace';
+    const mode = this.props.mode || 'inline';
     const report = buildErrorReport({
       error,
-      scope: this.props.scopeLabel || 'Command Hub Workspace',
-      context: { component: 'AppErrorBoundary' },
+      scope,
+      context: { component: 'AppErrorBoundary', mode },
     });
     rememberLastErrorReport(report);
     void sendErrorReport(report);
+    try {
+      captureException(error, {
+        scope,
+        mode,
+        component: 'AppErrorBoundary',
+        componentStack: errorInfo?.componentStack
+          ? redactSensitiveText(errorInfo.componentStack, 4000)
+          : undefined,
+      });
+    } catch {
+      // Telemetry failures must never break error boundary recovery.
+    }
     console.error(
       `[FM27 ErrorBoundary${this.props.scopeLabel ? ` - ${this.props.scopeLabel}` : ''}]`,
       error,

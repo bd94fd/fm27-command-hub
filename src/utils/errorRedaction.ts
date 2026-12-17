@@ -11,7 +11,7 @@ const SENSITIVE_KEY_PATTERN =
   /(api[_-]?key|apikey|authorization|bearer|token|secret|password|passwd|cookie|credential|private[_-]?key|gemini|google[_-]?api|openai)/i;
 
 const OMITTED_KEY_PATTERN =
-  /^(body|payload|players?.*|staff.*|squad.*|history|images?|attachments?|liveappcontext|importedfilecontext|prompt|prompts|contents?|messages|file.*|save.*|base64|buffer|arraybuffer)$/i;
+  /^(body|payload|players?.*|staff.*|squad.*|club.*|history|images?|attachments?|liveappcontext|importedfilecontext|prompt|prompts|contents?|messages|file.*|save.*|base64|buffer|arraybuffer)$/i;
 
 export function isSensitiveKey(key: string): boolean {
   return SENSITIVE_KEY_PATTERN.test(key);
@@ -168,9 +168,16 @@ export function redactSensitiveText(input: string, maxLength = 4000): string {
 
   text = text.replace(/\b[\w.'()-]{1,120}\.fm\b/gi, '<save-file>');
 
+  text = text.replace(/\b[\w.'()-]{1,120}\.(?:csv|html|htm|rtf|txt)\b/gi, '<export-file>');
+
   text = text.replace(
-    /\b(player|staff|person|manager|target)\s+["'][^"'\n]{2,80}["']/gi,
+    /\b(player|staff|person|manager|target|club|team)\s+["'][^"'\n]{2,80}["']/gi,
     '$1 "<redacted>"',
+  );
+
+  text = text.replace(
+    /\b(club[_-]?name|club)\s*[:=]\s*(?:"[^"\n]{1,80}"|'[^'\n]{1,80}'|[^\s,;}\]":=\n]{2,40}(?:[ \t]+(?![A-Za-z0-9_.-]+\s*[:=])[^\s,;}\]":=\n]{2,30}){0,3})/gi,
+    '$1=<redacted>',
   );
 
   text = text.replace(/\/(?:home|Users)\/[^/\s"']+/g, '/<user>');

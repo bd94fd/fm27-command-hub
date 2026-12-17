@@ -364,4 +364,43 @@ describe('error report redaction', () => {
       }
     }
   });
+
+  it('redacts structured export file names (.csv, .html, .htm, .rtf, .txt) and club names', () => {
+    const raw = [
+      'failed parsing squad_view.csv',
+      'broken export from my-squad.html and old_export.htm',
+      'corrupt table in tactic_notes.rtf and roster.txt',
+      'club "KVV Zelzate" had invalid wages',
+      "team 'Manchester United' failed check",
+      'clubName="Wrexham AFC" club_name: Arsenal FC club=Liverpool',
+    ].join(' | ');
+
+    const redacted = redactSensitiveText(raw);
+
+    assert.doesNotMatch(redacted, /squad_view\.csv/i);
+    assert.doesNotMatch(redacted, /my-squad\.html/i);
+    assert.doesNotMatch(redacted, /old_export\.htm/i);
+    assert.doesNotMatch(redacted, /tactic_notes\.rtf/i);
+    assert.doesNotMatch(redacted, /roster\.txt/i);
+    assert.doesNotMatch(redacted, /KVV Zelzate/);
+    assert.doesNotMatch(redacted, /Manchester United/);
+    assert.doesNotMatch(redacted, /Wrexham AFC/);
+    assert.doesNotMatch(redacted, /Arsenal FC/);
+    assert.doesNotMatch(redacted, /Liverpool/);
+    assert.match(redacted, /<export-file>/);
+    assert.match(redacted, /club "<redacted>"/);
+    assert.match(redacted, /team "<redacted>"/);
+    assert.match(redacted, /clubName=<redacted>/);
+    assert.match(redacted, /club_name=<redacted>/);
+    assert.match(redacted, /club=<redacted>/);
+
+    const logPayload = redactForLog({
+      clubName: 'KVV Zelzate',
+      club: 'Wrexham',
+      stage: 'export_import',
+    }) as Record<string, unknown>;
+    assert.equal(logPayload.clubName, '[omitted]');
+    assert.equal(logPayload.club, '[omitted]');
+    assert.equal(logPayload.stage, 'export_import');
+  });
 });

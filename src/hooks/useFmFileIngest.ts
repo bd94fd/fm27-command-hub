@@ -28,7 +28,7 @@ import {
   startSaveLoadBenchmark,
 } from '../utils/saveLoadBenchmark';
 import { trackFeatureOpen } from '../utils/usageSignals';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, captureException } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
 import { emitFeedback } from '../utils/feedbackBus';
@@ -193,6 +193,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           fileSizeBytes: file.size,
           mode: effectiveFastSync ? 'fast' : 'full',
         });
+        let ingestStage = 'read';
         try {
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
@@ -301,6 +302,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           }
 
           if (!decoded) {
+            ingestStage = 'decode';
             decoded = assertValidDecodedFmSavePayload(
               await decodeFmSaveFile(
                 file,
@@ -396,6 +398,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               : {},
           );
 
+          ingestStage = 'hydrate';
           markSaveLoadStage(benchmarkId, 'hydrate_start');
           const hydrated = onApplyDecodedFmSave
             ? await onApplyDecodedFmSave(decoded, {
@@ -430,6 +433,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           };
 
           if (!messageInput.trim()) {
+            ingestStage = 'dispatch';
             const syncPrompt = freshJourney
               ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
               : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
@@ -453,9 +457,19 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             onRollbackInterimSave?.('cancel');
             return;
           }
+          const transport = routeTarget === 'server' ? 'server' : 'phone';
           captureEvent('fm_save_import_failed', {
-            transport: routeTarget === 'server' ? 'server' : 'phone',
+            transport,
           });
+          try {
+            captureException(err, {
+              transport,
+              stage: ingestStage,
+              fileType: 'fm',
+            });
+          } catch {
+            // Telemetry failures must never break file import fallbacks.
+          }
           onRollbackInterimSave?.('error');
           const rawMessage = err instanceof Error ? err.message : '';
           const resolved = resolveSaveImportErrorCopy(rawMessage);
@@ -561,7 +575,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               },
             ]);
           }
-        } catch {
+        } catch (err: unknown) {
+          const fileType = lower.slice(lower.lastIndexOf('.') + 1);
+          try {
+            captureException(err, {
+              transport: 'local',
+              stage: 'export_import',
+              fileType,
+            });
+          } catch {
+            // Telemetry failures must never break file import fallbacks.
+          }
           setChatError(`Could not parse ${file.name}.`);
         }
       } else if (file.type.startsWith('image/')) {
@@ -571,7 +595,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (compressed.base64) {
             setUploadedImages((prev) => [...prev, compressed]);
           }
-        } catch {
+        } catch (err: unknown) {
+          try {
+            captureException(err, {
+              transport: 'local',
+              stage: 'image_import',
+              fileType: 'image',
+            });
+          } catch {
+            // Telemetry failures must never break file import fallbacks.
+          }
           setChatError(`Could not read image ${file.name}.`);
         }
       } else {

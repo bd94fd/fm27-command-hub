@@ -12,6 +12,12 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../utils/feedbackBus.ts';
+import {
+  initTelemetry,
+  resetTelemetryStateForTests,
+  type SentryCaptureContext,
+} from '../utils/telemetry.ts';
+import { resetUsageSignalStateForTests, type UsageStorage } from '../utils/usageSignals.ts';
 
 /**
  * The intake reacts to what the user drops before it decodes anything, so the
@@ -975,5 +981,154 @@ test('R266: useFmFileIngest skips poisoned partial checkpoint cache entries and 
     } else {
       delete (globalThis as Record<string, unknown>).indexedDB;
     }
+  }
+});
+
+test('R296: useFmFileIngest reports save, structured export, and image import failures to Sentry and skips CANCELLED_BY_USER', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  const values = new Map<string, string>();
+  const storage: UsageStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+  };
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: storage },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+
+  const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+  await initTelemetry(
+    { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+    {
+      loadSentry: async () => ({
+        init: () => {},
+        captureException: (exception, context) => {
+          sentryCalls.push({ exception, context });
+        },
+      }),
+    },
+  );
+
+  try {
+    // 1. .fm save import failure (server HTTP 500) -> captured with transport/stage/fileType
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Server exploded on auto_save.fm' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const capturedSave = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const saveIngest = useFmFileIngest(
+      makeOptions(capturedSave, {
+        decodeTarget: 'server',
+      }),
+    );
+    await saveIngest([makeFile('Wrexham_2027.fm')]);
+
+    assert.equal(sentryCalls.length, 1);
+    assert.deepEqual(sentryCalls[0].context?.tags, {
+      transport: 'server',
+      stage: 'decode',
+      fileType: 'fm',
+    });
+    assert.ok(sentryCalls[0].exception instanceof Error);
+    assert.doesNotMatch(sentryCalls[0].exception.message, /auto_save\.fm/);
+
+    // 2. CANCELLED_BY_USER -> must NOT report to Sentry
+    const cancelDecodeRef: FmFileIngestOptions['cancelDecodeRef'] = { current: null };
+    globalThis.fetch = (async () => {
+      cancelDecodeRef.current?.();
+      const abortErr = new Error('aborted');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }) as typeof fetch;
+    const rollbacks: Array<string | undefined> = [];
+    const cancelIngest = useFmFileIngest(
+      makeOptions(capturedSave, {
+        decodeTarget: 'server',
+        cancelDecodeRef,
+        onRollbackInterimSave: (reason) => {
+          rollbacks.push(reason);
+        },
+      }),
+    );
+    await cancelIngest([makeFile('cancel_test.fm')]);
+    assert.deepEqual(rollbacks, ['cancel']);
+    assert.equal(sentryCalls.length, 1);
+
+    // 3. Structured export parse failure -> captured with transport/stage/fileType (no filename)
+    const brokenCsv = makeFile('KVV_Zelzate_Squad.csv', 'text/csv');
+    Object.defineProperty(brokenCsv, 'text', {
+      value: async () => {
+        throw new Error('Failed reading KVV_Zelzate_Squad.csv for club "KVV Zelzate"');
+      },
+    });
+    const capturedExport = {
+      errors: [] as Array<string | null>,
+      offline: [] as Array<File | null>,
+    };
+    const exportIngest = useFmFileIngest(makeOptions(capturedExport));
+    await exportIngest([brokenCsv]);
+
+    assert.equal(sentryCalls.length, 2);
+    assert.deepEqual(sentryCalls[1].context?.tags, {
+      transport: 'local',
+      stage: 'export_import',
+      fileType: 'csv',
+    });
+    assert.ok(sentryCalls[1].exception instanceof Error);
+    assert.doesNotMatch(sentryCalls[1].exception.message, /KVV_Zelzate_Squad\.csv/);
+    assert.doesNotMatch(sentryCalls[1].exception.message, /KVV Zelzate/);
+
+    // 4. Image import failure -> captured with transport/stage/fileType
+    const brokenImg = makeFile('squad_screenshot.png', 'image/png');
+    const capturedImg = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const imgIngest = useFmFileIngest(makeOptions(capturedImg));
+    await imgIngest([brokenImg]);
+
+    assert.equal(sentryCalls.length, 3);
+    assert.deepEqual(sentryCalls[2].context?.tags, {
+      transport: 'local',
+      stage: 'image_import',
+      fileType: 'image',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const restoreProp = (key: string, desc: PropertyDescriptor | undefined) => {
+      if (desc) {
+        Object.defineProperty(globalThis, key, desc);
+      } else {
+        delete (globalThis as Record<string, unknown>)[key];
+      }
+    };
+    restoreProp('window', originalWindowDesc);
+    restoreProp('localStorage', originalLocalStorageDesc);
+    restoreProp('navigator', originalNavigatorDesc);
   }
 });
