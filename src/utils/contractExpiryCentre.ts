@@ -1,5 +1,6 @@
 import type { StaffRecord } from '../types/fm27';
 import type { PlayerTransferAdvice } from './transferAudit';
+import { canRenewPlayerContract } from './loanSemantics';
 import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
 /** Players inside this window are in the alert centre. Matches the Transfers 12m tier. */
@@ -139,7 +140,7 @@ export function buildContractExpiryCentre(input: {
 
   for (const advice of input.players) {
     const player = advice.player;
-    if (player.onTrial === true) continue;
+    if (!canRenewPlayerContract(player)) continue;
     const monthsLeft = advice.monthsLeft;
     if (monthsLeft === null || monthsLeft > CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS) continue;
     const key = `player:${player.id}`;

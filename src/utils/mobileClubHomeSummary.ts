@@ -147,14 +147,13 @@ export function buildMobileClubHomeSummary({
     if (expiringCounts.youthCount > 0) {
       scopeParts.push(`${expiringCounts.youthCount} U21/res`);
     }
-    if (expiringCounts.onLoanCount > 0) {
-      scopeParts.push(`${expiringCounts.onLoanCount} out on loan`);
-    }
     const scopeSuffix = scopeParts.length > 1 ? ` (${scopeParts.join(', ')})` : '';
+    const loanSuffix =
+      expiringCounts.onLoanCount > 0 ? ` · ${expiringCounts.onLoanCount} loaned in` : '';
     alerts.push({
       id: 'contracts',
       title: 'Expiring Contracts',
-      detail: `${expiringCounts.allClubCount} player${expiringCounts.allClubCount === 1 ? '' : 's'} ≤ 12m${scopeSuffix}`,
+      detail: `${expiringCounts.allClubCount} player${expiringCounts.allClubCount === 1 ? '' : 's'} ≤ 12m${scopeSuffix}${loanSuffix}`,
       tone: 'amber',
       tab: 'recruitment',
     });
