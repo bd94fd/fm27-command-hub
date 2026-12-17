@@ -10,7 +10,12 @@ const point = (clubName: string, inGameDate: string, capturedAt: string) => ({
 
 test('parseSaveDateMs reads the in-game DD/MM/YYYY date and falls back to ISO', () => {
   assert.equal(parseSaveDateMs('11/08/2027'), Date.UTC(2027, 7, 11));
+  assert.equal(parseSaveDateMs('11-08-2027'), Date.UTC(2027, 7, 11));
+  assert.equal(parseSaveDateMs('11 Aug 2027'), Date.UTC(2027, 7, 11));
   assert.equal(parseSaveDateMs('2027-08-11T00:00:00Z'), Date.UTC(2027, 7, 11));
+  assert.equal(parseSaveDateMs('31/02/2027'), 0);
+  assert.equal(parseSaveDateMs('2027-02-30'), 0);
+  assert.equal(parseSaveDateMs('2027'), 0);
   assert.equal(parseSaveDateMs('not a date'), 0);
   assert.equal(parseSaveDateMs(undefined), 0);
 });

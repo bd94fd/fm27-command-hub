@@ -7,6 +7,8 @@
  * path use this, so the two can never disagree about which save is "latest".
  */
 
+import { parseFmDate } from './fmDate';
+
 export interface SaveHistoryLike {
   clubName?: string;
   inGameDate?: string;
@@ -19,15 +21,9 @@ export interface JourneyPair<T extends SaveHistoryLike> {
   sameClub: T[];
 }
 
-/** Reads the in-game date written as `DD/MM/YYYY`, falling back to any parseable date. */
+/** Reads the in-game date via the canonical UTC parser, returning 0 when unparseable. */
 export function parseSaveDateMs(raw: string | undefined): number {
-  if (!raw) return 0;
-  const dmy = raw.trim().match(/^(\d{1,2})\/(\d{1,2})\/(20\d{2})$/);
-  if (dmy) {
-    return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
-  }
-  const parsed = Date.parse(raw);
-  return Number.isNaN(parsed) ? 0 : parsed;
+  return parseFmDate(raw, { allowBareYear: false })?.getTime() ?? 0;
 }
 
 /**

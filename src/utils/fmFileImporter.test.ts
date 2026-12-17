@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  mapParsedPlayersToRecruitmentTargets,
   parseFmStructuredExport,
   mergeParsedPlayersIntoSquad,
   parseWageToWeekly,
@@ -479,4 +480,21 @@ test('R262: downstream analysis, set pieces, mentoring, transfer audit, and Anal
   });
   assert.ok(!analystContext.includes('NaN★'));
   assert.ok(!analystContext.includes('Pundefined'));
+});
+
+test('mapParsedPlayersToRecruitmentTargets parses text, dashed, and ISO expiry dates and rejects impossible dates', () => {
+  const targets = mapParsedPlayersToRecruitmentTargets(
+    [
+      { name: 'Text Date Target', position: 'ST', expires: '30 Jun 2028' },
+      { name: 'Dashed Date Target', position: 'CM', expires: '30-06-2028' },
+      { name: 'Iso Date Target', position: 'CB', expires: '2028-06-30' },
+      { name: 'Impossible Date Target', position: 'GK', expires: '31/02/2028' },
+    ],
+    { referenceDate: '15 Feb 2027' },
+  );
+
+  assert.equal(targets[0].contractExpiryMonths, 16);
+  assert.equal(targets[1].contractExpiryMonths, 16);
+  assert.equal(targets[2].contractExpiryMonths, 16);
+  assert.equal(targets[3].contractExpiryMonths, 0);
 });

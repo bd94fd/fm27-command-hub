@@ -44,6 +44,7 @@ import {
 } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
+import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
@@ -86,34 +87,6 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
   aiBriefingRef.current = aiBriefing;
 
-  const pickNewestSameClubPair = (
-    items: SaveHistoryPoint[],
-  ): [SaveHistoryPoint, SaveHistoryPoint] | null => {
-    if (items.length < 2) return null;
-    const latest = items[0];
-    const latestClub = (latest.clubName || '').trim().toLowerCase();
-    const sameClub = latestClub
-      ? items.filter((i) => (i.clubName || '').trim().toLowerCase() === latestClub)
-      : items;
-    if (sameClub.length < 2) return null;
-    const parseSaveDateMs = (raw: string | undefined): number => {
-      if (!raw) return 0;
-      const dmy = raw.trim().match(/^(\d{1,2})\/(\d{1,2})\/(20\d{2})$/);
-      if (dmy) {
-        return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
-      }
-      const parsed = Date.parse(raw);
-      return Number.isNaN(parsed) ? 0 : parsed;
-    };
-    const chronological = [...sameClub].sort((a, b) => {
-      const da = parseSaveDateMs(a.inGameDate);
-      const db = parseSaveDateMs(b.inGameDate);
-      if (da !== db) return db - da;
-      return b.capturedAt.localeCompare(a.capturedAt);
-    });
-    return [chronological[1], chronological[0]];
-  };
-
   const loadSnapshots = useCallback(async () => {
     setLoading(true);
     const items = await listSaveHistoryPoints();
@@ -123,9 +96,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     latestSeenTopKeyRef.current = topKey;
 
     if (items.length >= 2) {
-      const bestPair = pickNewestSameClubPair(items);
+      const bestPair = selectJourneyPair(items);
       if (bestPair) {
-        const [older, newer] = bestPair;
+        const { previous: older, latest: newer } = bestPair;
         setToKey((prev) =>
           !hasNewTopSnapshot && items.some((i) => i.cacheKey === prev) ? prev : newer.cacheKey,
         );

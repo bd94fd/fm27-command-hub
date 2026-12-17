@@ -646,3 +646,26 @@ test('the diff lists departures, newgens and contract changes', () => {
     [['Bram Verhaegen', '30/06/2028', '30/06/2028', 50]],
   );
 });
+
+test('timeline orders snapshots via canonical parseSaveDateMs without rolling over impossible dates', () => {
+  const bad = snap({
+    cacheKey: 'bad',
+    inGameDate: '31/02/2027',
+    capturedAt: '2027-02-01T10:00:00.000Z',
+  });
+  const feb = snap({
+    cacheKey: 'feb',
+    inGameDate: '15 Feb 2027',
+    capturedAt: '2027-02-15T10:00:00.000Z',
+  });
+  const mar = snap({
+    cacheKey: 'mar',
+    inGameDate: '01-03-2027',
+    capturedAt: '2027-03-01T10:00:00.000Z',
+  });
+  const report = buildDeepJourneyReport(feb, mar, [mar, bad, feb]);
+  assert.deepEqual(
+    report.timeline.map((t) => t.cacheKey),
+    ['bad', 'feb', 'mar'],
+  );
+});

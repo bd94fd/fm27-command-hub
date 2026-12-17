@@ -17,14 +17,19 @@ export interface ToggleButtonProps extends Omit<
   pressed: boolean;
   /** Defaults to 'button' so toggle controls never submit surrounding forms accidentally. */
   type?: 'button' | 'submit' | 'reset';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
-export const ToggleButton = React.forwardRef<HTMLButtonElement, ToggleButtonProps>(
-  function ToggleButton({ pressed, type = 'button', children, ...rest }, ref) {
-    return (
-      <button ref={ref} type={type} aria-pressed={pressed} {...rest}>
-        {children}
-      </button>
-    );
-  },
-);
+export function ToggleButton({
+  pressed,
+  type = 'button',
+  ref,
+  children,
+  ...rest
+}: ToggleButtonProps) {
+  return (
+    <button ref={ref} type={type} aria-pressed={pressed} {...rest}>
+      {children}
+    </button>
+  );
+}

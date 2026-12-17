@@ -15,6 +15,7 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { formatAge } from './squadViewHelpers';
+import { parseSaveDateMs } from './saveJourneyTimeline';
 import {
   CompetitionBucketRecord,
   CompetitionScopeBreakdown,
@@ -326,13 +327,6 @@ export function diffSaveHistoryPoints(
   };
 }
 
-function parseDmyOrder(dmy: string): number {
-  const m = (dmy || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  const iso = Date.parse(dmy || '');
-  return Number.isFinite(iso) ? iso : 0;
-}
-
 /**
  * Generates an instant deterministic Deep Save-to-Save Journey Report across
  * two snapshots (plus chronological timeline across all stored save points).
@@ -433,8 +427,8 @@ export function buildDeepJourneyReport(
   const clubSnaps = allSnapshots
     .filter((s) => !current.clubName || s.clubName === current.clubName)
     .sort((a, b) => {
-      const da = parseDmyOrder(a.inGameDate);
-      const db = parseDmyOrder(b.inGameDate);
+      const da = parseSaveDateMs(a.inGameDate);
+      const db = parseSaveDateMs(b.inGameDate);
       return da !== db ? da - db : a.capturedAt.localeCompare(b.capturedAt);
     });
 

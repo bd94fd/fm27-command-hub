@@ -127,7 +127,7 @@ export interface FmFileIngestDeps {
 }
 
 export interface FmFileIngestOptions {
-  cancelDecodeRef: React.MutableRefObject<(() => void) | null>;
+  cancelDecodeRef: React.RefObject<(() => void) | null>;
   decodeTarget: DecodeTarget;
   deps?: FmFileIngestDeps;
   dispatchToAnalyst: AnalystDispatch;
@@ -172,7 +172,7 @@ export interface FmFileIngestOptions {
   setLastStepTimingsMs: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   setOfflineServerRouteFile: React.Dispatch<React.SetStateAction<File | null>>;
   setUploadedImages: React.Dispatch<React.SetStateAction<UploadedImage[]>>;
-  uploadControlRef: React.MutableRefObject<UploadController | null>;
+  uploadControlRef: React.RefObject<UploadController | null>;
 }
 
 export type ProcessIncomingFiles = (
