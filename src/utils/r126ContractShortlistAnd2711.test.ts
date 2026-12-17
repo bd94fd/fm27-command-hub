@@ -469,12 +469,28 @@ fm27_27_1_1.LAYOUTS = (
     LayoutEntry("game_db", 4000, fm27_27_1_1.BUILD, fm27_27_1_1.MATCH_RECORDS),
 )
 
+fm27_27_2_0 = types.ModuleType("fmsave._layouts.fm27_27_2_0")
+fm27_27_2_0.BUILD = "27.2.0+2531741"
+fm27_27_2_0.KNOWN_BUILDS = ()
+fm27_27_2_0.LAYOUTS = (
+    LayoutEntry("game_db", 4000, fm27_27_2_0.BUILD, fm27_27_1_0.CLUB_TABLE),
+)
+
+fm27_27_2_1 = types.ModuleType("fmsave._layouts.fm27_27_2_1")
+fm27_27_2_1.BUILD = "27.2.1+2540000"
+fm27_27_2_1.KNOWN_BUILDS = ()
+fm27_27_2_1.LAYOUTS = (
+    LayoutEntry("game_db", 4000, fm27_27_2_1.BUILD, fm27_27_1_0.CLUB_TABLE),
+)
+
 layouts_mod = types.ModuleType("fmsave._layouts")
 layouts_mod.LayoutEntry = LayoutEntry
 layouts_mod.fm27_27_0_0 = fm27_27_0_0
 layouts_mod.fm27_27_1_0 = fm27_27_1_0
 layouts_mod.fm27_27_1_1 = fm27_27_1_1
-layouts_mod._build_modules = lambda: (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1)
+layouts_mod.fm27_27_2_0 = fm27_27_2_0
+layouts_mod.fm27_27_2_1 = fm27_27_2_1
+layouts_mod._build_modules = lambda: (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1, fm27_27_2_0, fm27_27_2_1)
 layouts_mod.known_builds = lambda: tuple(b for m in layouts_mod._build_modules() for b in m.KNOWN_BUILDS)
 layouts_mod.registered_layouts = lambda: tuple(e for m in layouts_mod._build_modules() for e in m.LAYOUTS)
 
@@ -500,6 +516,8 @@ for name, mod in [
     ("fmsave._layouts.fm27_27_0_0", fm27_27_0_0),
     ("fmsave._layouts.fm27_27_1_0", fm27_27_1_0),
     ("fmsave._layouts.fm27_27_1_1", fm27_27_1_1),
+    ("fmsave._layouts.fm27_27_2_0", fm27_27_2_0),
+    ("fmsave._layouts.fm27_27_2_1", fm27_27_2_1),
     ("fmsave._context", context_mod),
     ("fmsave._scan", scan_mod),
     ("fmsave.readers", readers_pkg),

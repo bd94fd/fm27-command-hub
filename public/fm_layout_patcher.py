@@ -298,19 +298,14 @@ def apply_fmsave_runtime_patches() -> bool:
     try:
         import fmsave
         import fmsave._layouts as layouts_mod
-        from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
-        try:
-            from fmsave._layouts import fm27_27_1_1
-        except (ImportError, AttributeError):
-            fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
-        try:
-            from fmsave._layouts import fm27_27_2_0
-        except (ImportError, AttributeError):
-            fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
-        try:
-            from fmsave._layouts import fm27_27_2_1
-        except (ImportError, AttributeError):
-            fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
+        from fmsave._layouts import (
+            LayoutEntry,
+            fm27_27_0_0,
+            fm27_27_1_0,
+            fm27_27_1_1,
+            fm27_27_2_0,
+            fm27_27_2_1,
+        )
         import fmsave._context as context_mod
         import fmsave.readers.clubs as clubs_reader
         import fmsave.readers.tactics as tactics_reader
@@ -370,8 +365,6 @@ def apply_fmsave_runtime_patches() -> bool:
     except (AttributeError, TypeError, ValueError):
         pass
     for _base_mod in (fm27_27_0_0, fm27_27_1_0, fm27_27_1_1, fm27_27_2_0, fm27_27_2_1):
-        if _base_mod is None:
-            continue
         _base_build = str(getattr(_base_mod, "BUILD", "") or "")
         if _base_build.startswith("27."):
             _TESTED_FM27_BUILDS.add(_base_build)
@@ -405,25 +398,22 @@ def apply_fmsave_runtime_patches() -> bool:
 
     # Register full FM27 27.1.1+2511875 layouts WITHOUT replacing its own MatchRecordLayout
     # (avoids duplicate MatchRecordLayout UnsupportedGameError in _find_fm27_layout).
-    if fm27_27_1_1 is not None:
-        existing_27_1_1_regions = {
-            (e.region, type(e.layout)) for e in fm27_27_1_1.LAYOUTS
-        }
-        inherited_27_1_1 = [
-            LayoutEntry(e.region, e.schema, fm27_27_1_1.BUILD, e.layout)
-            for e in fm27_27_1_0.LAYOUTS
-            if (e.region, type(e.layout)) not in existing_27_1_1_regions
-        ]
-        fm27_27_1_1.LAYOUTS = tuple(list(fm27_27_1_1.LAYOUTS) + inherited_27_1_1)
-        if fm27_27_1_1.BUILD not in fm27_27_1_1.KNOWN_BUILDS:
-            fm27_27_1_1.KNOWN_BUILDS = (*fm27_27_1_1.KNOWN_BUILDS, fm27_27_1_1.BUILD)
+    existing_27_1_1_regions = {
+        (e.region, type(e.layout)) for e in fm27_27_1_1.LAYOUTS
+    }
+    inherited_27_1_1 = [
+        LayoutEntry(e.region, e.schema, fm27_27_1_1.BUILD, e.layout)
+        for e in fm27_27_1_0.LAYOUTS
+        if (e.region, type(e.layout)) not in existing_27_1_1_regions
+    ]
+    fm27_27_1_1.LAYOUTS = tuple(list(fm27_27_1_1.LAYOUTS) + inherited_27_1_1)
+    if fm27_27_1_1.BUILD not in fm27_27_1_1.KNOWN_BUILDS:
+        fm27_27_1_1.KNOWN_BUILDS = (*fm27_27_1_1.KNOWN_BUILDS, fm27_27_1_1.BUILD)
 
     # Register full FM27 27.2.0 and 27.2.1 layouts with patched 63-marker TACTICS
     # while preserving their native STADIUM_TABLE, TRAINING, COMPETITION_ID_PAIRS, and MatchRecordLayout.
-    parent_for_27_2 = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
+    parent_for_27_2 = fm27_27_1_1
     for _mod_27_2 in (fm27_27_2_0, fm27_27_2_1):
-        if _mod_27_2 is None:
-            continue
         if hasattr(_mod_27_2, "TACTICS"):
             _mod_27_2.TACTICS = patched_tactics_layout
         replaced_layouts = [
@@ -764,19 +754,14 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     apply_fmsave_runtime_patches()
     try:
         import fmsave._layouts as layouts_mod
-        from fmsave._layouts import LayoutEntry, fm27_27_0_0, fm27_27_1_0
-        try:
-            from fmsave._layouts import fm27_27_1_1
-        except (ImportError, AttributeError):
-            fm27_27_1_1 = getattr(layouts_mod, "fm27_27_1_1", None)
-        try:
-            from fmsave._layouts import fm27_27_2_0
-        except (ImportError, AttributeError):
-            fm27_27_2_0 = getattr(layouts_mod, "fm27_27_2_0", None)
-        try:
-            from fmsave._layouts import fm27_27_2_1
-        except (ImportError, AttributeError):
-            fm27_27_2_1 = getattr(layouts_mod, "fm27_27_2_1", None)
+        from fmsave._layouts import (
+            LayoutEntry,
+            fm27_27_0_0,
+            fm27_27_1_0,
+            fm27_27_1_1,
+            fm27_27_2_0,
+            fm27_27_2_1,
+        )
     except (ImportError, AttributeError):
         return False
 
@@ -821,17 +806,9 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     if selected_base == "27.0":
         base_mod = fm27_27_0_0
     elif selected_base == "27.2":
-        base_mod = (
-            fm27_27_2_1
-            if fm27_27_2_1 is not None
-            else (
-                fm27_27_2_0
-                if fm27_27_2_0 is not None
-                else (fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0)
-            )
-        )
+        base_mod = fm27_27_2_1
     else:
-        base_mod = fm27_27_1_1 if fm27_27_1_1 is not None else fm27_27_1_0
+        base_mod = fm27_27_1_1
 
     if is_native_known or forced_base is not None:
         _SHADOWED_UPSTREAM_BUILDS.add(build_str)
