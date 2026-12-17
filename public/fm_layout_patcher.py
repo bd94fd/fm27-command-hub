@@ -32,6 +32,7 @@ _PATCH_APPLIED = False
 _REGISTERED_SYNTHETIC_BUILDS: set[str] = set()
 _ACTIVE_BUILD_OVERRIDES: dict[str, str] = {}
 _SHADOWED_UPSTREAM_BUILDS: set[str] = set()
+_NATIVE_CAPTAINCY_SCHEMAS: dict[str, tuple[int, int]] = {}
 _U32 = struct.Struct("<I")
 _U16 = struct.Struct("<H")
 _U8 = struct.Struct("<B")
@@ -61,6 +62,11 @@ _EXTRACTION_SECTION_LABELS: dict[str, str] = {
     "fixtures": "Fixtures & results",
     "league_table": "League table",
     "governance": "Board & governance",
+    "captaincy": "Club captaincy",
+    "competition_objectives": "Board competition objectives",
+    "pending_contract_renewals": "Pending contract renewals",
+    "agent_contract_discussions": "Agent contract discussions",
+    "board_requests": "Board requests",
     "binary_forensics": "Binary forensics",
 }
 
@@ -68,12 +74,27 @@ _PATCH_TELEMETRY: dict[str, Any] = {
     "patchesApplied": False,
     "dynamicBuilds": [],
     "fallbacks": {},
+    "degradedSections": {},
 }
 
 
 def _note_fallback(section: str) -> None:
     fallbacks = _PATCH_TELEMETRY["fallbacks"]
     fallbacks[section] = int(fallbacks.get(section, 0)) + 1
+
+
+def record_degraded_section(section: str, reason: str | Exception) -> None:
+    """Record a save section whose reader rejected extraction (e.g. UnsupportedGameError)."""
+    section_key = str(section or "").strip()
+    if not section_key:
+        return
+    reason_label = (
+        type(reason).__name__
+        if isinstance(reason, Exception)
+        else (str(reason or "ReaderError").strip() or "ReaderError")
+    )
+    degraded = _PATCH_TELEMETRY.setdefault("degradedSections", {})
+    degraded[section_key] = reason_label
 
 
 def _note_patch_diagnostic(section: str, exc: Exception) -> None:
@@ -87,8 +108,9 @@ def _fallback_count(section: str) -> int:
 
 
 def reset_patch_telemetry() -> None:
-    """Clear per-save fallback counts so consecutive imports in a reused worker start clean."""
+    """Clear per-save fallback and degraded-section counts so reused workers start clean."""
     _PATCH_TELEMETRY["fallbacks"] = {}
+    _PATCH_TELEMETRY["degradedSections"] = {}
 
 
 def _build_core(build_str: str) -> str:
@@ -131,6 +153,21 @@ def _layout_base_for_build(build_str: str, layout_base: str | None = None) -> st
     return "27.2"
 
 
+def _captaincy_schema_for_base(base: str) -> tuple[int, int]:
+    """Return the (humans_schema, tactics_schema) pair for an FM27 layout base."""
+    return (24, 27) if base == "27.2" else (24, 26)
+
+
+def _uses_fm27_27_2_contract_terms(build_str: str) -> bool:
+    """Return True when build uses FM27 27.2+ counted/competition contract terms."""
+    normalized = str(build_str or "").strip()
+    if not normalized.startswith("27."):
+        return False
+    if normalized in _ACTIVE_BUILD_OVERRIDES:
+        return _ACTIVE_BUILD_OVERRIDES[normalized] == "27.2"
+    return _layout_base_for_build(normalized) == "27.2"
+
+
 def is_tested_fm27_build(build_str: str) -> bool:
     """True only for 27.x builds whose layout family is verified for this patcher."""
     normalized = str(build_str or "").strip()
@@ -158,6 +195,7 @@ def get_patch_telemetry() -> dict[str, Any]:
         "patchesApplied": bool(_PATCH_TELEMETRY["patchesApplied"]),
         "dynamicBuilds": list(_PATCH_TELEMETRY["dynamicBuilds"]),
         "fallbacks": dict(_PATCH_TELEMETRY["fallbacks"]),
+        "degradedSections": dict(_PATCH_TELEMETRY.get("degradedSections") or {}),
         "testedBuilds": sorted(_TESTED_FM27_BUILDS),
     }
 
@@ -166,11 +204,12 @@ def build_patch_compatibility_summary(
     build_str: str,
     extracted: dict[str, bool] | None = None,
     layout_base: str | None = None,
+    degraded_sections: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Structured, non-fatal patch compatibility summary for a loaded save build.
 
     `extracted` maps mapper section ids to whether rows were decoded, so the UI can
-    show clean sections next to any runtime fallbacks.
+    show clean sections next to any runtime fallbacks or degraded reader rejections.
     """
     normalized = str(build_str or "unknown").strip() or "unknown"
     is_fm27 = normalized.startswith("27.")
@@ -192,6 +231,12 @@ def build_patch_compatibility_summary(
         layout_status = _layout_status(normalized)
         effective_base = _layout_base_for_build(normalized, forced_base)
     is_untested = is_fm27 and not is_tested_fm27_build(normalized)
+    effective_degraded: dict[str, str] = dict(_PATCH_TELEMETRY.get("degradedSections") or {})
+    if degraded_sections:
+        for sec_id, reason in degraded_sections.items():
+            sec_key = str(sec_id or "").strip()
+            if sec_key:
+                effective_degraded[sec_key] = str(reason or "ReaderError").strip() or "ReaderError"
     sections: list[dict[str, Any]] = []
 
     for section_id, label in _PATCH_SECTION_LABELS.items():
@@ -214,18 +259,43 @@ def build_patch_compatibility_summary(
             }
         )
 
+    seen_section_ids: set[str] = set(_PATCH_SECTION_LABELS.keys())
     for section_id, ok in (extracted or {}).items():
         if section_id in _PATCH_SECTION_LABELS:
             continue
+        seen_section_ids.add(section_id)
+        degraded_reason = effective_degraded.get(section_id)
+        if degraded_reason:
+            sec_status = "unavailable"
+            sec_detail = f"Reader rejected this section ({degraded_reason})"
+        else:
+            sec_status = "clean" if ok else "unavailable"
+            sec_detail = "Extracted" if ok else "No rows decoded for this save"
         sections.append(
             {
                 "id": section_id,
                 "label": _EXTRACTION_SECTION_LABELS.get(
                     section_id, section_id.replace("_", " ").title()
                 ),
-                "status": "clean" if ok else "unavailable",
+                "status": sec_status,
                 "fallbacks": _fallback_count(section_id),
-                "detail": "Extracted" if ok else "No rows decoded for this save",
+                "detail": sec_detail,
+            }
+        )
+
+    for section_id, degraded_reason in effective_degraded.items():
+        if section_id in seen_section_ids:
+            continue
+        seen_section_ids.add(section_id)
+        sections.append(
+            {
+                "id": section_id,
+                "label": _EXTRACTION_SECTION_LABELS.get(
+                    section_id, section_id.replace("_", " ").title()
+                ),
+                "status": "unavailable",
+                "fallbacks": _fallback_count(section_id),
+                "detail": f"Reader rejected this section ({degraded_reason})",
             }
         )
 
@@ -240,10 +310,26 @@ def build_patch_compatibility_summary(
         "not-fm27": "non-FM27 build",
     }[layout_status]
 
-    if is_untested:
+    degraded_labels = [
+        _EXTRACTION_SECTION_LABELS.get(sec_id, sec_id.replace("_", " ").title())
+        for sec_id in effective_degraded
+    ]
+
+    if is_untested and degraded_labels:
+        advisory = (
+            "New FM27 build detected. Layouts were inherited dynamically, but reader errors "
+            f"made {', '.join(degraded_labels)} unavailable; review fallback and unavailable "
+            "sections before trusting edge-case fields."
+        )
+    elif is_untested:
         advisory = (
             "New FM27 build detected. Layouts were inherited dynamically so extraction could "
             "continue; review fallback sections before trusting edge-case fields."
+        )
+    elif degraded_labels:
+        advisory = (
+            "Some save sections could not be extracted due to reader compatibility errors "
+            f"({', '.join(degraded_labels)}); affected sections are marked unavailable."
         )
     elif fallback_count:
         advisory = (
@@ -600,6 +686,159 @@ def apply_fmsave_runtime_patches() -> bool:
         import fmsave._save as save_mod
 
         save_mod.read_planner_selectors = _patched_read_planner_selectors
+
+        # ── 3b. Unlock fmsave._save captaincy & governance build gates for 27.2.1 / dynamic 27.x ──
+        captaincy_schemas = getattr(save_mod, "CAPTAINCY_SCHEMAS_BY_BUILD", None)
+        if isinstance(captaincy_schemas, dict):
+            _NATIVE_CAPTAINCY_SCHEMAS.clear()
+            _NATIVE_CAPTAINCY_SCHEMAS.update(captaincy_schemas)
+            build_27_2_1 = str(getattr(fm27_27_2_1, "BUILD", "") or "")
+            if build_27_2_1:
+                captaincy_schemas[build_27_2_1] = (24, 27)
+                _NATIVE_CAPTAINCY_SCHEMAS[build_27_2_1] = (24, 27)
+            tactics_captaincy_schemas = getattr(tactics_reader, "CAPTAINCY_SCHEMAS_BY_BUILD", None)
+            if (
+                isinstance(tactics_captaincy_schemas, dict)
+                and tactics_captaincy_schemas is not captaincy_schemas
+                and build_27_2_1
+            ):
+                tactics_captaincy_schemas[build_27_2_1] = (24, 27)
+
+        save_cls = getattr(save_mod, "Save", None)
+        if save_cls is not None:
+            orig_manager_humans_layout = getattr(save_cls, "_fm27_manager_humans_layout", None)
+            if callable(orig_manager_humans_layout):
+                build_27_2_1_const = str(getattr(fm27_27_2_1, "BUILD", "") or "")
+
+                def _patched_fm27_manager_humans_layout(self: Any) -> Any:
+                    info = getattr(self, "_info", None)
+                    if info is None or getattr(info, "game", None) != "FM27":
+                        return None
+                    build = str(getattr(info, "build", "") or "")
+                    override_base = _ACTIVE_BUILD_OVERRIDES.get(build)
+                    if override_base == "27.0":
+                        return None
+                    if override_base is None:
+                        native_layout = orig_manager_humans_layout(self)
+                        if native_layout is not None:
+                            return native_layout
+                    schema = (getattr(info, "section_schemas", None) or {}).get(
+                        save_mod.HUMANS_SECTION
+                    )
+                    if schema != save_mod.AGENT_DISCUSSIONS_SCHEMA:
+                        return None
+                    if override_base is not None:
+                        effective_base = override_base
+                    elif build == build_27_2_1_const:
+                        effective_base = "27.2"
+                    elif build in _REGISTERED_SYNTHETIC_BUILDS:
+                        effective_base = _layout_base_for_build(build)
+                    else:
+                        return None
+                    if effective_base not in ("27.1", "27.2"):
+                        return None
+                    return save_mod.find_layout(
+                        save_mod.HumansLayout, save_mod.HUMANS_SECTION, schema, build
+                    ).layout
+
+                save_cls._fm27_manager_humans_layout = _patched_fm27_manager_humans_layout
+
+            orig_read_agent_discussions = getattr(
+                save_cls, "_read_agent_contract_discussions", None
+            )
+            if callable(orig_read_agent_discussions):
+                def _patched_read_agent_contract_discussions(self: Any) -> Any:
+                    context = self._context
+                    info = self._info
+                    layout = self._fm27_manager_humans_layout()
+                    if layout is None:
+                        schema = info.section_schemas.get(save_mod.HUMANS_SECTION)
+                        raise save_mod.UnsupportedGameError(
+                            f"agent contract discussions have no supported layout for {info.game} "
+                            f"build {info.build} and humans schema {schema}"
+                        )
+                    with context.section(save_mod.HUMANS_SECTION) as humans:
+                        owner = save_mod.first_human(humans, layout, info.file_name)
+                        if owner is None:
+                            return save_mod.Table((), save_mod.AgentContractDiscussion)
+                        if owner[0] != 1:
+                            raise save_mod.UnsupportedGameError(
+                                "agent contract discussions require one human manager"
+                            )
+                        if owner[1] is None or not (managed := self.managed_clubs()):
+                            return save_mod.Table((), save_mod.AgentContractDiscussion)
+                        discussions = save_mod.read_agent_contract_discussions(
+                            humans,
+                            info.file_name,
+                            counted_terms=_uses_fm27_27_2_contract_terms(info.build),
+                        )
+                    if not discussions:
+                        return save_mod.Table((), save_mod.AgentContractDiscussion)
+                    rows = save_mod.build_agent_contract_discussions(
+                        discussions,
+                        managed[0].club_uid,
+                        context.club_index(),
+                        context.player_records(),
+                    )
+                    return save_mod.Table(rows, save_mod.AgentContractDiscussion)
+
+                save_cls._read_agent_contract_discussions = _patched_read_agent_contract_discussions
+
+            orig_read_pending_renewals = getattr(save_cls, "_read_pending_contract_renewals", None)
+            if callable(orig_read_pending_renewals):
+                def _patched_read_pending_contract_renewals(self: Any) -> Any:
+                    context = self._context
+                    info = self._info
+                    layout = self._fm27_manager_humans_layout()
+                    if (
+                        layout is None
+                        or info.section_schemas.get(save_mod.CONTRACT_RENEWALS_SECTION)
+                        != save_mod.CONTRACT_RENEWALS_SCHEMA
+                        or info.section_schemas.get(save_mod.EDIT_SESSION_SECTION)
+                        != save_mod.EDIT_SESSION_SCHEMA
+                    ):
+                        raise save_mod.UnsupportedGameError(
+                            f"pending contract renewals have no supported layout for {info.game} "
+                            f"build {info.build}"
+                        )
+                    with context.section(save_mod.HUMANS_SECTION) as humans:
+                        owner = save_mod.first_human(humans, layout, info.file_name)
+                    if owner is None:
+                        return save_mod.Table((), save_mod.PendingContractRenewal)
+                    count, manager = owner
+                    if count != 1:
+                        raise save_mod.UnsupportedGameError(
+                            "pending contract renewals require one human manager"
+                        )
+                    if manager is None or not (managed := self.managed_clubs()):
+                        return save_mod.Table((), save_mod.PendingContractRenewal)
+                    with context.section(save_mod.CONTRACT_RENEWALS_SECTION) as contracts:
+                        markers = save_mod.read_pending_renewal_markers(contracts, info.file_name)
+                    if not markers:
+                        return save_mod.Table((), save_mod.PendingContractRenewal)
+                    club_uid = managed[0].club_uid
+                    with context.section(save_mod.GAME_DB_SECTION) as game_db:
+                        clubs = context.club_index()
+                        matched = save_mod.resolve_renewal_players(
+                            markers, game_db, context.player_records(), clubs, club_uid
+                        )
+                    del game_db
+                    if not matched:
+                        return save_mod.Table((), save_mod.PendingContractRenewal)
+                    team_ids = {team.team_id for team in clubs.club_by_uid[club_uid].teams}
+                    with context.section(save_mod.EDIT_SESSION_SECTION) as sessions:
+                        rows = save_mod.build_pending_contract_renewals(
+                            matched,
+                            sessions,
+                            club_uid,
+                            team_ids,
+                            manager,
+                            info.file_name,
+                            has_competition_terms=_uses_fm27_27_2_contract_terms(info.build),
+                        )
+                    return save_mod.Table(rows, save_mod.PendingContractRenewal)
+
+                save_cls._read_pending_contract_renewals = _patched_read_pending_contract_renewals
     except (ImportError, AttributeError):
         pass
 
@@ -793,10 +1032,37 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     # Remove any prior synthetic module for this build so repeated or changed overrides never collide.
     registry[:] = [mod for mod in registry if getattr(mod, "BUILD", None) != build_str]
 
+    def _sync_captaincy_schema(schema_pair: tuple[int, int] | None) -> None:
+        try:
+            import fmsave._save as save_mod
+        except (ImportError, AttributeError):
+            return
+        captaincy_schemas = getattr(save_mod, "CAPTAINCY_SCHEMAS_BY_BUILD", None)
+        if not isinstance(captaincy_schemas, dict):
+            return
+        if schema_pair is None:
+            captaincy_schemas.pop(build_str, None)
+        else:
+            captaincy_schemas[build_str] = schema_pair
+        try:
+            import fmsave.readers.tactics as tactics_reader
+        except (ImportError, AttributeError):
+            return
+        tactics_schemas = getattr(tactics_reader, "CAPTAINCY_SCHEMAS_BY_BUILD", None)
+        if isinstance(tactics_schemas, dict) and tactics_schemas is not captaincy_schemas:
+            if schema_pair is None:
+                tactics_schemas.pop(build_str, None)
+            else:
+                tactics_schemas[build_str] = schema_pair
+
     if is_native_known and (forced_base is None or forced_base == default_base):
         _SHADOWED_UPSTREAM_BUILDS.discard(build_str)
         _REGISTERED_SYNTHETIC_BUILDS.discard(build_str)
         _ACTIVE_BUILD_OVERRIDES.pop(build_str, None)
+        if build_str in _NATIVE_CAPTAINCY_SCHEMAS:
+            _sync_captaincy_schema(_NATIVE_CAPTAINCY_SCHEMAS[build_str])
+        elif default_base is not None:
+            _sync_captaincy_schema(_captaincy_schema_for_base(default_base))
         if build_str in _PATCH_TELEMETRY["dynamicBuilds"]:
             _PATCH_TELEMETRY["dynamicBuilds"].remove(build_str)
         return True
@@ -839,6 +1105,7 @@ def register_dynamic_fm27_build(build_str: str, layout_base: str | None = None) 
     registry.append(mod)
     _REGISTERED_SYNTHETIC_BUILDS.add(build_str)
     _ACTIVE_BUILD_OVERRIDES[build_str] = selected_base
+    _sync_captaincy_schema(_captaincy_schema_for_base(selected_base))
     if build_str not in _PATCH_TELEMETRY["dynamicBuilds"]:
         _PATCH_TELEMETRY["dynamicBuilds"].append(build_str)
     return True

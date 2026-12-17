@@ -693,6 +693,46 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
 
         context_mod = types.ModuleType("fmsave._context")
         save_mod = types.ModuleType("fmsave._save")
+
+        class _UnsupportedGameError(Exception):
+            pass
+
+        class _HumansLayout:
+            pass
+
+        class _FakeSave:
+            def _fm27_manager_humans_layout(self) -> Any:
+                if getattr(self._info, "build", "") in ("27.1.1+2511875", "27.2.0+2531741"):
+                    return _HumansLayout()
+                return None
+
+            def _read_agent_contract_discussions(self) -> Any:
+                return ()
+
+            def _read_pending_contract_renewals(self) -> Any:
+                return ()
+
+        save_mod.Save = _FakeSave  # type: ignore[attr-defined]
+        save_mod.HumansLayout = _HumansLayout  # type: ignore[attr-defined]
+        save_mod.UnsupportedGameError = _UnsupportedGameError  # type: ignore[attr-defined]
+        save_mod.HUMANS_SECTION = "humans"  # type: ignore[attr-defined]
+        save_mod.GAME_DB_SECTION = "game_db"  # type: ignore[attr-defined]
+        save_mod.AGENT_DISCUSSIONS_SCHEMA = 24  # type: ignore[attr-defined]
+        save_mod.CONTRACT_RENEWALS_SECTION = "contract_man"  # type: ignore[attr-defined]
+        save_mod.CONTRACT_RENEWALS_SCHEMA = 14  # type: ignore[attr-defined]
+        save_mod.EDIT_SESSION_SECTION = "edit_session_man"  # type: ignore[attr-defined]
+        save_mod.EDIT_SESSION_SCHEMA = 176  # type: ignore[attr-defined]
+        save_mod.CAPTAINCY_SCHEMAS_BY_BUILD = {"27.2.0+2531741": (24, 27)}  # type: ignore[attr-defined]
+        save_mod.find_layout = lambda *_a, **_kw: types.SimpleNamespace(layout=_HumansLayout())  # type: ignore[attr-defined]
+        save_mod.first_human = lambda *_a, **_kw: (1, 999)  # type: ignore[attr-defined]
+        save_mod.Table = lambda rows, _cls: tuple(rows)  # type: ignore[attr-defined]
+        save_mod.AgentContractDiscussion = object  # type: ignore[attr-defined]
+        save_mod.PendingContractRenewal = object  # type: ignore[attr-defined]
+        save_mod.read_agent_contract_discussions = lambda _h, _fn, *, counted_terms=False: (("ad", counted_terms),)  # type: ignore[attr-defined]
+        save_mod.build_agent_contract_discussions = lambda disc, *_a: disc  # type: ignore[attr-defined]
+        save_mod.read_pending_renewal_markers = lambda *_a: ("m1",)  # type: ignore[attr-defined]
+        save_mod.resolve_renewal_players = lambda *_a: ("p1",)  # type: ignore[attr-defined]
+        save_mod.build_pending_contract_renewals = lambda _m, _s, _c, _t, _mgr, _fn, *, has_competition_terms=False: (("pr", has_competition_terms),)  # type: ignore[attr-defined]
         scan_mod = types.ModuleType("fmsave._scan")
         scan_mod.decode_date = _decode_fm_date_stub  # type: ignore[attr-defined]
 
@@ -877,17 +917,76 @@ class TestFmLayoutPatcherIsolated(unittest.TestCase):
                 self.assertIs(club_layouts.fallback_table, layouts_mod.fm27_27_0_0.CLUB_TABLE)
 
                 # 6. register_dynamic_fm27_build (new build + upstream override + restore)
+                save_mod = fake_tree["fmsave._save"]
+                self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.1+2536568"), (24, 27))
                 self.assertTrue(patcher.register_dynamic_fm27_build("27.2.5+9999999"))
                 self.assertIn("27.2.5+9999999", layouts_mod.known_builds())
+                self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.5+9999999"), (24, 27))
                 self.assertTrue(patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.0"))
+                self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.0+2531741"), (24, 26))
                 self.assertGreater(len(layouts_mod._build_modules()), 5)
                 self.assertTrue(patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.2"))
+                self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.0+2531741"), (24, 27))
 
-                # 7. Telemetry & compatibility summary with fallbacks + non-FM27
+                # 6b. Patched Save._fm27_manager_humans_layout, _read_agent_contract_discussions, _read_pending_contract_renewals
+                import contextlib
+
+                fake_club = types.SimpleNamespace(teams=(types.SimpleNamespace(team_id=50),))
+                fake_ctx = types.SimpleNamespace(
+                    section=lambda _nm: contextlib.nullcontext(b""),
+                    club_index=lambda: types.SimpleNamespace(club_by_uid={50: fake_club}),
+                    player_records=lambda: object(),
+                )
+                for bld, exp_flag in (("27.2.1+2536568", True), ("27.2.5+9999999", True), ("27.1.1+2511875", False)):
+                    fs = types.SimpleNamespace(
+                        _context=fake_ctx,
+                        _info=types.SimpleNamespace(
+                            game="FM27",
+                            build=bld,
+                            file_name=f"{bld}.fm",
+                            section_schemas={
+                                "humans": 24,
+                                "contract_man": 14,
+                                "edit_session_man": 176,
+                            },
+                        ),
+                        managed_clubs=lambda: (types.SimpleNamespace(club_uid=50),),
+                    )
+                    fs._fm27_manager_humans_layout = save_mod.Save._fm27_manager_humans_layout.__get__(fs)
+                    self.assertIsNotNone(fs._fm27_manager_humans_layout())
+                    self.assertEqual(save_mod.Save._read_agent_contract_discussions(fs), (("ad", exp_flag),))
+                    self.assertEqual(save_mod.Save._read_pending_contract_renewals(fs), (("pr", exp_flag),))
+
+                bad_fs = types.SimpleNamespace(
+                    _context=fake_ctx,
+                    _info=types.SimpleNamespace(game="FM26", build="26.0.0+1", file_name="x.fm", section_schemas={}),
+                    managed_clubs=lambda: (),
+                )
+                bad_fs._fm27_manager_humans_layout = save_mod.Save._fm27_manager_humans_layout.__get__(bad_fs)
+                self.assertIsNone(bad_fs._fm27_manager_humans_layout())
+                with self.assertRaises(save_mod.UnsupportedGameError):
+                    save_mod.Save._read_agent_contract_discussions(bad_fs)
+                with self.assertRaises(save_mod.UnsupportedGameError):
+                    save_mod.Save._read_pending_contract_renewals(bad_fs)
+
+                # 7. Telemetry, degraded sections & compatibility summary with fallbacks + non-FM27
                 patcher._note_patch_diagnostic("test_diag", ValueError("x"))
+                patcher.record_degraded_section("captaincy", save_mod.UnsupportedGameError("unsupported"))
                 telem = patcher.get_patch_telemetry()
                 self.assertTrue(telem["patchesApplied"])
                 self.assertGreater(telem["fallbacks"].get("tactics_set_piece", 0), 0)
+                self.assertEqual(telem["degradedSections"].get("captaincy"), "_UnsupportedGameError")
+                deg_summary = patcher.build_patch_compatibility_summary(
+                    "27.2.1+2536568", {"players": True, "captaincy": False}
+                )
+                self.assertIn("Club captaincy", deg_summary["advisory"] or "")
+                untested_deg = patcher.build_patch_compatibility_summary(
+                    "27.2.5+9999999", {"players": True}, degraded_sections={"competition_objectives": "ReaderCheckError"}
+                )
+                self.assertIn("Board competition objectives", untested_deg["advisory"] or "")
+                patcher.reset_patch_telemetry()
+                self.assertEqual(patcher.get_patch_telemetry()["degradedSections"], {})
+                patcher._note_fallback("tactics_set_piece")
                 fb_summary = patcher.build_patch_compatibility_summary(
                     "27.2.0+2531741", {"players": True, "tactics_set_piece": True}
                 )
