@@ -128,9 +128,9 @@ test('MobilePlayerCard keeps WCAG contrast and includes visible VS text in aria-
   assert.match(src, /aria-label=\{`VS — Compare \$\{p\.name\}`\}/);
 });
 
-test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch viewports and avoids outer truncate clipping', () => {
+test('R151/R325: MetricInfoPopover trigger meets 44px minimum touch size on touch viewports and Durability uses the header badge slot', () => {
   const popover = read('src/components/MetricInfoPopover.tsx');
-  assert.match(popover, /min-h-\[36px\]\s+min-w-\[36px\]/);
+  assert.match(popover, /min-h-\[44px\]\s+min-w-\[44px\]/);
   assert.doesNotMatch(popover, /sm:min-h-\[2\dpx\]/);
   assert.doesNotMatch(popover, /sm:min-w-\[2\dpx\]/);
 
@@ -141,7 +141,7 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
   );
   assert.match(
     strip,
-    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/,
+    /label="Durability"\s+badge=\{<MetricInfoPopover metricId="durability" \/>\}/,
   );
 });
 
