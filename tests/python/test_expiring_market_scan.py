@@ -417,6 +417,63 @@ class TestExpiringMarketScan(unittest.TestCase):
             )
             self.assertEqual(timed_out, [])
 
+    def test_r399_ceiling_months_and_no_12m_fallback(self) -> None:
+        clock = date(2027, 6, 20)
+
+        # _months_until ceiling math: 0..30 days -> 1, past-due -> 0, missing -> 0
+        self.assertEqual(mapper._months_until(date(2027, 6, 20), clock), 1)  # 0-day
+        self.assertEqual(mapper._months_until(date(2027, 6, 30), clock), 1)  # 10-day
+        self.assertEqual(mapper._months_until(date(2027, 7, 5), clock), 1)  # 15-day
+        self.assertEqual(mapper._months_until(date(2027, 7, 6), clock), 1)  # 16-day
+        self.assertEqual(mapper._months_until(date(2027, 8, 5), clock), 2)  # 46-day
+        self.assertEqual(mapper._months_until(date(2027, 6, 19), clock), 0)  # past-date
+        self.assertEqual(mapper._months_until(None, clock), 0)  # missing-date
+
+        # _build_shortlist_target_dict: imminent contracts -> 1m + date; missing end -> 0m + None; FA preserved
+        p_0d = _make_player_obj(9000, "Expires Today", club_uid=90, team_id=9000, contract_end=date(2027, 6, 20))
+        p_10d = _make_player_obj(9001, "Expires In 10d", club_uid=91, team_id=9001, contract_end=date(2027, 6, 30))
+        p_15d = _make_player_obj(9002, "Expires In 15d", club_uid=92, team_id=9002, contract_end=date(2027, 7, 5))
+        p_16d = _make_player_obj(9004, "Expires In 16d", club_uid=94, team_id=9004, contract_end=date(2027, 7, 6))
+        p_past = _make_player_obj(9005, "Past Due", club_uid=95, team_id=9005, contract_end=date(2027, 6, 19))
+        p_missing = _make_player_obj(9003, "Missing End Date", club_uid=93, team_id=9003, contract_end=None)
+        p_fa = _make_player_obj(9006, "True Free Agent", is_free_agent=True)
+
+        d_10d = mapper._build_shortlist_target_dict(p_10d, clock, {})
+        assert d_10d is not None
+        self.assertEqual(d_10d["contractExpiryMonths"], 1)
+        self.assertEqual(d_10d["expires"], "30/06/2027")
+        self.assertFalse(d_10d["isFreeAgent"])
+
+        d_missing = mapper._build_shortlist_target_dict(p_missing, clock, {})
+        assert d_missing is not None
+        self.assertEqual(d_missing["contractExpiryMonths"], 0)
+        self.assertIsNone(d_missing["expires"])
+        self.assertFalse(d_missing["isFreeAgent"])
+
+        d_fa = mapper._build_shortlist_target_dict(p_fa, clock, {})
+        assert d_fa is not None
+        self.assertTrue(d_fa["isFreeAgent"])
+        self.assertEqual(d_fa["contractExpiryMonths"], 0)
+        self.assertEqual(d_fa["expires"], "Free")
+
+        # Market scan retains 0d/10d/15d/16d imminent contracts + FA, excludes past-date and missing-date
+        class _R399Save:
+            def market_scan_candidates(self):
+                return [p_0d, p_10d, p_15d, p_16d, p_past, p_missing, p_fa]
+
+        results = mapper._extract_expiring_market_scan(
+            _R399Save(),
+            club_uid=10,
+            game_date=clock,
+            existing_shortlist_uids=set(),
+            time_budget_s=6.0,
+            max_targets=250,
+        )
+        returned_uids = {t["uid"] for t in results}
+        self.assertEqual(returned_uids, {9000, 9001, 9002, 9004, 9006})
+        self.assertNotIn(9003, returned_uids)
+        self.assertNotIn(9005, returned_uids)
+
 
 if __name__ == "__main__":
     unittest.main()

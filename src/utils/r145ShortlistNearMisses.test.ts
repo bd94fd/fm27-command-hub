@@ -12,11 +12,13 @@ import {
   countShortlistQuickFilters,
   findShortlistNearMisses,
   isScoutTargetTrackedInSet,
+  isShortlistBosman6m,
   isShortlistExpiring12m,
   isShortlistFreeAgent,
   matchesShortlistSearch,
   matchesShortlistTierFilter,
   normalizeShortlistSearchQuery,
+  readShortlistExpiryMonths,
 } from './shortlistFilterEngine';
 
 function makeAdvice(
@@ -408,4 +410,60 @@ test('R229: indexed PINNED filtering and near misses preserve exact parity and s
   assert.equal(nearWithSet.length, 1);
   assert.equal(nearWithSet[0].item.target.name, 'Target Player 200');
   assert.deepEqual(nearWithSet[0].missedReasons, ['Not pinned yet']);
+});
+
+test('R399: shortlist expiry helpers retain 1m imminent and legacy 0m targets with valid expires date, and exclude unknown expiry', () => {
+  const imminent1m = makeAdvice({
+    targetOverrides: {
+      uid: 9201,
+      name: 'Imminent 1m',
+      isFreeAgent: false,
+      contractExpiryMonths: 1,
+      expires: '30/06/2027',
+    },
+  });
+  const legacy0mValidDate = makeAdvice({
+    targetOverrides: {
+      uid: 9202,
+      name: 'Legacy 0m Valid Date',
+      isFreeAgent: false,
+      contractExpiryMonths: 0,
+      expires: '30/06/2027',
+    },
+  });
+  const unknownExpiry = makeAdvice({
+    targetOverrides: {
+      uid: 9203,
+      name: 'Unknown Expiry',
+      isFreeAgent: false,
+      contractExpiryMonths: 0,
+      expires: null,
+    },
+  });
+  const freeAgent = makeAdvice({
+    targetOverrides: {
+      uid: 9204,
+      name: 'Free Agent',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      expires: 'Free',
+    },
+    budgetOverrides: { dealRoute: 'free_agent', feeLabel: '£0 Free Transfer' },
+  });
+
+  assert.equal(readShortlistExpiryMonths(imminent1m), 1);
+  assert.equal(isShortlistBosman6m(imminent1m), true);
+  assert.equal(isShortlistExpiring12m(imminent1m), true);
+
+  assert.equal(readShortlistExpiryMonths(legacy0mValidDate), 1);
+  assert.equal(isShortlistBosman6m(legacy0mValidDate), true);
+  assert.equal(isShortlistExpiring12m(legacy0mValidDate), true);
+
+  assert.equal(readShortlistExpiryMonths(unknownExpiry), null);
+  assert.equal(isShortlistBosman6m(unknownExpiry), false);
+  assert.equal(isShortlistExpiring12m(unknownExpiry), false);
+
+  assert.equal(readShortlistExpiryMonths(freeAgent), 0);
+  assert.equal(isShortlistBosman6m(freeAgent), false);
+  assert.equal(isShortlistExpiring12m(freeAgent), false);
 });
