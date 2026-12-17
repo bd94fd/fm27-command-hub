@@ -1,0 +1,296 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import type { ClubGovernanceState, FmExtractionManifest } from '../types/fmSave';
+import { ClubGovernanceBanner } from './ClubGovernanceBanner';
+
+function makeGovernance(overrides: Partial<ClubGovernanceState> = {}): ClubGovernanceState {
+  return {
+    managerContract: {
+      managerName: 'Coach Test',
+      available: true,
+      wagePw: 2500,
+      expires: '30/06/2028',
+      contractExpiryMonths: 15,
+    },
+    boardConfidence: {
+      available: true,
+      grade: 'A-',
+      score: 86,
+      summary: 'Delighted with league position',
+    },
+    supporterConfidence: {
+      available: true,
+      grade: null,
+      score: 79,
+      summary: 'Backing attacking football',
+    },
+    boardObjectives: [
+      {
+        id: 'obj-1',
+        category: 'competition',
+        title: 'Finish in promotion playoffs',
+        target: 'Top 4',
+        importance: 'Required',
+        source: 'save_binary',
+      },
+    ],
+    clubPromises: [
+      {
+        id: 'pr-1',
+        subject: 'Sign a new goalkeeper',
+        targetName: 'Dressing Room',
+        role: 'Starter',
+        position: 'GK',
+        summary: 'Improve goalkeeping depth',
+        dueDate: '31/08/2027',
+        status: 'active',
+        source: 'save_binary',
+      },
+    ],
+    boardRequests: [
+      {
+        id: 'req-1',
+        kind: 'Training Facilities',
+        status: 'in_progress',
+      },
+    ],
+    pendingContractRenewals: [
+      {
+        id: 'ren-1',
+        playerName: 'Sam Peeters',
+        weeklyWage: 1800,
+        proposedEnd: '30/06/2030',
+      },
+    ],
+    agentContractDiscussions: [
+      {
+        id: 'ag-1',
+        playerName: 'Kobe Wouters',
+        weeklyWageMin: 2000,
+        weeklyWageMax: 2400,
+      },
+    ],
+    captaincy: {
+      captainUid: 2003,
+      captainName: 'Bram Maes',
+      viceCaptainUid: 2006,
+      viceCaptainName: 'Seppe Claes',
+    },
+    playerPromiseAudits: [
+      {
+        playerId: 'p-1',
+        playerName: 'Sam Peeters',
+        position: 'ST (C)',
+        promisedPlayingTime: 'Star Player',
+        expectedMinMinutesSharePct: 75,
+        minutesPlayed: 180,
+        actualMinutesSharePct: 14,
+        status: 'breached',
+        note: 'Well below promised minutes',
+      },
+      {
+        playerId: 'p-2',
+        playerName: 'Milo Vermeulen',
+        position: 'M (C)',
+        promisedPlayingTime: 'Regular Starter',
+        expectedMinMinutesSharePct: 60,
+        minutesPlayed: 520,
+        actualMinutesSharePct: 45,
+        status: 'at_risk',
+        note: 'Slightly behind rotation target',
+      },
+      {
+        playerId: 'p-3',
+        playerName: 'Bram Maes',
+        position: 'D (C)',
+        promisedPlayingTime: 'Important Player',
+        expectedMinMinutesSharePct: 70,
+        minutesPlayed: 1120,
+        actualMinutesSharePct: 92,
+        status: 'on_track',
+        note: 'Exceeding promised minutes',
+      },
+    ],
+    promisesAtRiskCount: 2,
+    binaryProbedFields: [],
+    unavailableNotes: [],
+    ...overrides,
+  };
+}
+
+function makeManifest(overrides: Partial<FmExtractionManifest> = {}): FmExtractionManifest {
+  return {
+    seniorSquad: 22,
+    youthReserves: 4,
+    totalPlayers: 26,
+    playedMatches: 22,
+    upcomingFixtures: 8,
+    activeInjuries: 1,
+    activeSuspensions: 0,
+    playerMatchStats: 220,
+    playerSeasonHistory: 26,
+    teamMatchStats: 22,
+    tactics: 3,
+    tacticInstructionsCount: 19,
+    squadPlannerSlots: 22,
+    staff: 14,
+    shortlistScouted: 9,
+    setPieceRoutines: 4,
+    mentoringGroups: 2,
+    hasFinances: true,
+    hasLeagueStanding: true,
+    hasCaptaincy: true,
+    scoutingKnowledgeStaffCount: 5,
+    warningsCount: 0,
+    fastSync: false,
+    ...overrides,
+  };
+}
+
+describe('ClubGovernanceBanner interactive disclosures and variants', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 900 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('returns null when governance is null or undefined', async () => {
+    const { container } = render(<ClubGovernanceBanner governance={null} />);
+    assert.equal(container.innerHTML, '');
+    await harness.flushMicrotasks(5);
+  });
+
+  test('toggles showPromises and showAudit, fires onAskAnalyst, and renders breached/at-risk audits', async () => {
+    const prompts: string[] = [];
+
+    render(
+      <ClubGovernanceBanner
+        governance={makeGovernance()}
+        extractionManifest={makeManifest()}
+        developerDiagnosticsEnabled={true}
+        onAskAnalyst={(prompt) => prompts.push(prompt)}
+      />,
+    );
+
+    // Header & KPI strip
+    assert.ok(screen.getByText('Coach Test'));
+    assert.ok(screen.getByText('A-'));
+    assert.ok(screen.getByText('79/100'));
+    assert.ok(screen.getByText('2 At Risk'));
+    assert.ok(screen.getByText(/Flagged: Sam Peeters, Milo Vermeulen/));
+    assert.ok(screen.getByText('Finish in promotion playoffs'));
+    assert.ok(screen.getByText(/Sign a new goalkeeper/));
+
+    // Ask Analyst button
+    fireEvent.click(screen.getByRole('button', { name: 'Audit Governance in Analyst' }));
+    assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /Audit my manager contract/i);
+
+    // Toggle Squad Playing-Time Audits (showPromises)
+    const promisesBtn = screen.getByRole('button', { name: /Squad Playing-Time Audits \(3\)/ });
+    assert.equal(promisesBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByText('breached'), null);
+
+    fireEvent.click(promisesBtn);
+    assert.equal(promisesBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText('breached'));
+    assert.ok(screen.getByText('at risk'));
+    assert.ok(screen.getByText('on track'));
+    assert.ok(screen.getByText(/180m \(14% share\)/));
+
+    fireEvent.click(promisesBtn);
+    assert.equal(promisesBtn.getAttribute('aria-expanded'), 'false');
+
+    // Toggle .fm Extraction Coverage (showAudit)
+    const auditBtn = screen.getByRole('button', { name: /Show \.fm Extraction Coverage/ });
+    assert.equal(auditBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(screen.queryByText('Squad: 26'), null);
+
+    fireEvent.click(auditBtn);
+    assert.equal(auditBtn.getAttribute('aria-expanded'), 'true');
+    assert.ok(screen.getByText('Squad: 26'));
+    assert.ok(screen.getByText('Matches: 22'));
+    assert.ok(screen.getByText(/Tactics: 3 \(19 instr\)/));
+    assert.ok(screen.getByText('Captaincy: Decoded'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Hide \.fm Extraction Coverage/ }));
+    assert.equal(screen.queryByText('Squad: 26'), null);
+    await harness.flushMicrotasks(5);
+  });
+
+  test('handles unavailable ratings, all-on-track promises, and hides developer diagnostics when disabled', async () => {
+    const governance = makeGovernance({
+      managerContract: {
+        managerName: 'Coach Test',
+        available: false,
+        wagePw: null,
+        expires: null,
+        contractExpiryMonths: null,
+      },
+      boardConfidence: {
+        available: false,
+        grade: null,
+        score: null,
+        summary: null,
+      },
+      supporterConfidence: {
+        available: false,
+        grade: null,
+        score: null,
+        summary: null,
+      },
+      boardObjectives: [],
+      clubPromises: [],
+      boardRequests: [],
+      pendingContractRenewals: [],
+      agentContractDiscussions: [],
+      captaincy: null,
+      playerPromiseAudits: [
+        {
+          playerId: 'p-10',
+          playerName: 'Bram Maes',
+          position: 'D (C)',
+          promisedPlayingTime: 'Important Player',
+          expectedMinMinutesSharePct: 70,
+          minutesPlayed: 1100,
+          actualMinutesSharePct: 90,
+          status: 'met',
+          note: 'Promise met',
+        },
+      ],
+    });
+
+    render(
+      <ClubGovernanceBanner
+        governance={governance}
+        extractionManifest={makeManifest({ hasCaptaincy: false })}
+        developerDiagnosticsEnabled={false}
+      />,
+    );
+
+    assert.ok(screen.getByText('Contract wage/expiry not exposed in this FM27 save'));
+    assert.equal(screen.getAllByText('Not exposed in this FM27 save').length, 2);
+    assert.equal(screen.getAllByText('Not recorded in this save').length, 2);
+    assert.ok(screen.getByText('0 At Risk'));
+    assert.ok(screen.getByText('All tracked squad promises currently on track'));
+    assert.equal(screen.queryByRole('button', { name: /Extraction Coverage/ }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Audit Governance in Analyst' }), null);
+    await harness.flushMicrotasks(5);
+  });
+});
