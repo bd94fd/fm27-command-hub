@@ -523,13 +523,15 @@ function CommandHubApp() {
     setIsLoadingSampleClub(true);
     try {
       persistence.cancelPendingRestore();
-      const { SAMPLE_CLUB_FIXTURE } = await import('./data/sampleClubFixture');
-      enterDemoMode(SAMPLE_CLUB_FIXTURE);
+      const { loadSampleClubFixture, campaignFromSampleClub } =
+        await import('./data/sampleClubFixture');
+      const fixture = await loadSampleClubFixture();
+      enterDemoMode(campaignFromSampleClub(fixture));
       setIsRestoredFromMemory(false);
       setStorageWarningOpen(false);
       setCrossTabConflict(null);
       showGlobalToast(
-        `Loaded sample club ${SAMPLE_CLUB_FIXTURE.clubName} (${SAMPLE_CLUB_FIXTURE.players.length} players) — Demo Mode active.`,
+        `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
     } catch (err) {
       console.warn('Failed to load sample club fixture:', err);
@@ -543,25 +545,6 @@ function CommandHubApp() {
     }
   }, [enterDemoMode, persistence, showGlobalToast]);
 
-  const handleExitDemoMode = useCallback(() => {
-    exitDemoMode();
-    clearJourneyReport();
-    setSelectedPlayer(null);
-    setSelectedStaff(null);
-    setIsRestoredFromMemory(false);
-    setStorageWarningOpen(false);
-    setSnapshotResetNonce((nonce) => nonce + 1);
-    persistence.resumeAutosave();
-    showGlobalToast('Exited Demo Mode — workspace reset to clean state.');
-  }, [
-    clearJourneyReport,
-    exitDemoMode,
-    persistence,
-    setSelectedPlayer,
-    setSelectedStaff,
-    showGlobalToast,
-  ]);
-
   const handleExitDemoForRealImport = useCallback(() => {
     exitDemoMode();
     clearJourneyReport();
@@ -570,6 +553,13 @@ function CommandHubApp() {
     setSnapshotResetNonce((nonce) => nonce + 1);
     persistence.resumeAutosave();
   }, [clearJourneyReport, exitDemoMode, persistence, setSelectedPlayer, setSelectedStaff]);
+
+  const handleExitDemoMode = useCallback(() => {
+    handleExitDemoForRealImport();
+    setIsRestoredFromMemory(false);
+    setStorageWarningOpen(false);
+    showGlobalToast('Exited Demo Mode — workspace reset to clean state.');
+  }, [handleExitDemoForRealImport, showGlobalToast]);
 
   const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
     players,

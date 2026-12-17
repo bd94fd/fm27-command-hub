@@ -58,7 +58,6 @@ import {
   Copy,
   Check,
   MoreHorizontal,
-  PlayCircle,
   RefreshCw,
   Sliders,
 } from 'lucide-react';
@@ -1323,7 +1322,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     aria-busy={isLoadingSampleClub || undefined}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
-                    <PlayCircle
+                    <Sparkles
                       aria-hidden="true"
                       className="w-3.5 h-3.5 shrink-0 text-emerald-400"
                     />

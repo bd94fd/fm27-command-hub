@@ -23,10 +23,8 @@ import type {
 } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
-import type { SampleClubFixture } from '../data/sampleClubFixture';
 import {
   campaignFromBackup,
-  campaignFromSampleClub,
   campaignPersistSnapshot,
   clearedCampaignState,
   duplicateTacticPreset as duplicateTacticPresetHelper,
@@ -56,7 +54,7 @@ export interface CampaignStateOwner {
   restoreSnapshot: (saved: FmHubPersistedState) => void;
   /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
   restoreBackup: (imported: FmHubPersistedState, trackedTargets?: RecruitmentTarget[]) => void;
-  enterDemoMode: (fixture: SampleClubFixture) => void;
+  enterDemoMode: (next: CampaignState) => void;
   exitDemoMode: () => void;
   clearCampaign: () => void;
   setIsDemoMode: Dispatch<SetStateAction<boolean>>;
@@ -334,20 +332,12 @@ export function useCampaignState(): CampaignStateOwner {
     [applyCampaign],
   );
 
-  const enterDemoMode = useCallback(
-    (fixture: SampleClubFixture) => {
-      applyCampaign(campaignFromSampleClub(fixture));
-    },
-    [applyCampaign],
-  );
-
-  const exitDemoMode = useCallback(() => {
-    applyCampaign(clearedCampaignState());
-  }, [applyCampaign]);
-
   const clearCampaign = useCallback(() => {
     applyCampaign(clearedCampaignState());
   }, [applyCampaign]);
+
+  const enterDemoMode = applyCampaign;
+  const exitDemoMode = clearCampaign;
 
   const snapshot = useMemo(
     () =>

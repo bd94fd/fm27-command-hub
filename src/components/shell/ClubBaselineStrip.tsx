@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { Suspense, lazy } from 'react';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
@@ -12,6 +13,8 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
+
+const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
 
 export interface ClubBaselineStripProps {
   activeTab?: ActiveTab;
@@ -73,42 +76,13 @@ export function ClubBaselineStrip({
   return (
     <div className="hidden desktop-shell:block space-y-2">
       {isDemoMode && (
-        <div
-          role="region"
-          aria-label="Demo mode"
-          data-demo-mode-banner="desktop"
-          className="min-h-[44px] px-4 py-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 dark:bg-slate-900/95 flex flex-wrap items-center justify-between gap-3 text-xs"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              aria-hidden="true"
-              className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 inline-block shrink-0"
-            />
-            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-              Demo Mode · Sample Club
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {onImportOwnSave && (
-              <button
-                type="button"
-                onClick={onImportOwnSave}
-                className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 px-3 py-2 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                Import Your Save
-              </button>
-            )}
-            {onExitDemoMode && (
-              <button
-                type="button"
-                onClick={onExitDemoMode}
-                className="inline-flex min-h-[36px] items-center justify-center rounded-lg px-3 py-2 font-mono text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                Exit Demo
-              </button>
-            )}
-          </div>
-        </div>
+        <Suspense fallback={<div className="min-h-[44px]" aria-hidden="true" />}>
+          <DemoModeBanner
+            variant="desktop"
+            onImportOwnSave={onImportOwnSave}
+            onExitDemoMode={onExitDemoMode}
+          />
+        </Suspense>
       )}
       <section
         aria-label="Club context"

@@ -15,7 +15,6 @@ import {
   Calendar,
   ChevronRight,
   MessageSquare,
-  PlayCircle,
   Share2,
   Sparkles,
   Trophy,
@@ -256,7 +255,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 aria-busy={isLoadingSampleClub || undefined}
                 className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <PlayCircle
+                <Sparkles
                   className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                   aria-hidden="true"
                 />

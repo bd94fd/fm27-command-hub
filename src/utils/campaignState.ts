@@ -25,7 +25,6 @@ import type {
   StaffRecord,
 } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
-import type { SampleClubFixture } from '../data/sampleClubFixture';
 import type { FormationPresetKey } from './bestXiSolver';
 import type { HydratedSaveState } from './fmSaveHydrator';
 
@@ -294,26 +293,6 @@ export function initialCampaignState(): CampaignState {
     importedTrainingSchedule: null,
     applyToAnalystOnly: false,
     isDemoMode: false,
-  };
-}
-
-/** Builds an isolated in-memory demo campaign from the lazily loaded sample club fixture. */
-export function campaignFromSampleClub(fixture: SampleClubFixture): CampaignState {
-  const defaultPresets = createDefaultTacticPresets(fixture.activeShape, []);
-  return {
-    ...clearedCampaignState(),
-    players: fixture.players,
-    matches: fixture.matches,
-    saveDate: fixture.saveDate,
-    nextFixture: fixture.nextFixture,
-    leagueStandingSub: fixture.leagueStandingSub,
-    wageSpend: fixture.wageSpend,
-    balance: fixture.balance,
-    clubName: fixture.clubName,
-    activeShape: fixture.activeShape,
-    customTacticPresets: defaultPresets,
-    activeTacticPresetId: defaultPresets[0].id,
-    isDemoMode: true,
   };
 }
 

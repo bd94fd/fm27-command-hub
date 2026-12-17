@@ -1,14 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  Download,
-  Lock,
-  PlayCircle,
-  Sparkles,
-  Upload,
-  Zap,
-} from 'lucide-react';
+import { Check, ChevronDown, Download, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
   FAST_SYNC_HELP,
@@ -127,7 +118,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
                 aria-busy={isLoadingSampleClub || undefined}
                 className="w-full sm:w-auto inline-flex min-h-[46px] items-center justify-center gap-2 px-5 py-2 text-sm font-semibold text-slate-100 bg-slate-900/70 hover:bg-slate-800 border border-slate-700 hover:border-slate-500 rounded-xl cursor-pointer transition disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
               >
-                <PlayCircle className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                <Sparkles className="w-4 h-4 shrink-0 text-emerald-400" aria-hidden="true" />
                 <span>{isLoadingSampleClub ? 'Loading Sample Club…' : 'Try Sample Club'}</span>
               </button>
             )}

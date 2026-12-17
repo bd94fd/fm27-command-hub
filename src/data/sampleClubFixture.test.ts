@@ -4,10 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SAMPLE_CLUB_FIXTURE } from './sampleClubFixture.ts';
+import { campaignFromSampleClub, type SampleClubFixture } from './sampleClubFixture.ts';
 import { EMPTY_CLUB_META, SQUAD_PLAYERS } from './squadData.ts';
 import {
-  campaignFromSampleClub,
   campaignPersistSnapshot,
   clearedCampaignState,
   initialCampaignState,
@@ -15,10 +14,12 @@ import {
 import { parseFmStructuredExport } from '../utils/fmFileImporter.ts';
 import { EmptyStatePanel } from '../components/EmptyStatePanel.tsx';
 import { EMPTY_STATES } from '../utils/emptyStateCopy.ts';
-import { ClubBaselineStrip } from '../components/shell/ClubBaselineStrip.tsx';
-import { computeCompetitiveSummary } from '../utils/competitiveSummary.ts';
+import { DemoModeBanner } from '../components/shell/DemoModeBanner.tsx';
 
 const readText = (relPath: string) => readFileSync(path.join(process.cwd(), relPath), 'utf8');
+const SAMPLE_CLUB_FIXTURE = JSON.parse(
+  readText('public/sample-club-fixture.json'),
+) as SampleClubFixture;
 
 test('R306: squadData boots empty while SAMPLE_CLUB_FIXTURE provides 22 realistic players with Zero Raw CA/PA', () => {
   assert.equal(SQUAD_PLAYERS.length, 0);
@@ -129,26 +130,26 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
   assert.match(emptyHtml, /Try Sample Club/);
   assert.match(emptyHtml, /min-h-\[44px\]/);
 
-  const baselineHtml = renderToStaticMarkup(
-    React.createElement(ClubBaselineStrip, {
-      activeTab: 'sync',
-      clubName: SAMPLE_CLUB_FIXTURE.clubName,
-      hydrated: null,
-      hasSave: true,
-      saveDate: SAMPLE_CLUB_FIXTURE.saveDate,
-      nextFixture: SAMPLE_CLUB_FIXTURE.nextFixture,
-      wageSpend: SAMPLE_CLUB_FIXTURE.wageSpend,
-      summary: computeCompetitiveSummary(SAMPLE_CLUB_FIXTURE.matches),
-      leagueStandingSub: SAMPLE_CLUB_FIXTURE.leagueStandingSub,
-      hasManualMatches: false,
-      isDemoMode: true,
+  const desktopBannerHtml = renderToStaticMarkup(
+    React.createElement(DemoModeBanner, {
+      variant: 'desktop',
       onImportOwnSave: () => {},
       onExitDemoMode: () => {},
     }),
   );
-  assert.match(baselineHtml, /Demo Mode · Sample Club/);
-  assert.match(baselineHtml, /Import Your Save/);
-  assert.match(baselineHtml, /Exit Demo/);
+  assert.match(desktopBannerHtml, /Demo Mode · Sample Club/);
+  assert.match(desktopBannerHtml, /Import Your Save/);
+  assert.match(desktopBannerHtml, /Exit Demo/);
+
+  const mobileBannerHtml = renderToStaticMarkup(
+    React.createElement(DemoModeBanner, {
+      variant: 'mobile',
+      onImportOwnSave: () => {},
+      onExitDemoMode: () => {},
+    }),
+  );
+  assert.match(mobileBannerHtml, /data-demo-mode-banner="mobile"/);
+  assert.match(mobileBannerHtml, /Demo Mode · Sample Club/);
 });
 
 test('R306: sampleClubFixture is dynamically imported only and stays out of initial entry bundle', () => {
@@ -163,15 +164,18 @@ test('R306: sampleClubFixture is dynamically imported only and stays out of init
 
   const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
   if (existsSync(distAssetsDir)) {
-    const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
-    const sampleChunks = jsAssets.filter((name) =>
-      readFileSync(path.join(distAssetsDir, name), 'utf8').includes('FC Northbridge'),
-    );
+    const distFixtureJson = path.resolve(process.cwd(), 'dist', 'sample-club-fixture.json');
+    assert.ok(existsSync(distFixtureJson), 'Expected dist/sample-club-fixture.json to be emitted');
     assert.ok(
-      sampleChunks.length >= 1,
-      'Expected FC Northbridge sample club fixture in a built chunk',
+      readFileSync(distFixtureJson, 'utf8').includes('FC Northbridge'),
+      'Expected FC Northbridge sample club data in dist/sample-club-fixture.json',
     );
-    const indexSampleChunks = sampleChunks.filter((name) => name.startsWith('index-'));
+    const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+    const indexSampleChunks = jsAssets.filter(
+      (name) =>
+        name.startsWith('index-') &&
+        readFileSync(path.join(distAssetsDir, name), 'utf8').includes('FC Northbridge'),
+    );
     assert.equal(
       indexSampleChunks.length,
       0,
