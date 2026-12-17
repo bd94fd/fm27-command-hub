@@ -34,6 +34,27 @@ async function computeSha256Hex(bytes) {
   return Array.from(new Uint8Array(digestBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function readValidatedPythonScript(resp, scriptName) {
+  const contentType = resp.headers?.get?.('content-type') || '';
+  if (/\btext\/html\b|\bapplication\/xhtml\+xml\b/i.test(contentType)) {
+    const err = new Error(
+      `Failed to load ${scriptName}: received HTML (${contentType.trim()}) instead of Python source.`
+    );
+    err.code = 'worker_init_failed';
+    throw err;
+  }
+  const source = await resp.text();
+  const leading = source.replace(/^\uFEFF/, '').trimStart();
+  if (/^(?:<!doctype\s+html\b|<html\b)/i.test(leading)) {
+    const err = new Error(
+      `Failed to load ${scriptName}: received HTML fallback markup instead of Python source.`
+    );
+    err.code = 'worker_init_failed';
+    throw err;
+  }
+  return source;
+}
+
 async function ensureBooted(reply, origin) {
   if (pyodide && mapperModule) return pyodide;
   if (!bootPromise) {
@@ -108,31 +129,40 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=61', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=62', origin || self.location.origin).href;
+      let patcherResp = null;
       try {
-        const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
-        if (patcherResp.ok) {
-          const patcherSource = await patcherResp.text();
-          instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
-        }
+        patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
       } catch {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
+      if (patcherResp?.ok) {
+        const patcherSource = await readValidatedPythonScript(patcherResp, 'fm_layout_patcher.py');
+        instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
+      }
 
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=61', origin || self.location.origin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=62', origin || self.location.origin).href;
       const adapterResp = await fetch(adapterUrl, { cache: 'no-cache' });
       if (!adapterResp.ok) {
-        throw new Error(`Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`);
+        const adapterErr = new Error(
+          `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`
+        );
+        adapterErr.code = 'worker_init_failed';
+        throw adapterErr;
       }
-      const adapterSource = await adapterResp.text();
+      const adapterSource = await readValidatedPythonScript(adapterResp, 'fm_fmsave_adapter.py');
       instance.FS.writeFile('/home/pyodide/fm_fmsave_adapter.py', adapterSource);
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=61', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=62', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
-        throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);
+        const mapperErr = new Error(
+          `Failed to load save reader script (HTTP ${mapperResp.status}).`
+        );
+        mapperErr.code = 'worker_init_failed';
+        throw mapperErr;
       }
-      const mapperSource = await mapperResp.text();
+      const mapperSource = await readValidatedPythonScript(mapperResp, 'fm-save-mapper.py');
       instance.FS.writeFile('/home/pyodide/fm_save_mapper.py', mapperSource);
       mapperModule = instance.pyimport('fm_save_mapper');
 

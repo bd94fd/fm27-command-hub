@@ -661,9 +661,17 @@ test('R302: decodeFmSaveInBrowserWorker posts layoutBase in the parse_fm worker 
   }
 });
 
+interface MockScriptResponse {
+  status?: number;
+  body?: string;
+  headers?: Record<string, string>;
+  throwError?: Error;
+}
+
 function createWorkerHarness(options: {
   wheelBytes: Uint8Array<ArrayBuffer>;
   overrideExpectedSha256?: string;
+  scriptResponses?: Record<string, MockScriptResponse>;
 }) {
   let workerSource = readFileSync(path.resolve(process.cwd(), 'public/fm-save-worker.js'), 'utf8');
   if (options.overrideExpectedSha256) {
@@ -755,7 +763,23 @@ function createWorkerHarness(options: {
     if (url.includes('files.pythonhosted.org')) {
       return new Response(options.wheelBytes, { status: 200 });
     }
-    return new Response('# mock python script', { status: 200 });
+    if (options.scriptResponses) {
+      for (const [scriptName, config] of Object.entries(options.scriptResponses)) {
+        if (url.includes(scriptName)) {
+          if (config.throwError) {
+            throw config.throwError;
+          }
+          return new Response(config.body ?? '# mock python script', {
+            status: config.status ?? 200,
+            headers: config.headers,
+          });
+        }
+      }
+    }
+    return new Response('# mock python script', {
+      status: 200,
+      headers: { 'Content-Type': 'text/x-python; charset=utf-8' },
+    });
   };
 
   const context = vm.createContext({
@@ -846,4 +870,112 @@ test('R302: fm-save-worker.js installs verified wheel from MEMFS, cleans up temp
 
   assert.equal(harness.stepOpenCalls.length, 2);
   assert.equal(harness.stepOpenCalls[1]?.[4], null);
+});
+
+test('R303: fm-save-worker.js rejects HTML Content-Type responses before writing to Pyodide FS', async () => {
+  const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x33, 0x03]);
+  const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+
+  for (const [scriptName, pyodidePath] of [
+    ['fm_fmsave_adapter.py', '/home/pyodide/fm_fmsave_adapter.py'],
+    ['fm-save-mapper.py', '/home/pyodide/fm_save_mapper.py'],
+    ['fm_layout_patcher.py', '/home/pyodide/fm_layout_patcher.py'],
+  ] as const) {
+    const harness = createWorkerHarness({
+      wheelBytes: verifiedBytes,
+      overrideExpectedSha256: expectedSha256,
+      scriptResponses: {
+        [scriptName]: {
+          status: 200,
+          body: '# not html body, but text/html header',
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        },
+      },
+    });
+
+    await harness.send({
+      type: 'warmup',
+      requestId: 30,
+      origin: 'https://fm27.test',
+    });
+
+    assert.equal(
+      harness.writtenFiles.has(pyodidePath),
+      false,
+      `${scriptName} must not be written to ${pyodidePath} when Content-Type is text/html`,
+    );
+    const errMsg = harness.posted.find((m) => m.type === 'error');
+    assert.ok(errMsg, `Expected error message when ${scriptName} returns text/html`);
+    assert.equal(errMsg.errorCode, 'worker_init_failed');
+    assert.match(String(errMsg.technicalDetail), new RegExp(scriptName.replace('.', '\\.')));
+    assert.match(String(errMsg.technicalDetail), /received HTML/i);
+  }
+});
+
+test('R303: fm-save-worker.js rejects leading HTML markup even with non-HTML Content-Type', async () => {
+  const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x33, 0x04]);
+  const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+
+  for (const htmlBody of [
+    '<!doctype html><html lang="en"><body>SPA shell</body></html>',
+    '  \n<HTML><head></head><body>Fallback</body></HTML>',
+    '\uFEFF<!DOCTYPE html><html><body>BOM fallback</body></html>',
+  ]) {
+    const harness = createWorkerHarness({
+      wheelBytes: verifiedBytes,
+      overrideExpectedSha256: expectedSha256,
+      scriptResponses: {
+        'fm_fmsave_adapter.py': {
+          status: 200,
+          body: htmlBody,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        },
+      },
+    });
+
+    await harness.send({
+      type: 'warmup',
+      requestId: 31,
+      origin: 'https://fm27.test',
+    });
+
+    assert.equal(harness.writtenFiles.has('/home/pyodide/fm_fmsave_adapter.py'), false);
+    const errMsg = harness.posted.find((m) => m.type === 'error');
+    assert.ok(errMsg, 'Expected error message when response body starts with HTML markup');
+    assert.equal(errMsg.errorCode, 'worker_init_failed');
+    assert.match(String(errMsg.technicalDetail), /HTML fallback markup/i);
+  }
+});
+
+test('R303: fm-save-worker.js keeps fm_layout_patcher.py optional on 404 or network failure', async () => {
+  const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x33, 0x05]);
+  const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+
+  for (const patcherConfig of [
+    { status: 404, body: 'Not Found', headers: { 'Content-Type': 'text/plain' } },
+    { throwError: new Error('network offline') },
+  ] as MockScriptResponse[]) {
+    const harness = createWorkerHarness({
+      wheelBytes: verifiedBytes,
+      overrideExpectedSha256: expectedSha256,
+      scriptResponses: {
+        'fm_layout_patcher.py': patcherConfig,
+      },
+    });
+
+    await harness.send({
+      type: 'warmup',
+      requestId: 32,
+      origin: 'https://fm27.test',
+    });
+
+    const readyMsg = harness.posted.find((m) => m.type === 'ready');
+    assert.ok(
+      readyMsg,
+      'Worker should still boot cleanly when optional fm_layout_patcher.py is absent',
+    );
+    assert.equal(harness.writtenFiles.has('/home/pyodide/fm_layout_patcher.py'), false);
+    assert.equal(harness.writtenFiles.has('/home/pyodide/fm_fmsave_adapter.py'), true);
+    assert.equal(harness.writtenFiles.has('/home/pyodide/fm_save_mapper.py'), true);
+  }
 });

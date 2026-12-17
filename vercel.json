@@ -101,6 +101,15 @@
       ]
     },
     {
+      "source": "/fm_fmsave_adapter.py",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/fm_layout_patcher.py",
       "headers": [
         {
@@ -121,7 +130,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|icons/|sw\\.js|registerSW\\.js|workbox-|fm-save-worker\\.js|fm-save-mapper\\.py|fm_layout_patcher\\.py|manifest\\.json|icon\\.svg).*)",
+      "source": "/((?!api/|assets/|icons/|sw\\.js|registerSW\\.js|workbox-|fm-save-worker\\.js|fm-save-mapper\\.py|fm_fmsave_adapter\\.py|fm_layout_patcher\\.py|manifest\\.json|icon\\.svg).*)",
       "destination": "/index.html"
     }
   ]
