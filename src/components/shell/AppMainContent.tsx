@@ -158,6 +158,7 @@ export interface AppMainContentProps {
   selectedSavedTacticIndex?: number;
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
+  sandboxDraftChangeCount?: number;
   tacticsSubTab: TacticsPanel;
   dictionaryVersion: number;
   hubPanel: HubPanel;
@@ -207,6 +208,8 @@ export interface AppMainContentProps {
   onOpenShareTactics?: () => void;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
+  onCommitSandboxDraft?: () => void;
+  onDiscardSandboxDraft?: () => void;
   onSubTabChange: (tab: TacticsPanel) => void;
   onAskAnalystPrompt: (prompt: string) => void;
   developerDiagnosticsEnabled?: boolean;
@@ -268,6 +271,7 @@ export function AppMainContent(props: AppMainContentProps) {
     selectedSavedTacticIndex,
     importedTrainingSchedule,
     applyToAnalystOnly,
+    sandboxDraftChangeCount = 0,
     tacticsSubTab,
     dictionaryVersion,
     hubPanel,
@@ -312,6 +316,8 @@ export function AppMainContent(props: AppMainContentProps) {
     onOpenShareTactics,
     onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
+    onCommitSandboxDraft,
+    onDiscardSandboxDraft,
     onSubTabChange,
     onAskAnalystPrompt,
     developerDiagnosticsEnabled = false,
@@ -564,6 +570,8 @@ export function AppMainContent(props: AppMainContentProps) {
                   hydratedFmSave={hydratedFmSave}
                   activeShape={activeShape}
                   customSlots={customSlots}
+                  customTacticPresets={customTacticPresets}
+                  activeTacticPresetId={activeTacticPresetId}
                   applyToAnalystOnly={applyToAnalystOnly}
                   liveGovernance={liveGovernance}
                   liveLastMatchTactic={liveLastMatchTactic}
@@ -624,6 +632,9 @@ export function AppMainContent(props: AppMainContentProps) {
                 onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                 onOpenShareTactics={onOpenShareTactics}
                 applyToAnalystOnly={applyToAnalystOnly}
+                sandboxDraftChangeCount={sandboxDraftChangeCount}
+                onCommitSandboxDraft={onCommitSandboxDraft}
+                onDiscardSandboxDraft={onDiscardSandboxDraft}
                 initialSubTab={tacticsSubTab}
                 onSubTabChange={onSubTabChange}
                 onChangeShape={onChangeShape}

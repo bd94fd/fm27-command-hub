@@ -323,3 +323,118 @@ test('R196: useCampaignState preserves per-formation customSlotsByShape across f
     harness.unmount();
   }
 });
+
+test('R333: Analyst Sandbox Only isolates edits in memory, keeps snapshot bound to committed state, and supports commit/discard/reset', () => {
+  const harness = createHookHarness(() => useCampaignState());
+  try {
+    const initial = harness.render();
+    initial.setClubName('Arsenal');
+    initial.updateTacticPresetInstructions('home', {
+      mentality: 'Positive',
+      teamInstructions: {
+        inPossession: ['Shorter Passing'],
+        inTransition: ['Counter-Press'],
+        outOfPossession: ['High Press'],
+      },
+    });
+    const committed = harness.render();
+    const committedSnapshot = committed.snapshot;
+    const committedHome = committedSnapshot.customTacticPresets.find((p) => p.id === 'home');
+    assert.equal(committedHome?.mentality, 'Positive');
+    assert.equal(committed.sandboxDraftChangeCount, 0);
+
+    // Enable Analyst Sandbox Only
+    committed.setApplyToAnalystOnly(true);
+    const sandboxStart = harness.render();
+    assert.equal(sandboxStart.campaign.applyToAnalystOnly, true);
+    assert.equal(sandboxStart.sandboxDraftChangeCount, 0);
+    assert.equal(
+      Object.is(sandboxStart.snapshot, committedSnapshot),
+      true,
+      'enabling sandbox mode must not alter persisted snapshot reference',
+    );
+
+    // Edit slots & preset instructions inside sandbox
+    sandboxStart.setCustomSlots([
+      {
+        slotId: 'ST',
+        playerId: 'p9',
+        ipRole: 'Channel Forward',
+        oopRole: 'Central Outlet Centre Forward',
+      },
+    ]);
+    sandboxStart.updateTacticPresetInstructions('home', {
+      mentality: 'Attacking',
+      teamInstructions: {
+        inPossession: ['More Direct Passing', 'Higher Tempo'],
+        inTransition: ['Counter-Attack'],
+        outOfPossession: ['Low Block'],
+      },
+    });
+    const afterSandboxEdits = harness.render();
+    assert.equal(afterSandboxEdits.sandboxDraftChangeCount, 2);
+    assert.equal(afterSandboxEdits.campaign.customSlots.length, 1);
+    const draftHome = afterSandboxEdits.campaign.customTacticPresets.find((p) => p.id === 'home');
+    assert.equal(draftHome?.mentality, 'Attacking');
+    assert.deepEqual(draftHome?.teamInstructions?.inPossession, [
+      'More Direct Passing',
+      'Higher Tempo',
+    ]);
+
+    // Persisted snapshot MUST stay unchanged (simulating page reload restores committed presets)
+    assert.equal(
+      Object.is(afterSandboxEdits.snapshot, committedSnapshot),
+      true,
+      'sandbox edits must never mutate persisted snapshot',
+    );
+    const persistedHome = afterSandboxEdits.snapshot.customTacticPresets.find(
+      (p) => p.id === 'home',
+    );
+    assert.equal(persistedHome?.mentality, 'Positive');
+    assert.deepEqual(persistedHome?.teamInstructions?.inPossession, ['Shorter Passing']);
+    assert.deepEqual(afterSandboxEdits.snapshot.customSlots, []);
+
+    // Discard Draft restores committed values immediately
+    afterSandboxEdits.discardSandboxDraft();
+    const afterDiscard = harness.render();
+    assert.equal(afterDiscard.sandboxDraftChangeCount, 0);
+    assert.deepEqual(afterDiscard.campaign.customSlots, []);
+    assert.equal(
+      afterDiscard.campaign.customTacticPresets.find((p) => p.id === 'home')?.mentality,
+      'Positive',
+    );
+
+    // Make a new sandbox edit and Commit to Preset -> persists to snapshot
+    afterDiscard.updateTacticPresetInstructions('home', { mentality: 'Cautious' });
+    const afterSecondEdit = harness.render();
+    assert.equal(afterSecondEdit.sandboxDraftChangeCount, 1);
+    assert.equal(
+      afterSecondEdit.snapshot.customTacticPresets.find((p) => p.id === 'home')?.mentality,
+      'Positive',
+    );
+
+    afterSecondEdit.commitSandboxDraft();
+    const afterCommit = harness.render();
+    assert.equal(afterCommit.sandboxDraftChangeCount, 0);
+    assert.equal(
+      afterCommit.snapshot.customTacticPresets.find((p) => p.id === 'home')?.mentality,
+      'Cautious',
+    );
+
+    // Switching clubs clears active sandbox draft and exits sandbox mode
+    afterCommit.updateTacticPresetInstructions('home', { mentality: 'Very Attacking' });
+    const dirtyBeforeSwitch = harness.render();
+    assert.equal(dirtyBeforeSwitch.sandboxDraftChangeCount, 1);
+
+    dirtyBeforeSwitch.setClubName('Brighton');
+    const afterClubSwitch = harness.render();
+    assert.equal(afterClubSwitch.campaign.applyToAnalystOnly, false);
+    assert.equal(afterClubSwitch.sandboxDraftChangeCount, 0);
+    assert.equal(
+      afterClubSwitch.campaign.customTacticPresets.find((p) => p.id === 'home')?.mentality,
+      'Cautious',
+    );
+  } finally {
+    harness.unmount();
+  }
+});
