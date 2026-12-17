@@ -11,6 +11,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { DivisionBenchmarks } from '../types/fmSave';
 import { classifyPositionGroup } from './positionGroup';
+import { classifyPlayerPositionGroup, isSameBroadCohort } from './percentileCohort';
 
 export type OutputPizzaDomain = 'Attacking' | 'Possession' | 'Pressing & Defending' | 'Goalkeeping';
 
@@ -251,7 +252,7 @@ export function buildPlayerOutputPizzaModel(
   divisionBenchmarks: DivisionBenchmarks | null = null,
   requestedBaseline: OutputPizzaBaseline = 'squad',
 ): PlayerOutputPizzaModel {
-  const positionGroup = classifyOutputPositionGroup(player.position);
+  const positionGroup = classifyPlayerPositionGroup(player, { wingersAsForward: true });
   const isGoalkeeper = positionGroup === 'GK';
   const minutes = isFiniteNumber(player.minutes) ? Math.max(0, Math.round(player.minutes)) : 0;
   const hasEnoughMinutes = minutes >= MIN_OUTPUT_PIZZA_MINUTES;
@@ -262,8 +263,7 @@ export function buildPlayerOutputPizzaModel(
   for (const candidate of [player, ...squadPlayers]) {
     if (!candidate || seenIds.has(candidate.id)) continue;
     seenIds.add(candidate.id);
-    const candGroup = classifyOutputPositionGroup(candidate.position);
-    const sameBroadType = isGoalkeeper ? candGroup === 'GK' : candGroup !== 'GK';
+    const sameBroadType = isSameBroadCohort(candidate, isGoalkeeper);
     const candMins = isFiniteNumber(candidate.minutes) ? candidate.minutes : 0;
     if (sameBroadType && candMins >= MIN_OUTPUT_PIZZA_MINUTES) {
       allEligibleSameRoleType.push(candidate);
@@ -271,7 +271,7 @@ export function buildPlayerOutputPizzaModel(
   }
 
   const samePosGroupPool = allEligibleSameRoleType.filter(
-    (c) => classifyOutputPositionGroup(c.position) === positionGroup,
+    (c) => classifyPlayerPositionGroup(c, { wingersAsForward: true }) === positionGroup,
   );
 
   let baselineUsed: OutputPizzaBaseline = requestedBaseline;

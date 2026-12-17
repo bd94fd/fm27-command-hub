@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   buildCashflowLedgerSummary,
   buildClubFinancesPanel,
+  buildFinancesPanelFromSave,
   buildSponsorshipPanelRows,
   classifyWageCompliance,
   computeSquadWageSubtotal,
@@ -556,4 +557,75 @@ test('R258: buildClubFinancesPanel formats staffPayrollLabel with active currenc
     playerWages: [9_000],
   });
   assert.equal(panel.payroll.staffPayrollLabel, '€1,000/wk');
+});
+
+test('R407: buildFinancesPanelFromSave infers EUR/USD from labels and forwards explicit currencySymbol', () => {
+  const makeHydratedSave = (balanceLabel: string | null, wageComplianceLabel: string | null) => ({
+    balanceLabel,
+    wageComplianceLabel,
+    financialRunway: {
+      currentBalance: 1_200_000,
+      monthlyBurnRate: 40_000,
+      runwayMonths: 6,
+      status: 'Warning' as const,
+    },
+    updatedStaff: [{ wagePw: 1_200 }],
+    decodedPayload: {
+      finances: {
+        balance: 1_200_000,
+        wagePayrollWeekly: 10_000,
+        wageBudgetWeekly: 12_000,
+        transferBudgetRemaining: 250_000,
+      },
+      meta: {
+        balance: 1_200_000,
+        scoutingBudget: 50_000,
+        scoutingBudgetRemaining: 30_000,
+      },
+      monthlyFinances: [
+        { month: '2027-07-01', balance: 1_240_000, wageSpend: 10_000, netCashflow: -40_000 },
+        { month: '2027-08-01', balance: 1_200_000, wageSpend: 10_000, netCashflow: -40_000 },
+      ],
+      sponsorships: [
+        { name: 'Main Shirt', type: 'Kit', annualValue: 350_000, expires: '30/06/2029' },
+      ],
+    },
+  });
+
+  // 1. Inferred from EUR labels when currencySymbol is omitted
+  const eurInferred = buildFinancesPanelFromSave({
+    hydratedSave: makeHydratedSave('€1.20M', '€10,000 / €12,000/wk (+€2,000/wk)'),
+    players: [{ wagePw: 4_500 }, { wagePw: 3_500 }],
+  });
+  assert.equal(eurInferred.currencySymbol, '€');
+  assert.equal(eurInferred.cash.balanceLabel, '€1.20M');
+  assert.equal(eurInferred.cash.monthlyNetLabel, '-€40K/mo');
+  assert.equal(eurInferred.payroll.clubPayrollLabel, '€10,000/wk');
+  assert.equal(eurInferred.payroll.staffPayrollLabel, '€1,200/wk');
+  assert.equal(eurInferred.sponsorships[0]?.annualValueLabel, '€350K');
+  assert.equal(JSON.stringify(eurInferred).includes('£'), false);
+
+  // 2. Explicit USD currencySymbol forwarded even when labels are absent
+  const usdExplicit = buildFinancesPanelFromSave({
+    hydratedSave: makeHydratedSave(null, null),
+    players: [{ wagePw: 4_500 }, { wagePw: 3_500 }],
+    currencySymbol: '$',
+  });
+  assert.equal(usdExplicit.currencySymbol, '$');
+  assert.equal(usdExplicit.cash.balanceLabel, '$1.20M');
+  assert.equal(usdExplicit.cash.monthlyNetLabel, '-$40K/mo');
+  assert.equal(usdExplicit.payroll.clubPayrollLabel, '$10,000/wk');
+  assert.equal(usdExplicit.payroll.staffPayrollLabel, '$1,200/wk');
+  assert.equal(usdExplicit.sponsorships[0]?.annualValueLabel, '$350K');
+  assert.equal(JSON.stringify(usdExplicit).includes('£'), false);
+
+  // 3. Inferred from USD wageSpendLabel alone when balanceLabel is omitted
+  const usdWageOnly = resolveCanonicalClubFinances({
+    financesBalance: 500_000,
+    wageSpendLabel: '$8,000 / $10,000/wk (+$2,000/wk)',
+  });
+  assert.equal(usdWageOnly.currencySymbol, '$');
+  assert.equal(usdWageOnly.balanceLabel, '$500K');
+  assert.equal(usdWageOnly.wageComplianceLabel.includes('$'), true);
+  assert.equal(usdWageOnly.wageComplianceLabel.includes('£'), false);
 });

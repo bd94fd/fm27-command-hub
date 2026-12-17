@@ -973,3 +973,107 @@ test('Bidirectional Loan Strategy & League Level Calibration scale dynamically f
   assert.equal(loanContractDisplay.trialBadge, '£0 Loan Fee Target');
   assert.match(loanContractDisplay.wageLabel || '', /~£112\/wk share \(of £320\)/);
 });
+
+test('R407: buildSquadTransferAudit produces zero £ characters for EUR and USD saves', () => {
+  const squad: PlayerRecord[] = [
+    makePlayer({
+      id: 'gk-1',
+      name: 'Core Keeper',
+      position: 'GK',
+      age: 25,
+      ability: 4.0,
+      potential: 4.0,
+      wagePw: 1_200,
+      expires: '30/06/2028',
+      positionRatings: { GK: 20 },
+    }),
+    makePlayer({
+      id: 'st-trial',
+      name: 'Trial Striker',
+      position: 'ST (C)',
+      age: 20,
+      ability: 3.0,
+      potential: 4.0,
+      wagePw: 0,
+      onTrial: true,
+      expires: '30/09/2027',
+      positionRatings: { ST: 20 },
+    }),
+    makePlayer({
+      id: 'cm-expiring',
+      name: 'Expiring Starter',
+      position: 'M (C)',
+      age: 26,
+      ability: 4.0,
+      potential: 4.0,
+      wagePw: 1_500,
+      expires: '30/06/2028',
+      positionRatings: { MC: 20 },
+    }),
+    makePlayer({
+      id: 'cm-surplus',
+      name: 'Surplus Mid',
+      position: 'M (C)',
+      age: 30,
+      ability: 2.5,
+      potential: 2.5,
+      wagePw: 1_800,
+      status: 'Surplus',
+      expires: '30/06/2029',
+      positionRatings: { MC: 20 },
+    }),
+    makePlayer({
+      id: 'cb-youth-expiring',
+      name: 'Expiring Wonderkid',
+      position: 'D (C)',
+      age: 19,
+      ability: 2.5,
+      potential: 4.5,
+      wagePw: 300,
+      teamSlot: 1,
+      expires: '30/06/2028',
+      positionRatings: { DC: 20 },
+    }),
+  ];
+
+  for (const symbol of ['€', '$'] as const) {
+    const overCapAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+      balanceNum: -200_000,
+      wagePayrollWeekly: 12_000,
+      wageBudgetWeekly: 10_000,
+      monthlyBurnRate: 40_000,
+      currencySymbol: symbol,
+    });
+    const underCapAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+      balanceNum: 500_000,
+      wagePayrollWeekly: 8_000,
+      wageBudgetWeekly: 10_000,
+      currencySymbol: symbol,
+    });
+
+    const allStrings = [
+      ...overCapAudit.clubProfile.strategyBullets,
+      ...overCapAudit.loanAdvice.strategyNotes,
+      overCapAudit.loanAdvice.leagueLoanRulesNote,
+      overCapAudit.leagueLevelCalibration.recruitmentApproachSummary,
+      ...overCapAudit.loanAdvice.incomingLoanPriorities.flatMap((i) => [
+        i.recommendedWageSplitLabel,
+        i.rationale,
+      ]),
+      ...overCapAudit.playerAdvice.flatMap((a) => [a.headline, a.rationale, a.recommendedMove]),
+      ...underCapAudit.clubProfile.strategyBullets,
+    ].join('\n');
+
+    assert.equal(
+      allStrings.includes('£'),
+      false,
+      `Expected zero £ characters for ${symbol} transfer audit, got:\n${allStrings
+        .split('\n')
+        .filter((line) => line.includes('£'))
+        .join('\n')}`,
+    );
+    assert.ok(allStrings.includes(`est. burn ${symbol}40,000/mo`));
+    assert.ok(allStrings.includes(`${symbol}0 loan fee`));
+    assert.ok(allStrings.includes(`${symbol}2,000/wk headroom`));
+  }
+});
