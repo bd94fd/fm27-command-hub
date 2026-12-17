@@ -271,4 +271,80 @@ describe('PlayerDetailModal interactive component tests', () => {
     const moreBtn = screen.getByRole('button', { name: /Show \d+ more status/i });
     assert.ok(moreBtn.className.includes('min-h-[44px]'));
   });
+
+  test('R393: AttributesTab highlights exact attributes for specialized roles instead of falling back to base roles', async () => {
+    const gk = makeComponentPlayer({
+      id: 'gk-bpg',
+      name: 'Bart Verbruggen',
+      position: 'GK',
+      positionRatings: { GK: 20 },
+      ipRole: 'Ball-Playing Goalkeeper',
+      oopRole: 'Line-Holding Keeper',
+      attributes: {
+        ...makeComponentPlayer().attributes,
+        passing: 15,
+        firstTouch: 14,
+        decisions: 15,
+        composure: 14,
+        kicking: 15,
+        throwing: 14,
+        vision: 13,
+        technique: 13,
+        reflexes: 16,
+        handling: 15,
+      },
+    });
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={gk}
+        squadPlayers={[gk]}
+        shortlists={[]}
+        isManagedClubPlayer
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    const attributesTab = screen.getByRole('tab', { name: /Attributes|Attrs/i });
+    fireEvent.click(attributesTab);
+
+    const selects = await waitFor(() => {
+      const found = harness.document.querySelectorAll('select');
+      assert.ok(found.length >= 2);
+      return found;
+    });
+
+    const ipSelect = selects[0] as HTMLSelectElement;
+    fireEvent.change(ipSelect, { target: { value: 'Ball-Playing Goalkeeper' } });
+    assert.equal(ipSelect.value, 'Ball-Playing Goalkeeper');
+
+    const findAttrRow = (label: string): HTMLElement => {
+      const match = Array.from(harness.document.querySelectorAll('span')).find(
+        (el) => el.textContent?.trim() === label,
+      );
+      assert.ok(match?.parentElement, `Expected attribute row for "${label}"`);
+      return match.parentElement;
+    };
+
+    // Ball-Playing Goalkeeper has Passing as primary (Key) and Vision as secondary (Preferable),
+    // whereas base Goalkeeper has Throwing as primary and does NOT highlight Vision.
+    const passingRow = findAttrRow('Passing');
+    assert.ok(
+      passingRow.querySelector('[title="Key role attribute"]'),
+      'Ball-Playing Goalkeeper must highlight Passing as a Key role attribute',
+    );
+    const visionRow = findAttrRow('Vision');
+    assert.ok(
+      visionRow.querySelector('[title="Preferable role attribute"]'),
+      'Ball-Playing Goalkeeper must highlight Vision as a Preferable role attribute',
+    );
+    const throwingRow = findAttrRow('Throwing');
+    assert.equal(
+      throwingRow.querySelector('[title="Key role attribute"]'),
+      null,
+      'Ball-Playing Goalkeeper must not inherit base Goalkeeper Throwing highlight',
+    );
+  });
 });

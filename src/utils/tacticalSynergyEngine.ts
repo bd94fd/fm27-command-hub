@@ -945,7 +945,7 @@ export function evaluateTacticalSynergy(input: {
       detail:
         'Funneling play centrally with fewer than two central midfielders risks getting outnumbered in the middle third.',
       recommendation:
-        'Remove Focus Play Through Middle or add an extra central midfielder / inverted full-back.',
+        'Remove Focus Play Through Middle or add an extra central midfielder / Inside Full-Back.',
     });
   }
 

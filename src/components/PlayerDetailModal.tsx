@@ -26,8 +26,8 @@ import {
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
 import { evaluateSquadPlayerCard } from '../utils/cardIntelligenceEngine';
 import {
-  FM27_ROLES,
   FM27_ROLE_ATTR_MAP,
+  findCanonicalFm27Role,
   getNaturalRolesForPlayer,
   resolveNaturalDefaultRoles,
 } from '../utils/fm27RoleMatcher';
@@ -265,20 +265,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   const highlightedKeys = useMemo(() => {
     const keySet = new Set<string>();
     const prefSet = new Set<string>();
-    const matchRole = (name: string, phase: 'In Possession' | 'Out of Possession') =>
-      FM27_ROLES.find(
-        (r) =>
-          r.phase === phase &&
-          (r.name.toLowerCase() === name.toLowerCase() ||
-            name.toLowerCase().includes(r.name.toLowerCase())),
-      );
 
     for (const [roleName, phase] of [
       [effectiveIpRole, 'In Possession'],
       [effectiveOopRole, 'Out of Possession'],
     ] as const) {
       if (!roleName) continue;
-      const found = matchRole(roleName, phase);
+      const found = findCanonicalFm27Role(roleName, phase);
       if (found?.attributes) {
         for (const attrKey of found.attributes.primary) {
           keySet.add(normalizeAttrKey(attrKey));

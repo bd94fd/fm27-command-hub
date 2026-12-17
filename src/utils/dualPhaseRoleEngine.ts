@@ -18,6 +18,7 @@ import {
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
 import { computeWeightedAttributeFit, type RoleAttributeSpec } from './roleAttributeFit';
+import { resolveRolePositionCodes } from './fm27RoleMatcher';
 
 export type PossessionPhase = 'in' | 'out';
 
@@ -46,20 +47,6 @@ export interface DualPhasePlayerProfile {
   topOutOfPossession: DualPhaseRoleScore[];
 }
 
-const GROUP_TO_POSITIONS: Record<string, string[]> = {
-  Goalkeeper: ['GK'],
-  'Centre-back': ['DC'],
-  'Wide centre-back': ['DC'],
-  'Full-back': ['DL', 'DR'],
-  'Wing-back': ['WBL', 'WBR'],
-  'Defensive midfield': ['DM'],
-  'Central midfield': ['MC'],
-  'Attacking midfield': ['AMC'],
-  'Wide midfield': ['ML', 'MR'],
-  'Wide attack': ['AML', 'AMR'],
-  Striker: ['STC', 'ST'],
-};
-
 const MIN_POSITION_RATING = 15;
 
 interface UnifiedRoleJsonEntry {
@@ -70,20 +57,6 @@ interface UnifiedRoleJsonEntry {
     primary: PlayerAttributeKey[];
     secondary: PlayerAttributeKey[];
   };
-}
-
-function resolveRolePositionCodes(positionGroups: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const codes: string[] = [];
-  for (const group of positionGroups) {
-    for (const code of GROUP_TO_POSITIONS[group] ?? []) {
-      if (!seen.has(code)) {
-        seen.add(code);
-        codes.push(code);
-      }
-    }
-  }
-  return codes;
 }
 
 const ROLE_ATTRIBUTE_SPECS = new Map<TouchlineRoleDefinition, RoleAttributeSpec>();

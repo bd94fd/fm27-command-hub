@@ -21,6 +21,7 @@ import {
 } from './tacticalSynergyEngine';
 import type { DeepTacticRecord, TacticSlotAssignment } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
+import { RETIRED_FM24_ROLES } from './fm27AccuracyCheck';
 
 function makeBalanced433Slots(
   overrides: Partial<Record<string, Partial<SynergySlotInput>>> = {},
@@ -310,6 +311,18 @@ test('evaluateTacticalSynergy detects role-vs-instruction conflicts across all p
   const ids2 = new Set(report2.alerts.map((a) => a.id));
   assert.ok(ids2.has('role-conflict-floated-crosses-agile-st'));
   assert.ok(ids2.has('role-conflict-focus-middle-thin'));
+
+  const thinMidfieldAlert = report2.alerts.find((a) => a.id === 'role-conflict-focus-middle-thin');
+  assert.ok(thinMidfieldAlert);
+  assert.match(thinMidfieldAlert.recommendation, /Inside Full-Back/);
+  const combinedText = `${thinMidfieldAlert.title} ${thinMidfieldAlert.detail} ${thinMidfieldAlert.recommendation}`;
+  for (const retiredRole of RETIRED_FM24_ROLES) {
+    assert.equal(
+      combinedText.toLowerCase().includes(retiredRole.toLowerCase()),
+      false,
+      `Thin-midfield alert must not mention retired FM24 role "${retiredRole}"`,
+    );
+  }
 });
 
 test('evaluateTacticalSynergy evaluates Left, Center, and Right channel partnerships accurately', () => {
