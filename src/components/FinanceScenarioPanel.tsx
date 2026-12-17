@@ -181,7 +181,7 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
             is sent anywhere.
           </p>
         </div>
-        {hasInput && (
+        {projection.available && hasInput && (
           <button
             type="button"
             onClick={reset}
@@ -193,65 +193,67 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <ScenarioField
-          id="scenario-wage"
-          label="Weekly wage change"
-          hint="Negative for a sale, positive for a signing."
-          currencySymbol={currencySymbol}
-          formattedValue={
-            deltas.wageDeltaWeekly === 0
-              ? ''
-              : `${deltas.wageDeltaWeekly < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.wageDeltaWeekly), currencySymbol)}/wk`
-          }
-          value={fields.wageDeltaWeekly}
-          onChange={(v) => setFields((f) => ({ ...f, wageDeltaWeekly: v }))}
-        />
-        <ScenarioField
-          id="scenario-sponsorship"
-          label="Sponsorship change a year"
-          hint="Spread over 12 months here; in FM27 most deals pay as one annual lump sum."
-          currencySymbol={currencySymbol}
-          formattedValue={
-            deltas.sponsorshipDeltaAnnual === 0
-              ? ''
-              : `${deltas.sponsorshipDeltaAnnual < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol)}/yr`
-          }
-          value={fields.sponsorshipDeltaAnnual}
-          onChange={(v) => setFields((f) => ({ ...f, sponsorshipDeltaAnnual: v }))}
-        />
-        <ScenarioField
-          id="scenario-fee-out"
-          label="Transfer fee paid"
-          hint="Cash leaving the bank now."
-          currencySymbol={currencySymbol}
-          formattedValue={
-            deltas.transferFeeOut === 0
-              ? ''
-              : formatClubMoney(deltas.transferFeeOut, currencySymbol)
-          }
-          value={fields.transferFeeOut}
-          onChange={(v) => setFields((f) => ({ ...f, transferFeeOut: v }))}
-        />
-        <ScenarioField
-          id="scenario-fee-in"
-          label="Transfer fee received"
-          hint="Cash arriving in the bank now."
-          currencySymbol={currencySymbol}
-          formattedValue={
-            deltas.transferFeeIn === 0 ? '' : formatClubMoney(deltas.transferFeeIn, currencySymbol)
-          }
-          value={fields.transferFeeIn}
-          onChange={(v) => setFields((f) => ({ ...f, transferFeeIn: v }))}
-        />
-      </div>
-
       {!projection.available ? (
         <p className="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300">
           {projection.unavailableReason}
         </p>
       ) : (
         <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <ScenarioField
+              id="scenario-wage"
+              label="Weekly wage change"
+              hint="Negative for a sale, positive for a signing."
+              currencySymbol={currencySymbol}
+              formattedValue={
+                deltas.wageDeltaWeekly === 0
+                  ? ''
+                  : `${deltas.wageDeltaWeekly < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.wageDeltaWeekly), currencySymbol)}/wk`
+              }
+              value={fields.wageDeltaWeekly}
+              onChange={(v) => setFields((f) => ({ ...f, wageDeltaWeekly: v }))}
+            />
+            <ScenarioField
+              id="scenario-sponsorship"
+              label="Sponsorship change a year"
+              hint="Spread over 12 months here; in FM27 most deals pay as one annual lump sum."
+              currencySymbol={currencySymbol}
+              formattedValue={
+                deltas.sponsorshipDeltaAnnual === 0
+                  ? ''
+                  : `${deltas.sponsorshipDeltaAnnual < 0 ? '-' : '+'}${formatClubMoney(Math.abs(deltas.sponsorshipDeltaAnnual), currencySymbol)}/yr`
+              }
+              value={fields.sponsorshipDeltaAnnual}
+              onChange={(v) => setFields((f) => ({ ...f, sponsorshipDeltaAnnual: v }))}
+            />
+            <ScenarioField
+              id="scenario-fee-out"
+              label="Transfer fee paid"
+              hint="Cash leaving the bank now."
+              currencySymbol={currencySymbol}
+              formattedValue={
+                deltas.transferFeeOut === 0
+                  ? ''
+                  : formatClubMoney(deltas.transferFeeOut, currencySymbol)
+              }
+              value={fields.transferFeeOut}
+              onChange={(v) => setFields((f) => ({ ...f, transferFeeOut: v }))}
+            />
+            <ScenarioField
+              id="scenario-fee-in"
+              label="Transfer fee received"
+              hint="Cash arriving in the bank now."
+              currencySymbol={currencySymbol}
+              formattedValue={
+                deltas.transferFeeIn === 0
+                  ? ''
+                  : formatClubMoney(deltas.transferFeeIn, currencySymbol)
+              }
+              value={fields.transferFeeIn}
+              onChange={(v) => setFields((f) => ({ ...f, transferFeeIn: v }))}
+            />
+          </div>
+
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             <ScenarioStat
               label="Balance after"
