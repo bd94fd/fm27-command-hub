@@ -1,0 +1,603 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27.ts';
+import {
+  CHRONICLE_CHAPTERS_CLUB_INDEX,
+  CHRONICLE_CHAPTERS_STORE,
+  clearChronicleChapters,
+  createSaveHistoryPoint,
+  deleteChronicleChapter,
+  listChronicleChapters,
+  normalizeChronicleClubScope,
+  putChronicleChapter,
+  SAVE_CACHE_DB_VERSION,
+  SAVE_CACHE_STORE,
+  saveChronicleChaptersOrder,
+  SNAPSHOT_HISTORY_STORE,
+  type ChronicleChapter,
+} from '../services/saveCache.ts';
+import { openSaveCacheDb } from '../services/saveCacheDb.ts';
+import { buildSeasonRecapReport } from './seasonRecapAwards.ts';
+import { createDraftChronicleChapter, enrichChronicleChapters } from './saveChronicle.ts';
+import {
+  buildChronicleExportFilename,
+  buildSaveChronicleHtml,
+  buildSaveChronicleMarkdown,
+  buildSeasonRecapHtml,
+  buildSeasonRecapMarkdown,
+  escapeHtml,
+} from './chronicleExport.ts';
+import {
+  buildReportCardModel,
+  buildReportCsv,
+  buildReportRows,
+  REPORT_KINDS,
+  REPORT_LABELS,
+} from './reportExport.ts';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p1',
+    uid: 1001,
+    number: 9,
+    name: 'Jorrel Hato',
+    age: 20,
+    position: 'DLC',
+    ability: 4.0,
+    potential: 5.0,
+    wagePw: 25_000,
+    expires: '30/06/2029',
+    marketValue: 35_000_000,
+    nation: 'Netherlands',
+    personality: 'Model Citizen',
+    status: 'Starter',
+    ipRole: 'Ball Playing Defender',
+    oopRole: 'Stopper',
+    condition: 96,
+    morale: 'Superb',
+    apps: '32',
+    minutes: 2800,
+    goals: 4,
+    xG: 2.8,
+    xGPer90: 0.09,
+    assists: 7,
+    xA: 4.9,
+    xAPer90: 0.16,
+    drbPer90: 1.2,
+    prPassesPer90: 6.4,
+    hdrPct: 74,
+    intPer90: 2.1,
+    tckPct: 82,
+    rating: 7.64,
+    notes: '',
+    attributes: {},
+    ...overrides,
+  };
+}
+
+function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
+  return {
+    id: 'm1',
+    eventNumber: 1,
+    date: '15/09/2026',
+    opponent: 'NEC',
+    venue: 'H',
+    competition: 'Eredivisie',
+    score: '5-0',
+    result: 'W',
+    xGFor: 3.1,
+    xGAgainst: 0.3,
+    possession: 64,
+    shotsFor: '21 (10)',
+    shotsAgainst: '4 (1)',
+    cccFor: 4,
+    cccAgainst: 0,
+    passCompletion: 88,
+    goalTimeline: '',
+    potm: 'Jorrel Hato',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+    ...overrides,
+  };
+}
+
+/**
+ * Minimal in-memory IndexedDB mock that simulates v2 -> v3 upgrade while
+ * preserving existing parsed_saves and snapshot_history records.
+ */
+function installMockIndexedDb(initialVersion = 2) {
+  let currentVersion = initialVersion;
+  const stores = new Map<string, Map<string, unknown>>([
+    [
+      SAVE_CACHE_STORE,
+      new Map([
+        [
+          'existing-save',
+          { key: 'existing-save', cachedAt: '2026-08-01T00:00:00Z', payload: { ok: true } },
+        ],
+      ]),
+    ],
+    [
+      SNAPSHOT_HISTORY_STORE,
+      new Map([
+        [
+          'snap-1',
+          { cacheKey: 'snap-1', clubName: 'Ajax', capturedAt: '2026-08-01T00:00:00Z', players: [] },
+        ],
+      ]),
+    ],
+  ]);
+  const storeIndexes = new Map<string, Set<string>>([
+    [SAVE_CACHE_STORE, new Set(['by_cached_at'])],
+    [SNAPSHOT_HISTORY_STORE, new Set(['by_captured_at'])],
+  ]);
+
+  function makeReq<T>(fn: () => T): IDBRequest<T> {
+    const req = {
+      result: undefined as unknown as T,
+      error: null as DOMException | null,
+      onsuccess: null as ((ev: Event) => void) | null,
+      onerror: null as ((ev: Event) => void) | null,
+    };
+    queueMicrotask(() => {
+      try {
+        req.result = fn();
+        req.onsuccess?.({ target: req } as unknown as Event);
+      } catch (err) {
+        req.error = err as DOMException;
+        req.onerror?.({ target: req } as unknown as Event);
+      }
+    });
+    return req as unknown as IDBRequest<T>;
+  }
+
+  function makeStoreHandle(name: string) {
+    const map = stores.get(name)!;
+    const indexes = storeIndexes.get(name) ?? new Set<string>();
+    return {
+      indexNames: { contains: (idx: string) => indexes.has(idx) },
+      createIndex: (idx: string) => {
+        indexes.add(idx);
+        storeIndexes.set(name, indexes);
+        return {};
+      },
+      get: (k: string) => makeReq(() => map.get(String(k))),
+      getAll: () => makeReq(() => [...map.values()].map((v) => structuredClone(v))),
+      getAllKeys: () => makeReq(() => [...map.keys()]),
+      count: () => makeReq(() => map.size),
+      put: (val: unknown, key?: string) =>
+        makeReq(() => {
+          const rec = val as Record<string, unknown>;
+          const k = String(key ?? rec.id ?? rec.cacheKey ?? rec.key ?? '');
+          map.set(k, structuredClone(val));
+          return k;
+        }),
+      delete: (k: string) =>
+        makeReq(() => {
+          map.delete(String(k));
+          return undefined;
+        }),
+      clear: () =>
+        makeReq(() => {
+          map.clear();
+          return undefined;
+        }),
+      index: (idx: string) => ({
+        getAll: (query?: string) =>
+          makeReq(() => {
+            const all = [...map.values()].map((v) => structuredClone(v));
+            if (idx === CHRONICLE_CHAPTERS_CLUB_INDEX && typeof query === 'string') {
+              return all.filter((v) => (v as ChronicleChapter).clubScope === query);
+            }
+            return all;
+          }),
+      }),
+    };
+  }
+
+  const db = {
+    objectStoreNames: { contains: (name: string) => stores.has(name) },
+    createObjectStore: (name: string) => {
+      if (!stores.has(name)) stores.set(name, new Map());
+      if (!storeIndexes.has(name)) storeIndexes.set(name, new Set());
+      return makeStoreHandle(name);
+    },
+    transaction: (storeNames: string | string[]) => {
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      const tx = {
+        error: null as DOMException | null,
+        oncomplete: null as ((ev: Event) => void) | null,
+        onerror: null as ((ev: Event) => void) | null,
+        onabort: null as ((ev: Event) => void) | null,
+        objectStore: (n: string) => {
+          if (!names.includes(n) || !stores.has(n)) throw new Error(`Missing store ${n}`);
+          return makeStoreHandle(n);
+        },
+      };
+      setTimeout(() => tx.oncomplete?.({ target: tx } as unknown as Event), 0);
+      return tx;
+    },
+    close: () => {},
+  };
+
+  const prev = (globalThis as Record<string, unknown>).indexedDB;
+  (globalThis as Record<string, unknown>).indexedDB = {
+    open: (_name: string, version?: number) => {
+      const req = {
+        result: db as unknown as IDBDatabase,
+        transaction: {
+          objectStore: (n: string) => makeStoreHandle(n),
+        } as unknown as IDBTransaction,
+        onupgradeneeded: null as ((ev: Event) => void) | null,
+        onsuccess: null as ((ev: Event) => void) | null,
+        onerror: null as ((ev: Event) => void) | null,
+        onblocked: null as ((ev: Event) => void) | null,
+      };
+      queueMicrotask(() => {
+        if (typeof version === 'number' && version > currentVersion) {
+          currentVersion = version;
+          req.onupgradeneeded?.({ target: req } as unknown as Event);
+        }
+        req.onsuccess?.({ target: req } as unknown as Event);
+      });
+      return req;
+    },
+  };
+
+  return {
+    stores,
+    restore: () => {
+      if (prev === undefined) delete (globalThis as Record<string, unknown>).indexedDB;
+      else (globalThis as Record<string, unknown>).indexedDB = prev;
+    },
+  };
+}
+
+test('R370: IndexedDB v2 -> v3 upgrade creates chronicle_chapters without deleting parsed_saves or snapshot_history', async () => {
+  assert.equal(SAVE_CACHE_DB_VERSION, 3);
+  const mock = installMockIndexedDb(2);
+  try {
+    const db = await openSaveCacheDb();
+    assert.ok(db, 'Expected IndexedDB to open cleanly');
+    assert.equal(db.objectStoreNames.contains(SAVE_CACHE_STORE), true);
+    assert.equal(db.objectStoreNames.contains(SNAPSHOT_HISTORY_STORE), true);
+    assert.equal(db.objectStoreNames.contains(CHRONICLE_CHAPTERS_STORE), true);
+    assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('existing-save'), true);
+    assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.has('snap-1'), true);
+    db.close();
+  } finally {
+    mock.restore();
+  }
+});
+
+test('R370: chronicle_chapters CRUD supports create, edit, reorder, club scope isolation, and delete', async () => {
+  const mock = installMockIndexedDb(2);
+  try {
+    await openSaveCacheDb();
+    const ch1 = createDraftChronicleChapter({
+      clubName: 'Ajax',
+      existingCount: 0,
+      defaultStartDate: '01/07/2026',
+      defaultEndDate: '31/05/2027',
+    });
+    ch1.title = 'The Youth Reset';
+    ch1.kicker = '2026/27 · Rebuild';
+    ch1.pullQuote = 'We trusted three academy graduates.';
+
+    const ch2 = createDraftChronicleChapter({
+      clubName: 'Ajax',
+      existingCount: 1,
+      defaultStartDate: '01/07/2027',
+      defaultEndDate: '31/05/2028',
+    });
+    ch2.title = 'European Breakthrough';
+
+    const otherClub = createDraftChronicleChapter({
+      clubName: 'PSV',
+      existingCount: 0,
+    });
+    otherClub.title = 'Rival Story';
+
+    assert.equal(await putChronicleChapter(ch1), true);
+    assert.equal(await putChronicleChapter(ch2), true);
+    assert.equal(await putChronicleChapter(otherClub), true);
+
+    const ajaxChapters = await listChronicleChapters('Ajax');
+    assert.equal(ajaxChapters.length, 2);
+    assert.equal(ajaxChapters[0].title, 'The Youth Reset');
+    assert.equal(ajaxChapters[1].title, 'European Breakthrough');
+
+    // Reorder chapters
+    assert.equal(await saveChronicleChaptersOrder('Ajax', [ch2.id, ch1.id]), true);
+    const reordered = await listChronicleChapters('Ajax');
+    assert.equal(reordered[0].id, ch2.id);
+    assert.equal(reordered[1].id, ch1.id);
+
+    // Edit chapter
+    await putChronicleChapter({ ...ch1, title: 'The Youth Reset (Edited)' });
+    const afterEdit = await listChronicleChapters('Ajax');
+    assert.equal(afterEdit.find((c) => c.id === ch1.id)?.title, 'The Youth Reset (Edited)');
+
+    // Delete chapter
+    assert.equal(await deleteChronicleChapter(ch1.id), true);
+    const afterDelete = await listChronicleChapters('Ajax');
+    assert.equal(afterDelete.length, 1);
+    assert.equal(afterDelete[0].id, ch2.id);
+
+    // PSV chapter remains untouched
+    const psvChapters = await listChronicleChapters('PSV');
+    assert.equal(psvChapters.length, 1);
+
+    // Club-scoped clear
+    assert.equal(await clearChronicleChapters('Ajax'), true);
+    assert.equal((await listChronicleChapters('Ajax')).length, 0);
+    assert.equal((await listChronicleChapters('PSV')).length, 1);
+    assert.equal(normalizeChronicleClubScope('  KVV Zelzate!  '), 'kvv_zelzate');
+  } finally {
+    mock.restore();
+  }
+});
+
+test('R370: enrichChronicleChapters auto-detects milestones and enforces zero raw CA/PA', () => {
+  const snapStart = createSaveHistoryPoint({
+    saveName: 'ajax_aug.fm',
+    inGameDate: '01/08/2026',
+    clubName: 'Ajax',
+    balanceNum: 12_000_000,
+    leaguePosition: 6,
+    played: 2,
+    won: 1,
+    drawn: 0,
+    lost: 1,
+    points: 3,
+    goalsFor: 3,
+    goalsAgainst: 2,
+    players: [
+      makePlayer({ uid: 1001, name: 'Jorrel Hato', ability: 4.0 }),
+      makePlayer({
+        uid: 1002,
+        name: 'Steven Bergwijn',
+        position: 'AML',
+        ability: 3.5,
+        marketValue: 22_500_000,
+      }),
+    ],
+  });
+
+  const snapEnd = createSaveHistoryPoint({
+    saveName: 'ajax_may.fm',
+    inGameDate: '18/05/2027',
+    clubName: 'Ajax',
+    balanceNum: 30_400_000,
+    leaguePosition: 2,
+    played: 34,
+    won: 22,
+    drawn: 5,
+    lost: 7,
+    points: 71,
+    goalsFor: 68,
+    goalsAgainst: 31,
+    players: [
+      makePlayer({ uid: 1001, name: 'Jorrel Hato', ability: 4.5 }),
+      makePlayer({
+        uid: 1003,
+        name: 'Mika Godts',
+        position: 'AML',
+        ability: 4.5,
+        marketValue: 4_200_000,
+      }),
+    ],
+  });
+
+  const matches: MatchLogEntry[] = [
+    makeMatch({ id: 'm1', date: '15/09/2026', opponent: 'NEC', score: '5-0', result: 'W' }),
+    makeMatch({ id: 'm2', date: '22/09/2026', opponent: 'AZ', score: '2-0', result: 'W' }),
+    makeMatch({ id: 'm3', date: '01/10/2026', opponent: 'Feyenoord', score: '1-1', result: 'D' }),
+    makeMatch({ id: 'm4', date: '10/10/2026', opponent: 'Utrecht', score: '3-0', result: 'W' }),
+    // Friendly should be ignored
+    makeMatch({
+      id: 'm5',
+      date: '12/08/2026',
+      opponent: 'Friendly FC',
+      competition: 'Friendly',
+      score: '9-0',
+      result: 'W',
+    }),
+  ];
+
+  const chapter: ChronicleChapter = {
+    id: 'ch-1',
+    clubScope: 'ajax',
+    title: 'The Youth Reset',
+    kicker: '2026/27 · Rebuild',
+    pullQuote: 'We trusted academy graduates.',
+    body: 'Committed to a 4-2-3-1 high-press.',
+    startDate: '01/07/2026',
+    endDate: '31/05/2027',
+    sortOrder: 0,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: '2027-05-18T00:00:00Z',
+  };
+
+  const enriched = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters: [chapter],
+    snapshots: [snapEnd, snapStart],
+    matches,
+    currencySymbol: '€',
+  });
+
+  assert.equal(enriched.length, 1);
+  const item = enriched[0];
+  assert.equal(item.snapshotCount, 2);
+  assert.deepEqual(item.leaguePositionSwing, { from: 6, to: 2, delta: 4 });
+  assert.equal(item.longestUnbeatenRun, 4);
+  assert.equal(item.biggestWin?.opponent, 'NEC');
+  assert.equal(item.biggestWin?.score, '5-0');
+  assert.equal(item.record.cleanSheets, 3);
+  assert.equal(item.arrivals.length, 1);
+  assert.equal(item.arrivals[0].name, 'Mika Godts');
+  assert.equal(item.arrivals[0].abilityStars, '4.5★');
+  assert.equal(item.departures.length, 1);
+  assert.equal(item.departures[0].name, 'Steven Bergwijn');
+  assert.equal(item.balanceChange?.delta, 18_400_000);
+  assert.ok(
+    item.milestones.some((m) => m.id === 'league_swing' && /Climbed 4 places/.test(m.label)),
+  );
+  assert.ok(
+    item.milestones.some((m) => m.id === 'unbeaten_run' && /4-Match Unbeaten Run/.test(m.label)),
+  );
+  assert.ok(item.milestones.some((m) => m.id === 'biggest_win' && /5-0 vs NEC/.test(m.label)));
+  assert.ok(item.milestones.some((m) => m.id === 'clean_sheets' && /3 Clean Sheets/.test(m.label)));
+  assert.ok(
+    item.milestones.some(
+      (m) => m.id === 'squad_turnover' && /1 Arrival · 1 Departure/.test(m.label),
+    ),
+  );
+  assert.ok(item.milestones.some((m) => m.id === 'balance_change' && /€/.test(m.label)));
+
+  const serialized = JSON.stringify(item);
+  assert.doesNotMatch(serialized, /\b(rawCa|rawPa|currentAbility|potentialAbility)\b/i);
+});
+
+test('R370: HTML exports escape malicious strings, stay offline self-contained, and Markdown formats cleanly with zero raw CA/PA', () => {
+  assert.equal(
+    escapeHtml(`<script>alert("x'&")</script>`),
+    '&lt;script&gt;alert(&quot;x&#39;&amp;&quot;)&lt;/script&gt;',
+  );
+
+  const xssClub = 'Ajax <script>alert(1)</script>';
+  const players = [
+    makePlayer({ name: 'Jorrel <img onerror=alert(2)> Hato', goals: 12, xG: 8.4, rating: 7.64 }),
+  ];
+  const matches = [makeMatch({ opponent: 'NEC "Rivals"' })];
+  const recap = buildSeasonRecapReport({
+    clubName: xssClub,
+    saveDate: '18/05/2027',
+    players,
+    matches,
+    currencySymbol: '€',
+  });
+
+  const recapHtml = buildSeasonRecapHtml(recap);
+  assert.doesNotMatch(recapHtml, /<script>alert\(1\)<\/script>/i);
+  assert.doesNotMatch(recapHtml, /<img onerror=/i);
+  assert.match(recapHtml, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(recapHtml, /<style>/);
+  assert.doesNotMatch(
+    recapHtml,
+    /https?:\/\//i,
+    'Offline HTML export must make zero external network requests',
+  );
+  assert.doesNotMatch(recapHtml, /\b(CA|PA)\s*[:=]\s*\d+/);
+
+  const recapMd = buildSeasonRecapMarkdown(recap);
+  assert.match(recapMd, /# Ajax <script>alert\(1\)<\/script> — Season Recap & Awards/);
+  assert.match(recapMd, /## Competitive Record/);
+  assert.match(recapMd, /## Season Awards/);
+  assert.doesNotMatch(recapMd, /\b(rawCa|rawPa|CA\/PA)\b/i);
+
+  const chapter: ChronicleChapter = {
+    id: 'ch-xss',
+    clubScope: 'ajax',
+    title: '<b>Bold Era</b>',
+    kicker: '2026/27',
+    pullQuote: 'Quote with <script>evil()</script>',
+    body: 'Paragraph 1\n\nParagraph 2 with "quotes" & <tags>',
+    startDate: '',
+    endDate: '',
+    sortOrder: 0,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: '2027-05-18T00:00:00Z',
+  };
+  const enriched = enrichChronicleChapters({
+    clubName: xssClub,
+    chapters: [chapter],
+    snapshots: [],
+    matches,
+    recapReport: recap,
+    currencySymbol: '€',
+  });
+
+  const chronicleHtml = buildSaveChronicleHtml({
+    clubName: xssClub,
+    saveDate: '18/05/2027',
+    chapters: enriched,
+    recap,
+  });
+  assert.doesNotMatch(chronicleHtml, /<script>evil\(\)<\/script>/i);
+  assert.doesNotMatch(chronicleHtml, /<b>Bold Era<\/b>/i);
+  assert.match(chronicleHtml, /&lt;b&gt;Bold Era&lt;\/b&gt;/);
+  assert.doesNotMatch(chronicleHtml, /https?:\/\//i);
+
+  const chronicleMd = buildSaveChronicleMarkdown({
+    clubName: 'Ajax',
+    saveDate: '18/05/2027',
+    chapters: enriched,
+    recap,
+  });
+  assert.match(chronicleMd, /# Ajax — Save Chronicle/);
+  assert.match(chronicleMd, /## <b>Bold Era<\/b>/);
+  assert.match(chronicleMd, /> "Quote with <script>evil\(\)<\/script>"/);
+
+  assert.equal(
+    buildChronicleExportFilename('Ajax Amsterdam', '18/05/2027', 'save-chronicle', 'html'),
+    'fm27-ajax-amsterdam-18-05-2027-save-chronicle.html',
+  );
+  assert.equal(
+    buildChronicleExportFilename('Ajax', '18/05/2027', 'season-recap', 'md'),
+    'fm27-ajax-18-05-2027-season-recap.md',
+  );
+
+  // REPORT_KINDS and reportExport integration
+  assert.ok(REPORT_KINDS.includes('season_recap'));
+  assert.ok(REPORT_KINDS.includes('save_chronicle'));
+  assert.equal(REPORT_LABELS.season_recap, 'Season Recap');
+  assert.equal(REPORT_LABELS.save_chronicle, 'Save Chronicle');
+
+  const recapRows = buildReportRows('season_recap', {
+    clubName: 'Ajax',
+    saveDate: '18/05/2027',
+    players,
+    matches,
+    seasonRecap: recap,
+  });
+  assert.equal(recapRows[0][0], 'Award');
+  assert.ok(recapRows.length > 1);
+
+  const chronicleRows = buildReportRows('save_chronicle', {
+    clubName: 'Ajax',
+    saveDate: '18/05/2027',
+    players,
+    matches,
+    chronicleChapters: enriched,
+  });
+  assert.equal(chronicleRows[0][0], 'Chapter');
+  assert.equal(chronicleRows.length, 2);
+
+  const recapCard = buildReportCardModel(
+    { clubName: 'Ajax', saveDate: '18/05/2027', players, matches, seasonRecap: recap },
+    'season_recap',
+  );
+  assert.equal(recapCard.title, 'Season Recap report');
+
+  const chronicleCard = buildReportCardModel(
+    { clubName: 'Ajax', saveDate: '18/05/2027', players, matches, chronicleChapters: enriched },
+    'save_chronicle',
+  );
+  assert.equal(chronicleCard.title, 'Save Chronicle report');
+
+  const csv = buildReportCsv('save_chronicle', {
+    clubName: 'Ajax',
+    saveDate: '18/05/2027',
+    players,
+    matches,
+    chronicleChapters: enriched,
+  });
+  assert.match(csv, /Chapter,Kicker,Date Range/);
+});

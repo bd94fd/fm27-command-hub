@@ -165,6 +165,11 @@ const SeasonRecapAwardsCard = lazy(() =>
     default: m.SeasonRecapAwardsCard,
   })),
 );
+const SaveChroniclePanel = lazy(() =>
+  import('./SaveChroniclePanel').then((m) => ({
+    default: m.SaveChroniclePanel,
+  })),
+);
 
 const FmUploadProgressCard = lazy(() =>
   import('./FmUploadProgressCard').then((m) => ({
@@ -2258,6 +2263,20 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   fmFilesToSend: [],
                 });
               }}
+            />
+            <SaveChroniclePanel
+              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+              saveDate={hydratedFmSave?.saveDateLabel || '--'}
+              players={players}
+              matches={matches}
+              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+              bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+              runwayLabel={
+                hydratedFmSave?.financialRunway?.status
+                  ? `Runway: ${hydratedFmSave.financialRunway.status}`
+                  : null
+              }
+              refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
             />
             <SaveSnapshotDiffPanel
               refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
