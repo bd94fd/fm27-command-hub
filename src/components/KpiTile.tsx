@@ -59,7 +59,10 @@ export const KpiTile: React.FC<KpiTileProps> = ({
     <div className="flex items-center justify-between gap-1.5 min-w-0">
       <div className="flex items-center gap-1.5 min-w-0 flex-1 type-label text-slate-500 dark:text-slate-400 leading-tight">
         {icon && <span className="shrink-0">{icon}</span>}
-        <span className="truncate" title={typeof label === 'string' ? label : undefined}>
+        <span
+          className="whitespace-normal sm:truncate"
+          title={typeof label === 'string' ? label : undefined}
+        >
           {label}
         </span>
       </div>

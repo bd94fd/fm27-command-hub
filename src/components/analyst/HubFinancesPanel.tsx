@@ -15,13 +15,15 @@ const FinancesStat: React.FC<{
   value: string;
   hint?: string;
   valueClassName?: string;
-}> = ({ label, value, hint, valueClassName }) => (
+  className?: string;
+}> = ({ label, value, hint, valueClassName, className }) => (
   <KpiTile
     size="primary"
     label={label}
     value={value}
     sublabel={hint}
     valueClassName={valueClassName || 'text-slate-900 dark:text-white'}
+    className={className}
   />
 );
 
@@ -57,9 +59,16 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     [players, saveDate, financesPanel],
   );
 
+  const hasAvgNetTile = ledger.monthCount > 1;
+  const hasScoutingBudgetTile = Boolean(
+    financesPanel.cash.scoutingBudgetLabel && financesPanel.cash.scoutingBudgetLabel !== '--',
+  );
+  const runwaySpansMobileRow = !hasAvgNetTile && !hasScoutingBudgetTile;
+  const scoutingSpansMobileRow = hasAvgNetTile && hasScoutingBudgetTile;
+
   return (
     <section
-      aria-labelledby="hub-finances-heading"
+      aria-label="Club Finances"
       className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -68,12 +77,12 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             level={2}
             scale="section"
             id="hub-finances-heading"
-            className="text-slate-900 dark:text-white flex items-center gap-2"
+            className="hidden md:flex text-slate-900 dark:text-white items-center gap-2"
           >
             <Wallet className="h-4 w-4 text-amber-500 dark:text-amber-400 shrink-0" />
             Club Finances
           </SectionHeading>
-          <p className="type-body text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="type-body text-slate-500 dark:text-slate-400 md:mt-0.5">
             Cash, payroll &amp; sponsorship from your save — the same figures the Analyst uses.
           </p>
         </div>
@@ -120,7 +129,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                 : 'text-emerald-600 dark:text-emerald-300'
             }
           />
-          {ledger.monthCount > 1 && (
+          {hasAvgNetTile && (
             <FinancesStat
               label={`${ledger.monthCount}-Mo Avg Net`}
               value={financesPanel.cash.averageMonthlyNetLabel}
@@ -140,6 +149,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
           <FinancesStat
             label="Financial Runway"
             value={financesPanel.cash.runwayLabel}
+            className={runwaySpansMobileRow ? 'col-span-2 sm:col-span-1' : undefined}
             valueClassName={
               financesPanel.cash.runwayStatus === 'Critical'
                 ? 'text-rose-600 dark:text-rose-300'
@@ -148,13 +158,13 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
                   : 'text-emerald-600 dark:text-emerald-300'
             }
           />
-          {financesPanel.cash.scoutingBudgetLabel &&
-            financesPanel.cash.scoutingBudgetLabel !== '--' && (
-              <FinancesStat
-                label="Scouting Budget"
-                value={financesPanel.cash.scoutingBudgetLabel}
-              />
-            )}
+          {hasScoutingBudgetTile && (
+            <FinancesStat
+              label="Scouting Budget"
+              value={financesPanel.cash.scoutingBudgetLabel!}
+              className={scoutingSpansMobileRow ? 'col-span-2 sm:col-span-1' : undefined}
+            />
+          )}
         </KpiStrip>
         {financesPanel.cash.runwayWarning && (
           <p

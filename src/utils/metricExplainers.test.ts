@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MetricInfoPopover } from '../components/MetricInfoPopover';
 import {
   ANALYST_LEVEL_OPTIONS,
   getAnalystLevelOption,
@@ -133,4 +136,15 @@ test('R274: METRIC_EXPLAINERS.meta_score matches metaScoreEngine top-5 outfield 
   assert.match(kb, /item\.patchNote/);
   assert.match(popover, /entry\.verificationTier/);
   assert.match(popover, /entry\.patchNote/);
+});
+
+test('R330: MetricInfoPopover enforces 44x44px mobile touch target on Explain Cash Runway trigger', () => {
+  const popover = readSrc('src/components/MetricInfoPopover.tsx');
+  assert.match(popover, /min-h-\[44px\]\s+min-w-\[44px\]/);
+
+  const html = renderToStaticMarkup(
+    React.createElement(MetricInfoPopover, { metricId: 'cash_runway' }),
+  );
+  assert.match(html, /aria-label="Explain Cash Runway"/);
+  assert.match(html, /min-h-\[44px\]\s+min-w-\[44px\]/);
 });
