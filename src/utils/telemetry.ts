@@ -12,6 +12,7 @@
 import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
 import {
   isUsageSignalsEnabled,
+  registerUsageSignalTelemetrySink,
   subscribeUsageSignalsPreference,
   USAGE_QUEUE_LIMIT,
 } from './usageSignals';
@@ -114,6 +115,7 @@ let queuedExceptions: QueuedSentryException[] = [];
 let pendingSentryInit: (() => void) | null = null;
 let pendingPostHogInit: (() => void) | null = null;
 let unsubscribePreferenceListener: (() => void) | null = null;
+let unregisterUsageSignalBridge: (() => void) | null = null;
 
 function clearQueuedEvents(): void {
   queuedEvents = [];
@@ -224,6 +226,23 @@ function ensurePreferenceSubscription(): void {
   unsubscribePreferenceListener = subscribeUsageSignalsPreference(() => {
     syncPrivacyPreference();
   });
+}
+
+/**
+ * Bridge first-party usage signals (`section_view` / `feature_open`) into the
+ * PostHog event stream via a one-way registered sink, avoiding a circular
+ * import between `telemetry.ts` and `usageSignals.ts`.
+ */
+export function installUsageSignalTelemetryBridge(): () => void {
+  if (!unregisterUsageSignalBridge) {
+    unregisterUsageSignalBridge = registerUsageSignalTelemetrySink((event, properties) => {
+      captureEvent(event, properties);
+    });
+  }
+  return () => {
+    unregisterUsageSignalBridge?.();
+    unregisterUsageSignalBridge = null;
+  };
 }
 
 /**
@@ -494,4 +513,6 @@ export function resetTelemetryStateForTests(): void {
   pendingPostHogInit = null;
   unsubscribePreferenceListener?.();
   unsubscribePreferenceListener = null;
+  unregisterUsageSignalBridge?.();
+  unregisterUsageSignalBridge = null;
 }

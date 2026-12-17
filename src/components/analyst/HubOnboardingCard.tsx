@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
@@ -14,6 +14,7 @@ import {
   SQUAD_VIEW_EXPORT_TIP,
 } from '../../utils/onboardingCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
+import { captureEvent } from '../../utils/telemetry';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
@@ -51,6 +52,14 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
     decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsServerWarning);
+  const hasTrackedOnboardingViewRef = useRef(false);
+
+  useEffect(() => {
+    if (hasTrackedOnboardingViewRef.current) return;
+    hasTrackedOnboardingViewRef.current = true;
+    const safeDecodeTarget = decodeTarget === 'server' ? 'server' : 'local';
+    captureEvent('onboarding_viewed', { decode_target: safeDecodeTarget });
+  }, [decodeTarget]);
 
   useEffect(() => {
     if (needsServerWarning) {

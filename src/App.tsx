@@ -722,6 +722,7 @@ function CommandHubApp() {
       selectTab('sync');
       return;
     }
+    captureEvent('import_started', { entry_point: 'quick_sync' });
     quickFmFileInputRef.current?.click();
   }, [backgroundSyncStatus, selectTab, setMobileHomeOpen]);
 

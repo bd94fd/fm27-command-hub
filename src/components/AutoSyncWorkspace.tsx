@@ -1,4 +1,5 @@
 import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import { useFmFileIngest, type FailedFmImportState } from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
@@ -829,6 +830,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   };
 
   const handleWelcomeImportClick = () => {
+    captureEvent('import_started', { entry_point: 'onboarding' });
     if (decodeTarget === 'local') {
       void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
     }

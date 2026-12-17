@@ -41,6 +41,33 @@ import type { AnalystDispatch, AttachedFmFile } from './useAnalystDispatch';
 import type { InterimRollbackReason } from './useFmSaveImport';
 
 export type FmImportFallbackMode = 'local' | 'fast_sync';
+export type ImportFileKind = 'fm_save' | 'squad_view' | 'image' | 'unsupported';
+export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
+export type SquadViewFailureReason = 'missing_columns' | 'no_player_rows' | 'parse_error';
+
+export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.fm')) return 'fm_save';
+  if (
+    lower.endsWith('.csv') ||
+    lower.endsWith('.html') ||
+    lower.endsWith('.htm') ||
+    lower.endsWith('.rtf') ||
+    lower.endsWith('.txt')
+  ) {
+    return 'squad_view';
+  }
+  if (file.type.startsWith('image/')) return 'image';
+  return 'unsupported';
+}
+
+function resolveSquadViewFileFormat(lowerFileName: string): SquadViewFileFormat {
+  if (lowerFileName.endsWith('.csv')) return 'csv';
+  if (lowerFileName.endsWith('.html')) return 'html';
+  if (lowerFileName.endsWith('.htm')) return 'htm';
+  if (lowerFileName.endsWith('.rtf')) return 'rtf';
+  return 'txt';
+}
 
 export interface FailedFmImportState {
   file: File;
@@ -172,8 +199,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
 
     for (const file of files) {
       const lower = file.name.toLowerCase();
+      const fileKind = classifyImportFileKind(file);
+      captureEvent('import_started', {
+        entry_point: 'file_ingest',
+        file_kind: fileKind,
+      });
 
-      if (lower.endsWith('.fm')) {
+      if (fileKind === 'fm_save') {
         // Uploading to a server that cannot be reached used to end in "this is
         // not a valid save", which sends the user to fix a file that is fine.
         if (routeTarget === 'server' && !isDeviceOnline) {
@@ -482,13 +514,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           });
           setChatError(resolved.message);
         }
-      } else if (
-        lower.endsWith('.csv') ||
-        lower.endsWith('.html') ||
-        lower.endsWith('.htm') ||
-        lower.endsWith('.rtf') ||
-        lower.endsWith('.txt')
-      ) {
+      } else if (fileKind === 'squad_view') {
+        const fileFormat = resolveSquadViewFileFormat(lower);
         try {
           const [text, { parseFmStructuredExport }] = await Promise.all([
             file.text(),
@@ -525,6 +552,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             });
           }
           if (parsed.parsedPlayers.length === 0) {
+            const failureReason: SquadViewFailureReason =
+              parsed.validation.status === 'missing_columns' ? 'missing_columns' : 'no_player_rows';
+            captureEvent('squad_view_import_failed', {
+              file_format: fileFormat,
+              failure_reason: failureReason,
+            });
             const headersHint =
               parsed.validation.detectedHeaders.length > 0
                 ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
@@ -550,6 +583,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               },
             ]);
           } else {
+            trackFeatureOpen('squad_view_import');
+            captureEvent('squad_view_imported', {
+              file_format: fileFormat,
+              player_count: parsed.parsedPlayers.length,
+              attribute_coverage_count: parsed.attributeCoverageCount,
+              has_wages: parsed.hasWagesSynced,
+            });
             const playerLabel =
               parsed.parsedPlayers.length === 1
                 ? '1 player'
@@ -576,19 +616,22 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             ]);
           }
         } catch (err: unknown) {
-          const fileType = lower.slice(lower.lastIndexOf('.') + 1);
+          captureEvent('squad_view_import_failed', {
+            file_format: fileFormat,
+            failure_reason: 'parse_error',
+          });
           try {
             captureException(err, {
               transport: 'local',
               stage: 'export_import',
-              fileType,
+              fileType: fileFormat,
             });
           } catch {
             // Telemetry failures must never break file import fallbacks.
           }
           setChatError(`Could not parse ${file.name}.`);
         }
-      } else if (file.type.startsWith('image/')) {
+      } else if (fileKind === 'image') {
         try {
           const { compressImageFile } = await import('../utils/imageCompression');
           const compressed = await compressImageFile(file);

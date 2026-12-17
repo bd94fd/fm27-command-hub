@@ -25,6 +25,7 @@ export type UsageSection = (typeof USAGE_SECTIONS)[number];
 export const USAGE_FEATURES = [
   'analyst_prompt',
   'save_import',
+  'squad_view_import',
   'backup_export',
   'backup_restore',
   'share_open',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  classifyImportFileKind,
   resolveFailedFmImportFallbackModes,
   useFmFileIngest,
   type FailedFmImportState,
@@ -17,7 +18,13 @@ import {
   resetTelemetryStateForTests,
   type SentryCaptureContext,
 } from '../utils/telemetry.ts';
-import { resetUsageSignalStateForTests, type UsageStorage } from '../utils/usageSignals.ts';
+import {
+  resetUsageSignalStateForTests,
+  setUsageSignalsEnabled,
+  takeQueuedUsageSignals,
+  USAGE_PREFERENCE_STORAGE_KEY,
+  type UsageStorage,
+} from '../utils/usageSignals.ts';
 
 /**
  * The intake reacts to what the user drops before it decodes anything, so the
@@ -1118,6 +1125,226 @@ test('R296: useFmFileIngest reports save, structured export, and image import fa
     });
   } finally {
     globalThis.fetch = originalFetch;
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const restoreProp = (key: string, desc: PropertyDescriptor | undefined) => {
+      if (desc) {
+        Object.defineProperty(globalThis, key, desc);
+      } else {
+        delete (globalThis as Record<string, unknown>)[key];
+      }
+    };
+    restoreProp('window', originalWindowDesc);
+    restoreProp('localStorage', originalLocalStorageDesc);
+    restoreProp('navigator', originalNavigatorDesc);
+  }
+});
+
+test('R297: classifyImportFileKind maps every supported and unsupported file type to allowlisted kinds', () => {
+  assert.equal(classifyImportFileKind({ name: 'Career.FM', type: '' }), 'fm_save');
+  assert.equal(classifyImportFileKind({ name: 'squad.csv', type: 'text/csv' }), 'squad_view');
+  assert.equal(classifyImportFileKind({ name: 'squad.html', type: 'text/html' }), 'squad_view');
+  assert.equal(classifyImportFileKind({ name: 'squad.htm', type: 'text/html' }), 'squad_view');
+  assert.equal(
+    classifyImportFileKind({ name: 'squad.rtf', type: 'application/rtf' }),
+    'squad_view',
+  );
+  assert.equal(classifyImportFileKind({ name: 'squad.txt', type: 'text/plain' }), 'squad_view');
+  assert.equal(classifyImportFileKind({ name: 'tactics.png', type: 'image/png' }), 'image');
+  assert.equal(
+    classifyImportFileKind({ name: 'notes.pdf', type: 'application/pdf' }),
+    'unsupported',
+  );
+});
+
+test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit import_started, squad_view_imported / squad_view_import_failed, and squad_view_import usage signal with zero PII', async () => {
+  const originalWindowDesc = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  const values = new Map<string, string>();
+  const storage: UsageStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+  };
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: storage },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+
+  const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  await initTelemetry(
+    { posthogKey: 'phc_r297_ingest_key' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          posthogEvents.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(makeOptions(captured));
+
+    // 1. Valid CSV -> import_started + squad_view_imported + squad_view_import usage signal
+    const validCsv = new File(
+      [
+        [
+          'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin',
+          'Alex Mercer,ST (C),KVV Zelzate,"£1,200 p/w",14,13,11,15',
+          'Lukas Weber,M (C),KVV Zelzate,"£800 p/w",12,15,14,10',
+        ].join('\n'),
+      ],
+      'KVV_Zelzate_Secret_Squad.csv',
+      { type: 'text/csv' },
+    );
+    await ingest([validCsv]);
+
+    // 2. Valid HTML, HTM, RTF, TXT -> each emits import_started + squad_view_imported with matching file_format
+    const htmlTable = [
+      '<table><tr><th>Name</th><th>Pos</th><th>Pac</th><th>Sta</th><th>Pas</th><th>Fin</th></tr>',
+      '<tr><td>Jonas Lind</td><td>D (C)</td><td>12</td><td>14</td><td>11</td><td>8</td></tr></table>',
+    ].join('');
+    const rtfText = [
+      '| Name       | Pos   | Pac | Sta | Pas | Fin |',
+      '| ---------- | ----- | --- | --- | --- | --- |',
+      '| Marc Rossi | M (C) | 13  | 14  | 15  | 10  |',
+    ].join('\n');
+
+    await ingest([
+      new File([htmlTable], 'secret_club.html', { type: 'text/html' }),
+      new File([htmlTable], 'secret_club.htm', { type: 'text/html' }),
+      new File([rtfText], 'secret_club.rtf', { type: 'application/rtf' }),
+      new File([rtfText], 'secret_club.txt', { type: 'text/plain' }),
+    ]);
+
+    // 3. Zero-player validation (missing_columns)
+    await ingest([
+      new File(['Club,Date,Competition\nKVV Zelzate,12/10/2027,League'], 'bad_columns.csv', {
+        type: 'text/csv',
+      }),
+    ]);
+
+    // 4. Zero-player validation (no_player_rows)
+    await ingest([
+      new File(['Name,Pos,Pac,Sta,Pas,Fin\n'], 'empty_rows.txt', {
+        type: 'text/plain',
+      }),
+    ]);
+
+    // 5. Parse error
+    const brokenRtf = makeFile('broken_export.rtf', 'application/rtf');
+    Object.defineProperty(brokenRtf, 'text', {
+      value: async () => {
+        throw new Error('Malformed RTF stream for KVV Zelzate');
+      },
+    });
+    await ingest([brokenRtf]);
+
+    // 6. Unsupported file -> import_started with file_kind: 'unsupported'
+    await ingest([makeFile('private_notes.pdf', 'application/pdf')]);
+
+    // Verify all 5 formats emitted squad_view_imported
+    const importedEvents = posthogEvents.filter((e) => e.event === 'squad_view_imported');
+    assert.equal(importedEvents.length, 5);
+    assert.deepEqual(
+      importedEvents.map((e) => e.properties?.file_format),
+      ['csv', 'html', 'htm', 'rtf', 'txt'],
+    );
+    assert.deepEqual(importedEvents[0].properties, {
+      file_format: 'csv',
+      player_count: 2,
+      attribute_coverage_count: 4,
+      has_wages: true,
+    });
+    assert.equal(importedEvents[1].properties?.has_wages, false);
+
+    // Verify failure events
+    const failedEvents = posthogEvents.filter((e) => e.event === 'squad_view_import_failed');
+    assert.deepEqual(
+      failedEvents.map((e) => e.properties),
+      [
+        { file_format: 'csv', failure_reason: 'missing_columns' },
+        { file_format: 'txt', failure_reason: 'no_player_rows' },
+        { file_format: 'rtf', failure_reason: 'parse_error' },
+      ],
+    );
+
+    // Verify import_started events
+    const startedEvents = posthogEvents.filter((e) => e.event === 'import_started');
+    assert.equal(startedEvents.length, 9);
+    assert.deepEqual(startedEvents[0].properties, {
+      entry_point: 'file_ingest',
+      file_kind: 'squad_view',
+    });
+    assert.deepEqual(startedEvents[8].properties, {
+      entry_point: 'file_ingest',
+      file_kind: 'unsupported',
+    });
+
+    // Verify squad_view_import usage signals were queued for all 5 successful imports
+    const usageSignals = takeQueuedUsageSignals();
+    assert.equal(
+      usageSignals.filter((s) => s.name === 'feature_open' && s.feature === 'squad_view_import')
+        .length,
+      5,
+    );
+
+    // Verify ZERO PII in any captured PostHog event
+    const serialized = JSON.stringify(posthogEvents);
+    assert.doesNotMatch(
+      serialized,
+      /KVV_Zelzate|KVV Zelzate|Alex Mercer|Lukas Weber|Jonas Lind|Marc Rossi|secret_club|private_notes|bad_columns|broken_export/i,
+    );
+
+    // Verify opt-out / DNT / GPC produces zero new events
+    const countBeforeOptOut = posthogEvents.length;
+    storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+    setUsageSignalsEnabled(false);
+    await ingest([validCsv]);
+    assert.equal(posthogEvents.length, countBeforeOptOut);
+
+    setUsageSignalsEnabled(true);
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { doNotTrack: '1' },
+      configurable: true,
+      writable: true,
+    });
+    await ingest([validCsv]);
+    assert.equal(posthogEvents.length, countBeforeOptOut);
+
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { globalPrivacyControl: true },
+      configurable: true,
+      writable: true,
+    });
+    await ingest([validCsv]);
+    assert.equal(posthogEvents.length, countBeforeOptOut);
+  } finally {
+    __resetFeedbackBusForTests();
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
     const restoreProp = (key: string, desc: PropertyDescriptor | undefined) => {

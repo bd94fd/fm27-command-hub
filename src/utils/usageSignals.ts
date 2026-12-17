@@ -12,6 +12,9 @@ import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { hubAuthFetch } from './hubAuth';
 import {
   USAGE_SIGNAL_VERSION,
+  isUsageFeature,
+  isUsageSection,
+  isUsageTransport,
   type UsageFeature,
   type UsageSection,
   type UsageSignal,
@@ -37,10 +40,25 @@ export type UsageSignalInput =
 
 export type UsageSender = (events: UsageSignal[]) => Promise<boolean>;
 
+export type UsageSignalTelemetryEvent = 'section_viewed' | 'feature_opened';
+
+export type UsageSignalTelemetryProperties = {
+  section?: UsageSection;
+  feature?: UsageFeature;
+  transport?: UsageTransport;
+  app_version: string;
+};
+
+export type UsageSignalTelemetrySink = (
+  event: UsageSignalTelemetryEvent,
+  properties: UsageSignalTelemetryProperties,
+) => void;
+
 let currentSection: UsageSection | null = null;
 let lastTrackedSection: UsageSection | null = null;
 let queue: UsageSignal[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let telemetrySink: UsageSignalTelemetrySink | null = null;
 const preferenceListeners = new Set<() => void>();
 
 export function hasPrivacyOptOutSignal(): boolean {
@@ -135,12 +153,50 @@ function enqueue(signal: UsageSignal): void {
   scheduleFlush();
 }
 
+export function registerUsageSignalTelemetrySink(
+  sink: UsageSignalTelemetrySink | null,
+): () => void {
+  telemetrySink = sink;
+  return () => {
+    if (telemetrySink === sink) {
+      telemetrySink = null;
+    }
+  };
+}
+
+function forwardSignalToTelemetrySink(signal: UsageSignal): void {
+  if (!telemetrySink || !isUsageSignalsEnabled()) return;
+  try {
+    if (signal.name === 'section_view' && isUsageSection(signal.section)) {
+      telemetrySink('section_viewed', {
+        section: signal.section,
+        app_version: signal.appVersion,
+      });
+      return;
+    }
+    if (signal.name === 'feature_open' && isUsageFeature(signal.feature)) {
+      const properties: UsageSignalTelemetryProperties = {
+        feature: signal.feature,
+        app_version: signal.appVersion,
+      };
+      if (isUsageTransport(signal.transport)) {
+        properties.transport = signal.transport;
+      }
+      telemetrySink('feature_opened', properties);
+    }
+  } catch {
+    // Telemetry sink failures must never interrupt usage signal tracking.
+  }
+}
+
 export function trackSectionView(section: UsageSection, options: { force?: boolean } = {}): void {
   currentSection = section;
   if (!isUsageSignalsEnabled()) return;
   if (!options.force && lastTrackedSection === section) return;
   lastTrackedSection = section;
-  enqueue(buildUsageSignal({ name: 'section_view', section }));
+  const signal = buildUsageSignal({ name: 'section_view', section });
+  enqueue(signal);
+  forwardSignalToTelemetrySink(signal);
 }
 
 export function trackFeatureOpen(
@@ -148,7 +204,9 @@ export function trackFeatureOpen(
   options: { transport?: UsageTransport; immediate?: boolean } = {},
 ): void {
   if (!isUsageSignalsEnabled()) return;
-  enqueue(buildUsageSignal({ name: 'feature_open', feature, transport: options.transport }));
+  const signal = buildUsageSignal({ name: 'feature_open', feature, transport: options.transport });
+  enqueue(signal);
+  forwardSignalToTelemetrySink(signal);
   if (options.immediate) void flushUsageSignals();
 }
 
@@ -228,5 +286,6 @@ export function resetUsageSignalStateForTests(): void {
   currentSection = null;
   lastTrackedSection = null;
   clearUsageSignalQueue();
+  telemetrySink = null;
   preferenceListeners.clear();
 }

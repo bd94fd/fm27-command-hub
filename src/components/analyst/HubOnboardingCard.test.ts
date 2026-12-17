@@ -68,3 +68,36 @@ test('R244: AutoSyncWorkspace probes /api/fm27/decode-status on [decodeTarget, i
     /<HubOnboardingCard[\s\S]{0,500}serverDecodeAvailable=\{serverDecodeAvailable\}/,
   );
 });
+
+test('R297: HubOnboardingCard emits a single onboarding_viewed event per mount with allowlisted decode_target only', () => {
+  const cardSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/analyst/HubOnboardingCard.tsx'),
+    'utf8',
+  );
+  assert.match(cardSrc, /hasTrackedOnboardingViewRef\s*=\s*useRef\(false\)/);
+  assert.match(
+    cardSrc,
+    /const safeDecodeTarget = decodeTarget === 'server' \? 'server' : 'local';/,
+  );
+  assert.match(
+    cardSrc,
+    /captureEvent\('onboarding_viewed',\s*\{\s*decode_target:\s*safeDecodeTarget\s*\}\);/,
+  );
+});
+
+test('R297: onboarding and quick_sync import CTAs emit allowlisted import_started events', () => {
+  const workspaceSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
+    'utf8',
+  );
+  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  assert.match(
+    workspaceSrc,
+    /const handleWelcomeImportClick = \(\) => \{[\s\S]{0,120}captureEvent\('import_started',\s*\{\s*entry_point:\s*'onboarding'\s*\}\);/,
+  );
+  assert.match(
+    appSrc,
+    /const handleMobileQuickSyncClick = useCallback\(\(\) => \{[\s\S]{0,220}captureEvent\('import_started',\s*\{\s*entry_point:\s*'quick_sync'\s*\}\);/,
+  );
+});
