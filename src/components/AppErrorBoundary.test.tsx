@@ -203,4 +203,27 @@ describe('AppErrorBoundary interactive component tests', () => {
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.equal(closeCalls, 1);
   });
+
+  test('inline mode renders h1 when headingLevel={1} and h2 by default', () => {
+    const { unmount } = render(
+      <AppErrorBoundary scopeLabel="Tactical War Room" headingLevel={1}>
+        <CrashingChild shouldThrow message="Top-level tab crash" />
+      </AppErrorBoundary>,
+    );
+
+    const h1 = screen.getByRole('heading', { level: 1 });
+    assert.equal(h1.textContent, 'Tactical War Room encountered an unexpected data issue');
+    assert.equal(screen.queryByRole('heading', { level: 2 }), null);
+    unmount();
+
+    render(
+      <AppErrorBoundary scopeLabel="Nested Widget">
+        <CrashingChild shouldThrow message="Nested panel crash" />
+      </AppErrorBoundary>,
+    );
+
+    const h2 = screen.getByRole('heading', { level: 2 });
+    assert.equal(h2.textContent, 'Nested Widget encountered an unexpected data issue');
+    assert.equal(screen.queryByRole('heading', { level: 1 }), null);
+  });
 });

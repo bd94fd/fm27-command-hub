@@ -24,6 +24,7 @@ import {
 } from '../utils/errorReport';
 import { redactSensitiveText } from '../utils/errorRedaction';
 import { captureException } from '../utils/telemetry';
+import { SectionHeading } from './ui/SectionHeading';
 
 const OVERLAY_FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -301,6 +302,7 @@ export interface AppErrorBoundaryProps {
   children: ReactNode;
   scopeLabel?: string;
   mode?: 'inline' | 'overlay';
+  headingLevel?: 1 | 2;
   onClose?: () => void;
   onResetTab?: () => void;
   onPauseAutosave?: () => void;
@@ -504,9 +506,9 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div className="space-y-1 min-w-0">
-            <h2 className="text-base font-bold text-white">
+            <SectionHeading level={this.props.headingLevel ?? 2} className="text-white">
               {label} encountered an unexpected data issue
-            </h2>
+            </SectionHeading>
             <p className="text-xs text-slate-300 leading-relaxed">
               Your original <code className="font-mono text-emerald-300">.fm</code> save file on
               disk is completely untouched. You can reload this view immediately or reset the

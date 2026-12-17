@@ -575,7 +575,7 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
 
 test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
   const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
-    'src/components/AppErrorBoundary.tsx': 2,
+    'src/components/AppErrorBoundary.tsx': 1,
     'src/components/AutoSyncWorkspace.tsx': 4,
     'src/components/ClubGovernanceBanner.tsx': 1,
     'src/components/DataQualityPanel.tsx': 4,
@@ -596,7 +596,7 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/SetPiecesAndTraining.tsx': 2,
     'src/components/ShareReportModal.tsx': 5,
     'src/components/SharedReportView.tsx': 4,
-    'src/components/StaffDetailModal.tsx': 6,
+    'src/components/StaffDetailModal.tsx': 1,
     'src/components/analyst/AnalystChatFeed.tsx': 3,
     'src/components/analyst/AnalystLevelPicker.tsx': 2,
     'src/components/analyst/NextMatchBriefingCard.tsx': 1,
