@@ -80,6 +80,44 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
     [players, saveDate, financesPanel],
   );
 
+  const hasDecodedFinances = Boolean(
+    data ||
+    hydratedSave ||
+    financesPanel.cash.balanceAmount !== null ||
+    financesPanel.cash.monthlyNetAmount !== null ||
+    financesPanel.payroll.wagePayrollWeekly !== null ||
+    financesPanel.payroll.wageBudgetWeekly !== null ||
+    financesPanel.payroll.staffPayrollWeekly !== null ||
+    financesPanel.cashflowLedger.monthCount > 0 ||
+    financesPanel.sponsorships.length > 0,
+  );
+
+  if (!hasDecodedFinances) {
+    return (
+      <section
+        aria-label="Club Finances"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-2"
+      >
+        <SectionHeading
+          level={2}
+          scale="section"
+          id="hub-finances-heading"
+          className="text-slate-900 dark:text-white flex items-center gap-2"
+        >
+          <Wallet
+            aria-hidden="true"
+            className="h-4 w-4 text-amber-500 dark:text-amber-400 shrink-0"
+          />
+          Club Finances
+        </SectionHeading>
+        <p className="type-body text-slate-600 dark:text-slate-400">
+          No decoded club finances yet. Import a full .fm save to inspect bank balance, cash runway,
+          weekly payroll, and sponsorship deals.
+        </p>
+      </section>
+    );
+  }
+
   const hasAvgNetTile = ledger.monthCount > 1;
   const hasScoutingBudgetTile = Boolean(
     financesPanel.cash.scoutingBudgetLabel && financesPanel.cash.scoutingBudgetLabel !== '--',

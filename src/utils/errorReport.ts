@@ -16,7 +16,8 @@ import {
   type SafeErrorContextValue,
   type SanitizedErrorDetails,
 } from './errorRedaction.ts';
-import { getCurrentUsageSection } from './usageSignals.ts';
+import { parseShareToken } from '../hooks/useShareSummary.ts';
+import { getCurrentUsageSection, isUsageSignalsEnabled } from './usageSignals.ts';
 
 export const ERROR_REPORT_VERSION = 1;
 
@@ -141,6 +142,12 @@ export function clearLastErrorReport(): void {
 
 export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
   if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
+    return false;
+  }
+  if (parseShareToken(window.location?.search ?? '')) {
+    return false;
+  }
+  if (!isUsageSignalsEnabled()) {
     return false;
   }
   try {

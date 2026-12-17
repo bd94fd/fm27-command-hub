@@ -17,7 +17,10 @@ import { makeComponentHydratedSave, makeComponentSquad } from '../test/component
 import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
 import type { HubPanel } from '../utils/navigationUrl';
 import type { ParsedPlayerDelta } from '../utils/fmFileImporter';
+import { buildClubFinancesPanel } from '../utils/clubFinances';
 import { AutoSyncWorkspace } from './AutoSyncWorkspace';
+import { FinanceScenarioPanel } from './FinanceScenarioPanel';
+import { HubFinancesPanel } from './analyst/HubFinancesPanel';
 
 describe('AutoSyncWorkspace interactive component tests', () => {
   let harness: ComponentTestHarness;
@@ -397,5 +400,165 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       assert.ok(harness.document.getElementById('hub-panel-analyst'));
     });
     await harness.flushMicrotasks(10);
+  });
+
+  test('R390: cold-start Finances shows no-save empty state with actions and does not stack HubOnboardingCard', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    let sampleClicks = 0;
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        hydratedFmSave={null}
+        panel="finances"
+        onTrySampleClub={() => {
+          sampleClicks += 1;
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    assert.equal(harness.document.getElementById('mobile-onboarding-details'), null);
+    assert.equal(harness.document.querySelector('[data-mobile-onboarding-banner="true"]'), null);
+    assert.ok(
+      screen.getByText(
+        /Import a \.fm save file to inspect cash runway, weekly payroll, sponsorship deals, and board objectives\./,
+      ),
+    );
+    assert.equal(screen.queryByText('Bank Balance'), null);
+    assert.equal(screen.queryByText('Weekly Payroll Breakdown'), null);
+    assert.equal(screen.queryByText('Sponsorship Deals'), null);
+
+    assert.ok(screen.getByRole('button', { name: 'Import .fm Save' }));
+    const sampleBtn = screen.getByRole('button', { name: 'Try Sample Club' });
+    fireEvent.click(sampleBtn);
+    assert.equal(sampleClicks, 1);
+    await harness.flushMicrotasks(10);
+  });
+
+  test('R390: Squad View Finances distinguishes squad_view coverage from no save and omits placeholder tiles', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const players = makeComponentSquad();
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={players}
+        currentSaveDate="--"
+        hydratedFmSave={null}
+        panel="finances"
+        onTrySampleClub={() => {}}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    assert.equal(harness.document.getElementById('mobile-onboarding-details'), null);
+    assert.ok(
+      screen.getByText(
+        /Your squad view is loaded, but wage compliance, cash runway projections, sponsorship deals, and board objectives require a full \.fm save\./,
+      ),
+    );
+    assert.ok(screen.getByRole('button', { name: 'Import .fm Save' }));
+    assert.ok(screen.getByRole('button', { name: 'Try Sample Club' }));
+    assert.equal(screen.queryByText('Bank Balance'), null);
+    await harness.flushMicrotasks(10);
+  });
+
+  test('R390: full-save Finances mounts HubFinancesPanel with decoded figures', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload?.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="finances"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText('Cash & Runway'));
+        assert.ok(screen.getByText('Bank Balance'));
+        assert.ok(screen.getByText('Weekly Payroll Breakdown'));
+      },
+      { timeout: 4000 },
+    );
+    assert.equal(
+      screen.queryByText(
+        /Import a \.fm save file to inspect cash runway, weekly payroll, sponsorship deals/,
+      ),
+      null,
+    );
+    await harness.flushMicrotasks(10);
+  });
+
+  test('R390: HubFinancesPanel guards empty state without hydratedSave/data and preserves direct data callers', () => {
+    const { rerender } = render(<HubFinancesPanel hydratedSave={null} players={[]} />);
+
+    assert.ok(screen.getByText(/No decoded club finances yet/));
+    assert.equal(screen.queryByText('Bank Balance'), null);
+    assert.equal(screen.queryByText('Weekly Payroll Breakdown'), null);
+    assert.equal(screen.queryByText('Sponsorship Deals'), null);
+
+    const directData = buildClubFinancesPanel({
+      financesBalance: 500_000,
+      wageBudgetWeekly: 40_000,
+      wagePayrollWeekly: 32_000,
+      currencySymbol: '£',
+      staff: [],
+    });
+
+    rerender(<HubFinancesPanel data={directData} players={[]} />);
+    assert.equal(screen.queryByText(/No decoded club finances yet/), null);
+    assert.ok(screen.getByText('Bank Balance'));
+    assert.ok(screen.getByText('Weekly Payroll Breakdown'));
+  });
+
+  test('R390: FinanceScenarioPanel hides numeric inputs when projection is unavailable and renders them when available', () => {
+    const { rerender } = render(
+      <FinanceScenarioPanel
+        balance={null}
+        monthlyNet={null}
+        monthlyBurnRate={null}
+        wagePayrollWeekly={null}
+        wageBudgetWeekly={null}
+        currencySymbol="£"
+        baselineRunwayMonths={null}
+        baselineRunwayLabel="--"
+      />,
+    );
+
+    assert.equal(harness.document.getElementById('scenario-wage'), null);
+    assert.equal(harness.document.getElementById('scenario-sponsorship'), null);
+    assert.equal(harness.document.getElementById('scenario-fee-out'), null);
+    assert.equal(harness.document.getElementById('scenario-fee-in'), null);
+    assert.ok(screen.getByText(/This save has no decoded/i));
+
+    rerender(
+      <FinanceScenarioPanel
+        balance={500_000}
+        monthlyNet={-25_000}
+        monthlyBurnRate={25_000}
+        wagePayrollWeekly={32_000}
+        wageBudgetWeekly={40_000}
+        currencySymbol="£"
+        baselineRunwayMonths={20}
+        baselineRunwayLabel="20 months"
+      />,
+    );
+
+    assert.ok(harness.document.getElementById('scenario-wage'));
+    assert.ok(harness.document.getElementById('scenario-sponsorship'));
+    assert.ok(harness.document.getElementById('scenario-fee-out'));
+    assert.ok(harness.document.getElementById('scenario-fee-in'));
   });
 });
