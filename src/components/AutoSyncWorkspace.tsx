@@ -600,6 +600,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const importCoverage = resolveImportCoverage({
     hasHydratedFmSave,
     playerCount: players.length,
+    isDemoMode,
   });
 
   // Defer heavy tacticalAnalystContext pre-flight diagnostics off the cold-start paint

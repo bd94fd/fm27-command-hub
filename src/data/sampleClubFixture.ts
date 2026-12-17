@@ -8,7 +8,7 @@
  * browser storage.
  */
 
-import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import { clearedCampaignState, type CampaignState } from '../utils/campaignState';
 
@@ -22,6 +22,7 @@ export interface SampleClubFixture {
   activeShape: FormationPresetKey;
   players: PlayerRecord[];
   matches: MatchLogEntry[];
+  staff?: StaffRecord[];
 }
 
 export const SAMPLE_CLUB_FIXTURE_URL = '/sample-club-fixture.json';
@@ -32,6 +33,7 @@ export function campaignFromSampleClub(fixture: SampleClubFixture): CampaignStat
     ...clearedCampaignState(),
     players: fixture.players,
     matches: fixture.matches,
+    staff: fixture.staff ?? [],
     saveDate: fixture.saveDate,
     nextFixture: fixture.nextFixture,
     leagueStandingSub: fixture.leagueStandingSub,

@@ -320,7 +320,9 @@ export function AppMainContent(props: AppMainContentProps) {
   const importCoverage = resolveImportCoverage({
     hasHydratedFmSave: Boolean(hydratedFmSave),
     playerCount: players.length,
+    isDemoMode,
   });
+  const sampleClubAction = isDemoMode ? undefined : onTrySampleClub;
 
   const hasSave = Boolean(hydratedFmSave || players.length > 0);
   const needsSyncMount =
@@ -558,7 +560,7 @@ export function AppMainContent(props: AppMainContentProps) {
             onSelectPlayer={(player) => onSelectPlayer(player)}
             onAskAnalystPrompt={onAskAnalystPrompt}
             onQuickSync={onQuickSync}
-            onTrySampleClub={onTrySampleClub}
+            onTrySampleClub={sampleClubAction}
             isLoadingSampleClub={isLoadingSampleClub}
             onOpenKnowledgeBase={onOpenKnowledgeBase}
             onOpenShare={onOpenShare}
@@ -647,7 +649,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   onOpenCalibrationLab={gatedOpenCalibrationLab}
                   onOpenHome={onOpenHome}
                   isDemoMode={isDemoMode}
-                  onTrySampleClub={onTrySampleClub}
+                  onTrySampleClub={sampleClubAction}
                   isLoadingSampleClub={isLoadingSampleClub}
                 />
               </Suspense>
@@ -662,7 +664,7 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <TacticalWarRoom
                 onRequestImport={() => onSelectTab('sync')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 players={players}
                 matches={matches}
@@ -712,7 +714,7 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
                 onRequestImport={() => onSelectTab('sync')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalystPrompt}
                 players={players}
@@ -754,7 +756,7 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <RecruitmentWorkspace
                 onRequestImport={() => onSelectTab('sync')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 cases={recruitmentCases}
                 shortlists={shortlists}
@@ -807,11 +809,14 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={() => onSelectTab('sync')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
                 staff={staff}
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubName={
+                  hydratedFmSave?.decodedPayload?.meta?.clubName ||
+                  (clubName && clubName !== 'Awaiting .fm Save' ? clubName : undefined)
+                }
                 saveDate={saveDate}
                 jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? EMPTY_ARRAY}
                 onSelectStaff={onSelectStaff}
@@ -828,7 +833,7 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
-                onTrySampleClub={onTrySampleClub}
+                onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
                 matches={matches}
