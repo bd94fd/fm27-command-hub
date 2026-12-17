@@ -91,6 +91,7 @@ import {
   saveClubChatHistory,
 } from '../services/chatStorage';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
+import type { StorageWriteResult } from '../utils/browserStorage';
 import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
@@ -257,7 +258,7 @@ interface AutoSyncWorkspaceProps {
   onImportScoutingTargets?: (
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
-  ) => void;
+  ) => StorageWriteResult | boolean | void;
   onApplyDecodedFmSave?: (
     decoded: DecodedFmSavePayload,
     options?: { isInterimCheckpoint?: boolean; benchmarkId?: string },

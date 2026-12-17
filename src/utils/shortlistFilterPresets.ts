@@ -6,7 +6,13 @@
  * presets (numeric ranges, IP/OOP role fit, 47-attribute rules, tier & position).
  */
 
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from './browserStorage';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import type {
   AttributeFilterRule,
   NumericRangeFilter,
@@ -129,15 +135,13 @@ export function loadShortlistFilterPresets(
 
 export function saveShortlistFilterPresets(
   presets: readonly ShortlistFilterPreset[],
-  storage: StorageLike | null = resolveBrowserStorage(),
-): boolean {
-  if (!storage) return false;
-  try {
-    storage.setItem(SHORTLIST_FILTER_PRESETS_STORAGE_KEY, JSON.stringify(presets));
-    return true;
-  } catch {
-    return false;
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): StorageWriteResult {
+  const result = writeJsonStorage(SHORTLIST_FILTER_PRESETS_STORAGE_KEY, presets, storage);
+  if (result.ok) {
+    publishCrossTabUpdate('shortlistFilterPresets');
   }
+  return result;
 }
 
 export function createShortlistFilterPreset(

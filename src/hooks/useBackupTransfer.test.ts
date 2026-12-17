@@ -762,6 +762,8 @@ test('R310: stagePendingBackupRestore builds comparison summaries and gracefully
         agentQuotes: 1,
         progressionSnapshots: 2,
         matchdayChecklists: 0,
+        shortlistFilterPresets: 0,
+        importedScoutingTargets: 0,
       }),
       summarizeCompanionStores: () => ({
         transferPlanMoves: 0,
@@ -772,6 +774,8 @@ test('R310: stagePendingBackupRestore builds comparison summaries and gracefully
         agentQuotes: 0,
         progressionSnapshots: 0,
         matchdayChecklists: 0,
+        shortlistFilterPresets: 0,
+        importedScoutingTargets: 0,
       }),
     },
   );
@@ -1057,6 +1061,8 @@ test('R310: createBackupTransferController orchestrates export, empty input, sta
           agentQuotes: 0,
           progressionSnapshots: 0,
           matchdayChecklists: 0,
+          shortlistFilterPresets: 0,
+          importedScoutingTargets: 0,
         }),
         summarizeCompanionStores: () => undefined,
       },

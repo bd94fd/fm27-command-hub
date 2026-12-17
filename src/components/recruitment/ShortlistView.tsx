@@ -59,6 +59,7 @@ import {
   hasActiveNumericRange,
 } from '../../utils/playerFilterPredicates';
 import {
+  SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
   createShortlistFilterPreset,
   deleteShortlistFilterPreset,
   loadShortlistFilterPresets,
@@ -77,7 +78,10 @@ import {
   type ShortlistCsvRowInput,
 } from '../../utils/reportExport';
 import { downloadTextFile } from '../../utils/reportDelivery';
-import { feedback } from '../../utils/feedbackBus';
+import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
+import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../../services/fmStorage';
+import { subscribeCrossTabStore } from '../../services/crossTabSync';
+import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { BulkSelectionBar } from '../BulkSelectionBar';
@@ -125,8 +129,9 @@ interface ShortlistViewProps {
   onImportScoutingTargets?: (
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
-  ) => void;
+  ) => StorageWriteResult | boolean | void;
   onSelectPlayer?: (player: PlayerRecord) => void;
+  snapshotResetNonce?: number;
   initialFilter?: ShortlistFilterKey;
   initialFiltersOpen?: boolean;
   drilldown?: ShortlistDrilldownState;
@@ -241,6 +246,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   onSetTargetsTrackedBulk,
   onImportScoutingTargets,
   onSelectPlayer,
+  snapshotResetNonce = 0,
   initialFilter = 'ALL',
   initialFiltersOpen = false,
   drilldown,
@@ -278,8 +284,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     loadShortlistFilterPresets(),
   );
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [isImportingScouting, setIsImportingScouting] = useState<boolean>(false);
   const scoutingImportInputRef = useRef<HTMLInputElement | null>(null);
   const selection = useRowSelection();
+
+  useEffect(() => {
+    setPresets(loadShortlistFilterPresets());
+    setActivePresetId(null);
+  }, [snapshotResetNonce]);
+
+  useEffect(() => {
+    return subscribeCrossTabStore('shortlistFilterPresets', () => {
+      setPresets(loadShortlistFilterPresets());
+      setActivePresetId(null);
+    });
+  }, []);
 
   const advancedFilters = useMemo<ShortlistAdvancedFilters>(
     () => ({
@@ -298,12 +317,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [advancedFilters],
   );
 
+  const hasAnyActiveFilter =
+    activeAdvancedFilterCount > 0 ||
+    tierFilter !== 'ALL' ||
+    posFilter !== 'ALL' ||
+    search.trim().length > 0;
+
   const roleFitMaps = useMemo(
     () => computeShortlistRoleFitMaps(shortlistAudit.items, players, advancedFilters),
     [shortlistAudit.items, players, advancedFilters],
   );
 
-  const handleResetAdvancedFilters = () => {
+  const handleResetAllFilters = () => {
+    setTierFilter('ALL');
+    setPosFilter('ALL');
+    setSearch('');
     setNumericRanges(EMPTY_SHORTLIST_NUMERIC_RANGES);
     setIpRoleFilter('ALL');
     setOopRoleFilter('ALL');
@@ -346,29 +374,52 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       roleFitMinPct,
       attributeRules,
     });
-    saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next);
     setPresets(next);
     setActivePresetId(preset.id);
+    if (!writeResult.ok) {
+      emitStorageQuotaWarning({
+        storeKey: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+        featureLabel: 'Shortlist filter presets',
+        quotaExceeded: writeResult.quotaExceeded,
+      });
+      return;
+    }
     feedback.success(`Saved filter preset "${preset.name}"`);
   };
 
   const handleRenamePreset = (id: string, nextName: string) => {
     const next = renameShortlistFilterPreset(presets, id, nextName);
-    saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next);
     setPresets(next);
+    if (!writeResult.ok) {
+      emitStorageQuotaWarning({
+        storeKey: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+        featureLabel: 'Shortlist filter presets',
+        quotaExceeded: writeResult.quotaExceeded,
+      });
+    }
   };
 
   const handleDeletePreset = (id: string) => {
     const next = deleteShortlistFilterPreset(presets, id);
-    saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next);
     setPresets(next);
     if (activePresetId === id) setActivePresetId(null);
+    if (!writeResult.ok) {
+      emitStorageQuotaWarning({
+        storeKey: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+        featureLabel: 'Shortlist filter presets',
+        quotaExceeded: writeResult.quotaExceeded,
+      });
+    }
   };
 
   const handleScoutingFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
-    if (files.length === 0 || !onImportScoutingTargets) return;
+    if (files.length === 0 || !onImportScoutingTargets || isImportingScouting) return;
+    setIsImportingScouting(true);
     try {
       const {
         parseFmStructuredExport,
@@ -376,34 +427,61 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         mergeRecruitmentTargetsByName,
       } = await import('../../utils/fmFileImporter');
       let mergedTargets: RecruitmentTarget[] = [];
-      let failedFiles = 0;
+      const failedFiles: Array<{ name: string; reason: string }> = [];
       for (const file of files) {
-        const text = await file.text();
-        const parsed = parseFmStructuredExport(text, file.name);
-        if (parsed.parsedPlayers.length === 0) {
-          failedFiles += 1;
-          continue;
+        try {
+          const text = await file.text();
+          const parsed = parseFmStructuredExport(text, file.name);
+          if (parsed.parsedPlayers.length === 0) {
+            const reason =
+              parsed.validation.status === 'missing_columns'
+                ? 'missing required columns'
+                : 'no player rows found';
+            failedFiles.push({ name: file.name, reason });
+            continue;
+          }
+          const mapped = mapParsedPlayersToRecruitmentTargets(parsed.parsedPlayers, {
+            referenceDate: parsed.detectedDate,
+          });
+          mergedTargets = mergeRecruitmentTargetsByName(mergedTargets, mapped);
+        } catch {
+          failedFiles.push({ name: file.name, reason: 'could not be read' });
         }
-        const mapped = mapParsedPlayersToRecruitmentTargets(parsed.parsedPlayers, {
-          referenceDate: parsed.detectedDate,
-        });
-        mergedTargets = mergeRecruitmentTargetsByName(mergedTargets, mapped);
       }
+      const formatFailures = () =>
+        failedFiles.map((entry) => `${entry.name} (${entry.reason})`).join(', ');
       if (mergedTargets.length === 0) {
+        const detail = failedFiles.length > 0 ? ` Failed files: ${formatFailures()}.` : '';
         feedback.error(
-          'Could not read scouting players from the selected file(s). Include Player Name and attributes, stats, wages, or value columns.',
+          `Could not read scouting players from the selected file(s).${detail} Include Player Name and attributes, stats, wages, or value columns.`,
         );
         return;
       }
-      onImportScoutingTargets(mergedTargets, {
+      const importResult = onImportScoutingTargets(mergedTargets, {
         fileName: files.length === 1 ? files[0].name : `${files.length} scouting files`,
         parsedCount: mergedTargets.length,
       });
+      const persistFailed =
+        importResult === false ||
+        (typeof importResult === 'object' && importResult !== null && !importResult.ok);
+      if (persistFailed) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+          featureLabel: 'Imported scouting targets',
+          quotaExceeded:
+            typeof importResult === 'object' && importResult !== null
+              ? importResult.quotaExceeded
+              : undefined,
+        });
+        return;
+      }
       const label = mergedTargets.length === 1 ? '1 target' : `${mergedTargets.length} targets`;
-      const suffix = failedFiles > 0 ? ` (${failedFiles} file skipped)` : '';
-      feedback.success(`Imported ${label} into Recruitment Shortlist${suffix}.`);
+      const suffix = failedFiles.length > 0 ? ` Skipped: ${formatFailures()}.` : '';
+      feedback.success(`Imported ${label} into Recruitment Shortlist.${suffix}`);
     } catch {
-      feedback.error('Could not parse the selected scouting view file.');
+      feedback.error('Could not import the selected scouting view files. Please try again.');
+    } finally {
+      setIsImportingScouting(false);
     }
   };
 
@@ -859,18 +937,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 type="file"
                 accept=".html,.htm,.csv,.rtf,.txt"
                 multiple
+                disabled={isImportingScouting}
                 onChange={handleScoutingFilesSelected}
                 className="sr-only"
                 aria-label="Import scouting view files"
               />
               <button
                 type="button"
+                disabled={isImportingScouting}
+                aria-busy={isImportingScouting}
                 onClick={() => scoutingImportInputRef.current?.click()}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
                 title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Import Scouting View</span>
+                <span>{isImportingScouting ? 'Importing…' : 'Import Scouting View'}</span>
               </button>
             </>
           )}
@@ -1017,8 +1098,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   onSavePreset={handleSavePreset}
                   onRenamePreset={handleRenamePreset}
                   onDeletePreset={handleDeletePreset}
-                  hasAnyActiveFilter={activeAdvancedFilterCount > 0}
-                  onResetFilters={handleResetAdvancedFilters}
+                  hasAnyActiveFilter={hasAnyActiveFilter}
+                  onResetFilters={handleResetAllFilters}
                 />
               )}
             </div>
@@ -1043,11 +1124,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       : []),
                   ] satisfies FilteredEmptyStateBadge[]
                 }
-                onReset={() => {
-                  setPosFilter('ALL');
-                  setSearch('');
-                  handleResetAdvancedFilters();
-                }}
+                onReset={handleResetAllFilters}
               />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
@@ -1415,8 +1492,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   onSavePreset={handleSavePreset}
                   onRenamePreset={handleRenamePreset}
                   onDeletePreset={handleDeletePreset}
-                  hasAnyActiveFilter={activeAdvancedFilterCount > 0}
-                  onResetFilters={handleResetAdvancedFilters}
+                  hasAnyActiveFilter={hasAnyActiveFilter}
+                  onResetFilters={handleResetAllFilters}
                 />
               )}
             </div>
@@ -1480,12 +1557,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     : []),
                 ] satisfies FilteredEmptyStateBadge[]
               }
-              onReset={() => {
-                setTierFilter('ALL');
-                setPosFilter('ALL');
-                setSearch('');
-                handleResetAdvancedFilters();
-              }}
+              onReset={handleResetAllFilters}
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">

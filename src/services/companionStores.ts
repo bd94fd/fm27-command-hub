@@ -2,9 +2,9 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Companion store registry for v3 campaign backups (R238).
+ * Companion store registry for v3 campaign backups (R238, R336).
  * Keeps zero heavy runtime imports so fmStorage.ts stays within startup bundle
- * budgets; key parity with all 8 source modules is locked in companionStores.test.ts.
+ * budgets; key parity with all 10 source modules is locked in companionStores.test.ts.
  */
 
 import { resolveBrowserStorage, type StorageLike } from '../utils/browserStorage';
@@ -27,6 +27,18 @@ import type {
 import type { ClubDnaPillarWeights } from '../utils/clubDnaEngine';
 import type { ProgressionSnapshot } from '../utils/progressionDiff';
 import type { PersistedMatchdayCompanionState } from '../utils/matchdayCompanionState';
+import type { ShortlistFilterPreset } from '../utils/shortlistFilterPresets';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type {
+  AttributeFilterRule,
+  NumericRangeFilter,
+  PlayerAttributeFilterKey,
+  RoleMatchMode,
+} from '../utils/playerFilterPredicates';
+import type {
+  ShortlistFilterKey,
+  ShortlistNumericRangeFilters,
+} from '../utils/shortlistFilterEngine';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -52,6 +64,8 @@ export interface CompanionStoresBackup {
   clubDnaWeights?: ClubDnaPillarWeights;
   progressionArchive?: ProgressionSnapshot[];
   matchdayCompanion?: PersistedMatchdayCompanionState;
+  shortlistFilterPresets?: ShortlistFilterPreset[];
+  importedScoutingTargets?: RecruitmentTarget[];
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -63,7 +77,7 @@ export interface CompanionStoreEntry {
 }
 
 /**
- * Canonical registry of all eight user-authored localStorage companion stores
+ * Canonical registry of all ten user-authored localStorage companion stores
  * bundled in v3 backups and atomically replaced on restore.
  */
 export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
@@ -107,6 +121,16 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_command_hub_matchday_companion_v1',
     label: 'Matchday companion',
   },
+  {
+    id: 'shortlistFilterPresets',
+    storageKey: 'fm27_shortlist_filter_presets_v1',
+    label: 'Shortlist filter presets',
+  },
+  {
+    id: 'importedScoutingTargets',
+    storageKey: 'fm27_imported_scouting_targets_v1',
+    label: 'Imported scouting targets',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -118,6 +142,8 @@ export interface CompanionStoresSummary {
   agentQuotes: number;
   progressionSnapshots: number;
   matchdayChecklists: number;
+  shortlistFilterPresets: number;
+  importedScoutingTargets: number;
 }
 
 const DEFAULT_PLAYBOOK_ID = 'bobby-playbook-v2';
@@ -461,6 +487,87 @@ function normalizeMatchdayCompanion(raw: unknown): PersistedMatchdayCompanionSta
   };
 }
 
+function normalizeShortlistRange(raw: unknown): NumericRangeFilter {
+  if (!isRecord(raw)) return { min: null, max: null };
+  return {
+    min: typeof raw.min === 'number' && Number.isFinite(raw.min) ? raw.min : null,
+    max: typeof raw.max === 'number' && Number.isFinite(raw.max) ? raw.max : null,
+  };
+}
+
+function normalizeShortlistRanges(raw: unknown): ShortlistNumericRangeFilters {
+  const rec = isRecord(raw) ? raw : {};
+  return {
+    age: normalizeShortlistRange(rec.age),
+    wage: normalizeShortlistRange(rec.wage),
+    fee: normalizeShortlistRange(rec.fee),
+    expiryMonths: normalizeShortlistRange(rec.expiryMonths),
+  };
+}
+
+function normalizeShortlistFilterPresets(raw: unknown): ShortlistFilterPreset[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const presets: ShortlistFilterPreset[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const id = readCleanString(entry.id, '', 80);
+    const name = readCleanString(entry.name, '', 80);
+    if (!id || !name) continue;
+    const roleMatchMode: RoleMatchMode = entry.roleMatchMode === 'assigned' ? 'assigned' : 'fit';
+    const roleFitMinPct =
+      typeof entry.roleFitMinPct === 'number' && Number.isFinite(entry.roleFitMinPct)
+        ? Math.max(1, Math.min(100, Math.round(entry.roleFitMinPct)))
+        : 75;
+    const attributeRules: AttributeFilterRule[] = [];
+    if (Array.isArray(entry.attributeRules)) {
+      for (let i = 0; i < entry.attributeRules.length && attributeRules.length < 30; i += 1) {
+        const rule = entry.attributeRules[i];
+        if (!isRecord(rule)) continue;
+        if (typeof rule.key !== 'string' || !rule.key.startsWith('attr_')) continue;
+        attributeRules.push({
+          id: readCleanString(rule.id, `preset-attr-${i}`, 64),
+          key: rule.key as PlayerAttributeFilterKey,
+          min: typeof rule.min === 'number' && Number.isFinite(rule.min) ? rule.min : null,
+          max: typeof rule.max === 'number' && Number.isFinite(rule.max) ? rule.max : null,
+        });
+      }
+    }
+    presets.push({
+      id,
+      name,
+      tierFilter:
+        typeof entry.tierFilter === 'string' && entry.tierFilter.trim()
+          ? (entry.tierFilter.trim() as ShortlistFilterKey)
+          : undefined,
+      posFilter:
+        typeof entry.posFilter === 'string' && entry.posFilter.trim()
+          ? entry.posFilter.trim()
+          : undefined,
+      ranges: normalizeShortlistRanges(entry.ranges),
+      ipRole: readCleanString(entry.ipRole, 'ALL', 80),
+      oopRole: readCleanString(entry.oopRole, 'ALL', 80),
+      roleMatchMode,
+      roleFitMinPct,
+      attributeRules,
+      createdAt:
+        typeof entry.createdAt === 'string' && entry.createdAt.trim()
+          ? entry.createdAt.trim().slice(0, 40)
+          : new Date(0).toISOString(),
+    });
+    if (presets.length >= 50) break;
+  }
+  return presets.length > 0 ? presets : undefined;
+}
+
+function normalizeImportedScoutingTargets(raw: unknown): RecruitmentTarget[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const targets = raw.filter(
+    (item): item is RecruitmentTarget =>
+      isRecord(item) && typeof item.name === 'string' && item.name.trim().length > 0,
+  );
+  return targets.length > 0 ? targets : undefined;
+}
+
 /**
  * Purely validates and normalizes a companionStores object from a v3 backup.
  */
@@ -483,11 +590,15 @@ export function normalizeCompanionStoresBackup(raw: unknown): CompanionStoresBac
   if (progressionArchive) result.progressionArchive = progressionArchive;
   const matchdayCompanion = normalizeMatchdayCompanion(raw.matchdayCompanion);
   if (matchdayCompanion) result.matchdayCompanion = matchdayCompanion;
+  const shortlistFilterPresets = normalizeShortlistFilterPresets(raw.shortlistFilterPresets);
+  if (shortlistFilterPresets) result.shortlistFilterPresets = shortlistFilterPresets;
+  const importedScoutingTargets = normalizeImportedScoutingTargets(raw.importedScoutingTargets);
+  if (importedScoutingTargets) result.importedScoutingTargets = importedScoutingTargets;
   return result;
 }
 
 /**
- * Reads and normalizes all eight companion stores from browser storage for v3 backup export.
+ * Reads and normalizes all ten companion stores from browser storage for v3 backup export.
  */
 export function readCompanionStoresForBackup(
   storage: StorageLike | null = resolveBrowserStorage(),
@@ -540,6 +651,8 @@ export function summarizeCompanionStores(
     : 0;
   const progressionSnapshots = stores.progressionArchive?.length ?? 0;
   const matchdayChecklists = stores.matchdayCompanion?.fixtureOrder.length ?? 0;
+  const shortlistFilterPresets = stores.shortlistFilterPresets?.length ?? 0;
+  const importedScoutingTargets = stores.importedScoutingTargets?.length ?? 0;
 
   return {
     transferPlanMoves,
@@ -550,6 +663,8 @@ export function summarizeCompanionStores(
     agentQuotes,
     progressionSnapshots,
     matchdayChecklists,
+    shortlistFilterPresets,
+    importedScoutingTargets,
   };
 }
 
@@ -566,6 +681,8 @@ export function readCurrentCompanionStoresSummary(
       agentQuotes: 0,
       progressionSnapshots: 0,
       matchdayChecklists: 0,
+      shortlistFilterPresets: 0,
+      importedScoutingTargets: 0,
     }
   );
 }
@@ -593,8 +710,8 @@ export function clearAllCompanionStores(
 }
 
 /**
- * Atomically replaces all eight companion stores in localStorage.
- * If any write or removal throws mid-restore, rolls back all eight keys to their
+ * Atomically replaces all ten companion stores in localStorage.
+ * If any write or removal throws mid-restore, rolls back all ten keys to their
  * pre-restore values and returns false.
  */
 export function replaceCompanionStores(
