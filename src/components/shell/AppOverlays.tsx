@@ -83,6 +83,8 @@ export interface AppOverlaysProps {
   selectedStaff: StaffRecord | null;
   feedbackMessage: FeedbackMessage | null;
   confirmResetPending: boolean;
+  resetStatusMessage?: string;
+  onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   isRestoredFromMemory: boolean;
   backgroundSyncStatus: BackgroundSyncStatus | null;
   pwa: ReturnType<typeof usePwaLifecycle>;
@@ -158,6 +160,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     selectedStaff,
     feedbackMessage,
     confirmResetPending,
+    resetStatusMessage = '',
+    onCancelResetMemory,
     isRestoredFromMemory,
     backgroundSyncStatus,
     pwa,
@@ -275,6 +279,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             onRequestRestore={onRequestRestore}
             isImportingBackup={isImportingBackup}
             confirmResetPending={confirmResetPending}
+            resetStatusMessage={resetStatusMessage}
+            onCancelResetMemory={onCancelResetMemory}
             onResetMemory={() => {
               void onClearMemory();
             }}

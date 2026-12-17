@@ -47,6 +47,7 @@ interface AppHeaderProps {
   isMenuOpen: boolean;
   backgroundSync: BackgroundSyncStatus | null;
   confirmResetPending: boolean;
+  resetStatusMessage?: string;
   isExportingBackup?: boolean;
   isImportingBackup?: boolean;
   isClearingMemory?: boolean;
@@ -67,6 +68,7 @@ interface AppHeaderProps {
   onOpenShare: () => void;
   onExportBackup: () => void;
   onResetMemory: () => void;
+  onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
   onExitDemoMode?: () => void;
 }
 
@@ -88,6 +90,7 @@ export function AppHeader({
   isMenuOpen,
   backgroundSync,
   confirmResetPending,
+  resetStatusMessage = '',
   isExportingBackup = false,
   isImportingBackup = false,
   isClearingMemory = false,
@@ -108,6 +111,7 @@ export function AppHeader({
   onOpenShare,
   onExportBackup,
   onResetMemory,
+  onCancelResetMemory,
   onExitDemoMode,
 }: AppHeaderProps) {
   const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
@@ -115,8 +119,10 @@ export function AppHeader({
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowTriggerRef = useRef<HTMLButtonElement | null>(null);
   const overflowMenuRef = useRef<HTMLDivElement | null>(null);
+  const resetButtonRef = useRef<HTMLButtonElement | null>(null);
   const overflowOpenRef = useRef(overflowOpen);
   overflowOpenRef.current = overflowOpen;
+  const prevConfirmResetRef = useRef(confirmResetPending);
 
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const privacyTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -133,6 +139,20 @@ export function AppHeader({
       setOverflowOpen(false);
     }
   }, [hasData, overflowOpen]);
+
+  useEffect(() => {
+    if (!overflowOpen && confirmResetPending) {
+      onCancelResetMemory?.({ restoreFocus: false, silent: true });
+    }
+  }, [overflowOpen, confirmResetPending, onCancelResetMemory]);
+
+  useEffect(() => {
+    const wasConfirming = prevConfirmResetRef.current;
+    prevConfirmResetRef.current = confirmResetPending;
+    if (wasConfirming && !confirmResetPending && overflowOpen && !isClearingMemory) {
+      resetButtonRef.current?.focus();
+    }
+  }, [confirmResetPending, overflowOpen, isClearingMemory]);
 
   useEffect(() => {
     if (!overflowOpen) return;
@@ -551,6 +571,7 @@ export function AppHeader({
                     />
 
                     <button
+                      ref={resetButtonRef}
                       type="button"
                       role="menuitem"
                       onClick={() => {
@@ -594,10 +615,26 @@ export function AppHeader({
                             : 'Reset'}
                       </span>
                     </button>
+
+                    {confirmResetPending && !isClearingMemory && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onCancelResetMemory?.({ restoreFocus: true });
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                      >
+                        <span>Cancel Reset</span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             )}
+            <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+              {resetStatusMessage}
+            </div>
 
             {/* Persistent desktop Privacy button & popover (both empty and populated states) */}
             <div className="relative hidden desktop-shell:block">

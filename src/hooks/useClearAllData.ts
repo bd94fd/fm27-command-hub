@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { clearPersistedFmState } from '../services/fmStorage';
 import { feedback, type FeedbackTone } from '../utils/feedbackBus';
+import { useInlineConfirm, type InlineConfirmCancelOptions } from './useInlineConfirm';
 
 export interface ClearAllDataOptions {
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
@@ -42,8 +43,6 @@ export interface ClearAllDataDeps {
   scheduleResume?: (fn: () => void) => void;
   notifyError?: (text: string) => void;
 }
-
-export const CONFIRM_WINDOW_MS = 5000;
 
 export type ClearBrowserStorageDeps = Pick<
   ClearAllDataDeps,
@@ -174,9 +173,9 @@ export async function runClearAllData(
 }
 
 /**
- * The two-press "clear everything" action: first press arms it for five
- * seconds, second press wipes the stored state, the save caches and the chat
- * history. Shared state, so the header can show the armed confirmation.
+ * The two-press "clear everything" action: first press arms confirmation until
+ * the user confirms, clicks Cancel, presses Escape, or closes the menu/sheet;
+ * second press wipes stored state, save caches, and chat history.
  */
 export function useClearAllData({
   pauseAutosave,
@@ -186,35 +185,36 @@ export function useClearAllData({
   onResetNonce,
   showToast,
 }: ClearAllDataOptions) {
-  const [confirmResetPending, setConfirmResetPending] = useState(false);
+  const inlineConfirm = useInlineConfirm({
+    armedMessage:
+      'Confirm clearing all saved data. Activate again to wipe saved data, or press Escape or Cancel.',
+    cancelledMessage: 'Clear saved data cancelled.',
+    confirmedMessage: 'All saved data cleared.',
+    focusConfirmOnArm: false,
+    restoreFocusOnCancel: false,
+    escapeEnabled: true,
+  });
   const [isClearing, setIsClearing] = useState(false);
   const clearingRef = useRef(false);
-  const confirmTimeoutRef = useRef<number | null>(null);
 
-  const clearConfirmTimer = () => {
-    if (confirmTimeoutRef.current !== null) {
-      window.clearTimeout(confirmTimeoutRef.current);
-      confirmTimeoutRef.current = null;
-    }
-  };
+  const cancelClear = useCallback(
+    (options?: InlineConfirmCancelOptions) => {
+      inlineConfirm.cancel(options);
+    },
+    [inlineConfirm],
+  );
 
   const requestClear = async () => {
     if (clearingRef.current) return;
 
-    if (!confirmResetPending) {
-      setConfirmResetPending(true);
-      clearConfirmTimer();
-      confirmTimeoutRef.current = window.setTimeout(() => {
-        confirmTimeoutRef.current = null;
-        setConfirmResetPending(false);
-      }, CONFIRM_WINDOW_MS);
+    if (!inlineConfirm.armed) {
+      inlineConfirm.arm();
       return;
     }
 
     clearingRef.current = true;
     setIsClearing(true);
-    setConfirmResetPending(false);
-    clearConfirmTimer();
+    inlineConfirm.complete('All saved data cleared.');
     try {
       await runClearAllData({
         pauseAutosave,
@@ -230,5 +230,11 @@ export function useClearAllData({
     }
   };
 
-  return { confirmResetPending, isClearing, requestClear };
+  return {
+    confirmResetPending: inlineConfirm.armed,
+    isClearing,
+    requestClear,
+    cancelClear,
+    resetStatusMessage: inlineConfirm.statusMessage,
+  };
 }

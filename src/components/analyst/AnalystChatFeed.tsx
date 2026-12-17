@@ -18,8 +18,33 @@ import {
   isAssistantTurnCollapsed,
   shouldShowTurnFollowUps,
 } from '../../utils/analystFeedHelpers';
-import { parseAnalystInlineTokens, parseAnalystMarkdownBlocks } from '../../utils/analystMarkdown';
+import {
+  groupAnalystMarkdownBlocks,
+  parseAnalystInlineTokens,
+  parseAnalystMarkdownBlocks,
+  type AnalystBulletListItem,
+} from '../../utils/analystMarkdown';
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
+import { StatusBanner } from '../StatusBanner';
+
+function renderBulletList(items: AnalystBulletListItem[], nested = false): React.ReactNode {
+  return (
+    <ul
+      className={
+        nested
+          ? 'mt-1 list-[circle] pl-5 space-y-1 marker:text-emerald-500'
+          : 'list-disc pl-5 space-y-1 marker:text-emerald-500'
+      }
+    >
+      {items.map((item, idx) => (
+        <li key={idx}>
+          <span>{renderInlineMarkdown(item.text)}</span>
+          {item.children.length > 0 && renderBulletList(item.children, true)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function renderInlineMarkdown(text: string): React.ReactNode {
   return parseAnalystInlineTokens(text).map((token, idx) => {
@@ -119,6 +144,11 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
     <div className="relative">
       <div
         ref={scrollContainerRef}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-atomic="false"
+        aria-label="Tactical Analyst conversation"
         onScroll={handleFeedScroll}
         className="space-y-2.5 sm:space-y-3 max-h-[62dvh] md:max-h-[55dvh] overflow-y-auto pr-1"
       >
@@ -284,119 +314,132 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
               })()}
 
               <div className="space-y-1.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed min-w-0 break-words">
-                {parseAnalystMarkdownBlocks(turn.analysisMarkdown).map((block, blockIdx) => {
-                  if (block.type === 'spacer') {
-                    return <div key={blockIdx} className="h-1" />;
-                  }
-                  if (block.type === 'divider') {
-                    return (
-                      <hr
-                        key={blockIdx}
-                        className="my-2 border-t border-slate-200 dark:border-slate-800"
-                      />
-                    );
-                  }
-                  if (block.type === 'h2') {
-                    return (
-                      <h2
-                        key={blockIdx}
-                        className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
-                      >
-                        {renderInlineMarkdown(block.text)}
-                      </h2>
-                    );
-                  }
-                  if (block.type === 'h3') {
-                    return (
-                      <h3
-                        key={blockIdx}
-                        className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
-                      >
-                        {renderInlineMarkdown(block.text)}
-                      </h3>
-                    );
-                  }
-                  if (block.type === 'h4') {
-                    return (
-                      <h4
-                        key={blockIdx}
-                        className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
-                      >
-                        {renderInlineMarkdown(block.text)}
-                      </h4>
-                    );
-                  }
-                  if (block.type === 'blockquote') {
-                    return (
-                      <blockquote
-                        key={blockIdx}
-                        className="my-1 border-l-2 border-emerald-500/70 bg-emerald-500/5 dark:bg-emerald-500/10 rounded-r-lg px-3 py-1.5 text-slate-700 dark:text-slate-300"
-                      >
-                        {renderInlineMarkdown(block.text)}
-                      </blockquote>
-                    );
-                  }
-                  if (block.type === 'table') {
-                    return (
-                      <div
-                        key={blockIdx}
-                        className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
-                      >
-                        <table className="w-full border-collapse text-left text-xs">
-                          <thead className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-                            <tr>
-                              {block.headers.map((header, colIdx) => (
-                                <th
-                                  key={colIdx}
-                                  scope="col"
-                                  className="px-2 py-1.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap"
-                                >
-                                  {renderInlineMarkdown(header)}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-950">
-                            {block.rows.map((row, rowIdx) => (
-                              <tr key={rowIdx}>
-                                {row.map((cell, cellIdx) => (
-                                  <td
-                                    key={cellIdx}
-                                    className="px-2 py-1.5 text-slate-700 dark:text-slate-300 align-top"
+                {groupAnalystMarkdownBlocks(parseAnalystMarkdownBlocks(turn.analysisMarkdown)).map(
+                  (block, blockIdx) => {
+                    if (block.type === 'spacer') {
+                      return <div key={blockIdx} className="h-1" />;
+                    }
+                    if (block.type === 'divider') {
+                      return (
+                        <hr
+                          key={blockIdx}
+                          className="my-2 border-t border-slate-200 dark:border-slate-800"
+                        />
+                      );
+                    }
+                    if (block.type === 'h2') {
+                      return (
+                        <h2
+                          key={blockIdx}
+                          className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
+                        >
+                          {renderInlineMarkdown(block.text)}
+                        </h2>
+                      );
+                    }
+                    if (block.type === 'h3') {
+                      return (
+                        <h3
+                          key={blockIdx}
+                          className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
+                        >
+                          {renderInlineMarkdown(block.text)}
+                        </h3>
+                      );
+                    }
+                    if (block.type === 'h4') {
+                      return (
+                        <h4
+                          key={blockIdx}
+                          className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
+                        >
+                          {renderInlineMarkdown(block.text)}
+                        </h4>
+                      );
+                    }
+                    if (block.type === 'blockquote') {
+                      return (
+                        <blockquote
+                          key={blockIdx}
+                          className="my-1 border-l-2 border-emerald-500/70 bg-emerald-500/5 dark:bg-emerald-500/10 rounded-r-lg px-3 py-1.5 text-slate-700 dark:text-slate-300"
+                        >
+                          {renderInlineMarkdown(block.text)}
+                        </blockquote>
+                      );
+                    }
+                    if (block.type === 'table') {
+                      return (
+                        <div
+                          key={blockIdx}
+                          className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
+                        >
+                          <table className="w-full border-collapse text-left text-xs">
+                            <thead className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                              <tr>
+                                {block.headers.map((header, colIdx) => (
+                                  <th
+                                    key={colIdx}
+                                    scope="col"
+                                    className="px-2 py-1.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap"
                                   >
-                                    {renderInlineMarkdown(cell)}
-                                  </td>
+                                    {renderInlineMarkdown(header)}
+                                  </th>
                                 ))}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    );
-                  }
-                  if (block.type === 'bullet') {
-                    const depthPadding =
-                      block.depth >= 2 ? 'pl-8' : block.depth === 1 ? 'pl-5' : 'pl-1.5';
-                    const bulletMarker = block.depth >= 1 ? '◦' : '•';
-                    return (
-                      <div key={blockIdx} className={`flex items-start gap-2 ${depthPadding}`}>
-                        <span className="text-emerald-500 font-bold">{bulletMarker}</span>
-                        <div className="flex-1">{renderInlineMarkdown(block.text)}</div>
-                      </div>
-                    );
-                  }
-                  if (block.type === 'numbered') {
-                    return (
-                      <div key={blockIdx} className="flex items-start gap-2 pl-1.5">
-                        <span className="text-emerald-600 dark:text-emerald-400 font-mono font-semibold">
-                          {block.index}.
-                        </span>
-                        <div className="flex-1">{renderInlineMarkdown(block.text)}</div>
-                      </div>
-                    );
-                  }
-                  return <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>;
-                })}
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 bg-white dark:bg-slate-950">
+                              {block.rows.map((row, rowIdx) => (
+                                <tr key={rowIdx}>
+                                  {row.map((cell, cellIdx) => (
+                                    <td
+                                      key={cellIdx}
+                                      className="px-2 py-1.5 text-slate-700 dark:text-slate-300 align-top"
+                                    >
+                                      {renderInlineMarkdown(cell)}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    }
+                    if (block.type === 'bullet-list') {
+                      return (
+                        <React.Fragment key={blockIdx}>
+                          {renderBulletList(block.items)}
+                        </React.Fragment>
+                      );
+                    }
+                    if (block.type === 'numbered-list') {
+                      return (
+                        <ol
+                          key={blockIdx}
+                          start={block.start > 1 ? block.start : undefined}
+                          className="list-decimal pl-5 space-y-1 marker:text-emerald-600 dark:marker:text-emerald-400 marker:font-mono marker:font-semibold"
+                        >
+                          {block.items.map((item, itemIdx) => {
+                            const parsedValue = Number.parseInt(item.index, 10);
+                            return (
+                              <li
+                                key={itemIdx}
+                                value={
+                                  Number.isFinite(parsedValue) && parsedValue > 0
+                                    ? parsedValue
+                                    : undefined
+                                }
+                              >
+                                {renderInlineMarkdown(item.text)}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      );
+                    }
+                    return <p key={blockIdx}>{renderInlineMarkdown(block.text)}</p>;
+                  },
+                )}
               </div>
 
               {turn.immediateClicks && turn.immediateClicks.length > 0 && (
@@ -477,14 +520,22 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
           );
         })}
 
-        {isSending && (
-          <div className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Sparkles className="w-4 h-4 text-emerald-500 animate-spin motion-reduce:animate-none shrink-0" />
+        <StatusBanner
+          severity="status"
+          persistent
+          className="p-3 sm:p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 text-xs text-slate-600 dark:text-slate-300"
+          bodyClassName="flex items-center gap-2.5 min-w-0 flex-1"
+          icon={
+            <Sparkles className="w-4 h-4 text-emerald-500 animate-spin motion-reduce:animate-none shrink-0" />
+          }
+          message={
+            isSending ? (
               <span className="min-w-0 break-words">
                 Analysing your club &amp; preparing tactical advice...
               </span>
-            </div>
+            ) : null
+          }
+          actions={
             <button
               type="button"
               onClick={() => onCancel()}
@@ -492,8 +543,8 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
             >
               Cancel
             </button>
-          </div>
-        )}
+          }
+        />
         <div ref={feedEndRef} />
       </div>
 
