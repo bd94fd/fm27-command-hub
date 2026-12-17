@@ -716,6 +716,8 @@ export function CommandHubApp() {
   } = useBackupTransfer({
     snapshot: snapshotToPersist,
     clubName,
+    isDemoMode,
+    trackedTargets,
     trackedTargetsCount: trackedTargets.length,
     pauseAutosave: persistence.pauseAutosave,
     cancelPendingRestore: persistence.cancelPendingRestore,
