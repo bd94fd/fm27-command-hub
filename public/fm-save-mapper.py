@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=69"
+MAPPER_CACHE_BUSTER = "?v=70"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -376,6 +376,7 @@ _STATE: dict[str, Any] = {
     "player_season_history": {},
     "recruitment_targets": [],
     "warnings": [],
+    "degraded_sections": {},
     "step_timings_ms": {},
     "comp_name_by_id": {},
     "nation_lookup": {},
@@ -1319,6 +1320,7 @@ def step_close() -> None:
     _STATE["player_season_history"] = {}
     _STATE["recruitment_targets"] = []
     _STATE["warnings"] = []
+    _STATE["degraded_sections"] = {}
     _STATE["step_timings_ms"] = {}
     _STATE["comp_name_by_id"] = {}
     _STATE["nation_lookup"] = {}
@@ -1440,9 +1442,32 @@ def _open_save_non_strict(path: str) -> Any:
     return fmsave.open(path)
 
 
+def _is_reader_degradation_error(exc: Exception) -> bool:
+    cls_name = type(exc).__name__
+    return cls_name in ("UnsupportedGameError", "ReaderCheckError", "GateCheckError") or _is_reader_check_error(exc)
+
+
+def _record_degraded_section(section: str, exc: Exception) -> None:
+    """Record a captaincy or governance reader rejection so patchCompatibility surfaces it."""
+    section_key = str(section or "").strip()
+    if not section_key:
+        return
+    reason = type(exc).__name__
+    degraded = _STATE.setdefault("degraded_sections", {})
+    if isinstance(degraded, dict):
+        degraded[section_key] = reason
+    if _layout_patcher is not None:
+        record_fn = getattr(_layout_patcher, "record_degraded_section", None)
+        if callable(record_fn):
+            try:
+                record_fn(section_key, exc)
+            except (AttributeError, TypeError, ValueError):
+                pass
+
+
 def _collect_patch_section_status() -> dict[str, bool]:
     """Map completed extraction phases to clean/unavailable flags for patch diagnostics."""
-    return {
+    status = {
         "players": bool(_STATE.get("players_out")),
         "staff": bool(_STATE.get("staff_out")),
         "finances": _STATE.get("finances") is not None,
@@ -1461,6 +1486,11 @@ def _collect_patch_section_status() -> dict[str, bool]:
         ),
         "binary_forensics": _STATE.get("binary_forensics") is not None,
     }
+    degraded = _STATE.get("degraded_sections")
+    if isinstance(degraded, dict):
+        for sec_id in degraded:
+            status[sec_id] = False
+    return status
 
 
 def _build_patch_compatibility(
@@ -1469,11 +1499,22 @@ def _build_patch_compatibility(
     layout_base: str | None = None,
 ) -> dict[str, Any]:
     """Structured, non-fatal patch diagnostics for the loaded build (never raises)."""
+    degraded = dict(_STATE.get("degraded_sections") or {})
     if _layout_patcher is not None:
         try:
             return _layout_patcher.build_patch_compatibility_summary(
-                build_str, extracted, layout_base or _STATE.get("layout_base_override")
+                build_str,
+                extracted,
+                layout_base or _STATE.get("layout_base_override"),
+                degraded_sections=degraded or None,
             )
+        except TypeError:
+            try:
+                return _layout_patcher.build_patch_compatibility_summary(
+                    build_str, extracted, layout_base or _STATE.get("layout_base_override")
+                )
+            except Exception as exc:
+                _record_warning(f"patch_compat_summary: {type(exc).__name__}")
         except Exception as exc:
             _record_warning(f"patch_compat_summary: {type(exc).__name__}")
     normalized = str(build_str or "unknown")
@@ -1505,6 +1546,8 @@ def _extract_captaincy(
         rows = captaincy_fn() or ()
     except Exception as exc:
         _record_warning(f"captaincy: {type(exc).__name__}")
+        if _is_reader_degradation_error(exc):
+            _record_degraded_section("captaincy", exc)
         return None
     name_map = player_name_by_uid or {}
     for item in rows:
@@ -1942,6 +1985,8 @@ def step_open(
                     break
         except Exception as exc:
             _record_warning(f"competition_objectives: {type(exc).__name__}")
+            if _is_reader_degradation_error(exc):
+                _record_degraded_section("competition_objectives", exc)
 
     # fmsave 0.17.0+: submitted player contract renewals
     pending_renewals_out: list[dict[str, Any]] = []
@@ -1971,6 +2016,8 @@ def step_open(
                     break
         except Exception as exc:
             _record_warning(f"pending_renewals: {type(exc).__name__}")
+            if _is_reader_degradation_error(exc):
+                _record_degraded_section("pending_contract_renewals", exc)
             pending_renewals_out = []
 
     # fmsave 0.17.0+: saved agent discussions about player contract renewals
@@ -2000,6 +2047,8 @@ def step_open(
                     break
         except Exception as exc:
             _record_warning(f"agent_discussions: {type(exc).__name__}")
+            if _is_reader_degradation_error(exc):
+                _record_degraded_section("agent_contract_discussions", exc)
             agent_discussions_out = []
 
     # fmsave 0.15.0+: typed board_requests() for managed clubs
@@ -2007,7 +2056,7 @@ def step_open(
     if callable(board_requests_fn):
         probed_fields.append("save.board_requests()")
         try:
-            raw_br = _safe_call(board_requests_fn, "board_requests", default=()) or ()
+            raw_br = board_requests_fn() or ()
             for idx, item in enumerate(raw_br):
                 item_club = getattr(item, "club_uid", None)
                 if club_uid is not None and item_club is not None and item_club != club_uid:
@@ -2037,6 +2086,8 @@ def step_open(
                     break
         except Exception as exc:
             _record_warning(f"board_requests: {type(exc).__name__}")
+            if _is_reader_degradation_error(exc):
+                _record_degraded_section("board_requests", exc)
 
     # fmsave 0.15.0+: active transfer_offers() involving managed club (graceful skip on unsupported transfer_man layouts)
     active_offers_out: list[dict[str, Any]] = []

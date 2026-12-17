@@ -392,6 +392,41 @@ class TestFmSaveMapperHardening(unittest.TestCase):
         )
         self.assertNotEqual(club_table_sec["status"], "fallback")
 
+    def test_degraded_captaincy_reader_rejection_surfaces_in_patch_compatibility(self) -> None:
+        class UnsupportedGameError(Exception):
+            pass
+
+        class ReaderCheckError(Exception):
+            pass
+
+        mapper.step_close()
+        layout_patcher.reset_patch_telemetry()
+        try:
+            failing_save = types.SimpleNamespace(
+                captaincy=lambda: (_ for _ in ()).throw(
+                    UnsupportedGameError("captaincy unsupported")
+                )
+            )
+            self.assertIsNone(mapper._extract_captaincy(failing_save, 50))
+            mapper._record_degraded_section(
+                "pending_contract_renewals", ReaderCheckError("bad marker")
+            )
+
+            section_status = mapper._collect_patch_section_status()
+            self.assertFalse(section_status["captaincy"])
+            self.assertFalse(section_status["pending_contract_renewals"])
+
+            compat = mapper._build_patch_compatibility("27.2.1+2536568", section_status)
+            sec_by_id = {s["id"]: s for s in compat["sections"]}
+            self.assertEqual(sec_by_id["captaincy"]["status"], "unavailable")
+            self.assertIn("UnsupportedGameError", sec_by_id["captaincy"]["detail"])
+            self.assertEqual(sec_by_id["pending_contract_renewals"]["status"], "unavailable")
+            self.assertIn("ReaderCheckError", sec_by_id["pending_contract_renewals"]["detail"])
+            self.assertTrue(bool(compat["advisory"]))
+        finally:
+            mapper.step_close()
+            layout_patcher.reset_patch_telemetry()
+
     def test_scan_shortlist_entries_from_humans_bytes_anchored_and_empty(self) -> None:
         import struct
 

@@ -271,6 +271,7 @@ class TestFmsavePrivateSurface(unittest.TestCase):
     def test_private_and_patched_callable_signatures(self) -> None:
         """Catch callable arity or signature drift in fmsave before it hits runtime."""
         import fmsave._layouts as layouts_mod
+        import fmsave._save as save_mod
         import fmsave.readers.clubs as clubs_reader
         import fmsave.readers.managed as managed_reader
         import fmsave.readers.squad_planner as planner_reader
@@ -330,6 +331,9 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             ("fmsave.readers.managed.scouting_budget", managed_reader.scouting_budget),
             ("fmsave.readers.clubs.find_club_layouts", clubs_reader.find_club_layouts),
             ("fmsave._layouts._build_modules", layouts_mod._build_modules),
+            ("fmsave._save.Save._fm27_manager_humans_layout", save_mod.Save._fm27_manager_humans_layout),
+            ("fmsave._save.Save._read_agent_contract_discussions", save_mod.Save._read_agent_contract_discussions),
+            ("fmsave._save.Save._read_pending_contract_renewals", save_mod.Save._read_pending_contract_renewals),
         )
         for label, fn in pristine_patched_targets:
             fn_module = getattr(fn, "__module__", "")
@@ -347,6 +351,9 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         self.assertEqual(len(_positional_params(managed_reader.scouting_budget)), 2)
         self.assertEqual(len(_positional_params(clubs_reader.find_club_layouts)), 2)
         self.assertEqual(len(_positional_params(layouts_mod._build_modules)), 0)
+        self.assertEqual(len(_positional_params(save_mod.Save._fm27_manager_humans_layout)), 1)
+        self.assertEqual(len(_positional_params(save_mod.Save._read_agent_contract_discussions)), 1)
+        self.assertEqual(len(_positional_params(save_mod.Save._read_pending_contract_renewals)), 1)
 
     def test_fm27_27_2_layouts_and_dynamic_registration(self) -> None:
         """Verify 27.2.0, 27.2.1, and synthetic 27.2.2 layouts + 63-marker TACTICS on fmsave 0.18.6."""
@@ -387,7 +394,11 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             (context_mod, "find_club_layouts", getattr(context_mod, "find_club_layouts", None)),
             (layouts_mod, "_build_modules", layouts_mod._build_modules),
             (layouts_mod, "registered_fm27_builds", layouts_mod.registered_fm27_builds),
+            (save_mod.Save, "_fm27_manager_humans_layout", save_mod.Save._fm27_manager_humans_layout),
+            (save_mod.Save, "_read_agent_contract_discussions", save_mod.Save._read_agent_contract_discussions),
+            (save_mod.Save, "_read_pending_contract_renewals", save_mod.Save._read_pending_contract_renewals),
         ]
+        orig_captaincy_schemas = dict(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD)
         had_orig_fn = hasattr(layouts_mod, "_orig_build_modules_fn")
         had_orig_lenders_fn = hasattr(layouts_mod, "_orig_registered_fm27_builds_fn")
         had_registry = hasattr(layouts_mod, "_synthetic_modules_registry")
@@ -399,6 +410,8 @@ class TestFmsavePrivateSurface(unittest.TestCase):
         def _restore() -> None:
             for obj, attr, val in saved_state:
                 setattr(obj, attr, val)
+            save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.clear()
+            save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.update(orig_captaincy_schemas)
             if not had_orig_fn and hasattr(layouts_mod, "_orig_build_modules_fn"):
                 delattr(layouts_mod, "_orig_build_modules_fn")
             if not had_orig_lenders_fn and hasattr(layouts_mod, "_orig_registered_fm27_builds_fn"):
@@ -529,6 +542,184 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             planner_reader.read_planner_selectors(
                 truncated_humans, 0, layout_sp, b"\x00", "truncated_planner.fm"
             )
+
+        # R405: fmsave._save build gates for 27.2.1 and dynamic 27.x builds
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.1+2536568"), (24, 27))
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.2+9999999"), (24, 27))
+
+        # Dynamic 27.3.0+9999999 inherits 27.2 base -> (24, 27)
+        synth_2730 = "27.3.0+9999999"
+        self.assertTrue(patcher.register_dynamic_fm27_build(synth_2730))
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get(synth_2730), (24, 27))
+
+        # Explicit 27.0 / 27.1 layout_base override updates CAPTAINCY_SCHEMAS_BY_BUILD and restores cleanly
+        self.assertTrue(patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.0"))
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.0+2531741"), (24, 26))
+        self.assertTrue(patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.1"))
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.0+2531741"), (24, 26))
+        self.assertTrue(patcher.register_dynamic_fm27_build("27.2.0+2531741", layout_base="27.2"))
+        self.assertEqual(save_mod.CAPTAINCY_SCHEMAS_BY_BUILD.get("27.2.0+2531741"), (24, 27))
+
+        # _captaincy_humans_layout() and _fm27_manager_humans_layout() resolve HumansLayout on 27.2.0, 27.2.1, 27.2.2, 27.3.0
+        for target_build in (
+            "27.2.0+2531741",
+            "27.2.1+2536568",
+            "27.2.2+9999999",
+            "27.3.0+9999999",
+        ):
+            stub_save = types.SimpleNamespace(
+                _info=types.SimpleNamespace(
+                    game="FM27",
+                    build=target_build,
+                    file_name=f"{target_build}.fm",
+                    section_schemas={
+                        save_mod.HUMANS_SECTION: 24,
+                        save_mod.TACTICS_SECTION: 27,
+                        save_mod.CONTRACT_RENEWALS_SECTION: save_mod.CONTRACT_RENEWALS_SCHEMA,
+                        save_mod.EDIT_SESSION_SECTION: save_mod.EDIT_SESSION_SCHEMA,
+                    },
+                )
+            )
+            cap_layout = save_mod.Save._captaincy_humans_layout(stub_save)
+            mgr_layout = save_mod.Save._fm27_manager_humans_layout(stub_save)
+            self.assertIsInstance(
+                cap_layout,
+                save_mod.HumansLayout,
+                f"_captaincy_humans_layout failed on {target_build}",
+            )
+            self.assertIsInstance(
+                mgr_layout,
+                save_mod.HumansLayout,
+                f"_fm27_manager_humans_layout failed on {target_build}",
+            )
+
+        # Explicit 27.0 override disables _fm27_manager_humans_layout() until restored
+        self.assertTrue(patcher.register_dynamic_fm27_build("27.2.1+2536568", layout_base="27.0"))
+        stub_overridden = types.SimpleNamespace(
+            _info=types.SimpleNamespace(
+                game="FM27",
+                build="27.2.1+2536568",
+                file_name="override.fm",
+                section_schemas={save_mod.HUMANS_SECTION: 24, save_mod.TACTICS_SECTION: 26},
+            )
+        )
+        self.assertIsNone(save_mod.Save._fm27_manager_humans_layout(stub_overridden))
+        self.assertTrue(patcher.register_dynamic_fm27_build("27.2.1+2536568", layout_base="27.2"))
+
+        # _read_agent_contract_discussions() and _read_pending_contract_renewals() pass 27.2+ term flags
+        import contextlib
+
+        captured_counted_terms: list[tuple[str, bool]] = []
+        captured_comp_terms: list[tuple[str, bool]] = []
+        orig_first_human = save_mod.first_human
+        orig_read_ad = save_mod.read_agent_contract_discussions
+        orig_read_pr_markers = save_mod.read_pending_renewal_markers
+        orig_resolve_rp = save_mod.resolve_renewal_players
+        orig_build_pr = save_mod.build_pending_contract_renewals
+
+        def _fake_first_human(_humans: bytes, _layout: Any, _fn: str) -> tuple[int, int]:
+            return (1, 999)
+
+        def _spy_read_ad(_humans: bytes, file_name: str, *, counted_terms: bool = False) -> tuple[Any, ...]:
+            captured_counted_terms.append((file_name, bool(counted_terms)))
+            return ()
+
+        def _fake_read_pr_markers(_contracts: bytes, _fn: str) -> tuple[Any, ...]:
+            return (object(),)
+
+        def _fake_resolve_rp(_markers: Any, _gdb: bytes, _pr: Any, _clubs: Any, _uid: int) -> tuple[Any, ...]:
+            return (object(),)
+
+        def _spy_build_pr(
+            _matched: Any,
+            _sessions: bytes,
+            _club_uid: int,
+            _team_ids: Any,
+            _manager: int,
+            file_name: str,
+            *,
+            has_competition_terms: bool = False,
+        ) -> tuple[Any, ...]:
+            captured_comp_terms.append((file_name, bool(has_competition_terms)))
+            return ()
+
+        save_mod.first_human = _fake_first_human
+        save_mod.read_agent_contract_discussions = _spy_read_ad
+        save_mod.read_pending_renewal_markers = _fake_read_pr_markers
+        save_mod.resolve_renewal_players = _fake_resolve_rp
+        save_mod.build_pending_contract_renewals = _spy_build_pr
+        try:
+            fake_club = types.SimpleNamespace(teams=(types.SimpleNamespace(team_id=50),))
+            fake_ctx = types.SimpleNamespace(
+                section=lambda _name: contextlib.nullcontext(b""),
+                club_index=lambda: types.SimpleNamespace(club_by_uid={50: fake_club}),
+                player_records=lambda: object(),
+            )
+            for test_build, expected_flag in (
+                ("27.1.1+2511875", False),
+                ("27.2.0+2531741", True),
+                ("27.2.1+2536568", True),
+                ("27.2.2+9999999", True),
+                ("27.3.0+9999999", True),
+            ):
+                fake_save = types.SimpleNamespace(
+                    _context=fake_ctx,
+                    _info=types.SimpleNamespace(
+                        game="FM27",
+                        build=test_build,
+                        file_name=test_build,
+                        section_schemas={
+                            save_mod.HUMANS_SECTION: 24,
+                            save_mod.CONTRACT_RENEWALS_SECTION: save_mod.CONTRACT_RENEWALS_SCHEMA,
+                            save_mod.EDIT_SESSION_SECTION: save_mod.EDIT_SESSION_SCHEMA,
+                        },
+                    ),
+                    managed_clubs=lambda: (types.SimpleNamespace(club_uid=50),),
+                )
+                fake_save._fm27_manager_humans_layout = (
+                    save_mod.Save._fm27_manager_humans_layout.__get__(fake_save)
+                )
+                save_mod.Save._read_agent_contract_discussions(fake_save)
+                save_mod.Save._read_pending_contract_renewals(fake_save)
+                self.assertEqual(
+                    captured_counted_terms[-1],
+                    (test_build, expected_flag),
+                    f"counted_terms mismatch on {test_build}",
+                )
+                self.assertEqual(
+                    captured_comp_terms[-1],
+                    (test_build, expected_flag),
+                    f"has_competition_terms mismatch on {test_build}",
+                )
+        finally:
+            save_mod.first_human = orig_first_human
+            save_mod.read_agent_contract_discussions = orig_read_ad
+            save_mod.read_pending_renewal_markers = orig_read_pr_markers
+            save_mod.resolve_renewal_players = orig_resolve_rp
+            save_mod.build_pending_contract_renewals = orig_build_pr
+
+        # Degraded captaincy/governance section surfaces as unavailable with non-empty advisory
+        patcher.reset_patch_telemetry()
+        patcher.record_degraded_section("captaincy", fmsave.UnsupportedGameError("unsupported"))
+        patcher.record_degraded_section(
+            "competition_objectives", fmsave.ReaderCheckError("layout mismatch")
+        )
+        degraded_summary = patcher.build_patch_compatibility_summary(
+            "27.2.1+2536568", {"players": True, "governance": True}
+        )
+        sec_by_id = {s["id"]: s for s in degraded_summary["sections"]}
+        self.assertEqual(sec_by_id["captaincy"]["status"], "unavailable")
+        self.assertIn("UnsupportedGameError", sec_by_id["captaincy"]["detail"])
+        self.assertEqual(sec_by_id["competition_objectives"]["status"], "unavailable")
+        self.assertIn("ReaderCheckError", sec_by_id["competition_objectives"]["detail"])
+        self.assertIsNotNone(degraded_summary["advisory"])
+        self.assertIn("Club captaincy", degraded_summary["advisory"] or "")
+        self.assertIn("Board competition objectives", degraded_summary["advisory"] or "")
+        patcher.reset_patch_telemetry()
+        clean_after_reset = patcher.build_patch_compatibility_summary(
+            "27.2.1+2536568", {"players": True, "governance": True}
+        )
+        self.assertIsNone(clean_after_reset["advisory"])
 
     def test_season_stats_fast_path_decodes_on_fmsave_0186_without_fallback(self) -> None:
         """Verify _extract_club_season_stats_fast handles fmsave 0.18.6's 3-arg _decode cleanly."""

@@ -17,10 +17,10 @@ import { DECODED_CACHE_SCHEMA_VERSION } from '../services/saveCache';
  * MAPPER_CACHE_BUSTER in public/fm-save-mapper.py, then paste the new hashes.
  */
 const EXPECTED = {
-  'public/fm-save-worker.js': 'd5eeb58d446f268fc3f1706ce24781c0e556d8e86463e38a13c834006829d24e',
-  'public/fm-save-mapper.py': '0b23b2f42d18036d7f3bc45c13a9457b351a48524e537bb3a72b0b716e2307e8',
+  'public/fm-save-worker.js': '4b79e1183ac6afb0a2c13a6515f4e46853388460f34038890e75a69de992415b',
+  'public/fm-save-mapper.py': '731e01aa8139007cadb7bb7b849e4d1de7a8afd6cdde471ddece3893825802e7',
   'public/fm_fmsave_adapter.py': '4131d2b37074fbe8d2072f072aaeb68b6dd53708687227588c28d011a1c06614',
-  'public/fm_layout_patcher.py': '21dc43c995c10152a80c0e3259350c7f1ad9e684ececf4aa25ba549f5722325a',
+  'public/fm_layout_patcher.py': 'cb677e9371414178fbd4571fcc0c0d874d1f252523cae839de334391e7750235',
 };
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
