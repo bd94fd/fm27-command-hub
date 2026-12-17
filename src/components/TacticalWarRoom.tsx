@@ -522,7 +522,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={!includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(false)}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     !includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -533,7 +533,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 <ToggleButton
                   pressed={includeYouthInWarRoom}
                   onClick={() => setIncludeYouthInWarRoom(true)}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md text-micro font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
                     includeYouthInWarRoom
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -559,7 +559,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
               <ToggleButton
                 pressed={companionMode}
                 onClick={() => setCompanionMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg text-micro font-bold border transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg type-meta font-bold border transition cursor-pointer ${
                   companionMode
                     ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
                     : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'

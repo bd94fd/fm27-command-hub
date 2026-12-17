@@ -129,14 +129,14 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               </div>
 
               {isSuccessionGap && (
-                <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 p-2.5 text-micro text-sky-200 leading-snug">
+                <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 p-2.5 type-meta text-sky-200 leading-snug">
                   All senior primary options are <strong>28+</strong> with{' '}
                   <strong>no U23 cover</strong> — scout a U23 successor.
                 </div>
               )}
 
               {isPromoteInternal && (
-                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2.5 text-micro text-emerald-100 space-y-1">
+                <div className="rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-2.5 type-meta text-emerald-100 space-y-1">
                   <div className="font-bold flex items-center gap-1 text-emerald-300">
                     <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -144,7 +144,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                       Option{readyYouthCount === 1 ? '' : 's'}
                     </span>
                   </div>
-                  <div className="text-micro text-slate-300 leading-snug">
+                  <div className="type-meta text-slate-300 leading-snug">
                     {b.firstTeamReadyYouthPlayers
                       .map((p) => `${p.name} (Age ${formatAge(p.age)}, ${p.ability.toFixed(1)}★)`)
                       .join(', ')}{' '}
@@ -155,7 +155,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               )}
 
               {isThin && (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 p-2.5 text-micro text-rose-200 space-y-1">
+                <div className="rounded-lg border border-rose-500/30 bg-rose-950/40 p-2.5 type-meta text-rose-200 space-y-1">
                   <div className="font-bold flex items-center gap-1 text-rose-300">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -166,12 +166,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                       )
                     </span>
                   </div>
-                  <div className="text-micro text-slate-300 leading-snug">{b.scoutProfile}</div>
+                  <div className="type-meta text-slate-300 leading-snug">{b.scoutProfile}</div>
                 </div>
               )}
 
               {isOver && (
-                <div className="text-micro text-amber-300 leading-snug">
+                <div className="type-meta text-amber-300 leading-snug">
                   Senior primary depth is overstocked ({b.currentCount} vs ideal {b.idealMin}–
                   {b.idealMax}) — review paid backups before adding wages.
                 </div>
@@ -186,7 +186,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                   );
                   const actionableMatches = bucketMatches.filter((m) => m.isActionable);
                   return (
-                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 space-y-1.5 text-micro">
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 space-y-1.5 type-meta">
                       <div className="flex items-center justify-between gap-1.5 font-bold text-sky-200">
                         <span className="inline-flex items-center gap-1">
                           <Sparkles className="h-3.5 w-3.5 text-sky-300 shrink-0" />
@@ -224,7 +224,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                                   {m.tierLabel}
                                 </span>
                               </div>
-                              <div className="text-2xs text-slate-400 truncate mt-0.5">
+                              <div className="type-meta text-slate-400 truncate mt-0.5">
                                 {m.budget.feeLabel} · {m.character.personalityLabel}
                               </div>
                             </button>
@@ -237,12 +237,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
 
               {/* 1. Senior Primary Players (All rows shown cleanly, zero mid-row clipping) */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-slate-400">
+                <div className="flex items-center justify-between type-label font-mono uppercase tracking-wider text-slate-400">
                   <span>Senior First Team (Primary)</span>
                   <span>{b.seniorPrimaryPlayers.length}</span>
                 </div>
                 {b.seniorPrimaryPlayers.length === 0 ? (
-                  <div className="text-micro text-slate-400 italic px-1">
+                  <div className="type-meta text-slate-400 italic px-1">
                     {readyYouthCount > 0
                       ? '0 assigned to Senior slot — promote Ready U21 below'
                       : 'No senior primary options'}
@@ -266,7 +266,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                             <div className="font-medium text-slate-100 break-words leading-tight">
                               {p.name}
                             </div>
-                            <div className="text-2xs text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <div className="type-meta text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
                               <span>Age {formatAge(p.age)}</span>
                               <span>·</span>
                               <span className="font-mono tabular-nums">
@@ -284,7 +284,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                               )}
                             </div>
                           </div>
-                          <span className="font-mono tabular-nums text-amber-300 font-semibold text-micro shrink-0">
+                          <span className="font-mono tabular-nums text-amber-300 font-semibold type-meta shrink-0">
                             {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                           </span>
                         </button>
@@ -297,7 +297,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 2. First-Team Ready U21 / Reserve Players (Meet squad rotation/starter CA floor — Promote Now) */}
               {b.firstTeamReadyYouthPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-emerald-300">
+                  <div className="flex items-center justify-between type-label font-mono uppercase tracking-wider text-emerald-300">
                     <span>First-Team Ready (U21 / Reserve — Promote)</span>
                     <span>{b.firstTeamReadyYouthPlayers.length}</span>
                   </div>
@@ -309,12 +309,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`rdy-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-2.5 py-1.5 text-micro hover:border-emerald-400/70 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-emerald-950/30 border border-emerald-500/35 px-2.5 py-1.5 type-meta hover:border-emerald-400/70 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <span className="text-emerald-50 font-semibold break-words">
                               {p.name}{' '}
-                              <span className="text-2xs font-normal text-emerald-200">
+                              <span className="type-meta font-normal text-emerald-200">
                                 (Age {formatAge(p.age)})
                               </span>
                             </span>
@@ -340,7 +340,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 3. Secondary Versatility / Cover (Marked clearly as cover, NOT counted as separate bodies) */}
               {b.secondaryCoverPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
+                  <div className="flex items-center justify-between type-label font-mono uppercase tracking-wider text-sky-300">
                     <span>Versatility / Cover (Secondary)</span>
                     <span>+{b.secondaryCoverPlayers.length}</span>
                   </div>
@@ -350,10 +350,10 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         key={`cov-${p.id}`}
                         type="button"
                         onClick={() => onSelectPlayer(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25 px-2 py-1 text-micro text-sky-200 hover:border-sky-400 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25 px-2 py-1 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span className="font-medium">{p.name}</span>
-                        <span className="text-2xs font-mono text-sky-300">
+                        <span className="type-meta font-mono text-sky-300">
                           ({p.position.split(',')[0].trim()})
                         </span>
                       </button>
@@ -365,7 +365,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 4. Academy / Developing Prospects (Below First-Team CA floor — long-term pipeline) */}
               {b.academyProspectPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
+                  <div className="flex items-center justify-between type-label font-mono uppercase tracking-wider text-sky-300">
                     <span>Academy / Developing (Not Senior-Ready Yet)</span>
                     <span>{b.academyProspectPlayers.length}</span>
                   </div>
@@ -380,12 +380,12 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                           key={`yth-${p.id}`}
                           type="button"
                           onClick={() => onSelectPlayer(p)}
-                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-sky-500/25 px-2.5 py-1.5 text-micro hover:border-sky-400/50 transition text-left cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-950/60 border border-sky-500/25 px-2.5 py-1.5 type-meta hover:border-sky-400/50 transition text-left cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <span className="text-slate-100 font-medium break-words">
                               {p.name}{' '}
-                              <span className="text-2xs text-slate-300">
+                              <span className="type-meta text-slate-300">
                                 (Age {formatAge(p.age)})
                               </span>
                             </span>
@@ -411,7 +411,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
               {/* 4. On Loan In */}
               {b.onLoanPlayers.length > 0 && (
                 <div className="space-y-1.5 pt-2 border-t border-slate-800/70">
-                  <div className="flex items-center justify-between text-2xs font-mono uppercase tracking-wider text-sky-300">
+                  <div className="flex items-center justify-between type-label font-mono uppercase tracking-wider text-sky-300">
                     <span>On Loan In</span>
                     <span>{b.onLoanPlayers.length}</span>
                   </div>
@@ -421,10 +421,10 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         key={`loan-${p.id}`}
                         type="button"
                         onClick={() => onSelectPlayer(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2 py-1 text-micro text-sky-200 hover:border-sky-400 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2 py-1 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span>{p.name}</span>
-                        <span className="font-mono text-2xs text-amber-300">
+                        <span className="font-mono type-meta text-amber-300">
                           {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                         </span>
                       </button>

@@ -110,7 +110,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
       bodyClassName="p-4 space-y-4"
       header={
         <div className="min-w-0">
-          <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+          <div className="type-label font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
             <MessageSquareQuote aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             Log FM27 Agent Quote
           </div>
@@ -123,7 +123,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Interest */}
         <div className="space-y-1.5">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Player Interest (from Scout Report / Agent)
           </div>
           <div className="grid grid-cols-3 gap-1.5">
@@ -165,7 +165,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
 
         {/* Deal Type */}
         <div className="space-y-1.5">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+          <div className="type-label font-bold uppercase tracking-wider text-slate-400">
             Deal Type
           </div>
           <div className="grid grid-cols-3 gap-1.5">

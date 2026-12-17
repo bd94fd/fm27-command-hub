@@ -90,19 +90,37 @@ test('spacing uses the Tailwind scale, not pixel literals', () => {
   );
 });
 
-test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions against scripts/typography-baseline.json', async () => {
+test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12px buttons, 0 baseline regressions or stale slack', async () => {
+  const os = await import('node:os');
   const { runTypographyAudit, scanSourceTypography } =
     await import('../../scripts/lib/typography-audit.mjs');
 
   const audit = runTypographyAudit({ repoRoot: process.cwd() });
   assert.deepEqual(audit.violations, []);
 
-  // Verify the AST scanner catches JSX elements with arrow functions in props (which regex missed)
+  // Verify the AST scanner rejects non-pitch <button> elements with sub-12px tokens
+  // (including arrow functions in props, which regex missed)
   const arrowBtn = scanSourceTypography(
     'src/components/FakeButton.tsx',
     'export const Fake = () => <button onClick={() => doThing()} className="px-2 text-micro">Go</button>;',
   );
   assert.equal(arrowBtn.sub12Count, 1);
+  assert.equal(arrowBtn.violations.length, 1);
+  assert.match(arrowBtn.violations[0], /<button> uses sub-12px typography token/);
+
+  const btn2xs = scanSourceTypography(
+    'src/components/FakeButton2xs.tsx',
+    'export const Fake = () => <button type="button" className="text-2xs">Go</button>;',
+  );
+  assert.equal(btn2xs.violations.length, 1);
+  assert.match(btn2xs.violations[0], /<button> uses sub-12px typography token/);
+
+  // Verify pitch canvas files remain exempt for compact pitch-marker buttons
+  const pitchBtn = scanSourceTypography(
+    'src/components/InteractivePitchBuilder.tsx',
+    'export const PitchBtn = () => <button type="button" className="text-2xs">ST</button>;',
+  );
+  assert.deepEqual(pitchBtn.violations, []);
 
   // Verify non-pitch .ts utility files cannot emit text-3xs
   const tsHelper = scanSourceTypography(
@@ -113,10 +131,44 @@ test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions 
   assert.equal(tsHelper.violations.length, 1);
   assert.match(tsHelper.violations[0], /forbidden non-pitch text-3xs/);
 
-  // Verify migrated Tier-1 files have zero baseline allowance
+  // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
     files: Record<string, number>;
   };
+  const tmpBaselinePath = path.join(os.tmpdir(), `fm27-typography-stale-${process.pid}.json`);
+  try {
+    fs.writeFileSync(
+      tmpBaselinePath,
+      JSON.stringify({
+        files: {
+          ...baseline.files,
+          'src/components/KnowledgeBasePanel.tsx': 3,
+          'src/components/DeletedGhostComponent.tsx': 2,
+        },
+      }),
+      'utf8',
+    );
+    const staleAudit = runTypographyAudit({
+      repoRoot: process.cwd(),
+      baselinePath: tmpBaselinePath,
+    });
+    assert.ok(
+      staleAudit.violations.some((v: string) =>
+        /KnowledgeBasePanel\.tsx: baseline cap 3 exceeds actual sub-12px token count 0/.test(v),
+      ),
+      'Expected stale slack violation for KnowledgeBasePanel.tsx',
+    );
+    assert.ok(
+      staleAudit.violations.some((v: string) =>
+        /DeletedGhostComponent\.tsx: stale baseline entry for missing source file/.test(v),
+      ),
+      'Expected missing-file stale entry violation for DeletedGhostComponent.tsx',
+    );
+  } finally {
+    fs.rmSync(tmpBaselinePath, { force: true });
+  }
+
+  // Verify migrated Tier-1 and R366 cluster files have zero baseline allowance
   for (const migrated of [
     'src/utils/mobileChartHelpers.ts',
     'src/components/recruitment/SquadAdviceView.tsx',
@@ -127,6 +179,58 @@ test('R235 AST typography ratchet: 0 non-pitch text-3xs, 0 sub-12px regressions 
     'src/components/staff/StaffOrgChartView.tsx',
     'src/components/StaffDirectory.tsx',
     'src/components/shell/ClubBaselineStrip.tsx',
+    // R366 Cluster 1: Hub, Governance, and Save Proof
+    'src/components/analyst/AnalystChatFeed.tsx',
+    'src/components/analyst/AnalystComposer.tsx',
+    'src/components/analyst/AnalystLevelPicker.tsx',
+    'src/components/analyst/HubFinancesPanel.tsx',
+    'src/components/AutoSyncWorkspace.tsx',
+    'src/components/ClubGovernanceBanner.tsx',
+    'src/components/DataQualityPanel.tsx',
+    'src/components/FinanceScenarioPanel.tsx',
+    'src/components/Fm27BinaryCalibrationLab.tsx',
+    'src/components/FmUploadProgressCard.tsx',
+    'src/components/LiveFmSaveProofCard.tsx',
+    'src/components/SaveCompatibilityPanel.tsx',
+    'src/components/SeasonRecapAwardsCard.tsx',
+    // R366 Cluster 2: Recruitment and Transfers
+    'src/components/recruitment/AgentQuoteEditorModal.tsx',
+    'src/components/recruitment/ContractExpiryCentre.tsx',
+    'src/components/recruitment/ContractHorizonView.tsx',
+    'src/components/recruitment/LoanStrategyView.tsx',
+    'src/components/recruitment/LoanWatchSection.tsx',
+    'src/components/recruitment/PositionalDepthView.tsx',
+    'src/components/recruitment/SelectionCompareDock.tsx',
+    'src/components/recruitment/ShortlistView.tsx',
+    'src/components/ScoutTargetDetailModal.tsx',
+    'src/components/TransferPlanSandbox.tsx',
+    // R366 Cluster 3: Squad and Progression
+    'src/components/squad/squadBadges.tsx',
+    'src/components/squad/SquadCardsList.tsx',
+    'src/components/squad/SquadColumnsPicker.tsx',
+    'src/components/squad/SquadCompareView.tsx',
+    'src/components/squad/SquadDepthVerdictCard.tsx',
+    'src/components/squad/SquadListFooter.tsx',
+    'src/components/squad/SquadListToolbar.tsx',
+    'src/components/squad/SquadProgressionView.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/HeadToHeadPanel.tsx',
+    // R366 Cluster 4: Charts and Visualizations
+    'src/components/charts/AgeMinutesCurveChart.tsx',
+    'src/components/charts/FinishingDumbbellChart.tsx',
+    'src/components/charts/MatchXgMomentumChart.tsx',
+    'src/components/charts/MultiPlayerComparisonChart.tsx',
+    'src/components/charts/OutputPercentilePizzaChart.tsx',
+    'src/components/charts/PitchZoneHeatmap.tsx',
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+    'src/components/charts/PressingLeadersCard.tsx',
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx',
+    'src/components/charts/WageValueAndPulseCharts.tsx',
+    // R366 Knowledge Base & migrated button controls
+    'src/components/KnowledgeBasePanel.tsx',
+    'src/components/FeedbackToast.tsx',
+    'src/components/shell/BackgroundSyncPill.tsx',
   ]) {
     assert.equal(
       baseline.files[migrated] ?? 0,

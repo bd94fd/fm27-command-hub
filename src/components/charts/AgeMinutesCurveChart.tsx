@@ -101,7 +101,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-2xs font-bold shrink-0 ${accent.badge}`}
+                    className={`rounded-md border px-2 py-0.5 type-meta font-bold shrink-0 ${accent.badge}`}
                   >
                     {band.rangeLabel}
                   </span>
@@ -109,7 +109,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                     {band.label}
                   </span>
                 </div>
-                <div className="text-micro font-mono text-slate-600 dark:text-slate-300 shrink-0 tabular-nums">
+                <div className="type-meta font-mono text-slate-600 dark:text-slate-300 shrink-0 tabular-nums">
                   {band.count} player{band.count === 1 ? '' : 's'} · {sharePct}%{' '}
                   {hasMinutes ? 'mins' : 'squad'}
                 </div>
@@ -136,21 +136,21 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
                         key={p.id}
                         type="button"
                         onClick={() => onSelectPlayer?.(p)}
-                        className={`min-h-[38px] px-2.5 py-1 rounded-lg border text-micro font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                        className={`min-h-[38px] px-2.5 py-1 rounded-lg border type-meta font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                           isHeavyRegular
                             ? accent.heavyPill
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
                         }`}
                       >
                         <span className="truncate max-w-[130px]">{shortSurname(p.name)}</span>
-                        <span className="font-mono text-2xs tabular-nums">
+                        <span className="font-mono type-meta tabular-nums">
                           {formatAge(p.age)}y{hasMinutes ? ` · ${mins}'` : ''}
                         </span>
                       </button>
                     );
                   })}
                   {band.players.length > 8 && (
-                    <span className="min-h-[38px] px-2 flex items-center text-micro font-mono text-slate-500 dark:text-slate-400">
+                    <span className="min-h-[38px] px-2 flex items-center type-meta font-mono text-slate-500 dark:text-slate-400">
                       +{band.players.length - 8} more
                     </span>
                   )}

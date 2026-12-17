@@ -142,7 +142,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           >
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0 flex-1">
-                <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400">
+                <div className="type-label font-bold uppercase tracking-wider text-emerald-400">
                   Compare ({compareTrayTargets.length}/3)
                 </div>
                 <div className="truncate text-xs font-semibold text-slate-100">
@@ -173,7 +173,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           <div className="hidden md:block">
             <div className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span className="text-micro font-bold uppercase tracking-wider text-emerald-300">
+                <span className="type-label font-bold uppercase tracking-wider text-emerald-300">
                   Compare Tray ({compareTrayTargets.length}/3)
                 </span>
                 {compareTrayTargets.map((t) => (
@@ -181,7 +181,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                     key={t.uid}
                     type="button"
                     onClick={() => handleToggleCompareTray(t)}
-                    className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-micro text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 type-meta text-slate-200 hover:border-rose-500/50 cursor-pointer"
                     title="Remove from tray"
                   >
                     <span className="truncate max-w-[90px]">{t.name}</span>
@@ -221,7 +221,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         bodyClassName="p-4 sm:p-5 space-y-4"
         header={
           <div className="min-w-0">
-            <div className="text-micro font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <div className="type-label font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Player Comparison (Head-to-Head · Radar · Pizza % · Bars)
             </div>
@@ -257,7 +257,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 type="button"
                 onClick={() => handleToggleCompareTray(t)}
                 aria-label={`Remove ${t.name} from comparison`}
-                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 text-micro font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 type-meta font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
                 title="Remove from tray"
               >
                 <span className="truncate max-w-[120px]">{t.name}</span>
@@ -268,7 +268,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           <button
             type="button"
             onClick={() => clearCompareTray()}
-            className="min-h-[36px] px-2.5 rounded-lg border border-slate-700 bg-slate-800/70 text-micro font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+            className="min-h-[36px] px-2.5 rounded-lg border border-slate-700 bg-slate-800/70 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
           >
             Clear
           </button>
@@ -301,7 +301,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
               <div
                 role="group"
                 aria-label="Choose pair for head-to-head"
-                className="flex flex-wrap items-center gap-1.5 text-2xs"
+                className="flex flex-wrap items-center gap-1.5 type-meta"
               >
                 <span className="text-slate-400 font-semibold uppercase tracking-wider mr-1">
                   Matchup:

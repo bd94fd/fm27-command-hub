@@ -33,7 +33,7 @@ const ScenarioStat: React.FC<{
   valueClassName?: string;
 }> = ({ label, value, valueClassName }) => (
   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 min-w-0">
-    <div className="text-micro font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
+    <div className="type-label font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-tight">
       {label}
     </div>
     <div

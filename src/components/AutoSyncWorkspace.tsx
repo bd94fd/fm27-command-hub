@@ -1416,7 +1416,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 >
                   AI Tactical Analyst
                 </SectionHeading>
-                <div className="text-micro text-slate-500 dark:text-slate-400 truncate">
+                <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
                   {players.length > 0
                     ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`
                     : 'Ask any FM27 tactical question'}
@@ -1448,7 +1448,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   expanded={showSyncDetails}
                   controlsId={syncStatusPanelId}
                   onClick={() => setShowSyncDetails((v) => !v)}
-                  className={`min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 text-xs md:text-micro font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
+                  className={`min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
                     activePreFlightValidation && !activePreFlightValidation.valid
                       ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
                       : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
@@ -1480,7 +1480,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 !activePreFlightValidation.fields.boardPromises.present && (
                   <span
                     title={activePreFlightValidation.fields.boardPromises.detail}
-                    className="hidden md:inline-flex items-center gap-1 px-2 py-1 text-micro font-medium text-slate-500 dark:text-slate-400"
+                    className="hidden md:inline-flex items-center gap-1 px-2 py-1 type-meta font-medium text-slate-500 dark:text-slate-400"
                   >
                     <Clock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0" />
                     Board Promises · None active
@@ -1587,7 +1587,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               <div
                 key={field.key}
                 title={field.detail}
-                className={`px-2 py-1 rounded-lg border text-2xs flex items-center gap-1.5 min-w-0 ${
+                className={`px-2 py-1 rounded-lg border type-meta flex items-center gap-1.5 min-w-0 ${
                   field.informational
                     ? 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
                     : field.present
@@ -1617,7 +1617,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
         <div
           id={syncStatusPanelId}
-          className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 space-y-2.5 text-micro"
+          className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 space-y-2.5 type-meta"
         >
           {activePreFlightValidation && (
             <div className="space-y-1.5">
@@ -1672,7 +1672,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       )}
                       {field.label}
                     </span>
-                    <span className="font-mono text-2xs text-slate-600 dark:text-slate-400 truncate">
+                    <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
                       {field.detail}
                     </span>
                   </div>
@@ -1840,7 +1840,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
                         {task.label}
                       </span>
-                      <span className="block text-micro leading-snug text-slate-600 dark:text-slate-400">
+                      <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
                         {task.hint}
                       </span>
                     </span>

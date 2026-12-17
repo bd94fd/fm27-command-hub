@@ -47,7 +47,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
           Longer-term contracts (12m+) · {contractHorizonSummary.watch18m.length} watch (12–18m) ·{' '}
           {contractHorizonSummary.secure18mPlus.length} secure (18m+)
         </span>
-        <span className="text-micro font-mono text-slate-400">Tap to view</span>
+        <span className="type-meta font-mono text-slate-400">Tap to view</span>
       </summary>
       <div className="p-4 space-y-3">
         {/* 2-Tier Longer-Term Horizon Matrix (12-18m and 18m+ only — <=12m lives exclusively in Expiring Soon above) */}
@@ -80,7 +80,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                 <span className="text-xs font-bold">{tier.title}</span>
                 <span className="font-mono text-base font-bold">{tier.count}</span>
               </div>
-              <div className="text-micro mt-1">{tier.desc}</div>
+              <div className="type-meta mt-1">{tier.desc}</div>
             </button>
           ))}
         </div>
@@ -107,13 +107,13 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
                         <span className="text-sm font-bold text-white hover:text-emerald-300">
                           {p.name}
                         </span>
-                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                           {p.position}
                         </span>
-                        <span className="text-micro font-mono text-slate-400">
+                        <span className="type-meta font-mono text-slate-400">
                           {formatAge(p.age)}y
                         </span>
-                        <span className="text-micro font-mono font-bold text-amber-300 tabular-nums">
+                        <span className="type-meta font-mono font-bold text-amber-300 tabular-nums">
                           {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                         </span>
                       </div>

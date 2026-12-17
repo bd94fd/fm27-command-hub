@@ -531,7 +531,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t.label}</span>
                   {t.count !== null && (
-                    <span className="tabular-nums text-micro text-slate-400">({t.count})</span>
+                    <span className="tabular-nums type-meta text-slate-400">({t.count})</span>
                   )}
                 </button>
               );
@@ -629,7 +629,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               <div className="font-semibold text-white">
                                 {sl.playerName || `Slot ${idx + 1}`}
                               </div>
-                              <div className="text-micro text-slate-400 font-mono tabular-nums">
+                              <div className="type-meta text-slate-400 font-mono tabular-nums">
                                 IP {ipPos}
                                 {oopPos !== ipPos ? ` → OOP ${oopPos}` : ''}
                               </div>
@@ -930,7 +930,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                   : 'border-slate-800/80 bg-slate-950 hover:border-slate-700'
                           }`}
                         >
-                          <div className="flex items-center justify-between font-mono text-micro tabular-nums">
+                          <div className="flex items-center justify-between font-mono type-meta tabular-nums">
                             <span className="text-slate-400">
                               TI[{String(b.index).padStart(2, '0')}]
                             </span>
@@ -940,11 +940,11 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               {b.hex}
                             </span>
                           </div>
-                          <div className="font-mono text-2xs text-slate-500 tabular-nums mt-0.5">
+                          <div className="font-mono type-meta text-slate-500 tabular-nums mt-0.5">
                             dec {b.value} · {b.value.toString(2).padStart(8, '0')}
                           </div>
                           <div
-                            className={`text-micro mt-1 truncate ${
+                            className={`type-meta mt-1 truncate ${
                               isDecoded ? 'text-emerald-300 font-medium' : 'text-slate-500'
                             }`}
                           >
@@ -1329,7 +1329,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 {d.position} · {d.playerName || `Slot ${d.slotIndex + 1}`} ·{' '}
                                 {d.phase.toUpperCase()}
                               </div>
-                              <div className="font-mono text-micro text-slate-400 tabular-nums">
+                              <div className="font-mono type-meta text-slate-400 tabular-nums">
                                 {d.beforeCoreSig || 'none'} →{' '}
                                 <span className="text-emerald-300">{d.afterCoreSig || 'none'}</span>
                                 {' · '}+{d.addedUnits.length}/-{d.removedUnits.length} units
@@ -1390,7 +1390,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                 </span>{' '}
                                 ({uDiff.position} · {uDiff.phase.toUpperCase()})
                               </div>
-                              <div className="text-micro text-slate-400">
+                              <div className="type-meta text-slate-400">
                                 {uDiff.roleBitsChanged
                                   ? 'Changed alongside role bits (role default unit)'
                                   : 'Pure Player Instruction toggle (role bits unchanged)'}
@@ -1563,7 +1563,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                                       govBindEncoding,
                                     )
                                   }
-                                  className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-2.5 text-micro font-medium text-emerald-300 hover:border-emerald-500/50"
+                                  className="min-h-[28px] rounded-md border border-slate-700 bg-slate-900 px-2.5 type-meta font-medium text-emerald-300 hover:border-emerald-500/50"
                                 >
                                   Bind Offset
                                 </button>

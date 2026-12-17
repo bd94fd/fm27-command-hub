@@ -232,7 +232,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               {target.primaryPosition}
             </span>
             {target.shortlistOrigin === 'in_game_shortlist' && (
-              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide text-sky-300">
+              <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-1.5 py-0.5 type-label font-bold uppercase tracking-wide text-sky-300">
                 In-Game Shortlist
               </span>
             )}
@@ -335,14 +335,14 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           {shortlistAdvice && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-emerald-300">
+                <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-emerald-300">
                   <Sparkles className="h-3.5 w-3.5 shrink-0" />
                   How He Helps Right Now
                 </div>
                 <p className="text-slate-200 leading-relaxed">{shortlistAdvice.howFitsNow}</p>
               </div>
               <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 p-4 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-sky-300">
+                <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-sky-300">
                   <Clock className="h-3.5 w-3.5 shrink-0" />
                   1–3 Year Future Outlook
                 </div>
@@ -406,10 +406,10 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           {/* Personality, Scout Badges & Traits */}
           <div className="rounded-xl border surface-recessed p-4 space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+              <span className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Personality, Reliability &amp; Player Traits
               </span>
-              <span className="font-mono text-micro text-slate-200">
+              <span className="font-mono type-meta text-slate-200">
                 {personality} · Det {intel.syntheticPlayerRecord.attributes.determination}/20
               </span>
             </div>
@@ -417,7 +417,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               {(target.scoutBadges || []).map((badge) => (
                 <span
                   key={badge}
-                  className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${
+                  className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${
                     badge === 'Injury-Prone'
                       ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                       : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
@@ -429,7 +429,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               {(shortlistAdvice?.character.traitNotes || []).map((note, idx) => (
                 <span
                   key={idx}
-                  className={`rounded-md border px-2 py-0.5 text-2xs font-medium ${
+                  className={`rounded-md border px-2 py-0.5 type-meta font-medium ${
                     note.startsWith('!')
                       ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
                       : 'bg-sky-500/15 border-sky-500/35 text-sky-200'
@@ -440,7 +440,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               ))}
               {(!target.traits || target.traits.length === 0) &&
                 (!target.scoutBadges || target.scoutBadges.length === 0) && (
-                  <span className="text-micro text-slate-400">
+                  <span className="type-meta text-slate-400">
                     No special traits or reliability flags recorded in save.
                   </span>
                 )}
@@ -450,13 +450,13 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
           {/* Tactical Fit, Strengths & Risks */}
           <div className="grid grid-cols-1 sm:grid-cols-3 rounded-xl border surface-recessed divide-y sm:divide-y-0 sm:divide-x divide-slate-800/80 text-xs">
             <div className="p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-emerald-400 font-semibold">
+              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-emerald-400 font-semibold">
                 <TrendingUp className="h-3.5 w-3.5" /> Top Strength
               </div>
               <p className="text-slate-200">{intel.topStrength}</p>
             </div>
             <div className="p-3 space-y-1">
-              <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wider text-amber-400 font-semibold">
+              <div className="flex items-center gap-1.5 type-label uppercase tracking-wider text-amber-400 font-semibold">
                 <ShieldCheck className="h-3.5 w-3.5" /> Primary Risk
               </div>
               <p className="text-slate-200">
@@ -466,7 +466,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               </p>
             </div>
             <div className="p-3 space-y-1">
-              <div className="text-2xs uppercase tracking-wider text-sky-400 font-semibold">
+              <div className="type-label uppercase tracking-wider text-sky-400 font-semibold">
                 Active Tactic Fit
               </div>
               <p className="text-slate-200">{intel.tacticalFitNote}</p>
@@ -480,7 +480,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
         <div className="space-y-4">
           {posEntries.length > 0 && (
             <div className="rounded-xl border surface-recessed p-4 space-y-2">
-              <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
                 Positional Familiarity (1–20)
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -512,7 +512,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               : OUTFIELD_ATTR_GROUPS
             ).map((group) => (
               <div key={group.title} className="rounded-xl border surface-recessed p-3 space-y-1.5">
-                <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800">
+                <div className="type-label font-bold uppercase tracking-wider text-emerald-400 pb-1 border-b border-slate-800">
                   {group.title}
                 </div>
                 {group.items.map((item) => {
@@ -569,7 +569,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                     <span className="text-slate-500">/</span>
                     <span className="text-sky-300">{ax.starterVal}</span>
                     <span
-                      className={`rounded-md px-1.5 py-0.5 text-2xs font-bold ${
+                      className={`rounded-md px-1.5 py-0.5 type-meta font-bold ${
                         ax.delta > 0
                           ? 'bg-emerald-500/20 text-emerald-300'
                           : ax.delta < 0

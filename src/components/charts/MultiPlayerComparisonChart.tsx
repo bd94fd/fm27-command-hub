@@ -91,7 +91,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
         )}
 
         {/* Player color legend */}
-        <div className="flex flex-wrap items-center gap-2 text-micro">
+        <div className="flex flex-wrap items-center gap-2 type-meta">
           {players.map((p, idx) => (
             <span
               key={p.id}
@@ -102,7 +102,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 style={{ backgroundColor: colors[idx] }}
               />
               <span className="font-medium truncate max-w-[120px]">{p.name}</span>
-              <span className="text-2xs text-slate-400 font-mono">{p.position}</span>
+              <span className="type-meta text-slate-400 font-mono">{p.position}</span>
             </span>
           ))}
         </div>
@@ -160,7 +160,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                     y={ly}
                     textAnchor="middle"
                     dominantBaseline="middle"
-                    className={`text-2xs font-semibold ${
+                    className={`type-meta font-semibold ${
                       isSelected ? 'fill-white' : 'fill-slate-300'
                     }`}
                   >
@@ -216,7 +216,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
 
           <div aria-live="polite" aria-atomic="true" className="w-full">
             {activeAxis ? (
-              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 type-meta flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-white">{activeAxis.label}</span>
                 <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
                   {players.map((p, idx) => (
@@ -227,7 +227,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 </div>
               </div>
             ) : (
-              <div className="text-2xs text-slate-500 text-center">
+              <div className="type-meta text-slate-500 text-center">
                 Select any axis label or button below to inspect exact scores side-by-side
               </div>
             )}
@@ -257,9 +257,9 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 key={slice.key}
                 className="rounded-lg border border-slate-800/90 bg-slate-950/60 p-2.5 space-y-1.5"
               >
-                <div className="flex items-center justify-between text-micro">
+                <div className="flex items-center justify-between type-meta">
                   <span className="font-semibold text-slate-200">{slice.label}</span>
-                  <span className="text-2xs text-slate-500 uppercase tracking-wider">
+                  <span className="type-label text-slate-500 uppercase tracking-wider">
                     {slice.category}
                   </span>
                 </div>
@@ -271,7 +271,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                     const isRated = val !== null && pct !== null;
                     return (
                       <div key={p.id} className="space-y-0.5">
-                        <div className="flex items-center justify-between text-2xs font-mono">
+                        <div className="flex items-center justify-between type-meta font-mono">
                           <span className="text-slate-300 truncate max-w-[110px]">{p.name}</span>
                           {isRated ? (
                             <span className="text-slate-200">
@@ -313,7 +313,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                 <span className="font-semibold text-slate-200">{metric.label}</span>
                 {metric.leaderIndex !== null && (
                   <span
-                    className="text-2xs font-mono px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-700"
+                    className="type-meta font-mono px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-700"
                     style={{ color: colors[metric.leaderIndex] }}
                   >
                     Leader: {players[metric.leaderIndex]?.name.split(' ').slice(-1)[0]}
@@ -325,7 +325,7 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
                   const val = metric.values[idx];
                   const widthPct = val !== null ? Math.round((val / 20) * 100) : 0;
                   return (
-                    <div key={p.id} className="flex items-center gap-2 text-micro">
+                    <div key={p.id} className="flex items-center gap-2 type-meta">
                       <span className="w-24 truncate text-slate-400">{p.name}</span>
                       <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
                         <div

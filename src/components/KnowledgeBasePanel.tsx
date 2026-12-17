@@ -574,7 +574,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     <div className="text-xs font-bold text-white">AI Analyst Reasoning Levels</div>
                     <div className="space-y-1">
                       {ANALYST_LEVEL_OPTIONS.map((opt) => (
-                        <div key={opt.id} className="text-micro text-slate-300 leading-snug">
+                        <div key={opt.id} className="type-meta text-slate-300 leading-snug">
                           <strong className="text-emerald-300">
                             {opt.label} ({opt.speedLabel}):
                           </strong>{' '}
@@ -689,7 +689,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           ))}
                         </ul>
                         {entry.sources.length > 0 && (
-                          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-micro text-slate-400">
+                          <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2 type-meta text-slate-400">
                             <span className="font-semibold text-slate-300">Sources:</span>
                             {entry.sources.map((src) => (
                               <a
@@ -818,7 +818,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         key={ph.id}
                         type="button"
                         onClick={() => setPhaseFilter(ph.id)}
-                        className={`target-min inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-semibold border transition cursor-pointer ${
+                        className={`target-min inline-flex items-center justify-center rounded-lg px-3 py-1 type-meta font-semibold border transition cursor-pointer ${
                           phaseFilter === ph.id
                             ? ph.id === 'OOP'
                               ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -830,7 +830,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       </button>
                     ))}
                   </div>
-                  <span className="text-micro text-slate-400 font-mono">
+                  <span className="type-meta text-slate-400 font-mono">
                     {filteredRoles.length} roles shown
                   </span>
                 </div>
@@ -841,7 +841,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       key={grp}
                       type="button"
                       onClick={() => setPosGroupFilter(grp)}
-                      className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 text-2xs font-mono font-semibold border transition cursor-pointer ${
+                      className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-mono font-semibold border transition cursor-pointer ${
                         posGroupFilter === grp
                           ? 'bg-slate-100 text-slate-900 border-white'
                           : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -866,12 +866,12 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-sm font-bold text-white">{role.name}</h3>
-                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                             {role.positionGroup}
                           </span>
                         </div>
                         <span
-                          className={`rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
+                          className={`rounded-md border px-2 py-0.5 type-label font-bold uppercase tracking-wider ${
                             role.phase === 'IP'
                               ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
                               : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
@@ -892,7 +892,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         </span>
                       </div>
 
-                      <div className="space-y-1 text-micro">
+                      <div className="space-y-1 type-meta">
                         <div className="flex flex-wrap gap-1 items-center">
                           <span className="text-slate-400 font-semibold mr-1">Primary:</span>
                           {role.primaryAttributes.map((attr) => (
@@ -921,7 +921,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
                       {topMatches.length > 0 ? (
                         <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
+                          <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-slate-400">
                             <Users className="h-3 w-3 text-emerald-400" />
                             Best-Suited Players in Your Squad
                           </div>
@@ -929,7 +929,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             {topMatches.map((m) => (
                               <div
                                 key={m.player.id}
-                                className="rounded-lg border surface-elevated px-3 py-1.5 text-micro"
+                                className="rounded-lg border surface-elevated px-3 py-1.5 type-meta"
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <span className="font-semibold text-slate-100 truncate">
@@ -939,7 +939,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                                     {m.fitPct}%
                                   </span>
                                 </div>
-                                <div className="text-2xs font-mono text-slate-400">
+                                <div className="type-meta font-mono text-slate-400">
                                   {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
                                   {formatWeeklyWage(m.player.wagePw, currencySymbol)}
                                 </div>
@@ -948,12 +948,12 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                           </div>
                         </div>
                       ) : players.length > 0 ? (
-                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                        <div className="pt-1.5 border-t border-slate-800/80 type-meta text-slate-500 italic">
                           No natural/accomplished fits (&ge;15/20) in your active {players.length}
                           -player squad for {role.name}.
                         </div>
                       ) : (
-                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                        <div className="pt-1.5 border-t border-slate-800/80 type-meta text-slate-500 italic">
                           Load a .fm save to rank your squad&apos;s best fits for {role.name}.
                         </div>
                       )}

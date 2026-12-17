@@ -134,18 +134,18 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelec
                     <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                       {row.player.name}
                     </span>
-                    <span className="text-micro font-mono text-slate-500 dark:text-slate-400 shrink-0">
+                    <span className="type-meta font-mono text-slate-500 dark:text-slate-400 shrink-0">
                       {row.player.position}
                     </span>
                   </div>
                   <span
-                    className={`rounded-md border px-1.5 py-0.5 text-2xs font-bold shrink-0 ${style.badge}`}
+                    className={`rounded-md border px-1.5 py-0.5 type-meta font-bold shrink-0 ${style.badge}`}
                   >
                     {style.label}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-micro font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                <div className="flex items-center justify-between gap-2 type-meta font-mono text-slate-600 dark:text-slate-300 tabular-nums">
                   <span>
                     {row.impactLabel} · {formatWeeklyWage(row.wagePw, currencySymbol)}
                   </span>
@@ -272,7 +272,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
                 </div>
 
                 <span
-                  className={`rounded-md border px-1.5 py-0.5 text-2xs font-mono font-bold ${RESULT_PILL[item.match.result]}`}
+                  className={`rounded-md border px-1.5 py-0.5 type-meta font-mono font-bold ${RESULT_PILL[item.match.result]}`}
                 >
                   {item.match.result}
                 </span>
@@ -292,11 +292,11 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
             <span className="font-mono text-slate-600 dark:text-slate-300">
               {activeItem.match.score}
             </span>
-            <span className="text-micro text-slate-500 dark:text-slate-400 ml-2">
+            <span className="type-meta text-slate-500 dark:text-slate-400 ml-2">
               {activeItem.match.competition}
             </span>
           </div>
-          <div className="font-mono text-micro tabular-nums text-slate-700 dark:text-slate-200">
+          <div className="font-mono type-meta tabular-nums text-slate-700 dark:text-slate-200">
             xG {activeItem.xGFor.toFixed(2)} – {activeItem.xGAgainst.toFixed(2)} (
             <strong
               className={

@@ -1153,7 +1153,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             secondary cover
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-2xs text-slate-400">
+        <div className="flex flex-wrap items-center gap-3 type-meta text-slate-400">
           <span className="inline-flex items-center gap-1">
             <span className="h-2 w-2 rounded-md bg-emerald-500" /> Senior
           </span>
@@ -1198,11 +1198,11 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-white">
                     {n.code}{' '}
-                    <span className="text-2xs font-normal text-slate-400">
+                    <span className="type-meta font-normal text-slate-400">
                       ({n.idealMin}–{n.idealMax} target)
                     </span>
                   </span>
-                  <span className={`text-2xs font-semibold ${statusTone}`}>
+                  <span className={`type-meta font-semibold ${statusTone}`}>
                     {n.status === 'Need Signing'
                       ? 'Need'
                       : n.status === 'Promote Internal'
@@ -1238,7 +1238,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     />
                   )}
                 </div>
-                <div className="text-2xs font-mono text-slate-400">
+                <div className="type-meta font-mono text-slate-400">
                   {seniorCount} senior
                   {readyYouthCount > 0 ? ` · ${readyYouthCount} ready U21` : ''}
                   {academyCount > 0 ? ` · ${academyCount} academy` : ''}
@@ -1256,7 +1256,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
             <div>
               <div className="text-xs font-semibold text-white">
                 In-Game FM27 Squad Planner
-                <span className="ml-2 text-micro font-mono font-normal text-slate-400">
+                <span className="ml-2 type-meta font-mono font-normal text-slate-400">
                   ({visiblePlannerSlots.length} {effectiveScope === 'xi' ? 'tactic' : 'pitch'}{' '}
                   positions)
                 </span>
@@ -1272,7 +1272,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 <button
                   type="button"
                   onClick={() => setPlannerScope('xi')}
-                  className={`px-3 py-1 rounded-md text-micro font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                     effectiveScope === 'xi'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1283,7 +1283,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                 <button
                   type="button"
                   onClick={() => setPlannerScope('all')}
-                  className={`px-3 py-1 rounded-md text-micro font-semibold transition-colors ${
+                  className={`px-3 py-1 rounded-md type-meta font-semibold transition-colors ${
                     effectiveScope === 'all'
                       ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1306,14 +1306,14 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                     key={offset}
                     type="button"
                     onClick={() => setSelectedSeason(offset)}
-                    className={`rounded-md border px-3 py-1 text-micro font-medium transition-colors ${
+                    className={`rounded-md border px-3 py-1 type-meta font-medium transition-colors ${
                       isSelected
                         ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
                         : 'surface-recessed text-slate-400 hover:border-slate-700 hover:text-slate-200'
                     }`}
                   >
                     {formatSquadPlannerSeasonLabel(offset)}{' '}
-                    <span className="font-mono text-2xs">({count})</span>
+                    <span className="font-mono type-meta">({count})</span>
                   </button>
                 );
               })}
@@ -1341,7 +1341,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                       <StatusBadge tone="positive" className="font-mono shrink-0">
                         {meta.code}
                       </StatusBadge>
-                      <span className="text-micro font-semibold text-slate-200 truncate">
+                      <span className="type-meta font-semibold text-slate-200 truncate">
                         {meta.label}
                       </span>
                     </div>
@@ -1350,20 +1350,20 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                         Next yr: {nextYrCount}
                       </StatusBadge>
                     ) : (
-                      <span className="font-mono text-2xs text-slate-500 shrink-0">
+                      <span className="font-mono type-meta text-slate-500 shrink-0">
                         {slot.playerNames.length} deep
                       </span>
                     )}
                   </div>
 
-                  <ol className="space-y-0.5 text-micro leading-snug">
+                  <ol className="space-y-0.5 type-meta leading-snug">
                     {topChoices.map((name, i) => (
                       <li
                         key={`${name}-${i}`}
                         className="flex items-baseline gap-1.5 text-slate-300"
                       >
                         <span
-                          className={`font-mono text-2xs shrink-0 ${
+                          className={`font-mono type-meta shrink-0 ${
                             i === 0 ? 'font-bold text-emerald-400' : 'text-slate-500'
                           }`}
                         >
@@ -1377,7 +1377,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
                   </ol>
 
                   {extraCount > 0 && (
-                    <div className="text-2xs font-mono text-slate-500">
+                    <div className="type-meta font-mono text-slate-500">
                       +{extraCount} more in planner
                     </div>
                   )}

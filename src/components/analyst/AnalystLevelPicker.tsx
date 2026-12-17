@@ -101,13 +101,13 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, o
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-xs font-bold truncate">{opt.label}</span>
                 {opt.recommended && (
-                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-semibold text-emerald-300 shrink-0">
+                  <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-semibold text-emerald-300 shrink-0">
                     Default
                   </span>
                 )}
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-semibold text-slate-300 tabular-nums">
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-semibold text-slate-300 tabular-nums">
                   <Clock className="w-3 h-3 text-slate-400" aria-hidden="true" />
                   {opt.speedLabel}
                 </span>
@@ -136,7 +136,7 @@ export const AnalystLevelPicker: React.FC<AnalystLevelPickerProps> = ({ value, o
         className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 type-meta font-semibold bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 hover:border-emerald-500/50 rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span className="truncate">{active.label}</span>
-        <span className="hidden sm:inline font-mono text-2xs text-emerald-700 dark:text-emerald-300 tabular-nums">
+        <span className="hidden sm:inline font-mono type-meta text-emerald-700 dark:text-emerald-300 tabular-nums">
           {active.speedLabel}
         </span>
         <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />

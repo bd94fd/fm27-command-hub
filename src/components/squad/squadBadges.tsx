@@ -54,7 +54,7 @@ export function renderColumnValue(
   switch (colId) {
     case 'pos':
       return (
-        <span className="inline-block rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-micro font-semibold text-slate-800 dark:text-slate-200">
+        <span className="inline-block rounded-md bg-slate-200/80 dark:bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-semibold text-slate-800 dark:text-slate-200">
           {p.position || MISSING_VALUE}
         </span>
       );
@@ -262,7 +262,7 @@ export function renderColumnValue(
           )}`}
         >
           {row.physical.score !== null ? `${row.physical.score}/100` : MISSING_VALUE}{' '}
-          <span className="text-2xs font-sans font-semibold">{row.physical.tier}</span>
+          <span className="type-meta font-sans font-semibold">{row.physical.tier}</span>
         </span>
       );
     case 'physCore':
@@ -336,7 +336,7 @@ export function renderColumnValue(
         <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
           {row.expiryYear || MISSING_VALUE}
           {row.optYears > 0 ? (
-            <span className="ml-1 text-2xs text-sky-400">+{row.optYears}y</span>
+            <span className="ml-1 type-meta text-sky-400">+{row.optYears}y</span>
           ) : null}
         </span>
       );
@@ -350,7 +350,7 @@ export function renderColumnValue(
       if (p.marketValueCapped || p.marketValueState === 'capped') {
         return (
           <span
-            className="font-mono text-micro text-amber-600 dark:text-amber-300 whitespace-nowrap"
+            className="font-mono type-meta text-amber-600 dark:text-amber-300 whitespace-nowrap"
             title={formatCappedMarketValueLabel(currencySymbol, 'tooltip')}
           >
             Not for sale

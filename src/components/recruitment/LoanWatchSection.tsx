@@ -57,20 +57,20 @@ function LoanCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         {nameEl}
         <span
-          className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${TONE_CLS[item.tone]}`}
+          className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${TONE_CLS[item.tone]}`}
         >
           {item.verdict}
         </span>
       </div>
-      <div className="text-micro text-slate-600 dark:text-slate-300 break-words">
+      <div className="type-meta text-slate-600 dark:text-slate-300 break-words">
         {clubLabel} {item.otherClub ?? '--'} · {ends} · {item.wageSplitLabel}
       </div>
-      <div className="text-micro font-mono text-slate-700 dark:text-slate-200">
+      <div className="type-meta font-mono text-slate-700 dark:text-slate-200">
         {item.apps} apps · {item.minutes} mins · rating{' '}
         {item.rating !== null ? item.rating.toFixed(2) : '--'} · {item.goals}G {item.assists}A
       </div>
       {item.contractExpiresWithLoan && (
-        <span className="inline-block rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-2xs font-semibold text-rose-700 dark:text-rose-300">
+        <span className="inline-block rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 type-meta font-semibold text-rose-700 dark:text-rose-300">
           Contract ends with loan
         </span>
       )}
@@ -121,7 +121,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
       <div className="space-y-3">
         {summary.loansOut.length > 0 && (
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+            <div className="flex items-center gap-1.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
               <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
               Loans Out ({summary.loansOut.length})
             </div>
@@ -134,7 +134,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
         )}
         {summary.loansIn.length > 0 && (
           <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5 text-micro font-semibold text-sky-700 dark:text-sky-300">
+            <div className="flex items-center gap-1.5 type-meta font-semibold text-sky-700 dark:text-sky-300">
               <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
               Loans In ({summary.loansIn.length})
             </div>

@@ -290,19 +290,19 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                               {row.name}
                             </span>
                           )}
-                          <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-700 dark:text-slate-300">
+                          <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-700 dark:text-slate-300">
                             {row.roleLabel}
                           </span>
                           {row.age !== null && (
-                            <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                            <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
                               {row.age}y
                             </span>
                           )}
-                          <span className="text-micro font-mono text-slate-500 dark:text-slate-400">
+                          <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
                             Exp {row.expiresLabel}
                           </span>
                           <span
-                            className={`rounded-md border px-1.5 py-0.5 text-2xs font-mono font-bold ${badge.cls}`}
+                            className={`rounded-md border px-1.5 py-0.5 type-meta font-mono font-bold ${badge.cls}`}
                           >
                             {badge.text}
                           </span>
@@ -320,7 +320,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                           {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
                         {row.marketValue !== null && (
-                          <div className="font-mono text-2xs text-slate-500 dark:text-slate-400 tabular-nums">
+                          <div className="font-mono type-meta text-slate-500 dark:text-slate-400 tabular-nums">
                             {formatCompactCurrency(row.marketValue, currencySymbol)}
                             {row.marketValueCapped ? '+' : ''}
                           </div>
@@ -362,7 +362,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                           >
                             {option.label}
                             {row.suggestedDecision === option.id && (
-                              <span className="ml-1 text-2xs" aria-hidden="true">
+                              <span className="ml-1 type-meta" aria-hidden="true">
                                 •
                               </span>
                             )}

@@ -64,7 +64,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
             <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Season Recap &amp; Awards
             </SectionHeading>
-            <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono text-2xs text-slate-300">
+            <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono type-meta text-slate-300">
               {report.saveDate}
             </span>
           </div>
@@ -92,25 +92,25 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
       {report.record.played > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-2xs uppercase text-slate-400">Record</div>
+            <div className="type-label uppercase text-slate-400">Record</div>
             <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
               {report.record.wins}-{report.record.draws}-{report.record.losses}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-2xs uppercase text-slate-400">PPG</div>
+            <div className="type-label uppercase text-slate-400">PPG</div>
             <div className="mt-0.5 font-mono text-xs font-bold text-emerald-300 tabular-nums">
               {report.record.ppg !== null ? report.record.ppg.toFixed(2) : '--'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-2xs uppercase text-slate-400">Goals</div>
+            <div className="type-label uppercase text-slate-400">Goals</div>
             <div className="mt-0.5 font-mono text-xs font-bold text-slate-100 tabular-nums">
               {report.record.goalsFor}:{report.record.goalsAgainst}
             </div>
           </div>
           <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-2xs uppercase text-slate-400">Clean Sheets</div>
+            <div className="type-label uppercase text-slate-400">Clean Sheets</div>
             <div className="mt-0.5 font-mono text-xs font-bold text-sky-300 tabular-nums">
               {report.record.cleanSheets}
             </div>
@@ -126,19 +126,19 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
               key={award.id}
               className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3 space-y-1"
             >
-              <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-amber-400">
+              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-amber-400">
                 <Award className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{award.title}</span>
               </div>
               <div className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                 {award.winnerName}
                 {award.position ? (
-                  <span className="ml-1 font-mono text-2xs font-normal text-slate-400">
+                  <span className="ml-1 font-mono type-meta font-normal text-slate-400">
                     ({award.position})
                   </span>
                 ) : null}
               </div>
-              <div className="font-mono text-micro text-emerald-300">{award.statHighlight}</div>
+              <div className="font-mono type-meta text-emerald-300">{award.statHighlight}</div>
               <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">
                 {award.rationale}
               </p>

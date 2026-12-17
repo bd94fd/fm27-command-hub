@@ -142,11 +142,11 @@ test('the knowledge base drawer carries the same dialog contract as the sheets',
 
 test('muted informational labels were bumped off text-slate-500', () => {
   const positional = readSrc('src/components/recruitment/PositionalDepthView.tsx');
-  assert.match(positional, /text-micro text-slate-400 italic/);
+  assert.match(positional, /type-meta text-slate-400 italic/);
 
   const progression = readSrc('src/components/squad/SquadProgressionView.tsx');
   assert.equal(
-    (progression.match(/text-2xs text-slate-500 dark:text-slate-400 mt-0\.5/g) ?? []).length,
+    (progression.match(/type-meta text-slate-500 dark:text-slate-400 mt-0\.5/g) ?? []).length,
     4,
   );
 

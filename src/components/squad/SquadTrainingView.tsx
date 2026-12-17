@@ -184,7 +184,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   7-Day Training Planner &amp; Recovery ({saveDate})
                 </SectionHeading>
                 {importedSchedule && (
-                  <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
                     Saved to Campaign
                   </span>
                 )}
@@ -243,7 +243,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               Weekly Intensity &amp; Fatigue Summary
             </div>
             <span
-              className={`rounded-md border px-2 py-0.5 text-micro font-semibold ${
+              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${
                 loadSummary.riskTier === 'Optimal / Low Injury Risk'
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                   : loadSummary.riskTier === 'Moderate Load'
@@ -268,7 +268,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 type-meta text-slate-600 dark:text-slate-400">
             <div className="flex flex-wrap gap-3 font-mono">
               <span className="text-amber-700 dark:text-amber-300">
                 High: {loadSummary.highCount}
@@ -293,7 +293,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 key={day.dayShort}
                 type="button"
                 onClick={() => setSelectedMobileDay(idx)}
-                className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg px-1 py-2 text-center text-micro font-bold transition cursor-pointer ${
+                className={`min-w-[44px] flex-1 min-h-[44px] shrink-0 rounded-lg px-1 py-2 text-center type-meta font-bold transition cursor-pointer ${
                   selectedMobileDay === idx
                     ? 'bg-emerald-600 dark:bg-emerald-500 text-white dark:text-slate-950'
                     : 'bg-slate-100 dark:bg-slate-950 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800'
@@ -315,7 +315,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                       {activeDay.dateLabel ? ` · ${activeDay.dateLabel}` : ''}
                     </div>
                     {activeDay.fixtureContext && (
-                      <div className="text-micro text-emerald-700 dark:text-emerald-400 mt-0.5">
+                      <div className="type-meta text-emerald-700 dark:text-emerald-400 mt-0.5">
                         {activeDay.fixtureContext}
                       </div>
                     )}
@@ -351,7 +351,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                           : 'Slot 3 (Extra / Rest)';
                     return (
                       <div key={sIdx} className={`rounded-lg border p-2.5 ${style.badge}`}>
-                        <div className="flex items-center justify-between text-2xs uppercase tracking-wider">
+                        <div className="flex items-center justify-between type-label uppercase tracking-wider">
                           <span>{slotTitle}</span>
                           <span>{style.label}</span>
                         </div>
@@ -384,14 +384,14 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     {day.dayShort}
                   </span>
                   {day.dateLabel && (
-                    <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
                       {day.dateLabel}
                     </span>
                   )}
                 </div>
                 {day.fixtureContext && (
                   <div
-                    className="text-2xs text-emerald-700 dark:text-emerald-400 truncate mt-0.5"
+                    className="type-meta text-emerald-700 dark:text-emerald-400 truncate mt-0.5"
                     title={day.fixtureContext}
                   >
                     {day.fixtureContext}
@@ -405,7 +405,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                   return (
                     <div
                       key={sIdx}
-                      className={`rounded-lg border px-2 py-2 text-micro leading-snug ${style.badge}`}
+                      className={`rounded-lg border px-2 py-2 type-meta leading-snug ${style.badge}`}
                     >
                       <div className="flex items-center gap-1.5 type-meta uppercase tracking-wider mb-0.5">
                         <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
@@ -433,7 +433,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               execution.
             </p>
           </div>
-          <span className="text-micro font-mono text-emerald-700 dark:text-emerald-400">
+          <span className="type-meta font-mono text-emerald-700 dark:text-emerald-400">
             FM27 {VERIFIED_FM27_PATCH_LABEL}
           </span>
         </div>
@@ -468,7 +468,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 {item.pillar}
               </div>
-              <div className="text-micro font-medium text-emerald-700 dark:text-emerald-400">
+              <div className="type-meta font-medium text-emerald-700 dark:text-emerald-400">
                 {item.sessions}
               </div>
               <p className="type-body text-slate-600 dark:text-slate-400 leading-relaxed">

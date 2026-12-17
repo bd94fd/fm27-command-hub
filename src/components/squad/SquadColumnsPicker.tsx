@@ -33,7 +33,7 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
               <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                 Columns for {activePreset.label}
               </div>
-              <div className="text-micro text-slate-500 dark:text-slate-400">
+              <div className="type-meta text-slate-500 dark:text-slate-400">
                 {activePreset.description}
               </div>
             </div>
@@ -57,7 +57,7 @@ export const SquadColumnsPicker: React.FC<SquadColumnsPickerProps> = ({
                   key={colId}
                   type="button"
                   onClick={() => handleToggleColumn(colId)}
-                  className={`target-min inline-flex items-center justify-center px-2 py-1 rounded-md text-micro font-medium border transition cursor-pointer ${
+                  className={`target-min inline-flex items-center justify-center px-2 py-1 rounded-md type-meta font-medium border transition cursor-pointer ${
                     checked
                       ? 'bg-sky-500/20 border-sky-500/50 text-sky-200'
                       : 'bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-200'

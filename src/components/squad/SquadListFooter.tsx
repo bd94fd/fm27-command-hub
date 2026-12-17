@@ -21,7 +21,7 @@ export const SquadListFooter: React.FC<SquadListFooterProps> = ({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-      <span className="text-micro text-slate-500 dark:text-slate-400">
+      <span className="type-meta text-slate-500 dark:text-slate-400">
         Showing {visibleRows.length} of {filteredRows.length} players
       </span>
       <div className="flex items-center gap-2">

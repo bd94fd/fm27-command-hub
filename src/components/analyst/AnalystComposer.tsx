@@ -262,7 +262,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 
       {hasLoadedSave && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 text-micro">
+          <div className="flex items-center justify-between gap-2 type-meta">
             <button
               type="button"
               onClick={() => setShowSyncOptions((prev) => !prev)}
@@ -284,7 +284,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
             id="analyst-composer-sync-options"
             className={`${
               showSyncOptions ? 'flex' : 'hidden'
-            } flex-wrap items-center justify-between gap-2 text-micro text-slate-600 dark:text-slate-400`}
+            } flex-wrap items-center justify-between gap-2 type-meta text-slate-600 dark:text-slate-400`}
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <label
