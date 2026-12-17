@@ -15,8 +15,11 @@ import {
   normalizePersonalPlaybookStore,
   type PersonalPlaybookStore,
 } from '../utils/personalPlaybookSchema';
-import { normalizePlanMoves } from './transferPlan';
-import type { PlanMove } from '../utils/transferPlan';
+import {
+  normalizePlanMoves,
+  normalizeTransferPlanStore,
+  type StoredTransferPlan,
+} from './transferPlan';
 import {
   normalizeContractPlan as normalizeContractPlanStore,
   type ContractPlanDecisions,
@@ -57,10 +60,7 @@ export interface PersistedChatHistoryPayload {
   clubs: Record<string, StoredClubChatRecord>;
 }
 
-export interface PersistedTransferPlanPayload {
-  version: 1;
-  moves: PlanMove[];
-}
+export type PersistedTransferPlanPayload = StoredTransferPlan;
 
 export interface PersistedContractPlanPayload {
   v: 1;
@@ -192,6 +192,10 @@ function normalizePersonalPlaybook(raw: unknown): PersonalPlaybookStore | undefi
 }
 
 function normalizeTransferPlan(raw: unknown): PersistedTransferPlanPayload | undefined {
+  if (isRecord(raw) && raw.version === 2 && isRecord(raw.clubs)) {
+    const normalized = normalizeTransferPlanStore(raw, (index) => `plan-restored-${index + 1}`);
+    return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
+  }
   const moves = normalizePlanMoves(raw, (index) => `plan-restored-${index + 1}`);
   return moves.length > 0 ? { version: 1, moves } : undefined;
 }
@@ -390,7 +394,11 @@ export function summarizeCompanionStores(
   stores: CompanionStoresBackup | undefined,
 ): CompanionStoresSummary | undefined {
   if (!stores) return undefined;
-  const transferPlanMoves = stores.transferPlan?.moves.length ?? 0;
+  const transferPlanMoves = stores.transferPlan
+    ? stores.transferPlan.version === 2
+      ? Object.values(stores.transferPlan.clubs).reduce((sum, list) => sum + list.length, 0)
+      : stores.transferPlan.moves.length
+    : 0;
   const contractDecisions = stores.contractPlan
     ? Object.values(stores.contractPlan.clubs).reduce(
         (sum, clubMap) => sum + Object.keys(clubMap).length,

@@ -16,8 +16,10 @@ import { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { FormationPresetKey } from '../utils/bestXiSolver';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
 import {
+  isMemoryStorage,
   resolveBrowserStorage,
   writeJsonStorage,
+  type ReadonlyStorage,
   type StorageLike,
   type StorageWriteResult,
 } from '../utils/browserStorage';
@@ -1399,14 +1401,16 @@ export async function clearPersistedFmState(): Promise<void> {
 }
 
 /**
- * Load persisted tracked Scouted Shortlist targets from localStorage.
+ * Load persisted tracked Scouted Shortlist targets from storage.
  */
-export function loadTrackedScoutTargets(): RecruitmentTarget[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+export function loadTrackedScoutTargets(
+  storage: ReadonlyStorage | null = resolveBrowserStorage(),
+): RecruitmentTarget[] {
+  if (!storage) {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(FM27_TRACKED_TARGETS_KEY);
+    const raw = storage.getItem(FM27_TRACKED_TARGETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -1421,20 +1425,23 @@ export function loadTrackedScoutTargets(): RecruitmentTarget[] {
 }
 
 /**
- * Save tracked Scouted Shortlist targets to localStorage.
+ * Save tracked Scouted Shortlist targets to storage.
  */
-export function saveTrackedScoutTargets(targets: RecruitmentTarget[]): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return false;
-  }
-  try {
-    window.localStorage.setItem(FM27_TRACKED_TARGETS_KEY, JSON.stringify(targets));
-    void notifyCrossTab('trackedTargets');
+export function saveTrackedScoutTargets(
+  targets: RecruitmentTarget[],
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): boolean {
+  const result = writeJsonStorage(FM27_TRACKED_TARGETS_KEY, targets, storage);
+  if (result.ok) {
+    if (!isMemoryStorage(storage)) {
+      void notifyCrossTab('trackedTargets');
+    }
     return true;
-  } catch (err) {
-    console.warn('Failed to save tracked scout targets to localStorage:', err);
-    return false;
   }
+  if (!result.unavailable) {
+    console.warn('Failed to save tracked scout targets to localStorage.');
+  }
+  return false;
 }
 
 export function isScoutTargetTracked(
@@ -1456,8 +1463,9 @@ export function isScoutTargetTracked(
 export function toggleTrackedScoutTarget(
   target: RecruitmentTarget,
   currentList?: RecruitmentTarget[],
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): { targets: RecruitmentTarget[]; tracked: boolean } {
-  const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets();
+  const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets(storage);
   const normName = target.name.trim().toLowerCase();
   const matchIdx = existing.findIndex(
     (t) =>
@@ -1475,19 +1483,21 @@ export function toggleTrackedScoutTarget(
     tracked = true;
   }
 
-  saveTrackedScoutTargets(next);
+  saveTrackedScoutTargets(next, storage);
   return { targets: next, tracked };
 }
 
 /**
- * Load persisted scouting view import targets from localStorage.
+ * Load persisted scouting view import targets from storage.
  */
-export function loadImportedScoutingTargets(): RecruitmentTarget[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+export function loadImportedScoutingTargets(
+  storage: ReadonlyStorage | null = resolveBrowserStorage(),
+): RecruitmentTarget[] {
+  if (!storage) {
     return [];
   }
   try {
-    const raw = window.localStorage.getItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
+    const raw = storage.getItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -1502,7 +1512,7 @@ export function loadImportedScoutingTargets(): RecruitmentTarget[] {
 }
 
 /**
- * Save scouting view import targets to localStorage.
+ * Save scouting view import targets to storage.
  */
 export function saveImportedScoutingTargets(
   targets: RecruitmentTarget[],
@@ -1510,7 +1520,9 @@ export function saveImportedScoutingTargets(
 ): StorageWriteResult {
   const result = writeJsonStorage(FM27_IMPORTED_SCOUTING_TARGETS_KEY, targets, storage);
   if (result.ok) {
-    void notifyCrossTab('importedScoutingTargets');
+    if (!isMemoryStorage(storage)) {
+      void notifyCrossTab('importedScoutingTargets');
+    }
   } else if (!result.unavailable) {
     console.warn('Failed to save imported scouting targets to localStorage.');
   }

@@ -7,7 +7,13 @@
  */
 
 import { publishCrossTabUpdate } from '../services/crossTabSync';
-import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type ReadonlyStorage,
+  type StorageLike,
+} from './browserStorage';
 
 export const FM27_MATCHDAY_COMPANION_KEY = 'fm27_command_hub_matchday_companion_v1';
 export const MAX_STORED_MATCHDAY_FIXTURES = 5;
@@ -75,12 +81,14 @@ export function normalizeMatchdayCompanionState(raw: unknown): PersistedMatchday
   };
 }
 
-export function loadMatchdayCompanionState(): PersistedMatchdayCompanionState {
-  if (typeof window === 'undefined' || !window.localStorage) {
+export function loadMatchdayCompanionState(
+  storage: ReadonlyStorage | null = resolveBrowserStorage(),
+): PersistedMatchdayCompanionState {
+  if (!storage) {
     return emptyCompanionState();
   }
   try {
-    const raw = window.localStorage.getItem(FM27_MATCHDAY_COMPANION_KEY);
+    const raw = storage.getItem(FM27_MATCHDAY_COMPANION_KEY);
     if (!raw) return emptyCompanionState();
     return normalizeMatchdayCompanionState(JSON.parse(raw));
   } catch {
@@ -94,7 +102,7 @@ export function saveMatchdayCompanionState(
 ): boolean {
   const normalized = normalizeMatchdayCompanionState(state);
   const result = writeJsonStorage(FM27_MATCHDAY_COMPANION_KEY, normalized, storage);
-  if (result.ok) {
+  if (result.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('matchdayCompanion');
   }
   return result.ok;

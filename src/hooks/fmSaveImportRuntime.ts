@@ -38,6 +38,7 @@ export interface FmSaveImportDeps {
   hydratedFmSave: HydratedSaveState | null;
   isDemoMode?: boolean;
   onExitDemoForRealImport?: () => void;
+  onResetTransientState?: () => void;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setStaff: Dispatch<SetStateAction<StaffRecord[]>>;
   setMatches: Dispatch<SetStateAction<MatchLogEntry[]>>;
@@ -281,8 +282,12 @@ export function createFmSaveImportController(
         });
     }
 
-    if (!isInterim && isReplacingDemo) {
-      d.onExitDemoForRealImport?.();
+    if (!isInterim) {
+      if (isReplacingDemo) {
+        d.onExitDemoForRealImport?.();
+      } else {
+        d.onResetTransientState?.();
+      }
     }
 
     d.setHydratedFmSave(hydrated);

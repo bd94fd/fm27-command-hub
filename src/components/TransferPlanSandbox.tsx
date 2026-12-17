@@ -6,6 +6,7 @@ import { PlayerRecord } from '../types/fm27';
 import { formatClubMoney } from '../utils/clubFinances';
 import { formatWeeklyWage, getPositionGroup } from '../utils/squadViewHelpers';
 import { useCurrency } from '../context/CurrencyContext';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
   PLAN_MOVE_LABELS,
   PLAN_POSITION_LABELS,
@@ -90,7 +91,8 @@ const inputClass =
  */
 export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad, finance }) => {
   const { currencySymbol } = useCurrency();
-  const [moves, setMoves] = useState<PlanMove[]>(() => loadPlanMoves());
+  const { isDemoMode, clubKey, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const [moves, setMoves] = useState<PlanMove[]>(() => loadPlanMoves(clubKey, sessionStorage));
   const [kind, setKind] = useState<PlanMoveKind>('sign');
   const [name, setName] = useState('');
   const [group, setGroup] = useState<PlanPositionGroup>('FWD');
@@ -99,30 +101,41 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
   const [fee, setFee] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
   const [savedNote, setSavedNote] = useState<string | null>(null);
-  const skipNextPersistRef = useRef(true);
+  const lastReloadKeyRef = useRef<string>(`${clubKey}::${sessionResetNonce}`);
+  const lastStorageRef = useRef(sessionStorage);
 
   useEffect(() => {
+    const nextReloadKey = `${clubKey}::${sessionResetNonce}`;
+    if (lastReloadKeyRef.current !== nextReloadKey || lastStorageRef.current !== sessionStorage) {
+      lastReloadKeyRef.current = nextReloadKey;
+      lastStorageRef.current = sessionStorage;
+      setMoves(loadPlanMoves(clubKey, sessionStorage));
+      setConfirmClear(false);
+      setSavedNote(null);
+    }
+  }, [clubKey, sessionResetNonce, sessionStorage]);
+
+  useEffect(() => {
+    if (isDemoMode) return;
     return subscribeCrossTabStore('transferPlan', () => {
-      skipNextPersistRef.current = true;
-      setMoves(loadPlanMoves());
+      setMoves(loadPlanMoves(clubKey, sessionStorage));
       setSavedNote(null);
       emitFeedback({ text: 'Transfer plan updated from another tab.', tone: 'info' });
     });
-  }, []);
+  }, [isDemoMode, clubKey, sessionStorage]);
 
-  useEffect(() => {
-    if (skipNextPersistRef.current) {
-      skipNextPersistRef.current = false;
-      return;
-    }
-    if (moves.length === 0) {
-      clearPlanMoves();
-      setSavedNote(null);
-      return;
-    }
-    const ok = savePlanMoves(moves);
-    setSavedNote(ok ? null : formatStorageWriteWarning('Transfer plan'));
-  }, [moves]);
+  const persistMoves = useCallback(
+    (next: PlanMove[]) => {
+      if (next.length === 0) {
+        clearPlanMoves(clubKey, sessionStorage);
+        setSavedNote(null);
+        return;
+      }
+      const ok = savePlanMoves(next, clubKey, sessionStorage);
+      setSavedNote(ok ? null : formatStorageWriteWarning('Transfer plan'));
+    },
+    [clubKey, sessionStorage],
+  );
 
   const controllableSquad = useMemo(() => squad.filter((player) => !player.onTrial), [squad]);
 
@@ -145,41 +158,49 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       const trimmed = name.trim();
       const offered = parseAmount(wage);
       if (!trimmed || offered === null) return;
-      setMoves((current) => [
-        ...current,
-        {
-          id: makePlanMoveId(),
-          kind,
-          playerId: null,
-          playerName: trimmed,
-          position: group,
-          age: null,
-          wagePw: offered,
-          fee: parseAmount(fee) ?? 0,
-          note: null,
-        },
-      ]);
+      setMoves((current) => {
+        const next: PlanMove[] = [
+          ...current,
+          {
+            id: makePlanMoveId(),
+            kind,
+            playerId: null,
+            playerName: trimmed,
+            position: group,
+            age: null,
+            wagePw: offered,
+            fee: parseAmount(fee) ?? 0,
+            note: null,
+          },
+        ];
+        persistMoves(next);
+        return next;
+      });
     } else {
       if (!selectedPlayer) return;
       const newWage = kind === 'wage' ? parseAmount(wage) : null;
       if (kind === 'wage' && newWage === null) return;
-      setMoves((current) => [
-        ...current,
-        {
-          id: makePlanMoveId(),
-          kind,
-          playerId: selectedPlayer.id,
-          playerName: selectedPlayer.name,
-          position: getPositionGroup(selectedPlayer.position),
-          age: selectedPlayer.age,
-          wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
-          fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
-          note: null,
-        },
-      ]);
+      setMoves((current) => {
+        const next: PlanMove[] = [
+          ...current,
+          {
+            id: makePlanMoveId(),
+            kind,
+            playerId: selectedPlayer.id,
+            playerName: selectedPlayer.name,
+            position: getPositionGroup(selectedPlayer.position),
+            age: selectedPlayer.age,
+            wagePw: kind === 'wage' ? newWage : (selectedPlayer.wagePw ?? null),
+            fee: kind === 'sell' ? (parseAmount(fee) ?? 0) : 0,
+            note: null,
+          },
+        ];
+        persistMoves(next);
+        return next;
+      });
     }
     resetForm();
-  }, [fee, group, kind, name, resetForm, selectedPlayer, wage]);
+  }, [fee, group, kind, name, persistMoves, resetForm, selectedPlayer, wage]);
 
   const canAdd =
     kind === 'sign'
@@ -187,7 +208,11 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
       : selectedPlayer !== null && (kind !== 'wage' || parseAmount(wage) !== null);
 
   const removeMove = (id: string) =>
-    setMoves((current) => current.filter((move) => move.id !== id));
+    setMoves((current) => {
+      const next = current.filter((move) => move.id !== id);
+      persistMoves(next);
+      return next;
+    });
 
   const money = (amount: number | null) => formatClubMoney(amount, finance.currencySymbol);
 
@@ -214,6 +239,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
             onClick={() => {
               if (confirmClear) {
                 setMoves([]);
+                persistMoves([]);
                 setConfirmClear(false);
               } else {
                 setConfirmClear(true);

@@ -122,6 +122,7 @@ export function useCampaignState(): CampaignStateOwner {
     void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (!active) return;
       unsubscribe = subscribeCrossTabStore('trackedTargets', () => {
+        if (campaignRef.current.isDemoMode) return;
         setTrackedTargets(loadTrackedScoutTargets());
         emitFeedback({ text: 'Shortlist updated from another tab.', tone: 'info' });
       });

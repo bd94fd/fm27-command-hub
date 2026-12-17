@@ -258,7 +258,10 @@ test('all companion UI callers check write results and emit deduplicated warning
     /for \(const rowKey of Object\.keys\(contractDecisions\)\)/,
     'RecruitmentWorkspace must use single-write clearContractPlan instead of looping per row',
   );
-  assert.match(recruitment, /const result = writeShortlistAgentQuotes\(next\);/);
+  assert.match(
+    recruitment,
+    /const result = writeShortlistAgentQuotes\(next(?:,\s*sessionStorage)?\);/,
+  );
   const recruitmentWarnings = recruitment.match(/emitStorageQuotaWarning\(/g) ?? [];
   assert.equal(recruitmentWarnings.length, 4);
 

@@ -42,6 +42,7 @@ import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
   FM27_MATCHDAY_COMPANION_KEY,
   buildMatchdayFixtureKey,
@@ -182,26 +183,32 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   useEffect(() => {
     setSubTab(initialSubTab);
   }, [initialSubTab]);
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [companionMode, setCompanionMode] = useState<boolean>(false);
   const [companionState, setCompanionState] = useState<PersistedMatchdayCompanionState>(() =>
-    loadMatchdayCompanionState(),
+    loadMatchdayCompanionState(sessionStorage),
   );
-  const lastCompanionResetNonceRef = useRef<number>(snapshotResetNonce);
+  const lastCompanionResetKeyRef = useRef<string>(`${snapshotResetNonce}::${sessionResetNonce}`);
+  const lastCompanionStorageRef = useRef(sessionStorage);
   useEffect(() => {
-    if (snapshotResetNonce !== lastCompanionResetNonceRef.current) {
-      lastCompanionResetNonceRef.current = snapshotResetNonce;
-      setCompanionState(loadMatchdayCompanionState());
+    const nextResetKey = `${snapshotResetNonce}::${sessionResetNonce}`;
+    if (
+      lastCompanionResetKeyRef.current !== nextResetKey ||
+      lastCompanionStorageRef.current !== sessionStorage
+    ) {
+      lastCompanionResetKeyRef.current = nextResetKey;
+      lastCompanionStorageRef.current = sessionStorage;
+      setCompanionState(loadMatchdayCompanionState(sessionStorage));
     }
-  }, [snapshotResetNonce]);
+  }, [snapshotResetNonce, sessionResetNonce, sessionStorage]);
 
-  useEffect(
-    () =>
-      subscribeCrossTabStore('matchdayCompanion', () => {
-        setCompanionState(loadMatchdayCompanionState());
-        emitFeedback({ text: 'Matchday companion updated from another tab.', tone: 'info' });
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (isDemoMode) return;
+    return subscribeCrossTabStore('matchdayCompanion', () => {
+      setCompanionState(loadMatchdayCompanionState(sessionStorage));
+      emitFeedback({ text: 'Matchday companion updated from another tab.', tone: 'info' });
+    });
+  }, [isDemoMode, sessionStorage]);
   const handleSubTabChange = useCallback(
     (next: TacticsSubTab) => {
       setSubTab(next);
@@ -269,7 +276,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     (itemId: string) => {
       setCompanionState((prev) => {
         const next = toggleMatchdayChecklistItem(prev, matchdayFixtureKey, itemId);
-        if (!saveMatchdayCompanionState(next)) {
+        if (!saveMatchdayCompanionState(next, sessionStorage)) {
           emitStorageQuotaWarning({
             storeKey: FM27_MATCHDAY_COMPANION_KEY,
             featureLabel: 'Matchday companion',
@@ -278,7 +285,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         return next;
       });
     },
-    [matchdayFixtureKey],
+    [matchdayFixtureKey, sessionStorage],
   );
 
   const handleResetCompanionChecklist = useCallback(() => {
@@ -296,7 +303,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     const fixtureKey = matchdayFixtureKey;
     const next = clearMatchdayChecklistForFixture(current, fixtureKey);
     setCompanionState(next);
-    if (!saveMatchdayCompanionState(next)) {
+    if (!saveMatchdayCompanionState(next, sessionStorage)) {
       emitStorageQuotaWarning({
         storeKey: FM27_MATCHDAY_COMPANION_KEY,
         featureLabel: 'Matchday companion',
@@ -315,30 +322,33 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         checkedSnapshot,
       );
       setCompanionState(restored);
-      if (!saveMatchdayCompanionState(restored)) {
+      if (!saveMatchdayCompanionState(restored, sessionStorage)) {
         emitStorageQuotaWarning({
           storeKey: FM27_MATCHDAY_COMPANION_KEY,
           featureLabel: 'Matchday companion',
         });
       }
     });
-  }, [matchdayFixtureKey]);
+  }, [matchdayFixtureKey, sessionStorage]);
 
-  const handleCompanionWakeLockChange = useCallback((enabled: boolean) => {
-    setCompanionState((prev) => {
-      const next: PersistedMatchdayCompanionState = {
-        ...prev,
-        wakeLockEnabled: enabled,
-      };
-      if (!saveMatchdayCompanionState(next)) {
-        emitStorageQuotaWarning({
-          storeKey: FM27_MATCHDAY_COMPANION_KEY,
-          featureLabel: 'Matchday companion',
-        });
-      }
-      return next;
-    });
-  }, []);
+  const handleCompanionWakeLockChange = useCallback(
+    (enabled: boolean) => {
+      setCompanionState((prev) => {
+        const next: PersistedMatchdayCompanionState = {
+          ...prev,
+          wakeLockEnabled: enabled,
+        };
+        if (!saveMatchdayCompanionState(next, sessionStorage)) {
+          emitStorageQuotaWarning({
+            storeKey: FM27_MATCHDAY_COMPANION_KEY,
+            featureLabel: 'Matchday companion',
+          });
+        }
+        return next;
+      });
+    },
+    [sessionStorage],
+  );
 
   useEffect(() => {
     setShowMobileLastMatch(false);

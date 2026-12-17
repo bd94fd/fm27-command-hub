@@ -96,6 +96,7 @@ import { downloadTextFile } from '../../utils/reportDelivery';
 import { emitStorageQuotaWarning, feedback } from '../../utils/feedbackBus';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../../services/fmStorage';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
@@ -313,8 +314,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [activeDrilldownSlotLabel, setActiveDrilldownSlotLabel] = useState<string | null>(
     drilldown?.slotLabel ?? null,
   );
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [presets, setPresets] = useState<ShortlistFilterPreset[]>(() =>
-    loadShortlistFilterPresets(),
+    loadShortlistFilterPresets(sessionStorage),
   );
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [isImportingScouting, setIsImportingScouting] = useState<boolean>(false);
@@ -325,13 +327,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const selection = useRowSelection();
 
   useEffect(() => {
-    setPresets(loadShortlistFilterPresets());
+    setPresets(loadShortlistFilterPresets(sessionStorage));
     setActivePresetId(null);
-  }, [snapshotResetNonce]);
+  }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
 
   useEffect(() => {
+    if (isDemoMode) return;
     const unsubPresets = subscribeCrossTabStore('shortlistFilterPresets', () => {
-      setPresets(loadShortlistFilterPresets());
+      setPresets(loadShortlistFilterPresets(sessionStorage));
       setActivePresetId(null);
     });
     const unsubArchive = subscribeCrossTabStore('progressionArchive', () => {
@@ -341,7 +344,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       unsubPresets();
       unsubArchive();
     };
-  }, []);
+  }, [isDemoMode, sessionStorage]);
 
   const watchlistDiff = useMemo(
     () => selectLatestShortlistWatchlistDiff(loadProgressionArchive(), clubName, currencySymbol),
@@ -496,7 +499,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       roleFitMinPct,
       attributeRules,
     });
-    const writeResult = saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next, sessionStorage);
     setPresets(next);
     setActivePresetId(preset.id);
     if (!writeResult.ok) {
@@ -512,7 +515,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const handleRenamePreset = (id: string, nextName: string) => {
     const next = renameShortlistFilterPreset(presets, id, nextName);
-    const writeResult = saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next, sessionStorage);
     setPresets(next);
     if (!writeResult.ok) {
       emitStorageQuotaWarning({
@@ -541,7 +544,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     const previousActivePresetId = activePresetId;
 
     const next = deleteShortlistFilterPreset(presets, id);
-    const writeResult = saveShortlistFilterPresets(next);
+    const writeResult = saveShortlistFilterPresets(next, sessionStorage);
     setPresets(next);
     if (activePresetId === id) setActivePresetId(null);
     if (!writeResult.ok) {
@@ -557,7 +560,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     feedback.undo(`Deleted filter preset "${deleted.name}"`, () => {
       if (undone) return;
       undone = true;
-      const restoreResult = saveShortlistFilterPresets(previousPresets);
+      const restoreResult = saveShortlistFilterPresets(previousPresets, sessionStorage);
       setPresets(previousPresets);
       setActivePresetId(previousActivePresetId);
       if (!restoreResult.ok) {

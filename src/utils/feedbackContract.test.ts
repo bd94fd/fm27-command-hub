@@ -361,7 +361,7 @@ test('backup transfer, shortlist undo, and data reset hooks enforce error guardr
 
   const recruitment = read('src/hooks/useRecruitmentState.ts');
   assert.match(recruitment, /saveTrackedScoutTargets/);
-  assert.match(recruitment, /undoShortlistRemoval\(previous, setTrackedTargets\)/);
+  assert.match(recruitment, /undoShortlistRemoval\(previous,\s*setTrackedTargets(?:,|\))/);
 
   const clearAll = read('src/hooks/clearAllDataRuntime.ts');
   assert.match(

@@ -337,7 +337,7 @@ export function useSavePersistence({
     void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (!active) return;
       unsubscribe = subscribeCrossTabStore('campaign', (message) => {
-        if (!active || autosaveGateRef.current) return;
+        if (!active || autosaveGateRef.current || isDemoModeRef.current) return;
         const storedMeta = readStoredCampaignRevision();
         const incomingRevision = Math.max(message.revision, storedMeta.revision);
         if (incomingRevision > 0 && incomingRevision <= knownRevisionRef.current) {
@@ -350,7 +350,7 @@ export function useSavePersistence({
         }
 
         void readLatestPersistedCampaign().then((latest) => {
-          if (!active || !latest) return;
+          if (!active || !latest || isDemoModeRef.current) return;
           const latestRev = Math.max(
             readSyncRevision(latest),
             readStoredCampaignRevision().revision,

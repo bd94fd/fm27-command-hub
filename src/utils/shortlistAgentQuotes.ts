@@ -11,7 +11,12 @@
 
 import type { RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
-import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageWriteResult,
+} from './browserStorage';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -188,7 +193,7 @@ export function writeShortlistAgentQuotes(
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const result = writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
-  if (result.ok) {
+  if (result.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('shortlistAgentQuotes');
   }
   return result;

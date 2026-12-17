@@ -52,9 +52,9 @@ test('R215: App.tsx performs atomic overlay cleanup, trackedTargets + journey hy
   // Increments snapshotResetNonce and clears/rebuilds journey report from restored saveHistory
   assert.match(
     app,
-    /onImport:\s*\(result\)\s*=>\s*\{[\s\S]*?setSnapshotResetNonce\(\(nonce\)\s*=>\s*nonce \+ 1\)/,
+    /const resetTransientWorkspaceState = useCallback\([\s\S]*?clearJourneyReport\(\);[\s\S]*?setSnapshotResetNonce\(\(nonce\)\s*=>\s*nonce \+ 1\)/,
   );
-  assert.match(app, /onImport:\s*\(result\)\s*=>\s*\{[\s\S]*?clearJourneyReport\(\)/);
+  assert.match(app, /onImport:\s*\(result\)\s*=>\s*\{[\s\S]*?resetTransientWorkspaceState\(\);/);
   assert.match(app, /result\.saveHistory\.length >= 2/);
   assert.match(app, /selectJourneyPair\(restoredHistory\)/);
   assert.match(app, /buildDeepJourneyReport\(/);
@@ -82,15 +82,13 @@ test('R271: App.tsx gates restoreBackup, snapshotResetNonce, and clearJourneyRep
   const guardIdx = onImportSlice.indexOf('if (!result.ok || !result.persisted)');
   const returnIdx = onImportSlice.indexOf('return;', guardIdx);
   const restoreIdx = onImportSlice.indexOf('restoreBackup(result.state');
-  const nonceIdx = onImportSlice.indexOf('setSnapshotResetNonce(');
-  const clearJourneyIdx = onImportSlice.indexOf('clearJourneyReport()');
+  const resetHelperIdx = onImportSlice.indexOf('resetTransientWorkspaceState()');
 
   assert.ok(guardIdx > 0 && returnIdx > guardIdx, 'Expected early return guard in onImport');
   assert.ok(restoreIdx > returnIdx, 'restoreBackup must run only after commit-success guard');
-  assert.ok(nonceIdx > returnIdx, 'setSnapshotResetNonce must run only after commit-success guard');
   assert.ok(
-    clearJourneyIdx > returnIdx,
-    'clearJourneyReport must run only after commit-success guard',
+    resetHelperIdx > returnIdx,
+    'resetTransientWorkspaceState (snapshotResetNonce + clearJourneyReport) must run only after commit-success guard',
   );
 });
 
