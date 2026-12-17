@@ -18,6 +18,8 @@ import { SHORTLIST_AGENT_QUOTES_KEY } from '../utils/shortlistAgentQuotes.ts';
 import { DNA_STORAGE_KEY } from '../utils/clubDnaEngine.ts';
 import { FM27_PROGRESSION_ARCHIVE_KEY } from '../utils/progressionDiff.ts';
 import { FM27_MATCHDAY_COMPANION_KEY } from '../utils/matchdayCompanionState.ts';
+import { SHORTLIST_FILTER_PRESETS_STORAGE_KEY } from '../utils/shortlistFilterPresets.ts';
+import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from './fmStorage.ts';
 import type { StorageLike } from '../utils/browserStorage.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -133,11 +135,52 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
       fixtureOrder: ['14/02/2027::Leeds United'],
       wakeLockEnabled: true,
     },
+    shortlistFilterPresets: [
+      {
+        id: 'sl-preset-1',
+        name: 'U23 Ball-Playing CM',
+        tierFilter: 'ACTIONABLE',
+        posFilter: 'CM',
+        ranges: {
+          age: { min: 18, max: 23 },
+          wage: { min: null, max: 15000 },
+          fee: { min: null, max: 5000000 },
+          expiryMonths: { min: null, max: 18 },
+        },
+        ipRole: 'Deep-Lying Playmaker',
+        oopRole: 'ALL',
+        roleMatchMode: 'fit',
+        roleFitMinPct: 75,
+        attributeRules: [{ id: 'a1', key: 'attr_passing', min: 15, max: null }],
+        createdAt: '2027-02-14T12:00:00.000Z',
+      },
+    ],
+    importedScoutingTargets: [
+      {
+        uid: 9001,
+        name: 'Nico Paz',
+        age: 21,
+        nationality: 'Argentina',
+        primaryPosition: 'AM (C)',
+        secondaryPositions: ['M (C)'],
+        currentClub: 'Como',
+        personality: 'Resolute',
+        currentWagePw: 12000,
+        transferValue: 8000000,
+        transferValueState: 'ok',
+        isFreeAgent: false,
+        contractExpiryMonths: 24,
+        expires: '30/06/2029',
+        demandedWageEur: 14000,
+        shortlistOrigin: 'scouting_view_import',
+        attributes: { passing: 16, vision: 16 },
+      },
+    ],
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all eight canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 8);
+test('COMPANION_STORE_REGISTRY matches all ten canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 10);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -147,6 +190,8 @@ test('COMPANION_STORE_REGISTRY matches all eight canonical localStorage keys', (
   assert.equal(byId.clubDnaWeights, DNA_STORAGE_KEY);
   assert.equal(byId.progressionArchive, FM27_PROGRESSION_ARCHIVE_KEY);
   assert.equal(byId.matchdayCompanion, FM27_MATCHDAY_COMPANION_KEY);
+  assert.equal(byId.shortlistFilterPresets, SHORTLIST_FILTER_PRESETS_STORAGE_KEY);
+  assert.equal(byId.importedScoutingTargets, FM27_IMPORTED_SCOUTING_TARGETS_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -181,6 +226,8 @@ test('normalizeCompanionStoresBackup validates all eight stores and strips malfo
   });
   assert.equal(normalized.progressionArchive?.length, 1);
   assert.equal(normalized.matchdayCompanion?.fixtureOrder.length, 1);
+  assert.equal(normalized.shortlistFilterPresets?.length, 1);
+  assert.equal(normalized.importedScoutingTargets?.length, 1);
 });
 
 test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate counts across all stores', () => {
@@ -193,10 +240,12 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'chatHistory',
     'clubDnaWeights',
     'contractPlan',
+    'importedScoutingTargets',
     'matchdayCompanion',
     'personalPlaybook',
     'progressionArchive',
     'shortlistAgentQuotes',
+    'shortlistFilterPresets',
     'transferPlan',
   ]);
 
@@ -210,17 +259,19 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     agentQuotes: 1,
     progressionSnapshots: 1,
     matchdayChecklists: 1,
+    shortlistFilterPresets: 1,
+    importedScoutingTargets: 1,
   });
   assert.deepEqual(readCurrentCompanionStoresSummary(storage), summary);
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all eight keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all ten keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 8);
+  assert.equal(Object.keys(beforeDump).length, 10);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -273,7 +324,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
   };
   const storage = createMemoryStorage(globalPrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 16);
+  assert.equal(Object.keys(storage.dump()).length, 18);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -390,7 +441,7 @@ test('R310: replaceCompanionStores handles null storage, pre-restore getItem thr
   }
 });
 
-test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge branches across all eight stores', () => {
+test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge branches across all ten stores', () => {
   assert.deepEqual(normalizeCompanionStoresBackup(null), {});
   assert.deepEqual(normalizeCompanionStoresBackup([]), {});
   assert.deepEqual(summarizeCompanionStores({}), {
@@ -402,6 +453,8 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
     agentQuotes: 0,
     progressionSnapshots: 0,
     matchdayChecklists: 0,
+    shortlistFilterPresets: 0,
+    importedScoutingTargets: 0,
   });
 
   // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt
