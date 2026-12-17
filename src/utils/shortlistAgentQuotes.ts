@@ -18,23 +18,24 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
+import {
+  MAX_AGENT_QUOTE_NOTES_LENGTH,
+  normalizeShortlistAgentQuotes,
+  parseOptionalNonNegInt,
+  SHORTLIST_AGENT_QUOTES_KEY,
+  type AgentQuoteDealType,
+  type AgentQuoteInterest,
+  type ShortlistAgentQuote,
+  type ShortlistAgentQuoteMap,
+} from './shortlistAgentQuotesSchema';
 
-export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
-
-export type AgentQuoteInterest = 'interested' | 'unsure' | 'not_interested';
-export type AgentQuoteDealType = 'free' | 'loan_1yr' | 'permanent';
-
-export interface ShortlistAgentQuote {
-  targetUid: number;
-  interest: AgentQuoteInterest;
-  dealType: AgentQuoteDealType;
-  quotedWagePw: number | null;
-  quotedFee: number | null;
-  notes?: string;
-  updatedAt: string;
-}
-
-export type ShortlistAgentQuoteMap = Record<string, ShortlistAgentQuote>;
+export {
+  SHORTLIST_AGENT_QUOTES_KEY,
+  type AgentQuoteDealType,
+  type AgentQuoteInterest,
+  type ShortlistAgentQuote,
+  type ShortlistAgentQuoteMap,
+};
 
 export interface AgentQuoteMoneyParseResult {
   ok: boolean;
@@ -163,53 +164,6 @@ export function validateAgentQuoteDraft(draft: AgentQuoteDraftInput): AgentQuote
   };
 }
 
-const VALID_INTEREST = new Set<AgentQuoteInterest>(['interested', 'unsure', 'not_interested']);
-const VALID_DEAL_TYPE = new Set<AgentQuoteDealType>(['free', 'loan_1yr', 'permanent']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseOptionalNonNegInt(value: unknown): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    return null;
-  }
-  return Math.round(value);
-}
-
-function parseSingleQuote(raw: unknown): ShortlistAgentQuote | null {
-  if (!isRecord(raw)) return null;
-  const uid = raw.targetUid;
-  if (typeof uid !== 'number' || !Number.isFinite(uid) || uid <= 0) return null;
-
-  const interest = raw.interest;
-  if (typeof interest !== 'string' || !VALID_INTEREST.has(interest as AgentQuoteInterest)) {
-    return null;
-  }
-
-  const dealType = raw.dealType;
-  if (typeof dealType !== 'string' || !VALID_DEAL_TYPE.has(dealType as AgentQuoteDealType)) {
-    return null;
-  }
-
-  const notes =
-    typeof raw.notes === 'string' && raw.notes.trim() ? raw.notes.trim().slice(0, 180) : undefined;
-  const updatedAt =
-    typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
-      ? raw.updatedAt.trim().slice(0, 24)
-      : new Date().toISOString().slice(0, 10);
-
-  return {
-    targetUid: Math.round(uid),
-    interest: interest as AgentQuoteInterest,
-    dealType: dealType as AgentQuoteDealType,
-    quotedWagePw: parseOptionalNonNegInt(raw.quotedWagePw),
-    quotedFee: parseOptionalNonNegInt(raw.quotedFee),
-    notes,
-    updatedAt,
-  };
-}
-
 export function readShortlistAgentQuotes(
   storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
 ): ShortlistAgentQuoteMap {
@@ -217,16 +171,7 @@ export function readShortlistAgentQuotes(
   try {
     const raw = storage.getItem(SHORTLIST_AGENT_QUOTES_KEY);
     if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return {};
-    const result: ShortlistAgentQuoteMap = {};
-    for (const value of Object.values(parsed)) {
-      const clean = parseSingleQuote(value);
-      if (clean) {
-        result[String(clean.targetUid)] = clean;
-      }
-    }
-    return result;
+    return normalizeShortlistAgentQuotes(JSON.parse(raw));
   } catch {
     return {};
   }
@@ -253,7 +198,9 @@ export function upsertShortlistAgentQuote(
       ...quote,
       quotedWagePw: parseOptionalNonNegInt(quote.quotedWagePw),
       quotedFee: parseOptionalNonNegInt(quote.quotedFee),
-      notes: quote.notes?.trim() ? quote.notes.trim().slice(0, 180) : undefined,
+      notes: quote.notes?.trim()
+        ? quote.notes.trim().slice(0, MAX_AGENT_QUOTE_NOTES_LENGTH)
+        : undefined,
       updatedAt: quote.updatedAt || new Date().toISOString().slice(0, 10),
     },
   };

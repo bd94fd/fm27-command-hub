@@ -1,5 +1,5 @@
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
-import { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
+import type { PlanMove, PlanMoveKind, PlanPositionGroup } from '../utils/transferPlan';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 /**
@@ -27,9 +27,14 @@ export const makePlanMoveId = (): string => {
 const readNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+export type PlanMoveFallbackIdGenerator = (index: number) => string;
+
 /** Rejects anything that is not a usable move, so a corrupt plan cannot break the panel. */
-export function normalizePlanMove(raw: unknown): PlanMove | null {
-  if (!raw || typeof raw !== 'object') return null;
+export function normalizePlanMove(
+  raw: unknown,
+  makeFallbackId: () => string = makePlanMoveId,
+): PlanMove | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const candidate = raw as Record<string, unknown>;
   const kind = candidate.kind;
   if (typeof kind !== 'string' || !KINDS.includes(kind as PlanMoveKind)) return null;
@@ -48,7 +53,7 @@ export function normalizePlanMove(raw: unknown): PlanMove | null {
     id:
       typeof candidate.id === 'string' && candidate.id.trim()
         ? candidate.id.trim()
-        : makePlanMoveId(),
+        : makeFallbackId(),
     kind: kind as PlanMoveKind,
     playerId,
     playerName,
@@ -61,16 +66,21 @@ export function normalizePlanMove(raw: unknown): PlanMove | null {
   };
 }
 
-export function normalizePlanMoves(raw: unknown): PlanMove[] {
+export function normalizePlanMoves(
+  raw: unknown,
+  makeFallbackId: PlanMoveFallbackIdGenerator = () => makePlanMoveId(),
+): PlanMove[] {
   const list = Array.isArray(raw)
     ? raw
     : raw && typeof raw === 'object' && Array.isArray((raw as { moves?: unknown }).moves)
       ? (raw as { moves: unknown[] }).moves
       : [];
-  return list
-    .map((entry) => normalizePlanMove(entry))
-    .filter((move): move is PlanMove => move !== null)
-    .slice(0, PLAN_MAX_MOVES);
+  const moves: PlanMove[] = [];
+  for (let i = 0; i < list.length && moves.length < PLAN_MAX_MOVES; i += 1) {
+    const move = normalizePlanMove(list[i], () => makeFallbackId(i));
+    if (move) moves.push(move);
+  }
+  return moves;
 }
 
 export function loadPlanMoves(): PlanMove[] {

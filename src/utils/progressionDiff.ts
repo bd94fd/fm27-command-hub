@@ -9,13 +9,23 @@ import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './bro
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
+import {
+  FM27_PROGRESSION_ARCHIVE_KEY,
+  MAX_PROGRESSION_SNAPSHOTS,
+  normalizeProgressionArchive,
+  type PlayerProgressionSnapshot,
+  type ProgressionSnapshot,
+} from './progressionArchiveSchema';
 
-export { isGoalkeeperPosition };
+export {
+  FM27_PROGRESSION_ARCHIVE_KEY,
+  isGoalkeeperPosition,
+  MAX_PROGRESSION_SNAPSHOTS,
+  type PlayerProgressionSnapshot,
+  type ProgressionSnapshot,
+};
 
 export type { StorageLike };
-
-export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
-export const MAX_PROGRESSION_SNAPSHOTS = 120;
 
 const GK_ONLY_ATTRIBUTES = new Set([
   'aerialReach',
@@ -155,24 +165,6 @@ export function isKeyRoleAttribute(attrKey: string, position: string): boolean {
     attrKey === 'vision' ||
     attrKey === 'agility'
   );
-}
-
-export interface PlayerProgressionSnapshot {
-  uid: number;
-  name: string;
-  position: string;
-  age: number;
-  abilityStars?: number;
-  potentialStars?: number;
-  onTrial?: boolean;
-  attributes: Record<string, number>;
-}
-
-export interface ProgressionSnapshot {
-  saveDate: string;
-  clubName: string;
-  capturedAt: string;
-  players: Record<number, PlayerProgressionSnapshot>;
 }
 
 export type ProgressionImpactTier = 'major' | 'key' | 'minor';
@@ -363,19 +355,12 @@ export function loadProgressionArchive(storage?: StorageLike | null): Progressio
     if (cached && cached.raw === raw) {
       return cached.parsed;
     }
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       progressionArchiveCache.delete(store);
       return [];
     }
-    const valid = parsed.filter(
-      (item): item is ProgressionSnapshot =>
-        Boolean(item) &&
-        typeof item === 'object' &&
-        typeof item.saveDate === 'string' &&
-        Boolean(item.players) &&
-        typeof item.players === 'object',
-    );
+    const valid = normalizeProgressionArchive(parsed);
     progressionArchiveCache.set(store, { raw, parsed: valid });
     return valid;
   } catch {
