@@ -69,9 +69,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=67', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=67', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=67', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=68', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=68', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=68', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -514,14 +514,14 @@ self.onmessage = async (event) => {
         await yieldTick();
         mapperModule.step_4_4_contracts_and_suspensions(false);
 
-        activeStep = 'Reading shortlist';
+        activeStep = 'Reading shortlist & expiring market';
         reply({
           type: 'stage',
           stage: 'parse',
           stageCode: 'shortlist',
-          step: 'Step 3 of 4 · Reading shortlist',
+          step: 'Step 3 of 4 · Reading shortlist & expiring market',
           elapsedSec: elapsedSec(),
-          label: `Reading your in-game FM27 shortlist (${elapsedSec()}s)…`,
+          label: `Reading your shortlist & expiring contracts (${elapsedSec()}s)…`,
           technicalDetail: `Stage 3/4: step_3_4_market_scan_and_release_gamedb (${elapsedSec()}s)`,
         });
         await yieldTick();

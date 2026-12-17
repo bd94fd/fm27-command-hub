@@ -834,6 +834,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                     players={players}
                     cases={cases}
                     clubName={clubName}
+                    fastSync={fastSync}
                     onUpdateCase={onUpdateCase}
                     onDeleteCase={onDeleteCase}
                     onCreateShortlist={onCreateShortlist}

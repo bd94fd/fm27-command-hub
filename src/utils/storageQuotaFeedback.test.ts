@@ -278,8 +278,8 @@ test('all companion UI callers check write results and emit deduplicated warning
   assert.match(transferSandbox, /formatStorageWriteWarning\('Transfer plan'\)/);
 });
 
-test('companionStores preserves synchronous backup and restore parity across all ten stores', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 10);
+test('companionStores preserves synchronous backup and restore parity across all eleven stores', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 11);
   const values = new Map<string, string>();
   const storage: StorageLike = {
     getItem: (key) => values.get(key) ?? null,

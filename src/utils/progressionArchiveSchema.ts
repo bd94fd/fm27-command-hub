@@ -16,10 +16,17 @@ export interface PlayerProgressionSnapshot {
   name: string;
   position: string;
   age: number;
+  personality?: string;
   abilityStars?: number;
   potentialStars?: number;
   onTrial?: boolean;
   attributes: Record<string, number>;
+}
+
+export interface ProgressionMentoringGroupSnapshot {
+  groupNumber: number;
+  label: string;
+  members: string[];
 }
 
 export type ShortlistTargetValueState = 'ok' | 'capped' | 'unset' | 'zero';
@@ -46,6 +53,7 @@ export interface ProgressionSnapshot {
   capturedAt: string;
   players: Record<number, PlayerProgressionSnapshot>;
   shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
+  mentoringGroups?: ProgressionMentoringGroupSnapshot[];
 }
 
 const VALID_VALUE_STATES = new Set<ShortlistTargetValueState>(['ok', 'capped', 'unset', 'zero']);
@@ -105,6 +113,32 @@ function normalizeShortlistTargetsMap(
   return count > 0 ? result : undefined;
 }
 
+function normalizeMentoringGroups(raw: unknown): ProgressionMentoringGroupSnapshot[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const groups: ProgressionMentoringGroupSnapshot[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!isRecord(entry) || !Array.isArray(entry.members)) continue;
+    const members = entry.members
+      .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      .map((m) => m.trim().slice(0, 120));
+    if (members.length === 0) continue;
+    const groupNumber =
+      typeof entry.groupNumber === 'number' &&
+      Number.isFinite(entry.groupNumber) &&
+      entry.groupNumber > 0
+        ? Math.round(entry.groupNumber)
+        : groups.length + 1;
+    const label =
+      typeof entry.label === 'string' && entry.label.trim()
+        ? entry.label.trim().slice(0, 80)
+        : `Group ${groupNumber}`;
+    groups.push({ groupNumber, label, members });
+    if (groups.length >= 16) break;
+  }
+  return groups.length > 0 ? groups : undefined;
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const normalized: ProgressionSnapshot[] = [];
@@ -113,12 +147,14 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       continue;
     }
     const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
+    const mentoringGroups = normalizeMentoringGroups(item.mentoringGroups);
     normalized.push({
       saveDate: item.saveDate,
       clubName: typeof item.clubName === 'string' ? item.clubName : 'Managed Club',
       capturedAt: typeof item.capturedAt === 'string' ? item.capturedAt : '',
       players: item.players as Record<number, PlayerProgressionSnapshot>,
       ...(shortlistTargets ? { shortlistTargets } : {}),
+      ...(mentoringGroups ? { mentoringGroups } : {}),
     });
   }
   return normalized.slice(-MAX_PROGRESSION_SNAPSHOTS);

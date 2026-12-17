@@ -74,6 +74,8 @@ const CATEGORY_STYLES: Record<TrainingSlotCategory, { badge: string; dot: string
 export interface SquadTrainingViewProps {
   players: PlayerRecord[];
   mentoringGroups?: DecodedMentoringGroup[];
+  clubName?: string;
+  snapshotResetNonce?: number;
   saveDate: string;
   upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
   importedSchedule?: PersistedImportedTrainingSchedule | null;
@@ -86,6 +88,8 @@ export interface SquadTrainingViewProps {
 export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   players,
   mentoringGroups = [],
+  clubName,
+  snapshotResetNonce = 0,
   saveDate,
   upcomingFixtures,
   importedSchedule: controlledImportedSchedule,
@@ -165,6 +169,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
       <MentoringOptimizerCard
         players={players}
         existingGroups={mentoringGroups}
+        clubName={clubName}
+        snapshotResetNonce={snapshotResetNonce}
         onAskAnalyst={onAskAnalyst}
         onOpenKnowledgeBase={onOpenKnowledgeBase}
       />

@@ -67,6 +67,7 @@ export type ShortlistFilterKey =
   | 'ALL'
   | 'ACTIONABLE'
   | 'FREE_AGENT'
+  | 'BOSMAN_6M'
   | 'EXPIRING_12M'
   | ShortlistRecommendationTier
   | 'LOAN'
@@ -516,6 +517,12 @@ export function isShortlistFreeAgent(item: ShortlistTargetAdvice): boolean {
   return item.target.isFreeAgent === true || item.budget.dealRoute === 'free_agent';
 }
 
+export function isShortlistBosman6m(item: ShortlistTargetAdvice): boolean {
+  if (isShortlistFreeAgent(item)) return false;
+  const months = item.target.contractExpiryMonths;
+  return Number.isFinite(months) && months > 0 && months <= 6;
+}
+
 export function isShortlistExpiring12m(item: ShortlistTargetAdvice): boolean {
   if (isShortlistFreeAgent(item)) return false;
   if (item.budget.dealRoute === 'pre_contract') return true;
@@ -563,6 +570,7 @@ export function matchesShortlistTierFilter(
   if (tierFilter === 'ALL') return true;
   if (tierFilter === 'ACTIONABLE') return item.isActionable;
   if (tierFilter === 'FREE_AGENT') return isShortlistFreeAgent(item);
+  if (tierFilter === 'BOSMAN_6M') return isShortlistBosman6m(item);
   if (tierFilter === 'EXPIRING_12M') return isShortlistExpiring12m(item);
   if (tierFilter === 'LOAN') return item.budget.dealRoute === 'loan_option';
   if (tierFilter === 'PINNED') {
@@ -600,6 +608,16 @@ export function countShortlistQuickFilters(items: ShortlistTargetAdvice[]): {
   return { freeAgents, expiring12m };
 }
 
+export function countShortlistBosman6m(items: ShortlistTargetAdvice[]): number {
+  let bosman6m = 0;
+  for (const item of items) {
+    if (!isShortlistFreeAgent(item) && isShortlistBosman6m(item)) {
+      bosman6m += 1;
+    }
+  }
+  return bosman6m;
+}
+
 function hasSecondaryCoverForBucket(target: RecruitmentTarget, posFilter: string): boolean {
   if (!(posFilter in BUCKET_RATING_KEYS)) return false;
   const bucket = posFilter as PositionBucketCode;
@@ -634,6 +652,16 @@ function describeMissedTierFilter(
         return `Contract: ${months}m left at ${club}`;
       }
       return `Under contract at ${club}`;
+    }
+    case 'BOSMAN_6M': {
+      if (isShortlistFreeAgent(item)) {
+        return 'Already a Free Agent';
+      }
+      const months = item.target.contractExpiryMonths;
+      if (Number.isFinite(months) && months > 6) {
+        return `Contract: ${months}m left (filter: ≤6m)`;
+      }
+      return 'Contract expiry unknown in save';
     }
     case 'EXPIRING_12M': {
       if (isShortlistFreeAgent(item)) {
@@ -783,6 +811,14 @@ export function findShortlistNearMisses(
       missedReasons.push(describeMissedTierFilter(item, tierFilter));
       relaxAction = { kind: 'clear_tier', label: 'Show All Tiers' };
       if (
+        tierFilter === 'BOSMAN_6M' &&
+        !isShortlistFreeAgent(item) &&
+        Number.isFinite(item.target.contractExpiryMonths) &&
+        item.target.contractExpiryMonths > 6 &&
+        item.target.contractExpiryMonths <= 12
+      ) {
+        proximityBonus += 18;
+      } else if (
         tierFilter === 'EXPIRING_12M' &&
         !isShortlistFreeAgent(item) &&
         Number.isFinite(item.target.contractExpiryMonths) &&
