@@ -500,6 +500,30 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(pizza, /aria-atomic="true"/);
 });
 
+test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts and MultiPlayerComparisonChart keep SVG images non-interactive with ChartPointInspector controls and live readouts', () => {
+  const inspector = read('src/components/charts/ChartPointInspector.tsx');
+  assert.match(inspector, /aria-pressed=\{isPinned\}/);
+  assert.match(inspector, /resolveRovingTabIndex/);
+  assert.match(inspector, /event\.key === 'Escape'/);
+
+  for (const file of [
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+    'src/components/charts/MultiPlayerComparisonChart.tsx',
+  ]) {
+    const src = read(file);
+    const svgBlocks = src.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
+    assert.ok(svgBlocks.length >= 1, `Expected SVG block(s) in ${file}`);
+    for (const svg of svgBlocks) {
+      assert.match(svg, /role="img"/, `Expected role="img" on SVG in ${file}`);
+      assert.doesNotMatch(svg, /role="button"/, `No role="button" inside SVG in ${file}`);
+      assert.doesNotMatch(svg, /tabIndex=/, `No tabIndex inside SVG in ${file}`);
+    }
+    assert.match(src, /<ChartPointInspector\b/, `Expected ChartPointInspector in ${file}`);
+    assert.match(src, /aria-live="polite"/, `Expected aria-live="polite" in ${file}`);
+    assert.match(src, /aria-atomic="true"/, `Expected aria-atomic="true" in ${file}`);
+  }
+});
+
 test('R235 unified heading scale: type-section-title and type-card-title are removed and SectionHeading enforces monotonic scales', async () => {
   const css = read('src/index.css');
   assert.doesNotMatch(css, /@utility\s+type-section-title\b/);

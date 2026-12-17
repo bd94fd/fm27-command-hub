@@ -8,6 +8,7 @@ import {
   resolveTouchTooltipSelection,
 } from '../../utils/mobileChartHelpers';
 import { useCompactChartViewport } from '../ChartRankedListToggle';
+import { ChartPointInspector } from './ChartPointInspector';
 
 interface RadarAxis {
   key: keyof PlayerRecord['attributes'];
@@ -215,54 +216,76 @@ export const AttributeRadarChart: React.FC<AttributeRadarChartProps> = ({
           })}
       </svg>
 
-      {activeAxis ? (
-        (() => {
-          const p1Val = Number(player.attributes?.[activeAxis.key] ?? 10);
-          const p2Val = comparePlayer
-            ? Number(comparePlayer.attributes?.[activeAxis.key] ?? 10)
-            : null;
-          const delta = p2Val !== null ? p1Val - p2Val : null;
-          return (
-            <div className="mt-2 w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-white">{activeAxis.label}</span>
-              <span className="font-mono tabular-nums text-emerald-300">
-                {p1Val}/20
-                {p2Val !== null && (
-                  <>
-                    {' '}
-                    <span className="text-slate-400">vs</span>{' '}
-                    <span className="text-sky-300">{p2Val}/20</span>{' '}
-                    <span
-                      className={
-                        delta !== null && delta > 0
-                          ? 'text-emerald-400'
-                          : delta !== null && delta < 0
-                            ? 'text-rose-400'
-                            : 'text-slate-400'
-                      }
-                    >
-                      ({delta !== null && delta > 0 ? `+${delta}` : delta})
-                    </span>
-                  </>
-                )}
-              </span>
-            </div>
-          );
-        })()
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-micro">
-          <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
-            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            {player.name} ({player.position})
-          </span>
-          {comparePlayer && (
-            <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
-              <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
-              {comparePlayer.name} ({comparePlayer.position})
+      <div aria-live="polite" aria-atomic="true" className="mt-2 w-full">
+        {activeAxis ? (
+          (() => {
+            const p1Val = Number(player.attributes?.[activeAxis.key] ?? 10);
+            const p2Val = comparePlayer
+              ? Number(comparePlayer.attributes?.[activeAxis.key] ?? 10)
+              : null;
+            const delta = p2Val !== null ? p1Val - p2Val : null;
+            return (
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-white">{activeAxis.label}</span>
+                <span className="font-mono tabular-nums text-emerald-300">
+                  {p1Val}/20
+                  {p2Val !== null && (
+                    <>
+                      {' '}
+                      <span className="text-slate-400">vs</span>{' '}
+                      <span className="text-sky-300">{p2Val}/20</span>{' '}
+                      <span
+                        className={
+                          delta !== null && delta > 0
+                            ? 'text-emerald-400'
+                            : delta !== null && delta < 0
+                              ? 'text-rose-400'
+                              : 'text-slate-400'
+                        }
+                      >
+                        ({delta !== null && delta > 0 ? `+${delta}` : delta})
+                      </span>
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })()
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-3 text-micro">
+            <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+              {player.name} ({player.position})
             </span>
-          )}
-        </div>
-      )}
+            {comparePlayer && (
+              <span className="inline-flex items-center gap-1.5 text-sky-300 font-semibold">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+                {comparePlayer.name} ({comparePlayer.position})
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <ChartPointInspector
+        mode="discrete"
+        groupLabel={`Inspect ${player.name} radar attributes`}
+        items={axes.map((ax) => {
+          const pVal = Number(player.attributes?.[ax.key] ?? 10);
+          const compareVal = comparePlayer
+            ? Number(comparePlayer.attributes?.[ax.key] ?? 10)
+            : null;
+          return {
+            id: String(ax.key),
+            label: ax.label,
+            valueLabel: compareVal !== null ? `${pVal}/${compareVal}` : `${pVal}`,
+          };
+        })}
+        pinnedId={pinnedAxisKey}
+        activeId={activeAxisKey}
+        onPinChange={setPinnedAxisKey}
+        onHoverChange={setHoveredAxisKey}
+      />
     </div>
   );
 };
@@ -534,54 +557,89 @@ export const RolePercentilePizzaChart: React.FC<RolePercentilePizzaChartProps> =
         })}
       </svg>
 
-      {activeSlice ? (
-        (() => {
-          const rawVal = Number(player.attributes?.[activeSlice.key] ?? 10);
+      <div aria-live="polite" aria-atomic="true" className="w-full space-y-2">
+        {activeSlice ? (
+          (() => {
+            const rawVal = Number(player.attributes?.[activeSlice.key] ?? 10);
+            const pct = useSquadBaseline
+              ? computeSquadRelativePercentile(rawVal, activeSlice.key, squadPlayers)
+              : estimateAttributePercentile(rawVal);
+            const normKey = String(activeSlice.key)
+              .toLowerCase()
+              .replace(/[^a-z]/g, '');
+            const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
+            return (
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="font-semibold text-white">{activeSlice.label}</span>
+                  <span className="ml-1.5 text-2xs text-slate-400">
+                    ({activeSlice.category}
+                    {isRoleKey ? ' · Key Role Attr' : ''})
+                  </span>
+                </div>
+                <span className="font-mono tabular-nums text-emerald-300 shrink-0">
+                  {rawVal}/20 · {pct}th pct
+                </span>
+              </div>
+            );
+          })()
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-md bg-emerald-500" /> Physical
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-md bg-sky-500" /> Technical / GK
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-md bg-amber-500" /> Mental
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-300">
+                <span className="h-2.5 w-2.5 rounded-md border border-white bg-slate-700" /> White
+                rim = Key for Role
+              </span>
+            </div>
+            <p className="type-body text-slate-500 text-center max-w-xs mx-auto">
+              Select any slice or button below to inspect. E.g.{' '}
+              <span className="font-mono text-slate-300">85p</span> means higher than 85% of{' '}
+              {useSquadBaseline ? 'your squad' : 'the division baseline'}.
+            </p>
+          </>
+        )}
+      </div>
+
+      <ChartPointInspector
+        mode="discrete"
+        groupLabel={`Inspect ${player.name} role percentile slices`}
+        items={slices.map((slice) => {
+          const rawVal = Number(player.attributes?.[slice.key] ?? 10);
           const pct = useSquadBaseline
-            ? computeSquadRelativePercentile(rawVal, activeSlice.key, squadPlayers)
+            ? computeSquadRelativePercentile(rawVal, slice.key, squadPlayers)
             : estimateAttributePercentile(rawVal);
-          const normKey = String(activeSlice.key)
+          const normKey = String(slice.key)
             .toLowerCase()
             .replace(/[^a-z]/g, '');
           const isRoleKey = highlightedPrimaryKeys?.has(normKey) ?? false;
-          return (
-            <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="font-semibold text-white">{activeSlice.label}</span>
-                <span className="ml-1.5 text-2xs text-slate-400">
-                  ({activeSlice.category}
-                  {isRoleKey ? ' · Key Role Attr' : ''})
-                </span>
-              </div>
-              <span className="font-mono tabular-nums text-emerald-300 shrink-0">
-                {rawVal}/20 · {pct}th pct
-              </span>
-            </div>
-          );
-        })()
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-md bg-emerald-500" /> Physical
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-md bg-sky-500" /> Technical / GK
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2.5 w-2.5 rounded-md bg-amber-500" /> Mental
-            </span>
-            <span className="inline-flex items-center gap-1 text-slate-300">
-              <span className="h-2.5 w-2.5 rounded-md border border-white bg-slate-700" /> White rim
-              = Key for Role
-            </span>
-          </div>
-          <p className="type-body text-slate-500 text-center max-w-xs">
-            Tap any slice to inspect. E.g. <span className="font-mono text-slate-300">85p</span>{' '}
-            means higher than 85% of {useSquadBaseline ? 'your squad' : 'the division baseline'}.
-          </p>
-        </>
-      )}
+          const dotClass =
+            slice.category === 'Physical'
+              ? 'bg-emerald-500'
+              : slice.category === 'Technical'
+                ? 'bg-sky-500'
+                : 'bg-amber-500';
+          return {
+            id: String(slice.key),
+            label: slice.label,
+            valueLabel: `${pct}p`,
+            indicatorClassName: dotClass,
+            highlight: isRoleKey,
+          };
+        })}
+        pinnedId={pinnedSliceKey}
+        activeId={activeSliceKey}
+        onPinChange={setPinnedSliceKey}
+        onHoverChange={setHoveredSliceKey}
+      />
     </div>
   );
 };
@@ -700,10 +758,49 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-2xs font-mono text-slate-400">
         <span>{first.saveDate}</span>
-        <span className="text-slate-200">
-          {activePoint.saveDate} · Avg Core {activePoint.avgCoreAttr.toFixed(1)}
-        </span>
         <span>{latest.saveDate}</span>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          className="min-w-0 flex-1 type-meta font-mono tabular-nums text-slate-200"
+        >
+          <span>{activePoint.saveDate}</span>
+          {' · '}
+          <span
+            className={activePoint.netDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}
+          >
+            {deltaSign}
+            {activePoint.netDeltaFromStart} net attr
+          </span>
+          {activePoint.abilityStars != null && (
+            <>
+              {' · '}
+              <span className="text-amber-300">{activePoint.abilityStars.toFixed(1)}★</span>
+            </>
+          )}
+          {' · '}
+          <span>Avg Core {activePoint.avgCoreAttr.toFixed(1)}</span>
+        </div>
+        <ChartPointInspector
+          mode="stepper"
+          count={points.length}
+          activeIndex={activeIdx ?? points.length - 1}
+          onSelectIndex={(nextIndex) => {
+            setHoveredIdx(null);
+            setPinnedIdx(nextIndex);
+          }}
+          onClearPin={() => {
+            setHoveredIdx(null);
+            setPinnedIdx(null);
+          }}
+          previousLabel="Previous snapshot"
+          nextLabel="Next snapshot"
+          groupLabel={`Step through ${playerName} progression snapshots`}
+          statusLabel={`${(activeIdx ?? points.length - 1) + 1}/${points.length}`}
+        />
       </div>
     </div>
   );
@@ -842,31 +939,58 @@ export const PercentilePizzaChart: React.FC<PercentilePizzaChartProps> = ({
         })}
       </svg>
 
-      {activeSlice ? (
-        <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-          <span className="font-semibold text-slate-100">{activeSlice.label}</span>
-          <span className="font-mono tabular-nums text-emerald-300">
-            {activeSlice.value !== null && activeSlice.percentile !== null
-              ? `${activeSlice.value}/20 · ${activeSlice.percentile}th pct`
-              : 'Unrated'}
-            {typeof activeSlice.benchmarkValue === 'number'
-              ? ` · Div avg ${activeSlice.benchmarkValue.toFixed(1)}`
-              : ''}
-          </span>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-emerald-500" /> Physical
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-sky-500" /> Technical / GK
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-md bg-amber-500" /> Mental
-          </span>
-        </div>
-      )}
+      <div aria-live="polite" aria-atomic="true" className="w-full">
+        {activeSlice ? (
+          <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-slate-100">{activeSlice.label}</span>
+            <span className="font-mono tabular-nums text-emerald-300">
+              {activeSlice.value !== null && activeSlice.percentile !== null
+                ? `${activeSlice.value}/20 · ${activeSlice.percentile}th pct`
+                : 'Unrated'}
+              {typeof activeSlice.benchmarkValue === 'number'
+                ? ` · Div avg ${activeSlice.benchmarkValue.toFixed(1)}`
+                : ''}
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-center gap-3 text-2xs text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-emerald-500" /> Physical
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-sky-500" /> Technical / GK
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-md bg-amber-500" /> Mental
+            </span>
+          </div>
+        )}
+      </div>
+
+      <ChartPointInspector
+        mode="discrete"
+        groupLabel={`Inspect ${playerName} percentile slices`}
+        items={slices.map((slice) => {
+          const isRated = slice.value !== null && slice.percentile !== null;
+          const dotClass =
+            slice.category === 'physical'
+              ? 'bg-emerald-500'
+              : slice.category === 'technical' || slice.category === 'goalkeeping'
+                ? 'bg-sky-500'
+                : 'bg-amber-500';
+          return {
+            id: slice.key,
+            label: slice.shortLabel,
+            valueLabel: isRated ? `${slice.percentile}p` : '--',
+            ariaLabel: `${slice.label}: ${isRated ? `${slice.percentile}th percentile` : 'Unrated'}`,
+            indicatorClassName: dotClass,
+          };
+        })}
+        pinnedId={pinnedKey}
+        activeId={activeKey}
+        onPinChange={setPinnedKey}
+        onHoverChange={setHoveredKey}
+      />
     </div>
   );
 };
