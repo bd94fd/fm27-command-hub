@@ -210,6 +210,7 @@ export function createFmSaveImportController(
           undefined,
           undefined,
           baseline.hydratedFmSave?.recruitmentTargets,
+          baseline.hydratedFmSave?.decodedPayload?.mentoring,
         );
         if (baselineResult.writeAttempted && !baselineResult.saved) {
           emitStorageQuotaWarning({
@@ -239,6 +240,7 @@ export function createFmSaveImportController(
         undefined,
         undefined,
         hydrated.recruitmentTargets,
+        decoded.mentoring,
       );
       if (hydratedResult.writeAttempted && !hydratedResult.saved) {
         emitStorageQuotaWarning({

@@ -24,6 +24,7 @@ import { FM27_PROGRESSION_ARCHIVE_KEY } from '../utils/progressionDiff.ts';
 import { FM27_MATCHDAY_COMPANION_KEY } from '../utils/matchdayCompanionState.ts';
 import { SHORTLIST_FILTER_PRESETS_STORAGE_KEY } from '../utils/shortlistFilterPresets.ts';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from './fmStorage.ts';
+import { MENTORING_PLAN_STORAGE_KEY } from './mentoringPlan.ts';
 import type { StorageLike } from '../utils/browserStorage.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -180,11 +181,28 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
         attributes: { passing: 16, vision: 16 },
       },
     ],
+    mentoringPlan: {
+      v: 1,
+      clubs: {
+        'club:bristol-city': {
+          groups: [
+            {
+              id: 'group-1',
+              label: 'Attackers Unit',
+              mentorIds: ['p-1'],
+              menteeIds: ['p-2', 'p-3'],
+              applied: true,
+            },
+          ],
+          updatedAt: '2027-02-14T12:00:00.000Z',
+        },
+      },
+    },
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all ten canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 10);
+test('COMPANION_STORE_REGISTRY matches all eleven canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 11);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -196,6 +214,7 @@ test('COMPANION_STORE_REGISTRY matches all ten canonical localStorage keys', () 
   assert.equal(byId.matchdayCompanion, FM27_MATCHDAY_COMPANION_KEY);
   assert.equal(byId.shortlistFilterPresets, SHORTLIST_FILTER_PRESETS_STORAGE_KEY);
   assert.equal(byId.importedScoutingTargets, FM27_IMPORTED_SCOUTING_TARGETS_KEY);
+  assert.equal(byId.mentoringPlan, MENTORING_PLAN_STORAGE_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -246,6 +265,7 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'contractPlan',
     'importedScoutingTargets',
     'matchdayCompanion',
+    'mentoringPlan',
     'personalPlaybook',
     'progressionArchive',
     'shortlistAgentQuotes',
@@ -265,17 +285,18 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     matchdayChecklists: 1,
     shortlistFilterPresets: 1,
     importedScoutingTargets: 1,
+    mentoringPlans: 1,
   });
   assert.deepEqual(readCurrentCompanionStoresSummary(storage), summary);
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all ten keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all eleven keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 10);
+  assert.equal(Object.keys(beforeDump).length, 11);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -328,7 +349,7 @@ test('clearAllCompanionStores removes every registered companion key while prese
   };
   const storage = createMemoryStorage(globalPrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 18);
+  assert.equal(Object.keys(storage.dump()).length, 19);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -459,6 +480,7 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
     matchdayChecklists: 0,
     shortlistFilterPresets: 0,
     importedScoutingTargets: 0,
+    mentoringPlans: 0,
   });
 
   // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt

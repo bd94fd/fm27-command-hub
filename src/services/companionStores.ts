@@ -21,6 +21,7 @@ import {
   normalizeContractPlan as normalizeContractPlanStore,
   type ContractPlanDecisions,
 } from './contractPlan';
+import { normalizeMentoringPlanStore, type StoredMentoringPlan } from './mentoringPlan';
 import {
   normalizeShortlistAgentQuotes as normalizeShortlistAgentQuotesStore,
   type ShortlistAgentQuoteMap,
@@ -77,6 +78,7 @@ export interface CompanionStoresBackup {
   matchdayCompanion?: PersistedMatchdayCompanionState;
   shortlistFilterPresets?: ShortlistFilterPreset[];
   importedScoutingTargets?: RecruitmentTarget[];
+  mentoringPlan?: StoredMentoringPlan;
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -142,6 +144,11 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_imported_scouting_targets_v1',
     label: 'Imported scouting targets',
   },
+  {
+    id: 'mentoringPlan',
+    storageKey: 'fm27_mentoring_plan_v1',
+    label: 'Mentoring plans',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -155,6 +162,7 @@ export interface CompanionStoresSummary {
   matchdayChecklists: number;
   shortlistFilterPresets: number;
   importedScoutingTargets: number;
+  mentoringPlans: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -296,6 +304,11 @@ function normalizeImportedScoutingTargets(raw: unknown): RecruitmentTarget[] | u
   return targets.length > 0 ? targets : undefined;
 }
 
+function normalizeMentoringPlan(raw: unknown): StoredMentoringPlan | undefined {
+  const normalized = normalizeMentoringPlanStore(raw);
+  return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
+}
+
 /**
  * Purely validates and normalizes a companionStores object from a v3 backup.
  */
@@ -322,6 +335,8 @@ export function normalizeCompanionStoresBackup(raw: unknown): CompanionStoresBac
   if (shortlistFilterPresets) result.shortlistFilterPresets = shortlistFilterPresets;
   const importedScoutingTargets = normalizeImportedScoutingTargets(raw.importedScoutingTargets);
   if (importedScoutingTargets) result.importedScoutingTargets = importedScoutingTargets;
+  const mentoringPlan = normalizeMentoringPlan(raw.mentoringPlan);
+  if (mentoringPlan) result.mentoringPlan = mentoringPlan;
   return result;
 }
 
@@ -381,6 +396,9 @@ export function summarizeCompanionStores(
   const matchdayChecklists = stores.matchdayCompanion?.fixtureOrder.length ?? 0;
   const shortlistFilterPresets = stores.shortlistFilterPresets?.length ?? 0;
   const importedScoutingTargets = stores.importedScoutingTargets?.length ?? 0;
+  const mentoringPlans = stores.mentoringPlan
+    ? Object.values(stores.mentoringPlan.clubs).reduce((sum, club) => sum + club.groups.length, 0)
+    : 0;
 
   return {
     transferPlanMoves,
@@ -393,6 +411,7 @@ export function summarizeCompanionStores(
     matchdayChecklists,
     shortlistFilterPresets,
     importedScoutingTargets,
+    mentoringPlans,
   };
 }
 
@@ -411,6 +430,7 @@ export function readCurrentCompanionStoresSummary(
       matchdayChecklists: 0,
       shortlistFilterPresets: 0,
       importedScoutingTargets: 0,
+      mentoringPlans: 0,
     }
   );
 }

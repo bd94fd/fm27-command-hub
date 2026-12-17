@@ -1,0 +1,354 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import type { PlayerRecord } from '../types/fm27';
+import { buildProgressionSnapshot, computeProgressionDiff } from '../utils/progressionDiff';
+import { normalizeMentoringClubKey, readClubMentoringPlan } from '../services/mentoringPlan';
+import { MentoringOptimizerCard } from './MentoringOptimizerCard';
+import { SquadProgressionView } from './squad/SquadProgressionView';
+
+function makeSquadPlayer(
+  overrides: Partial<PlayerRecord> & { id: string; uid: number; name: string },
+): PlayerRecord {
+  return {
+    number: 10,
+    position: 'MC',
+    age: 24,
+    ability: 3.0,
+    potential: 4.0,
+    wagePw: 1000,
+    expires: '2028-06-30',
+    nation: 'England',
+    personality: 'Balanced',
+    status: 'Starter',
+    squadUnit: 'First Team',
+    rating: 7.0,
+    apps: '12',
+    minutes: 960,
+    goals: 2,
+    assists: 2,
+    xG: 1.4,
+    xGPer90: 0.14,
+    xA: 1.5,
+    xAPer90: 0.15,
+    drbPer90: 1.1,
+    prPassesPer90: 4.8,
+    hdrPct: 50,
+    intPer90: 1.3,
+    tckPct: 74,
+    attributes: {
+      pace: 13,
+      acceleration: 13,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 12,
+      passing: 13,
+      finishing: 11,
+      tackling: 12,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 12,
+      leadership: 12,
+    },
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    ...overrides,
+  };
+}
+
+describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView mentoring progress', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('inline editor supports live Determination slip guard, persistence across reload, Applied in FM27 checklist, and Reset to auto', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 101,
+        name: 'Veteran Captain',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'm-2',
+        uid: 102,
+        name: 'Steady Mid',
+        position: 'DC',
+        age: 28,
+        personality: 'Fairly Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 12,
+          leadership: 14,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 103,
+        name: 'Driven Kid',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 8,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 104,
+        name: 'Academy Wing',
+        position: 'DC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 10,
+          leadership: 7,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-3',
+        uid: 105,
+        name: 'Young Fullback',
+        position: 'DC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+          leadership: 7,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-4',
+        uid: 106,
+        name: 'Youth Anchor',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+          leadership: 7,
+        },
+      }),
+    ];
+
+    const firstRender = render(<MentoringOptimizerCard players={squad} clubName="Zelzate FC" />);
+
+    const editBtn = screen.getByRole('button', { name: /Edit groups/i });
+    assert.ok(editBtn.className.includes('min-h-[44px]'));
+    assert.ok(editBtn.className.includes('desktop-shell:min-h-[36px]'));
+
+    fireEvent.click(editBtn);
+
+    // Edit mode controls appear
+    assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
+    assert.ok(screen.getByRole('button', { name: /Done editing/i }));
+    assert.ok(screen.getByRole('button', { name: /Add group/i }));
+
+    // Reassign Driven Kid (Det 16) into the Defenders group (Steady Mid, Det 12) to trigger slip guard
+    const drivenSelect = screen.getByLabelText(/Reassign Driven Kid/i) as HTMLSelectElement;
+    assert.ok(drivenSelect.className.includes('min-h-[44px]'));
+    const otherGroupOption = Array.from(drivenSelect.options).find(
+      (opt) => opt.value !== drivenSelect.value && opt.value !== 'unassigned',
+    );
+    assert.ok(otherGroupOption, 'Expected another group option in reassignment select');
+    fireEvent.change(drivenSelect, { target: { value: otherGroupOption.value } });
+    assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
+
+    // Live Determination slip warning appears
+    const bodyTextAfterMove = document.body.textContent || '';
+    assert.match(bodyTextAfterMove, /Det slip risk|Determination slip/i);
+    assert.match(bodyTextAfterMove, /Driven Kid/i);
+
+    // Tick Applied in FM27 checkbox on the first group and save
+    const checkboxes = screen.getAllByRole('checkbox', {
+      name: /Applied in FM27/i,
+    }) as HTMLInputElement[];
+    assert.ok(checkboxes.length >= 1);
+    fireEvent.click(checkboxes[0]!);
+    assert.equal(checkboxes[0]!.checked, true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+
+    const clubKey = normalizeMentoringClubKey('Zelzate FC');
+    const saved = readClubMentoringPlan(window.localStorage, clubKey);
+    assert.ok(saved, 'Expected custom mentoring plan to be persisted');
+    assert.equal(saved.groups[0]?.applied, true);
+
+    // Remount to confirm persistence across reloads
+    firstRender.unmount();
+    render(<MentoringOptimizerCard players={squad} clubName="Zelzate FC" />);
+    assert.ok(screen.getByText(/Custom Plan Saved/i));
+    const reloadedCheckboxes = screen.getAllByRole('checkbox', {
+      name: /Applied in FM27/i,
+    }) as HTMLInputElement[];
+    assert.equal(reloadedCheckboxes[0]!.checked, true);
+
+    // Reset to auto clears saved plan
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
+
+    // Strict zero raw CA/PA check
+    assert.doesNotMatch(
+      document.body.textContent || '',
+      /\b(currentAbility|potentialAbility|raw CA|raw PA)\b/i,
+    );
+  });
+
+  test('SquadProgressionView renders Mentored vs Unmentored comparison and visible personality transitions', () => {
+    const baselineSquad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'p-1',
+        uid: 501,
+        name: 'Veteran Mentor',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'p-2',
+        uid: 502,
+        name: 'Mentored Prospect',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 10,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'p-3',
+        uid: 503,
+        name: 'Unmentored Prospect',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+    const latestSquad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'p-1',
+        uid: 501,
+        name: 'Veteran Mentor',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'p-2',
+        uid: 502,
+        name: 'Mentored Prospect',
+        age: 19,
+        personality: 'Resolute',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 13,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'p-3',
+        uid: 503,
+        name: 'Unmentored Prospect',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+
+    const groups = [
+      {
+        groupNumber: 1,
+        label: 'Group 1 — Core',
+        members: ['Veteran Mentor', 'Mentored Prospect'],
+      },
+    ];
+    const snap1 = buildProgressionSnapshot(
+      '2026-09-01',
+      'Zelzate FC',
+      baselineSquad,
+      '2026-09-01T00:00:00Z',
+      undefined,
+      groups,
+    );
+    const snap2 = buildProgressionSnapshot(
+      '2026-12-01',
+      'Zelzate FC',
+      latestSquad,
+      '2026-12-01T00:00:00Z',
+      undefined,
+      groups,
+    );
+    const diff = computeProgressionDiff(snap1, snap2);
+
+    render(
+      <SquadProgressionView
+        progressionArchive={[snap1, snap2]}
+        progressionDiff={diff}
+        baselineIdx={0}
+        setBaselineIdx={() => {}}
+        confirmClearProgression={false}
+        handleClearProgressionSnapshots={() => {}}
+        progressionDirection="ALL"
+        setProgressionDirection={() => {}}
+        showMinorProgressionShifts={false}
+        setShowMinorProgressionShifts={() => {}}
+        expandedMinorUids={{}}
+        setExpandedMinorUids={() => {}}
+        players={latestSquad}
+      />,
+    );
+
+    const text = document.body.textContent || '';
+    assert.match(text, /Mentoring Progress & Personality Shifts/i);
+    assert.match(text, /Mentored Youngsters \(U22\)/i);
+    assert.match(text, /Unmentored Youngsters \(U22\)/i);
+    assert.match(text, /Mentored Prospect/i);
+    assert.match(text, /Balanced/i);
+    assert.match(text, /Resolute/i);
+    assert.doesNotMatch(text, /\b(currentAbility|potentialAbility|CA\s*\d|PA\s*\d)\b/i);
+  });
+});

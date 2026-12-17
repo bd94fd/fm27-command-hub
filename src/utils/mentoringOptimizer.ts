@@ -47,17 +47,50 @@ export interface MentoringMemberSlot {
   age: number;
   personality: string;
   determination: number | null;
+  leadership?: number | null;
   role: 'mentor' | 'mentee';
   ability: number;
   potential: number;
+}
+
+export interface DeterminationSlipRisk {
+  playerId: string;
+  playerName: string;
+  menteeDetermination: number;
+  mentorWeightedDetermination: number;
+  gap: number;
+  message: string;
+}
+
+export interface BadInfluenceMemberRisk {
+  playerId: string;
+  name: string;
+  personality: string;
+  determination: number | null;
+  reason: string;
+}
+
+export interface MentoringGroupHealth {
+  totalPlayers: number;
+  isUndersized: boolean;
+  hasMentor: boolean;
+  hasMentee: boolean;
+  mentorWeightedDetermination: number | null;
+  badInfluenceMembers: BadInfluenceMemberRisk[];
+  determinationSlipRisks: DeterminationSlipRisk[];
+  status: 'healthy' | 'warning' | 'invalid';
+  isValid: boolean;
+  warnings: string[];
 }
 
 export interface RecommendedMentoringGroup {
   groupIndex: number;
   unitLabel: string;
   alreadySetUp: boolean;
+  undersized: boolean;
   mentors: MentoringMemberSlot[];
   mentees: MentoringMemberSlot[];
+  health: MentoringGroupHealth;
   rationale: string;
 }
 
@@ -217,6 +250,137 @@ function classifyTacticalUnit(position: string): TacticalUnit {
   return 'Midfielders';
 }
 
+function formatNumberCompact(value: number): string {
+  const fixed = Math.round(value * 10) / 10;
+  return Number.isInteger(fixed) ? String(fixed) : fixed.toFixed(1);
+}
+
+/**
+ * Pure health evaluator for a mentoring group using strictly visible FM27 data:
+ * group size (minimum 3 players), bad-influence seniors, and visible Determination
+ * slip risk (mentee visible Determination >= 2 points above mentor weighted Determination).
+ */
+export function evaluateGroupHealth(group: {
+  mentors: readonly MentoringMemberSlot[];
+  mentees: readonly MentoringMemberSlot[];
+}): MentoringGroupHealth {
+  const mentors = group.mentors;
+  const mentees = group.mentees;
+  const totalPlayers = mentors.length + mentees.length;
+  const isUndersized = totalPlayers < 3;
+  const hasMentor = mentors.length > 0;
+  const hasMentee = mentees.length > 0;
+
+  const badInfluenceMembers: BadInfluenceMemberRisk[] = [];
+  for (const member of [...mentors, ...mentees]) {
+    const isSeniorOrMentor = member.role === 'mentor' || member.age >= 24;
+    if (!isSeniorOrMentor) continue;
+    const assessment = scoreVisiblePersonality(member.personality, member.determination);
+    if (assessment.tier === 'risk') {
+      badInfluenceMembers.push({
+        playerId: member.playerId,
+        name: member.name,
+        personality: member.personality || 'Unknown',
+        determination: member.determination,
+        reason: assessment.reason,
+      });
+    }
+  }
+
+  let weightedDetSum = 0;
+  let weightTotal = 0;
+  for (const mentor of mentors) {
+    if (
+      typeof mentor.determination !== 'number' ||
+      !Number.isFinite(mentor.determination) ||
+      mentor.determination < 1 ||
+      mentor.determination > 20
+    ) {
+      continue;
+    }
+    const weight =
+      typeof mentor.leadership === 'number' &&
+      Number.isFinite(mentor.leadership) &&
+      mentor.leadership > 0
+        ? mentor.leadership
+        : 10;
+    weightedDetSum += mentor.determination * weight;
+    weightTotal += weight;
+  }
+
+  const mentorWeightedDetermination =
+    weightTotal > 0 ? Math.round((weightedDetSum / weightTotal) * 10) / 10 : null;
+
+  const determinationSlipRisks: DeterminationSlipRisk[] = [];
+  if (mentorWeightedDetermination !== null) {
+    for (const mentee of mentees) {
+      if (
+        typeof mentee.determination !== 'number' ||
+        !Number.isFinite(mentee.determination) ||
+        mentee.determination < 1 ||
+        mentee.determination > 20
+      ) {
+        continue;
+      }
+      const gap = Math.round((mentee.determination - mentorWeightedDetermination) * 10) / 10;
+      if (gap >= 2) {
+        const gapLabel = formatNumberCompact(gap);
+        const avgLabel = formatNumberCompact(mentorWeightedDetermination);
+        determinationSlipRisks.push({
+          playerId: mentee.playerId,
+          playerName: mentee.name,
+          menteeDetermination: mentee.determination,
+          mentorWeightedDetermination,
+          gap,
+          message: `Det slip risk: ${mentee.name} (Det ${mentee.determination}) is ${gapLabel} points above mentor average (${avgLabel})`,
+        });
+      }
+    }
+  }
+
+  const warnings: string[] = [];
+  if (isUndersized) {
+    const needed = 3 - totalPlayers;
+    warnings.push(
+      `Undersized group (${totalPlayers}/3 players) — add ${needed} more player${needed === 1 ? '' : 's'} for a valid FM27 mentoring group.`,
+    );
+  }
+  if (!hasMentor) {
+    warnings.push('No senior mentor assigned — add an Elite or Solid role model.');
+  }
+  if (!hasMentee) {
+    warnings.push('No youngster assigned — add at least one prospect to mentor.');
+  }
+  for (const bad of badInfluenceMembers) {
+    warnings.push(
+      `Bad-influence senior: ${bad.name} (${bad.personality}, Det ${bad.determination ?? MISSING_VALUE}) — remove from group.`,
+    );
+  }
+  for (const slip of determinationSlipRisks) {
+    warnings.push(slip.message);
+  }
+
+  const isValid = !isUndersized && hasMentor && hasMentee && badInfluenceMembers.length === 0;
+  const status: MentoringGroupHealth['status'] = !isValid
+    ? 'invalid'
+    : determinationSlipRisks.length > 0
+      ? 'warning'
+      : 'healthy';
+
+  return {
+    totalPlayers,
+    isUndersized,
+    hasMentor,
+    hasMentee,
+    mentorWeightedDetermination,
+    badInfluenceMembers,
+    determinationSlipRisks,
+    status,
+    isValid,
+    warnings,
+  };
+}
+
 function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemberSlot {
   return {
     playerId: p.id,
@@ -225,6 +389,7 @@ function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemb
     age: p.age,
     personality: p.personality || 'Unknown',
     determination: readValidAttribute(p.attributes.determination),
+    leadership: readValidAttribute(p.attributes.leadership),
     role,
     ability: p.ability,
     potential: p.potential,
@@ -360,8 +525,10 @@ export function buildMentoringOptimizationPlan(
       return (b.attributes.leadership ?? 0) - (a.attributes.leadership ?? 0) || b.age - a.age;
     });
 
+  const mentorIdSet = new Set(mentorCandidates.map((m) => m.id));
   const menteeCandidates = firstTeam
     .filter((p) => {
+      if (mentorIdSet.has(p.id)) return false;
       const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
       const headroom = p.potential - p.ability;
       const isYouthTarget = p.age <= 21 || (p.age <= 22 && headroom >= 0.5);
@@ -377,6 +544,39 @@ export function buildMentoringOptimizationPlan(
   const usedMenteeIds = new Set<string>();
   const recommendedGroups: RecommendedMentoringGroup[] = [];
 
+  const isGroupAlreadySetUp = (members: readonly PlayerRecord[]): boolean => {
+    const groupMemberNames = new Set(members.map((p) => normalizeName(p.name)));
+    return existingGroups.some((eg) => {
+      const egSet = new Set((eg.members || []).map(normalizeName));
+      let overlap = 0;
+      for (const n of groupMemberNames) {
+        if (egSet.has(n)) overlap++;
+      }
+      return overlap >= Math.min(3, groupMemberNames.size);
+    });
+  };
+
+  const pushRecommendedGroup = (
+    unitLabel: string,
+    pickedMentors: PlayerRecord[],
+    pickedMentees: PlayerRecord[],
+    rationale: string,
+  ): void => {
+    const mentorSlots = pickedMentors.map((m) => toMemberSlot(m, 'mentor'));
+    const menteeSlots = pickedMentees.map((m) => toMemberSlot(m, 'mentee'));
+    const health = evaluateGroupHealth({ mentors: mentorSlots, mentees: menteeSlots });
+    recommendedGroups.push({
+      groupIndex: recommendedGroups.length + 1,
+      unitLabel,
+      alreadySetUp: isGroupAlreadySetUp([...pickedMentors, ...pickedMentees]),
+      undersized: health.isUndersized,
+      mentors: mentorSlots,
+      mentees: menteeSlots,
+      health,
+      rationale,
+    });
+  };
+
   const unitsOrder: TacticalUnit[] = ['Defenders', 'Midfielders', 'Attackers', 'Goalkeepers'];
   for (const unit of unitsOrder) {
     if (recommendedGroups.length >= 4) break;
@@ -388,50 +588,88 @@ export function buildMentoringOptimizationPlan(
     );
 
     if (unitMentors.length === 0 || unitMentees.length === 0) continue;
+    // Defer 2-player unit pairs so they can fold into a valid 3+ cross-unit group.
+    if (unitMentors.length + unitMentees.length < 3) continue;
 
-    const pickedMentors = unitMentors.slice(0, unitMentees.length >= 2 ? 2 : 1);
+    const pickedMentors = unitMentors.slice(
+      0,
+      unitMentees.length === 1 ? 2 : Math.min(2, unitMentors.length),
+    );
     const pickedMentees = unitMentees.slice(0, 3);
     for (const m of pickedMentors) usedMentorIds.add(m.id);
     for (const m of pickedMentees) usedMenteeIds.add(m.id);
 
-    const groupMemberNames = new Set(
-      [...pickedMentors, ...pickedMentees].map((p) => normalizeName(p.name)),
-    );
-    const alreadySetUp = existingGroups.some((eg) => {
-      const egSet = new Set((eg.members || []).map(normalizeName));
-      let overlap = 0;
-      for (const n of groupMemberNames) {
-        if (egSet.has(n)) overlap++;
-      }
-      return overlap >= Math.min(3, groupMemberNames.size);
-    });
-
     const leadMentor = pickedMentors[0]!;
-    recommendedGroups.push({
-      groupIndex: recommendedGroups.length + 1,
-      unitLabel: `${unit} Unit`,
-      alreadySetUp,
-      mentors: pickedMentors.map((m) => toMemberSlot(m, 'mentor')),
-      mentees: pickedMentees.map((m) => toMemberSlot(m, 'mentee')),
-      rationale: `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE}) anchors ${pickedMentees.length} ${unit.toLowerCase()} prospect${pickedMentees.length === 1 ? '' : 's'} training in the same unit.`,
-    });
+    pushRecommendedGroup(
+      `${unit} Unit`,
+      pickedMentors,
+      pickedMentees,
+      `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE}) anchors ${pickedMentees.length} ${unit.toLowerCase()} prospect${pickedMentees.length === 1 ? '' : 's'} training in the same unit.`,
+    );
   }
 
-  // Cross-unit fallback if spare strong mentors and unpaired mentees remain
-  const remainingMentors = mentorCandidates.filter((m) => !usedMentorIds.has(m.id));
-  const remainingMentees = menteeCandidates.filter((m) => !usedMenteeIds.has(m.id));
-  if (recommendedGroups.length < 4 && remainingMentors.length > 0 && remainingMentees.length > 0) {
-    const pickedMentors = remainingMentors.slice(0, 2);
+  // Cross-unit fallback: fold remaining mentors and mentees (including deferred 2-player unit pairs)
+  // into valid 3+ player mixed groups.
+  while (recommendedGroups.length < 4) {
+    const remainingMentors = mentorCandidates.filter((m) => !usedMentorIds.has(m.id));
+    const remainingMentees = menteeCandidates.filter((m) => !usedMenteeIds.has(m.id));
+    if (
+      remainingMentors.length === 0 ||
+      remainingMentees.length === 0 ||
+      remainingMentors.length + remainingMentees.length < 3
+    ) {
+      break;
+    }
+    const pickedMentors = remainingMentors.slice(
+      0,
+      remainingMentees.length === 1 ? 2 : Math.min(2, remainingMentors.length),
+    );
     const pickedMentees = remainingMentees.slice(0, 3);
+    for (const m of pickedMentors) usedMentorIds.add(m.id);
+    for (const m of pickedMentees) usedMenteeIds.add(m.id);
+
     const leadMentor = pickedMentors[0]!;
-    recommendedGroups.push({
-      groupIndex: recommendedGroups.length + 1,
-      unitLabel: 'Mixed First-Team Group',
-      alreadySetUp: false,
-      mentors: pickedMentors.map((m) => toMemberSlot(m, 'mentor')),
-      mentees: pickedMentees.map((m) => toMemberSlot(m, 'mentee')),
-      rationale: `Pairs remaining role model ${leadMentor.name} (${leadMentor.personality || 'Solid'}) with ${pickedMentees.length} unpaired first-team prospect${pickedMentees.length === 1 ? '' : 's'}.`,
-    });
+    pushRecommendedGroup(
+      'Mixed First-Team Group',
+      pickedMentors,
+      pickedMentees,
+      `Pairs remaining role model ${leadMentor.name} (${leadMentor.personality || 'Solid'}) with ${pickedMentees.length} unpaired first-team prospect${pickedMentees.length === 1 ? '' : 's'}.`,
+    );
+  }
+
+  // Handle a leftover 2-player pair (1 mentor + 1 mentee): fold into an existing group with room
+  // (up to 5 players) if one exists, otherwise emit marked explicitly as undersized (< 3 players).
+  const finalMentors = mentorCandidates.filter((m) => !usedMentorIds.has(m.id));
+  const finalMentees = menteeCandidates.filter((m) => !usedMenteeIds.has(m.id));
+  if (finalMentors.length > 0 && finalMentees.length > 0) {
+    const leftoverMentor = finalMentors[0]!;
+    const leftoverMentee = finalMentees[0]!;
+    const expandable = recommendedGroups.find((g) => g.mentors.length + g.mentees.length <= 3);
+    if (expandable) {
+      usedMentorIds.add(leftoverMentor.id);
+      usedMenteeIds.add(leftoverMentee.id);
+      expandable.mentors = [...expandable.mentors, toMemberSlot(leftoverMentor, 'mentor')];
+      expandable.mentees = [...expandable.mentees, toMemberSlot(leftoverMentee, 'mentee')];
+      expandable.unitLabel = 'Mixed First-Team Group';
+      expandable.health = evaluateGroupHealth({
+        mentors: expandable.mentors,
+        mentees: expandable.mentees,
+      });
+      expandable.undersized = expandable.health.isUndersized;
+      expandable.rationale = `${expandable.mentors[0]?.name ?? leftoverMentor.name} anchors a mixed ${expandable.mentors.length + expandable.mentees.length}-player group folding in ${leftoverMentor.name} and ${leftoverMentee.name} so every group meets FM27's 3-player minimum.`;
+    } else if (recommendedGroups.length < 4) {
+      usedMentorIds.add(leftoverMentor.id);
+      usedMenteeIds.add(leftoverMentee.id);
+      const mentorUnit = classifyTacticalUnit(leftoverMentor.position);
+      const menteeUnit = classifyTacticalUnit(leftoverMentee.position);
+      const label = mentorUnit === menteeUnit ? `${mentorUnit} Unit` : 'Mixed First-Team Group';
+      pushRecommendedGroup(
+        label,
+        [leftoverMentor],
+        [leftoverMentee],
+        `Undersized 2-player pairing (${leftoverMentor.name} + ${leftoverMentee.name}) — promote a youth prospect or add a third player before creating this group in FM27.`,
+      );
+    }
   }
 
   // 4. U21 / U18 Youth "Worth Promoting" to First Team for mentoring
@@ -520,6 +758,67 @@ export function formatMentoringPlanForAnalyst(plan: MentoringOptimizationPlan): 
       .join('; ');
     lines.push(`- Youth Worth Promoting for Mentoring: ${promo}`);
   }
+
+  return lines.join('\n');
+}
+
+export interface MentoringChecklistGroupInput {
+  label: string;
+  mentors: readonly MentoringMemberSlot[];
+  mentees: readonly MentoringMemberSlot[];
+  applied?: boolean;
+}
+
+/**
+ * Formats a mentoring plan as a plain-text FM27 setup checklist for clipboard export.
+ * Strictly visible FM27 data only — zero hidden attributes, zero raw CA/PA.
+ */
+export function formatMentoringPlanChecklist(
+  groups: readonly MentoringChecklistGroupInput[],
+  clubName?: string,
+): string {
+  const header = clubName?.trim()
+    ? `FM27 Mentoring Plan — ${clubName.trim()}`
+    : 'FM27 Mentoring Plan';
+  const lines: string[] = [header];
+  if (groups.length === 0) {
+    lines.push('No mentoring groups configured.');
+    return lines.join('\n');
+  }
+
+  groups.forEach((group, idx) => {
+    const health = evaluateGroupHealth(group);
+    const check = group.applied ? '[x]' : '[ ]';
+    const sizeNote = health.isUndersized
+      ? `${health.totalPlayers} players, undersized (<3)`
+      : `${health.totalPlayers} players, 3+ valid`;
+    lines.push('');
+    lines.push(`${check} Group ${idx + 1} · ${group.label} (${sizeNote})`);
+    const mentorsText =
+      group.mentors.length > 0
+        ? group.mentors
+            .map((m) => `${m.name} (${m.personality}, Det ${m.determination ?? MISSING_VALUE})`)
+            .join(', ')
+        : 'None';
+    const menteesText =
+      group.mentees.length > 0
+        ? group.mentees
+            .map(
+              (m) =>
+                `${m.name} (${m.age}y, ${formatStarRating(m.potential)} pot, Det ${m.determination ?? MISSING_VALUE})`,
+            )
+            .join(', ')
+        : 'None';
+    lines.push(`  Mentors: ${mentorsText}`);
+    lines.push(`  Mentees: ${menteesText}`);
+    if (health.warnings.length > 0) {
+      for (const warning of health.warnings) {
+        lines.push(`  Warning: ${warning}`);
+      }
+    } else {
+      lines.push('  Health: Clean (No Det slip risk)');
+    }
+  });
 
   return lines.join('\n');
 }

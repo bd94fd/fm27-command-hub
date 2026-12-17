@@ -634,3 +634,125 @@ test('R367: computeShortlistWatchlistDiff detects price drops, status flips, cla
   assert.ok(t4Badges.some((b) => b.kind === 'club_move' && b.label === 'Moved → Standard Liege'));
   assert.ok(t4Badges.some((b) => b.kind === 'clause_change' && b.label === 'Clause Removed'));
 });
+
+test('R373: captures optional visible personality and mentoringGroups, stays backward-compatible with legacy snapshots, and computes mentored vs unmentored progress', () => {
+  const store = createMemoryStorage();
+
+  // Legacy snapshot without personality or mentoringGroups loads cleanly
+  const legacyRaw = [
+    {
+      saveDate: '2026-08-01',
+      capturedAt: '2026-08-01T00:00:00Z',
+      clubName: 'KVV Zelzate',
+      playerCount: 1,
+      players: {
+        9501: {
+          uid: 9501,
+          name: 'Legacy Youth',
+          age: 19,
+          position: 'MC',
+          abilityStars: 2.5,
+          potentialStars: 4.0,
+          attributes: { determination: 11 },
+        },
+      },
+    },
+  ];
+  store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify(legacyRaw));
+  const loadedLegacy = loadProgressionArchive(store);
+  assert.equal(loadedLegacy.length, 1);
+  assert.equal(loadedLegacy[0].mentoringGroups, undefined);
+  assert.equal(loadedLegacy[0].players[9501]?.personality, undefined);
+
+  // Capture two R373 snapshots with personality + mentoringGroups
+  const baselineSquad: PlayerRecord[] = [
+    {
+      ...makePlayer(9601, 'Captain Mentor', 29, { determination: 17 }),
+      personality: 'Model Professional',
+    },
+    {
+      ...makePlayer(9602, 'Mentored Kid A', 19, { determination: 10 }),
+      personality: 'Balanced',
+    },
+    {
+      ...makePlayer(9603, 'Mentored Kid B', 20, { determination: 11 }),
+      personality: 'Fairly Ambitious',
+    },
+    {
+      ...makePlayer(9604, 'Unmentored Kid', 19, { determination: 12 }),
+      personality: 'Balanced',
+    },
+  ];
+  const latestSquad: PlayerRecord[] = [
+    {
+      ...makePlayer(9601, 'Captain Mentor', 29, { determination: 17 }),
+      personality: 'Model Professional',
+    },
+    {
+      ...makePlayer(9602, 'Mentored Kid A', 19, { determination: 13 }),
+      personality: 'Resolute',
+    },
+    {
+      ...makePlayer(9603, 'Mentored Kid B', 20, { determination: 12 }),
+      personality: 'Fairly Professional',
+    },
+    {
+      ...makePlayer(9604, 'Unmentored Kid', 19, { determination: 12 }),
+      personality: 'Balanced',
+    },
+  ];
+
+  const mentoringGroups = [
+    {
+      groupNumber: 1,
+      label: 'Unit 1 — Core',
+      members: ['Captain Mentor', 'Mentored Kid A', 'Mentored Kid B'],
+    },
+  ];
+
+  const snap1 = buildProgressionSnapshot(
+    '2026-09-01',
+    'KVV Zelzate',
+    baselineSquad,
+    '2026-09-01T00:00:00Z',
+    undefined,
+    mentoringGroups,
+  );
+  const snap2 = buildProgressionSnapshot(
+    '2026-12-01',
+    'KVV Zelzate',
+    latestSquad,
+    '2026-12-01T00:00:00Z',
+    undefined,
+    mentoringGroups,
+  );
+
+  assert.equal(snap1.players[9602]?.personality, 'Balanced');
+  assert.equal(snap2.players[9602]?.personality, 'Resolute');
+  assert.equal(snap2.mentoringGroups?.length, 1);
+
+  const diff = computeProgressionDiff(snap1, snap2);
+  assert.equal(diff.mentoringProgress.hasMentoringData, true);
+  assert.equal(diff.mentoringProgress.mentored.youngsterCount, 2);
+  assert.equal(diff.mentoringProgress.mentored.avgDeterminationDelta, 2); // (+3 + +1) / 2 = +2.0
+  assert.equal(diff.mentoringProgress.mentored.improvedCount, 2);
+  assert.equal(diff.mentoringProgress.unmentored.youngsterCount, 1);
+  assert.equal(diff.mentoringProgress.unmentored.avgDeterminationDelta, 0);
+  assert.equal(diff.mentoringProgress.unmentored.improvedCount, 0);
+
+  assert.equal(diff.mentoringProgress.byGroup.length, 1);
+  assert.equal(diff.mentoringProgress.byGroup[0]?.groupLabel, 'Unit 1 — Core');
+  assert.equal(diff.mentoringProgress.byGroup[0]?.youngsterCount, 2);
+  assert.equal(diff.mentoringProgress.byGroup[0]?.avgDeterminationDelta, 2);
+
+  assert.equal(diff.mentoringProgress.personalityTransitions.length, 2);
+  const kidATransition = diff.mentoringProgress.personalityTransitions.find((t) => t.uid === 9602);
+  assert.ok(kidATransition);
+  assert.equal(kidATransition.fromPersonality, 'Balanced');
+  assert.equal(kidATransition.toPersonality, 'Resolute');
+  assert.equal(kidATransition.mentoringGroupLabel, 'Unit 1 — Core');
+  assert.equal(kidATransition.determinationDelta, 3);
+
+  const serialized = JSON.stringify({ snap1, snap2, diff });
+  assert.doesNotMatch(serialized, /"ca"|"pa"|"currentAbility"|"potentialAbility"/i);
+});
