@@ -110,7 +110,41 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assert.ok(html.includes('hidden lg:block'));
   });
 
-  it('renders InlineMetricStrip in horizontal and stacked modes', () => {
+  it('renders InlineMetricStrip in horizontal and stacked modes with semantic dt/dd sublabel markup', () => {
+    const assertValidDefinitionListGroups = (html: string) => {
+      const tokenRe = /<(\/?)([a-z0-9]+)\b[^>]*>/gi;
+      const stack: string[] = [];
+      let groupCount = 0;
+
+      for (const match of html.matchAll(tokenRe)) {
+        const isClosing = match[1] === '/';
+        const tag = match[2].toLowerCase();
+
+        if (isClosing) {
+          assert.equal(stack.pop(), tag, `Mismatched closing tag </${tag}>`);
+          continue;
+        }
+
+        const parent = stack[stack.length - 1];
+        const grandparent = stack[stack.length - 2];
+
+        if (parent === 'dl') {
+          assert.equal(tag, 'div', `<dl> must only wrap groups in <div>, found <${tag}>`);
+          groupCount += 1;
+        } else if (grandparent === 'dl' && parent === 'div') {
+          assert.ok(
+            tag === 'dt' || tag === 'dd',
+            `<dl> > <div> must only contain <dt> or <dd> direct children, found <${tag}>`,
+          );
+        }
+
+        stack.push(tag);
+      }
+
+      assert.equal(stack.length, 0, 'Unclosed HTML tags in InlineMetricStrip output');
+      assert.ok(groupCount > 0, 'Expected at least one <dl> > <div> group');
+    };
+
     const horizontalHtml = renderToStaticMarkup(
       React.createElement(InlineMetricStrip, {
         ariaLabel: 'Expiring contract summary',
@@ -119,27 +153,46 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
             id: 'exp',
             label: 'Expiring',
             value: '4 players',
+            sublabel: '2 key starters',
             valueClassName: 'text-amber-700 dark:text-amber-300',
+            sublabelClassName: 'text-amber-600 dark:text-amber-400',
           },
           {
             id: 'wage',
             label: 'Wage at risk',
             value: '£120K/wk',
+            sublabel: 0,
             valueClassName: 'text-rose-700 dark:text-rose-300',
           },
           {
             id: 'renew',
             label: 'Renew',
             value: '2',
+            sublabel: '',
             valueClassName: 'text-emerald-700 dark:text-emerald-300',
+          },
+          {
+            id: 'false-sub',
+            label: 'Release',
+            value: '1',
+            sublabel: false,
           },
         ],
       }),
     );
     assert.ok(horizontalHtml.includes('Expiring'));
+    assert.ok(horizontalHtml.includes('2 key starters'));
+    assert.ok(horizontalHtml.includes('text-amber-600'));
     assert.ok(horizontalHtml.includes('£120K/wk'));
+    assert.ok(horizontalHtml.includes('>0</dd>'));
     assert.ok(horizontalHtml.includes('text-amber-700'));
     assert.ok(horizontalHtml.includes('text-rose-700'));
+    assert.equal(
+      (horizontalHtml.match(/<dd\b/g) ?? []).length,
+      6,
+      'Horizontal strip should render 4 value <dd> + 2 non-empty sublabel <dd> (omitting "" and false)',
+    );
+    assertValidDefinitionListGroups(horizontalHtml);
 
     const stackedHtml = renderToStaticMarkup(
       React.createElement(InlineMetricStrip, {
@@ -149,14 +202,41 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
             id: 'runway',
             label: 'Runway',
             value: '18 mo',
+            sublabel: 'Above board target',
             valueClassName: 'text-sky-700 dark:text-sky-300',
+          },
+          {
+            id: 'debt',
+            label: 'Net debt',
+            value: '£0',
+            sublabel: 0,
+          },
+          {
+            id: 'empty-sub',
+            label: 'Empty',
+            value: '--',
+            sublabel: '',
+          },
+          {
+            id: 'bool-sub',
+            label: 'Flag',
+            value: 'OK',
+            sublabel: false,
           },
         ],
       }),
     );
     assert.ok(stackedHtml.includes('Runway'));
     assert.ok(stackedHtml.includes('18 mo'));
+    assert.ok(stackedHtml.includes('Above board target'));
+    assert.ok(stackedHtml.includes('>0</dd>'));
     assert.ok(stackedHtml.includes('text-sky-700'));
+    assert.equal(
+      (stackedHtml.match(/<dd\b/g) ?? []).length,
+      6,
+      'Stacked strip should render 4 value <dd> + 2 non-empty sublabel <dd> (omitting "" and false)',
+    );
+    assertValidDefinitionListGroups(stackedHtml);
   });
 
   it('caps visible pills at 2 (card) and 3 (modal header) and renders an accessible +N more trigger', () => {
