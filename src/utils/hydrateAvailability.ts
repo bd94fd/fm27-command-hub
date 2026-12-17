@@ -48,7 +48,8 @@ export function buildAvailabilityIndex(decoded: AvailabilitySource): Availabilit
   }
 
   const injuredUids = new Set<number>();
-  const injuredNames = new Set<string>();
+  const injuredNamesWithoutUid = new Set<string>();
+  const allInjuredNames = new Set<string>();
   const injuredIdentities = new Set<string>();
   for (const injury of decoded.activeInjuries || []) {
     if (!injury) continue;
@@ -64,10 +65,11 @@ export function buildAvailabilityIndex(decoded: AvailabilitySource): Availabilit
       injuredUids.add(injury.playerUid as number);
       injuredIdentities.add(`uid:${injury.playerUid}`);
     } else if (normalizedName) {
+      injuredNamesWithoutUid.add(normalizedName);
       injuredIdentities.add(`name:${normalizedName}`);
     }
     if (normalizedName) {
-      injuredNames.add(normalizedName);
+      allInjuredNames.add(normalizedName);
     }
   }
 
@@ -76,8 +78,15 @@ export function buildAvailabilityIndex(decoded: AvailabilitySource): Availabilit
     bansByUid,
     injuredCount: injuredIdentities.size,
     isInjured: (uid, name) => {
-      if (typeof uid === 'number' && uid > 0 && injuredUids.has(uid)) return true;
-      if (name && injuredNames.has(normalizePlayerName(name))) return true;
+      const normalizedName =
+        typeof name === 'string' && name.trim() ? normalizePlayerName(name) : '';
+      const hasValidUid = typeof uid === 'number' && Number.isFinite(uid) && uid > 0;
+      if (hasValidUid) {
+        if (injuredUids.has(uid)) return true;
+        if (normalizedName && injuredNamesWithoutUid.has(normalizedName)) return true;
+        return false;
+      }
+      if (normalizedName && allInjuredNames.has(normalizedName)) return true;
       return false;
     },
   };

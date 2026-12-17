@@ -126,14 +126,15 @@ test('a matching uid updates the numbers and records what changed', () => {
   assert.equal(result.removedPlayers.length, 0);
 });
 
-test('a changed uid still matches on the normalised name', () => {
+test('a legacy record without a positive uid matches an unambiguous normalised full name and binds the save uid', () => {
   const result = merge(decodedWith([savePlayer(202, 'Tom Peeters')]), [
-    squadPlayer(999, 'Tom Peeters'),
+    squadPlayer(0, '  tom   peeters ', { id: 'legacy-tom', uid: undefined }),
   ]);
   assert.equal(result.squad.length, 1);
   assert.equal(result.squad[0].uid, 202);
   assert.equal(result.squad[0].minutes, 1200);
   assert.equal(result.changedPlayers.length, 1);
+  assert.equal(result.removedPlayers.length, 0);
 });
 
 test('a squad player the save no longer lists is removed once the save looks like a full squad', () => {
@@ -181,9 +182,13 @@ test('a save player who matches nothing arrives as a new signing, once', () => {
 test('a second save player with the same name is added rather than merged twice', () => {
   const result = merge(
     decodedWith([savePlayer(101, 'Tom Peeters'), savePlayer(102, 'Tom Peeters')]),
-    [squadPlayer(999, 'Tom Peeters')],
+    [squadPlayer(101, 'Tom Peeters')],
   );
   assert.equal(result.squad.length, 2);
+  assert.deepEqual(
+    result.squad.map((p) => p.uid),
+    [101, 102],
+  );
 });
 
 test('an injured player is marked injured even when the save promises him minutes', () => {
@@ -447,4 +452,130 @@ test('R255: recovered injured youth player without promisedPlayingTime falls bac
   );
 
   assert.equal(result.squad[0].status, 'Youth');
+});
+
+test('R398: selling one sibling while another stays removes the departed sibling without duplicating UIDs', () => {
+  const filler = Array.from({ length: 9 }, (_, i) => savePlayer(500 + i, `Squad Player ${i}`));
+  const decoded = decodedWith([savePlayer(2002, 'Theo Hernandez', { wagePw: 950 }), ...filler]);
+  const result = merge(decoded, [
+    squadPlayer(1001, 'Lucas Hernandez', { wagePw: 800 }),
+    squadPlayer(2002, 'Theo Hernandez', { wagePw: 700 }),
+  ]);
+
+  assert.deepEqual(
+    result.removedPlayers.map((p) => ({ uid: p.uid, name: p.name })),
+    [{ uid: 1001, name: 'Lucas Hernandez' }],
+  );
+  const theoRows = result.squad.filter((p) => p.uid === 2002);
+  assert.equal(theoRows.length, 1);
+  assert.equal(theoRows[0].name, 'Theo Hernandez');
+  assert.equal(theoRows[0].wagePw, 950);
+  const uniqueUids = new Set(result.squad.map((p) => p.uid));
+  assert.equal(uniqueUids.size, result.squad.length);
+});
+
+test('R398: selling a player and signing a new player with the same surname removes the departed player and adds the signing', () => {
+  const filler = Array.from({ length: 9 }, (_, i) => savePlayer(600 + i, `Squad Player ${i}`));
+  const decoded = decodedWith([
+    savePlayer(3003, 'Theo Hernandez', { age: 21, wagePw: 1200 }),
+    ...filler,
+  ]);
+  const result = merge(decoded, [
+    squadPlayer(1001, 'Lucas Hernandez', { age: 29, wagePw: 850 }),
+    squadPlayer(600, 'Squad Player 0'),
+  ]);
+
+  assert.deepEqual(
+    result.removedPlayers.map((p) => ({ uid: p.uid, name: p.name })),
+    [{ uid: 1001, name: 'Lucas Hernandez' }],
+  );
+  const newSigning = result.squad.find((p) => p.uid === 3003);
+  assert.ok(newSigning);
+  assert.equal(newSigning.name, 'Theo Hernandez');
+  assert.equal(newSigning.age, 21);
+  assert.equal(newSigning.wagePw, 1200);
+});
+
+test('R398: on a short save, a positive-UID player absent from the save stays untouched instead of matching a shared-surname signing', () => {
+  const result = merge(decodedWith([savePlayer(3003, 'Theo Hernandez', { age: 21 })]), [
+    squadPlayer(1001, 'Lucas Hernandez', { age: 29 }),
+  ]);
+
+  assert.equal(result.removedPlayers.length, 0);
+  assert.deepEqual(
+    result.squad.map((p) => ({ uid: p.uid, name: p.name })),
+    [
+      { uid: 1001, name: 'Lucas Hernandez' },
+      { uid: 3003, name: 'Theo Hernandez' },
+    ],
+  );
+});
+
+test('R398: UID-less legacy matching skips ambiguous duplicate namesakes and resolves once Pass 1 disambiguates', () => {
+  const filler = Array.from({ length: 8 }, (_, i) => savePlayer(700 + i, `Squad Player ${i}`));
+  const decoded = decodedWith([
+    savePlayer(1001, 'João Silva', { age: 25 }),
+    savePlayer(2002, 'João Silva', { age: 20 }),
+    ...filler,
+  ]);
+
+  // Ambiguous: two unmatched save players share "João Silva"
+  const ambiguous = merge(decoded, [
+    squadPlayer(0, 'João Silva', { id: 'legacy-joao', uid: undefined }),
+  ]);
+  assert.deepEqual(
+    ambiguous.removedPlayers.map((p) => p.id),
+    ['legacy-joao'],
+  );
+  assert.deepEqual(
+    ambiguous.squad.filter((p) => p.name === 'João Silva').map((p) => p.uid),
+    [1001, 2002],
+  );
+
+  // Disambiguated: Pass 1 claims UID 1001, leaving only UID 2002 for Pass 2
+  const disambiguated = merge(decoded, [
+    squadPlayer(0, 'João Silva', { id: 'legacy-joao', uid: undefined, notes: 'Legacy note' }),
+    squadPlayer(1001, 'João Silva', { notes: 'Senior note' }),
+  ]);
+  assert.equal(disambiguated.removedPlayers.length, 0);
+  const byUid = new Map(disambiguated.squad.map((p) => [p.uid, p]));
+  assert.equal(byUid.get(1001)?.notes, 'Senior note');
+  assert.equal(byUid.get(2002)?.notes, 'Legacy note');
+});
+
+test('R398: duplicate positive-UID entries in currentSquad never claim the same save player twice', () => {
+  const filler = Array.from({ length: 9 }, (_, i) => savePlayer(800 + i, `Squad Player ${i}`));
+  const decoded = decodedWith([savePlayer(2002, 'Theo Hernandez'), ...filler]);
+  const result = merge(decoded, [
+    squadPlayer(2002, 'Theo Hernandez', { notes: 'First copy' }),
+    squadPlayer(2002, 'Theo Hernandez', { id: 'dup-2002', notes: 'Duplicate copy' }),
+  ]);
+
+  assert.equal(result.squad.filter((p) => p.uid === 2002).length, 1);
+  assert.equal(result.squad.find((p) => p.uid === 2002)?.notes, 'First copy');
+  assert.deepEqual(
+    result.removedPlayers.map((p) => p.notes),
+    ['Duplicate copy'],
+  );
+});
+
+test('R398: injury on one UID-bearing namesake does not mark healthy teammate with the same name as Injured', () => {
+  const decoded = decodedWith(
+    [
+      savePlayer(1001, 'João Silva', { status: 'Starter' }),
+      savePlayer(2002, 'João Silva', { status: 'Starter' }),
+    ],
+    {
+      activeInjuries: [{ playerUid: 1001, playerName: 'João Silva' }],
+    },
+  );
+  const result = merge(decoded, [
+    squadPlayer(1001, 'João Silva', { status: 'Starter' }),
+    squadPlayer(2002, 'João Silva', { status: 'Starter' }),
+  ]);
+
+  const injuredSilva = result.squad.find((p) => p.uid === 1001);
+  const healthySilva = result.squad.find((p) => p.uid === 2002);
+  assert.equal(injuredSilva?.status, 'Injured');
+  assert.notEqual(healthySilva?.status, 'Injured');
 });
