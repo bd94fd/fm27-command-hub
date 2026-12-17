@@ -3,6 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SharedReportView } from '../components/SharedReportView.tsx';
+import { ShareReportModal } from '../components/ShareReportModal.tsx';
 import { FORMATION_PRESETS } from './bestXiSolver.ts';
 import { FORMATION_SLOT_COORDS, resolveShareSlotCoords } from './formationCoords.ts';
 import { buildShareableShortlistOptions } from './shortlistShareBuilder.ts';
@@ -521,4 +522,148 @@ test('R307: buildShareableShortlistOptions resolves saved shortlists and in-game
   assert.equal(options[0].targets[1].feeLabel, 'In-Squad');
   assert.equal(options[1].name, 'In-Game & Tracked Targets');
   assert.equal(options[1].targets.length, 1);
+});
+
+test('R387: tactics restDefenseStructure labels up to 48 chars round-trip intact and overflow trims without unclosed parentheses', () => {
+  const intactRds = '2-3 Rest-Defence (2 CB + 1 DM + 2 FB)';
+  assert.ok(intactRds.length > 32 && intactRds.length <= 48);
+
+  const payload = buildTacticsSharePayload({
+    clubName: 'Arsenal FC',
+    saveDate: '14 Dec 2026',
+    formation: '4-3-3 DM Wide',
+    restDefenseStructure: intactRds,
+    restDefenseScore: 86,
+    avgFitPct: 90,
+    slots: makeElevenSlots(),
+    generatedAt: new Date('2026-12-16T12:00:00Z'),
+  });
+  assert.equal(payload.rds, intactRds);
+
+  const encoded = encodeSharePayloadWithBudget(payload);
+  assert.ok(encoded.token);
+  const decoded = decodeSharePayload(encoded.token);
+  assert.ok(decoded && decoded.v === 2 && decoded.mode === 'tactics');
+  assert.equal(decoded.rds, intactRds);
+
+  const overflowingRds = '2-3-5 High Rest-Defence Structure (2 CB + 3 Midfielders + GK Sweeper)';
+  const overflowPayload = buildTacticsSharePayload({
+    clubName: 'Arsenal FC',
+    saveDate: '14 Dec 2026',
+    formation: '4-3-3 DM Wide',
+    restDefenseStructure: overflowingRds,
+    restDefenseScore: 80,
+    avgFitPct: 88,
+    slots: makeElevenSlots(),
+  });
+  assert.ok(overflowPayload.rds);
+  assert.ok(overflowPayload.rds.length <= 48);
+  assert.equal(overflowPayload.rds, '2-3-5 High Rest-Defence Structure');
+  assert.equal(
+    (overflowPayload.rds.match(/\(/g) ?? []).length,
+    (overflowPayload.rds.match(/\)/g) ?? []).length,
+  );
+});
+
+test('R387: ShareReportModal disables all four export/share buttons and shows guidance when shortlist has zero targets', () => {
+  const assertFourExportButtonsState = (html: string, shouldBeDisabled: boolean) => {
+    const labels = [
+      'Download Shortlist CSV',
+      'Save Shortlist PNG',
+      'Print / PDF Shortlist',
+      'Share shortlist link',
+    ];
+    for (const label of labels) {
+      const idx = html.indexOf(label);
+      assert.ok(idx !== -1, `Expected button containing "${label}"`);
+      const openTagStart = html.lastIndexOf('<button', idx);
+      assert.ok(openTagStart !== -1, `Expected <button> tag for "${label}"`);
+      const openTagEnd = html.indexOf('>', openTagStart);
+      const openTag = html.slice(openTagStart, openTagEnd + 1);
+      if (shouldBeDisabled) {
+        assert.match(openTag, /\bdisabled=""/, `Expected "${label}" button to be disabled`);
+      } else {
+        assert.doesNotMatch(openTag, /\bdisabled=""/, `Expected "${label}" button to be enabled`);
+      }
+    }
+  };
+
+  // 1. No saved shortlists and no recruitment targets
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(ShareReportModal, {
+      isOpen: true,
+      onClose: () => {},
+      clubName: 'Arsenal FC',
+      saveDate: '14 Dec 2026',
+      players: [],
+      staff: [],
+      matches: [],
+      shortlists: [],
+      trackedTargets: [],
+      initialKind: 'shortlist',
+    }),
+  );
+  assert.match(emptyHtml, /No saved shortlists or recruitment targets yet/);
+  assertFourExportButtonsState(emptyHtml, true);
+
+  // 2. Saved shortlist exists but contains zero targets
+  const zeroTargetSavedShortlist: ShortlistRecord[] = [
+    {
+      id: 'sl-empty',
+      name: 'Winter Watchlist',
+      description: 'Empty list',
+      playerIds: [],
+      createdAt: '2026-12-14',
+    },
+  ];
+  const zeroTargetHtml = renderToStaticMarkup(
+    React.createElement(ShareReportModal, {
+      isOpen: true,
+      onClose: () => {},
+      clubName: 'Arsenal FC',
+      saveDate: '14 Dec 2026',
+      players: [],
+      staff: [],
+      matches: [],
+      shortlists: zeroTargetSavedShortlist,
+      trackedTargets: [],
+      initialKind: 'shortlist',
+    }),
+  );
+  assert.match(zeroTargetHtml, /Winter Watchlist \(0 targets\)/);
+  assert.match(zeroTargetHtml, /No saved shortlists or recruitment targets yet/);
+  assertFourExportButtonsState(zeroTargetHtml, true);
+
+  // 3. Non-empty shortlist keeps all four export/share buttons enabled
+  const populatedHtml = renderToStaticMarkup(
+    React.createElement(ShareReportModal, {
+      isOpen: true,
+      onClose: () => {},
+      clubName: 'Arsenal FC',
+      saveDate: '14 Dec 2026',
+      players: [],
+      staff: [],
+      matches: [],
+      shortlists: [],
+      trackedTargets: [
+        {
+          uid: 1001,
+          name: 'Nico Williams',
+          age: 24,
+          nationality: 'ESP',
+          primaryPosition: 'AML',
+          currentClub: 'Athletic Club',
+          isFreeAgent: false,
+          contractExpiryMonths: 18,
+          expires: 'Jun 2028',
+          transferValue: 58_000_000,
+          demandedWageEur: 180_000,
+          attributes: { pace: 18, acceleration: 18, dribbling: 17 },
+        },
+      ],
+      initialKind: 'shortlist',
+    }),
+  );
+  assert.doesNotMatch(populatedHtml, /No saved shortlists or recruitment targets yet/);
+  assertFourExportButtonsState(populatedHtml, false);
 });

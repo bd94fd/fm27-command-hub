@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SHARE_TOKEN_MAX_LENGTH,
+  buildClubSharePayloadV2,
   buildShareSummary,
+  decodeSharePayload,
   decodeShareSummary,
   describeShareSummary,
+  encodeSharePayloadWithBudget,
   encodeShareSummary,
+  safeText,
   topPlayersByRating,
   type ShareSummarySources,
 } from './shareSummary';
@@ -150,9 +154,12 @@ test('compact tactic summary round-trips within SHARE_TOKEN_MAX_LENGTH and clamp
   })!;
   const clampedDecoded = decodeShareSummary(clampedToken);
   assert.ok(clampedDecoded?.tactic);
-  assert.equal(clampedDecoded!.tactic!.f.length, 24);
-  assert.equal(clampedDecoded!.tactic!.p?.length, 24);
-  assert.equal(clampedDecoded!.tactic!.m?.length, 20);
+  assert.ok(clampedDecoded!.tactic!.f.length <= 24);
+  assert.equal(clampedDecoded!.tactic!.f, '4-3-3 4-3-3 4-3-3 4-3-3');
+  assert.ok((clampedDecoded!.tactic!.p?.length ?? 0) <= 24);
+  assert.equal(clampedDecoded!.tactic!.p, 'Preset Preset Preset');
+  assert.ok((clampedDecoded!.tactic!.m?.length ?? 0) <= 20);
+  assert.equal(clampedDecoded!.tactic!.m, 'Attacking Attacking');
   assert.equal(clampedDecoded!.tactic!.rd, 100);
 });
 
@@ -272,4 +279,57 @@ test('R242: share summaries encode validated currency from context or finances.c
   assert.ok(decodedCurrencyOnly);
   assert.equal(decodedCurrencyOnly.currency, '€');
   assert.equal(decodedCurrencyOnly.currencySymbol, '€');
+});
+
+test('R387: safeText trims overflow at word/delimiter boundaries, drops unclosed parentheses, and preserves unbroken fallback', () => {
+  // Drops incomplete parenthetical group from unmatched '(' onward
+  assert.equal(safeText('M/AM (C)', 6), 'M/AM');
+  assert.equal(safeText('2-3-5 Rest-Defence (2 CB + 3 Midfielders)', 32), '2-3-5 Rest-Defence');
+  assert.equal(safeText('Alpha (Beta) (Gamma Delta)', 18), 'Alpha (Beta)');
+  assert.equal(safeText('Alpha (Beta (Gamma) Delta', 20), 'Alpha');
+
+  // Trims at word/delimiter boundary and strips trailing separators/spaces
+  assert.equal(safeText('Preset Preset Preset Preset', 24), 'Preset Preset Preset');
+  assert.equal(safeText('D/WB/M (RL)', 5), 'D/WB');
+  assert.equal(safeText('2-3 Rest-Defence — Aggressive High Line', 20), '2-3 Rest-Defence');
+
+  // Preserves exact .slice(0, max) fallback for unbroken strings without delimiters
+  assert.equal(safeText('A'.repeat(200), 60), 'A'.repeat(60));
+  assert.equal(safeText('UnbrokenSuperLongToken', 10), 'UnbrokenSu');
+
+  // Leaves strings within max untouched
+  assert.equal(safeText('M/AM (C)', 16), 'M/AM (C)');
+  assert.equal(safeText('  M/AM   (C)  ', 16), 'M/AM (C)');
+});
+
+test('R387: multi-position player labels round-trip intact in v1 and v2 club share summaries', () => {
+  const multiPosSources: ShareSummarySources = {
+    ...sources,
+    players: [
+      { name: 'Martin Odegaard', position: 'M/AM (C)', rating: 8.2 },
+      { name: 'Jurrien Timber', position: 'D/WB (RL)', rating: 7.9 },
+      { name: 'Bukayo Saka', position: 'AM (RL)', rating: 7.8 },
+    ],
+  };
+
+  // v1 encode/decode
+  const v1Summary = buildShareSummary(multiPosSources);
+  assert.equal(v1Summary.top[0].p, 'M/AM (C)');
+  assert.equal(v1Summary.top[1].p, 'D/WB (RL)');
+  assert.equal(v1Summary.top[2].p, 'AM (RL)');
+  const v1Token = encodeShareSummary(v1Summary);
+  assert.ok(v1Token);
+  const v1Decoded = decodeShareSummary(v1Token);
+  assert.ok(v1Decoded);
+  assert.equal(v1Decoded.top[0].p, 'M/AM (C)');
+  assert.equal(v1Decoded.top[1].p, 'D/WB (RL)');
+
+  // v2 club encode/decode
+  const v2Payload = buildClubSharePayloadV2(multiPosSources);
+  const v2Encoded = encodeSharePayloadWithBudget(v2Payload);
+  assert.ok(v2Encoded.token);
+  const v2Decoded = decodeSharePayload(v2Encoded.token);
+  assert.ok(v2Decoded && v2Decoded.v === 2 && v2Decoded.mode === 'club');
+  assert.equal(v2Decoded.top[0].p, 'M/AM (C)');
+  assert.equal(v2Decoded.top[1].p, 'D/WB (RL)');
 });

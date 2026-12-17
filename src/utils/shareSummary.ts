@@ -184,9 +184,54 @@ export function topPlayersByRating(
 
 export const SHARE_TOKEN_MAX_LENGTH = 3000;
 
-function safeText(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  return value.replace(/\s+/g, ' ').trim().slice(0, max);
+const SAFE_TEXT_BOUNDARY_RE = /[\s/,;:|·\-–—+]/;
+const SAFE_TEXT_TRAILING_SEPARATORS_RE = /[\s/,;:|·\-–—+]+$/;
+
+export function safeText(value: unknown, max: number): string {
+  if (typeof value !== 'string' || max <= 0) return '';
+  const normalized = value.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= max) return normalized;
+
+  let candidate = normalized.slice(0, max);
+
+  const openParenIndices: number[] = [];
+  for (let i = 0; i < candidate.length; i += 1) {
+    const ch = candidate[i];
+    if (ch === '(') openParenIndices.push(i);
+    else if (ch === ')' && openParenIndices.length > 0) openParenIndices.pop();
+  }
+
+  let trimmedAtParen = false;
+  if (openParenIndices.length > 0) {
+    const beforeParen = candidate.slice(0, openParenIndices[0]);
+    if (beforeParen.trim().length > 0) {
+      candidate = beforeParen;
+      trimmedAtParen = true;
+    }
+  }
+
+  if (!trimmedAtParen) {
+    const nextChar = normalized[max];
+    const lastChar = candidate[candidate.length - 1];
+    if (
+      !SAFE_TEXT_BOUNDARY_RE.test(nextChar ?? '') &&
+      !SAFE_TEXT_BOUNDARY_RE.test(lastChar ?? '')
+    ) {
+      let lastBoundary = -1;
+      for (let i = candidate.length - 1; i >= 0; i -= 1) {
+        if (SAFE_TEXT_BOUNDARY_RE.test(candidate[i])) {
+          lastBoundary = i;
+          break;
+        }
+      }
+      if (lastBoundary > 0) {
+        candidate = candidate.slice(0, lastBoundary);
+      }
+    }
+  }
+
+  const stripped = candidate.replace(SAFE_TEXT_TRAILING_SEPARATORS_RE, '').trim();
+  return stripped || normalized.slice(0, max).trim();
 }
 
 function safeNumber(value: unknown): number | null {
@@ -259,7 +304,7 @@ export function buildShareSummary(context: ShareSummarySources): ShareSummary {
     runway: safeText(finances?.cash.runwayLabel ?? '', 40),
     top: topPlayersByRating(context.players).map((player) => ({
       n: safeText(player.name, 40),
-      p: safeText(player.position, 6),
+      p: safeText(player.position, 16),
       r: player.rating,
     })),
     currency,
@@ -324,7 +369,7 @@ export function decodeShareSummary(token: string | null | undefined): ShareSumma
           const item = (entry ?? {}) as Record<string, unknown>;
           return {
             n: safeText(item.n, 40),
-            p: safeText(item.p, 6),
+            p: safeText(item.p, 16),
             r: safeText(item.r, 6),
           };
         })
@@ -511,7 +556,7 @@ export function buildTacticsSharePayload(sources: TacticsShareSources): ShareV2T
   const f = safeText(sources.formation, 28) || '4-3-3 DM Wide';
   const p = safeText(sources.presetName, 24);
   const m = safeText(sources.mentality, 20);
-  const rds = safeText(sources.restDefenseStructure, 32);
+  const rds = safeText(sources.restDefenseStructure, 48);
   const rd = clampPct(sources.restDefenseScore);
   const af = clampPct(sources.avgFitPct);
   const ti = normalizeShareInstructions(sources.teamInstructions);
@@ -849,7 +894,7 @@ function decodeClubFields(raw: Record<string, unknown>, club: string) {
           const item = (entry ?? {}) as Record<string, unknown>;
           return {
             n: safeText(item.n, 40),
-            p: safeText(item.p, 6),
+            p: safeText(item.p, 16),
             r: safeText(item.r, 6),
           };
         })
@@ -902,7 +947,7 @@ function decodeV2Tactics(raw: Record<string, unknown>, club: string): ShareV2Tac
 
   const p = safeText(raw.p, 24);
   const m = safeText(raw.m, 20);
-  const rds = safeText(raw.rds, 32);
+  const rds = safeText(raw.rds, 48);
   const rd = clampPct(raw.rd);
   const af = clampPct(raw.af);
   const ti =

@@ -34,44 +34,252 @@ export async function fetchJson(url) {
   return response.json();
 }
 
-/** Launches a throwaway headless Chromium and resolves once the endpoint answers. */
-export async function startBrowser(cdp) {
-  const port = new URL(cdp).port || '9222';
-  const binary = findChromeBinary();
-  const profile = mkdtempSync(join(tmpdir(), 'fm27-browser-'));
-  const child = spawn(
-    binary,
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--hide-scrollbars',
-      `--remote-debugging-port=${port}`,
-      `--user-data-dir=${profile}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  );
+export const CHROME_STDERR_MAX_BYTES = 4096;
+export const DEFAULT_BROWSER_START_ATTEMPTS = 120;
+export const DEFAULT_BROWSER_POLL_INTERVAL_MS = 250;
 
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    await sleep(250);
+/**
+ * Builds the headless Chromium launch flags suitable for Linux CI containers
+ * and local CDP runs.
+ * @param {string} port
+ * @param {string} profile
+ * @returns {string[]}
+ */
+export function buildChromeLaunchArgs(port, profile) {
+  return [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-extensions',
+    '--disable-sync',
+    '--hide-scrollbars',
+    '--remote-debugging-address=127.0.0.1',
+    `--remote-debugging-port=${port}`,
+    `--user-data-dir=${profile}`,
+    'about:blank',
+  ];
+}
+
+/**
+ * Waits for `ms` milliseconds or until `abortPromise` resolves, clearing the
+ * timer so no dangling handle remains.
+ * @param {number} ms
+ * @param {Promise<void>} abortPromise
+ * @returns {Promise<void>}
+ */
+function sleepOrSettled(ms, abortPromise) {
+  let timer;
+  const delay = new Promise((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  return Promise.race([delay, abortPromise]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/**
+ * Briefly waits for a child stderr stream to finish flushing after exit so
+ * final error output is included in diagnostics.
+ * @param {import('node:stream').Readable | null | undefined} stream
+ * @param {number} [timeoutMs]
+ * @returns {Promise<void>}
+ */
+function waitForStderrDrain(stream, timeoutMs = 50) {
+  if (!stream || stream.destroyed || stream.readableEnded) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      stream.removeListener('end', done);
+      stream.removeListener('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    stream.once('end', done);
+    stream.once('close', done);
+  });
+}
+
+/**
+ * Launches a throwaway headless Chromium and resolves once the endpoint answers.
+ * @param {string} cdp
+ * @param {{
+ *   spawnFn?: typeof spawn;
+ *   fetchJsonFn?: typeof fetchJson;
+ *   findChromeBinaryFn?: typeof findChromeBinary;
+ *   maxAttempts?: number;
+ *   pollIntervalMs?: number;
+ *   maxStderrBytes?: number;
+ *   makeTempProfile?: () => string;
+ *   removeTempProfile?: (dir: string) => void;
+ * }} [options]
+ * @returns {Promise<() => void>}
+ */
+export async function startBrowser(cdp, options = undefined) {
+  const {
+    spawnFn = spawn,
+    fetchJsonFn = fetchJson,
+    findChromeBinaryFn = findChromeBinary,
+    maxAttempts = DEFAULT_BROWSER_START_ATTEMPTS,
+    pollIntervalMs = DEFAULT_BROWSER_POLL_INTERVAL_MS,
+    maxStderrBytes = CHROME_STDERR_MAX_BYTES,
+    makeTempProfile = () => mkdtempSync(join(tmpdir(), 'fm27-browser-')),
+    removeTempProfile = (dir) =>
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+  } = options ?? {};
+
+  const port = new URL(cdp).port || '9222';
+  const binary = findChromeBinaryFn();
+  const profile = makeTempProfile();
+  const child = spawnFn(binary, buildChromeLaunchArgs(port, profile), {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+
+  let stderrBuf = Buffer.alloc(0);
+  /** @param {Buffer | string} chunk */
+  const onStderrData = (chunk) => {
+    const next = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+    if (next.length >= maxStderrBytes) {
+      stderrBuf = next.subarray(next.length - maxStderrBytes);
+      return;
+    }
+    const combined = Buffer.concat([stderrBuf, next]);
+    stderrBuf =
+      combined.length > maxStderrBytes
+        ? combined.subarray(combined.length - maxStderrBytes)
+        : combined;
+  };
+  const onStderrError = () => {
+    // Ignore pipe errors during teardown.
+  };
+
+  if (child.stderr) {
+    child.stderr.on('data', onStderrData);
+    child.stderr.on('error', onStderrError);
+  }
+
+  /** @type {Error | null} */
+  let spawnError = null;
+  /** @type {{ code: number | null; signal: NodeJS.Signals | null } | null} */
+  let exitInfo = null;
+  let resolveSettled = () => {};
+  const settled = new Promise((resolve) => {
+    resolveSettled = resolve;
+  });
+
+  child.once('error', (err) => {
+    spawnError = err;
+    resolveSettled();
+  });
+  child.once('exit', (code, signal) => {
+    exitInfo = { code, signal };
+    resolveSettled();
+  });
+
+  const formatStderrSuffix = () => {
+    const text = stderrBuf.toString('utf8').trim();
+    return text ? `\nChrome stderr:\n${text}` : '';
+  };
+
+  const cleanupProfile = () => {
     try {
-      await fetchJson(`${cdp}/json/version`);
-      return () => {
+      removeTempProfile(profile);
+    } catch {
+      // Chromium may still be flushing the profile; a stray temp dir is harmless.
+    }
+  };
+
+  const cleanupStderr = () => {
+    if (!child.stderr) return;
+    child.stderr.removeListener('data', onStderrData);
+    if (!child.stderr.destroyed) {
+      child.stderr.destroy();
+    }
+  };
+
+  const terminateChild = () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      try {
         child.kill();
-        try {
-          rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-        } catch {
-          // Chromium may still be flushing the profile; a stray temp dir is harmless.
+      } catch {
+        // Process already exited.
+      }
+    }
+    if (typeof child.unref === 'function') {
+      child.unref();
+    }
+  };
+
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    cleanupStderr();
+    terminateChild();
+    cleanupProfile();
+  };
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    await sleepOrSettled(pollIntervalMs, settled);
+    if (spawnError) {
+      await waitForStderrDrain(child.stderr);
+      stop();
+      throw new Error(
+        `Failed to launch ${binary} on ${cdp}: ${spawnError.message}. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
+      );
+    }
+    if (exitInfo) {
+      await waitForStderrDrain(child.stderr);
+      stop();
+      const exitReason = exitInfo.signal ? `signal ${exitInfo.signal}` : `code ${exitInfo.code}`;
+      throw new Error(
+        `${binary} exited early (${exitReason}) before ${cdp} became ready. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
+      );
+    }
+    try {
+      await fetchJsonFn(`${cdp}/json/version`);
+      if (child.stderr) {
+        child.stderr.removeListener('data', onStderrData);
+        child.stderr.resume();
+        if (typeof child.stderr.unref === 'function') {
+          child.stderr.unref();
         }
-      };
+      }
+      return stop;
     } catch {
       // still booting
     }
+    if (spawnError) {
+      await waitForStderrDrain(child.stderr);
+      stop();
+      throw new Error(
+        `Failed to launch ${binary} on ${cdp}: ${spawnError.message}. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
+      );
+    }
+    if (exitInfo) {
+      await waitForStderrDrain(child.stderr);
+      stop();
+      const exitReason = exitInfo.signal ? `signal ${exitInfo.signal}` : `code ${exitInfo.code}`;
+      throw new Error(
+        `${binary} exited early (${exitReason}) before ${cdp} became ready. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
+      );
+    }
   }
 
-  child.kill();
-  throw new Error(`Could not start ${binary} on ${cdp}. Set CHROME_BIN or pass --cdp.`);
+  stop();
+  const timeoutSeconds = Math.max(1, Math.round((maxAttempts * pollIntervalMs) / 1000));
+  throw new Error(
+    `Could not start ${binary} on ${cdp} within ${timeoutSeconds}s. Set CHROME_BIN or pass --cdp.${formatStderrSuffix()}`,
+  );
 }
 
 /**
