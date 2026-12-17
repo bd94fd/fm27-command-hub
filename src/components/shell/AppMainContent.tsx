@@ -427,9 +427,58 @@ export function AppMainContent(props: AppMainContentProps) {
   }, [trackedTargets, hydratedRecruitmentTargets, importedScoutingTargets]);
 
   const mergedScoutedTargets = useMemo<RecruitmentTarget[]>(() => {
+    if (importedScoutingTargets.length === 0) {
+      return hydratedRecruitmentTargets;
+    }
     const merged = mergeRecruitmentTargets(hydratedRecruitmentTargets, importedScoutingTargets);
-    return merged.length === 0 ? EMPTY_ARRAY : merged;
+    if (merged.length === 0) {
+      return EMPTY_ARRAY;
+    }
+    if (
+      merged.length === hydratedRecruitmentTargets.length &&
+      merged.every((target, index) => Object.is(target, hydratedRecruitmentTargets[index]))
+    ) {
+      return hydratedRecruitmentTargets;
+    }
+    return merged;
   }, [hydratedRecruitmentTargets, importedScoutingTargets]);
+
+  const activeTacticSummary = useMemo<string>(() => {
+    if (liveLastMatchTactic && liveLastMatchTactic.starters.length > 0) {
+      const slotList = liveLastMatchTactic.starters
+        .map((s) => {
+          const posStr =
+            s.outOfPossessionPosition && s.outOfPossessionPosition !== s.position
+              ? `${s.position}->${s.outOfPossessionPosition}`
+              : s.position;
+          const ip = s.inPossessionRole || s.ipRole || 'Std';
+          const oop = s.outOfPossessionRole || s.oopRole || ip;
+          return `${posStr} (${ip} IP / ${oop} OOP)`;
+        })
+        .join(', ');
+      const ti = liveLastMatchTactic.teamInstructions;
+      const cleanTi = (list: string[] | undefined) =>
+        (list || [])
+          .map((item) => item.trim())
+          .filter(
+            (item) =>
+              item.length > 0 && !/^(?:binary|raw|code|flag|unknown|0x[0-9a-f]+)/i.test(item),
+          );
+      const tiParts = Array.from(
+        new Set([
+          ...cleanTi(ti.inPossession),
+          ...cleanTi(ti.inTransition),
+          ...cleanTi(ti.outOfPossession),
+        ]),
+      );
+      const tiSuffix = tiParts.length > 0 ? ` | TI: ${tiParts.slice(0, 8).join(', ')}` : '';
+      return `${liveLastMatchTactic.tacticName} (${liveLastMatchTactic.mentality}, IP ${liveLastMatchTactic.inPossessionFormation} / OOP ${liveLastMatchTactic.outOfPossessionFormation}): ${slotList}${tiSuffix}`;
+    }
+    if (customSlots.length > 0) {
+      return `${activeShape}: ${customSlots.map((c) => `${c.slotId} (${c.ipRole} IP / ${c.oopRole} OOP)`).join(', ')}`;
+    }
+    return `${activeShape} (No-Nonsense GK, Full-Backs, Centre-Back + Ball-Playing CB, Defensive Midfielder, Box-to-Box CM + Channel CM, Winger + Inside Forward / Tracking Wingers OOP, Channel Forward)`;
+  }, [liveLastMatchTactic, customSlots, activeShape]);
 
   return (
     <main
@@ -720,7 +769,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 staff={staff}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
                 saveDate={saveDate}
-                jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? []}
+                jobVacancies={hydratedFmSave?.decodedPayload?.jobVacancies ?? EMPTY_ARRAY}
                 onSelectStaff={onSelectStaff}
                 onAskAnalyst={onAskAnalystPrompt}
               />
@@ -754,44 +803,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   hydratedFmSave?.decodedPayload?.tactics?.[0]?.inPossessionFormation ||
                   activeShape
                 }
-                activeTacticSummary={(() => {
-                  if (liveLastMatchTactic && liveLastMatchTactic.starters.length > 0) {
-                    const slotList = liveLastMatchTactic.starters
-                      .map((s) => {
-                        const posStr =
-                          s.outOfPossessionPosition && s.outOfPossessionPosition !== s.position
-                            ? `${s.position}->${s.outOfPossessionPosition}`
-                            : s.position;
-                        const ip = s.inPossessionRole || s.ipRole || 'Std';
-                        const oop = s.outOfPossessionRole || s.oopRole || ip;
-                        return `${posStr} (${ip} IP / ${oop} OOP)`;
-                      })
-                      .join(', ');
-                    const ti = liveLastMatchTactic.teamInstructions;
-                    const cleanTi = (list: string[] | undefined) =>
-                      (list || [])
-                        .map((item) => item.trim())
-                        .filter(
-                          (item) =>
-                            item.length > 0 &&
-                            !/^(?:binary|raw|code|flag|unknown|0x[0-9a-f]+)/i.test(item),
-                        );
-                    const tiParts = Array.from(
-                      new Set([
-                        ...cleanTi(ti.inPossession),
-                        ...cleanTi(ti.inTransition),
-                        ...cleanTi(ti.outOfPossession),
-                      ]),
-                    );
-                    const tiSuffix =
-                      tiParts.length > 0 ? ` | TI: ${tiParts.slice(0, 8).join(', ')}` : '';
-                    return `${liveLastMatchTactic.tacticName} (${liveLastMatchTactic.mentality}, IP ${liveLastMatchTactic.inPossessionFormation} / OOP ${liveLastMatchTactic.outOfPossessionFormation}): ${slotList}${tiSuffix}`;
-                  }
-                  if (customSlots.length > 0) {
-                    return `${activeShape}: ${customSlots.map((c) => `${c.slotId} (${c.ipRole} IP / ${c.oopRole} OOP)`).join(', ')}`;
-                  }
-                  return `${activeShape} (No-Nonsense GK, Full-Backs, Centre-Back + Ball-Playing CB, Defensive Midfielder, Box-to-Box CM + Channel CM, Winger + Inside Forward / Tracking Wingers OOP, Channel Forward)`;
-                })()}
+                activeTacticSummary={activeTacticSummary}
               />
             </Suspense>
           </AppErrorBoundary>
