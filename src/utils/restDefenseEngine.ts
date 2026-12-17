@@ -8,7 +8,7 @@ import { FormationPresetKey, SolvedSlot } from './bestXiSolver';
 export type TransitionRoleCategory =
   'GOALKEEPER' | 'BASE_ANCHOR' | 'TRANSITION_SHUTTLE' | 'ATTACKING_OUTLET';
 
-export type PitchPhaseMode = 'ip' | 'oop' | 'rest-defense';
+export type PitchPhaseMode = 'ip' | 'oop' | 'combined' | 'rest-defense';
 
 export interface RestDefenseSlotNode {
   slotId: string;
