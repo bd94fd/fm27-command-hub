@@ -101,7 +101,7 @@ import type {
 } from '../utils/tacticalAnalystContext';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
 import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmSave';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { countSquadPool, describeSquadPool } from '../utils/squadPoolSummary';
@@ -242,6 +242,8 @@ interface AutoSyncWorkspaceProps {
   hydratedFmSave?: HydratedSaveState | null;
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
   applyToAnalystOnly?: boolean;
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -348,6 +350,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   hydratedFmSave = null,
   activeShape = '4-3-3 DM Wide',
   customSlots = [],
+  customTacticPresets = [],
+  activeTacticPresetId = 'home',
   applyToAnalystOnly = false,
   liveGovernance = null,
   liveLastMatchTactic = null,
@@ -630,6 +634,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             latestJourneyReport,
             activeShape,
             customSlots,
+            customTacticPresets,
+            activeTacticPresetId,
             applyToAnalystOnly,
             liveGovernance,
             liveLastMatchTactic,
@@ -671,6 +677,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     latestJourneyReport,
     activeShape,
     customSlots,
+    customTacticPresets,
+    activeTacticPresetId,
     applyToAnalystOnly,
     liveGovernance,
     liveLastMatchTactic,
@@ -802,6 +810,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const dispatchToAnalyst = useAnalystDispatch({
     activeShape,
+    activeTacticPresetId,
     analystAbortRef,
     applyToAnalystOnly,
     balance,
@@ -809,6 +818,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     clubName,
     currentSaveDate,
     customSlots,
+    customTacticPresets,
     hydratedFmSave,
     latestJourneyReport,
     leagueStandingSub,

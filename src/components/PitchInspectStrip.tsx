@@ -80,8 +80,8 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
   return (
     <div
       data-testid="pitch-inspect-strip"
-      className={`rounded-xl border border-emerald-500/35 bg-slate-950/85 p-2.5 lg:p-3 ${
-        isMobileExpanded ? 'space-y-2.5' : 'space-y-0 lg:space-y-2.5'
+      className={`lg:hidden rounded-xl border border-emerald-500/35 bg-slate-950/85 p-2.5 ${
+        isMobileExpanded ? 'space-y-2.5' : 'space-y-0'
       }`}
     >
       {/* Compact Mobile Summary Bar (< lg) */}

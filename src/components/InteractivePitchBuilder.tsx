@@ -263,6 +263,9 @@ export interface InteractivePitchBuilderProps {
     update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
   ) => void;
   applyToAnalystOnly: boolean;
+  sandboxDraftChangeCount?: number;
+  onCommitSandboxDraft?: () => void;
+  onDiscardSandboxDraft?: () => void;
   onChangeShape: (shape: FormationPresetKey) => void;
   onChangeCustomSlots: (slots: PersistedCustomSlot[]) => void;
   onChangeApplyToAnalystOnly: (val: boolean) => void;
@@ -337,6 +340,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onDuplicateTacticPreset,
   onUpdateTacticPresetInstructions,
   applyToAnalystOnly,
+  sandboxDraftChangeCount = 0,
+  onCommitSandboxDraft,
+  onDiscardSandboxDraft,
   onChangeShape,
   onChangeCustomSlots,
   onChangeApplyToAnalystOnly,
@@ -620,6 +626,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     [activeSavedTactic],
   );
 
+  const isSaveModeInstructions = effectiveLineupMode === 'save' && Boolean(savedTacticInstructions);
+
+  const effectiveMentality = isSaveModeInstructions
+    ? savedTacticInstructions!.mentality
+    : activePresetMentality;
+
+  const effectiveTeamInstructions = isSaveModeInstructions
+    ? savedTacticInstructions!.teamInstructions
+    : activePresetTeamInstructions;
+
   const handleUpdateActivePresetInstructions = useCallback(
     (update: { mentality?: string; teamInstructions?: PresetTeamInstructions }) => {
       if (onUpdateTacticPresetInstructions) {
@@ -645,6 +661,30 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     });
   }, [savedTacticInstructions, handleUpdateActivePresetInstructions]);
 
+  const handleCopySaveToPreset = useCallback(() => {
+    if (!savedTacticInstructions) return;
+    handleUpdateActivePresetInstructions({
+      mentality: savedTacticInstructions.mentality,
+      teamInstructions: savedTacticInstructions.teamInstructions,
+    });
+    if (customSlots.length === 0 && savedTacticLineup && savedTacticLineup.slots.length > 0) {
+      const copiedSlots: PersistedCustomSlot[] = savedTacticLineup.slots.map((slot) => ({
+        slotId: slot.slotId,
+        ipRole: slot.ipRole,
+        oopRole: slot.oopRole,
+        playerId: slot.player?.id ?? null,
+      }));
+      onChangeCustomSlots(copiedSlots);
+    }
+    setLineupMode('custom');
+  }, [
+    savedTacticInstructions,
+    handleUpdateActivePresetInstructions,
+    customSlots.length,
+    savedTacticLineup,
+    onChangeCustomSlots,
+  ]);
+
   const handleResetPresetInstructions = useCallback(() => {
     handleUpdateActivePresetInstructions({
       mentality: undefined,
@@ -662,11 +702,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     () =>
       evaluateTacticalSynergy({
         slots: normalizeSolvedSlotsToSynergySlots(activeSlots),
-        mentality: activePresetMentality,
-        teamInstructions: activePresetTeamInstructions,
+        mentality: effectiveMentality,
+        teamInstructions: effectiveTeamInstructions,
         shape: activeShape,
       }),
-    [activeSlots, activePresetMentality, activePresetTeamInstructions, activeShape],
+    [activeSlots, effectiveMentality, effectiveTeamInstructions, activeShape],
   );
 
   const restDefenseMatrix = useMemo(
@@ -1604,6 +1644,44 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         )}
       </div>
 
+      {/* Compact Amber Sandbox Draft Status Bar */}
+      {applyToAnalystOnly && (
+        <div
+          role="status"
+          data-testid="sandbox-draft-bar"
+          className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0"
+            />
+            <span>
+              Sandbox Draft Active · {sandboxDraftChangeCount} unsaved{' '}
+              {sandboxDraftChangeCount === 1 ? 'edit' : 'edits'} (Analyst-only)
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={sandboxDraftChangeCount === 0 || !onCommitSandboxDraft}
+              onClick={onCommitSandboxDraft}
+              className="min-h-[36px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-semibold transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              Commit to Preset
+            </button>
+            <button
+              type="button"
+              disabled={sandboxDraftChangeCount === 0 || !onDiscardSandboxDraft}
+              onClick={onDiscardSandboxDraft}
+              className="min-h-[36px] desktop-shell:min-h-[32px] px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              Discard Draft
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Slim Sky-Tinted Non-Destructive Best XI Preview Bar */}
       {effectiveLineupMode === 'best' && customSlots.length > 0 && (
         <div
@@ -2283,17 +2361,19 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             )}
           </div>
 
-          {/* Editable Preset Team Instructions Card */}
+          {/* Editable Preset Team Instructions Card (or Read-Only Save Tactic Instructions) */}
           <PresetTeamInstructionsEditor
             presetName={activePreset?.name ?? 'Home'}
-            mentality={activePresetMentality}
-            teamInstructions={activePresetTeamInstructions}
+            mentality={effectiveMentality}
+            teamInstructions={effectiveTeamInstructions}
+            readOnly={isSaveModeInstructions}
             canLoadFromSave={Boolean(savedTacticInstructions)}
             saveTacticLabel={activeSavedTactic?.name || undefined}
             onChangeMentality={(mentality) => handleUpdateActivePresetInstructions({ mentality })}
             onChangeTeamInstructions={(teamInstructions) =>
               handleUpdateActivePresetInstructions({ teamInstructions })
             }
+            onCopyToPreset={handleCopySaveToPreset}
             onLoadFromSave={handleLoadInstructionsFromSave}
             onResetDefaults={handleResetPresetInstructions}
           />
@@ -2303,8 +2383,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
         <div ref={slotEditorRef} className="lg:col-span-5 space-y-4 scroll-mt-20">
           {selectedSlot && (
             <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
                   <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
                     SLOT: {selectedSlot.label} ({selectedSlot.positionGroup})
                   </span>
@@ -2325,12 +2405,32 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       );
                     })()}
                 </div>
-                {selectedSlot.player && (
-                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 shrink-0">
-                    Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
-                    {selectedSlot.oopFitPct}%)
-                  </span>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedSlot.player && onSelectPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
+                      }}
+                      className="min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                    >
+                      View Card
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowCoverSheet(true)}
+                    className="min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                  >
+                    Cover ({selectedSlotCoverCandidates.length})
+                  </button>
+                  {selectedSlot.player && (
+                    <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 shrink-0">
+                      Fit {selectedSlot.combinedFitPct}% (IP {selectedSlot.ipFitPct}% / OOP{' '}
+                      {selectedSlot.oopFitPct}%)
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Full Rest-Defence Job Explanation for Selected Player */}
