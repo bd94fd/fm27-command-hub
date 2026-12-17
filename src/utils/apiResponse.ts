@@ -296,6 +296,21 @@ export function formatAiErrorMessage(
     return 'Live AI Analyst is unavailable on this server right now.';
   }
 
+  if (
+    status === 401 ||
+    /\bHTTP\s*401\b|\bunauthorized\b|(?:invalid|missing|required)\s+(?:hub\s+)?access\s+token|access\s+token\s+(?:required|invalid|rejected|missing)/i.test(
+      raw,
+    )
+  ) {
+    if (surface === 'match-debrief') {
+      return 'A valid Hub access token is required for Live AI Match Debriefs. Try again to enter the token from your Hub host, or review the Playbook audit below.';
+    }
+    if (surface === 'journey') {
+      return 'A valid Hub access token is required for Live AI Journey Briefings. Try again to enter the token from your Hub host.';
+    }
+    return 'A valid Hub access token is required to use Live AI Analyst. Try again to enter the token from your Hub host.';
+  }
+
   if (status === 404) {
     if (surface === 'match-debrief') {
       return 'Live AI Match Debriefs are unavailable on this preview host. You can still review the Playbook audit below.';
@@ -384,6 +399,9 @@ export function formatOfflineFallbackReason(
   }
   if (/could not reach the ai service/i.test(plain)) {
     return 'Could not reach Live AI Analyst right now';
+  }
+  if (/access token is required/i.test(plain)) {
+    return 'A valid Hub access token is required for Live AI Analyst';
   }
   if (/busy right now/i.test(plain)) {
     return 'Live AI Analyst is busy right now';

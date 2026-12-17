@@ -82,7 +82,7 @@ import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
 import { LazyBoundary } from './components/LazyBoundary';
-import { registerHubTokenRequester } from './utils/hubAuth';
+import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
 
 const PwaStatusBanners = lazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
@@ -144,6 +144,7 @@ export function CommandHubApp() {
     closeAll,
   } = useOverlayState();
   const [showHubAccessModal, setShowHubAccessModal] = useState<boolean>(false);
+  const [hubAccessModalRejected, setHubAccessModalRejected] = useState<boolean>(false);
   const hubAuthPromptResolverRef = useRef<((token: string | null) => void) | null>(null);
   const anyOverlayOpen = anyManagedOverlayOpen || showHubAccessModal;
   overlaysOpenRef.current = anyOverlayOpen;
@@ -288,9 +289,10 @@ export function CommandHubApp() {
 
   useEffect(() => {
     const unregister = registerHubTokenRequester(
-      () =>
+      (context) =>
         new Promise<string | null>((resolve) => {
           hubAuthPromptResolverRef.current = resolve;
+          setHubAccessModalRejected(Boolean(context?.rejectedPreviousToken));
           setShowHubAccessModal(true);
         }),
     );
@@ -306,6 +308,7 @@ export function CommandHubApp() {
 
   const handleSubmitHubAccessToken = useCallback((token: string) => {
     setShowHubAccessModal(false);
+    setHubAccessModalRejected(false);
     const resolve = hubAuthPromptResolverRef.current;
     hubAuthPromptResolverRef.current = null;
     resolve?.(token);
@@ -313,10 +316,16 @@ export function CommandHubApp() {
 
   const handleCancelHubAccessModal = useCallback(() => {
     setShowHubAccessModal(false);
+    setHubAccessModalRejected(false);
     const resolve = hubAuthPromptResolverRef.current;
     hubAuthPromptResolverRef.current = null;
     resolve?.(null);
   }, []);
+
+  const handleResetHubAccessToken = useCallback(() => {
+    storeHubToken(null);
+    showGlobalToast('Hub access token cleared from this device.', 'success');
+  }, [showGlobalToast]);
 
   useEffect(() => {
     trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
@@ -1119,6 +1128,7 @@ export function CommandHubApp() {
               onPromptInstall={handlePromptInstall}
               onResetMemory={requestClear}
               onCancelResetMemory={cancelClear}
+              onResetHubAccessToken={handleResetHubAccessToken}
               onExitDemoMode={handleExitDemoMode}
             />
 
@@ -1345,8 +1355,10 @@ export function CommandHubApp() {
               }}
               onCancelBackupRestore={cancelPendingRestore}
               showHubAccessModal={showHubAccessModal}
+              hubAccessModalRejected={hubAccessModalRejected}
               onSubmitHubAccessToken={handleSubmitHubAccessToken}
               onCancelHubAccessModal={handleCancelHubAccessModal}
+              onResetHubAccessToken={handleResetHubAccessToken}
               onClearMemory={requestClear}
               onDismissToast={(id) =>
                 setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))

@@ -137,8 +137,10 @@ export interface AppOverlaysProps {
   onConfirmBackupRestore?: () => void;
   onCancelBackupRestore?: () => void;
   showHubAccessModal?: boolean;
+  hubAccessModalRejected?: boolean;
   onSubmitHubAccessToken?: (token: string) => void;
   onCancelHubAccessModal?: () => void;
+  onResetHubAccessToken?: () => void;
   onClearMemory: () => void;
   onDismissToast: (id: number) => void;
   onToast: (message: string, tone?: FeedbackTone) => void;
@@ -217,8 +219,10 @@ export function AppOverlays(props: AppOverlaysProps) {
     onConfirmBackupRestore,
     onCancelBackupRestore,
     showHubAccessModal = false,
+    hubAccessModalRejected = false,
     onSubmitHubAccessToken,
     onCancelHubAccessModal,
+    onResetHubAccessToken,
     onClearMemory,
     onDismissToast,
     onToast,
@@ -295,6 +299,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             onResetMemory={() => {
               void onClearMemory();
             }}
+            onResetHubAccessToken={onResetHubAccessToken}
           />
         </OverlayBoundary>
       )}
@@ -469,6 +474,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         >
           <HubAccessModal
             isOpen={showHubAccessModal}
+            rejectedPreviousToken={hubAccessModalRejected}
             onSubmit={onSubmitHubAccessToken}
             onCancel={onCancelHubAccessModal}
           />

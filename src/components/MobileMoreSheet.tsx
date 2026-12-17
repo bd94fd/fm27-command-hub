@@ -96,6 +96,7 @@ interface MobileMoreSheetProps {
   resetStatusMessage?: string;
   onResetMemory: () => void;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
+  onResetHubAccessToken?: () => void;
 }
 
 const DEFAULT_CACHE_STATS: SaveCacheStats = {
@@ -158,6 +159,7 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
   resetStatusMessage = '',
   onResetMemory,
   onCancelResetMemory,
+  onResetHubAccessToken,
 }) => {
   const [cacheStats, setCacheStats] = useState<SaveCacheStats>(DEFAULT_CACHE_STATS);
   const [storageUsageBytes, setStorageUsageBytes] = useState<number | null>(null);
@@ -717,6 +719,37 @@ export const MobileMoreSheet: React.FC<MobileMoreSheetProps> = ({
                 <p className="type-body text-amber-200 leading-snug">
                   {PRIVACY_COPY.browserOptOutActiveNote}
                 </p>
+              )}
+              {onResetHubAccessToken && (
+                <div className="pt-2 border-t border-slate-800/80">
+                  <button
+                    type="button"
+                    onClick={() => onResetHubAccessToken()}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 flex items-center gap-2 text-left text-xs font-semibold text-slate-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      className="w-4 h-4 text-amber-400 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth="2"
+                      viewBox="0 0 24 24"
+                    >
+                      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold text-white">
+                        Reset Access Token
+                      </span>
+                      <span className="block text-xs font-normal text-slate-400">
+                        Clear the saved Hub access token on this device
+                      </span>
+                    </span>
+                  </button>
+                </div>
               )}
             </div>
 

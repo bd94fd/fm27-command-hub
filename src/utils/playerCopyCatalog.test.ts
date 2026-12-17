@@ -501,3 +501,21 @@ test('R388: resolveSaveImportErrorCopy returns classified FmSaveErrorCode for st
   assert.equal(resolveSaveImportErrorCopy('fm-save-worker failed').code, 'worker_init_failed');
   assert.equal(resolveSaveImportErrorCopy('').code, 'unknown_error');
 });
+
+test('R389: resolveSaveImportErrorCopy maps HTTP 401 and unauthorized errors to server_unauthorized', () => {
+  const http401 = resolveSaveImportErrorCopy('HTTP 401');
+  assert.equal(http401.code, 'server_unauthorized');
+  assert.equal(http401.message, SAVE_IMPORT_ERROR_COPY.server_unauthorized);
+  assert.notEqual(http401.message, SAVE_IMPORT_ERROR_COPY.server_unreachable);
+  assert.doesNotMatch(http401.message, /HUB_ACCESS_TOKEN|401/);
+
+  const uploadInit401 = resolveSaveImportErrorCopy(
+    'Failed to initialize server upload (HTTP 401).',
+  );
+  assert.equal(uploadInit401.code, 'server_unauthorized');
+  assert.equal(uploadInit401.message, SAVE_IMPORT_ERROR_COPY.server_unauthorized);
+
+  const byCode = resolveSaveImportErrorCopy('server_unauthorized');
+  assert.equal(byCode.code, 'server_unauthorized');
+  assert.equal(byCode.message, SAVE_IMPORT_ERROR_COPY.server_unauthorized);
+});
