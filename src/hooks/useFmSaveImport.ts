@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { DeepJourneyReport } from '../services/saveCache';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import { selectHydratedHeaderLabels } from '../utils/hydratedLabels';
@@ -57,7 +57,7 @@ export interface FmSaveImportDeps {
    * Supplied by the shell when another hook also needs to wait for the pending
    * Journey report; otherwise the hook owns the ref itself.
    */
-  journeyPromiseRef?: MutableRefObject<Promise<DeepJourneyReport | null> | null>;
+  journeyPromiseRef?: RefObject<Promise<DeepJourneyReport | null> | null>;
 }
 
 export type InterimRollbackReason = 'cancel' | 'error';
@@ -70,9 +70,9 @@ export interface FmSaveImport {
   /** Restores the pre-sync baseline if an interim checkpoint was applied, then resumes autosave. */
   rollbackInterimSave: (reason?: InterimRollbackReason) => boolean;
   /** The save that was on screen when a background sync started, kept until it finishes. */
-  preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>;
+  preSyncBaselineRef: RefObject<PreSyncBaseline | null>;
   /** The Journey report write for the last import, so a request can wait for it. */
-  latestJourneyPromiseRef: MutableRefObject<Promise<DeepJourneyReport | null> | null>;
+  latestJourneyPromiseRef: RefObject<Promise<DeepJourneyReport | null> | null>;
 }
 
 export function capturePreSyncBaseline(deps: FmSaveImportDeps): PreSyncBaseline {
@@ -108,10 +108,10 @@ export interface FmSaveImportControllerOverrides {
  * rollback without mounting the full shell.
  */
 export function createFmSaveImportController(
-  depsRef: MutableRefObject<FmSaveImportDeps>,
-  preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>,
-  latestJourneyPromiseRef: MutableRefObject<Promise<DeepJourneyReport | null> | null>,
-  importEpochRef: MutableRefObject<number>,
+  depsRef: RefObject<FmSaveImportDeps>,
+  preSyncBaselineRef: RefObject<PreSyncBaseline | null>,
+  latestJourneyPromiseRef: RefObject<Promise<DeepJourneyReport | null> | null>,
+  importEpochRef: RefObject<number>,
   overrides: FmSaveImportControllerOverrides = {},
 ): FmSaveImport {
   const rollbackInterimSave = (reason: InterimRollbackReason = 'cancel'): boolean => {

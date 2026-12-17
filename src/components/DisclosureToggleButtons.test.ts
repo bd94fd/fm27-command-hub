@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import React from 'react';
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createDomTestEnv } from '../testUtils/hookTestHarness.ts';
 import { DisclosureButton } from './DisclosureButton.tsx';
+import { IconButton } from './IconButton.tsx';
 import { ToggleButton } from './ToggleButton.tsx';
 import { AppHeader } from './shell/AppHeader.tsx';
 import { MatchLogCard } from './MatchLogCard.tsx';
@@ -198,5 +201,103 @@ test('Repeated MatchLogCard instances generate unique debrief panel IDs matching
       html.includes(`id="${panelId}"`),
       `Expected rendered debrief panel with id="${panelId}"`,
     );
+  }
+});
+
+test('DisclosureButton, ToggleButton, and IconButton forward object and callback refs to their native button elements', () => {
+  const env = createDomTestEnv();
+  const container = env.document.createElement('div');
+  env.document.body.appendChild(container);
+  let root: Root | null = null;
+
+  const disclosureRef = React.createRef<HTMLButtonElement>();
+  const toggleRef = React.createRef<HTMLButtonElement>();
+  const iconRef = React.createRef<HTMLButtonElement>();
+  let callbackButton: HTMLButtonElement | null = null;
+
+  try {
+    act(() => {
+      root = createRoot(container);
+      root.render(
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(
+            DisclosureButton,
+            {
+              ref: disclosureRef,
+              expanded: true,
+              controlsId: 'panel-ref-test',
+            },
+            'Disclosure Ref',
+          ),
+          React.createElement(
+            ToggleButton,
+            {
+              ref: toggleRef,
+              pressed: true,
+            },
+            'Toggle Ref',
+          ),
+          React.createElement(
+            IconButton,
+            {
+              ref: iconRef,
+              'aria-label': 'Close panel',
+            },
+            '×',
+          ),
+          React.createElement(
+            ToggleButton,
+            {
+              ref: (node: HTMLButtonElement | null) => {
+                callbackButton = node;
+              },
+              pressed: false,
+            },
+            'Callback Ref',
+          ),
+        ),
+      );
+    });
+
+    assert.ok(disclosureRef.current, 'Expected DisclosureButton ref to attach');
+    assert.equal(disclosureRef.current.tagName, 'BUTTON');
+    assert.equal(disclosureRef.current.getAttribute('type'), 'button');
+    assert.equal(disclosureRef.current.getAttribute('aria-expanded'), 'true');
+    assert.equal(disclosureRef.current.getAttribute('aria-controls'), 'panel-ref-test');
+
+    assert.ok(toggleRef.current, 'Expected ToggleButton ref to attach');
+    assert.equal(toggleRef.current.tagName, 'BUTTON');
+    assert.equal(toggleRef.current.getAttribute('type'), 'button');
+    assert.equal(toggleRef.current.getAttribute('aria-pressed'), 'true');
+
+    assert.ok(iconRef.current, 'Expected IconButton ref to attach');
+    assert.equal(iconRef.current.tagName, 'BUTTON');
+    assert.equal(iconRef.current.getAttribute('type'), 'button');
+    assert.equal(iconRef.current.getAttribute('aria-label'), 'Close panel');
+    assert.ok(iconRef.current.className.includes('target-min'));
+
+    assert.ok(callbackButton, 'Expected callback ref to attach');
+    assert.equal((callbackButton as HTMLButtonElement).tagName, 'BUTTON');
+    assert.equal((callbackButton as HTMLButtonElement).getAttribute('aria-pressed'), 'false');
+
+    act(() => {
+      root?.unmount();
+    });
+    root = null;
+
+    assert.equal(disclosureRef.current, null);
+    assert.equal(toggleRef.current, null);
+    assert.equal(iconRef.current, null);
+    assert.equal(callbackButton, null);
+  } finally {
+    if (root) {
+      act(() => {
+        root?.unmount();
+      });
+    }
+    container.remove();
+    env.cleanup();
   }
 });
