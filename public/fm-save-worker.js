@@ -69,9 +69,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=65', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=65', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=65', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=66', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=66', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=66', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
