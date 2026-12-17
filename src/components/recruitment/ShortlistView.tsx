@@ -953,9 +953,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 )}
               </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
-                Pulled strictly from your `.fm` save shortlist · Ranked by Direct First-Team
-                Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your
-                Strict Club Budget Gate.
+                Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades,
+                Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club
+                Budget Gate.
               </p>
             </>
           )}
@@ -1158,7 +1158,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 onReset={handleResetAllFilters}
               />
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
                 {customListEntries.map(({ entryId, advice, player }) => {
                   const isCardSelected = selection.isSelected(entryId);
                   if (advice) {
@@ -1177,7 +1177,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1.5">
                           <div className="flex items-start gap-2 min-w-0">
                             <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
@@ -1188,7 +1188,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                 className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                               />
                             </label>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <SectionHeading level={3} scale="card" className="text-white">
                                 <button
                                   type="button"
@@ -1207,12 +1207,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               </p>
                             </div>
                           </div>
-                          <StatusBadge
-                            tone={getShortlistTierTone(advice.badgeTone)}
-                            className="shrink-0 font-bold"
-                          >
-                            {advice.tierLabel}
-                          </StatusBadge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge
+                              tone={getShortlistTierTone(advice.badgeTone)}
+                              className="font-bold"
+                            >
+                              {advice.tierLabel}
+                            </StatusBadge>
+                          </div>
                         </div>
 
                         <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
@@ -1313,7 +1315,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             : 'border-slate-800 bg-slate-900/70 hover:border-emerald-400/60'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-1.5">
                           <div className="flex items-start gap-2 min-w-0">
                             <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
@@ -1324,7 +1326,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                 className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                               />
                             </label>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <SectionHeading level={3} scale="card" className="text-white">
                                 <button
                                   type="button"
@@ -1343,9 +1345,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               </p>
                             </div>
                           </div>
-                          <StatusBadge tone="neutral" className="shrink-0 font-bold">
-                            {player.status || 'Squad'}
-                          </StatusBadge>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <StatusBadge tone="neutral" className="font-bold">
+                              {player.status || 'Squad'}
+                            </StatusBadge>
+                          </div>
                         </div>
 
                         <div className="surface-strip grid grid-cols-2 divide-x divide-slate-800/80 text-xs">
@@ -1538,7 +1542,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </div>
               <p className="max-w-md mx-auto">
                 Add players to your Shortlist in Football Manager 27, save your game, and drop the
-                updated `.fm` file in the Hub tab — or click Import Scouting View above to load an
+                updated .fm file in the Hub tab — or click Import Scouting View above to load an
                 exported FM27 scouting table (.html, .csv, or .rtf).
               </p>
             </div>
@@ -1591,7 +1595,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               onReset={handleResetAllFilters}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-2.5 sm:gap-3">
               {visibleItems.map((item) => {
                 const { target } = item;
                 const isPinned = isScoutTargetTrackedInSet(trackedTargetKeys, target);
@@ -1631,8 +1635,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               : 'border-slate-800 bg-slate-900/70'
                     }`}
                   >
-                    {/* Line 1: Header + Multi-Select Checkbox + Single Clear Verdict Badge */}
-                    <div className="flex items-start justify-between gap-2">
+                    {/* Line 1: Full-width Header + Multi-Select Checkbox, followed by dedicated Verdict Badge row */}
+                    <div className="space-y-1.5">
                       <div className="flex items-start gap-2 min-w-0">
                         <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                           <input
@@ -1643,7 +1647,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                           />
                         </label>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <SectionHeading level={3} scale="card" className="text-white">
                             <button
                               type="button"
@@ -1662,12 +1666,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </p>
                         </div>
                       </div>
-                      <StatusBadge
-                        tone={getShortlistTierTone(item.badgeTone)}
-                        className="shrink-0 font-bold"
-                      >
-                        {item.tierLabel}
-                      </StatusBadge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusBadge
+                          tone={getShortlistTierTone(item.badgeTone)}
+                          className="font-bold"
+                        >
+                          {item.tierLabel}
+                        </StatusBadge>
+                      </div>
                     </div>
 
                     {quoteBadge && (

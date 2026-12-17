@@ -1,5 +1,23 @@
 import type { PlayerRecord } from '../../types/fm27';
+import type { ScatterBenchmarkMode, ScatterMetricId } from '../../utils/mobileChartHelpers';
+import type { PositionGroupFilter } from '../../utils/positionGroup';
 import { SQUAD_STATS_SORT_KEYS } from '../../utils/squadSortCatalog';
+
+export interface ScatterExplorerState {
+  xAxisId: ScatterMetricId;
+  yAxisId: ScatterMetricId;
+  posGroup: PositionGroupFilter;
+  showTargetOverlay: boolean;
+  benchmarkMode: ScatterBenchmarkMode;
+}
+
+export const DEFAULT_SCATTER_EXPLORER_STATE: ScatterExplorerState = {
+  xAxisId: 'pace',
+  yAxisId: 'stamina',
+  posGroup: 'ALL',
+  showTargetOverlay: false,
+  benchmarkMode: 'squad',
+};
 
 export type SquadViewMode = 'table' | 'analytics' | 'compare' | 'training' | 'progression';
 

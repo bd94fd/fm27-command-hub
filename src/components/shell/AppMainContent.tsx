@@ -95,6 +95,29 @@ export function buildRecruitmentLeagueContext(
   };
 }
 
+export function mergeRecruitmentTargets(
+  ...lists: ReadonlyArray<readonly RecruitmentTarget[] | null | undefined>
+): RecruitmentTarget[] {
+  const seenUids = new Set<number>();
+  const seenNames = new Set<string>();
+  const merged: RecruitmentTarget[] = [];
+  for (const list of lists) {
+    if (!Array.isArray(list) || list.length === 0) continue;
+    for (const target of list) {
+      if (!target) continue;
+      const hasUid = typeof target.uid === 'number' && Number.isFinite(target.uid);
+      const normalizedName =
+        typeof target.name === 'string' ? target.name.trim().toLowerCase() : '';
+      if (hasUid && seenUids.has(target.uid)) continue;
+      if (normalizedName && seenNames.has(normalizedName)) continue;
+      if (hasUid) seenUids.add(target.uid);
+      if (normalizedName) seenNames.add(normalizedName);
+      merged.push(target);
+    }
+  }
+  return merged;
+}
+
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
 const AutoSyncWorkspace = lazy(() =>
@@ -445,28 +468,18 @@ export function AppMainContent(props: AppMainContentProps) {
     EMPTY_ARRAY;
 
   const shortlistOverlayTargets = useMemo<RecruitmentTarget[]>(() => {
-    if (trackedTargets.length === 0) {
-      return hydratedRecruitmentTargets;
-    }
-    if (hydratedRecruitmentTargets.length === 0) {
-      return trackedTargets;
-    }
-    const seen = new Set<number>();
-    const merged: RecruitmentTarget[] = [];
-    for (const target of trackedTargets) {
-      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
-        seen.add(target.uid);
-        merged.push(target);
-      }
-    }
-    for (const target of hydratedRecruitmentTargets) {
-      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
-        seen.add(target.uid);
-        merged.push(target);
-      }
-    }
-    return merged;
-  }, [hydratedRecruitmentTargets, trackedTargets]);
+    const merged = mergeRecruitmentTargets(
+      trackedTargets,
+      hydratedRecruitmentTargets,
+      importedScoutingTargets,
+    );
+    return merged.length === 0 ? EMPTY_ARRAY : merged;
+  }, [trackedTargets, hydratedRecruitmentTargets, importedScoutingTargets]);
+
+  const mergedScoutedTargets = useMemo<RecruitmentTarget[]>(() => {
+    const merged = mergeRecruitmentTargets(hydratedRecruitmentTargets, importedScoutingTargets);
+    return merged.length === 0 ? EMPTY_ARRAY : merged;
+  }, [hydratedRecruitmentTargets, importedScoutingTargets]);
 
   return (
     <main
@@ -722,18 +735,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
                 governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
                 lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
-                scoutedTargets={(() => {
-                  const base =
-                    hydratedFmSave?.recruitmentTargets ??
-                    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
-                    EMPTY_ARRAY;
-                  if (importedScoutingTargets.length === 0) return base;
-                  const seen = new Set(base.map((t) => t.name.trim().toLowerCase()));
-                  const extra = importedScoutingTargets.filter(
-                    (t) => !seen.has(t.name.trim().toLowerCase()),
-                  );
-                  return extra.length === 0 ? base : [...base, ...extra];
-                })()}
+                scoutedTargets={mergedScoutedTargets}
                 trackedTargets={trackedTargets}
                 onToggleTrackTarget={onToggleTrackTarget}
                 onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}

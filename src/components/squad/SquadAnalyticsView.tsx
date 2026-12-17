@@ -19,6 +19,7 @@ import {
   InteractiveScatterExplorer,
   SquadDepthAndPlannerChart,
 } from '../charts/SquadScatterAndPlannerCharts';
+import type { ScatterExplorerState } from './squadTableConfig';
 import { PitchZoneHeatmap } from '../charts/PitchZoneHeatmap';
 import { FinishingDumbbellChart } from '../charts/FinishingDumbbellChart';
 import { PressingLeadersCard } from '../charts/PressingLeadersCard';
@@ -42,6 +43,8 @@ interface SquadAnalyticsViewProps {
   squadTransferAudit: SquadTransferAuditSummary;
   transferVerdictById: Map<string, TransferActionVerdict>;
   recruitmentTargets?: RecruitmentTarget[];
+  scatterState?: ScatterExplorerState;
+  onChangeScatterState?: Dispatch<SetStateAction<ScatterExplorerState>>;
 }
 
 export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
@@ -54,6 +57,8 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
   setRadarPlayerId,
   squadTransferAudit,
   recruitmentTargets,
+  scatterState,
+  onChangeScatterState,
 }) => {
   const isMobileDeck = useIsMobileViewport('md');
   const [activeDeckTab, setActiveDeckTab] = useState<AnalyticsDeckTabId>(() =>
@@ -121,6 +126,8 @@ export const SquadAnalyticsView: React.FC<SquadAnalyticsViewProps> = ({
             players={players}
             recruitmentTargets={recruitmentTargets}
             selectedPlayerId={activeRadarPlayer?.id || null}
+            scatterState={scatterState}
+            onChangeScatterState={onChangeScatterState}
             onSelectPlayer={(p) => {
               setRadarPlayerId(p.id);
               onSelectPlayer?.(p);

@@ -1,5 +1,13 @@
 import { feedback } from '../utils/feedbackBus';
-import React, { Suspense, lazy, useState, useMemo, useDeferredValue, useEffect } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useState,
+  useMemo,
+  useDeferredValue,
+  useEffect,
+  useRef,
+} from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { getMediaQuerySnapshot, subscribeToMediaQuery } from '../hooks/useIsMobileViewport';
@@ -62,8 +70,12 @@ import {
   loadPersistedSquadColumns,
   savePersistedSquadColumns,
 } from '../utils/squadViewHelpers';
-import { STATS_SORT_KEYS } from './squad/squadTableConfig';
-import type { ListDisplayMode, SquadViewMode } from './squad/squadTableConfig';
+import { DEFAULT_SCATTER_EXPLORER_STATE, STATS_SORT_KEYS } from './squad/squadTableConfig';
+import type {
+  ListDisplayMode,
+  ScatterExplorerState,
+  SquadViewMode,
+} from './squad/squadTableConfig';
 import {
   browserViewStorage,
   readViewPreference,
@@ -206,6 +218,15 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const [columnsOpen, setColumnsOpen] = useState(false);
 
   const [radarPlayerId, setRadarPlayerId] = useState<string>('');
+  const [scatterState, setScatterState] = useState<ScatterExplorerState>(
+    DEFAULT_SCATTER_EXPLORER_STATE,
+  );
+  const prevSnapshotResetNonceRef = useRef<number>(snapshotResetNonce);
+  useEffect(() => {
+    if (prevSnapshotResetNonceRef.current === snapshotResetNonce) return;
+    prevSnapshotResetNonceRef.current = snapshotResetNonce;
+    setScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
+  }, [snapshotResetNonce]);
   const [compareAId, setCompareAId] = useState<string>('');
   const [compareBId, setCompareBId] = useState<string>('');
   const [baselineIdx, setBaselineIdx] = useState<number>(0);
@@ -713,6 +734,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
                 squadTransferAudit={squadTransferAudit}
                 transferVerdictById={transferVerdictById}
                 recruitmentTargets={recruitmentTargets}
+                scatterState={scatterState}
+                onChangeScatterState={setScatterState}
               />
             </Suspense>
           ) : viewMode === 'compare' ? (
