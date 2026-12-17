@@ -10,6 +10,7 @@ import React, {
 } from 'react';
 import { BarChart3, Calendar, GitCompare, Table2, TrendingUp, Users } from 'lucide-react';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { getMediaQuerySnapshot, subscribeToMediaQuery } from '../hooks/useIsMobileViewport';
 import { isCompactTouchViewport, mediaQueryForBreakpoint } from '../utils/viewportBreakpoints';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
@@ -236,7 +237,15 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   );
   const [expandedMinorUids, setExpandedMinorUids] = useState<Record<number, boolean>>({});
   const [progressionRefreshNonce, setProgressionRefreshNonce] = useState<number>(0);
-  const [confirmClearProgression, setConfirmClearProgression] = useState<boolean>(false);
+  const progressionClearConfirm = useInlineConfirm({
+    armedMessage:
+      'Confirm clearing progression snapshots. Activate the confirm button to clear, or press Escape or Cancel.',
+    cancelledMessage: 'Clear progression snapshots cancelled.',
+    confirmedMessage: 'Progression archive cleared.',
+    focusConfirmOnArm: false,
+    restoreFocusOnCancel: true,
+  });
+  const cancelClearProgression = progressionClearConfirm.cancel;
 
   useEffect(() => {
     if (displayManuallySet || typeof window === 'undefined') return;
@@ -498,17 +507,17 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   };
 
   const handleClearProgressionSnapshots = () => {
-    if (!confirmClearProgression) {
-      setConfirmClearProgression(true);
-      window.setTimeout(() => setConfirmClearProgression(false), 5000);
+    if (!progressionClearConfirm.armed) {
+      progressionClearConfirm.arm();
       return;
     }
-    setConfirmClearProgression(false);
     const ok = clearProgressionArchive();
     if (!ok) {
+      progressionClearConfirm.cancel({ restoreFocus: false, silent: true });
       feedback.error('Could not clear progression archive — storage is unavailable.');
       return;
     }
+    progressionClearConfirm.complete('Progression archive cleared.');
     setBaselineIdx(0);
     setProgressionRefreshNonce((n) => n + 1);
     feedback.success('Progression archive cleared');
@@ -530,6 +539,12 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     () => (needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE),
     [needsProgression, players, progressionRefreshNonce, snapshotResetNonce],
   );
+
+  useEffect(() => {
+    if (viewMode !== 'progression' || progressionArchive.length === 0) {
+      cancelClearProgression({ restoreFocus: false, silent: true });
+    }
+  }, [viewMode, progressionArchive.length, cancelClearProgression]);
 
   const hasFinances = finances !== null && finances !== undefined;
   const financesBalanceNum = finances?.balanceNum;
@@ -772,8 +787,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
                 progressionDiff={progressionDiff}
                 baselineIdx={baselineIdx}
                 setBaselineIdx={setBaselineIdx}
-                confirmClearProgression={confirmClearProgression}
+                confirmClearProgression={progressionClearConfirm.armed}
                 handleClearProgressionSnapshots={handleClearProgressionSnapshots}
+                onCancelClearProgression={() =>
+                  progressionClearConfirm.cancel({ restoreFocus: true })
+                }
+                clearTriggerRef={progressionClearConfirm.triggerRef}
+                clearStatusMessage={progressionClearConfirm.statusMessage}
+                clearStatusRegionProps={progressionClearConfirm.statusRegionProps}
                 progressionDirection={progressionDirection}
                 setProgressionDirection={setProgressionDirection}
                 showMinorProgressionShifts={showMinorProgressionShifts}
