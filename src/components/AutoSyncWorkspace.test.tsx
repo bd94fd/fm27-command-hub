@@ -1,0 +1,150 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
+import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
+import type { HubPanel } from '../utils/navigationUrl';
+import type { ParsedPlayerDelta } from '../utils/fmFileImporter';
+import { AutoSyncWorkspace } from './AutoSyncWorkspace';
+
+describe('AutoSyncWorkspace interactive component tests', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('probes /api/fm27/decode-status on mount and surfaces server-unavailable warning when decodeTarget is server', async () => {
+    harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: false });
+
+    render(
+      <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+    );
+
+    await waitFor(() => {
+      assert.ok(
+        harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/decode-status')),
+      );
+    });
+
+    await waitFor(() => {
+      const status = screen.getByRole('status');
+      assert.ok(status.textContent?.includes("Server backup isn't available right now"));
+    });
+  });
+
+  test('handles structured squad CSV file selection and merges parsed players', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const mergedBatches: ParsedPlayerDelta[][] = [];
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        onAddMatch={() => {}}
+        onBulkMergePlayers={(parsedPlayers) => {
+          mergedBatches.push(parsedPlayers);
+          return {
+            updatedSquad: [],
+            matchedCount: parsedPlayers.length,
+            changedPlayers: parsedPlayers.map((p) => ({ name: p.name, changes: ['imported'] })),
+          };
+        }}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText('Import .fm save file or squad view export');
+    const csvContent = [
+      'Name,Position,Age,Wage,Pac,Acc,Fin,Pas',
+      'Sam Peeters,ST (C),22,£1.2K p/w,16,15,15,13',
+      'Kobe Wouters,M (C),24,£950 p/w,13,13,12,15',
+    ].join('\n');
+    const csvFile = new harness.window.File([csvContent], 'squad-view.csv', {
+      type: 'text/csv',
+    });
+
+    fireEvent.change(fileInput, { target: { files: [csvFile] } });
+
+    await waitFor(() => {
+      assert.equal(mergedBatches.length, 1);
+    });
+    assert.equal(mergedBatches[0].length, 2);
+    assert.equal(mergedBatches[0][0].name, 'Sam Peeters');
+  });
+
+  test('switches Hub sub-tabs and dispatches an Analyst prompt through stubbed fetch', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.fetchStub.respondJson('/api/fm27/tactical-chat', {
+      analysisMarkdown: '## Midfield Control\nKeep Seppe Claes anchoring the pivot.',
+      immediateClicks: ['Tactics → Out of Possession → Mid Block'],
+    });
+
+    const panelChanges: HubPanel[] = [];
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled
+        onPanelChange={(nextPanel) => {
+          panelChanges.push(nextPanel);
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // Switch Hub sub-tabs (Finances -> Data & Save -> Analyst)
+    fireEvent.click(screen.getByRole('tab', { name: 'Finances' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Data & Save' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Analyst' }));
+    assert.deepEqual(panelChanges, ['finances', 'quality', 'analyst']);
+
+    // Type a prompt into the Analyst composer and submit
+    const composer = screen.getByLabelText(
+      'Message your FM27 Tactical Analyst',
+    ) as HTMLTextAreaElement;
+    fireEvent.change(composer, { target: { value: 'How should we set up against Lommel SK?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(
+      () => {
+        assert.ok(
+          harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/tactical-chat')),
+        );
+      },
+      { timeout: 4000 },
+    );
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText(/Keep Seppe Claes anchoring the pivot/));
+      },
+      { timeout: 4000 },
+    );
+    await harness.flushMicrotasks(10);
+  });
+});

@@ -24,7 +24,7 @@ function collectTestFiles(dir) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
       results.push(...collectTestFiles(full));
-    } else if (entry.name.endsWith('.test.ts')) {
+    } else if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) {
       results.push(relative(REPO_ROOT, full).replace(/\\/g, '/'));
     }
   }
@@ -39,8 +39,10 @@ const allTests = [
   ...collectTestFiles(join(REPO_ROOT, 'src')),
   ...collectTestFiles(join(REPO_ROOT, 'server')),
 ];
-const sharedTests = allTests.filter((file) => !ISOLATED_TESTS.has(file));
-const isolatedTests = allTests.filter((file) => ISOLATED_TESTS.has(file));
+const componentTests = allTests.filter((file) => file.endsWith('.test.tsx'));
+const unitTests = allTests.filter((file) => file.endsWith('.test.ts'));
+const sharedTests = unitTests.filter((file) => !ISOLATED_TESTS.has(file));
+const isolatedTests = unitTests.filter((file) => ISOLATED_TESTS.has(file));
 
 const reporterArgs = quiet ? ['--test-reporter=./scripts/lib/quiet-test-reporter.mjs'] : [];
 const coverageArgs = coverage
@@ -49,9 +51,18 @@ const coverageArgs = coverage
       '--test-coverage-include=src/**/*.ts',
       '--test-coverage-include=server/**/*.ts',
       '--test-coverage-exclude=**/*.test.ts',
+      '--test-coverage-exclude=src/test/**',
       '--test-coverage-lines=92',
       '--test-coverage-branches=79',
       '--test-coverage-functions=89',
+    ]
+  : [];
+
+const componentCoverageArgs = coverage
+  ? [
+      '--experimental-test-coverage',
+      '--test-coverage-include=src/**/*.tsx',
+      '--test-coverage-exclude=**/*.test.tsx',
     ]
   : [];
 
@@ -70,6 +81,17 @@ const mainRun = spawnSync(
 );
 if (mainRun.status !== 0) {
   process.exit(mainRun.status ?? 1);
+}
+
+if (componentTests.length > 0) {
+  const componentRun = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', '--test', ...componentCoverageArgs, ...reporterArgs, ...componentTests],
+    { cwd: REPO_ROOT, stdio: 'inherit' },
+  );
+  if (componentRun.status !== 0) {
+    process.exit(componentRun.status ?? 1);
+  }
 }
 
 if (isolatedTests.length > 0) {

@@ -1,0 +1,490 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Shared `happy-dom` + `@testing-library/react` component test harness (R312).
+ * Builds cleanly alongside `src/testUtils/hookTestHarness.ts`, mounts a scoped
+ * `happy-dom` window, registers deterministic browser stubs (`ResizeObserver`,
+ * `matchMedia`, `navigator.clipboard`, `requestAnimationFrame`, `fetch`), and
+ * runs Testing Library `cleanup()` before tearing down globals.
+ */
+
+import './registerDom';
+import {
+  act,
+  cleanup as rtlCleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import {
+  createDomTestEnv,
+  type DomTestEnv,
+  type DomTestEnvOptions,
+  type MatchMediaStubController,
+} from '../testUtils/hookTestHarness';
+
+export { act, fireEvent, render, waitFor, within };
+
+type BoundScreenQueries = ReturnType<typeof within>;
+
+/**
+ * Dynamic `screen` proxy bound to the active `globalThis.document.body` so each
+ * test can mount a fresh `happy-dom` window in `beforeEach` without stale
+ * import-time `document.body` bindings from `@testing-library/dom`.
+ */
+export const screen: BoundScreenQueries = new Proxy({} as BoundScreenQueries, {
+  get(_target, prop, receiver) {
+    if (typeof globalThis.document === 'undefined' || !globalThis.document.body) {
+      throw new Error(
+        'Component test harness is not active: call createComponentTestHarness() before using screen.',
+      );
+    }
+    const queries = within(globalThis.document.body);
+    return Reflect.get(queries, prop, receiver);
+  },
+});
+
+type GlobalRecord = Record<string, unknown>;
+
+const EXTRA_GLOBAL_KEYS = [
+  'Event',
+  'FocusEvent',
+  'InputEvent',
+  'PointerEvent',
+  'UIEvent',
+  'MutationObserver',
+  'DocumentFragment',
+  'SVGElement',
+  'HTMLButtonElement',
+  'HTMLDivElement',
+  'HTMLSelectElement',
+  'HTMLTextAreaElement',
+  'HTMLAnchorElement',
+  'HTMLFormElement',
+  'File',
+  'Blob',
+  'DataTransfer',
+  'DOMException',
+  'sessionStorage',
+  'AbortController',
+  'AbortSignal',
+] as const;
+
+export interface ResizeObserverStubController {
+  observed: Element[];
+  disconnectCount: number;
+  trigger: (target?: Element) => void;
+}
+
+export interface ClipboardStubController {
+  writtenTexts: string[];
+  setFailNext: (fail: boolean) => void;
+  setShouldFail: (fail: boolean) => void;
+}
+
+export interface AnimationFrameStubController {
+  pendingCount: () => number;
+  flush: (timestamp?: number) => void;
+}
+
+export interface FetchStubCall {
+  url: string;
+  init?: RequestInit;
+}
+
+export type FetchStubHandler = (
+  url: string,
+  init?: RequestInit,
+) => Response | Promise<Response> | undefined;
+
+export interface FetchStubController {
+  calls: FetchStubCall[];
+  setHandler: (handler: FetchStubHandler) => void;
+  respondJson: (
+    matcher: string | RegExp,
+    body: unknown,
+    options?: { status?: number; ok?: boolean },
+  ) => void;
+  reset: () => void;
+}
+
+export interface ComponentTestHarness {
+  env: DomTestEnv;
+  window: Window & typeof globalThis;
+  document: Document;
+  matchMedia: MatchMediaStubController;
+  resizeObserver: ResizeObserverStubController;
+  clipboard: ClipboardStubController;
+  animationFrame: AnimationFrameStubController;
+  fetchStub: FetchStubController;
+  cleanup: () => void;
+  flushMicrotasks: (turns?: number) => Promise<void>;
+}
+
+export interface ComponentTestOptions extends DomTestEnvOptions {
+  /** Initial `matchMedia` predicate; defaults to `() => false`. */
+  matchMedia?: (query: string) => boolean;
+  /** Default JSON response status for unmatched `fetch` requests (default 200 `{}`). */
+  defaultFetchStatus?: number;
+  /** Whether to stub `HTMLElement.prototype.getClientRects` so focus-trap visibility checks pass. */
+  stubClientRects?: boolean;
+}
+
+function makeJsonResponse(body: unknown, status = 200): Response {
+  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  return new Response(payload, {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function resolveFetchUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
+}
+
+export function createComponentTestHarness(
+  options: ComponentTestOptions = {},
+): ComponentTestHarness {
+  const env = createDomTestEnv(options);
+  const { window: win, document: doc } = env;
+
+  const savedGlobals = new Map<string, PropertyDescriptor | undefined>();
+  const setGlobal = (key: string, value: unknown) => {
+    if (!savedGlobals.has(key)) {
+      savedGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    }
+    Object.defineProperty(globalThis, key, {
+      value,
+      configurable: true,
+      writable: true,
+      enumerable: true,
+    });
+  };
+
+  const winRecord = win as unknown as GlobalRecord;
+  for (const key of EXTRA_GLOBAL_KEYS) {
+    if (key in winRecord && winRecord[key] !== undefined) {
+      setGlobal(key, winRecord[key]);
+    }
+  }
+
+  // Ensure `getClientRects` returns a visible rect for connected elements when requested
+  // so focus-trap visibility helpers (like OverlayErrorDialog) work deterministically in happy-dom.
+  const shouldStubClientRects = options.stubClientRects ?? true;
+  if (shouldStubClientRects) {
+    const htmlProto = win.HTMLElement.prototype;
+    const origGetClientRects = htmlProto.getClientRects;
+    const stubbedRects = function (this: HTMLElement): DOMRectList {
+      if (this.hidden || this.style.display === 'none' || this.style.visibility === 'hidden') {
+        return [] as unknown as DOMRectList;
+      }
+      const rect = {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 40,
+        top: 0,
+        left: 0,
+        right: 100,
+        bottom: 40,
+        toJSON: () => ({}),
+      } as DOMRect;
+      const list = [rect] as unknown as DOMRectList & { item: (i: number) => DOMRect | null };
+      list.item = (i: number) => (i === 0 ? rect : null);
+      return list;
+    };
+    Object.defineProperty(htmlProto, 'getClientRects', {
+      value: stubbedRects,
+      configurable: true,
+      writable: true,
+    });
+    env.registerCleanup(() => {
+      Object.defineProperty(htmlProto, 'getClientRects', {
+        value: origGetClientRects,
+        configurable: true,
+        writable: true,
+      });
+    });
+  }
+
+  // 1. matchMedia stub
+  const matchMedia = env.stubMatchMedia(options.matchMedia ?? (() => false));
+
+  // 2. ResizeObserver stub
+  const observed: Element[] = [];
+  const callbacks = new Set<ResizeObserverCallback>();
+  const observerInstances = new Set<ResizeObserver>();
+  let disconnectCount = 0;
+
+  class StubResizeObserver implements ResizeObserver {
+    private readonly cb: ResizeObserverCallback;
+    private readonly targets = new Set<Element>();
+
+    constructor(cb: ResizeObserverCallback) {
+      this.cb = cb;
+      callbacks.add(cb);
+      observerInstances.add(this);
+    }
+
+    observe(target: Element): void {
+      this.targets.add(target);
+      if (!observed.includes(target)) {
+        observed.push(target);
+      }
+    }
+
+    unobserve(target: Element): void {
+      this.targets.delete(target);
+    }
+
+    disconnect(): void {
+      disconnectCount += 1;
+      this.targets.clear();
+      callbacks.delete(this.cb);
+      observerInstances.delete(this);
+    }
+  }
+
+  Object.defineProperty(win, 'ResizeObserver', {
+    value: StubResizeObserver,
+    configurable: true,
+    writable: true,
+  });
+  setGlobal('ResizeObserver', StubResizeObserver);
+
+  const resizeObserver: ResizeObserverStubController = {
+    observed,
+    get disconnectCount() {
+      return disconnectCount;
+    },
+    trigger: (target?: Element) => {
+      const resolvedTarget = target ?? observed[0];
+      if (!resolvedTarget) return;
+      const entry = {
+        target: resolvedTarget,
+        contentRect: {
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 48,
+          top: 0,
+          left: 0,
+          right: 320,
+          bottom: 48,
+          toJSON: () => ({}),
+        },
+        borderBoxSize: [],
+        contentBoxSize: [],
+        devicePixelContentBoxSize: [],
+      } as unknown as ResizeObserverEntry;
+      for (const cb of [...callbacks]) {
+        const inst = [...observerInstances][0] ?? new StubResizeObserver(() => {});
+        cb([entry], inst);
+      }
+    },
+  };
+
+  // 3. navigator.clipboard stub
+  const writtenTexts: string[] = [];
+  let shouldFailClipboard = false;
+  let failNextClipboard = false;
+
+  const clipboardImpl = {
+    writeText: async (text: string): Promise<void> => {
+      if (shouldFailClipboard || failNextClipboard) {
+        failNextClipboard = false;
+        throw new Error('Clipboard write denied');
+      }
+      writtenTexts.push(text);
+    },
+    readText: async (): Promise<string> => writtenTexts[writtenTexts.length - 1] ?? '',
+  };
+
+  Object.defineProperty(win.navigator, 'clipboard', {
+    value: clipboardImpl,
+    configurable: true,
+    writable: true,
+  });
+
+  const clipboard: ClipboardStubController = {
+    writtenTexts,
+    setFailNext: (fail: boolean) => {
+      failNextClipboard = fail;
+    },
+    setShouldFail: (fail: boolean) => {
+      shouldFailClipboard = fail;
+    },
+  };
+
+  // 4. Deterministic requestAnimationFrame / cancelAnimationFrame stub
+  let nextRafId = 1;
+  const rafQueue = new Map<number, FrameRequestCallback>();
+
+  const stubRaf = (cb: FrameRequestCallback): number => {
+    const id = nextRafId;
+    nextRafId += 1;
+    rafQueue.set(id, cb);
+    return id;
+  };
+  const stubCancelRaf = (id: number): void => {
+    rafQueue.delete(id);
+  };
+
+  Object.defineProperty(win, 'requestAnimationFrame', {
+    value: stubRaf,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(win, 'cancelAnimationFrame', {
+    value: stubCancelRaf,
+    configurable: true,
+    writable: true,
+  });
+  setGlobal('requestAnimationFrame', stubRaf);
+  setGlobal('cancelAnimationFrame', stubCancelRaf);
+
+  const animationFrame: AnimationFrameStubController = {
+    pendingCount: () => rafQueue.size,
+    flush: (timestamp = 16) => {
+      const pending = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of pending) {
+        cb(timestamp);
+      }
+    },
+  };
+
+  // 4b. Track both window.setTimeout and globalThis.setTimeout so component timers never leak past teardown
+  const pendingWinTimeouts = new Set<ReturnType<typeof setTimeout>>();
+  const nativeSetTimeout = globalThis.setTimeout.bind(globalThis);
+  const nativeClearTimeout = globalThis.clearTimeout.bind(globalThis);
+  const trackedSetTimeout = ((
+    handler: TimerHandler,
+    timeout?: number,
+    ...args: unknown[]
+  ): ReturnType<typeof setTimeout> => {
+    const id = nativeSetTimeout(() => {
+      pendingWinTimeouts.delete(id);
+      if (typeof handler === 'function') {
+        (handler as (...fnArgs: unknown[]) => void)(...args);
+      }
+    }, timeout);
+    pendingWinTimeouts.add(id);
+    return id;
+  }) as unknown as typeof window.setTimeout;
+  const trackedClearTimeout = ((id?: ReturnType<typeof setTimeout>) => {
+    if (id !== undefined) {
+      pendingWinTimeouts.delete(id);
+      nativeClearTimeout(id);
+    }
+  }) as typeof window.clearTimeout;
+
+  Object.defineProperty(win, 'setTimeout', {
+    value: trackedSetTimeout,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(win, 'clearTimeout', {
+    value: trackedClearTimeout,
+    configurable: true,
+    writable: true,
+  });
+  setGlobal('setTimeout', trackedSetTimeout);
+  setGlobal('clearTimeout', trackedClearTimeout);
+
+  // 5. Deterministic offline fetch stub
+  const fetchCalls: FetchStubCall[] = [];
+  const routeOverrides: Array<{
+    matcher: string | RegExp;
+    body: unknown;
+    status: number;
+  }> = [];
+  let customFetchHandler: FetchStubHandler | null = null;
+  const defaultStatus = options.defaultFetchStatus ?? 200;
+
+  const stubFetch: typeof fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = resolveFetchUrl(input);
+    fetchCalls.push({ url, init });
+    if (customFetchHandler) {
+      const handled = await customFetchHandler(url, init);
+      if (handled) return handled;
+    }
+    for (let i = routeOverrides.length - 1; i >= 0; i -= 1) {
+      const route = routeOverrides[i];
+      const matches =
+        typeof route.matcher === 'string' ? url.includes(route.matcher) : route.matcher.test(url);
+      if (matches) {
+        return makeJsonResponse(route.body, route.status);
+      }
+    }
+    return makeJsonResponse({}, defaultStatus);
+  };
+
+  Object.defineProperty(win, 'fetch', {
+    value: stubFetch,
+    configurable: true,
+    writable: true,
+  });
+  setGlobal('fetch', stubFetch);
+
+  const fetchStub: FetchStubController = {
+    calls: fetchCalls,
+    setHandler: (handler: FetchStubHandler) => {
+      customFetchHandler = handler;
+    },
+    respondJson: (matcher, body, opts = {}) => {
+      routeOverrides.push({
+        matcher,
+        body,
+        status: opts.status ?? (opts.ok === false ? 500 : 200),
+      });
+    },
+    reset: () => {
+      fetchCalls.length = 0;
+      routeOverrides.length = 0;
+      customFetchHandler = null;
+    },
+  };
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    rafQueue.clear();
+    for (const id of pendingWinTimeouts) {
+      nativeClearTimeout(id);
+    }
+    pendingWinTimeouts.clear();
+    try {
+      rtlCleanup();
+    } catch {
+      // ensure global teardown still runs even if RTL cleanup throws
+    }
+    env.cleanup();
+    for (const [key, descriptor] of savedGlobals.entries()) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, key, descriptor);
+      } else {
+        delete (globalThis as GlobalRecord)[key];
+      }
+    }
+    savedGlobals.clear();
+  };
+
+  return {
+    env,
+    window: win,
+    document: doc,
+    matchMedia,
+    resizeObserver,
+    clipboard,
+    animationFrame,
+    fetchStub,
+    cleanup,
+    flushMicrotasks: env.flushMicrotasks,
+  };
+}

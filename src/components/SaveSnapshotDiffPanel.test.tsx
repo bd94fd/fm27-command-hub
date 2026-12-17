@@ -1,0 +1,237 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentSaveHistoryPoints } from '../test/componentFixtures';
+import {
+  SAVE_CACHE_STORE,
+  SNAPSHOT_HISTORY_STORE,
+  type DeepJourneyReport,
+  type SaveHistoryPoint,
+} from '../services/saveCache';
+import { SaveSnapshotDiffPanel } from './SaveSnapshotDiffPanel';
+
+/**
+ * Minimal deterministic in-memory IndexedDB stub supporting the `saveCache.ts`
+ * transaction/store/index operations (`get`, `getAll`, `put`, `delete`, `clear`).
+ */
+function installInMemoryIndexedDb(initialSnapshots: SaveHistoryPoint[] = []): () => void {
+  const stores = new Map<string, Map<string, unknown>>([
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+  ]);
+  const snapshotStore = stores.get(SNAPSHOT_HISTORY_STORE)!;
+  for (const snap of initialSnapshots) {
+    snapshotStore.set(snap.cacheKey, structuredClone(snap));
+  }
+
+  function makeRequest<T>(executor: () => T): IDBRequest<T> {
+    const req = {
+      result: undefined as unknown as T,
+      error: null as DOMException | null,
+      onsuccess: null as ((ev: Event) => void) | null,
+      onerror: null as ((ev: Event) => void) | null,
+    };
+    queueMicrotask(() => {
+      try {
+        req.result = executor();
+        req.onsuccess?.({ target: req } as unknown as Event);
+      } catch (err) {
+        req.error = err as DOMException;
+        req.onerror?.({ target: req } as unknown as Event);
+      }
+    });
+    return req as unknown as IDBRequest<T>;
+  }
+
+  function makeObjectStore(name: string) {
+    if (!stores.has(name)) {
+      stores.set(name, new Map());
+    }
+    const map = stores.get(name)!;
+    const keyPath = name === SNAPSHOT_HISTORY_STORE ? 'cacheKey' : 'key';
+    const extractKey = (val: unknown): string => {
+      const rec = val as Record<string, unknown>;
+      return String(rec[keyPath] ?? rec.cacheKey ?? rec.key ?? '');
+    };
+    return {
+      indexNames: { contains: () => true },
+      createIndex: () => ({}),
+      get: (key: string) => makeRequest(() => map.get(String(key))),
+      getAll: () => makeRequest(() => [...map.values()].map((v) => structuredClone(v))),
+      put: (value: unknown) =>
+        makeRequest(() => {
+          const k = extractKey(value);
+          map.set(k, structuredClone(value));
+          return k;
+        }),
+      delete: (key: string) =>
+        makeRequest(() => {
+          map.delete(String(key));
+          return undefined;
+        }),
+      clear: () =>
+        makeRequest(() => {
+          map.clear();
+          return undefined;
+        }),
+      index: () => ({
+        getAll: () => makeRequest(() => [...map.values()].map((v) => structuredClone(v))),
+      }),
+    };
+  }
+
+  const fakeDb = {
+    objectStoreNames: {
+      contains: (name: string) => stores.has(name),
+    },
+    createObjectStore: (name: string) => makeObjectStore(name),
+    transaction: (storeNames: string | string[]) => {
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      const tx = {
+        oncomplete: null as ((ev: Event) => void) | null,
+        onerror: null as ((ev: Event) => void) | null,
+        onabort: null as ((ev: Event) => void) | null,
+        error: null as DOMException | null,
+        objectStore: (name: string) => makeObjectStore(name),
+      };
+      for (const n of names) {
+        if (!stores.has(n)) stores.set(n, new Map());
+      }
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          tx.oncomplete?.({ target: tx } as unknown as Event);
+        });
+      });
+      return tx;
+    },
+    close: () => {},
+  };
+
+  const mockIndexedDb = {
+    open: () => {
+      const req = {
+        result: fakeDb,
+        error: null,
+        onupgradeneeded: null as ((ev: Event) => void) | null,
+        onsuccess: null as ((ev: Event) => void) | null,
+        onerror: null as ((ev: Event) => void) | null,
+      };
+      queueMicrotask(() => {
+        req.onsuccess?.({ target: req } as unknown as Event);
+      });
+      return req;
+    },
+  };
+
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(globalThis, 'indexedDB', {
+    value: mockIndexedDb,
+    configurable: true,
+    writable: true,
+  });
+
+  return () => {
+    if (original) {
+      Object.defineProperty(globalThis, 'indexedDB', original);
+    } else {
+      delete (globalThis as Record<string, unknown>).indexedDB;
+    }
+  };
+}
+
+describe('SaveSnapshotDiffPanel interactive component tests', () => {
+  let harness: ComponentTestHarness;
+  let restoreIdb: (() => void) | null = null;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    harness.fetchStub.respondJson('/api/fm27/journey-report', {
+      headline: 'Strong promotion push',
+      journeyArc: 'Squad rating and points climbed sharply across the winter run.',
+      whatImproved: ['Attacking output rose with Sam Peeters in top form'],
+      whatWorsened: ['Wage spend increased by £1.3K/wk'],
+      thingsToNote: ['Tom De Smet strengthened central midfield depth'],
+      tacticalEvolution: 'Consistent 4-3-3 DM Wide execution.',
+      governanceAndPromisesAudit: 'No active promise risks.',
+      priorityNextActions: ['Lock in key starter renewals'],
+    });
+  });
+
+  afterEach(() => {
+    restoreIdb?.();
+    restoreIdb = null;
+    harness.cleanup();
+  });
+
+  test('renders empty state when no snapshots exist', async () => {
+    restoreIdb = installInMemoryIndexedDb([]);
+
+    render(<SaveSnapshotDiffPanel refreshToken="init-0" />);
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Save-to-Save Journey Report & Progression Archive/));
+    });
+  });
+
+  test('renders snapshot diff, switches selectors/timeline metrics, deletes a snapshot, and clears all with two-tap confirmation', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+    const reports: Array<DeepJourneyReport | null> = [];
+
+    render(
+      <SaveSnapshotDiffPanel
+        refreshToken="init-2"
+        onJourneyReportChange={(report) => {
+          reports.push(report);
+        }}
+      />,
+    );
+
+    // Wait for snapshots to load, diff selectors to mount, and auto-triggered AI briefing to settle
+    const baselineSelect = (await screen.findByLabelText('Baseline snapshot')) as HTMLSelectElement;
+    const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
+    assert.equal(baselineSelect.value, older.cacheKey);
+    assert.equal(comparisonSelect.value, newer.cacheKey);
+    assert.ok(reports.some((r) => r !== null));
+    await screen.findByText('Strong promotion push');
+
+    // Switch timeline metric button
+    fireEvent.click(screen.getByRole('button', { name: 'Player Wages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'League Pos' }));
+
+    // Selecting the same snapshot for From and To shows the same-snapshot guidance
+    fireEvent.change(baselineSelect, { target: { value: newer.cacheKey } });
+    assert.ok(
+      screen.getByText('Select two different saves above to generate the full Journey Report.'),
+    );
+
+    // Restore older baseline
+    fireEvent.change(baselineSelect, { target: { value: older.cacheKey } });
+    assert.ok(screen.getByText('Squad Size'));
+
+    // Delete baseline snapshot drops to single-snapshot view
+    fireEvent.click(screen.getByRole('button', { name: 'Delete baseline snapshot' }));
+    await waitFor(() => {
+      assert.ok(screen.getByText(/1 snapshot stored:/));
+    });
+
+    // Two-tap Clear Snapshots removes remaining snapshot and returns to empty state
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Snapshots' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Clear All' }));
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Save-to-Save Journey Report & Progression Archive/));
+    });
+  });
+});

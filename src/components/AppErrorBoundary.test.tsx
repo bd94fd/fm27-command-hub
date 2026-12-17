@@ -1,0 +1,206 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import React from 'react';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { AppErrorBoundary } from './AppErrorBoundary';
+
+function CrashingChild({
+  shouldThrow,
+  message = 'Render boom',
+}: {
+  shouldThrow: boolean;
+  message?: string;
+}) {
+  if (shouldThrow) {
+    throw new Error(message);
+  }
+  return <div data-testid="healthy-child">Healthy workspace content</div>;
+}
+
+describe('AppErrorBoundary interactive component tests', () => {
+  let harness: ComponentTestHarness;
+  let originalConsoleError: typeof console.error;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    originalConsoleError = console.error;
+    console.error = () => {};
+  });
+
+  afterEach(() => {
+    console.error = originalConsoleError;
+    harness.cleanup();
+  });
+
+  test('inline mode catches thrown child errors, toggles technical details, copies error report, and retries', async () => {
+    let shouldCrash = true;
+    let resetTabCalls = 0;
+
+    function ToggleableCrash() {
+      return <CrashingChild shouldThrow={shouldCrash} message="Corrupted squad record" />;
+    }
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="Squad Workspace"
+        onResetTab={() => {
+          resetTabCalls += 1;
+        }}
+      >
+        <ToggleableCrash />
+      </AppErrorBoundary>,
+    );
+
+    const alertRegion = screen.getByRole('alert');
+    assert.ok(alertRegion);
+    assert.ok(screen.getByText('Squad Workspace encountered an unexpected data issue'));
+
+    // Technical details are collapsed by default and expand on click
+    assert.equal(screen.queryByText('Corrupted squad record'), null);
+    const detailsBtn = screen.getByRole('button', { name: 'Technical details' });
+    assert.equal(detailsBtn.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(detailsBtn);
+    assert.ok(screen.getByText('Corrupted squad record'));
+    assert.equal(
+      screen.getByRole('button', { name: 'Hide technical details' }).getAttribute('aria-expanded'),
+      'true',
+    );
+
+    // Copy Error Report succeeds with stubbed clipboard
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Copied Error Report' }));
+    });
+    assert.equal(harness.clipboard.writtenTexts.length, 1);
+    assert.ok(harness.clipboard.writtenTexts[0].includes('Corrupted squad record'));
+
+    // Copy Error Report failure updates button label
+    harness.clipboard.setFailNext(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Copied Error Report' }));
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Copy Failed — Try Again' }));
+    });
+
+    // Retry resets boundary state, increments key, calls onResetTab, and mounts recovered child
+    shouldCrash = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload View' }));
+    assert.equal(resetTabCalls, 1);
+    assert.ok(screen.getByTestId('healthy-child'));
+    assert.equal(screen.queryByRole('alert'), null);
+  });
+
+  test('inline mode two-tap cache reset supports cancel and confirmed reset with callbacks', async () => {
+    let pauseAutosaveCalls = 0;
+    let cancelPendingRestoreCalls = 0;
+    let reloadCalls = 0;
+
+    // Seed a localStorage entry so we can verify storage teardown runs
+    harness.window.localStorage.setItem('fm27_command_hub_state_v1', '{"seeded":true}');
+
+    // Stub location.reload safely in happy-dom
+    Object.defineProperty(harness.window.location, 'reload', {
+      value: () => {
+        reloadCalls += 1;
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="Hub Workspace"
+        onPauseAutosave={() => {
+          pauseAutosaveCalls += 1;
+        }}
+        onCancelPendingRestore={() => {
+          cancelPendingRestoreCalls += 1;
+        }}
+      >
+        <CrashingChild shouldThrow message="Broken cache entry" />
+      </AppErrorBoundary>,
+    );
+
+    // First tap enters confirmation state without clearing storage yet
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+    assert.ok(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+    const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
+    assert.equal(pauseAutosaveCalls, 0);
+
+    // Cancel exits confirmation state
+    fireEvent.click(cancelBtn);
+    assert.ok(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+    assert.equal(screen.queryByRole('button', { name: 'Cancel' }), null);
+
+    // Confirm two-tap reset clears browser storage, invokes callbacks, and reloads
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
+
+    await waitFor(() => {
+      assert.equal(reloadCalls, 1);
+    });
+    assert.equal(pauseAutosaveCalls, 1);
+    assert.equal(cancelPendingRestoreCalls, 1);
+    assert.equal(harness.window.localStorage.getItem('fm27_command_hub_state_v1'), null);
+  });
+
+  test('overlay mode renders OverlayErrorDialog with Tab/Shift+Tab focus trap, Escape close, and backdrop close', async () => {
+    let closeCalls = 0;
+
+    render(
+      <AppErrorBoundary
+        scopeLabel="Player Detail"
+        mode="overlay"
+        onClose={() => {
+          closeCalls += 1;
+        }}
+      >
+        <CrashingChild shouldThrow message="Overlay render crash" />
+      </AppErrorBoundary>,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.ok(screen.getByText('Player Detail could not load'));
+    assert.equal(harness.document.body.style.overflow, 'hidden');
+
+    // Flush rAF focus guard and verify initial focus landed on first focusable control
+    harness.animationFrame.flush();
+    const closeIconBtn = screen.getByRole('button', { name: 'Close Player Detail' });
+    const closeOverlayBtn = screen.getByRole('button', { name: 'Close Overlay' });
+    assert.equal(harness.document.activeElement, closeIconBtn);
+
+    // Shift+Tab from first focusable wraps to last focusable control
+    fireEvent.keyDown(closeIconBtn, { key: 'Tab', shiftKey: true });
+    assert.equal(harness.document.activeElement, closeOverlayBtn);
+
+    // Tab from last focusable wraps back to first focusable control
+    fireEvent.keyDown(closeOverlayBtn, { key: 'Tab', shiftKey: false });
+    assert.equal(harness.document.activeElement, closeIconBtn);
+
+    // Clicking inside dialog surface does not close overlay
+    fireEvent.click(screen.getByText('Player Detail could not load'));
+    assert.equal(closeCalls, 0);
+
+    // Copy report inside overlay works
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Error Report' }));
+    await waitFor(() => {
+      assert.ok(screen.getByRole('button', { name: 'Copied Error Report' }));
+    });
+
+    // Pressing Escape invokes onClose
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(closeCalls, 1);
+  });
+});
