@@ -10,6 +10,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import type { VerificationTier } from '../data/fm27KnowledgeBase';
+import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 
 export interface MetaScoreMetricProvenance {
   readonly verificationTier: VerificationTier;
@@ -27,15 +28,15 @@ export const META_SCORE_PROVENANCE: Readonly<{
     verificationTier: 'community-benchmark',
     tierLabel: 'Community Benchmark',
     source: 'mavarobli/FMSuperScout',
-    patchStatus: 'FM-Arena baseline (unverified on FM27 27.1.x)',
-    note: 'Adapted from mavarobli/FMSuperScout FM-Arena weights; reference benchmark not yet re-tested on FM27 27.1.x.',
+    patchStatus: `FM-Arena baseline (unverified on FM27 ${VERIFIED_FM27_PATCH})`,
+    note: `Adapted from mavarobli/FMSuperScout FM-Arena weights; reference benchmark not yet re-tested on FM27 ${VERIFIED_FM27_PATCH}.`,
   },
   projectedPotential: {
     verificationTier: 'personal-heuristic',
     tierLabel: 'Personal Heuristic',
     source: 'FM27 Command Hub age-taper uplift model',
-    patchStatus: 'Custom heuristic (unverified on FM27 27.1.x)',
-    note: 'Estimates ceiling from remaining star headroom multiplied by 1.15 and tapered by age (100% to 21, 65% to 24, 25% above 24).',
+    patchStatus: `Custom heuristic (unverified on FM27 ${VERIFIED_FM27_PATCH})`,
+    note: `Estimates ceiling from remaining star headroom multiplied by 1.15 and tapered by age (100% to 21, 65% to 24, 25% above 24); unverified on FM27 ${VERIFIED_FM27_PATCH}.`,
   },
 };
 

@@ -452,7 +452,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
-      'Update 27.1.0 refined attacking transitions, offside timing, short/long passing accuracy, and AMC wide movement (carried forward into 27.1.1).',
+      'Update 27.1.0 refined attacking transitions, offside timing, short/long passing accuracy, and AMC wide movement (carried forward into 27.2.1).',
     keyFacts: [
       'Improved passing and dribbling decision-making during counter-attack transitions.',
       'Reduced frequency of attackers drifting offside, resulting in fewer disallowed goals and cleaner through-ball timing.',
@@ -495,7 +495,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
-      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full-Back aggression, and last-man corner discipline (carried forward into 27.1.1).',
+      'Update 27.1.0 strengthened wide OOP pressing, secondary marker cover, Holding Full-Back aggression, and last-man corner discipline (carried forward into 27.2.1).',
     keyFacts: [
       'Improved OOP pressing in wide areas and increased pressing aggression of the Holding Full-Back role.',
       'Reworked secondary markers covering positions and pressure when defending.',
@@ -519,7 +519,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     id: 'engine-attribute-weights',
     title: 'Match Engine Attribute Weights & Physical Dominance',
     category: 'Attributes & Engine Metrics',
-    patchVerified: 'FM27 27.2.1',
+    patchVerified: META_SCORE_PROVENANCE.metaWeights.patchStatus,
     verificationTier: 'community-benchmark',
     sources: [
       {
@@ -535,10 +535,10 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     ],
     verifiedDate: '2026-12-16',
     introducedInBuild: '27.0.0',
-    lastVerifiedBuild: '27.2.1',
+    lastVerifiedBuild: '27.0.0',
     status: 'active',
     summary:
-      'Community match-engine benchmarks on 27.1.x show physical attributes, condition, and sharpness outweigh raw star labels or minor slider tweaks.',
+      'FM-Arena attribute weights serve as an unverified FM27 reference baseline highlighting physical attributes, condition, and sharpness over raw star labels or minor slider tweaks.',
     keyFacts: [
       `Top outfield Meta Score weights (${META_SCORE_PROVENANCE.metaWeights.tierLabel}, ${META_SCORE_PROVENANCE.metaWeights.source}): ${TOP_OUTFIELD_META_FACT_LIST}.`,
       `Projected potential (Pot) uplift is a ${META_SCORE_PROVENANCE.projectedPotential.tierLabel} (${META_SCORE_PROVENANCE.projectedPotential.verificationTier}) based on remaining star headroom and age taper, not an official FM27 formula.`,

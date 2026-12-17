@@ -19,7 +19,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -28,7 +28,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -50,7 +50,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -59,7 +59,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -80,7 +80,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -89,7 +89,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -111,7 +111,7 @@
         "communication"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -120,7 +120,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -142,7 +142,7 @@
         "concentration"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -151,7 +151,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -173,7 +173,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -182,7 +182,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -205,7 +205,7 @@
         "anticipation"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -214,7 +214,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -237,7 +237,7 @@
         "passing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -246,7 +246,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -268,7 +268,7 @@
         "stamina"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -277,7 +277,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -300,7 +300,7 @@
         "anticipation"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -309,7 +309,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -331,7 +331,7 @@
         "workRate"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -340,7 +340,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -362,7 +362,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -371,7 +371,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -393,7 +393,7 @@
         "heading"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -402,7 +402,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -424,7 +424,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -433,7 +433,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -455,7 +455,7 @@
         "workRate"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -464,7 +464,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -486,7 +486,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -495,7 +495,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -517,7 +517,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -526,7 +526,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -548,7 +548,7 @@
         "pace"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -557,7 +557,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -579,7 +579,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -588,7 +588,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -611,7 +611,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -620,7 +620,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -643,7 +643,7 @@
         "crossing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -652,7 +652,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -675,7 +675,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -684,7 +684,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -706,7 +706,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -715,7 +715,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -737,7 +737,7 @@
         "pace"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -746,7 +746,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -768,7 +768,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -777,7 +777,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -799,7 +799,7 @@
         "vision"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -808,7 +808,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -831,7 +831,7 @@
         "finishing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -840,7 +840,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -863,7 +863,7 @@
         "offTheBall"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -872,7 +872,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -894,7 +894,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -903,7 +903,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -925,7 +925,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -934,7 +934,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -956,7 +956,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -965,7 +965,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -987,7 +987,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -996,7 +996,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1018,7 +1018,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1027,7 +1027,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -1049,7 +1049,7 @@
         "acceleration"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1058,7 +1058,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1080,7 +1080,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1089,7 +1089,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1112,7 +1112,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1121,7 +1121,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1143,7 +1143,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1152,7 +1152,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1174,7 +1174,7 @@
         "workRate"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1183,7 +1183,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1205,7 +1205,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1214,7 +1214,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1236,7 +1236,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1245,7 +1245,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1267,7 +1267,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1276,7 +1276,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1298,7 +1298,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1307,7 +1307,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1329,7 +1329,7 @@
         "acceleration"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1338,7 +1338,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1360,7 +1360,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1369,7 +1369,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1392,7 +1392,7 @@
         "offTheBall"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1401,7 +1401,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1424,7 +1424,7 @@
         "offTheBall"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1433,7 +1433,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1456,7 +1456,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1465,7 +1465,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1488,7 +1488,7 @@
         "finishing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1497,7 +1497,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -1520,7 +1520,7 @@
         "crossing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1529,7 +1529,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1551,7 +1551,7 @@
         "flair"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1560,7 +1560,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1582,7 +1582,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1591,7 +1591,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1613,7 +1613,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1622,7 +1622,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1644,7 +1644,7 @@
         "finishing"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1653,7 +1653,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -1675,7 +1675,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1684,7 +1684,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1706,7 +1706,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1715,7 +1715,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1737,7 +1737,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1746,7 +1746,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1768,7 +1768,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1777,7 +1777,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1799,7 +1799,7 @@
         "anticipation"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1808,7 +1808,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -1830,7 +1830,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1839,7 +1839,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -1861,7 +1861,7 @@
         "anticipation"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1870,7 +1870,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -1892,7 +1892,7 @@
         "firstTouch"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1901,7 +1901,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -1923,7 +1923,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1932,7 +1932,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -1954,7 +1954,7 @@
         "technique"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1963,7 +1963,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -1985,7 +1985,7 @@
         "pace"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -1994,7 +1994,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -2016,7 +2016,7 @@
         "bravery"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2025,7 +2025,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -2047,7 +2047,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2056,7 +2056,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -2078,7 +2078,7 @@
         "composure"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2087,7 +2087,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -2109,7 +2109,7 @@
         "decisions"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2118,7 +2118,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Goalkeeper",
@@ -2140,7 +2140,7 @@
         "communication"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2149,7 +2149,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -2171,7 +2171,7 @@
         "strength"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2180,7 +2180,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Centre-Back",
@@ -2202,7 +2202,7 @@
         "strength"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2211,7 +2211,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -2233,7 +2233,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2242,7 +2242,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Full-Back / Wing-Back",
@@ -2264,7 +2264,7 @@
         "pace"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2273,7 +2273,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Defensive Midfielder",
@@ -2295,7 +2295,7 @@
         "teamwork"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2304,7 +2304,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Central Midfielder",
@@ -2326,7 +2326,7 @@
         "marking"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2335,7 +2335,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -2357,7 +2357,7 @@
         "tackling"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2366,7 +2366,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Attacking Midfielder",
@@ -2388,7 +2388,7 @@
         "stamina"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2397,7 +2397,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Wide Midfielder / Winger",
@@ -2419,7 +2419,7 @@
         "acceleration"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2428,7 +2428,7 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   },
   {
     "positionGroup": "Striker",
@@ -2450,7 +2450,7 @@
         "aggression"
       ]
     },
-    "patchVerified": "FM27 27.1.1",
+    "patchVerified": "FM27 27.2.1",
     "verificationTier": "community-benchmark",
     "sources": [
       {
@@ -2459,6 +2459,6 @@
         "retrievedAt": "2026-12-16"
       }
     ],
-    "lastVerifiedBuild": "27.1.1"
+    "lastVerifiedBuild": "27.2.1"
   }
 ]

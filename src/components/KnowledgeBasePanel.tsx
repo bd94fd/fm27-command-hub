@@ -23,6 +23,7 @@ import {
   verifyFm27Accuracy,
   type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
+import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 import { PlayerRecord } from '../types/fm27';
 import {
   isBuildAtOrAfter,
@@ -314,7 +315,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 <p className="text-xs text-slate-400">
                   {activeCompatibility
                     ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
-                    : 'Verified through FM27 27.2.1 · Pure IP/OOP role catalogue (zero legacy duties)'}
+                    : `Verified through FM27 ${VERIFIED_FM27_PATCH} · Pure IP/OOP role catalogue (zero legacy duties)`}
                 </p>
               </div>
             </div>
@@ -643,8 +644,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             </StatusBadge>
                           </div>
                           <span className="type-meta font-mono text-slate-400">
-                            v{entry.introducedInBuild}–{entry.lastVerifiedBuild} · Verified{' '}
-                            {entry.verifiedDate}
+                            {entry.patchVerified} · v{entry.introducedInBuild}–
+                            {entry.lastVerifiedBuild} · Verified {entry.verifiedDate}
                           </span>
                         </div>
                         {isDeprecatedForBuild && (
