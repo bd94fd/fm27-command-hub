@@ -44,6 +44,7 @@ jobs:
       PYTHONPYCACHEPREFIX: /tmp/fm27-pycache
       FMSAVE_PYTHON: /tmp/fmsave-venv/bin/python3
       FM27_REQUIRE_FMSAVE: '1'
+      FM27_COVERAGE_SUMMARY_PATH: /tmp/fm27-coverage-summary.json
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -83,6 +84,18 @@ jobs:
 
       - name: Run verification gate
         run: npm run verify:gate -- --browser=browser-e2e
+
+      - name: Publish tiered coverage summary
+        if: always()
+        run: |
+          if [ -f "$FM27_COVERAGE_SUMMARY_PATH" ]; then
+            node --input-type=module -e "
+              import { appendFileSync, readFileSync } from 'node:fs';
+              import { formatCoverageStepSummaryMarkdown } from './scripts/lib/coverage-gate.mjs';
+              const evaluation = JSON.parse(readFileSync(process.env.FM27_COVERAGE_SUMMARY_PATH, 'utf8'));
+              appendFileSync(process.env.GITHUB_STEP_SUMMARY, formatCoverageStepSummaryMarkdown(evaluation) + '\n');
+            "
+          fi
 
       - name: Run offline AI Analyst eval smoke check
         run: npm run smoke:analyst-eval

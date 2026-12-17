@@ -295,7 +295,7 @@ async function main() {
       out
         .split(/\r?\n/)
         .map((line) => line.trim())
-        .filter((line) => /^(?:Coverage:|PASS:|FAIL:)/.test(line))
+        .filter((line) => /^(?:Coverage:|Coverage \(|PASS:|FAIL:|WARN:)/.test(line))
         .join(' | '),
   );
   runSyncStep(++step, totalSteps, 'build (vite build)', 'npm', ['run', 'build'], (out) => {
