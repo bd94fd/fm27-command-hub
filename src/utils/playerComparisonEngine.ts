@@ -14,6 +14,7 @@ import {
 } from './comparisonPlayerNormalizer';
 import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
 import { type CanonicalFmPositionCode, parseFmPositions } from './fmPositionParser';
+import { filterBroadCohort } from './percentileCohort';
 
 export type ComparisonChartMode = 'radar' | 'pizza' | 'bars';
 
@@ -268,13 +269,14 @@ export function buildMultiPlayerComparison(
   const radarSpecs = isGk ? GK_RADAR_SPECS : OUTFIELD_RADAR_SPECS;
   const pizzaSpecs = getPizzaSpecsForPosition(primaryPos);
   const barSpecs = isGk ? GK_BAR_SPECS : OUTFIELD_BAR_SPECS;
+  const cohortBaseline = squadBaseline ? filterBroadCohort(squadBaseline, isGk) : undefined;
 
   return {
     players,
     colors: players.map((_, i) => COMPARISON_PALETTE[i % COMPARISON_PALETTE.length]),
     isGk,
-    radarAxes: buildPoints(radarSpecs, players, squadBaseline),
-    pizzaSlices: buildPoints(pizzaSpecs, players, squadBaseline),
-    barMetrics: buildPoints(barSpecs, players, squadBaseline),
+    radarAxes: buildPoints(radarSpecs, players, cohortBaseline),
+    pizzaSlices: buildPoints(pizzaSpecs, players, cohortBaseline),
+    barMetrics: buildPoints(barSpecs, players, cohortBaseline),
   };
 }

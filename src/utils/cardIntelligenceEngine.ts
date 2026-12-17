@@ -18,6 +18,7 @@ import {
 } from './recruitmentHelpers';
 import { TransferActionVerdict } from './transferAudit';
 import { classifyPositionGroup } from './positionGroup';
+import { selectPositionPeerCohort } from './percentileCohort';
 import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
 
 export interface PercentilePizzaSlice {
@@ -117,14 +118,12 @@ export function computePositionPercentilePizza(
   squadPool: PlayerRecord[],
   divisionBenchmarks?: DivisionBenchmarks | null,
 ): PercentilePizzaSlice[] {
-  const group = classifyPositionGroup(player.position, { wingersAsForward: true });
+  const { positionGroup: group, peers } = selectPositionPeerCohort(player, squadPool, {
+    minGroupSize: 3,
+    wingersAsForward: true,
+  });
   const specs = PIZZA_SPECS[group];
   const divMedianAttrs = divisionBenchmarks?.byPositionGroup?.[group]?.medianAttributes;
-
-  const sameGroupPeers = squadPool.filter(
-    (p) => classifyPositionGroup(p.position, { wingersAsForward: true }) === group,
-  );
-  const peers = sameGroupPeers.length >= 3 ? sameGroupPeers : squadPool;
 
   return specs.map((spec) => {
     const attrKey = String(spec.key);
