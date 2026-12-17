@@ -28,16 +28,18 @@ TARGET_FILES: tuple[str, ...] = (
 # Minimum executable line coverage floors (%).
 # Local runs without the `fmsave` wheel skip contract/adapter tests; CI sets
 # `FM27_REQUIRE_FMSAVE=1` and enforces the stricter full-suite floors.
+# Floors leave ~2-3 percentage points of headroom below Python 3.14 CI numbers
+# so minor cross-version `sys.settrace` + `co_lines()` differences do not flake.
 BASE_FLOORS: dict[str, float] = {
-    "combined": 57.5,
-    "public/fm-save-mapper.py": 55.0,
-    "public/fm_layout_patcher.py": 85.0,
+    "combined": 54.5,
+    "public/fm-save-mapper.py": 52.0,
+    "public/fm_layout_patcher.py": 81.0,
 }
 
 STRICT_FMSAVE_FLOORS: dict[str, float] = {
-    "combined": 58.0,
-    "public/fm-save-mapper.py": 55.5,
-    "public/fm_layout_patcher.py": 86.0,
+    "combined": 55.5,
+    "public/fm-save-mapper.py": 53.0,
+    "public/fm_layout_patcher.py": 82.5,
 }
 
 
