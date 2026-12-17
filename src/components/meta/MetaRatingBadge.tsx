@@ -60,6 +60,7 @@ const isSmallViewport = (): boolean => matchesMedia('(max-width: 639px)');
 const supportsHover = (): boolean => matchesMedia('(hover: hover) and (pointer: fine)');
 
 const POPOVER_WIDTH = 360;
+export const HOVER_CLOSE_DELAY_MS = 180;
 
 const MetaExplainer: React.FC<{
   player: PlayerRecord;
@@ -227,11 +228,34 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelScheduledClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
 
   const close = useCallback(() => {
+    cancelScheduledClose();
     setOpen(false);
     setPinned(false);
-  }, []);
+  }, [cancelScheduledClose]);
+
+  const scheduleClose = useCallback(() => {
+    if (!supportsHover() || pinned) return;
+    cancelScheduledClose();
+    closeTimerRef.current = setTimeout(() => {
+      closeTimerRef.current = null;
+      if (typeof document !== 'undefined' && panelRef.current?.contains(document.activeElement)) {
+        return;
+      }
+      close();
+    }, HOVER_CLOSE_DELAY_MS);
+  }, [pinned, cancelScheduledClose, close]);
+
+  useEffect(() => () => cancelScheduledClose(), [cancelScheduledClose]);
 
   const openFromAnchor = useCallback(() => {
     if (isSmallViewport()) {
@@ -300,16 +324,19 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
             close();
             return;
           }
+          cancelScheduledClose();
           openFromAnchor();
           setPinned(true);
         }}
         onMouseEnter={() => {
-          if (!supportsHover() || open) return;
+          if (!supportsHover()) return;
+          cancelScheduledClose();
+          if (open) return;
           openFromAnchor();
         }}
         onMouseLeave={() => {
           if (!supportsHover() || pinned) return;
-          close();
+          scheduleClose();
         }}
         className={`rounded-md border px-2.5 sm:px-2 py-0.5 min-h-[44px] desktop-shell:min-h-[26px] text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 transition ${getStatusInteractiveBadgeClass(
           getMetaTierTone(meta.tier),
@@ -332,6 +359,8 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
               role="dialog"
               tabIndex={-1}
               aria-label="About the Meta rating"
+              onMouseEnter={supportsHover() ? cancelScheduledClose : undefined}
+              onMouseLeave={supportsHover() ? scheduleClose : undefined}
               style={{ position: 'fixed', top: position.top, left: position.left, width }}
               className="z-[70] max-h-[70vh] overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 shadow-2xl p-3.5 focus:outline-none"
             >
