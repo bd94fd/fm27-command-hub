@@ -80,7 +80,9 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
         ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
         : dur?.label === 'Manage Load' || dur?.label === 'Low Sharpness'
           ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-          : 'bg-rose-500/15 border-rose-500/35 text-rose-300';
+          : dur?.label === 'Unrated'
+            ? 'bg-slate-800 border-slate-700 text-slate-300'
+            : 'bg-rose-500/15 border-rose-500/35 text-rose-300';
 
   return (
     <div
@@ -183,7 +185,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               <span
                 className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${durToneClass}`}
               >
-                {dur.label} · Sta {dur.stamina} / NF {dur.naturalFitness}
+                {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
               </span>
               {dur.sharpness !== null && (
                 <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>
@@ -223,7 +225,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
             <span
               className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${durToneClass}`}
             >
-              {dur.label} · Sta {dur.stamina} / NF {dur.naturalFitness}
+              {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
             </span>
             {dur.sharpness !== null && (
               <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>

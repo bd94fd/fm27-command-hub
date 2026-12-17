@@ -8,6 +8,7 @@ import type { ActiveSuspensionRecord } from '../types/fmSave';
 import {
   computeDurabilityProfile,
   isSuspensionActiveForCompetition,
+  type PlayerDurabilityProfile,
   type SolvedSlot,
 } from './bestXiSolver';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
@@ -239,8 +240,8 @@ export interface BenchRailEntry {
   player: PlayerRecord;
   isGoalkeeper: boolean;
   isSurplus: boolean;
-  stamina: number;
-  durabilityLabel: 'Ironman' | 'Durable' | 'Manage Load' | 'Low Sharpness' | 'Injury-Prone';
+  stamina: number | null;
+  durabilityLabel: PlayerDurabilityProfile['label'];
   cupBanOnly: boolean;
 }
 
@@ -307,8 +308,8 @@ export function buildBenchRailPlayers(
     // First-team squad (slot 0 / undefined) ahead of reserves/youth unless higher ability
     const aUnit = a.player.teamSlot === undefined || a.player.teamSlot === 0 ? 0 : 1;
     const bUnit = b.player.teamSlot === undefined || b.player.teamSlot === 0 ? 0 : 1;
-    const scoreA = (a.player.ability || 0) * 18 + a.stamina * 0.45 - aUnit * 3;
-    const scoreB = (b.player.ability || 0) * 18 + b.stamina * 0.45 - bUnit * 3;
+    const scoreA = (a.player.ability || 0) * 18 + (a.stamina ?? 0) * 0.45 - aUnit * 3;
+    const scoreB = (b.player.ability || 0) * 18 + (b.stamina ?? 0) * 0.45 - bUnit * 3;
     if (Math.abs(scoreB - scoreA) > 0.01) return scoreB - scoreA;
     return a.player.name.localeCompare(b.player.name);
   };

@@ -409,8 +409,173 @@ test('computeDurabilityProfile scores long-term Stamina, Natural Fitness, Sharpn
   const dIron = computeDurabilityProfile(ironman);
   const dFragile = computeDurabilityProfile(fragile);
   assert.equal(dIron.label, 'Ironman');
+  assert.equal(dIron.stamina, 16);
+  assert.equal(dIron.naturalFitness, 15);
+  assert.equal(dIron.summary, 'Sta 16 · NatFit 15 · Sharp 92%');
   assert.equal(dFragile.label, 'Injury-Prone');
   assert.ok(dIron.score > dFragile.score + 20);
+});
+
+test('computeDurabilityProfile returns Unrated and null physicals for missing or zero attributes', () => {
+  const missingAttrs = makePlayer('missing', 'Benoit Laurent', 'ST', {
+    sharpness: 94,
+    attributes: undefined,
+  });
+  const zeroAttrs = makePlayer('zeros', 'Zero Physicals', 'MC', {
+    sharpness: undefined,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 0,
+      naturalFitness: 0,
+      jumpingReach: 10,
+      determination: 10,
+      passing: 12,
+      finishing: 10,
+      tackling: 10,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 12,
+    },
+  });
+
+  const dMissing = computeDurabilityProfile(missingAttrs);
+  assert.equal(dMissing.label, 'Unrated');
+  assert.equal(dMissing.stamina, null);
+  assert.equal(dMissing.naturalFitness, null);
+  assert.equal(dMissing.sharpness, 94);
+  assert.equal(dMissing.score, 94);
+  assert.equal(dMissing.summary, 'Sta -- · NatFit -- · Sharp 94%');
+
+  const dZero = computeDurabilityProfile(zeroAttrs);
+  assert.equal(dZero.label, 'Unrated');
+  assert.equal(dZero.stamina, null);
+  assert.equal(dZero.naturalFitness, null);
+  assert.equal(dZero.sharpness, null);
+  assert.equal(dZero.score, 50);
+  assert.equal(dZero.summary, 'Sta -- · NatFit -- · Sharp --');
+});
+
+test('computeDurabilityProfile handles partial attributes and preserves Injury-Prone / Low Sharpness flags', () => {
+  const lowStaOnly = makePlayer('low-sta', 'Low Sta Partial', 'MC', {
+    sharpness: 88,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 9,
+      naturalFitness: 0,
+      jumpingReach: 10,
+      determination: 10,
+      passing: 12,
+      finishing: 10,
+      tackling: 10,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 12,
+    },
+  });
+  const highStaOnly = makePlayer('high-sta', 'High Sta Partial', 'MC', {
+    sharpness: 88,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 15,
+      naturalFitness: 0,
+      jumpingReach: 10,
+      determination: 10,
+      passing: 12,
+      finishing: 10,
+      tackling: 10,
+      firstTouch: 12,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 12,
+    },
+  });
+  const lowNfOnly = makePlayer('low-nf', 'Low NatFit Partial', 'DC', {
+    sharpness: 85,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 0,
+      naturalFitness: 8,
+      jumpingReach: 12,
+      determination: 12,
+      passing: 11,
+      finishing: 8,
+      tackling: 13,
+      firstTouch: 11,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 10,
+    },
+  });
+  const injuryProneMissing = makePlayer('inj-missing', 'Glass Unrated', 'AMR', {
+    sharpness: 90,
+    scoutBadges: ['Injury-Prone'],
+    attributes: undefined,
+  });
+  const lowSharpMissing = makePlayer('sharp-missing', 'Rusty Unrated', 'ST', {
+    sharpness: 55,
+    attributes: undefined,
+  });
+  const validManageLoad = makePlayer('manage-load', 'Low Engine Mid', 'MC', {
+    sharpness: 86,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 10,
+      naturalFitness: 12,
+      jumpingReach: 10,
+      determination: 12,
+      passing: 13,
+      finishing: 10,
+      tackling: 11,
+      firstTouch: 13,
+      decisions: 12,
+      workRate: 12,
+      offTheBall: 12,
+    },
+  });
+
+  const dLowSta = computeDurabilityProfile(lowStaOnly);
+  assert.equal(dLowSta.label, 'Manage Load');
+  assert.equal(dLowSta.stamina, 9);
+  assert.equal(dLowSta.naturalFitness, null);
+  assert.equal(dLowSta.summary, 'Sta 9 · NatFit -- · Sharp 88%');
+
+  const dHighSta = computeDurabilityProfile(highStaOnly);
+  assert.equal(dHighSta.label, 'Durable');
+  assert.equal(dHighSta.stamina, 15);
+  assert.equal(dHighSta.naturalFitness, null);
+  assert.equal(dHighSta.summary, 'Sta 15 · NatFit -- · Sharp 88%');
+  assert.ok(dHighSta.score > dLowSta.score);
+
+  const dLowNf = computeDurabilityProfile(lowNfOnly);
+  assert.equal(dLowNf.label, 'Manage Load');
+  assert.equal(dLowNf.stamina, null);
+  assert.equal(dLowNf.naturalFitness, 8);
+  assert.equal(dLowNf.summary, 'Sta -- · NatFit 8 · Sharp 85%');
+
+  const dInjMissing = computeDurabilityProfile(injuryProneMissing);
+  assert.equal(dInjMissing.label, 'Injury-Prone');
+  assert.equal(dInjMissing.stamina, null);
+  assert.equal(dInjMissing.naturalFitness, null);
+  assert.equal(dInjMissing.summary, 'Sta -- · NatFit -- · Sharp 90% · Injury-Prone');
+
+  const dLowSharp = computeDurabilityProfile(lowSharpMissing);
+  assert.equal(dLowSharp.label, 'Low Sharpness');
+  assert.equal(dLowSharp.stamina, null);
+  assert.equal(dLowSharp.naturalFitness, null);
+  assert.equal(dLowSharp.summary, 'Sta -- · NatFit -- · Sharp 55%');
+
+  const dManageLoad = computeDurabilityProfile(validManageLoad);
+  assert.equal(dManageLoad.label, 'Manage Load');
+  assert.equal(dManageLoad.stamina, 10);
+  assert.equal(dManageLoad.naturalFitness, 12);
+  assert.equal(dManageLoad.summary, 'Sta 10 · NatFit 12 · Sharp 86%');
 });
 
 test('solveBestXi prefers adjacent DM/FB cover at CB instead of putting a pure striker at CB', () => {
