@@ -44,8 +44,6 @@ if _THIS_DIR and _THIS_DIR not in sys.path:
 
 try:
     import fm_layout_patcher as _layout_patcher
-
-    _layout_patcher.apply_fmsave_runtime_patches()
 except (ImportError, AttributeError):
     _layout_patcher = None  # type: ignore[assignment]
 
@@ -54,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=62"
+MAPPER_CACHE_BUSTER = "?v=63"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
