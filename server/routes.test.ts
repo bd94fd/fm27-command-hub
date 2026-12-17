@@ -7,7 +7,7 @@ import path from 'node:path';
 import express from 'express';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
-import { AnalystTimeoutError, GeminiService } from './geminiService.ts';
+import { AnalystOverloadError, AnalystTimeoutError, GeminiService } from './geminiService.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
   buildPythonSubprocessEnv,
@@ -3006,5 +3006,325 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
 
     assert.ok(captured[2].systemInstruction.includes('Patch 27.1.1'));
     assert.ok(captured[2].userText.includes('FM27 Patch 27.1.1'));
+  });
+
+  it('R408: rejects prompts exceeding maxAggregatePromptChars via rejectIfPromptOverBudget with HTTP 413 across all AI routes', async () => {
+    const baseConfig = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const config = {
+      ...baseConfig,
+      maxAggregatePromptChars: 120,
+    };
+    let generateCalls = 0;
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async () => {
+      generateCalls += 1;
+      return { text: '{}' };
+    }) as unknown as typeof geminiService.generateContent;
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const screenshotRes = await fetch(`${srv.baseUrl}/api/fm27/analyze-screenshot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'FC',
+        notes: 'x'.repeat(50),
+      }),
+    });
+    assert.equal(screenshotRes.status, 413);
+    assert.match(
+      String(((await screenshotRes.json()) as { error?: string }).error),
+      /Combined prompt text exceeds the 120-character limit/i,
+    );
+
+    const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'FC',
+        message: 'x'.repeat(20),
+        liveAppContext: 'y'.repeat(20),
+      }),
+    });
+    assert.equal(chatRes.status, 413);
+    assert.match(
+      String(((await chatRes.json()) as { error?: string }).error),
+      /Combined prompt text exceeds the 120-character limit/i,
+    );
+
+    const debriefRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'FC',
+        matchSummary: { result: 'W' },
+      }),
+    });
+    assert.equal(debriefRes.status, 413);
+    assert.match(
+      String(((await debriefRes.json()) as { error?: string }).error),
+      /Combined prompt text exceeds the 120-character limit/i,
+    );
+
+    const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'FC',
+        journeySummary: { fromDate: '2026-09-01' },
+      }),
+    });
+    assert.equal(journeyRes.status, 413);
+    assert.match(
+      String(((await journeyRes.json()) as { error?: string }).error),
+      /Combined prompt text exceeds the 120-character limit/i,
+    );
+
+    assert.equal(
+      generateCalls,
+      0,
+      'rejectIfPromptOverBudget must short-circuit before calling Gemini',
+    );
+  });
+
+  it('R408: maps respondFailure errors to HTTP 504, 429, 503, and 500 across AI routes', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '50',
+    } as NodeJS.ProcessEnv);
+    let nextError: unknown = new Error('boom');
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async () => {
+      throw nextError;
+    }) as typeof geminiService.generateContent;
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const cases: Array<{
+      label: string;
+      route: string;
+      body: Record<string, unknown>;
+      error: unknown;
+      expectedStatus: number;
+    }> = [
+      {
+        label: 'AnalystTimeoutError -> 504',
+        route: '/api/fm27/analyze-screenshot',
+        body: { clubName: 'KVV Zelzate', notes: 'Timeout test' },
+        error: new AnalystTimeoutError(30_000),
+        expectedStatus: 504,
+      },
+      {
+        label: 'AnalystOverloadError(429) -> 429',
+        route: '/api/fm27/tactical-chat',
+        body: { clubName: 'KVV Zelzate', message: 'Quota overload test' },
+        error: new AnalystOverloadError('Quota exceeded', 429),
+        expectedStatus: 429,
+      },
+      {
+        label: 'AnalystOverloadError(503) -> 503',
+        route: '/api/fm27/match-debrief',
+        body: { clubName: 'KVV Zelzate', matchSummary: { result: 'W' } },
+        error: new AnalystOverloadError('Model busy', 503),
+        expectedStatus: 503,
+      },
+      {
+        label: 'Raw transient quota error -> 429',
+        route: '/api/fm27/journey-report',
+        body: { clubName: 'KVV Zelzate', journeySummary: { fromDate: '2026-09-01' } },
+        error: Object.assign(new Error('429 RESOURCE_EXHAUSTED quota'), { status: 429 }),
+        expectedStatus: 429,
+      },
+      {
+        label: 'Raw transient 503 error -> 503',
+        route: '/api/fm27/tactical-chat',
+        body: { clubName: 'KVV Zelzate', message: 'Transient 503 test' },
+        error: Object.assign(new Error('503 Service Unavailable'), { status: 503 }),
+        expectedStatus: 503,
+      },
+      {
+        label: 'Generic unexpected error -> 500',
+        route: '/api/fm27/analyze-screenshot',
+        body: { clubName: 'KVV Zelzate', notes: 'Generic 500 test' },
+        error: new Error('Unexpected upstream crash'),
+        expectedStatus: 500,
+      },
+    ];
+
+    for (const tc of cases) {
+      nextError = tc.error;
+      const res = await fetch(`${srv.baseUrl}${tc.route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tc.body),
+      });
+      assert.equal(res.status, tc.expectedStatus, tc.label);
+      const json = (await res.json()) as { error?: string };
+      assert.equal(typeof json.error, 'string', `${tc.label} must return JSON error string`);
+      assert.ok((json.error ?? '').length > 0, `${tc.label} error string must be non-empty`);
+    }
+  });
+
+  it('R408: returns HTTP 502 when upstream AI returns malformed or empty JSON on all four AI routes', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '50',
+    } as NodeJS.ProcessEnv);
+    let nextResponseText: string | undefined = 'not valid json {{{';
+    const geminiService = new GeminiService({ config });
+    geminiService.generateContent = (async () => ({
+      text: nextResponseText,
+    })) as unknown as typeof geminiService.generateContent;
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const routes: Array<{
+      path: string;
+      body: Record<string, unknown>;
+      expectedError: RegExp;
+    }> = [
+      {
+        path: '/api/fm27/analyze-screenshot',
+        body: { clubName: 'KVV Zelzate', notes: 'Check match' },
+        expectedError: /malformed JSON/i,
+      },
+      {
+        path: '/api/fm27/tactical-chat',
+        body: { clubName: 'KVV Zelzate', message: 'Check shape' },
+        expectedError: /malformed JSON/i,
+      },
+      {
+        path: '/api/fm27/match-debrief',
+        body: { clubName: 'KVV Zelzate', matchSummary: { opponent: 'Knokke', result: 'W' } },
+        expectedError: /malformed debrief JSON/i,
+      },
+      {
+        path: '/api/fm27/journey-report',
+        body: { clubName: 'KVV Zelzate', journeySummary: { fromDate: '2026-09-01' } },
+        expectedError: /malformed Journey Briefing JSON/i,
+      },
+    ];
+
+    for (const r of routes) {
+      nextResponseText = 'not valid json {{{';
+      const malformedRes = await fetch(`${srv.baseUrl}${r.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(r.body),
+      });
+      assert.equal(malformedRes.status, 502, `${r.path} must return 502 on malformed JSON`);
+      const malformedJson = (await malformedRes.json()) as { error?: string };
+      assert.match(String(malformedJson.error), r.expectedError);
+
+      // Also cover undefined response.text fallback (`response.text ?? ''`)
+      nextResponseText = undefined;
+      const emptyRes = await fetch(`${srv.baseUrl}${r.path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(r.body),
+      });
+      assert.equal(emptyRes.status, 502, `${r.path} must return 502 on empty/undefined text`);
+    }
+  });
+
+  it('R408: enforces HTTP 400 invalid shapes and HTTP 413 oversized payloads on /fm27/client-error and /fm27/usage', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      RATE_LIMIT_MAX_REQUESTS: '50',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({ config, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // /fm27/client-error invalid shapes -> 400
+    for (const badBody of [{}, { report: null }, { report: [] }, { report: 'bad' }]) {
+      const res = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(badBody),
+      });
+      assert.equal(res.status, 400);
+      assert.match(
+        String(((await res.json()) as { error?: string }).error),
+        /structured error report is required/i,
+      );
+    }
+
+    // /fm27/client-error serialized report > 64,000 chars (under 128 KB JSON parser limit) -> 413
+    const oversizedReportRes = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        report: {
+          error: { name: 'Error', message: 'x'.repeat(65_000) },
+        },
+      }),
+    });
+    assert.equal(oversizedReportRes.status, 413);
+    assert.match(
+      String(((await oversizedReportRes.json()) as { error?: string }).error),
+      /error report is too large/i,
+    );
+
+    // /fm27/usage invalid shapes -> 400
+    for (const badBody of [{}, { events: 'bad' }, { events: [] }]) {
+      const res = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(badBody),
+      });
+      assert.equal(res.status, 400);
+      assert.match(
+        String(((await res.json()) as { error?: string }).error),
+        /Send between 1 and 20 usage events/i,
+      );
+    }
+
+    // /fm27/usage serialized events > 8,000 chars (under 32 KB JSON parser limit) -> 413
+    const oversizedUsageRes = await fetch(`${srv.baseUrl}/api/fm27/usage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        events: [
+          {
+            v: 1,
+            name: 'section_view',
+            section: 'hub',
+            padding: 'x'.repeat(8_200),
+          },
+        ],
+      }),
+    });
+    assert.equal(oversizedUsageRes.status, 413);
+    assert.match(
+      String(((await oversizedUsageRes.json()) as { error?: string }).error),
+      /usage events are too large/i,
+    );
+
+    // /fm27/journey-report missing journeySummary -> 400
+    const missingJourneyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clubName: 'KVV Zelzate' }),
+    });
+    assert.equal(missingJourneyRes.status, 400);
+    assert.match(
+      String(((await missingJourneyRes.json()) as { error?: string }).error),
+      /journeySummary object is required/i,
+    );
+
+    // /fm27/tactical-chat invalid reasoningMode -> 400
+    const badModeRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Hello', reasoningMode: 'invalid_mode' }),
+    });
+    assert.equal(badModeRes.status, 400);
   });
 });
