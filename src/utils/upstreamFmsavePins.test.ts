@@ -140,7 +140,7 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   );
   assert.match(reportDriftJob, /timeout-minutes:\s*5/);
   assert.match(reportDriftJob, /permissions:\s*\n\s*issues:\s*write/);
-  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v7/);
+  assert.match(reportDriftJob, /uses:\s*actions\/download-artifact@v8/);
   assert.match(reportDriftJob, /upstream-report\.json/);
 
   const watchedRepos = readWatchlistRepos(process.cwd());

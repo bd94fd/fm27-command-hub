@@ -107,13 +107,13 @@ jobs:
     steps:
       - name: Download upstream report artifact
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: upstream-report
 
       - name: Upsert upstream drift and link-health alert issues
         if: ${{ needs.upstream-check.outputs.has_report == 'true' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
@@ -259,13 +259,13 @@ jobs:
 
       - name: Download KB sources report artifact
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: kb-sources-report
 
       - name: Upsert drift alert issue when KB source URLs fail liveness verification
         if: ${{ needs.upstream-check.outputs.has_kb_report == 'true' }}
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
