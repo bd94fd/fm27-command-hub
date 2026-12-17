@@ -20,6 +20,10 @@ test('parseNavigationParams reads a panel it recognises', () => {
     tab: 'tactics',
     panel: 'setpieces',
   });
+  assert.deepEqual(parseNavigationParams('?tab=sync&panel=league'), {
+    tab: 'sync',
+    panel: 'league',
+  });
   assert.deepEqual(parseNavigationParams('?tab=sync&panel=finances'), {
     tab: 'sync',
     panel: 'finances',

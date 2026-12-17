@@ -10,22 +10,30 @@ export const NAV_TABS = ['sync', 'squad', 'tactics', 'recruitment', 'matches', '
 
 export type NavTab = (typeof NAV_TABS)[number];
 
-export const HUB_PANELS = ['analyst', 'finances', 'journey', 'quality'] as const;
+export const HUB_PANELS = ['analyst', 'league', 'finances', 'journey', 'quality'] as const;
 export type HubPanel = (typeof HUB_PANELS)[number];
 
 export const TACTICS_PANELS = ['pitch', 'prep', 'setpieces'] as const;
 export type TacticsPanel = (typeof TACTICS_PANELS)[number];
 
 /** URL panel id to the id AutoSyncWorkspace uses internally. */
-export const HUB_PANEL_TO_VIEW: Record<HubPanel, 'chat' | 'finances' | 'journey' | 'data'> = {
+export const HUB_PANEL_TO_VIEW: Record<
+  HubPanel,
+  'chat' | 'league' | 'finances' | 'journey' | 'data'
+> = {
   analyst: 'chat',
+  league: 'league',
   finances: 'finances',
   journey: 'journey',
   quality: 'data',
 };
 
-export const VIEW_TO_HUB_PANEL: Record<'chat' | 'finances' | 'journey' | 'data', HubPanel> = {
+export const VIEW_TO_HUB_PANEL: Record<
+  'chat' | 'league' | 'finances' | 'journey' | 'data',
+  HubPanel
+> = {
   chat: 'analyst',
+  league: 'league',
   finances: 'finances',
   journey: 'journey',
   data: 'quality',

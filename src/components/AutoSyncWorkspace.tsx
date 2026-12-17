@@ -135,13 +135,18 @@ const NextMatchBriefingCard = lazy(() =>
     default: m.NextMatchBriefingCard,
   })),
 );
-type MobileHubView = 'chat' | 'finances' | 'journey' | 'data';
+type MobileHubView = 'chat' | 'league' | 'finances' | 'journey' | 'data';
 import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
 
 const HubFinancesPanel = lazy(() =>
   import('./analyst/HubFinancesPanel').then((m) => ({
     default: m.HubFinancesPanel,
+  })),
+);
+const LeagueReportPanel = lazy(() =>
+  import('./LeagueReportPanel').then((m) => ({
+    default: m.LeagueReportPanel,
   })),
 );
 const DataQualityPanel = lazy(() =>
@@ -189,6 +194,7 @@ const ClubGovernanceBanner = lazy(() =>
 
 const HUB_PANEL_LABELS: Record<HubPanel, string> = {
   analyst: 'Analyst',
+  league: 'League',
   finances: 'Finances',
   journey: 'Journey',
   quality: 'Data & Save',
@@ -1784,16 +1790,18 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         </div>
       )}
 
-      {/* CLEAN MOBILE SECTION BANNER FOR FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
+      {/* CLEAN MOBILE SECTION BANNER FOR LEAGUE, FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
       {mobileHubView !== 'chat' && (
         <div className="md:hidden p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
           <MobileSectionBanner
             title={
-              mobileHubView === 'finances'
-                ? 'Club Finances'
-                : mobileHubView === 'journey'
-                  ? 'Season Journey'
-                  : CANONICAL_LABELS.diagnostics
+              mobileHubView === 'league'
+                ? 'League Report'
+                : mobileHubView === 'finances'
+                  ? 'Club Finances'
+                  : mobileHubView === 'journey'
+                    ? 'Season Journey'
+                    : CANONICAL_LABELS.diagnostics
             }
             onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
             flush
@@ -2129,6 +2137,35 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           />
         </div>
       </div>
+
+      {/* LEAGUE REPORT PANEL (League sub-tab) */}
+      {mobileHubView === 'league' && (
+        <div {...hubTablist.getPanelProps('league')} className="p-3.5 sm:p-5 space-y-4">
+          <LazyBoundary
+            scopeLabel="League Report"
+            fallback={
+              <WorkspaceCardSkeleton label="League report" heightClass="min-h-[320px]" rows={5} />
+            }
+          >
+            <LeagueReportPanel
+              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+              clubUid={hydratedFmSave?.decodedPayload?.clubUid ?? null}
+              players={players}
+              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+              divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
+              upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? null}
+              competitionRules={hydratedFmSave?.competitionRules ?? null}
+              startingXiIds={customSlots
+                .map((slot) => slot.playerId)
+                .filter((id): id is string => Boolean(id))}
+              onAskAnalyst={(prompt) => {
+                setMobileHubView('chat');
+                void handleSendToAnalyst(undefined, prompt);
+              }}
+            />
+          </LazyBoundary>
+        </div>
+      )}
 
       {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
       {mobileHubView === 'finances' && (

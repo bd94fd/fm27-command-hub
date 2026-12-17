@@ -22,7 +22,13 @@ test('R128 + R185: mobile top bar fits 5 everyday tabs without horizontal scroll
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
+    'league',
+    'staff',
+    'finances',
+    'journey',
+  ]);
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.tab, 'tactics');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');

@@ -22,7 +22,13 @@ test('R185: 5-tab mobile top strip promotes Tactics alongside Hub, Matches, Squa
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
+    'league',
+    'staff',
+    'finances',
+    'journey',
+  ]);
   assert.deepEqual(MOBILE_SECTION_ORDER, [
     'hub',
     'tactics',
@@ -30,6 +36,7 @@ test('R185: 5-tab mobile top strip promotes Tactics alongside Hub, Matches, Squa
     'squad',
     'transfers',
     'analyst',
+    'league',
     'staff',
     'finances',
     'journey',

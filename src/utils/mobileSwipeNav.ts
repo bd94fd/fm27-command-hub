@@ -30,11 +30,17 @@ export const MOBILE_PRIMARY_SECTION_ORDER = [
  * AI Analyst (1 tap in top header) plus club administration sections
  * kept 1 tap away via live Hub cards and the Menu drawer (R135/R192/R193).
  */
-export const MOBILE_SECONDARY_SECTION_ORDER = ['analyst', 'staff', 'finances', 'journey'] as const;
+export const MOBILE_SECONDARY_SECTION_ORDER = [
+  'analyst',
+  'league',
+  'staff',
+  'finances',
+  'journey',
+] as const;
 
 /**
- * Full 9-section mobile quick-jump order (5 everyday + Analyst + 3 club admin)
- * rendered as a tidy 3x3 grid inside MobileMoreSheet.
+ * Full 10-section mobile quick-jump order (5 everyday + Analyst + League + 3 club admin)
+ * rendered inside MobileMoreSheet while keeping the 5-tab primary bar unchanged.
  */
 export const MOBILE_SECTION_ORDER = [
   ...MOBILE_PRIMARY_SECTION_ORDER,
@@ -61,6 +67,7 @@ export const MOBILE_SECTION_DESTINATIONS: Readonly<
   squad: { id: 'squad', label: CANONICAL_LABELS.squad, tab: 'squad' },
   transfers: { id: 'transfers', label: CANONICAL_LABELS.transfers, tab: 'recruitment' },
   analyst: { id: 'analyst', label: CANONICAL_LABELS.analyst, tab: 'sync', hubPanel: 'analyst' },
+  league: { id: 'league', label: CANONICAL_LABELS.league, tab: 'sync', hubPanel: 'league' },
   staff: { id: 'staff', label: CANONICAL_LABELS.staff, tab: 'staff' },
   finances: { id: 'finances', label: CANONICAL_LABELS.finances, tab: 'sync', hubPanel: 'finances' },
   journey: { id: 'journey', label: CANONICAL_LABELS.journey, tab: 'sync', hubPanel: 'journey' },
@@ -78,6 +85,7 @@ export function resolveActiveMobileSectionId(
 ): MobileSectionId {
   if (mobileHomeOpen) return 'hub';
   if (activeTab === 'sync') {
+    if (hubPanel === 'league') return 'league';
     if (hubPanel === 'finances') return 'finances';
     if (hubPanel === 'journey') return 'journey';
     return 'analyst';

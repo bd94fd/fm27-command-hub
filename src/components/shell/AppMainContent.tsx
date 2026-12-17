@@ -559,6 +559,7 @@ export function AppMainContent(props: AppMainContentProps) {
         isDemoMode={isDemoMode}
         onImportOwnSave={onQuickSync}
         onExitDemoMode={onExitDemoMode}
+        onOpenLeagueReport={() => onOpenMobileSection('sync', 'league')}
         onOpenDataAndSave={
           developerDiagnosticsEnabled ? () => onOpenMobileSection('sync', 'quality') : undefined
         }
