@@ -2,12 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
-import {
-  AppMainContent,
-  buildClubFinancialInput,
-  buildRecruitmentLeagueContext,
-  type AppMainContentProps,
-} from './AppMainContent';
+import { AppMainContent, type AppMainContentProps } from './AppMainContent';
 import { RecruitmentWorkspace } from '../RecruitmentWorkspace';
 import { SquadAnalyticsTable } from '../SquadAnalyticsTable';
 import { EngineTab } from '../player-detail/EngineTab';
@@ -545,61 +540,35 @@ function makeAppMainProps(overrides: Partial<AppMainContentProps> = {}): AppMain
   };
 }
 
-test('buildClubFinancialInput matches prior output for hydrated, null, and missing-finances saves', () => {
+test('AppMainContent passes live finances and leagueContext props for hydrated, null, zero-balance, missing-finances, and missing-standings saves', () => {
+  const getRecruitmentProps = (overrides: Partial<AppMainContentProps>) => {
+    const harness = createComponentHarness(AppMainContent);
+    const tree = harness.render(
+      makeAppMainProps({
+        activeTab: 'recruitment',
+        ...overrides,
+      }),
+    );
+    const recProps = findElementProps(
+      tree,
+      (el) => 'scoutedTargets' in el.props && 'leagueContext' in el.props,
+    );
+    assert.ok(recProps, 'RecruitmentWorkspace props must be present');
+    return recProps;
+  };
+
+  // Hydrated save: live finances omits currencySymbol; leagueContext reflects standing and governance
   const hydrated = makeHydratedSave();
-  assert.deepEqual(buildClubFinancialInput(hydrated), {
+  const hydratedRecProps = getRecruitmentProps({ hydratedFmSave: hydrated });
+  assert.deepEqual(hydratedRecProps.finances, {
     balanceNum: 950000,
     wagePayrollWeekly: 10500,
     wageBudgetWeekly: 14000,
     transferBudgetRemaining: 180000,
     monthlyBurnRate: -12000,
-    currencySymbol: '€',
   });
-
-  // Exact nullability behavior when hydratedFmSave is null (undefined !== null -> null-filled object)
-  assert.deepEqual(buildClubFinancialInput(null), {
-    balanceNum: null,
-    wagePayrollWeekly: null,
-    wageBudgetWeekly: null,
-    transferBudgetRemaining: null,
-    monthlyBurnRate: null,
-    currencySymbol: '£',
-  });
-
-  assert.ok(hydrated.decodedPayload);
-  // Returns null when both decodedPayload.finances is missing and canonicalBalanceNum is null
-  const missingBoth = makeHydratedSave({
-    canonicalBalanceNum: null,
-    decodedPayload: {
-      ...hydrated.decodedPayload,
-      finances: null,
-    },
-  });
-  assert.equal(buildClubFinancialInput(missingBoth), null);
-
-  // Returns object when finances is missing but canonicalBalanceNum is 0
-  const zeroBalanceOnly = makeHydratedSave({
-    canonicalBalanceNum: 0,
-    financialRunway: null,
-    decodedPayload: {
-      ...hydrated.decodedPayload,
-      finances: null,
-    },
-  });
-  assert.deepEqual(buildClubFinancialInput(zeroBalanceOnly), {
-    balanceNum: 0,
-    wagePayrollWeekly: null,
-    wageBudgetWeekly: null,
-    transferBudgetRemaining: null,
-    monthlyBurnRate: null,
-    currencySymbol: '€',
-  });
-});
-
-test('buildRecruitmentLeagueContext matches prior output and applies liveGovernance overrides', () => {
-  const hydrated = makeHydratedSave();
-  const baseContext = buildRecruitmentLeagueContext(hydrated, null);
-  assert.deepEqual(baseContext, {
+  assert.equal('currencySymbol' in (hydratedRecProps.finances as Record<string, unknown>), false);
+  assert.deepEqual(hydratedRecProps.leagueContext, {
     competitionName: 'Challenger Pro League',
     leaguePosition: 4,
     totalClubs: 16,
@@ -611,30 +580,16 @@ test('buildRecruitmentLeagueContext matches prior output and applies liveGoverna
     mentoringGroups: hydrated.decodedPayload?.mentoring ?? null,
   });
 
-  // liveGovernance overrides boardObjectives without a new hydratedFmSave reference
-  const liveGov = {
-    boardObjectives: [{ target: 'Qualify for promotion play-offs' }],
-  } as unknown as ClubGovernanceState;
-  const overridden = buildRecruitmentLeagueContext(hydrated, liveGov);
-  assert.equal(overridden.boardObjectiveSummary, 'Qualify for promotion play-offs');
-
-  // Fallback chain when leagueStanding is absent
-  const withoutStanding = makeHydratedSave({
-    decodedPayload: {
-      ...hydrated.decodedPayload,
-      leagueStanding: null,
-      transferWindows: null,
-      mentoring: undefined,
-    } as unknown as HydratedSaveState['decodedPayload'],
+  // Null save: exact nullability preserved (canonicalBalanceNum is undefined !== null -> null-filled finances)
+  const nullSaveRecProps = getRecruitmentProps({ hydratedFmSave: null });
+  assert.deepEqual(nullSaveRecProps.finances, {
+    balanceNum: null,
+    wagePayrollWeekly: null,
+    wageBudgetWeekly: null,
+    transferBudgetRemaining: null,
+    monthlyBurnRate: null,
   });
-  const fallbackContext = buildRecruitmentLeagueContext(withoutStanding, null);
-  assert.equal(fallbackContext.competitionName, 'Benchmark League');
-  assert.equal(fallbackContext.totalClubs, 18);
-  assert.equal(fallbackContext.transferWindowOpen, null);
-  assert.equal(fallbackContext.mentoringGroups, null);
-
-  // Null save returns null-filled league context
-  assert.deepEqual(buildRecruitmentLeagueContext(null, null), {
+  assert.deepEqual(nullSaveRecProps.leagueContext, {
     competitionName: null,
     leaguePosition: null,
     totalClubs: null,
@@ -643,6 +598,55 @@ test('buildRecruitmentLeagueContext matches prior output and applies liveGoverna
     competitionRules: null,
     transferWindowOpen: null,
     boardObjectiveSummary: null,
+    mentoringGroups: null,
+  });
+
+  // Returns null finances when both decodedPayload.finances is missing and canonicalBalanceNum is null
+  assert.ok(hydrated.decodedPayload);
+  const missingBoth = makeHydratedSave({
+    canonicalBalanceNum: null,
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      finances: null,
+    },
+  });
+  assert.equal(getRecruitmentProps({ hydratedFmSave: missingBoth }).finances, null);
+
+  // Returns finances object with balanceNum 0 when finances is missing but canonicalBalanceNum is 0
+  const zeroBalanceOnly = makeHydratedSave({
+    canonicalBalanceNum: 0,
+    financialRunway: null,
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      finances: null,
+    },
+  });
+  assert.deepEqual(getRecruitmentProps({ hydratedFmSave: zeroBalanceOnly }).finances, {
+    balanceNum: 0,
+    wagePayrollWeekly: null,
+    wageBudgetWeekly: null,
+    transferBudgetRemaining: null,
+    monthlyBurnRate: null,
+  });
+
+  // Fallback chain when leagueStanding, transferWindows, and mentoring are absent
+  const withoutStanding = makeHydratedSave({
+    decodedPayload: {
+      ...hydrated.decodedPayload,
+      leagueStanding: null,
+      transferWindows: null,
+      mentoring: undefined,
+    } as unknown as HydratedSaveState['decodedPayload'],
+  });
+  assert.deepEqual(getRecruitmentProps({ hydratedFmSave: withoutStanding }).leagueContext, {
+    competitionName: 'Benchmark League',
+    leaguePosition: null,
+    totalClubs: 18,
+    points: null,
+    played: null,
+    competitionRules: hydrated.competitionRules,
+    transferWindowOpen: null,
+    boardObjectiveSummary: 'Avoid relegation',
     mentoringGroups: null,
   });
 });
