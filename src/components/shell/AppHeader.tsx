@@ -39,6 +39,7 @@ interface AppHeaderProps {
   mobileHomeOpen: boolean;
   hubPanel: HubPanel;
   headerHidden?: boolean;
+  headerRef?: React.RefObject<HTMLElement | null>;
   squadCount: number;
   matchCount: number;
   staffCount: number;
@@ -82,6 +83,7 @@ export function AppHeader({
   mobileHomeOpen,
   hubPanel,
   headerHidden = false,
+  headerRef,
   squadCount,
   matchCount,
   staffCount,
@@ -240,6 +242,7 @@ export function AppHeader({
 
       {/* Top Navigation Shell: auto-hides on mobile scroll-down, reveals on scroll-up (R118) */}
       <header
+        ref={headerRef}
         onFocusCapture={onRevealHeader}
         data-mobile-header-hidden={headerHidden ? 'true' : 'false'}
         className={`sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 transition-transform duration-200 will-change-transform desktop-shell:translate-y-0 ${

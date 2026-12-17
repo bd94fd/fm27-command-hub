@@ -423,6 +423,26 @@ function CommandHubApp() {
     resetKey: `${activeMobileSectionId}:${tacticsSubTab}`,
   });
 
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (headerHidden) return;
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+    const measure = () => {
+      const nextHeight = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setMeasuredHeaderHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, [headerHidden]);
+
   const handleSwipeMainSection = useCallback(
     (direction: SwipeDirection) => {
       const nextId = stepMobileSection(activeMobileSectionId, direction);
@@ -990,7 +1010,9 @@ function CommandHubApp() {
             {
               '--app-header-offset': headerHidden
                 ? '0px'
-                : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
+                : measuredHeaderHeight !== null
+                  ? `${measuredHeaderHeight}px`
+                  : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
             } as React.CSSProperties & { '--app-header-offset': string }
           }
         >
@@ -1000,6 +1022,7 @@ function CommandHubApp() {
             mobileHomeOpen={mobileHomeOpen}
             hubPanel={hubPanel}
             headerHidden={headerHidden}
+            headerRef={headerRef}
             squadCount={players.length}
             matchCount={matches.length}
             staffCount={staff.length}

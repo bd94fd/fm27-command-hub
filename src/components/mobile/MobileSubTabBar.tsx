@@ -57,9 +57,9 @@ export function MobileSubTabBar<T extends string = string>({
   const labelWrapCls = isGridLayout ? 'whitespace-normal break-words' : 'truncate';
   const containerCls =
     layout === 'grid2'
-      ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+      ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] md:grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
       : layout === 'grid3'
-        ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+        ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] md:grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
         : layout === 'wrap'
           ? 'flex flex-wrap gap-1.5'
           : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';

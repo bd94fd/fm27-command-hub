@@ -64,7 +64,8 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
     return clearTimer;
   }, [message, startTimer, clearTimer]);
 
-  const pause = () => {
+  const pause = (event?: React.PointerEvent<HTMLDivElement> | React.FocusEvent<HTMLDivElement>) => {
+    if (event && 'pointerType' in event && event.pointerType === 'touch') return;
     if (timerRef.current === null) return;
     const elapsed = Date.now() - startedAtRef.current;
     remainingRef.current = Math.max(1000, remainingRef.current - elapsed);
@@ -72,7 +73,10 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
     setPaused(true);
   };
 
-  const resume = () => {
+  const resume = (
+    event?: React.PointerEvent<HTMLDivElement> | React.FocusEvent<HTMLDivElement>,
+  ) => {
+    if (event && 'pointerType' in event && event.pointerType === 'touch') return;
     if (!message) return;
     setPaused(false);
     startTimer(remainingRef.current || message.durationMs);
@@ -98,7 +102,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
   const isError = message.tone === 'error';
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[calc(0.75rem+env(safe-area-inset-top,0px))] bottom-auto z-[70] flex justify-center px-3 md:top-auto md:bottom-6 md:justify-end md:px-6">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(max(var(--app-header-offset,7.25rem),env(safe-area-inset-top,0px))+0.5rem)] bottom-auto z-[70] flex justify-center px-3 transition-[top] duration-200 md:top-auto md:bottom-6 md:justify-end md:px-6">
       <div
         role={isError ? 'alert' : 'status'}
         aria-live={isError ? 'assertive' : 'polite'}
@@ -124,7 +128,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
           type="button"
           onClick={() => onDismiss(message.id)}
           aria-label="Dismiss message"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:min-h-[36px] md:min-w-[36px]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
