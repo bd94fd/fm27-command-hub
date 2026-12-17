@@ -46,6 +46,7 @@ import {
 } from './fm27BinaryDictionary';
 import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
 import { getRolePositionFamiliarity } from './fm27RoleMatcher';
+import { parseFmDate } from './fmDate';
 
 const PROMISED_MINUTES_SHARE_MIN: Array<{ pattern: RegExp; minPct: number; label: string }> = [
   { pattern: /star\s*player|key\s*player/i, minPct: 68, label: 'Star Player' },
@@ -61,25 +62,14 @@ const PROMISED_MINUTES_SHARE_MIN: Array<{ pattern: RegExp; minPct: number; label
   },
 ];
 
-function parseDateDmyToUtcMs(dateStr?: string | null): number | null {
-  if (!dateStr) return null;
-  const trimmed = dateStr.trim();
-  const dmy = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    return Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
-  }
-  const iso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) {
-    return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-  }
-  return null;
-}
-
 function computeMonthsBetween(fromDate?: string | null, toDate?: string | null): number | null {
-  const fromMs = parseDateDmyToUtcMs(fromDate);
-  const toMs = parseDateDmyToUtcMs(toDate);
-  if (fromMs === null || toMs === null) return null;
-  return Math.max(0, Math.round((toMs - fromMs) / (1000 * 60 * 60 * 24 * 30.44)));
+  const fromParsed = parseFmDate(fromDate, { allowBareYear: false });
+  const toParsed = parseFmDate(toDate);
+  if (!fromParsed || !toParsed) return null;
+  return Math.max(
+    0,
+    Math.round((toParsed.getTime() - fromParsed.getTime()) / (1000 * 60 * 60 * 24 * 30.44)),
+  );
 }
 
 /**

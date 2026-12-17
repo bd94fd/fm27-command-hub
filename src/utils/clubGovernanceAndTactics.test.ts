@@ -264,3 +264,29 @@ test('an unnamed staff row does not stop a named manager from being matched', ()
   assert.equal(gov.managerContract.wagePw, 1200);
   assert.equal(gov.managerContract.expires, '30/06/2029');
 });
+
+test('buildClubGovernanceState computes manager contract months from text/dashed dates and rejects impossible dates', () => {
+  const textDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15 Feb 2027' },
+    staff: [{ uid: 99, name: 'Bobby Dean', role: 'Manager', wagePw: 1200, expires: '30 Jun 2028' }],
+  } as unknown as DecodedFmSavePayload;
+
+  const textGov = buildClubGovernanceState(
+    textDecoded,
+    [makePlayer()],
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(textGov.managerContract.contractExpiryMonths, 16);
+
+  const impossibleDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/02/2027' },
+    staff: [{ uid: 99, name: 'Bobby Dean', role: 'Manager', wagePw: 1200, expires: '31/02/2027' }],
+  } as unknown as DecodedFmSavePayload;
+
+  const impossibleGov = buildClubGovernanceState(
+    impossibleDecoded,
+    [makePlayer()],
+    createSeedFm27BinaryDictionary(),
+  );
+  assert.equal(impossibleGov.managerContract.contractExpiryMonths, null);
+});

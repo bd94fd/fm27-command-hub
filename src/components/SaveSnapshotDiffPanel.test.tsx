@@ -234,4 +234,34 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       assert.ok(screen.getByText(/Save-to-Save Journey Report & Progression Archive/));
     });
   });
+
+  test('selects the same newest same-club pair as selectJourneyPair across text dates and impossible dates', async () => {
+    const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+    const older: SaveHistoryPoint = {
+      ...olderBase,
+      cacheKey: 'zelzate-oct',
+      inGameDate: '15 Oct 2027',
+      capturedAt: '2027-10-15T10:00:00.000Z',
+    };
+    const newer: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'zelzate-nov',
+      inGameDate: '01-11-2027',
+      capturedAt: '2027-11-01T10:00:00.000Z',
+    };
+    const impossible: SaveHistoryPoint = {
+      ...newerBase,
+      cacheKey: 'zelzate-bad-feb',
+      inGameDate: '31/02/2028',
+      capturedAt: '2027-09-01T10:00:00.000Z',
+    };
+    restoreIdb = installInMemoryIndexedDb([newer, impossible, older]);
+
+    render(<SaveSnapshotDiffPanel refreshToken="init-dates" />);
+
+    const baselineSelect = (await screen.findByLabelText('Baseline snapshot')) as HTMLSelectElement;
+    const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
+    assert.equal(baselineSelect.value, older.cacheKey);
+    assert.equal(comparisonSelect.value, newer.cacheKey);
+  });
 });

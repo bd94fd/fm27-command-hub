@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMobileClubHomeSummary } from './mobileClubHomeSummary';
+import { isStaffContractExpiringSoon } from './staffRatings';
 import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { HydratedSaveState } from './fmSaveHydrator';
 
@@ -187,4 +188,57 @@ test('buildMobileClubHomeSummary surfaces live form, attention alerts, and top 3
   assert.equal(result.topPerformers[0].ratingLabel, '7.65');
   assert.equal(result.topPerformers[0].outputLabel, '4G · 1A');
   assert.equal(result.topPerformers[2].outputLabel, "360'");
+});
+
+test('buildMobileClubHomeSummary agrees with staffRatings on all valid staff expiry formats and rejects impossible dates', () => {
+  const makeStaffMember = (id: string, expires: string): StaffRecord => ({
+    id,
+    name: `Staff ${id}`,
+    role: 'Coach',
+    age: 40,
+    nation: 'BEL',
+    club: 'KVV Zelzate',
+    wagePw: 500,
+    expires,
+    attributes: {} as StaffRecord['attributes'],
+  });
+
+  const staff: StaffRecord[] = [
+    makeStaffMember('s1', '30/06/2027'),
+    makeStaffMember('s2', '30-06-2027'),
+    makeStaffMember('s3', '2027-06-30'),
+    makeStaffMember('s4', '30 Jun 2027'),
+    makeStaffMember('s5', 'Jun 30, 2027'),
+    makeStaffMember('s6', '31/02/2027'), // impossible date must not roll over to March 3
+    makeStaffMember('s7', '30 Jun 2029'), // outside 190-day window
+  ];
+
+  for (const saveDate of ['15/02/2027', '15-02-2027', '2027-02-15', '15 Feb 2027']) {
+    const expectedCount = staff.filter((m) =>
+      isStaffContractExpiringSoon(m.expires, saveDate),
+    ).length;
+    assert.equal(expectedCount, 5, `staffRatings expected 5 expiring for saveDate=${saveDate}`);
+
+    const summary = buildMobileClubHomeSummary({
+      hydrated: null,
+      players: [],
+      matches: [],
+      staff,
+      saveDate,
+    });
+    const staffAlert = summary.alerts.find((a) => a.id === 'staff-plan');
+    assert.ok(staffAlert, `Expected staff-plan alert for saveDate=${saveDate}`);
+    assert.match(staffAlert.detail, /5 expiring ≤ 190d/);
+  }
+
+  // Bare-year saveDate must not count as a valid reference date
+  const bareYearSummary = buildMobileClubHomeSummary({
+    hydrated: null,
+    players: [],
+    matches: [],
+    staff,
+    saveDate: '2027',
+  });
+  const bareYearAlert = bareYearSummary.alerts.find((a) => a.id === 'staff-plan');
+  assert.ok(!bareYearAlert?.detail.includes('expiring ≤ 190d'));
 });
