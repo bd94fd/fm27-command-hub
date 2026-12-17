@@ -266,6 +266,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     );
   }, [shortlistOptions, selectedShortlistId]);
 
+  const isShortlistEmpty = kind === 'shortlist' && (activeShortlist?.targets.length ?? 0) === 0;
+
   const seasonRecapInput: SeasonRecapInput = useMemo(
     () => ({
       clubName,
@@ -517,6 +519,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handleCsv = () => {
+    if (isShortlistEmpty) return;
     const csv = buildReportCsv(kind, context);
     const filename = buildReportFileName(kind, context, 'csv');
     const ok = downloadTextFile(filename, csv, 'text/csv');
@@ -529,6 +532,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handlePng = async () => {
+    if (isShortlistEmpty) return;
     setBusy('png');
     try {
       const ok = await downloadReportCardPng(cardSvg, buildReportFileName(kind, context, 'png'));
@@ -544,6 +548,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handlePrint = () => {
+    if (isShortlistEmpty) return;
     const report = buildPrintableReportHtml(cardModel, buildReportRows(kind, context));
     const ok = printHtmlDocument(report.html);
     if (ok) {
@@ -555,6 +560,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handleShareLink = async () => {
+    if (isShortlistEmpty) return;
     setBusy('link');
     try {
       const { token } = shareEncodeResult;
@@ -645,7 +651,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               >
                 Saved shortlist
               </label>
-              {shortlistOptions.length > 0 ? (
+              {shortlistOptions.length > 0 && (
                 <select
                   id="share-shortlist-select"
                   value={activeShortlist?.id ?? ''}
@@ -662,7 +668,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                     </option>
                   ))}
                 </select>
-              ) : (
+              )}
+              {isShortlistEmpty && (
                 <p className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-400">
                   No saved shortlists or recruitment targets yet. Add targets in Transfers to share
                   a shortlist link.
@@ -707,7 +714,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                 </button>
               </>
             )}
-            <button type="button" onClick={handleCsv} className={actionClass}>
+            <button
+              type="button"
+              onClick={handleCsv}
+              disabled={isShortlistEmpty}
+              className={actionClass}
+            >
               <Download className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="min-w-0">
                 Download {REPORT_LABELS[kind]} CSV
@@ -719,7 +731,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handlePng()}
-              disabled={busy === 'png'}
+              disabled={busy === 'png' || isShortlistEmpty}
               className={actionClass}
             >
               <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
@@ -730,7 +742,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                 </span>
               </span>
             </button>
-            <button type="button" onClick={handlePrint} className={actionClass}>
+            <button
+              type="button"
+              onClick={handlePrint}
+              disabled={isShortlistEmpty}
+              className={actionClass}
+            >
               <Printer className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="min-w-0">
                 Print / PDF {REPORT_LABELS[kind]}
@@ -742,7 +759,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handleShareLink()}
-              disabled={busy === 'link' || !shareEncodeResult.token}
+              disabled={busy === 'link' || !shareEncodeResult.token || isShortlistEmpty}
               className={actionClass}
             >
               <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
