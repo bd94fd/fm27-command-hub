@@ -55,6 +55,7 @@ import {
   formatStaffScoutingKnowledgeSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
 import { normalizeJobVacancy } from './jobVacancies';
 import {
   formatSaveCompatibilityForAnalyst,
@@ -219,6 +220,7 @@ export interface LiveAnalystStateInput {
   customSlots?: CustomSlotOverride[];
   customTacticPresets?: CustomTacticPreset[];
   activeTacticPresetId?: string;
+  selectedSavedTacticIndex?: number;
   applyToAnalystOnly?: boolean;
   activeLineupOverride?: ActiveLineupOverride | null;
   // Live recomputed governance / last-match tactic (Calibration Lab overrides) take
@@ -867,24 +869,33 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
 
   // 2c. Last Match / Active FM27 Save Tactic Blueprint (Full IP/OOP Roles + Instructions + Engine Audit)
   const roleOverrides = loadTacticRoleOverrides();
+  const savedTactics = decoded?.tactics;
+  const activeTacticIndex = resolveActiveSavedTacticIndex(
+    savedTactics,
+    state.selectedSavedTacticIndex ?? 0,
+  );
+  const isNonZeroMultiTacticSlot = (savedTactics?.length ?? 0) > 1 && activeTacticIndex > 0;
   const lastTactic =
     state.liveLastMatchTactic ??
     (hydratedFmSave?.decodedPayload
       ? (buildLastMatchTacticBlueprint(
           hydratedFmSave.decodedPayload,
           players,
-          0,
+          activeTacticIndex,
           roleOverrides,
           liveDict,
-        ) ?? hydratedFmSave?.lastMatchTactic)
+        ) ?? (isNonZeroMultiTacticSlot ? null : hydratedFmSave?.lastMatchTactic))
       : hydratedFmSave?.lastMatchTactic);
   const activePatchLabel = resolveFm27PatchLabel(resolvedCompatibility?.build);
   const activeFmsaveVersion = resolveFmsaveVersion(
     resolvedCompatibility?.fmsaveVersion ?? decoded?.meta?.fmsaveVersion,
   );
+  const savedTacticCount = savedTactics?.length ?? 0;
+  const slotIndicator =
+    savedTacticCount > 0 ? ` [Slot ${activeTacticIndex + 1}/${savedTacticCount}]` : '';
   if (lastTactic) {
     const tacLines: string[] = [
-      `=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (${lastTactic.tacticName}) ===`,
+      `=== LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (${lastTactic.tacticName})${slotIndicator} ===`,
       `Formations: IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} | Mentality: ${lastTactic.mentality} | Style: ${lastTactic.styleName} | ${activePatchLabel} Effectiveness: ${lastTactic.tacticalEffectivenessScore}/100`,
     ];
     if (lastTactic.opponent) {
@@ -918,7 +929,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       );
     }
     if (lastTactic.starters.length > 0) {
-      const tacKey = buildTacticOverrideKey(lastTactic.tacticName || 'Club Tactic', 0);
+      const tacKey = buildTacticOverrideKey(
+        lastTactic.tacticName || 'Club Tactic',
+        savedTactics?.[activeTacticIndex]?.index ?? activeTacticIndex,
+      );
       const isResolvedSource = (src?: string | null): boolean =>
         src === 'confirmed' ||
         src === 'dictionary_decoded' ||

@@ -12,13 +12,14 @@ interface LiveGovernanceOptions {
   hydratedFmSave: HydratedSaveState | null;
   players: PlayerRecord[];
   dictionaryVersion: number;
+  selectedSavedTacticIndex?: number;
 }
 
 /**
  * The governance and last-match tactic the shell shows.
  *
  * The save already carries both, so they are exposed immediately. The decoded
- * payload can then sharpen them, which needs three heavy modules, so that runs
+ * payload can then sharpen them, which needs heavy modules, so that runs
  * as a dynamic import after the first paint and falls back to the save values
  * if it cannot.
  */
@@ -26,15 +27,31 @@ export function useLiveGovernance({
   hydratedFmSave,
   players,
   dictionaryVersion,
+  selectedSavedTacticIndex = 0,
 }: LiveGovernanceOptions) {
   const [derivedGovernance, setDerivedGovernance] = useState<ClubGovernanceState | null>(null);
-  const [derivedLastMatchTactic, setDerivedLastMatchTactic] =
-    useState<LastMatchTacticBlueprint | null>(null);
+  const [derivedTacticState, setDerivedTacticState] = useState<{
+    save: HydratedSaveState;
+    tacticIndex: number;
+    blueprint: LastMatchTacticBlueprint | null;
+  } | null>(null);
+
+  const savedTactics = hydratedFmSave?.decodedPayload?.tactics;
+  const tacticsCount = savedTactics?.length ?? 0;
+  const syncClampedTacticIndex =
+    tacticsCount === 0 ||
+    !Number.isInteger(selectedSavedTacticIndex) ||
+    selectedSavedTacticIndex < 0
+      ? 0
+      : selectedSavedTacticIndex >= tacticsCount
+        ? tacticsCount - 1
+        : selectedSavedTacticIndex;
+  const isNonZeroMultiTacticSlot = tacticsCount > 1 && syncClampedTacticIndex > 0;
 
   useEffect(() => {
     if (!hydratedFmSave?.decodedPayload) {
       setDerivedGovernance(null);
-      setDerivedLastMatchTactic(null);
+      setDerivedTacticState(null);
       return;
     }
     let cancelled = false;
@@ -42,29 +59,39 @@ export function useLiveGovernance({
       import('../utils/clubGovernanceAndTactics'),
       import('../utils/fm27BinaryDictionary'),
       import('../utils/fm27TacticRoleInference'),
+      import('../utils/pitchTacticHelpers'),
     ])
       .then(
         ([
           { buildClubGovernanceState, buildLastMatchTacticBlueprint },
           { loadFm27BinaryDictionary },
           { loadTacticRoleOverrides },
+          { resolveActiveSavedTacticIndex },
         ]) => {
           if (cancelled || !hydratedFmSave.decodedPayload) return;
           const dict = loadFm27BinaryDictionary();
+          const clampedTacticIndex = resolveActiveSavedTacticIndex(
+            hydratedFmSave.decodedPayload.tactics,
+            selectedSavedTacticIndex,
+          );
+          const hasMultiTacticNonZeroSlot =
+            (hydratedFmSave.decodedPayload.tactics?.length ?? 0) > 1 && clampedTacticIndex > 0;
           setDerivedGovernance(
             buildClubGovernanceState(hydratedFmSave.decodedPayload, players, dict),
           );
-          setDerivedLastMatchTactic(
+          const derivedBlueprint =
             buildLastMatchTacticBlueprint(
               hydratedFmSave.decodedPayload,
               players,
-              0,
+              clampedTacticIndex,
               loadTacticRoleOverrides(),
               dict,
-            ) ??
-              hydratedFmSave.lastMatchTactic ??
-              null,
-          );
+            ) ?? (hasMultiTacticNonZeroSlot ? null : (hydratedFmSave.lastMatchTactic ?? null));
+          setDerivedTacticState({
+            save: hydratedFmSave,
+            tacticIndex: clampedTacticIndex,
+            blueprint: derivedBlueprint,
+          });
         },
       )
       .catch(() => {
@@ -73,13 +100,20 @@ export function useLiveGovernance({
     return () => {
       cancelled = true;
     };
-  }, [hydratedFmSave, players, dictionaryVersion]);
+  }, [hydratedFmSave, players, dictionaryVersion, selectedSavedTacticIndex]);
 
   const liveGovernance = hydratedFmSave
     ? (derivedGovernance ?? hydratedFmSave.governance ?? null)
     : null;
+  const matchingDerivedTactic =
+    derivedTacticState &&
+    derivedTacticState.save === hydratedFmSave &&
+    derivedTacticState.tacticIndex === syncClampedTacticIndex
+      ? derivedTacticState.blueprint
+      : null;
   const liveLastMatchTactic = hydratedFmSave
-    ? (derivedLastMatchTactic ?? hydratedFmSave.lastMatchTactic ?? null)
+    ? (matchingDerivedTactic ??
+      (isNonZeroMultiTacticSlot ? null : (hydratedFmSave.lastMatchTactic ?? null)))
     : null;
 
   return { liveGovernance, liveLastMatchTactic };

@@ -26,6 +26,7 @@ import {
 } from './clubGovernanceAndTactics';
 import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
 import {
   FM27_KNOWLEDGE_BASE,
   searchFm27KnowledgeBase,
@@ -83,6 +84,7 @@ export interface OfflineBriefingInput {
   customSlots?: CustomSlotOverride[];
   customTacticPresets?: CustomTacticPreset[];
   activeTacticPresetId?: string;
+  selectedSavedTacticIndex?: number;
   applyToAnalystOnly?: boolean;
   fallbackReason?: string;
 }
@@ -592,13 +594,26 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
 
   const liveDict = loadFm27BinaryDictionary();
   const roleOverrides = loadTacticRoleOverrides();
+  const savedTactics = decoded?.tactics;
+  const activeTacticIndex = resolveActiveSavedTacticIndex(
+    savedTactics,
+    input.selectedSavedTacticIndex ?? 0,
+  );
+  const isNonZeroMultiTacticSlot = (savedTactics?.length ?? 0) > 1 && activeTacticIndex > 0;
   const lastTactic =
     input.liveLastMatchTactic ??
     (decoded
-      ? (buildLastMatchTacticBlueprint(decoded, input.players, 0, roleOverrides, liveDict) ??
-        hydrated?.lastMatchTactic ??
-        null)
+      ? (buildLastMatchTacticBlueprint(
+          decoded,
+          input.players,
+          activeTacticIndex,
+          roleOverrides,
+          liveDict,
+        ) ?? (isNonZeroMultiTacticSlot ? null : (hydrated?.lastMatchTactic ?? null)))
       : (hydrated?.lastMatchTactic ?? null));
+  const savedTacticCount = savedTactics?.length ?? 0;
+  const activeTacticSlotSuffix =
+    savedTacticCount > 0 ? ` · Slot ${activeTacticIndex + 1}/${savedTacticCount}` : '';
   const governance =
     input.liveGovernance ??
     (decoded
@@ -698,7 +713,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   }
   if (lastTactic) {
     snapshotLines.push(
-      `- **Active Save Tactic (${lastTactic.tacticName}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
+      `- **Active Save Tactic (${lastTactic.tacticName}${activeTacticSlotSuffix}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
     );
   }
   if (governance) {
@@ -1208,7 +1223,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
     lines.push('', ...tacticsLines);
     if (lastTactic) {
       lines.push(
-        `- **Active Save Tactic (${lastTactic.tacticName}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
+        `- **Active Save Tactic (${lastTactic.tacticName}${activeTacticSlotSuffix}):** IP ${lastTactic.inPossessionFormation} / OOP ${lastTactic.outOfPossessionFormation} · ${lastTactic.mentality} (${lastTactic.styleName}) · Effectiveness ${lastTactic.tacticalEffectivenessScore}/100`,
       );
     }
     lines.push(trainingLine);
@@ -1370,7 +1385,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
       lines.push('');
     }
     lines.push(
-      `**Applied to ${club}:** Current ${shape} projected XI fit is ${Math.round(bestXi.averageFitPct)}/100${lastTactic ? ` (active save tactic: ${lastTactic.tacticName}, effectiveness ${lastTactic.tacticalEffectivenessScore}/100)` : ''}.`,
+      `**Applied to ${club}:** Current ${shape} projected XI fit is ${Math.round(bestXi.averageFitPct)}/100${lastTactic ? ` (active save tactic: ${lastTactic.tacticName}${activeTacticSlotSuffix}, effectiveness ${lastTactic.tacticalEffectivenessScore}/100)` : ''}.`,
     );
     const citations = Array.from(
       new Set([...entries.map(formatKnowledgeCitation), 'Squad · Best XI']),
