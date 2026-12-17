@@ -9,12 +9,28 @@ import { getRealShirtNumber } from './playerCardAnalysis';
 import { topPlayersByRating } from './shareSummary';
 
 export {
+  SHARE_MAX_SHORTLIST_TARGETS,
+  SHARE_MAX_TACTIC_SLOTS,
   SHARE_TOKEN_MAX_LENGTH,
+  buildClubSharePayloadV2,
   buildShareSummary,
+  buildShortlistSharePayload,
+  buildTacticsSharePayload,
+  decodeSharePayload,
   decodeShareSummary,
+  describeSharePayload,
   describeShareSummary,
+  encodeSharePayloadWithBudget,
   encodeShareSummary,
+  type ShareEncodeResult,
+  type ShareMode,
+  type SharePayload,
+  type ShareShortlistTarget,
   type ShareSummary,
+  type ShareTacticSlot,
+  type ShareV2ClubPayload,
+  type ShareV2ShortlistPayload,
+  type ShareV2TacticsPayload,
 } from './shareSummary';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -24,7 +40,8 @@ import {
 } from './formatting';
 import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
 
-export type ReportKind = 'squad' | 'staff' | 'matches' | 'finances' | 'contracts' | 'tactics';
+export type ReportKind =
+  'squad' | 'staff' | 'matches' | 'finances' | 'contracts' | 'tactics' | 'shortlist';
 
 export const REPORT_KINDS: ReportKind[] = [
   'squad',
@@ -33,6 +50,7 @@ export const REPORT_KINDS: ReportKind[] = [
   'finances',
   'contracts',
   'tactics',
+  'shortlist',
 ];
 
 export const REPORT_LABELS: Record<ReportKind, string> = {
@@ -42,6 +60,7 @@ export const REPORT_LABELS: Record<ReportKind, string> = {
   finances: 'Finances',
   contracts: 'Contracts',
   tactics: 'Tactics',
+  shortlist: 'Shortlist',
 };
 
 export interface TacticsReportSlotRow {
@@ -64,7 +83,18 @@ export interface TacticsReportData {
   restDefenseStructure: string;
   restDefenseScore: number | null;
   avgFitPct: number | null;
+  teamInstructions?: {
+    inPossession: string[];
+    inTransition: string[];
+    outOfPossession: string[];
+  };
   slots: TacticsReportSlotRow[];
+}
+
+export interface ShortlistReportData {
+  name: string;
+  description?: string;
+  items: ReadonlyArray<ShortlistCsvRowInput>;
 }
 
 export interface ReportContext {
@@ -75,6 +105,7 @@ export interface ReportContext {
   matches?: ReadonlyArray<MatchLogEntry>;
   finances?: ClubFinancesPanelData | null;
   tactics?: TacticsReportData | null;
+  shortlist?: ShortlistReportData | null;
   currencySymbol?: CurrencySymbol;
   generatedAt?: Date;
 }
@@ -362,6 +393,8 @@ export function buildReportRows(
       return buildContractRows(context.players, context.staff ?? [], context.saveDate);
     case 'tactics':
       return buildTacticsRows(context.tactics);
+    case 'shortlist':
+      return buildShortlistCsvRows(context.shortlist?.items ?? []);
     default:
       return [['Report']];
   }
@@ -598,6 +631,35 @@ export function buildReportCardModel(context: ReportContext, kind?: ReportKind):
         value: tac && tac.avgFitPct !== null ? `${tac.avgFitPct}%` : '--',
       },
       { label: 'Assigned XI', value: `${assignedCount}/11` },
+      { label: 'Squad', value: String(context.players.length) },
+    ];
+  } else if (kind === 'shortlist') {
+    const sl = context.shortlist ?? null;
+    const items = sl?.items ?? [];
+    const fitScores = items
+      .map((item) => item.ipRoleFitPct)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const avgRoleFit =
+      fitScores.length > 0
+        ? `${Math.round(fitScores.reduce((sum, v) => sum + v, 0) / fitScores.length)}%`
+        : '--';
+    const ages = items
+      .map((item) => item.age)
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    const avgAge =
+      ages.length > 0 ? (ages.reduce((sum, v) => sum + v, 0) / ages.length).toFixed(1) : '--';
+    const freeAgents = items.filter((item) => /free/i.test(item.contractLabel)).length;
+    const priorityCount = items.filter((item) =>
+      /priority|free gem|strong/i.test(item.tierLabel),
+    ).length;
+    headline = [
+      { label: 'Shortlist', value: sl?.name || 'Recruitment' },
+      { label: 'Targets', value: String(items.length) },
+      { label: 'Priority / Strong', value: String(priorityCount) },
+      { label: 'Avg Role Fit', value: avgRoleFit },
+      { label: 'Avg Age', value: avgAge },
+      { label: 'Free Agents', value: String(freeAgents) },
+      { label: 'Balance', value: finances?.cash.balanceLabel ?? '--' },
       { label: 'Squad', value: String(context.players.length) },
     ];
   } else {

@@ -27,7 +27,11 @@ import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '
 import type { FeedbackMessage, FeedbackTone } from '../../utils/feedbackBus';
 import type { RecentView } from '../../utils/viewPreferences';
 import type { CalibrationLabTab } from '../Fm27BinaryCalibrationLab';
-import { isScoutTargetTracked, type PersistedCustomSlot } from '../../services/fmStorage';
+import {
+  isScoutTargetTracked,
+  type PersistedCustomSlot,
+  type PresetTeamInstructions,
+} from '../../services/fmStorage';
 import type { ReportKind } from '../../utils/reportExport';
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
 import type { BackgroundSyncStatus } from './backgroundSync';
@@ -97,6 +101,8 @@ export interface AppOverlaysProps {
   activeShape: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
   activePresetName?: string;
+  activePresetMentality?: string;
+  activePresetTeamInstructions?: PresetTeamInstructions;
   selectedSavedTacticIndex?: number;
   recentViews: RecentView[];
   hasLoadedSave: boolean;
@@ -170,6 +176,8 @@ export function AppOverlays(props: AppOverlaysProps) {
     activeShape,
     customSlots = [],
     activePresetName,
+    activePresetMentality,
+    activePresetTeamInstructions,
     selectedSavedTacticIndex = 0,
     recentViews,
     hasLoadedSave,
@@ -289,6 +297,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             players={players}
             staff={staff}
             matches={matches}
+            shortlists={shortlists}
+            trackedTargets={trackedTargets}
             hydratedFmSave={hydratedFmSave}
             balanceLabel={balanceLabel}
             wageSpendLabel={wageSpendLabel}
@@ -296,6 +306,8 @@ export function AppOverlays(props: AppOverlaysProps) {
             activeShape={activeShape}
             customSlots={customSlots}
             activePresetName={activePresetName}
+            activePresetMentality={activePresetMentality}
+            activePresetTeamInstructions={activePresetTeamInstructions}
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             onToast={onToast}
           />

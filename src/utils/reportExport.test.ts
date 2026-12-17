@@ -402,6 +402,7 @@ test('every report kind produces a header row and one row per record', () => {
     contracts: 4,
     finances: 10 + 1 + 1,
     tactics: 1,
+    shortlist: 1,
   };
   for (const kind of REPORT_KINDS) {
     const rows = buildReportRows(kind, context);

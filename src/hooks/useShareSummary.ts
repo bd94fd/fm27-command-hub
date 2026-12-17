@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useMemo, useState } from 'react';
-import { decodeShareSummary } from '../utils/shareSummary';
+import { useCallback, useState } from 'react';
 
 /** `?share=` carries a read-only report; everything else is the owner's own hub. */
 export function parseShareToken(search: string): string | null {
@@ -22,17 +21,12 @@ export function stripShareParam(href: string): string {
 
 export interface ShareSummaryState {
   shareToken: string | null;
-  sharedSummary: ReturnType<typeof decodeShareSummary>;
   openOwnHub: () => void;
 }
 
 export function useShareSummary(): ShareSummaryState {
   const [shareToken, setShareToken] = useState<string | null>(() =>
     typeof window === 'undefined' ? null : parseShareToken(window.location.search),
-  );
-  const sharedSummary = useMemo(
-    () => (shareToken ? decodeShareSummary(shareToken) : null),
-    [shareToken],
   );
 
   const openOwnHub = useCallback(() => {
@@ -42,5 +36,5 @@ export function useShareSummary(): ShareSummaryState {
     setShareToken(null);
   }, []);
 
-  return { shareToken, sharedSummary, openOwnHub };
+  return { shareToken, openOwnHub };
 }

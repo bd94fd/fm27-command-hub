@@ -4,27 +4,41 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download, FileText, Image as ImageIcon, Link2, Printer, Share2 } from 'lucide-react';
-import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
+import {
+  AlertTriangle,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Link2,
+  Printer,
+  Share2,
+} from 'lucide-react';
+import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type { PersistedCustomSlot, PresetTeamInstructions } from '../services/fmStorage';
 import { buildTacticsReportData } from '../utils/pitchTacticHelpers';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
+import { buildShareableShortlistOptions } from '../utils/shortlistShareBuilder';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
+  SHARE_TOKEN_MAX_LENGTH,
+  buildClubSharePayloadV2,
   buildPrintableReportHtml,
   buildReportCardModel,
   buildReportCardSvg,
   buildReportCsv,
   buildReportFileName,
   buildReportRows,
-  buildShareSummary,
-  describeShareSummary,
-  encodeShareSummary,
+  buildShortlistSharePayload,
+  buildTacticsSharePayload,
+  describeSharePayload,
+  encodeSharePayloadWithBudget,
   type ReportContext,
   type ReportKind,
+  type SharePayload,
 } from '../utils/reportExport';
 import {
   buildShareUrl,
@@ -48,6 +62,8 @@ interface ShareReportModalProps {
   players: PlayerRecord[];
   staff: StaffRecord[];
   matches: MatchLogEntry[];
+  shortlists?: ShortlistRecord[];
+  trackedTargets?: RecruitmentTarget[];
   hydratedFmSave?: HydratedSaveState | null;
   balanceLabel?: string;
   wageSpendLabel?: string;
@@ -56,6 +72,8 @@ interface ShareReportModalProps {
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
   activePresetName?: string;
+  activePresetMentality?: string;
+  activePresetTeamInstructions?: PresetTeamInstructions;
   selectedSavedTacticIndex?: number;
   onToast?: (message: string, tone?: FeedbackTone) => void;
 }
@@ -67,10 +85,14 @@ const REPORT_HINTS: Record<ReportKind, string> = {
   finances: 'Balance, monthly net, runway, wages and sponsorships.',
   contracts: 'Players and staff sorted by the soonest expiry.',
   tactics: 'Active formation, Rest-Defence stability score, and all 11 IP/OOP role assignments.',
+  shortlist: 'Saved recruitment targets with visible-only scouting metrics and zero raw CA/PA.',
 };
 
+const EMPTY_SHORTLISTS: ShortlistRecord[] = [];
+const EMPTY_TARGETS: RecruitmentTarget[] = [];
+
 const actionClass =
-  'min-h-[48px] w-full inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-2.5 text-left text-sm font-semibold text-slate-100 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
+  'min-h-[48px] w-full inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
 
 export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   isOpen,
@@ -80,6 +102,8 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   players,
   staff,
   matches,
+  shortlists = EMPTY_SHORTLISTS,
+  trackedTargets = EMPTY_TARGETS,
   hydratedFmSave = null,
   balanceLabel = '--',
   wageSpendLabel = '--',
@@ -88,17 +112,21 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   activeShape = '4-3-3 DM Wide',
   customSlots = [],
   activePresetName,
+  activePresetMentality,
+  activePresetTeamInstructions,
   selectedSavedTacticIndex = 0,
   onToast,
 }) => {
   const { currencySymbol } = useCurrency();
   const [kind, setKind] = useState<ReportKind>(initialKind);
+  const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setKind(initialKind);
+      setShareUrl(null);
     }
   }, [isOpen, initialKind]);
 
@@ -116,6 +144,14 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel],
   );
 
+  const shareCurrency = useMemo(
+    () =>
+      currencySymbol !== DEFAULT_CURRENCY_SYMBOL
+        ? currencySymbol
+        : resolveCurrencySymbol(resolvedFinances?.currencySymbol, currencySymbol),
+    [currencySymbol, resolvedFinances?.currencySymbol],
+  );
+
   const tacticsReport = useMemo(
     () =>
       buildTacticsReportData({
@@ -123,14 +159,64 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         activeShape,
         customSlots,
         presetName: activePresetName,
+        presetMentality: activePresetMentality,
+        presetTeamInstructions: activePresetTeamInstructions,
         savedTactics: hydratedFmSave?.decodedPayload?.tactics,
         selectedSavedTacticIndex,
         activeSuspensions: hydratedFmSave?.activeSuspensions,
         nextCompetitionName:
           hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null,
       }),
-    [players, activeShape, customSlots, activePresetName, hydratedFmSave, selectedSavedTacticIndex],
+    [
+      players,
+      activeShape,
+      customSlots,
+      activePresetName,
+      activePresetMentality,
+      activePresetTeamInstructions,
+      hydratedFmSave,
+      selectedSavedTacticIndex,
+    ],
   );
+
+  const recruitmentPool = useMemo(() => {
+    const fromSave =
+      hydratedFmSave?.recruitmentTargets ??
+      hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+      EMPTY_TARGETS;
+    if (trackedTargets.length === 0) return fromSave;
+    const seen = new Set(
+      fromSave.map((t) => (t.uid > 0 ? `u:${t.uid}` : `n:${t.name.toLowerCase()}`)),
+    );
+    const merged = [...fromSave];
+    for (const target of trackedTargets) {
+      const key = target.uid > 0 ? `u:${target.uid}` : `n:${target.name.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(target);
+      }
+    }
+    return merged;
+  }, [hydratedFmSave, trackedTargets]);
+
+  const shortlistOptions = useMemo(
+    () =>
+      buildShareableShortlistOptions({
+        shortlists,
+        recruitmentTargets: recruitmentPool,
+        players,
+        clubName,
+        currency: shareCurrency,
+      }),
+    [shortlists, recruitmentPool, players, clubName, shareCurrency],
+  );
+
+  const activeShortlist = useMemo(() => {
+    if (shortlistOptions.length === 0) return null;
+    return (
+      shortlistOptions.find((option) => option.id === selectedShortlistId) ?? shortlistOptions[0]
+    );
+  }, [shortlistOptions, selectedShortlistId]);
 
   const context: ReportContext = useMemo(
     () => ({
@@ -141,8 +227,26 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       matches,
       finances: resolvedFinances,
       tactics: tacticsReport,
+      shortlist: activeShortlist
+        ? {
+            name: activeShortlist.name,
+            description: activeShortlist.description,
+            items: activeShortlist.csvRows,
+          }
+        : null,
+      currencySymbol: shareCurrency,
     }),
-    [clubName, saveDate, players, staff, matches, resolvedFinances, tacticsReport],
+    [
+      clubName,
+      saveDate,
+      players,
+      staff,
+      matches,
+      resolvedFinances,
+      tacticsReport,
+      activeShortlist,
+      shareCurrency,
+    ],
   );
 
   const cardModel = useMemo(() => buildReportCardModel(context, kind), [context, kind]);
@@ -151,16 +255,50 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg)}`,
     [cardSvg],
   );
-  const shareCurrency = useMemo(
-    () =>
-      currencySymbol !== DEFAULT_CURRENCY_SYMBOL
-        ? currencySymbol
-        : resolveCurrencySymbol(resolvedFinances?.currencySymbol, currencySymbol),
-    [currencySymbol, resolvedFinances?.currencySymbol],
-  );
-  const shareSummary = useMemo(
-    () =>
-      buildShareSummary({
+
+  const activeLinkMode =
+    kind === 'tactics' ? 'tactics' : kind === 'shortlist' ? 'shortlist' : 'club';
+
+  const shareEncodeResult = useMemo(() => {
+    let payload: SharePayload;
+    let totalTargets: number | undefined;
+
+    if (activeLinkMode === 'tactics') {
+      payload = buildTacticsSharePayload({
+        clubName: context.clubName,
+        saveDate: context.saveDate,
+        formation: tacticsReport.formation,
+        presetName: tacticsReport.presetName,
+        mentality: tacticsReport.mentality,
+        restDefenseStructure: tacticsReport.restDefenseStructure,
+        restDefenseScore: tacticsReport.restDefenseScore,
+        avgFitPct: tacticsReport.avgFitPct,
+        teamInstructions: tacticsReport.teamInstructions,
+        slots: tacticsReport.slots.map((slot) => ({
+          slotId: slot.slotId,
+          label: slot.label,
+          playerName: slot.playerName,
+          ipRole: slot.ipRole,
+          oopRole: slot.oopRole,
+          ipFitPct: slot.ipFitPct,
+          oopFitPct: slot.oopFitPct,
+          combinedFitPct: slot.combinedFitPct,
+          abilityStars: slot.abilityStars,
+        })),
+      });
+    } else if (activeLinkMode === 'shortlist') {
+      const targets = activeShortlist?.targets ?? [];
+      totalTargets = targets.length;
+      payload = buildShortlistSharePayload({
+        clubName: context.clubName,
+        saveDate: context.saveDate,
+        shortlistName: activeShortlist?.name || 'Recruitment Shortlist',
+        description: activeShortlist?.description,
+        currency: shareCurrency,
+        targets,
+      });
+    } else {
+      payload = buildClubSharePayloadV2({
         ...context,
         currency: shareCurrency,
         currencySymbol: shareCurrency,
@@ -170,12 +308,68 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           mentality: tacticsReport.mentality,
           restDefenseScore: tacticsReport.restDefenseScore,
         },
-      }),
-    [context, shareCurrency, tacticsReport],
+      });
+    }
+
+    return encodeSharePayloadWithBudget(payload, totalTargets);
+  }, [activeLinkMode, context, tacticsReport, activeShortlist, shareCurrency]);
+
+  const shareContents = useMemo(
+    () => describeSharePayload(shareEncodeResult.payload),
+    [shareEncodeResult.payload],
   );
-  const shareContents = useMemo(() => describeShareSummary(shareSummary), [shareSummary]);
+
+  const linkMeta = useMemo(() => {
+    if (activeLinkMode === 'tactics') {
+      return {
+        buttonLabel: 'Share tactic pitch link',
+        buttonHint: 'Interactive 2D pitch, 11 IP/OOP slots & instructions',
+        disclosureHeading: 'What the tactic pitch link shows',
+        shareTitle: `${shareEncodeResult.payload.club} — FM27 tactic pitch`,
+        shareText: 'Read-only FM27 dual-phase tactic pitch.',
+        sharedToast: 'Tactic pitch link shared.',
+        copiedToast: 'Read-only tactic pitch link copied to your clipboard.',
+      };
+    }
+    if (activeLinkMode === 'shortlist') {
+      return {
+        buttonLabel: 'Share shortlist link',
+        buttonHint: 'Read-only recruitment targets (visible stats only)',
+        disclosureHeading: 'What the shortlist link shows',
+        shareTitle: `${shareEncodeResult.payload.club} — FM27 recruitment shortlist`,
+        shareText: 'Read-only FM27 recruitment shortlist.',
+        sharedToast: 'Shortlist link shared.',
+        copiedToast: 'Read-only shortlist link copied to your clipboard.',
+      };
+    }
+    return {
+      buttonLabel: 'Share club summary link',
+      buttonHint: `Read-only club overview (not ${REPORT_LABELS[kind].toLowerCase()}-only)`,
+      disclosureHeading: 'What the club summary link shows',
+      shareTitle: `${shareEncodeResult.payload.club} — FM27 club summary`,
+      shareText: 'Read-only FM27 club summary.',
+      sharedToast: 'Club summary link shared.',
+      copiedToast: 'Read-only club summary link copied to your clipboard.',
+    };
+  }, [activeLinkMode, kind, shareEncodeResult.payload.club]);
+
+  const lengthPct = Math.min(
+    100,
+    Math.round((shareEncodeResult.length / SHARE_TOKEN_MAX_LENGTH) * 100),
+  );
+  const lengthBarTone =
+    shareEncodeResult.token === null
+      ? 'bg-rose-500'
+      : lengthPct >= 85
+        ? 'bg-amber-400'
+        : 'bg-emerald-500';
 
   const notify = (message: string, tone: FeedbackTone = 'success') => onToast?.(message, tone);
+
+  const handleSelectKind = (nextKind: ReportKind) => {
+    setKind(nextKind);
+    setShareUrl(null);
+  };
 
   const handleCsv = () => {
     const csv = buildReportCsv(kind, context);
@@ -218,7 +412,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const handleShareLink = async () => {
     setBusy('link');
     try {
-      const token = encodeShareSummary(shareSummary);
+      const { token } = shareEncodeResult;
       if (!token) {
         notify('This summary is too large to put in a link.', 'error');
         return;
@@ -226,16 +420,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       const url = buildShareUrl(window.location.origin, window.location.pathname, token);
       setShareUrl(url);
       const outcome = await shareReportLink({
-        title: `${shareSummary.club} — FM27 club summary`,
-        text: 'Read-only FM27 club summary.',
+        title: linkMeta.shareTitle,
+        text: linkMeta.shareText,
         url,
       });
       if (outcome === 'shared' || outcome === 'copied') {
-        captureEvent('club_summary_link_shared', { method: outcome });
+        captureEvent('club_summary_link_shared', { method: outcome, mode: activeLinkMode });
       }
-      if (outcome === 'shared') notify('Club summary link shared.');
-      else if (outcome === 'copied')
-        notify('Read-only club summary link copied to your clipboard.');
+      if (outcome === 'shared') notify(linkMeta.sharedToast);
+      else if (outcome === 'copied') notify(linkMeta.copiedToast);
       else if (outcome === 'failed')
         notify('Could not copy the link. Select it below instead.', 'error');
     } finally {
@@ -263,7 +456,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-slate-100">Share &amp; export</h2>
           <p className="type-body text-slate-400">
-            Pick a report below — CSV, PNG and Print all export that report.
+            Pick a report below — CSV, PNG, Print and read-only links match your selection.
           </p>
         </div>
       }
@@ -285,7 +478,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                   key={option}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setKind(option)}
+                  onClick={() => handleSelectKind(option)}
                   className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                     selected
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
@@ -298,6 +491,40 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             })}
           </div>
           <p className="type-body text-slate-400">{REPORT_HINTS[kind]}</p>
+
+          {kind === 'shortlist' && (
+            <div className="pt-1 space-y-1.5">
+              <label
+                htmlFor="share-shortlist-select"
+                className="block type-label font-semibold uppercase tracking-wider text-slate-400"
+              >
+                Saved shortlist
+              </label>
+              {shortlistOptions.length > 0 ? (
+                <select
+                  id="share-shortlist-select"
+                  value={activeShortlist?.id ?? ''}
+                  onChange={(event) => {
+                    setSelectedShortlistId(event.target.value);
+                    setShareUrl(null);
+                  }}
+                  className="min-h-[44px] w-full rounded-xl border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                >
+                  {shortlistOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name} ({option.targets.length}{' '}
+                      {option.targets.length === 1 ? 'target' : 'targets'})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 text-xs text-slate-400">
+                  No saved shortlists or recruitment targets yet. Add targets in Transfers to share
+                  a shortlist link.
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="space-y-2" aria-label="Export actions">
@@ -340,14 +567,14 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handleShareLink()}
-              disabled={busy === 'link'}
+              disabled={busy === 'link' || !shareEncodeResult.token}
               className={actionClass}
             >
               <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="min-w-0">
-                {busy === 'link' ? 'Preparing link…' : 'Share club summary link'}
+                {busy === 'link' ? 'Preparing link…' : linkMeta.buttonLabel}
                 <span className="block text-micro font-normal text-slate-400">
-                  Read-only club overview (not {REPORT_LABELS[kind].toLowerCase()}-only)
+                  {linkMeta.buttonHint}
                 </span>
               </span>
             </button>
@@ -383,9 +610,47 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         </section>
 
         <section className="space-y-2" aria-label="What the shared link contains">
-          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
-            What the club summary link shows
-          </h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
+              {linkMeta.disclosureHeading}
+            </h3>
+            <span
+              data-testid="share-link-length-guardrail"
+              className="text-xs font-medium text-slate-400 tabular-nums"
+            >
+              {shareEncodeResult.length.toLocaleString()} /{' '}
+              {SHARE_TOKEN_MAX_LENGTH.toLocaleString()} chars
+            </span>
+          </div>
+
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden"
+          >
+            <div
+              className={`h-full rounded-full transition-all ${lengthBarTone}`}
+              style={{ width: `${lengthPct}%` }}
+            />
+          </div>
+
+          {shareEncodeResult.trimmed && shareEncodeResult.trimReasons.length > 0 && (
+            <div
+              role="status"
+              data-testid="share-link-trim-notice"
+              className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+            >
+              <AlertTriangle
+                className="w-4 h-4 mt-0.5 shrink-0 text-amber-300"
+                aria-hidden="true"
+              />
+              <div className="space-y-0.5">
+                {shareEncodeResult.trimReasons.map((reason) => (
+                  <p key={reason}>{reason}</p>
+                ))}
+              </div>
+            </div>
+          )}
+
           <ul className="space-y-1 text-micro text-slate-300 list-disc pl-4">
             {shareContents.map((line) => (
               <li key={line}>{line}</li>
@@ -406,7 +671,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                   readOnly
                   value={shareUrl}
                   onFocus={(event) => event.currentTarget.select()}
-                  className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-slate-700 bg-slate-950/60 px-3 text-xs text-slate-200"
+                  className="min-w-0 flex-1 min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-slate-200"
                 />
                 <button
                   type="button"
