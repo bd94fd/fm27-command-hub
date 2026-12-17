@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerRecord } from '../../types/fm27';
 import { buildSquadPressingLeaderboard } from '../../utils/pressingAndPositionInsights';
 import { MetricInfoPopover } from '../MetricInfoPopover';
@@ -30,9 +31,9 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Pressing Leaders (Per 90)
-            </h3>
+            </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400">{leaderboard.headline}</p>

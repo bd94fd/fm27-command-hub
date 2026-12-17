@@ -30,7 +30,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import {
   clickTab,
   connect,
@@ -41,6 +41,8 @@ import {
   TAB_TARGETS,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
+
+const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
 const EXPECTED_CLUB = 'Arsenal';
@@ -246,7 +248,93 @@ async function waitForDownload(downloadDir, { timeout = 30000 } = {}) {
   throw new Error(`No backup JSON download appeared in ${downloadDir}`);
 }
 
-async function runProfile(client, profile, args, seedJson, bundleName, results) {
+async function checkHeadingHierarchy(client, axeSource, screenLabel, check) {
+  const hasAxe = Boolean(await client.evaluate(`Boolean(window.axe)`));
+  if (!hasAxe) {
+    await client.evaluate(axeSource);
+  }
+  const raw = await client.evaluate(`(async () => {
+    const axeRes = await axe.run(document, {
+      runOnly: { type: 'rule', values: ['heading-order'] },
+    });
+    const axeViolations = axeRes.violations.flatMap((v) =>
+      v.nodes.slice(0, 3).map((n) => (n.target || []).join(' ') + ': ' + (n.html || '').slice(0, 80)),
+    );
+
+    const isExposedToAT = (el) => {
+      if (el.closest('[aria-hidden="true"], [inert]')) return false;
+      const ownStyle = getComputedStyle(el);
+      if (ownStyle.visibility === 'hidden' || ownStyle.visibility === 'collapse') return false;
+      for (let node = el; node; node = node.parentElement) {
+        if (getComputedStyle(node).display === 'none') return false;
+      }
+      return true;
+    };
+
+    const isVisuallyHidden = (el) => {
+      if (el.classList.contains('sr-only')) return true;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (rect.width <= 1 && rect.height <= 1 && style.overflow === 'hidden') return true;
+      if (style.clip === 'rect(0px, 0px, 0px, 0px)' || style.clip === 'rect(0, 0, 0, 0)') return true;
+      return false;
+    };
+
+    const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')]
+      .filter(isExposedToAT)
+      .map((el) => ({
+        level: Number(el.tagName.slice(1)),
+        tag: el.tagName.toLowerCase(),
+        text: (el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 50),
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+        visuallyHidden: isVisuallyHidden(el),
+      }));
+
+    const sizeInversions = [];
+    const visibleByLevel = new Map();
+    for (const h of headings) {
+      if (h.visuallyHidden || !Number.isFinite(h.fontSize) || h.fontSize <= 0) continue;
+      if (!visibleByLevel.has(h.level)) visibleByLevel.set(h.level, []);
+      visibleByLevel.get(h.level).push(h);
+    }
+    const levels = [...visibleByLevel.keys()].sort((a, b) => a - b);
+    for (let i = 0; i < levels.length; i += 1) {
+      for (let j = i + 1; j < levels.length; j += 1) {
+        const minHigher = visibleByLevel
+          .get(levels[i])
+          .reduce((best, item) => (item.fontSize < best.fontSize ? item : best));
+        const maxLower = visibleByLevel
+          .get(levels[j])
+          .reduce((best, item) => (item.fontSize > best.fontSize ? item : best));
+        if (maxLower.fontSize > minHigher.fontSize + 0.5) {
+          sizeInversions.push(
+            minHigher.tag + '(' + minHigher.fontSize.toFixed(1) + 'px "' + minHigher.text + '") < ' +
+            maxLower.tag + '(' + maxLower.fontSize.toFixed(1) + 'px "' + maxLower.text + '")',
+          );
+        }
+      }
+    }
+    for (const h of visibleByLevel.get(2) || []) {
+      if (h.fontSize < 13.5) {
+        sizeInversions.push('h2(' + h.fontSize.toFixed(1) + 'px "' + h.text + '") < 14px');
+      }
+    }
+
+    return JSON.stringify({
+      count: headings.length,
+      axeViolations,
+      sizeInversions,
+    });
+  })()`);
+  const parsed = JSON.parse(raw);
+  const ok = parsed.axeViolations.length === 0 && parsed.sizeInversions.length === 0;
+  const detail = ok
+    ? `${parsed.count} headings`
+    : [...parsed.axeViolations, ...parsed.sizeInversions].slice(0, 3).join(' | ');
+  check(`heading-order & monotonic scale on ${screenLabel}`, ok, detail);
+}
+
+async function runProfile(client, profile, args, seedJson, bundleName, axeSource, results) {
   const started = Date.now();
   const consoleBaseline = client.consoleErrors.length;
   const httpBaseline = client.httpErrors.length;
@@ -418,6 +506,67 @@ async function runProfile(client, profile, args, seedJson, bundleName, results) 
           ? 'AppErrorBoundary rendered'
           : `${tabState.activeTab} · ${tabState.textLen} chars`,
       );
+      if (ok) {
+        await checkHeadingHierarchy(client, axeSource, tab.label, check);
+      }
+    }
+
+    // 3b. Seeded sub-views heading-order & monotonic scale gate
+    for (const urlSubView of [
+      { label: 'Hub — Finances', query: '?tab=sync&panel=finances' },
+      { label: 'Hub — Journey', query: '?tab=sync&panel=journey' },
+      { label: 'Tactics — Match Prep', query: '?tab=tactics&panel=prep' },
+      { label: 'Tactics — Set Pieces', query: '?tab=tactics&panel=setpieces' },
+    ]) {
+      const targetUrl = new URL(urlSubView.query, args.url).toString();
+      await client.navigate(targetUrl, 1000);
+      await checkHeadingHierarchy(client, axeSource, urlSubView.label, check);
+    }
+
+    if (await clickTab(client.evaluate, sleep, 'Squad')) {
+      for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress']) {
+        const switched = await client.evaluate(`(() => {
+          const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+            (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === ${JSON.stringify(subTab)},
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`);
+        if (switched) {
+          await sleep(450);
+          await checkHeadingHierarchy(client, axeSource, `Squad — ${subTab}`, check);
+        }
+      }
+      // Return to Players sub-tab before step 4 clicks a player row
+      await client.evaluate(`(() => {
+        const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+          (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === 'Players',
+        );
+        if (btn) btn.click();
+      })()`);
+      await sleep(300);
+    }
+
+    if (await clickTab(client.evaluate, sleep, 'Staff')) {
+      for (const subTab of [
+        { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
+        { label: 'Org Chart', re: '^Org Chart$' },
+      ]) {
+        const switched = await client.evaluate(`(() => {
+          const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
+          const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+            (el) => el.getClientRects().length > 0 && re.test((el.textContent || '').trim()),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`);
+        if (switched) {
+          await sleep(450);
+          await checkHeadingHierarchy(client, axeSource, `Staff — ${subTab.label}`, check);
+        }
+      }
     }
     if (profile.name === 'desktop') {
       check(
@@ -472,6 +621,34 @@ async function runProfile(client, profile, args, seedJson, bundleName, results) 
             args.screenshotDir,
             `e2e-${profile.name}-player-modal.png`,
           );
+          await checkHeadingHierarchy(client, axeSource, 'PlayerDetailModal (Overview)', check);
+          for (const modalTab of [
+            { label: 'Attributes', re: '^(Attributes|Attrs)$' },
+            { label: 'Roles & Pitch', re: '^(Roles & Pitch|Roles)$' },
+            { label: 'Engine & Charts', re: '^(Engine & Charts|Charts)$' },
+            { label: 'Stats & Contract', re: '^(Stats & Contract|Contract)$' },
+          ]) {
+            const tabSwitched = await client.evaluate(`(() => {
+              const dialog = document.querySelector('[role="dialog"]');
+              if (!dialog) return false;
+              const re = new RegExp(${JSON.stringify(modalTab.re)}, 'i');
+              const btn = [...dialog.querySelectorAll('button[role="tab"], button')].find((b) =>
+                re.test((b.innerText || b.textContent || '').trim()),
+              );
+              if (!btn) return false;
+              btn.click();
+              return true;
+            })()`);
+            if (tabSwitched) {
+              await sleep(450);
+              await checkHeadingHierarchy(
+                client,
+                axeSource,
+                `PlayerDetailModal (${modalTab.label})`,
+                check,
+              );
+            }
+          }
           await client.pressEscape();
           await sleep(350);
           modalClosed = Boolean(
@@ -662,6 +839,7 @@ async function main() {
   }
 
   const seedJson = buildBuiltinCampaignSeed();
+  const axeSource = readFileSync(AXE_PATH, 'utf8');
   const bundleName = await currentBundle(args.url);
   if (!bundleName) {
     throw new Error(`Could not reach app at ${args.url}. Start the production server first.`);
@@ -686,7 +864,7 @@ async function main() {
       const profile = PROFILES[name];
       if (!profile) throw new Error(`Unknown profile: ${name}`);
       console.log(`\n${profile.name} (${profile.viewport.width}x${profile.viewport.height})`);
-      await runProfile(client, profile, args, seedJson, bundleName, results);
+      await runProfile(client, profile, args, seedJson, bundleName, axeSource, results);
     }
   } finally {
     client.close();

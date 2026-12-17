@@ -9,6 +9,7 @@ import { summarizeRecentMatchPositions } from '../../utils/pressingAndPositionIn
 import type { PlayerRecord } from '../../types/fm27';
 import type { FormTrend } from '../../types/fmSave';
 import { LabeledSelect } from '../form/FormField';
+import { SectionHeading } from '../ui/SectionHeading';
 import { MISSING_VALUE } from '../../utils/formatting';
 
 export type MobileAttrGroup = 'all' | 'primary' | 'mental' | 'physical';
@@ -273,9 +274,9 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'primary' ? 'hidden md:block' : ''
           }`}
         >
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             {isGoalkeeper ? 'Goalkeeping (11)' : 'Technical (14)'}
-          </h4>
+          </SectionHeading>
           {(isGoalkeeper ? gkAttrs : technicalAttrs).map(renderAttrRow)}
         </div>
         <div
@@ -283,9 +284,9 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'mental' ? 'hidden md:block' : ''
           }`}
         >
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             Mental (14)
-          </h4>
+          </SectionHeading>
           {mentalAttrs.map(renderAttrRow)}
         </div>
         <div
@@ -293,9 +294,9 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'physical' ? 'hidden md:block' : ''
           }`}
         >
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             Physical (8)
-          </h4>
+          </SectionHeading>
           {physicalAttrs.map(renderAttrRow)}
           <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400 space-y-1">
             <div className="flex items-center gap-2">
@@ -315,9 +316,9 @@ export function AttributesTab({
 
       {isGoalkeeper && (
         <div className="pt-2 border-t border-slate-800 space-y-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
             Technical Outfield Attributes (14)
-          </h4>
+          </SectionHeading>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             {technicalAttrs.map(renderAttrRow)}
           </div>

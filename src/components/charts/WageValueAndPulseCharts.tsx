@@ -68,7 +68,9 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelec
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white">Wage Value-for-Money</h3>
+          <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            Wage Value-for-Money
+          </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
             Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) —
             tap to inspect

@@ -2,6 +2,7 @@ import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
+import { SectionHeading } from './ui/SectionHeading';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
@@ -517,10 +518,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h3 className="text-sm sm:text-base font-semibold text-white flex items-center gap-2">
+          <SectionHeading level={2} scale="card" className="text-white flex items-center gap-2">
             <Database className="h-4 w-4 text-sky-400" />
             Save-to-Save Deep Journey Report
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-400 mt-0.5">
             {snapshots.length} cached save snapshot{snapshots.length === 1 ? '' : 's'} — instant
             trajectory breakdown plus on-demand AI Journey Briefing.

@@ -8,6 +8,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   buildHeadToHeadAnalystPrompt,
   type HeadToHeadComparisonModel,
@@ -19,6 +20,8 @@ export interface HeadToHeadPanelProps {
   model: HeadToHeadComparisonModel;
   /** Suppress the 2-player snapshot cards when the parent renders a sticky VS header (R137). */
   hideSnapshotCards?: boolean;
+  /** Semantic heading level for section titles (2 in top-level views, 3 inside dialogs/sheets). */
+  headingLevel?: 2 | 3;
   /** Optional inline Ask Analyst CTA (omit when parent renders Ask Analyst in a sheet footer). */
   onAskAnalyst?: (prompt: string) => void;
 }
@@ -68,10 +71,15 @@ const MetricBarRow: React.FC<{ row: HeadToHeadMetricRow }> = ({ row }) => {
 export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   model,
   hideSnapshotCards = false,
+  headingLevel = 3,
   onAskAnalyst,
 }) => {
   const [showEdgeDetails, setShowEdgeDetails] = useState(false);
   const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
+  const headingProps =
+    headingLevel === 2
+      ? ({ level: 2, scale: 'card' } as const)
+      : ({ level: 3, scale: 'eyebrow' } as const);
 
   return (
     <div className="space-y-3.5">
@@ -116,9 +124,9 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
       <div className="rounded-xl border border-slate-800 bg-slate-900 p-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
-            <span className="block text-2xs font-bold uppercase tracking-wider text-amber-300">
+            <SectionHeading {...headingProps} className="text-amber-300">
               Who Has the Edge
-            </span>
+            </SectionHeading>
             <p className="text-xs font-medium text-slate-100 leading-snug">{model.verdict}</p>
           </div>
           {edgeChips.length > 0 && (
@@ -196,9 +204,9 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
 
       {/* Role & Profile Bars */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
-        <div className="text-2xs font-bold uppercase tracking-wider text-slate-300">
+        <SectionHeading {...headingProps} className="text-slate-300">
           Visible Role Profile &amp; Contract
-        </div>
+        </SectionHeading>
         <div className="space-y-2.5">
           {model.profileRows.map((row) => (
             <MetricBarRow key={row.key} row={row} />
@@ -208,11 +216,11 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
 
       {/* Real Per-90 Output Bars */}
       <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
-        <div className="text-2xs font-bold uppercase tracking-wider text-slate-300">
+        <SectionHeading {...headingProps} className="text-slate-300">
           {model.isGoalkeeperMatchup
             ? 'Real Season Goalkeeping Output'
             : 'Real Season Per-90 Output'}
-        </div>
+        </SectionHeading>
         {model.outputRows.length > 0 ? (
           <div className="space-y-2.5">
             {model.outputRows.map((row) => (

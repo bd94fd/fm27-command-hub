@@ -5,6 +5,7 @@
 
 import { useCurrency } from '../../context/CurrencyContext';
 import { DataTable } from '../DataTable';
+import { SectionHeading } from '../ui/SectionHeading';
 import { formatContractExpiry } from '../../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
@@ -57,7 +58,9 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <h4 className="font-bold uppercase tracking-wider text-slate-400">Season Production</h4>
+            <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+              Season Production
+            </SectionHeading>
             {analysis.seasonProduction.hasPlayed && player.statsSource && (
               <span className="rounded-md bg-slate-800 px-2 py-0.5 text-2xs text-slate-300">
                 {player.statsSource}
@@ -92,13 +95,15 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-slate-400">Goals (xG / 90):</span>
                 <span className="font-mono text-slate-200 text-right shrink-0 tabular-nums">
-                  {player.goals} ({player.xG.toFixed(2)} · {player.xGPer90.toFixed(2)}/90)
+                  {player.goals ?? 0} ({(player.xG ?? 0).toFixed(2)} ·{' '}
+                  {(player.xGPer90 ?? 0).toFixed(2)}/90)
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-slate-400">Assists (xA / 90):</span>
                 <span className="font-mono text-slate-200 text-right shrink-0 tabular-nums">
-                  {player.assists} ({player.xA.toFixed(2)} · {player.xAPer90.toFixed(2)}/90)
+                  {player.assists ?? 0} ({(player.xA ?? 0).toFixed(2)} ·{' '}
+                  {(player.xAPer90 ?? 0).toFixed(2)}/90)
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -132,9 +137,9 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
-          <h4 className="font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             Contract &amp; Squad Standing
-          </h4>
+          </SectionHeading>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-slate-400">Hub Squad Role:</span>
             <span className="font-semibold text-slate-200 text-right">
@@ -241,9 +246,9 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         return (
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-bold uppercase tracking-wider text-slate-400">
+              <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
                 Contract Clauses &amp; Match Bonuses
-              </h4>
+              </SectionHeading>
               {player.contractDetails?.promisedPlayingTime && (
                 <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
                   Promised: {player.contractDetails.promisedPlayingTime}
@@ -359,9 +364,9 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       {/* Career Season History */}
       {seasonHistory.length > 0 && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
             Career Season History ({seasonHistory.length} Seasons)
-          </h4>
+          </SectionHeading>
           {/* Mobile cards (< sm) — zero horizontal scrolling at 360px */}
           <div className="space-y-1.5 sm:hidden">
             {seasonHistory.map((h, i) => (
