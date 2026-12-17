@@ -1460,17 +1460,40 @@ export function decodeFmSaveInBrowserWorker(
     layoutBase?: '27.0' | '27.1' | '27.2';
     onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
+    /** Optional worker factory for deterministic unit tests (defaults to shared Worker). */
+    workerFactory?: () => Worker;
+    /** Optional document-like visibility target for deterministic unit tests. */
+    documentTarget?: Pick<
+      Document,
+      'visibilityState' | 'addEventListener' | 'removeEventListener'
+    > | null;
+    /** Optional clock seam for deterministic timeout and visibility tests. */
+    now?: () => number;
+    /** Optional inactivity watchdog timeout override for tests. */
+    inactivityTimeoutMs?: number;
+    /** Optional hard ceiling timeout override for tests. */
+    hardCeilingMs?: number;
   } = {},
 ): Promise<DecodedFmSavePayload> {
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
   const fastSync = Boolean(options.fastSync);
   const layoutBase = options.layoutBase;
+  const usesCustomWorker = typeof options.workerFactory === 'function';
+  const getNow = options.now ?? Date.now;
+  const inactivityTimeoutMs = options.inactivityTimeoutMs ?? WORKER_INACTIVITY_TIMEOUT_MS;
+  const hardCeilingMs = options.hardCeilingMs ?? WORKER_HARD_CEILING_MS;
+  const docTarget =
+    options.documentTarget !== undefined
+      ? options.documentTarget
+      : typeof document !== 'undefined'
+        ? document
+        : null;
 
   return new Promise((resolve, reject) => {
-    const worker = getFmSaveWorker();
+    const worker = usesCustomWorker ? options.workerFactory!() : getFmSaveWorker();
     const requestId = ++requestCounter;
-    const startedAtMs = Date.now();
+    const startedAtMs = getNow();
     let lastStageLabel = 'Initializing local .fm reader';
     let latestCheckpoint: { stage: string; payload: DecodedFmSavePayload } | null = null;
     let settled = false;
@@ -1480,6 +1503,14 @@ export function decodeFmSaveInBrowserWorker(
     let hardCeilingTimer: ReturnType<typeof setTimeout> | null = null;
     let hiddenAtMs: number | null = null;
     let ceilingDeadlineMs = 0;
+
+    const terminateActiveWorker = () => {
+      if (usesCustomWorker) {
+        worker.terminate?.();
+      } else {
+        terminateSharedDecoderWorker();
+      }
+    };
 
     const cleanup = () => {
       if (inactivityTimer) {
@@ -1492,7 +1523,9 @@ export function decodeFmSaveInBrowserWorker(
       }
       isJobActive = false;
       activeCancelFn = null;
-      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      if (options.documentTarget !== undefined) {
+        options.documentTarget?.removeEventListener?.('visibilitychange', handleVisibilityChange);
+      } else if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
       worker.removeEventListener?.('message', handleMessage);
@@ -1507,10 +1540,10 @@ export function decodeFmSaveInBrowserWorker(
     ) => {
       if (settled) return;
       settled = true;
-      const elapsedMs = Date.now() - startedAtMs;
+      const elapsedMs = getNow() - startedAtMs;
       const elapsedSec = elapsedMs / 1000;
       cleanup();
-      terminateSharedDecoderWorker();
+      terminateActiveWorker();
 
       if (latestCheckpoint && isValidSquadCheckpoint(latestCheckpoint.payload)) {
         const warning = buildCheckpointRecoveryWarning(
@@ -1528,7 +1561,7 @@ export function decodeFmSaveInBrowserWorker(
     };
 
     const failWithTimeout = (kind: 'inactivity' | 'ceiling', limitMs: number) => {
-      const elapsedSec = (Date.now() - startedAtMs) / 1000;
+      const elapsedSec = (getNow() - startedAtMs) / 1000;
       recoverOrReject(
         kind,
         formatWorkerTimeoutMessage(kind, lastStageLabel, elapsedSec, Math.round(limitMs / 1000)),
@@ -1539,18 +1572,15 @@ export function decodeFmSaveInBrowserWorker(
     const scheduleInactivity = () => {
       if (inactivityTimer) clearTimeout(inactivityTimer);
       inactivityTimer = setTimeout(
-        () => failWithTimeout('inactivity', WORKER_INACTIVITY_TIMEOUT_MS),
-        WORKER_INACTIVITY_TIMEOUT_MS,
+        () => failWithTimeout('inactivity', inactivityTimeoutMs),
+        inactivityTimeoutMs,
       );
     };
 
     const scheduleCeiling = () => {
       if (hardCeilingTimer) clearTimeout(hardCeilingTimer);
-      const remainingMs = Math.max(0, ceilingDeadlineMs - Date.now());
-      hardCeilingTimer = setTimeout(
-        () => failWithTimeout('ceiling', WORKER_HARD_CEILING_MS),
-        remainingMs,
-      );
+      const remainingMs = Math.max(0, ceilingDeadlineMs - getNow());
+      hardCeilingTimer = setTimeout(() => failWithTimeout('ceiling', hardCeilingMs), remainingMs);
     };
 
     const resetInactivityWatchdog = () => {
@@ -1566,10 +1596,10 @@ export function decodeFmSaveInBrowserWorker(
     };
 
     const handleVisibilityChange = () => {
-      if (typeof document === 'undefined' || settled) return;
-      if (document.visibilityState === 'hidden') {
+      if (!docTarget || settled) return;
+      if (docTarget.visibilityState === 'hidden') {
         if (hiddenAtMs === null) {
-          hiddenAtMs = Date.now();
+          hiddenAtMs = getNow();
           if (inactivityTimer) {
             clearTimeout(inactivityTimer);
             inactivityTimer = null;
@@ -1581,8 +1611,8 @@ export function decodeFmSaveInBrowserWorker(
         }
         return;
       }
-      if (document.visibilityState !== 'visible' || hiddenAtMs === null) return;
-      const hiddenMs = Math.max(0, Date.now() - hiddenAtMs);
+      if (docTarget.visibilityState !== 'visible' || hiddenAtMs === null) return;
+      const hiddenMs = Math.max(0, getNow() - hiddenAtMs);
       hiddenAtMs = null;
       // Extend the hard ceiling by exactly the time spent suspended.
       ceilingDeadlineMs += hiddenMs;
@@ -1591,10 +1621,10 @@ export function decodeFmSaveInBrowserWorker(
       scheduleInactivity();
     };
 
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('visibilitychange', handleVisibilityChange);
-      if (document.visibilityState === 'hidden') {
-        hiddenAtMs = Date.now();
+    if (docTarget && typeof docTarget.addEventListener === 'function') {
+      docTarget.addEventListener('visibilitychange', handleVisibilityChange);
+      if (docTarget.visibilityState === 'hidden') {
+        hiddenAtMs = getNow();
       }
     }
 
@@ -1618,7 +1648,7 @@ export function decodeFmSaveInBrowserWorker(
             elapsedSec:
               typeof msg.elapsedSec === 'number'
                 ? msg.elapsedSec
-                : Number(((Date.now() - startedAtMs) / 1000).toFixed(1)),
+                : Number(((getNow() - startedAtMs) / 1000).toFixed(1)),
             transport: 'browser_worker',
             canPause: false,
             canFallbackToLocal: false,
@@ -1642,7 +1672,7 @@ export function decodeFmSaveInBrowserWorker(
         if (settled) return;
         settled = true;
         cleanup();
-        terminateSharedDecoderWorker();
+        terminateActiveWorker();
         if (options.benchmarkId) {
           markSaveLoadStage(options.benchmarkId, 'transfer_start', { overwrite: true });
           markSaveLoadStage(options.benchmarkId, 'transfer_complete', { overwrite: true });
@@ -1675,14 +1705,14 @@ export function decodeFmSaveInBrowserWorker(
       if (settled) return;
       settled = true;
       cleanup();
-      terminateSharedDecoderWorker();
+      terminateActiveWorker();
       reject(new Error('CANCELLED_BY_USER'));
     };
 
     worker.addEventListener('message', handleMessage);
     worker.addEventListener('error', handleError);
     worker.addEventListener('messageerror', handleMessageError);
-    ceilingDeadlineMs = Date.now() + WORKER_HARD_CEILING_MS;
+    ceilingDeadlineMs = getNow() + hardCeilingMs;
     if (hiddenAtMs === null) {
       resetInactivityWatchdog();
       scheduleCeiling();

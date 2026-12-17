@@ -5,14 +5,19 @@ import {
   backupFileName,
   buildBackupComparisonSummary,
   commitBackupWithGuards,
+  confirmPendingBackupRestore,
+  createBackupTransferController,
   createGuardedAsyncRunner,
   getBackupImportErrorMessage,
+  readBackupFileText,
   runBackupExport,
   runBackupImportFile,
+  stagePendingBackupRestore,
   type BackupFileReaderLike,
   type BackupImportErrorCode,
   type CommitFmStateBackupResult,
   type ParsedFmStateBackup,
+  type PendingBackupRestore,
 } from './useBackupTransfer.ts';
 import type { PersistableSnapshot } from './useSavePersistence.ts';
 import type { FmHubPersistedState } from '../services/fmStorage.ts';
@@ -615,4 +620,503 @@ test('R271: runBackupImportFile does not call onImport when commit fails and sto
     'failed:storage_write_failed',
     'resume',
   ]);
+});
+
+test('R310: readBackupFileText and runBackupImportFile catch synchronous readAsText throws, non-string results, parseJson throws, and commit rejections', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // 1. Synchronous readAsText throw
+    const syncThrowResult = await readBackupFileText(new Blob(['{}']), () => ({
+      onload: null,
+      onerror: null,
+      readAsText() {
+        throw new Error('NotReadableError');
+      },
+    }));
+    assert.deepEqual(syncThrowResult, { ok: false, reason: 'file_read_error' });
+
+    // 2. Non-string onload result (ArrayBuffer) -> empty_file
+    const nonStringResult = await readBackupFileText(new Blob(['{}']), () => ({
+      onload: null,
+      onerror: null,
+      readAsText() {
+        this.onload?.({ target: { result: new ArrayBuffer(4) } });
+      },
+    }));
+    assert.deepEqual(nonStringResult, { ok: false, reason: 'empty_file' });
+
+    // 3. parseJson synchronous throw -> invalid_json
+    const parseReasons: BackupImportErrorCode[] = [];
+    await runBackupImportFile(
+      new Blob(['{"v":1}']),
+      {
+        onImport: () => assert.fail('Must not import when parseJson throws'),
+        onImportFailed: (reason) => parseReasons.push(reason),
+      },
+      {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"v":1}' } });
+          },
+        }),
+        parseJson: () => {
+          throw new Error('Unexpected parser crash');
+        },
+      },
+    );
+    assert.deepEqual(parseReasons, ['invalid_json']);
+
+    // 4. commitBackup rejection -> storage_write_failed (also with omitted optional guards)
+    const commitReasons: BackupImportErrorCode[] = [];
+    const parsedBackup: ParsedFmStateBackup = {
+      state: {
+        version: 1,
+        lastSyncedAt: '2027-08-11T00:00:00Z',
+        ...emptySnapshot(),
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+    };
+    await runBackupImportFile(
+      new Blob(['{"v":1}']),
+      {
+        hasActiveCampaign: false,
+        onImport: () => assert.fail('Must not import when commitBackup rejects'),
+        onImportFailed: (reason) => commitReasons.push(reason),
+      },
+      {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText() {
+            this.onload?.({ target: { result: '{"v":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+        commitBackup: async () => {
+          throw new Error('IDB transaction aborted');
+        },
+        scheduleResume: (fn) => fn(),
+      },
+    );
+    assert.deepEqual(commitReasons, ['storage_write_failed']);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R310: stagePendingBackupRestore builds comparison summaries and gracefully falls back when save history lookup rejects', async () => {
+  const currentSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Snapshot Club',
+    saveDate: '12/08/2027',
+    players: [{ id: 'p1', name: 'Player One' } as PersistableSnapshot['players'][number]],
+    matches: [{ id: 'm1' } as PersistableSnapshot['matches'][number]],
+  };
+  const incomingBackup: ParsedFmStateBackup = {
+    backupFormatVersion: 3,
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-15T00:00:00Z',
+      ...emptySnapshot(),
+      clubName: 'Incoming FC',
+      saveDate: '15/08/2027',
+      players: [
+        { id: 'p1', name: 'A' } as PersistableSnapshot['players'][number],
+        { id: 'p2', name: 'B' } as PersistableSnapshot['players'][number],
+      ],
+      matches: [],
+    },
+    trackedScoutTargets: [{ uid: 10 } as ParsedFmStateBackup['trackedScoutTargets'][number]],
+    saveHistory: [
+      { id: 'h1' } as unknown as ParsedFmStateBackup['saveHistory'][number],
+      { id: 'h2' } as unknown as ParsedFmStateBackup['saveHistory'][number],
+    ],
+    companionStores: {
+      clubDnaWeights: {
+        physicalIntensity: 40,
+        technicalSecurity: 30,
+        tacticalDiscipline: 20,
+        aerialDominance: 10,
+      },
+    },
+  };
+
+  const staged = await stagePendingBackupRestore(
+    incomingBackup,
+    currentSnapshot,
+    { clubName: 'Active Club', trackedTargetsCount: 3 },
+    {
+      listSaveHistoryPoints: async () => [
+        { id: 'cur-1' } as unknown as ParsedFmStateBackup['saveHistory'][number],
+      ],
+      readCurrentCompanionStoresSummary: () => ({
+        transferPlanMoves: 2,
+        contractDecisions: 1,
+        customPlaybooks: 0,
+        hasCustomDna: false,
+        analystChatTurns: 4,
+        agentQuotes: 1,
+        progressionSnapshots: 2,
+        matchdayChecklists: 0,
+      }),
+      summarizeCompanionStores: () => ({
+        transferPlanMoves: 0,
+        contractDecisions: 0,
+        customPlaybooks: 0,
+        hasCustomDna: true,
+        analystChatTurns: 0,
+        agentQuotes: 0,
+        progressionSnapshots: 0,
+        matchdayChecklists: 0,
+      }),
+    },
+  );
+
+  assert.equal(staged.currentSummary.clubName, 'Active Club');
+  assert.equal(staged.currentSummary.saveHistoryCount, 1);
+  assert.equal(staged.currentSummary.trackedTargetsCount, 3);
+  assert.equal(staged.currentSummary.companionSummary?.transferPlanMoves, 2);
+  assert.equal(staged.incomingSummary.clubName, 'Incoming FC');
+  assert.equal(staged.incomingSummary.playerCount, 2);
+  assert.equal(staged.incomingSummary.saveHistoryCount, 2);
+  assert.equal(staged.incomingSummary.backupFormatVersion, 3);
+  assert.equal(staged.incomingSummary.companionSummary?.hasCustomDna, true);
+
+  // History lookup rejection falls back to saveHistoryCount: 0 and default companion module
+  const stagedFallback = await stagePendingBackupRestore(
+    incomingBackup,
+    currentSnapshot,
+    {},
+    {
+      listSaveHistoryPoints: async () => {
+        throw new Error('IndexedDB blocked');
+      },
+    },
+  );
+  assert.equal(stagedFallback.currentSummary.clubName, 'Snapshot Club');
+  assert.equal(stagedFallback.currentSummary.saveHistoryCount, 0);
+  assert.equal(stagedFallback.incomingSummary.companionSummary?.hasCustomDna, true);
+});
+
+test('R310: confirmPendingBackupRestore handles null pending, success, storage failure result, and thrown commit exception', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+  const pending: PendingBackupRestore = {
+    backup: parsedBackup,
+    currentSummary: buildBackupComparisonSummary({
+      clubName: 'Old Club',
+      saveDate: '10/08/2027',
+      playerCount: 1,
+      matchCount: 0,
+      trackedTargetsCount: 0,
+      saveHistoryCount: 0,
+    }),
+    incomingSummary: buildBackupComparisonSummary({
+      clubName: 'New Club',
+      saveDate: '11/08/2027',
+      playerCount: 2,
+      matchCount: 1,
+      trackedTargetsCount: 0,
+      saveHistoryCount: 0,
+    }),
+  };
+
+  try {
+    // 1. Null pending -> no-op
+    let anyCalled = false;
+    await confirmPendingBackupRestore(
+      null,
+      {
+        pauseAutosave: () => {
+          anyCalled = true;
+        },
+        cancelPendingRestore: () => {
+          anyCalled = true;
+        },
+        resumeAutosave: () => {
+          anyCalled = true;
+        },
+      },
+      {
+        clearPendingRestore: () => {
+          anyCalled = true;
+        },
+        onImport: () => {
+          anyCalled = true;
+        },
+        onImportFailed: () => {
+          anyCalled = true;
+        },
+      },
+    );
+    assert.equal(anyCalled, false);
+
+    // 2. Success -> clears pending and calls onImport
+    const okEvents: string[] = [];
+    await confirmPendingBackupRestore(
+      pending,
+      {
+        pauseAutosave: () => okEvents.push('pause'),
+        cancelPendingRestore: () => okEvents.push('cancel'),
+        resumeAutosave: () => okEvents.push('resume'),
+      },
+      {
+        clearPendingRestore: () => okEvents.push('clearPending'),
+        onImport: () => okEvents.push('onImport'),
+        onImportFailed: () => assert.fail('Must not fail'),
+      },
+      {
+        commitBackup: async (b) => ({
+          ok: true,
+          state: b.state,
+          trackedScoutTargets: b.trackedScoutTargets,
+          saveHistory: b.saveHistory,
+          persisted: true,
+        }),
+        scheduleResume: (fn) => fn(),
+      },
+    );
+    assert.deepEqual(okEvents, ['pause', 'cancel', 'clearPending', 'onImport', 'resume']);
+
+    // 3. Persisted=false -> clears pending, captures telemetry event, calls onImportFailed
+    const failResultEvents: string[] = [];
+    const capturedTelemetry: string[] = [];
+    await confirmPendingBackupRestore(
+      pending,
+      {
+        pauseAutosave: () => failResultEvents.push('pause'),
+        cancelPendingRestore: () => failResultEvents.push('cancel'),
+        resumeAutosave: () => failResultEvents.push('resume'),
+      },
+      {
+        clearPendingRestore: () => failResultEvents.push('clearPending'),
+        onImport: () => assert.fail('Must not call onImport on storage failure'),
+        onImportFailed: (reason) => failResultEvents.push(`failed:${reason}`),
+      },
+      {
+        commitBackup: async (b) => ({
+          ok: false,
+          state: b.state,
+          trackedScoutTargets: b.trackedScoutTargets,
+          saveHistory: b.saveHistory,
+          persisted: false,
+          error: 'storage_write_failed',
+        }),
+        scheduleResume: (fn) => fn(),
+        captureEvent: (eventName) => {
+          capturedTelemetry.push(eventName);
+        },
+      },
+    );
+    assert.deepEqual(capturedTelemetry, ['campaign_backup_restore_failed']);
+    assert.deepEqual(failResultEvents, [
+      'pause',
+      'cancel',
+      'clearPending',
+      'failed:storage_write_failed',
+      'resume',
+    ]);
+
+    // 4. Thrown commitBackup -> catches, clears pending, emits telemetry, reports storage_write_failed
+    const throwEvents: string[] = [];
+    const throwTelemetry: string[] = [];
+    await confirmPendingBackupRestore(
+      pending,
+      {
+        pauseAutosave: () => throwEvents.push('pause'),
+        cancelPendingRestore: () => throwEvents.push('cancel'),
+        resumeAutosave: () => throwEvents.push('resume'),
+      },
+      {
+        clearPendingRestore: () => throwEvents.push('clearPending'),
+        onImport: () => assert.fail('Must not call onImport when commit throws'),
+        onImportFailed: (reason) => throwEvents.push(`failed:${reason}`),
+      },
+      {
+        commitBackup: async () => {
+          throw new Error('QuotaExceededError');
+        },
+        scheduleResume: (fn) => fn(),
+        captureEvent: (eventName) => {
+          throwTelemetry.push(eventName);
+        },
+      },
+    );
+    assert.deepEqual(throwTelemetry, ['campaign_backup_restore_failed']);
+    assert.deepEqual(throwEvents, [
+      'pause',
+      'cancel',
+      'resume',
+      'clearPending',
+      'failed:storage_write_failed',
+    ]);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R310: createBackupTransferController orchestrates export, empty input, staged confirmation, cancel, failure telemetry, and confirmed commit', async () => {
+  const activeSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Bristol City',
+    players: [{ id: 'p1', name: 'Player One' } as PersistableSnapshot['players'][number]],
+  };
+  const parsedBackup: ParsedFmStateBackup = {
+    state: {
+      version: 1,
+      lastSyncedAt: '2027-08-11T00:00:00Z',
+      ...emptySnapshot(),
+      clubName: 'Restored FC',
+    },
+    trackedScoutTargets: [],
+    saveHistory: [],
+  };
+
+  let pendingRestore: PendingBackupRestore | null = null;
+  const busyExport: boolean[] = [];
+  const busyImport: boolean[] = [];
+  let exportedCount = 0;
+  let importedCount = 0;
+  const failedReasons: BackupImportErrorCode[] = [];
+  const telemetryEvents: string[] = [];
+
+  const depsRef: {
+    current: Parameters<typeof createBackupTransferController>[0]['current'];
+  } = {
+    current: {
+      snapshot: activeSnapshot,
+      clubName: 'Bristol City',
+      trackedTargetsCount: 1,
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      onImport: () => {
+        importedCount += 1;
+      },
+      onExported: () => {
+        exportedCount += 1;
+      },
+      onImportFailed: (reason: BackupImportErrorCode) => {
+        failedReasons.push(reason);
+      },
+      pendingRestore,
+    },
+  };
+
+  const controller = createBackupTransferController(
+    depsRef,
+    {
+      setIsExporting: (b) => busyExport.push(b),
+      setIsImporting: (b) => busyImport.push(b),
+      setPendingRestore: (next) => {
+        pendingRestore = next;
+        depsRef.current.pendingRestore = next;
+      },
+    },
+    {
+      exportDeps: {
+        exportStoredJson: async () => '{"version":1}',
+        downloadFile: () => true,
+      },
+      importDeps: {
+        createReader: () => ({
+          onload: null,
+          onerror: null,
+          readAsText(blob) {
+            if (blob.size === 1) {
+              this.onerror?.(new Error('bad'));
+              return;
+            }
+            this.onload?.({ target: { result: '{"version":1}' } });
+          },
+        }),
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+      },
+      stageDeps: {
+        listSaveHistoryPoints: async () => [],
+        readCurrentCompanionStoresSummary: () => ({
+          transferPlanMoves: 0,
+          contractDecisions: 0,
+          customPlaybooks: 0,
+          hasCustomDna: false,
+          analystChatTurns: 0,
+          agentQuotes: 0,
+          progressionSnapshots: 0,
+          matchdayChecklists: 0,
+        }),
+        summarizeCompanionStores: () => undefined,
+      },
+      confirmDeps: {
+        commitBackup: async (b) => ({
+          ok: true,
+          state: b.state,
+          trackedScoutTargets: b.trackedScoutTargets,
+          saveHistory: b.saveHistory,
+          persisted: true,
+        }),
+        scheduleResume: (fn) => fn(),
+      },
+      captureEvent: (name) => {
+        telemetryEvents.push(name);
+      },
+    },
+  );
+
+  // 1. Export
+  await controller.exportBackup();
+  assert.equal(exportedCount, 1);
+  assert.deepEqual(busyExport, [true, false]);
+
+  // 2. Empty file input -> no-op
+  const emptyTarget = { files: [] as unknown as FileList, value: 'C:\\fake.json' };
+  controller.importBackup({
+    target: emptyTarget,
+  } as unknown as import('react').ChangeEvent<HTMLInputElement>);
+  assert.equal(emptyTarget.value, '');
+
+  // 3. Valid file with active campaign -> stages pendingRestore
+  const okFile = new File(['{"version":1}'], 'backup.json', { type: 'application/json' });
+  controller.importBackup({
+    target: { files: [okFile] as unknown as FileList, value: 'backup.json' },
+  } as unknown as import('react').ChangeEvent<HTMLInputElement>);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.ok(pendingRestore !== null);
+  assert.equal((pendingRestore as PendingBackupRestore).incomingSummary.clubName, 'Restored FC');
+
+  // 4. Cancel clears pendingRestore
+  controller.cancelPendingRestore();
+  assert.equal(pendingRestore, null);
+
+  // 5. Re-stage and confirm -> commits and clears pendingRestore
+  controller.importBackup({
+    target: { files: [okFile] as unknown as FileList, value: 'backup.json' },
+  } as unknown as import('react').ChangeEvent<HTMLInputElement>);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.ok(pendingRestore);
+  await controller.confirmPendingRestore();
+  assert.equal(pendingRestore, null);
+  assert.equal(importedCount, 1);
+
+  // 6. Failing file read -> emits telemetry and calls onImportFailed
+  const badFile = new File(['x'], 'bad.json', { type: 'application/json' });
+  controller.importBackup({
+    target: { files: [badFile] as unknown as FileList, value: 'bad.json' },
+  } as unknown as import('react').ChangeEvent<HTMLInputElement>);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.deepEqual(failedReasons, ['file_read_error']);
+  assert.deepEqual(telemetryEvents, ['campaign_backup_restore_failed']);
 });

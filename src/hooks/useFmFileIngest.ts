@@ -105,9 +105,29 @@ export interface ExportMetadataUpdate {
   weeklyWageTotal: number | null;
 }
 
+export interface FmFileIngestDeps {
+  fmSaveReader?: Pick<
+    typeof import('../services/fmSaveReader'),
+    'decodeFmSaveFile' | 'cancelFmSaveDecode' | 'createUploadController' | 'warmBrowserDecoder'
+  >;
+  saveCache?: Partial<
+    Pick<
+      typeof import('../services/saveCache'),
+      'getCachedDecodedSavePayload' | 'putCachedDecodedSavePayload'
+    >
+  >;
+  saveFileFingerprint?: Pick<
+    typeof import('../utils/saveFileFingerprint'),
+    'computeSaveFileFingerprint'
+  >;
+  fm27BuildMemory?: Pick<typeof import('../utils/fm27BuildMemory'), 'recordFm27BuildRun'>;
+  imageCompression?: Pick<typeof import('../utils/imageCompression'), 'compressImageFile'>;
+}
+
 export interface FmFileIngestOptions {
   cancelDecodeRef: React.MutableRefObject<(() => void) | null>;
   decodeTarget: DecodeTarget;
+  deps?: FmFileIngestDeps;
   dispatchToAnalyst: AnalystDispatch;
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   fastSync: boolean;
@@ -167,6 +187,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
   const {
     cancelDecodeRef,
     decodeTarget,
+    deps,
     dispatchToAnalyst,
     exportDestination = 'managed_squad',
     getLatestJourneyReportAsync,
@@ -260,7 +281,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             cancelFmSaveDecode,
             createUploadController,
             warmBrowserDecoder,
-          } = await import('../services/fmSaveReader');
+          } = deps?.fmSaveReader ?? (await import('../services/fmSaveReader'));
           cancelDecodeRef.current = cancelFmSaveDecode;
           const uploadControl = createUploadController();
           uploadControlRef.current = uploadControl;
@@ -296,11 +317,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           if (!forceRefresh) {
             const fingerprintStartedAt = performance.now();
             try {
-              const [{ computeSaveFileFingerprint }, { getCachedDecodedSavePayload }] =
-                await Promise.all([
-                  import('../utils/saveFileFingerprint'),
-                  import('../services/saveCache'),
-                ]);
+              const [{ computeSaveFileFingerprint }, saveCacheMod] = await Promise.all([
+                deps?.saveFileFingerprint ?? import('../utils/saveFileFingerprint'),
+                deps?.saveCache?.getCachedDecodedSavePayload
+                  ? null
+                  : import('../services/saveCache'),
+              ]);
+              const getCachedDecodedSavePayload =
+                deps?.saveCache?.getCachedDecodedSavePayload ??
+                saveCacheMod!.getCachedDecodedSavePayload;
               fingerprint = await computeSaveFileFingerprint(file);
               recordSaveLoadDetails(benchmarkId, {
                 fingerprintMs: performance.now() - fingerprintStartedAt,
@@ -349,7 +374,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           } else {
             // R228: On forceRefresh, start decoding immediately and compute the
             // sampled fingerprint concurrently so the cache entry still updates.
-            fingerprintPromise = import('../utils/saveFileFingerprint')
+            fingerprintPromise = Promise.resolve(
+              deps?.saveFileFingerprint ?? import('../utils/saveFileFingerprint'),
+            )
               .then(({ computeSaveFileFingerprint }) => computeSaveFileFingerprint(file))
               .catch(() => null);
           }
@@ -421,7 +448,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             }
             if (fingerprint && !isPartialDecodedCheckpoint(decodedPayload)) {
               const resolvedFingerprint = fingerprint;
-              void import('../services/saveCache')
+              const putCached = deps?.saveCache?.putCachedDecodedSavePayload;
+              void Promise.resolve(
+                putCached
+                  ? { putCachedDecodedSavePayload: putCached }
+                  : import('../services/saveCache'),
+              )
                 .then(({ putCachedDecodedSavePayload }) =>
                   putCachedDecodedSavePayload(
                     resolvedFingerprint,
@@ -460,7 +492,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               })
             : undefined;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
-          const { recordFm27BuildRun } = await import('../utils/fm27BuildMemory');
+          const { recordFm27BuildRun } =
+            deps?.fm27BuildMemory ?? (await import('../utils/fm27BuildMemory'));
           recordFm27BuildRun(decoded);
           trackFeatureOpen('save_import', {
             transport: routeTarget === 'server' ? 'server' : 'phone',
@@ -701,7 +734,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         }
       } else if (fileKind === 'image') {
         try {
-          const { compressImageFile } = await import('../utils/imageCompression');
+          const { compressImageFile } =
+            deps?.imageCompression ?? (await import('../utils/imageCompression'));
           const compressed = await compressImageFile(file);
           if (compressed.base64) {
             setUploadedImages((prev) => [...prev, compressed]);

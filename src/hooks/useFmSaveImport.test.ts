@@ -258,3 +258,358 @@ test('R214: fatal error rollback restores baseline and shows failure restoration
   assert.deepEqual(events, ['pauseAutosave', 'resumeAutosave']);
   assert.match(toasts.at(-1) ?? '', /Import failed — Wrexham restored/);
 });
+
+test('R310: empty-baseline rollback clears partial save data cleanly for both cancel and error reasons', async () => {
+  for (const reason of ['cancel', 'error'] as const) {
+    const harness = makeHarness();
+    // Start with empty workspace (no prior club or players)
+    harness.state.players = [];
+    harness.state.staff = [];
+    harness.state.matches = [];
+    harness.state.hydratedFmSave = null;
+    harness.state.saveDate = '--';
+    harness.preSyncBaselineRef.current = null;
+
+    // Re-sync empty deps via an empty harness
+    const emptyToasts: string[] = [];
+    const emptyEvents: string[] = [];
+    let currentPlayers: PlayerRecord[] = [];
+    let currentHydrated: HydratedSaveState | null = null;
+    const depsRef: { current: FmSaveImportDeps } = {
+      current: {
+        players: currentPlayers,
+        staff: [],
+        matches: [],
+        saveDate: '--',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        hydratedFmSave: currentHydrated,
+        setPlayers: (next) => {
+          currentPlayers = typeof next === 'function' ? next(currentPlayers) : next;
+        },
+        setStaff: () => {},
+        setMatches: () => {},
+        setSaveDate: () => {},
+        setNextFixture: () => {},
+        setLeagueStandingSub: () => {},
+        setWageSpend: () => {},
+        setBalance: () => {},
+        setHydratedFmSave: (next) => {
+          currentHydrated = typeof next === 'function' ? next(currentHydrated) : next;
+        },
+        setSnapshotResetNonce: () => {},
+        setLatestJourneyReport: () => {},
+        setBackgroundSyncStatus: () => {},
+        showGlobalToast: (msg) => emptyToasts.push(msg),
+        pauseAutosave: () => emptyEvents.push('pause'),
+        resumeAutosave: () => emptyEvents.push('resume'),
+      },
+    };
+    const controller = createFmSaveImportController(
+      depsRef,
+      { current: null },
+      { current: null },
+      { current: 0 },
+    );
+
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'), {
+      isInterimCheckpoint: true,
+    });
+    assert.equal(currentPlayers.length, 1);
+
+    const rolledBack = controller.rollbackInterimSave(reason);
+    assert.equal(rolledBack, true);
+    assert.deepEqual(currentPlayers, []);
+    assert.equal(currentHydrated, null);
+    assert.deepEqual(emptyEvents, ['pause', 'resume']);
+    assert.match(
+      emptyToasts.at(-1) ?? '',
+      reason === 'error'
+        ? /Import failed — partial save data cleared/
+        : /Import cancelled — partial save data cleared/,
+    );
+  }
+});
+
+test('R310: stale importEpochRef drops superseded in-flight interim checkpoints before mutating state', async () => {
+  const { state, controller, preSyncBaselineRef } = makeHarness();
+  const importEpochRef = { current: 0 };
+  const depsRef = {
+    current: {
+      players: state.players,
+      staff: state.staff,
+      matches: state.matches,
+      saveDate: state.saveDate,
+      nextFixture: state.nextFixture,
+      leagueStandingSub: state.leagueStandingSub,
+      wageSpend: state.wageSpend,
+      balance: state.balance,
+      hydratedFmSave: state.hydratedFmSave,
+      setPlayers: (next: PlayerRecord[] | ((prev: PlayerRecord[]) => PlayerRecord[])) => {
+        state.players = typeof next === 'function' ? next(state.players) : next;
+      },
+      setStaff: () => {},
+      setMatches: () => {},
+      setSaveDate: () => {},
+      setNextFixture: () => {},
+      setLeagueStandingSub: () => {},
+      setWageSpend: () => {},
+      setBalance: () => {},
+      setHydratedFmSave: (
+        next:
+          HydratedSaveState | null | ((prev: HydratedSaveState | null) => HydratedSaveState | null),
+      ) => {
+        state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+      },
+      setSnapshotResetNonce: () => {},
+      setLatestJourneyReport: () => {},
+      setBackgroundSyncStatus: () => {},
+      showGlobalToast: () => {},
+      pauseAutosave: () => {},
+      resumeAutosave: () => {},
+    } as FmSaveImportDeps,
+  };
+  const guardedController = createFmSaveImportController(
+    depsRef,
+    preSyncBaselineRef,
+    { current: null },
+    importEpochRef,
+  );
+  assert.ok(controller);
+
+  const interimPromise = guardedController.applyDecodedSave(
+    makeDecodedPayload('Chelsea', 'Cole Palmer', '15/03/2027'),
+    { isInterimCheckpoint: true },
+  );
+  // Immediately cancel/supersede while interim hydration imports are still awaiting
+  guardedController.rollbackInterimSave('cancel');
+  await interimPromise;
+
+  // Stale interim checkpoint must NOT overwrite Wrexham baseline
+  assert.equal(state.hydratedFmSave?.decodedPayload?.meta?.clubName, 'Wrexham');
+  assert.equal(state.players[0]?.name, 'Paul Mullin');
+});
+
+test('R310: save-history persistence builds Journey reports, handles storage-full catch feedback, stages benchmark frames, and exits demo mode', async () => {
+  const { __resetFeedbackBusForTests, subscribeFeedback } = await import('../utils/feedbackBus.ts');
+  const { startSaveLoadBenchmark, getSaveLoadBenchmarks } =
+    await import('../utils/saveLoadBenchmark.ts');
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const feedbackItems: Array<{ tone: string; text: string }> = [];
+  const unsubscribe = subscribeFeedback((m) => feedbackItems.push({ tone: m.tone, text: m.text }));
+
+  try {
+    const makeFakePoint = (id: string, clubName: string, gameDateIso: string, saveDate: string) =>
+      ({
+        id,
+        clubName,
+        saveDate,
+        gameDateIso,
+        capturedAt: `${gameDateIso}T12:00:00.000Z`,
+        playerCount: 1,
+        matchCount: 0,
+        players: [],
+      }) as unknown as Awaited<
+        ReturnType<typeof import('../services/saveCache.ts').listSaveHistoryPoints>
+      >[number];
+
+    // 1. Success path with Journey pair + benchmark frames + demo exit + progression quota warning
+    let demoExited = 0;
+    let nonce = 0;
+    let journeyReport: DeepJourneyReport | null = null;
+    const frameCallbacks: FrameRequestCallback[] = [];
+    const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+      current: null,
+    };
+    const state = {
+      players: [{ id: 'p1', name: 'Demo Player' } as unknown as PlayerRecord],
+      hydratedFmSave: null as HydratedSaveState | null,
+    };
+    const depsRef = {
+      current: {
+        players: state.players,
+        staff: [],
+        matches: [],
+        saveDate: '10/03/2027',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        hydratedFmSave: state.hydratedFmSave,
+        isDemoMode: true,
+        onExitDemoForRealImport: () => {
+          demoExited += 1;
+        },
+        setPlayers: (next) => {
+          state.players = typeof next === 'function' ? next(state.players) : next;
+        },
+        setStaff: () => {},
+        setMatches: () => {},
+        setSaveDate: () => {},
+        setNextFixture: () => {},
+        setLeagueStandingSub: () => {},
+        setWageSpend: () => {},
+        setBalance: () => {},
+        setHydratedFmSave: (next) => {
+          state.hydratedFmSave = typeof next === 'function' ? next(state.hydratedFmSave) : next;
+        },
+        setSnapshotResetNonce: (next) => {
+          nonce = typeof next === 'function' ? next(nonce) : next;
+        },
+        setLatestJourneyReport: (report) => {
+          journeyReport = report;
+        },
+        setBackgroundSyncStatus: () => {},
+        showGlobalToast: () => {},
+      } as FmSaveImportDeps,
+    };
+
+    const fakeReport = {
+      fromDate: '01/03/2027',
+      toDate: '14/03/2027',
+      fromSeason: '2026/27',
+      toSeason: '2026/27',
+    } as unknown as DeepJourneyReport;
+
+    const controller = createFmSaveImportController(
+      depsRef,
+      { current: null },
+      latestJourneyPromiseRef,
+      { current: 0 },
+      {
+        saveCache: {
+          createSaveHistoryPoint: () =>
+            makeFakePoint('pt-2', 'Arsenal', '2027-03-14', '14/03/2027'),
+          putSaveHistoryPoint: async () => true,
+          listSaveHistoryPoints: async () => [
+            makeFakePoint('pt-1', 'Arsenal', '2027-03-01', '01/03/2027'),
+            makeFakePoint('pt-2', 'Arsenal', '2027-03-14', '14/03/2027'),
+          ],
+          buildDeepJourneyReport: () => fakeReport,
+        },
+        requestAnimationFrame: (cb) => {
+          frameCallbacks.push(cb);
+          return frameCallbacks.length;
+        },
+        captureProgressionSnapshot: () => ({
+          archive: [],
+          saved: false,
+          ok: false,
+          writeAttempted: true,
+          quotaExceeded: true,
+          prunedCount: 0,
+        }),
+      },
+    );
+
+    const benchId = startSaveLoadBenchmark({
+      fileName: 'arsenal.fm',
+      fileSizeBytes: 1024,
+      mode: 'full',
+    });
+
+    // Interim with benchmarkId queues first_useful_screen frame
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'), {
+      isInterimCheckpoint: true,
+      benchmarkId: benchId,
+    });
+    assert.equal(demoExited, 0);
+    assert.equal(frameCallbacks.length, 1);
+    frameCallbacks.shift()?.(16);
+
+    // Final hydration with benchmarkId exits demo, builds Journey report, and stages nested frames
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'), {
+      isInterimCheckpoint: false,
+      benchmarkId: benchId,
+    });
+    const resolvedReport = await latestJourneyPromiseRef.current;
+    assert.equal(demoExited, 1);
+    assert.equal(nonce, 1);
+    assert.equal(resolvedReport, fakeReport);
+    assert.equal(journeyReport, fakeReport);
+
+    // Drain nested requestAnimationFrame callbacks
+    while (frameCallbacks.length > 0) {
+      frameCallbacks.shift()?.(32);
+    }
+    const bench = getSaveLoadBenchmarks().find((b) => b.id === benchId);
+    assert.equal(bench?.id, benchId);
+    assert.notEqual(bench?.marksMs.first_useful_screen, undefined);
+    assert.notEqual(bench?.marksMs.state_applied, undefined);
+    assert.notEqual(bench?.marksMs.full_tab_ready, undefined);
+
+    // 2. Single history point (no pair) clears latestJourneyReport to null
+    const singleController = createFmSaveImportController(
+      depsRef,
+      { current: null },
+      latestJourneyPromiseRef,
+      { current: 0 },
+      {
+        saveCache: {
+          createSaveHistoryPoint: () =>
+            makeFakePoint('pt-1', 'Arsenal', '2027-03-14', '14/03/2027'),
+          putSaveHistoryPoint: async () => true,
+          listSaveHistoryPoints: async () => [
+            makeFakePoint('pt-1', 'Arsenal', '2027-03-14', '14/03/2027'),
+          ],
+          buildDeepJourneyReport: () => fakeReport,
+        },
+      },
+    );
+    await singleController.applyDecodedSave(
+      makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    );
+    assert.equal(await latestJourneyPromiseRef.current, null);
+    assert.equal(journeyReport, null);
+
+    // 3. Storage-full rejection on putSaveHistoryPoint emits error feedback toast and resolves null
+    const failController = createFmSaveImportController(
+      {
+        current: {
+          ...depsRef.current,
+          isDemoMode: false,
+          players: [{ id: 'p1', name: 'Paul Mullin' } as unknown as PlayerRecord],
+          saveDate: '10/03/2027',
+        },
+      },
+      { current: null },
+      latestJourneyPromiseRef,
+      { current: 0 },
+      {
+        saveCache: {
+          createSaveHistoryPoint: () =>
+            makeFakePoint('pt-3', 'Arsenal', '2027-03-14', '14/03/2027'),
+          putSaveHistoryPoint: async () => {
+            throw new Error('QuotaExceededError');
+          },
+          listSaveHistoryPoints: async () => [],
+          buildDeepJourneyReport: () => fakeReport,
+        },
+        captureProgressionSnapshot: () => ({
+          archive: [],
+          saved: false,
+          ok: false,
+          writeAttempted: true,
+          quotaExceeded: true,
+          prunedCount: 0,
+        }),
+      },
+    );
+    await failController.applyDecodedSave(
+      makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'),
+    );
+    assert.equal(await latestJourneyPromiseRef.current, null);
+    assert.ok(
+      feedbackItems.some(
+        (m) => m.tone === 'error' && /Save history could not be stored/i.test(m.text),
+      ),
+    );
+  } finally {
+    console.warn = originalWarn;
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});

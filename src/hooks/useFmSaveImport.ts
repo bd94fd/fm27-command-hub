@@ -90,6 +90,18 @@ export function capturePreSyncBaseline(deps: FmSaveImportDeps): PreSyncBaseline 
   };
 }
 
+export interface FmSaveImportControllerOverrides {
+  saveCache?: Pick<
+    typeof import('../services/saveCache'),
+    | 'createSaveHistoryPoint'
+    | 'putSaveHistoryPoint'
+    | 'listSaveHistoryPoints'
+    | 'buildDeepJourneyReport'
+  >;
+  requestAnimationFrame?: (cb: FrameRequestCallback) => number;
+  captureProgressionSnapshot?: typeof import('../utils/progressionDiff').captureProgressionSnapshot;
+}
+
 /**
  * Pure controller factory behind `useFmSaveImport`, exported so unit tests can
  * exercise interim checkpoint capture, autosave pause/resume, and transactional
@@ -100,6 +112,7 @@ export function createFmSaveImportController(
   preSyncBaselineRef: MutableRefObject<PreSyncBaseline | null>,
   latestJourneyPromiseRef: MutableRefObject<Promise<DeepJourneyReport | null> | null>,
   importEpochRef: MutableRefObject<number>,
+  overrides: FmSaveImportControllerOverrides = {},
 ): FmSaveImport {
   const rollbackInterimSave = (reason: InterimRollbackReason = 'cancel'): boolean => {
     importEpochRef.current += 1;
@@ -156,15 +169,18 @@ export function createFmSaveImportController(
     const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
     const isReplacingDemo = Boolean(d.isDemoMode);
 
-    const [
-      { hydrateAppFromDecodedFmSave },
-      { captureProgressionSnapshot, FM27_PROGRESSION_ARCHIVE_KEY },
-      saveCacheMod,
-    ] = await Promise.all([
+    const [{ hydrateAppFromDecodedFmSave }, progressionMod, saveCacheMod] = await Promise.all([
       import('../utils/fmSaveHydrator'),
       import('../utils/progressionDiff'),
-      isInterim ? Promise.resolve(null) : import('../services/saveCache'),
+      isInterim
+        ? Promise.resolve(null)
+        : overrides.saveCache
+          ? Promise.resolve(overrides.saveCache)
+          : import('../services/saveCache'),
     ]);
+    const captureProgression =
+      overrides.captureProgressionSnapshot ?? progressionMod.captureProgressionSnapshot;
+    const { FM27_PROGRESSION_ARCHIVE_KEY } = progressionMod;
 
     const hydrated = hydrateAppFromDecodedFmSave(
       decoded,
@@ -187,7 +203,7 @@ export function createFmSaveImportController(
         baseline.saveDate &&
         baseline.saveDate !== '--'
       ) {
-        const baselineResult = captureProgressionSnapshot(
+        const baselineResult = captureProgression(
           baseline.saveDate,
           baseline.clubName,
           baseline.players,
@@ -213,7 +229,7 @@ export function createFmSaveImportController(
         listSaveHistoryPoints,
         buildDeepJourneyReport,
       } = saveCacheMod;
-      const hydratedResult = captureProgressionSnapshot(
+      const hydratedResult = captureProgression(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
         hydrated.updatedSquad,
@@ -280,15 +296,20 @@ export function createFmSaveImportController(
 
     if (options?.benchmarkId) {
       const benchmarkId = options.benchmarkId;
-      if (typeof window !== 'undefined') {
-        window.requestAnimationFrame(() => {
+      const scheduleFrame =
+        overrides.requestAnimationFrame ??
+        (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+          ? (cb: FrameRequestCallback) => window.requestAnimationFrame(cb)
+          : undefined);
+      if (scheduleFrame) {
+        scheduleFrame(() => {
           if (isInterim) {
             markSaveLoadStage(benchmarkId, 'first_useful_screen');
             return;
           }
           markSaveLoadStage(benchmarkId, 'state_applied');
-          window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
+          scheduleFrame(() => {
+            scheduleFrame(() => {
               finishSaveLoadBenchmark(benchmarkId);
             });
           });
