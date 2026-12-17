@@ -103,6 +103,9 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
             <Wallet className="h-4 w-4 text-amber-500 dark:text-amber-400 shrink-0" />
             Club Finances
           </SectionHeading>
+          <SectionHeading level={2} scale="section" className="sr-only md:hidden">
+            Finances Overview
+          </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400 md:mt-0.5">
             Cash, payroll &amp; sponsorship from your save — the same figures the Analyst uses.
           </p>

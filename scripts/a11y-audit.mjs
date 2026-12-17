@@ -87,6 +87,10 @@ const AXE_OPTIONS = {
   runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
 };
 
+const AXE_HEADING_ORDER_OPTIONS = {
+  runOnly: { type: 'rule', values: ['heading-order'] },
+};
+
 const MIN_TARGET_CSS_PX = 24;
 const TARGET_SIZE_TOLERANCE_PX = 0.1;
 
@@ -310,10 +314,21 @@ async function runHeadingOutlineChecks(client, label, results) {
       }
     }
 
-    return JSON.stringify({ checked: headings.length, violations, sizeInversions });
+    const undersizedH2 = [];
+    for (const h of visibleByLevel.get(2) || []) {
+      if (h.fontSize < 13.5) {
+        undersizedH2.push({
+          tag: h.tag,
+          text: h.text,
+          fontSize: Number(h.fontSize.toFixed(1)),
+        });
+      }
+    }
+
+    return JSON.stringify({ checked: headings.length, violations, sizeInversions, undersizedH2 });
   })()`);
 
-  const { checked, violations, sizeInversions } = JSON.parse(raw);
+  const { checked, violations, sizeInversions, undersizedH2 } = JSON.parse(raw);
   if (violations.length > 0) {
     const sample = violations
       .slice(0, 5)
@@ -356,15 +371,34 @@ async function runHeadingOutlineChecks(client, label, results) {
       detail: `${label.screen} (${checked} headings)`,
     });
   }
+  if (undersizedH2.length > 0) {
+    const sample = undersizedH2
+      .slice(0, 5)
+      .map((v) => `${v.tag}(${v.fontSize}px "${v.text}") < 14px`)
+      .join(', ');
+    results.push({
+      profile: label.profile,
+      check: 'heading-scale: h2 >= 14px body text',
+      ok: false,
+      detail: `${undersizedH2.length} undersized h2 heading(s) on ${label.screen} — ${sample}`,
+    });
+  }
   return violations;
 }
 
-/** Runs axe in the page and returns its violations, flattened for a report. */
+/** Runs axe in the page (WCAG 2.2 A/AA + heading-order) and returns its violations. */
 async function runAxe(client, label, results) {
   const raw = await client.evaluate(`(async () => {
-    const result = await axe.run(document, ${JSON.stringify(AXE_OPTIONS)});
+    const wcagResult = await axe.run(document, ${JSON.stringify(AXE_OPTIONS)});
+    const headingResult = await axe.run(document, ${JSON.stringify(AXE_HEADING_ORDER_OPTIONS)});
+    const seen = new Set();
+    const merged = [...wcagResult.violations, ...headingResult.violations].filter((v) => {
+      if (seen.has(v.id)) return false;
+      seen.add(v.id);
+      return true;
+    });
     return JSON.stringify(
-      result.violations.map((violation) => ({
+      merged.map((violation) => ({
         id: violation.id,
         impact: violation.impact,
         help: violation.help,
@@ -789,7 +823,12 @@ async function runLoadedSaveChecks(
     await audit(tab);
   }
 
-  // Audit the Set Pieces table view directly so narrow-viewport scrollable tables are covered
+  // Audit Tactics Match Prep and Set Pieces sub-views directly
+  const matchPrepUrl = new URL('?tab=tactics&panel=prep', args.url).toString();
+  await client.navigate(matchPrepUrl, 1500);
+  await client.evaluate(axeSource);
+  await audit('tactics — Match Prep');
+
   const setPiecesUrl = new URL('?tab=tactics&panel=setpieces', args.url).toString();
   await client.navigate(setPiecesUrl, 1500);
   await client.evaluate(axeSource);
@@ -812,6 +851,52 @@ async function runLoadedSaveChecks(
     await sleep(400);
   }
   await audit('finances');
+
+  // Audit Hub Journey sub-view
+  const journeyUrl = new URL('?tab=sync&panel=journey', args.url).toString();
+  await client.navigate(journeyUrl, 1500);
+  await client.evaluate(axeSource);
+  await audit('hub — Journey');
+
+  // Audit Squad sub-views (Analytics, Compare, Training, Progress)
+  if (await clickTab(client.evaluate, sleep, 'Squad')) {
+    for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress']) {
+      const switched = await client.evaluate(`(() => {
+        const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+          (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === ${JSON.stringify(subTab)},
+        );
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      if (switched) {
+        await sleep(500);
+        await audit(`Squad — ${subTab}`);
+      }
+    }
+  }
+
+  // Audit Staff sub-views (Matrix, Org Chart)
+  if (await clickTab(client.evaluate, sleep, 'Staff')) {
+    for (const subTab of [
+      { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
+      { label: 'Org Chart', re: '^Org Chart$' },
+    ]) {
+      const switched = await client.evaluate(`(() => {
+        const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
+        const btn = [...document.querySelectorAll('main [role="tab"]')].find(
+          (el) => el.getClientRects().length > 0 && re.test((el.textContent || '').trim()),
+        );
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      if (switched) {
+        await sleep(500);
+        await audit(`Staff — ${subTab.label}`);
+      }
+    }
+  }
 
   // The mobile menu drawer (aria-controls="mobile-more-sheet"); audit it while open.
   if (profile.name === 'mobile') {
@@ -862,6 +947,13 @@ async function runLoadedSaveChecks(
 
   // The player sheet: focus must move inside, stay inside, and come back.
   await clickTab(client.evaluate, sleep, 'Squad');
+  await client.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button[role="tab"], button')].find(
+      (b) => b.getClientRects().length > 0 && /^Roster$/i.test((b.innerText || b.textContent || '').trim()),
+    );
+    if (btn) btn.click();
+  })()`);
+  await sleep(450);
   const opened = await client.evaluate(`(() => {
     // A squad row: the widest clickable control that carries a star rating.
     const rows = [...document.querySelectorAll('main button')].filter(
@@ -898,19 +990,27 @@ async function runLoadedSaveChecks(
     check('opening the player sheet moves focus inside it', dialog.focusInside);
     await audit('player sheet');
 
-    const attrsTabOpened = await client.evaluate(`(() => {
-      const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
-      if (!surface) return false;
-      const btn = [...surface.querySelectorAll('button')].find((b) =>
-        /^(Attributes|Attrs)$/i.test((b.textContent || '').trim()),
-      );
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`);
-    if (attrsTabOpened) {
-      await sleep(600);
-      await audit('player sheet (Attributes tab)');
+    for (const modalTab of [
+      { label: 'Attributes', re: '^(Attributes|Attrs)$' },
+      { label: 'Roles & Pitch', re: '^(Roles & Pitch|Roles)$' },
+      { label: 'Engine & Charts', re: '^(Engine & Charts|Charts)$' },
+      { label: 'Stats & Contract', re: '^(Stats & Contract|Contract)$' },
+    ]) {
+      const tabOpened = await client.evaluate(`(() => {
+        const surface = document.querySelector('[role="dialog"][aria-modal="true"]');
+        if (!surface) return false;
+        const re = new RegExp(${JSON.stringify(modalTab.re)}, 'i');
+        const btn = [...surface.querySelectorAll('button[role="tab"], button')].find((b) =>
+          re.test((b.innerText || b.textContent || '').trim()),
+        );
+        if (!btn) return false;
+        btn.click();
+        return true;
+      })()`);
+      if (tabOpened) {
+        await sleep(600);
+        await audit(`player sheet (${modalTab.label} tab)`);
+      }
     }
 
     const trapped = await client.evaluate(`(async () => {

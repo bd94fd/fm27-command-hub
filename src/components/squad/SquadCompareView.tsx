@@ -348,7 +348,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                       ))}
                     </div>
                   )}
-                  <HeadToHeadPanel model={h2hModel} hideSnapshotCards onAskAnalyst={onAskAnalyst} />
+                  <HeadToHeadPanel
+                    model={h2hModel}
+                    hideSnapshotCards
+                    headingLevel={2}
+                    onAskAnalyst={onAskAnalyst}
+                  />
                 </div>
               )}
 

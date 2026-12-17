@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Sparkles, Trash2, TrendingUp } from 'lucide-react';
 import { DisclosureButton } from '../DisclosureButton';
 import { ToggleButton } from '../ToggleButton';
+import { SectionHeading } from '../ui/SectionHeading';
 import { STATUS_TONE_CLASSES } from '../../design/statusTokens';
 import type { PlayerRecord } from '../../types/fm27';
 import { MAX_PROGRESSION_SNAPSHOTS } from '../../utils/progressionDiff';
@@ -48,9 +49,9 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3">
           <TrendingUp className="w-6 h-6 text-emerald-500 mx-auto" />
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-slate-100">
             Awaiting Multi-Save Progression Baseline
-          </h3>
+          </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
             {progressionArchive.length === 1
               ? `1 snapshot captured (${progressionArchive[0].saveDate}). Sync a second .fm save from a later in-game date to unlock attribute risers/fallers, Mentoring Determination Jumps, and Youth Intake Radar.`
@@ -189,10 +190,14 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                 {progressionDiff.mentoringDeterminationJumps.length > 0 && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+                      <SectionHeading
+                        level={2}
+                        scale="card"
+                        className="text-amber-700 dark:text-amber-400 flex items-center gap-1.5"
+                      >
                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
                         Mentoring Determination Jumps (+2 or more)
-                      </h3>
+                      </SectionHeading>
                       <span className="text-xs font-mono tabular-nums text-amber-700 dark:text-amber-400">
                         {progressionDiff.mentoringDeterminationJumps.length}
                       </span>
@@ -389,10 +394,10 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-400">
+                <SectionHeading level={2} scale="card" className="text-sky-700 dark:text-sky-400">
                   Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical
                   Score)
-                </h3>
+                </SectionHeading>
                 <p className="type-body text-slate-500 dark:text-slate-400">
                   Brand-new player UIDs since {progressionDiff.baselineSaveDate} — strictly zero raw
                   CA/PA.

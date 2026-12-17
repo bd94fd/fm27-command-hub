@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerRecord } from '../../types/fm27';
 import { getTabPanelProps } from '../../hooks/useRovingTablist';
 import type {
@@ -432,7 +433,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-white">Interactive Squad Scatter Explorer</h3>
+          <SectionHeading level={2} scale="card" className="text-white">
+            Interactive Squad Scatter Explorer
+          </SectionHeading>
           <p className="type-body text-slate-400">
             {squadEntries.length} squad players
             {showTargetOverlay && targetEntries.length > 0
@@ -1137,9 +1140,9 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-white">
+          <SectionHeading level={2} scale="card" className="text-white">
             Primary Positional Depth &amp; FM27 Squad Planner
-          </h3>
+          </SectionHeading>
           <p className="type-body text-slate-400">
             Senior primary depth separated from First-Team Ready U21s, raw Academy prospects, and
             secondary cover
