@@ -1,16 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
 import {
+  SCATTER_METRICS,
+  SCATTER_METRIC_GROUPS,
   buildXgMomentumRankedRows,
+  classifyCustomScatterQuadrant,
   classifyScatterQuadrant,
   describeMatchXgVerdict,
+  extractPlayerScatterValue,
+  extractTargetScatterValue,
+  getCustomQuadrantCornerLabels,
   getPaddedRadialViewBox,
   getResponsiveChartBox,
+  getScatterMetricDefinition,
+  mergeUniqueRecruitmentTargets,
   rankAgeValuePlayers,
+  rankScatterExplorerEntries,
   rankScatterExplorerPlayers,
   resolveTouchTooltipSelection,
+  type ScatterPlotEntry,
 } from './mobileChartHelpers';
+import {
+  computeScatterAxisBounds,
+  formatScatterMetricValue,
+} from '../components/charts/chartScaleHelpers';
+import { InteractiveScatterExplorer } from '../components/charts/SquadScatterAndPlannerCharts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -228,4 +246,216 @@ test('buildXgMomentumRankedRows returns newest-first rows with plain-English fin
 
   const outCreated = describeMatchXgVerdict(-0.9, -0.2);
   assert.equal(outCreated.tone, 'rose');
+});
+
+function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 901,
+    name: 'L. Silveira',
+    age: 21,
+    nationality: 'Portugal',
+    primaryPosition: 'CB',
+    secondaryPositions: ['DM'],
+    currentClub: 'Sporting CP',
+    shortlistOrigin: 'in_game_shortlist',
+    currentWagePw: 18_000,
+    transferValue: 6_500_000,
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 22_000,
+    attributes: {
+      pace: 16,
+      tackling: 16,
+      stamina: 15,
+      passing: 13,
+      marking: 15,
+    },
+    ...overrides,
+  };
+}
+
+test('R308: SCATTER_METRICS exposes 8 per-90, 6 profile/financial, all 47 attributes, and zero raw CA/PA fields', () => {
+  const per90Group = SCATTER_METRIC_GROUPS.find((g) => g.id === 'per90');
+  const profileGroup = SCATTER_METRIC_GROUPS.find((g) => g.id === 'profile');
+  const attrCount = SCATTER_METRIC_GROUPS.filter(
+    (g) => g.id !== 'per90' && g.id !== 'profile',
+  ).reduce((sum, g) => sum + g.metrics.length, 0);
+
+  assert.equal(per90Group?.metrics.length, 8);
+  assert.equal(profileGroup?.metrics.length, 6);
+  assert.equal(attrCount, 47);
+  assert.equal(SCATTER_METRICS.length, 61);
+
+  // Zero Raw CA/PA Guarantee
+  const forbiddenIds = new Set([
+    'ca',
+    'pa',
+    'currentAbility',
+    'potentialAbility',
+    'rawCa',
+    'rawPa',
+    'current_ability',
+    'potential_ability',
+  ]);
+  for (const metric of SCATTER_METRICS) {
+    assert.equal(forbiddenIds.has(metric.id), false, `Forbidden metric id exposed: ${metric.id}`);
+    assert.ok(
+      !/\b(?:raw\s*)?(?:ca|pa)\b|current ability|potential ability/i.test(metric.label),
+      `Forbidden raw CA/PA label exposed: ${metric.label}`,
+    );
+  }
+
+  // Age and Weekly Wage are lower-is-better; attributes and per-90 outputs are higher-is-better
+  assert.equal(getScatterMetricDefinition('age').higherIsBetter, false);
+  assert.equal(getScatterMetricDefinition('wagePw').higherIsBetter, false);
+  assert.equal(getScatterMetricDefinition('pace').higherIsBetter, true);
+  assert.equal(getScatterMetricDefinition('prPassesPer90').higherIsBetter, true);
+  assert.equal(getScatterMetricDefinition('xGPer90').supportsTargets, false);
+  assert.equal(getScatterMetricDefinition('tackling').supportsTargets, true);
+});
+
+test('R308: extractPlayerScatterValue & extractTargetScatterValue handle shared axes, fallbacks, and match-only nulls', () => {
+  const player = makePlayer({ pressuresPer90: 14.2, rating: 7.35, wagePw: 1800 });
+  assert.equal(extractPlayerScatterValue(player, 'prPassesPer90'), 3.2);
+  assert.equal(extractPlayerScatterValue(player, 'drbPer90'), 1.4);
+  assert.equal(extractPlayerScatterValue(player, 'pressuresPer90'), 14.2);
+  assert.equal(extractPlayerScatterValue(player, 'pace'), 15);
+  assert.equal(extractPlayerScatterValue(player, 'ability'), 3.5);
+
+  const target = makeTarget({ currentWagePw: 0, demandedWageEur: 14_500 });
+  assert.equal(extractTargetScatterValue(target, 'age'), 21);
+  assert.equal(extractTargetScatterValue(target, 'wagePw'), 14_500);
+  assert.equal(extractTargetScatterValue(target, 'marketValue'), 6_500_000);
+  assert.equal(extractTargetScatterValue(target, 'pace'), 16);
+  assert.equal(extractTargetScatterValue(target, 'tackling'), 16);
+  // Match-only metrics return null so targets are never plotted at zero
+  assert.equal(extractTargetScatterValue(target, 'xGPer90'), null);
+  assert.equal(extractTargetScatterValue(target, 'rating'), null);
+  assert.equal(extractTargetScatterValue(target, 'ability'), null);
+
+  // Key attribute fallback (keyPace / keyStamina / keyVision / keyDecision)
+  const keyOnlyTarget = makeTarget({
+    attributes: { keyPace: 17, keyStamina: 14, keyVision: 15, keyDecision: 13 },
+  });
+  assert.equal(extractTargetScatterValue(keyOnlyTarget, 'pace'), 17);
+  assert.equal(extractTargetScatterValue(keyOnlyTarget, 'stamina'), 14);
+  assert.equal(extractTargetScatterValue(keyOnlyTarget, 'vision'), 15);
+  assert.equal(extractTargetScatterValue(keyOnlyTarget, 'decisions'), 13);
+});
+
+test('R308: computeScatterAxisBounds & formatScatterMetricValue produce clean scales and ticks', () => {
+  const attrBounds = computeScatterAxisBounds('attribute', [11, 14, 17]);
+  assert.equal(attrBounds.min, 6);
+  assert.equal(attrBounds.max, 20);
+
+  const starBounds = computeScatterAxisBounds('stars', [2.5, 4.0]);
+  assert.deepEqual(starBounds, { min: 1, max: 5, ticks: [1, 3, 5] });
+
+  const pctBounds = computeScatterAxisBounds('percent', [42, 78]);
+  assert.deepEqual(pctBounds, { min: 0, max: 100, ticks: [0, 50, 100] });
+
+  const per90Bounds = computeScatterAxisBounds('per90', [0.2, 0.8]);
+  assert.equal(per90Bounds.min, 0);
+  assert.ok(per90Bounds.max >= 0.9);
+
+  assert.equal(formatScatterMetricValue('age', 21, '€'), '21y');
+  assert.equal(formatScatterMetricValue('stars', 3.5, '€'), '3.5★');
+  assert.equal(formatScatterMetricValue('percent', 72.4, '€'), '72%');
+  assert.equal(formatScatterMetricValue('per90', 1.25, '€'), '1.25');
+  assert.equal(formatScatterMetricValue('rating', 0, '€'), '--');
+});
+
+test('R308: classifyCustomScatterQuadrant, corner labels, and rankScatterExplorerEntries respond deterministically to polarity and axis swaps', () => {
+  const pace = getScatterMetricDefinition('pace');
+  const tackling = getScatterMetricDefinition('tackling');
+  const wage = getScatterMetricDefinition('wagePw');
+
+  // Higher-is-better pair: Pace vs Tackling
+  assert.deepEqual(classifyCustomScatterQuadrant(pace, tackling, 16, 16, 14, 14), {
+    label: 'Upgrade Zone',
+    tone: 'emerald',
+  });
+  assert.deepEqual(classifyCustomScatterQuadrant(pace, tackling, 12, 12, 14, 14), {
+    label: 'Depth Risk',
+    tone: 'rose',
+  });
+  assert.equal(classifyCustomScatterQuadrant(pace, tackling, 16, 12, 14, 14).label, 'Pace Leader');
+  assert.equal(classifyCustomScatterQuadrant(tackling, pace, 12, 16, 14, 14).label, 'Pace Leader');
+
+  // Lower-is-better X axis (Weekly Wage) vs Higher-is-better Y axis (Tackling)
+  const wageCorners = getCustomQuadrantCornerLabels(wage, tackling, null);
+  assert.equal(wageCorners.bestCorner, 'top-left');
+  assert.equal(wageCorners.worstCorner, 'bottom-right');
+  assert.equal(
+    classifyCustomScatterQuadrant(wage, tackling, 1000, 16, 5000, 14).label,
+    'Upgrade Zone',
+  );
+
+  // Unified ranking across squad player + shortlist target, plus deterministic swap re-ordering
+  const squadDef = makePlayer({
+    id: 'cb-1',
+    name: 'W. Saliba',
+    position: 'CB',
+    status: 'Starter',
+    attributes: { ...makePlayer().attributes, pace: 17, tackling: 13 },
+  });
+  const targetDef = makeTarget({
+    uid: 901,
+    name: 'L. Silveira',
+    primaryPosition: 'CB',
+    attributes: { pace: 13, tackling: 17 },
+  });
+
+  const entriesXY: ScatterPlotEntry[] = [
+    { kind: 'squad', id: 'squad:cb-1', player: squadDef, xVal: 17, yVal: 13 },
+    { kind: 'target', id: 'target:901', target: targetDef, xVal: 13, yVal: 17 },
+  ];
+  const rankedXY = rankScatterExplorerEntries(entriesXY, pace, tackling, 14, 14, null);
+  assert.equal(rankedXY[0].entry.id, 'target:901');
+  assert.equal(rankedXY[0].quadrantLabel, 'Tackling Leader');
+
+  // Swap X and Y -> Tackling on X, Pace on Y
+  const entriesYX: ScatterPlotEntry[] = [
+    { kind: 'squad', id: 'squad:cb-1', player: squadDef, xVal: 13, yVal: 17 },
+    { kind: 'target', id: 'target:901', target: targetDef, xVal: 17, yVal: 13 },
+  ];
+  const rankedYX = rankScatterExplorerEntries(entriesYX, tackling, pace, 14, 14, null);
+  assert.equal(rankedYX[0].entry.id, 'squad:cb-1');
+  assert.equal(rankedYX[0].quadrantLabel, 'Pace Leader');
+});
+
+test('R308: mergeUniqueRecruitmentTargets deduplicates by uid and InteractiveScatterExplorer renders grouped axis pickers & overlay controls', () => {
+  const t1 = makeTarget({ uid: 101, name: 'Target One' });
+  const t2 = makeTarget({ uid: 102, name: 'Target Two' });
+  const dup = makeTarget({ uid: 101, name: 'Target One Duplicate' });
+  const merged = mergeUniqueRecruitmentTargets([t1, t2], [dup]);
+  assert.deepEqual(
+    merged.map((t) => t.uid),
+    [101, 102],
+  );
+
+  const html = renderToStaticMarkup(
+    React.createElement(InteractiveScatterExplorer, {
+      players: [
+        makePlayer({ id: 'p-1', name: 'W. Saliba', position: 'CB', status: 'Starter' }),
+        makePlayer({ id: 'p-2', name: 'B. White', position: 'RB', status: 'Rotation' }),
+      ],
+      recruitmentTargets: [t1, t2],
+    }),
+  );
+
+  assert.ok(html.includes('Select X axis metric'));
+  assert.ok(html.includes('Select Y axis metric'));
+  assert.ok(html.includes('Swap X and Y axes'));
+  assert.ok(html.includes('Per-90 Outputs'));
+  assert.ok(html.includes('Profile &amp; Financial'));
+  assert.ok(html.includes('Technical Attributes'));
+  assert.ok(html.includes('Mental Attributes'));
+  assert.ok(html.includes('Physical Attributes'));
+  assert.ok(html.includes('Goalkeeping Attributes'));
+  assert.ok(html.includes('Overlay Shortlist Targets (2)'));
+  assert.ok(html.includes('Starters'));
+  assert.ok(html.includes('Squad Avg'));
+  assert.ok(!html.includes('Current Ability'));
+  assert.ok(!html.includes('Potential Ability'));
 });

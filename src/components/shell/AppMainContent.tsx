@@ -415,6 +415,35 @@ export function AppMainContent(props: AppMainContentProps) {
     ],
   );
 
+  const hydratedRecruitmentTargets =
+    hydratedFmSave?.recruitmentTargets ??
+    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+    EMPTY_ARRAY;
+
+  const shortlistOverlayTargets = useMemo<RecruitmentTarget[]>(() => {
+    if (trackedTargets.length === 0) {
+      return hydratedRecruitmentTargets;
+    }
+    if (hydratedRecruitmentTargets.length === 0) {
+      return trackedTargets;
+    }
+    const seen = new Set<number>();
+    const merged: RecruitmentTarget[] = [];
+    for (const target of trackedTargets) {
+      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
+        seen.add(target.uid);
+        merged.push(target);
+      }
+    }
+    for (const target of hydratedRecruitmentTargets) {
+      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
+        seen.add(target.uid);
+        merged.push(target);
+      }
+    }
+    return merged;
+  }, [hydratedRecruitmentTargets, trackedTargets]);
+
   return (
     <main
       ref={mainRef}
@@ -612,6 +641,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 shortlists={shortlists}
                 onCreateShortlist={onCreateShortlist}
                 onAddPlayersToShortlist={onAddPlayersToShortlist}
+                recruitmentTargets={shortlistOverlayTargets}
                 snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>
