@@ -1,0 +1,183 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Read-only target list view for v2 `shortlist` share links.
+ * Displays visible-only recruitment metrics with zero raw CA/PA and zero storage access.
+ */
+
+import React from 'react';
+import { Users } from 'lucide-react';
+import type { ShareV2ShortlistPayload } from '../../utils/shareSummary';
+import { MISSING_VALUE } from '../../utils/formatting';
+import { SectionHeading } from '../ui/SectionHeading';
+import { SharedModeChrome } from './SharedModeChrome';
+
+interface SharedShortlistViewProps {
+  payload: ShareV2ShortlistPayload;
+  onOpenOwnHub: () => void;
+}
+
+function verdictToneClass(verdict: string): string {
+  const lower = verdict.toLowerCase();
+  if (lower.includes('priority') || lower.includes('free gem') || lower.includes('sign')) {
+    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
+  }
+  if (lower.includes('strong') || lower.includes('loan')) {
+    return 'border-sky-500/40 bg-sky-500/15 text-sky-200';
+  }
+  if (lower.includes('watch') || lower.includes('tracked')) {
+    return 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+  }
+  return 'border-slate-700 bg-slate-800/70 text-slate-200';
+}
+
+export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
+  payload,
+  onOpenOwnHub,
+}) => {
+  const countLabel =
+    payload.total && payload.total > payload.targets.length
+      ? `${payload.targets.length} of ${payload.total} targets`
+      : `${payload.targets.length} ${payload.targets.length === 1 ? 'target' : 'targets'}`;
+
+  return (
+    <SharedModeChrome
+      club={payload.club}
+      saveDate={payload.saveDate}
+      created={payload.created}
+      modeLabel="Shortlist link"
+      showFooterNotice
+      onOpenOwnHub={onOpenOwnHub}
+      headerRight={
+        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-100 tabular-nums self-start md:self-auto">
+          <Users aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            {payload.name} · {countLabel}
+          </span>
+        </div>
+      }
+    >
+      {payload.desc && (
+        <p className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-sm text-slate-300">
+          {payload.desc}
+        </p>
+      )}
+
+      {payload.targets.length === 0 ? (
+        <section
+          aria-label="Shortlist targets"
+          className="rounded-xl border border-slate-800 bg-slate-900/70 p-6 text-center text-sm text-slate-400"
+        >
+          No recruitment targets were included in this shortlist link.
+        </section>
+      ) : (
+        <section aria-label="Shortlist targets" className="flex flex-col gap-3">
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="px-4 py-3">Player</th>
+                  <th className="px-3 py-3">Pos</th>
+                  <th className="px-3 py-3">Age</th>
+                  <th className="px-3 py-3">Club</th>
+                  <th className="px-3 py-3">Verdict</th>
+                  <th className="px-3 py-3">Best IP Role</th>
+                  <th className="px-3 py-3 text-right">Fit</th>
+                  <th className="px-3 py-3">Deal / Fee</th>
+                  <th className="px-4 py-3">Contract</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-sm">
+                {payload.targets.map((target, index) => (
+                  <tr key={`${target.n}-${target.p}-${index}`} className="hover:bg-slate-800/70">
+                    <td className="px-4 py-3 font-semibold text-white">{target.n}</td>
+                    <td className="px-3 py-3">
+                      <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-xs font-semibold text-slate-200 uppercase">
+                        {target.p}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-slate-300 tabular-nums">
+                      {target.a ?? MISSING_VALUE}
+                    </td>
+                    <td className="px-3 py-3 text-slate-300">{target.cl}</td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${verdictToneClass(target.t)}`}
+                      >
+                        {target.t}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-slate-200">{target.r}</td>
+                    <td className="px-3 py-3 text-right font-semibold text-sky-300 tabular-nums">
+                      {target.f !== null ? `${target.f}%` : MISSING_VALUE}
+                    </td>
+                    <td className="px-3 py-3 text-slate-200 tabular-nums">{target.fe}</td>
+                    <td className="px-4 py-3 text-slate-300 tabular-nums">{target.co}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="md:hidden flex flex-col gap-3">
+            {payload.targets.map((target, index) => {
+              const cells: Array<[string, string, boolean]> = [
+                ['Best IP Role', target.r, false],
+                ['Role Fit', target.f !== null ? `${target.f}%` : MISSING_VALUE, true],
+                ['Deal / Fee', target.fe, false],
+                ['Contract', target.co, false],
+              ];
+              return (
+                <li
+                  key={`${target.n}-${target.p}-${index}`}
+                  className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-xs font-semibold text-slate-200 uppercase shrink-0">
+                          {target.p}
+                        </span>
+                        <SectionHeading
+                          level={2}
+                          scale="card"
+                          className="text-sm font-bold text-white truncate"
+                        >
+                          {target.n}
+                        </SectionHeading>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-400 tabular-nums">
+                        {target.cl} · Age {target.a ?? MISSING_VALUE}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold shrink-0 ${verdictToneClass(target.t)}`}
+                    >
+                      {target.t}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {cells.map(([label, val, accent]) => (
+                      <div
+                        key={label}
+                        className="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2"
+                      >
+                        <div className="text-slate-400">{label}</div>
+                        <div
+                          className={`mt-0.5 font-semibold truncate tabular-nums ${accent ? 'text-sky-300' : 'text-slate-100'}`}
+                        >
+                          {val}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </SharedModeChrome>
+  );
+};

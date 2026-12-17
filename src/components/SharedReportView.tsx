@@ -6,9 +6,9 @@
  * never reads the local save, and never writes anything.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Eye, ShieldCheck } from 'lucide-react';
-import type { ShareSummary } from '../utils/shareSummary';
+import { decodeSharePayload, type SharePayload } from '../utils/shareSummary';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -16,9 +16,12 @@ import {
   formatCompactWeeklyWage,
   formatCurrencyBadge,
 } from '../utils/formatting';
+import { SharedTacticsPitchView } from './share/SharedTacticsPitchView';
+import { SharedShortlistView } from './share/SharedShortlistView';
 
 interface SharedReportViewProps {
-  summary: ShareSummary | null;
+  /** Optional pre-decoded payload (used in unit/SSR tests); decoded from rawToken when omitted. */
+  summary?: SharePayload | null;
   rawToken: string;
   onOpenOwnHub: () => void;
 }
@@ -33,14 +36,18 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
   onOpenOwnHub,
 }) => {
   const invalidHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const resolved = useMemo<SharePayload | null>(
+    () => (summary !== undefined ? summary : decodeSharePayload(rawToken)),
+    [summary, rawToken],
+  );
 
   useEffect(() => {
-    if (!summary) {
+    if (!resolved) {
       invalidHeadingRef.current?.focus();
     }
-  }, [summary]);
+  }, [resolved]);
 
-  if (!summary) {
+  if (!resolved) {
     return (
       <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
@@ -68,43 +75,53 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     );
   }
 
-  const hasExplicitCurrency = Boolean(summary.currency);
-  const currencySymbol = summary.currency ?? summary.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
+  if (resolved.v === 2 && resolved.mode === 'tactics') {
+    return <SharedTacticsPitchView payload={resolved} onOpenOwnHub={onOpenOwnHub} />;
+  }
+
+  if (resolved.v === 2 && resolved.mode === 'shortlist') {
+    return <SharedShortlistView payload={resolved} onOpenOwnHub={onOpenOwnHub} />;
+  }
+
+  const clubSummary = resolved;
+  const hasExplicitCurrency = Boolean(clubSummary.currency);
+  const currencySymbol =
+    clubSummary.currency ?? clubSummary.currencySymbol ?? DEFAULT_CURRENCY_SYMBOL;
   const currencyBadge = formatCurrencyBadge(currencySymbol);
   const stats: Array<{ label: string; value: string }> = [
-    { label: 'Squad', value: String(summary.squad) },
-    { label: 'Staff', value: String(summary.staff) },
+    { label: 'Squad', value: String(clubSummary.squad) },
+    { label: 'Staff', value: String(clubSummary.staff) },
     {
       label: 'Wage bill',
       value:
-        summary.wageBillPw === null
+        clubSummary.wageBillPw === null
           ? MISSING_VALUE
-          : formatCompactWeeklyWage(summary.wageBillPw, currencySymbol),
+          : formatCompactWeeklyWage(clubSummary.wageBillPw, currencySymbol),
     },
     {
       label: 'Wage budget',
       value:
-        summary.wageBudgetPw === null
+        clubSummary.wageBudgetPw === null
           ? MISSING_VALUE
-          : formatCompactWeeklyWage(summary.wageBudgetPw, currencySymbol),
+          : formatCompactWeeklyWage(clubSummary.wageBudgetPw, currencySymbol),
     },
-    { label: 'Balance', value: formatClubMoney(summary.balance, currencySymbol) },
-    { label: 'Runway', value: summary.runway || MISSING_VALUE },
+    { label: 'Balance', value: formatClubMoney(clubSummary.balance, currencySymbol) },
+    { label: 'Runway', value: clubSummary.runway || MISSING_VALUE },
   ];
 
   return (
     <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-xl flex flex-col gap-5">
         <header className="flex flex-col items-start gap-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 type-label uppercase tracking-wider text-sky-200">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1 type-label uppercase tracking-wider text-sky-200">
             <Eye aria-hidden="true" className="w-3.5 h-3.5" />
             <span>Shared report · read only</span>
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-white mt-1">{summary.club}</h1>
+          <h1 className="text-xl font-bold tracking-tight text-white mt-1">{clubSummary.club}</h1>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>
-              {summary.saveDate || 'Save date not shared'}
-              {summary.created ? ` · shared ${summary.created}` : ''}
+              {clubSummary.saveDate || 'Save date not shared'}
+              {clubSummary.created ? ` · shared ${clubSummary.created}` : ''}
             </span>
             <span
               data-testid="shared-currency-badge"
@@ -130,27 +147,27 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           ))}
         </section>
 
-        {summary.tactic && (
+        {clubSummary.tactic && (
           <section aria-label="Active tactic" className="space-y-2">
             <h2 className="heading-card uppercase tracking-wider text-slate-400">Active tactic</h2>
             <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white">
-                  {summary.tactic.f}
-                  {summary.tactic.p ? (
+                  {clubSummary.tactic.f}
+                  {clubSummary.tactic.p ? (
                     <span className="ml-2 text-xs font-medium text-emerald-300">
-                      {summary.tactic.p}
+                      {clubSummary.tactic.p}
                     </span>
                   ) : null}
                 </div>
-                {summary.tactic.m && (
-                  <p className="text-xs text-slate-400 mt-0.5">{summary.tactic.m}</p>
+                {clubSummary.tactic.m && (
+                  <p className="text-xs text-slate-400 mt-0.5">{clubSummary.tactic.m}</p>
                 )}
               </div>
-              {summary.tactic.rd !== null && (
+              {clubSummary.tactic.rd !== null && (
                 <div className="text-right shrink-0">
                   <div className="text-xs font-semibold text-emerald-300 tabular-nums">
-                    Rest-Defence {summary.tactic.rd}/100
+                    Rest-Defence {clubSummary.tactic.rd}/100
                   </div>
                 </div>
               )}
@@ -158,13 +175,13 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           </section>
         )}
 
-        {summary.top.length > 0 && (
+        {clubSummary.top.length > 0 && (
           <section aria-label="Highest rated players" className="space-y-2">
             <h2 className="heading-card uppercase tracking-wider text-slate-400">
               Highest rated players
             </h2>
             <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/70">
-              {summary.top.map((player) => (
+              {clubSummary.top.map((player) => (
                 <li
                   key={`${player.n}-${player.r}`}
                   className="flex items-center justify-between gap-3 px-4 py-3"

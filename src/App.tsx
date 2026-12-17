@@ -95,7 +95,7 @@ const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
 };
 
 export default function App({ onEnterHub }: AppProps = {}) {
-  const { shareToken, sharedSummary, openOwnHub } = useShareSummary();
+  const { shareToken, openOwnHub } = useShareSummary();
 
   useEffect(() => {
     if (!shareToken) {
@@ -116,7 +116,7 @@ export default function App({ onEnterHub }: AppProps = {}) {
           </main>
         }
       >
-        <SharedReportView summary={sharedSummary} rawToken={shareToken} onOpenOwnHub={openOwnHub} />
+        <SharedReportView rawToken={shareToken} onOpenOwnHub={openOwnHub} />
       </LazyBoundary>
     );
   }
@@ -407,10 +407,11 @@ function CommandHubApp() {
     openShareModal('tactics');
   }, [openShareModal]);
 
-  const activeTacticPresetName = useMemo(
-    () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId)?.name,
+  const activeTacticPreset = useMemo(
+    () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId),
     [customTacticPresets, activeTacticPresetId],
   );
+  const activeTacticPresetName = activeTacticPreset?.name;
 
   const handleSetKnowledgeBaseOpen = useCallback(
     (open: boolean) => {
@@ -1082,6 +1083,8 @@ function CommandHubApp() {
             activeShape={activeShape}
             customSlots={customSlots}
             activePresetName={activeTacticPresetName}
+            activePresetMentality={activeTacticPreset?.mentality}
+            activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
             selectedSavedTacticIndex={selectedSavedTacticIndex}
             recentViews={recentViews}
             hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type { PersistedCustomSlot, PresetTeamInstructions } from '../services/fmStorage';
 import type { PlayerRecord } from '../types/fm27';
 import type { ActiveSuspensionRecord, DeepTacticRecord } from '../types/fmSave';
 import {
@@ -138,6 +138,8 @@ export interface BuildTacticsReportInput {
   activeShape: FormationPresetKey;
   customSlots: ReadonlyArray<PersistedCustomSlot>;
   presetName?: string;
+  presetMentality?: string;
+  presetTeamInstructions?: PresetTeamInstructions | null;
   savedTactics?: ReadonlyArray<DeepTacticRecord>;
   selectedSavedTacticIndex?: number;
   activeSuspensions?: ReadonlyArray<ActiveSuspensionRecord>;
@@ -153,6 +155,8 @@ export function buildTacticsReportData({
   activeShape,
   customSlots,
   presetName = 'Home',
+  presetMentality,
+  presetTeamInstructions = null,
   savedTactics,
   selectedSavedTacticIndex = 0,
   activeSuspensions = [],
@@ -188,13 +192,37 @@ export function buildTacticsReportData({
       ? Math.round(filled.reduce((sum, slot) => sum + slot.combinedFitPct, 0) / filled.length)
       : null;
 
+  const hasPresetTi =
+    Boolean(presetTeamInstructions) &&
+    ((presetTeamInstructions?.inPossession?.length ?? 0) > 0 ||
+      (presetTeamInstructions?.inTransition?.length ?? 0) > 0 ||
+      (presetTeamInstructions?.outOfPossession?.length ?? 0) > 0);
+  const savedTi = activeSavedTactic?.teamInstructions;
+  const resolvedTeamInstructions: PresetTeamInstructions | undefined = hasPresetTi
+    ? {
+        inPossession: [...(presetTeamInstructions?.inPossession ?? [])],
+        inTransition: [...(presetTeamInstructions?.inTransition ?? [])],
+        outOfPossession: [...(presetTeamInstructions?.outOfPossession ?? [])],
+      }
+    : savedTi &&
+        ((savedTi.inPossession?.length ?? 0) > 0 ||
+          (savedTi.inTransition?.length ?? 0) > 0 ||
+          (savedTi.outOfPossession?.length ?? 0) > 0)
+      ? {
+          inPossession: [...(savedTi.inPossession ?? [])],
+          inTransition: [...(savedTi.inTransition ?? [])],
+          outOfPossession: [...(savedTi.outOfPossession ?? [])],
+        }
+      : undefined;
+
   return {
     formation: activeShape,
     presetName: presetName.trim() || 'Home',
-    mentality: activeSavedTactic?.mentality || 'Balanced',
+    mentality: presetMentality?.trim() || activeSavedTactic?.mentality || 'Balanced',
     restDefenseStructure: restDefense.structureLabel,
     restDefenseScore: restDefense.stabilityScore,
     avgFitPct,
+    ...(resolvedTeamInstructions ? { teamInstructions: resolvedTeamInstructions } : {}),
     slots: finalSlots.map((slot) => ({
       slotId: slot.slotId,
       label: slot.label,
