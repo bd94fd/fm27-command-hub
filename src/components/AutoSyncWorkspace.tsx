@@ -1297,7 +1297,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={handleWelcomeImportClick}
-                  aria-label="Import .fm save or squad view"
                   className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                 >
                   <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />

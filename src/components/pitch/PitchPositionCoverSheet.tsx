@@ -204,7 +204,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                         <button
                           type="button"
                           onClick={() => setCompareShortlistTarget(target)}
-                          aria-label={`Compare ${target.name} versus ${slot.player.name}`}
+                          aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
                           className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

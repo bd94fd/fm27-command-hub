@@ -513,8 +513,8 @@ export function AppHeader({
                       aria-busy={isExportingBackup || undefined}
                       aria-label={
                         isExportingBackup
-                          ? 'Exporting campaign backup…'
-                          : 'Export campaign snapshot as a backup file'
+                          ? 'Backing up… exporting campaign backup'
+                          : 'Backup: export campaign snapshot as a file'
                       }
                       title={
                         isExportingBackup
