@@ -644,7 +644,6 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/PlayerDetailModal.tsx': 1,
     'src/components/SaveCompatibilityPanel.tsx': 1,
     'src/components/ScoutTargetDetailModal.tsx': 1,
-    'src/components/SetPiecesAndTraining.tsx': 2,
     'src/components/ShareReportModal.tsx': 5,
     'src/components/SharedReportView.tsx': 4,
     'src/components/StaffDetailModal.tsx': 1,

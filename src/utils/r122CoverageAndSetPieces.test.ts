@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDecodedSetPiecesSummary } from './trainingPlanner.ts';
+import {
+  decodeSetPiecesByCategory,
+  formatDecodedSetPiecesForCategory,
+  formatDecodedSetPiecesSummary,
+} from './trainingPlanner.ts';
 import { DECODER_FIELD_EXPECTATIONS } from './decoderFieldCoverage.ts';
 
 test('R122: formatDecodedSetPiecesSummary summarizes decoded routines and returns null when absent', () => {
@@ -25,6 +29,53 @@ test('R122: formatDecodedSetPiecesSummary summarizes decoded routines and return
     formatDecodedSetPiecesSummary({ routines: [], totalSlots: 12 }),
     '12 set-piece slots decoded (no active routines named)',
   );
+});
+
+test('R371: decodeSetPiecesByCategory classifies routines per hub category while keeping one-line summary intact', () => {
+  assert.equal(decodeSetPiecesByCategory(null), null);
+  assert.equal(decodeSetPiecesByCategory({}), null);
+
+  const decoded = decodeSetPiecesByCategory({
+    routines: [
+      { slot: 0, name: 'Attacking Corner Near Post' },
+      { slot: 8, name: 'Wide FK Routine 1' },
+      { slot: 9, name: 'Direct FK Routine 2' },
+      { slot: 19, name: 'Long Throw Overload' },
+      { slot: 25, name: 'Penalty Order 1' },
+    ],
+    totalSlots: 26,
+  });
+
+  assert.ok(decoded);
+  assert.equal(decoded.totalSlots, 26);
+  assert.equal(decoded.totalRoutines, 5);
+  assert.equal(decoded.byCategory.corners.length, 1);
+  assert.equal(decoded.byCategory.free_kicks.length, 2);
+  assert.equal(decoded.byCategory.throw_ins.length, 1);
+  assert.equal(decoded.byCategory.penalties.length, 1);
+
+  assert.equal(
+    formatDecodedSetPiecesForCategory(decoded, 'free_kicks'),
+    '2 active in-game routines decoded (Direct FK Routine 2, Wide FK Routine 1)',
+  );
+  assert.equal(
+    formatDecodedSetPiecesForCategory(decoded, 'corners'),
+    '1 active in-game routine decoded (Attacking Corner Near Post)',
+  );
+
+  // Generic routine names fall back to FM27 slot ranges
+  const bySlot = decodeSetPiecesByCategory({
+    routines: [
+      { slot: 1, name: 'Routine 1' },
+      { slot: 10, name: 'Routine 2' },
+      { slot: 20, name: 'Routine 3' },
+    ],
+    totalSlots: 24,
+  });
+  assert.ok(bySlot);
+  assert.equal(bySlot.byCategory.corners.length, 1);
+  assert.equal(bySlot.byCategory.free_kicks.length, 1);
+  assert.equal(bySlot.byCategory.throw_ins.length, 1);
 });
 
 test('R122: DECODER_FIELD_EXPECTATIONS has zero unused football fields and tracks fmsave 0.17.0/0.18.0 fields', () => {

@@ -291,12 +291,35 @@ export interface TrainingSessionDay {
   directive: string;
 }
 
+export type SetPieceCategoryKey =
+  | 'attacking_corners'
+  | 'defending_corners'
+  | 'attacking_fk_direct'
+  | 'attacking_fk_wide'
+  | 'attacking_fk_indirect'
+  | 'defending_fk_direct'
+  | 'defending_fk_wide'
+  | 'defending_fk_indirect'
+  | 'attacking_throw_ins'
+  | 'defending_throw_ins';
+
+export type SetPieceHubGroup = 'corners' | 'free_kicks' | 'throw_ins' | 'penalties';
+
+export type SetPiecePhase = 'attacking' | 'defending';
+
+export type SetPieceFmfExtension = '.acspr' | '.dcspr' | '.afkspr' | '.dfkspr' | '.tispr';
+
 export interface SetPieceRoutine {
   id: string;
   name: string;
   delivery: string;
   leftTaker: string;
   rightTaker: string;
+  category?: SetPieceCategoryKey;
+  hubGroup?: Exclude<SetPieceHubGroup, 'penalties'>;
+  phase?: SetPiecePhase;
+  subType?: string;
+  fmfExtension?: SetPieceFmfExtension;
   assignments: {
     code: string;
     role: string;

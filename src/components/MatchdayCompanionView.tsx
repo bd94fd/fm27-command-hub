@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckSquare, Flag, Shield, Smartphone, Square, Sun, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
+import { pickBestPenaltyTaker } from '../utils/fmSyncEngine';
 import { FormationPresetKey, SolvedSlot } from '../utils/bestXiSolver';
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import {
@@ -169,18 +170,14 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
         (b.attributes.corners ?? b.attributes.passing ?? 10) -
         (a.attributes.corners ?? a.attributes.passing ?? 10),
     );
-    const byPenalties = [...outfield].sort(
-      (a, b) =>
-        (b.attributes.penalties ?? b.attributes.finishing ?? 10) -
-        (a.attributes.penalties ?? a.attributes.finishing ?? 10),
-    );
+    const penaltyTaker = pickBestPenaltyTaker(starters);
 
     return {
       nearPostTarget: byAerial[0] || null,
       farPostRunner: byAerial[1] || null,
       edgeRecoveryGuard: bySpeed[0] || null,
       cornerTaker: byCorners[0] || null,
-      penaltyTaker: byPenalties[0] || null,
+      penaltyTaker,
     };
   }, [starters]);
 
