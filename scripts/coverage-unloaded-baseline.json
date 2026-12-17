@@ -1,19 +1,5 @@
 {
-  "description": "R316 unloaded runtime source file ratchet manifest. Remove entries as files gain test coverage; never add new runtime files without tests.",
+  "description": "R316/R415 unloaded runtime source file ratchet manifest. Remove entries as files gain test coverage; never add new runtime files without tests.",
   "ts": [],
-  "tsx": [
-    "src/App.tsx",
-    "src/components/FeedbackToast.tsx",
-    "src/components/LastMatchTacticBlueprintCard.tsx",
-    "src/components/ScoutTargetDetailModal.tsx",
-    "src/components/calibration/CalibrationGovernanceTab.tsx",
-    "src/components/charts/AgeMinutesCurveChart.tsx",
-    "src/components/charts/FinishingDumbbellChart.tsx",
-    "src/components/charts/PressingLeadersCard.tsx",
-    "src/components/shell/AppOverlays.tsx",
-    "src/components/squad/SquadAnalyticsView.tsx",
-    "src/components/squad/SquadDepthVerdictCard.tsx",
-    "src/components/squad/SquadProgressionView.tsx",
-    "src/main.tsx"
-  ]
+  "tsx": []
 }

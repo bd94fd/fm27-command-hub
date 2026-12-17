@@ -6,7 +6,7 @@ import { GatedSpeedInsights } from './components/GatedSpeedInsights.tsx';
 import { parseShareToken } from './hooks/useShareSummary.ts';
 import './index.css';
 
-function installDeferredGlobalErrorReporting(): void {
+export function installDeferredGlobalErrorReporting(): void {
   if (typeof window === 'undefined') return;
 
   let installed = false;
@@ -53,7 +53,7 @@ if (!initialShareActive) {
 
 let hubRuntimeActivated = false;
 
-function RootEntry() {
+export function RootEntry() {
   const [hubEntered, setHubEntered] = useState(!initialShareActive);
   const handleEnterHub = useCallback(() => {
     setHubEntered(true);
@@ -68,9 +68,12 @@ function RootEntry() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<RootEntry />);
+const rootElement = typeof document !== 'undefined' ? document.getElementById('root') : null;
+if (rootElement) {
+  createRoot(rootElement).render(<RootEntry />);
+}
 
-function scheduleDeferredClientTelemetry(): void {
+export function scheduleDeferredClientTelemetry(): void {
   const startTelemetry = () => {
     void import('./utils/telemetry.ts').then(({ initClientTelemetry }) => initClientTelemetry());
   };
@@ -90,7 +93,7 @@ function scheduleDeferredClientTelemetry(): void {
   }
 }
 
-function activateHubRuntime(): void {
+export function activateHubRuntime(): void {
   if (hubRuntimeActivated) return;
   hubRuntimeActivated = true;
   installDeferredGlobalErrorReporting();

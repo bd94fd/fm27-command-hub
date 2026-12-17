@@ -1,0 +1,337 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
+import type { RecruitmentTarget } from '../types/fmSave';
+import { buildTargetVsStarterComparison } from '../utils/recruitmentHelpers';
+import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
+import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
+import { ScoutTargetDetailModal } from './ScoutTargetDetailModal';
+
+function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 9001,
+    name: 'Matteo Verhoeven',
+    age: 21,
+    nationality: 'Belgium',
+    currentClub: 'KRC Genk B',
+    primaryPosition: 'ST (C)',
+    positionRatings: {
+      'ST (C)': 20,
+      'AM (R)': 16,
+      'AM (L)': 13,
+      'D (C)': 5,
+    },
+    preferredFoot: 'Right',
+    heightCm: 184,
+    personality: 'Driven',
+    isFreeAgent: false,
+    expires: '30/06/2027',
+    contractExpiryMonths: 14,
+    currentWagePw: 1400,
+    demandedWageEur: 1800,
+    shortlistOrigin: 'in_game_shortlist',
+    scoutBadges: ['Consistent Performer', 'Injury-Prone'],
+    traits: ['Likes To Beat Offside Trap'],
+    attributes: {
+      finishing: 16,
+      dribbling: 15,
+      firstTouch: 14,
+      passing: 13,
+      technique: 15,
+      offTheBall: 16,
+      anticipation: 15,
+      composure: 14,
+      decisions: 14,
+      determination: 17,
+      workRate: 15,
+      pace: 17,
+      acceleration: 16,
+      stamina: 14,
+      strength: 12,
+      agility: 14,
+      balance: 13,
+      jumpingReach: 13,
+      naturalFitness: 15,
+    },
+    ...overrides,
+  };
+}
+
+function makeShortlistAdvice(target: RecruitmentTarget): ShortlistTargetAdvice {
+  const squad = makeComponentSquad();
+  const incumbent = squad.find((p) => p.id === 'st-1') ?? makeComponentPlayer();
+  return {
+    target,
+    syntheticPlayer: makeComponentPlayer({ id: 'syn-9001', uid: target.uid, name: target.name }),
+    bucketCode: 'ST',
+    exactSlot: 'STC',
+    tier: 'direct_xi_upgrade',
+    tierLabel: 'Direct XI Upgrade',
+    badgeTone: 'emerald',
+    priorityScore: 91,
+    isActionable: true,
+    bestIpRole: 'Channel Forward',
+    bestOopRole: 'Pressing Centre Forward',
+    ipRoleFitPct: 86,
+    oopRoleFitPct: 82,
+    dnaFitPct: 84,
+    archetypeName: 'Direct Poacher',
+    archetypeScore: 85,
+    targetIncumbent: incumbent,
+    incumbentRoleLabel: 'First-Team Starter',
+    matchedNeed: null,
+    footballDelta: 6.4,
+    headline: 'Immediate upgrade over Sam Peeters',
+    whyUpgradeOrHold: 'Stronger movement and finishing profile with resale upside.',
+    howFitsNow: 'Walks straight into the central striker slot.',
+    howFitsFuture: '21 years old with room to grow into a high-value sale.',
+    dealStructureAdvice: 'Negotiate a structured fee with sell-on cap.',
+    budget: {
+      passesBudgetGate: false,
+      dealRoute: 'cash_fee',
+      estimatedFee: 320_000,
+      feeLabel: '€320k est. fee',
+      expectedWagePw: 1800,
+      netWeeklyWageDelta: 600,
+      budgetSummary: 'Requires outgoing sale first',
+      whenViableNote: 'Viable after one senior sale',
+    },
+    character: {
+      modifier: 4,
+      personalityLabel: 'Driven',
+      positiveSignals: ['High determination'],
+      riskSignals: ['Minor hamstring history'],
+      traitNotes: ['! Slight injury risk', 'Beats offside trap'],
+      hasSeriousRedFlag: false,
+    },
+    comparison: {
+      ...buildTargetVsStarterComparison(target, incumbent),
+      radarAxes: [
+        { key: 'finishing', label: 'Finishing', targetVal: 16, starterVal: 15, delta: 1 },
+        { key: 'pace', label: 'Pace', targetVal: 17, starterVal: 16, delta: 1 },
+        { key: 'passing', label: 'Passing', targetVal: 12, starterVal: 13, delta: -1 },
+        { key: 'decisions', label: 'Decisions', targetVal: 14, starterVal: 14, delta: 0 },
+      ],
+    },
+  };
+}
+
+describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('returns null when target is null', () => {
+    const { container } = render(
+      <ScoutTargetDetailModal
+        target={null}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    assert.equal(container.innerHTML, '');
+  });
+
+  test('renders Fit tab, switches to Attributes and Compare tabs, and resets tab when target changes', () => {
+    const squad = makeComponentSquad();
+    const target = makeTarget();
+    const advice = makeShortlistAdvice(target);
+
+    const { rerender } = render(
+      <ScoutTargetDetailModal
+        target={target}
+        shortlistAdvice={advice}
+        squadPlayers={squad}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    // Dialog header & Fit tab rendered by default
+    assert.ok(screen.getByRole('dialog', { name: `Shortlist player profile for ${target.name}` }));
+    assert.ok(screen.getByText('In-Game Shortlist'));
+    assert.ok(screen.getByText(/Direct XI Upgrade/));
+    assert.ok(screen.getByText('How He Helps Right Now'));
+    assert.ok(screen.getByText('1–3 Year Future Outlook'));
+    assert.ok(screen.getByText('Consistent Performer'));
+    assert.ok(screen.getByText('Injury-Prone'));
+    assert.ok(screen.getByText('! Slight injury risk'));
+    assert.ok(screen.getByText('Minor hamstring history'));
+
+    // Switch to Attributes tab (outfield view)
+    fireEvent.click(screen.getByRole('button', { name: '52 Attrs & Positions' }));
+    assert.ok(screen.getByText('Positional Familiarity (1–20)'));
+    assert.ok(screen.getByText('ST (C): 20/20'));
+    assert.ok(screen.getByText('AM (R): 16/20'));
+    assert.ok(screen.getByText('AM (L): 13/20'));
+    assert.ok(screen.getByText('Technical'));
+    assert.ok(screen.getByText('Mental'));
+    assert.ok(screen.getByText('Physical'));
+    assert.ok(screen.getByText('Finishing'));
+
+    // Switch to Compare tab (Head-to-Head)
+    fireEvent.click(screen.getByRole('button', { name: 'Head-to-Head' }));
+    assert.ok(screen.getAllByText('Finishing').length >= 1);
+    assert.ok(screen.getAllByText('+1').length >= 1);
+    assert.ok(screen.getByText('-1'));
+
+    // Rerender with a different target uid resets activeTab back to 'fit'
+    const freeAgentTarget = makeTarget({
+      uid: 9002,
+      name: 'Niels Peeters',
+      isFreeAgent: true,
+      currentClub: '',
+      currentWagePw: 0,
+      demandedWageEur: 950,
+      shortlistOrigin: 'save_market_scan',
+      scoutBadges: [],
+      traits: [],
+    });
+    rerender(
+      <ScoutTargetDetailModal
+        target={freeAgentTarget}
+        squadPlayers={squad}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    assert.ok(screen.getByText('Expiring Market'));
+    assert.ok(screen.getByText(/No special traits or reliability flags recorded in save/));
+    assert.ok(screen.getByText(/Unattached/));
+  });
+
+  test('renders Goalkeeping attribute group for GK targets', () => {
+    const gkTarget = makeTarget({
+      uid: 9010,
+      name: 'Bram Vermeer',
+      primaryPosition: 'GK',
+      positionRatings: { GK: 20 },
+      isFreeAgent: true,
+      currentWagePw: 0,
+      demandedWageEur: 0,
+      attributes: {
+        aerialReach: 16,
+        commandOfArea: 14,
+        communication: 13,
+        eccentricity: 8,
+        handling: 15,
+        kicking: 13,
+        oneOnOnes: 14,
+        punching: 11,
+        reflexes: 17,
+        rushingOut: 12,
+        throwing: 13,
+        determination: 15,
+        agility: 14,
+      },
+    });
+
+    render(
+      <ScoutTargetDetailModal
+        target={gkTarget}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Free Agent · wage demand unverified/));
+
+    fireEvent.click(screen.getByRole('button', { name: '52 Attrs & Positions' }));
+    assert.ok(screen.getByText('Goalkeeping'));
+    assert.ok(screen.getByText('Reflexes'));
+    assert.ok(screen.getByText('Aerial Reach'));
+    assert.equal(screen.queryByText('Technical'), null);
+  });
+
+  test('invokes onToggleTrack and onAskAnalyst (with and without agentQuote) and closes on Ask', () => {
+    const target = makeTarget({ uid: 9020, name: 'Lucas De Smet' });
+    const trackedCalls: RecruitmentTarget[] = [];
+    const analystPrompts: string[] = [];
+    let closeCount = 0;
+
+    const { rerender } = render(
+      <ScoutTargetDetailModal
+        target={target}
+        squadPlayers={makeComponentSquad()}
+        isTracked={false}
+        onToggleTrack={(t) => trackedCalls.push(t)}
+        onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        onClose={() => {
+          closeCount += 1;
+        }}
+      />,
+    );
+
+    // Toggle tracking when untracked
+    const pinButton = screen.getByRole('button', { name: /Pin Priority Target/i });
+    fireEvent.click(pinButton);
+    assert.equal(trackedCalls.length, 1);
+    assert.equal(trackedCalls[0].uid, 9020);
+
+    // Ask Analyst without verified agent quote
+    const askButton = screen.getByRole('button', { name: /Ask Analyst About Smet/i });
+    fireEvent.click(askButton);
+    assert.equal(closeCount, 1);
+    assert.equal(analystPrompts.length, 1);
+    assert.match(analystPrompts[0], /Lucas De Smet/);
+    assert.match(analystPrompts[0], /be honest about what is unverified/);
+
+    // Rerender as tracked with verified agent quote
+    const quote: ShortlistAgentQuote = {
+      targetUid: 9020,
+      dealType: 'permanent',
+      interest: 'interested',
+      quotedWagePw: 1500,
+      quotedFee: 250_000,
+      notes: 'Wants regular starter minutes',
+      updatedAt: '2027-03-01T12:00:00.000Z',
+    };
+    rerender(
+      <ScoutTargetDetailModal
+        target={target}
+        agentQuote={quote}
+        squadPlayers={makeComponentSquad()}
+        isTracked
+        onToggleTrack={(t) => trackedCalls.push(t)}
+        onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        onClose={() => {
+          closeCount += 1;
+        }}
+      />,
+    );
+
+    const pinnedButton = screen.getByRole('button', { name: /Priority Pinned/i });
+    fireEvent.click(pinnedButton);
+    assert.equal(trackedCalls.length, 2);
+
+    fireEvent.click(screen.getByRole('button', { name: /Ask Analyst About Smet/i }));
+    assert.equal(closeCount, 2);
+    assert.equal(analystPrompts.length, 2);
+    assert.match(analystPrompts[1], /VERIFIED/);
+    assert.match(analystPrompts[1], /Wants regular starter minutes/);
+  });
+});
