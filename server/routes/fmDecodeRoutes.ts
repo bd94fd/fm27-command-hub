@@ -795,6 +795,8 @@ function startAsyncNativeFmDecodeJob(
     args.displayFilename,
     '--checkpoint-file',
     tmpCheckpointPath,
+    '--output-file',
+    tmpOutputPath,
   ];
   if (args.clubHint) {
     cliArgs.push('--club-hint', args.clubHint);
@@ -809,10 +811,12 @@ function startAsyncNativeFmDecodeJob(
     cliArgs.push('--auto-try-layout');
   }
 
+  const tmpOutputStagingPath = `${tmpOutputPath}.tmp`;
   const jobTempPaths = new Set<string>([
     tmpSavePath,
     tmpCheckpointPath,
     `${tmpCheckpointPath}.tmp`,
+    tmpOutputStagingPath,
     ...(tmpAutoTryDir ? [tmpAutoTryDir] : []),
   ]);
   job.jobTempPaths = jobTempPaths;
@@ -841,8 +845,12 @@ function startAsyncNativeFmDecodeJob(
 
   const cleanupOutputFile = () => {
     activeTempPaths.delete(tmpOutputPath);
+    activeTempPaths.delete(tmpOutputStagingPath);
     const unlinkOut = () => {
       void fs.promises.unlink(tmpOutputPath).catch(() => {
+        // ignore if already removed
+      });
+      void fs.promises.unlink(tmpOutputStagingPath).catch(() => {
         // ignore if already removed
       });
     };
@@ -857,39 +865,6 @@ function startAsyncNativeFmDecodeJob(
     }
     unlinkOut();
   };
-
-  try {
-    outStream = hooks.createWriteStream(tmpOutputPath, { flags: 'w', mode: 0o600 });
-    outStreamFinishPromise = new Promise<void>((resolve) => {
-      outStream!.once('finish', () => {
-        outStreamClosed = true;
-        resolve();
-      });
-      outStream!.once('close', () => {
-        outStreamClosed = true;
-        resolve();
-      });
-      outStream!.once('error', (streamErr) => {
-        outStreamError = streamErr;
-        outStreamClosed = true;
-        resolve();
-      });
-    });
-  } catch (err: unknown) {
-    cleanupTempInputs();
-    cleanupOutputFile();
-    logDecodeRouteError({
-      path: '/api/fm27/decode-save/finish',
-      status: 500,
-      error: err,
-      context: { stage: 'create_output_stream', jobId },
-    });
-    job.status = 'error';
-    job.error = GENERIC_SERVER_DECODE_ERROR;
-    job.finishedAt = Date.now();
-    job.updatedAt = job.finishedAt;
-    return;
-  }
 
   let child: ReturnType<typeof spawn>;
   try {
@@ -980,6 +955,35 @@ function startAsyncNativeFmDecodeJob(
     );
   }, hooks.decodeTimeoutMs);
 
+  const ensureOutStream = (): boolean => {
+    if (outStream) {
+      return !outStreamClosed && !outStreamError;
+    }
+    try {
+      outStream = hooks.createWriteStream(tmpOutputPath, { flags: 'w', mode: 0o600 });
+      outStreamFinishPromise = new Promise<void>((resolve) => {
+        outStream!.once('finish', () => {
+          outStreamClosed = true;
+          resolve();
+        });
+        outStream!.once('close', () => {
+          outStreamClosed = true;
+          resolve();
+        });
+        outStream!.once('error', (streamErr) => {
+          outStreamError = streamErr;
+          outStreamClosed = true;
+          resolve();
+        });
+      });
+      return true;
+    } catch (err: unknown) {
+      killChild();
+      finalizeError(GENERIC_SERVER_DECODE_ERROR, err, 'create_output_stream');
+      return false;
+    }
+  };
+
   child.stdout?.on('data', (chunk: Buffer) => {
     if (settled) return;
     if (firstStdoutAt === null) {
@@ -999,7 +1003,7 @@ function startAsyncNativeFmDecodeJob(
       );
       return;
     }
-    if (outStream && !outStreamClosed && !outStreamError) {
+    if (ensureOutStream() && outStream && !outStreamClosed && !outStreamError) {
       const ok = outStream.write(chunk);
       if (!ok) {
         child.stdout?.pause();
@@ -1174,10 +1178,34 @@ function startAsyncNativeFmDecodeJob(
           throw outStreamError;
         }
         if (stdoutBytes === 0) {
-          cleanupOutputFile();
-          job.status = 'error';
-          job.error = 'Native Python decoder returned empty output.';
-          return;
+          let fileSize = 0;
+          try {
+            const stat = await fs.promises.stat(tmpOutputPath);
+            fileSize = stat.size;
+          } catch (statErr: unknown) {
+            const code = (statErr as NodeJS.ErrnoException | null)?.code;
+            if (code !== 'ENOENT') {
+              throw statErr;
+            }
+          }
+          if (fileSize === 0) {
+            cleanupOutputFile();
+            job.status = 'error';
+            job.error = 'Native Python decoder returned empty output.';
+            return;
+          }
+          if (fileSize > hooks.maxStdoutBytes) {
+            cleanupOutputFile();
+            logDecodeRouteError({
+              path: '/api/fm27/decode-save/job',
+              status: 500,
+              error: new Error('Decoded JSON output exceeded maximum allowed size'),
+              context: { stage: 'decode_max_stdout', jobId },
+            });
+            job.status = 'error';
+            job.error = 'Decoded JSON output exceeded maximum allowed size.';
+            return;
+          }
         }
         try {
           const validationStartedAt = Date.now();

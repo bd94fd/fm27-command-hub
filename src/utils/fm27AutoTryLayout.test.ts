@@ -106,6 +106,24 @@ spec = importlib.util.spec_from_file_location("fm_save_mapper", "public/fm-save-
 mapper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mapper)
 
+def fake_extract(*args, **kwargs):
+    base = kwargs.get("layout_base") or "27.1"
+    cp_cb = kwargs.get("checkpoint_cb")
+    if cp_cb:
+        cp_cb("stage_2_club_core", {"meta": {"layoutBase": base}, "layoutBase": base})
+    return {
+        "meta": {
+            "layoutBase": base,
+            "patchCompatibility": {
+                "isUntestedBuild": True,
+                "layoutBase": base,
+                "sections": [{"id": "players", "status": "unavailable"}],
+            },
+        },
+        "players": [],
+        "recruitmentTargets": [],
+    }
+
 def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_file=None, relay_checkpoints=True):
     base = layout_base or "27.1"
     with open(output_path, "w", encoding="utf-8") as fh:
@@ -127,6 +145,7 @@ def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_fil
         }, fh)
     return 0
 
+mapper.extract_fm_save_payload = fake_extract
 mapper._run_layout_attempt = fake_attempt
 parsed = types.SimpleNamespace(file="test.fm", club_hint="", layout_base=None)
 target_dir = tempfile.mkdtemp()
@@ -167,7 +186,7 @@ print(json.dumps({
   assert.equal(parsed.checkpointBase, '27.0');
 });
 
-test('auto-try skips the second full decode for bounded fallbacks', () => {
+test('auto-try skips the second full decode for bounded fallbacks and spawns no retry subprocess', () => {
   const pyScript = `
 import importlib.util, io, json, os, sys, tempfile, types
 
@@ -179,39 +198,46 @@ spec = importlib.util.spec_from_file_location("fm_save_mapper", "public/fm-save-
 mapper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mapper)
 
-calls = []
-def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_file=None, relay_checkpoints=True):
-    calls.append(layout_base)
-    with open(output_path, "w", encoding="utf-8") as fh:
-        json.dump({"meta": {"layoutBase": layout_base or "27.0"}}, fh)
-    with open(compat_path, "w", encoding="utf-8") as fh:
-        json.dump({
-            "isUntestedBuild": True,
-            "layoutBase": layout_base or "27.0",
-            "sections": [
-                {"id": "players", "status": "clean"},
-                {"id": "squad_planner", "status": "fallback"},
-                {"id": "managed_club", "status": "fallback"},
-                {"id": "scouting_budget", "status": "fallback"},
-                {"id": "league_table", "status": "unavailable"},
-            ],
-        }, fh)
-    return 0
+in_process_calls = []
+retry_calls = []
+def fake_extract(*args, **kwargs):
+    base = kwargs.get("layout_base") or "27.0"
+    in_process_calls.append(base)
+    return {
+        "meta": {
+            "layoutBase": base,
+            "patchCompatibility": {
+                "isUntestedBuild": True,
+                "layoutBase": base,
+                "sections": [
+                    {"id": "players", "status": "clean"},
+                    {"id": "squad_planner", "status": "fallback"},
+                    {"id": "managed_club", "status": "fallback"},
+                    {"id": "scouting_budget", "status": "fallback"},
+                    {"id": "league_table", "status": "unavailable"},
+                ],
+            },
+        },
+        "players": [],
+        "recruitmentTargets": [],
+    }
 
+def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_file=None, relay_checkpoints=True):
+    retry_calls.append(layout_base)
+    return 1
+
+mapper.extract_fm_save_payload = fake_extract
 mapper._run_layout_attempt = fake_attempt
 parsed = types.SimpleNamespace(file="test.fm", club_hint="", layout_base="27.0")
-buf = io.BytesIO()
-class Capture:
-    buffer = buf
-    def flush(self):
-        pass
+buf = io.StringIO()
 real_stdout = sys.stdout
-sys.stdout = Capture()
+sys.stdout = buf
 rc = mapper._run_auto_try_layout_cli(parsed, "managed_club_only", False, "test.fm")
 sys.stdout = real_stdout
 print(json.dumps({
     "rc": rc,
-    "attempts": calls,
+    "inProcess": in_process_calls,
+    "retryAttempts": retry_calls,
     "chosen": json.loads(buf.getvalue()).get("meta", {}).get("layoutBase"),
 }))
 `;
@@ -222,12 +248,14 @@ print(json.dumps({
   });
   const parsed = JSON.parse(rawOut.trim()) as {
     rc: number;
-    attempts: Array<string | null>;
+    inProcess: Array<string | null>;
+    retryAttempts: Array<string | null>;
     chosen: string;
   };
 
   assert.equal(parsed.rc, 0);
-  assert.deepEqual(parsed.attempts, ['27.0']);
+  assert.deepEqual(parsed.inProcess, ['27.0']);
+  assert.deepEqual(parsed.retryAttempts, []);
   assert.equal(parsed.chosen, '27.0');
 });
 
@@ -244,6 +272,22 @@ mapper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mapper)
 
 calls = []
+def fake_extract(*args, **kwargs):
+    base = kwargs.get("layout_base") or "27.0"
+    calls.append(base)
+    return {
+        "meta": {
+            "layoutBase": base,
+            "patchCompatibility": {
+                "isUntestedBuild": True,
+                "layoutBase": base,
+                "sections": [{"id": "players", "status": "unavailable"}],
+            },
+        },
+        "players": [],
+        "recruitmentTargets": [],
+    }
+
 def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_file=None, relay_checkpoints=True):
     base = layout_base or "27.0"
     calls.append(base)
@@ -262,6 +306,7 @@ def fake_attempt(base_cmd, layout_base, output_path, compat_path, checkpoint_fil
         }, fh)
     return 0
 
+mapper.extract_fm_save_payload = fake_extract
 mapper._run_layout_attempt = fake_attempt
 parsed = types.SimpleNamespace(file="test.fm", club_hint="", layout_base=None)
 buf = io.BytesIO()
@@ -276,10 +321,10 @@ sys.stdout = real_stdout
 
 # Also verify --layout-base 27.2 is accepted by argparse in _run_cli
 seen_cli_layout_base = []
-def fake_extract(*args, **kwargs):
+def fake_cli_extract(*args, **kwargs):
     seen_cli_layout_base.append(kwargs.get("layout_base"))
     return {"meta": {}, "players": [], "recruitmentTargets": []}
-mapper.extract_fm_save_payload = fake_extract
+mapper.extract_fm_save_payload = fake_cli_extract
 cli_stdout = io.StringIO()
 sys.stdout = cli_stdout
 cli_rc = mapper._run_cli(["--file", "test.fm", "--layout-base", "27.2"])

@@ -129,7 +129,7 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=64', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=65', origin || self.location.origin).href;
       let patcherResp = null;
       try {
         patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
@@ -141,7 +141,7 @@ async function ensureBooted(reply, origin) {
         instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
       }
 
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=64', origin || self.location.origin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=65', origin || self.location.origin).href;
       const adapterResp = await fetch(adapterUrl, { cache: 'no-cache' });
       if (!adapterResp.ok) {
         const adapterErr = new Error(
@@ -153,7 +153,7 @@ async function ensureBooted(reply, origin) {
       const adapterSource = await readValidatedPythonScript(adapterResp, 'fm_fmsave_adapter.py');
       instance.FS.writeFile('/home/pyodide/fm_fmsave_adapter.py', adapterSource);
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=64', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=65', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
         const mapperErr = new Error(

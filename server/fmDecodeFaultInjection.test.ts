@@ -403,11 +403,18 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
       }
     });
 
-    it('handles createWriteStream synchronous throw and cleans up temp save file', async () => {
+    it('handles createWriteStream synchronous throw on stdout fallback and cleans up temp save file', async () => {
       const srv = await startRouterServer({
         createWriteStream: (() => {
           throw new Error('ENOSPC: no space left on device');
         }) as unknown as typeof fs.createWriteStream,
+        spawnProcess: (() => {
+          const child = createFakeChild(0);
+          setImmediate(() => {
+            child.stdout.write('{"ok":true}');
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
       });
 
       try {
@@ -428,6 +435,86 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         assert.equal(fs.existsSync(filePath), false);
       } finally {
         await srv.close();
+      }
+    });
+
+    it('reads direct --output-file JSON without piping stdout and enforces maxStdoutBytes on file size', async () => {
+      // 1. Direct --output-file write succeeds with 0 bytes on stdout and no createWriteStream call
+      let writeStreamCalled = false;
+      const directSrv = await startRouterServer({
+        createWriteStream: ((...args: Parameters<typeof fs.createWriteStream>) => {
+          writeStreamCalled = true;
+          return fs.createWriteStream(...args);
+        }) as typeof fs.createWriteStream,
+        spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+          const child = createFakeChild(0);
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const outIdx = argsList.indexOf('--output-file');
+          assert.ok(outIdx >= 0 && argsList[outIdx + 1], 'must pass --output-file to decoder');
+          const targetPath = argsList[outIdx + 1];
+          setImmediate(() => {
+            fs.writeFileSync(targetPath, '{"ok":true,"direct":true}', 'utf8');
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId } = await initAndUploadSmallSave(directSrv.baseUrl);
+        const finishRes = await fetch(`${directSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'direct.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(directSrv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'done');
+        assert.equal(terminal.body.payload?.direct, true);
+        assert.equal(writeStreamCalled, false);
+      } finally {
+        await directSrv.close();
+      }
+
+      // 2. Direct --output-file exceeding maxStdoutBytes aborts with size-limit error and cleans up
+      const oversizeSrv = await startRouterServer({
+        maxStdoutBytes: 32,
+        spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+          const child = createFakeChild(0);
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const outIdx = argsList.indexOf('--output-file');
+          const targetPath = argsList[outIdx + 1];
+          setImmediate(() => {
+            fs.writeFileSync(targetPath, `{"pad":"${'x'.repeat(64)}"}`, 'utf8');
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(oversizeSrv.baseUrl);
+        const finishRes = await fetch(`${oversizeSrv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, filename: 'oversize-direct.fm' }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(oversizeSrv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /exceeded maximum allowed size/i);
+
+        await new Promise((r) => setTimeout(r, 25));
+        assert.equal(fs.existsSync(filePath), false);
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await oversizeSrv.close();
       }
     });
 
