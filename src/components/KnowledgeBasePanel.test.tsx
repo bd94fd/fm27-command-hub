@@ -25,7 +25,7 @@ function renderKnowledgeBase(props: Partial<React.ComponentProps<typeof Knowledg
   );
 }
 
-describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
+describe('KnowledgeBasePanel collapsible filter disclosure & active summary (R324/R418)', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
@@ -36,38 +36,55 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
     harness.cleanup();
   });
 
-  test('starts with mobile filter panel collapsed and toggles aria-expanded and visibility classes on click', () => {
+  test('starts with filter panel collapsed on all viewports and toggles aria-expanded and bordered card visibility on click', () => {
     renderKnowledgeBase();
 
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
     assert.equal(filtersButton.getAttribute('aria-expanded'), 'false');
+    assert.doesNotMatch(
+      filtersButton.className,
+      /\bmd:hidden\b/,
+      'Filters button must render on desktop as well as mobile',
+    );
+    assert.match(
+      filtersButton.className,
+      /\bdesktop-shell:min-h-\[38px\]/,
+      'Filters button must align with the 38px desktop search input',
+    );
 
     const panelId = filtersButton.getAttribute('aria-controls');
     assert.ok(panelId, 'Filters toggle must wire aria-controls to the filter panel');
     const panel = harness.document.getElementById(panelId);
     assert.ok(panel, 'aria-controls must reference a mounted filter panel element');
     assert.match(panel.className, /\bhidden\b/);
-    assert.match(panel.className, /\bmd:block\b/);
+    assert.doesNotMatch(
+      panel.className,
+      /\bmd:block\b/,
+      'Filter panel must start collapsed on desktop viewports too',
+    );
 
-    // Expand mobile filters
+    // Expand filters: keeps bordered card container on all viewports
     fireEvent.click(filtersButton);
     assert.equal(filtersButton.getAttribute('aria-expanded'), 'true');
     assert.doesNotMatch(panel.className, /\bhidden\b/);
+    assert.match(panel.className, /\brounded-xl\b/);
+    assert.match(panel.className, /\bborder-slate-800\b/);
+    assert.doesNotMatch(panel.className, /\bmd:border-0\b/);
 
-    // Collapse mobile filters again
+    // Collapse filters again
     fireEvent.click(filtersButton);
     assert.equal(filtersButton.getAttribute('aria-expanded'), 'false');
     assert.match(panel.className, /\bhidden\b/);
   });
 
-  test('updates active filter count badge, filters articles immediately, and resets cleanly', () => {
+  test('updates active filter count badge, shows Reset filters header on desktop+mobile when expanded, and resets cleanly', () => {
     renderKnowledgeBase();
 
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
     const panelId = filtersButton.getAttribute('aria-controls')!;
     const panel = harness.document.getElementById(panelId)!;
 
-    // Open mobile filter panel
+    // Open filter panel
     fireEvent.click(filtersButton);
     assert.equal(within(panel).queryByRole('button', { name: /Reset filters/i }), null);
 
@@ -75,6 +92,10 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Match Engine & Patch Notes' }));
     assert.equal(filtersButton.getAttribute('aria-label'), 'Filters (1 active)');
     assert.match(filtersButton.textContent ?? '', /Filters\s*1/);
+
+    // Active count + Reset filters header bar is visible on all viewports (no md:hidden)
+    const resetButton = within(panel).getByRole('button', { name: /Reset filters/i });
+    assert.doesNotMatch(resetButton.parentElement?.className ?? '', /\bmd:hidden\b/);
 
     // 2. Select a non-default verification tier
     const tierGroup = within(panel).getByRole('group', { name: 'Filter by verification tier' });
@@ -94,8 +115,7 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
       'Matching verified article should render immediately',
     );
 
-    // Reset filters inside expanded panel clears filters, hides badge, and collapses mobile panel
-    const resetButton = within(panel).getByRole('button', { name: /Reset filters/i });
+    // Reset filters inside expanded panel clears filters, hides badge, and collapses panel
     fireEvent.click(resetButton);
 
     assert.equal(filtersButton.getAttribute('aria-expanded'), 'false');
@@ -106,6 +126,85 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
       within(statusGroup).getByRole('button', { name: 'Active' }).getAttribute('aria-pressed'),
       'true',
     );
+  });
+
+  test('renders collapsed active filter summary strip with removable pills and Reset button', () => {
+    renderKnowledgeBase();
+
+    const searchInput = screen.getByLabelText('Search FM27 mechanics') as HTMLInputElement;
+    const filtersButton = screen.getByRole('button', { name: 'Filters' });
+    const panel = harness.document.getElementById(filtersButton.getAttribute('aria-controls')!)!;
+
+    // No summary strip when no filters are active
+    assert.equal(screen.queryByRole('group', { name: 'Active filters' }), null);
+
+    // Expand and select all 3 non-default filters
+    fireEvent.click(filtersButton);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Match Engine & Patch Notes' }));
+    const tierGroup = within(panel).getByRole('group', { name: 'Filter by verification tier' });
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Developer Primary' }));
+    const statusGroup = within(panel).getByRole('group', { name: 'Filter by lifecycle status' });
+    fireEvent.click(within(statusGroup).getByRole('button', { name: 'All' }));
+
+    // Summary strip stays hidden while the filter panel is expanded
+    assert.equal(screen.queryByRole('group', { name: 'Active filters' }), null);
+
+    // Collapse the filter panel -> summary strip appears with 3 removable pills + Reset
+    fireEvent.click(filtersButton);
+    const summaryStrip = screen.getByRole('group', { name: 'Active filters' });
+    const categoryPill = within(summaryStrip).getByRole('button', {
+      name: 'Remove category filter: Match Engine & Patch Notes',
+    });
+    const tierPill = within(summaryStrip).getByRole('button', {
+      name: 'Remove verification tier filter: Developer Primary',
+    });
+    const statusPill = within(summaryStrip).getByRole('button', {
+      name: 'Remove lifecycle status filter: All',
+    });
+    const summaryReset = within(summaryStrip).getByRole('button', { name: 'Reset' });
+
+    assert.match(categoryPill.className, /\brounded-md\b/);
+    assert.match(categoryPill.className, /\btype-meta\b/);
+    assert.match(categoryPill.className, /\bmin-h-\[44px\]/);
+    assert.match(summaryReset.className, /\bmin-h-\[44px\]/);
+
+    // Removing a single pill resets only that filter and updates badge count immediately
+    fireEvent.click(tierPill);
+    assert.equal(filtersButton.getAttribute('aria-label'), 'Filters (2 active)');
+    assert.equal(
+      within(summaryStrip).queryByRole('button', {
+        name: 'Remove verification tier filter: Developer Primary',
+      }),
+      null,
+    );
+    assert.equal(
+      within(tierGroup).getByRole('button', { name: 'All tiers' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.ok(
+      within(summaryStrip).getByRole('button', {
+        name: 'Remove category filter: Match Engine & Patch Notes',
+      }),
+    );
+
+    // Removing status pill resets lifecycle status back to 'active'
+    fireEvent.click(statusPill);
+    assert.equal(filtersButton.getAttribute('aria-label'), 'Filters (1 active)');
+    assert.equal(
+      within(statusGroup).getByRole('button', { name: 'Active' }).getAttribute('aria-pressed'),
+      'true',
+    );
+
+    // Type a search query and click Reset in the summary strip -> clears query + remaining filter and removes strip
+    fireEvent.change(searchInput, { target: { value: 'Patch 27.2.1' } });
+    assert.equal(searchInput.value, 'Patch 27.2.1');
+    fireEvent.click(summaryReset);
+
+    assert.equal(searchInput.value, '');
+    assert.equal(screen.queryByRole('group', { name: 'Active filters' }), null);
+    assert.equal(filtersButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(filtersButton.getAttribute('aria-label'), 'Filters');
+    assert.match(panel.className, /\bhidden\b/);
   });
 
   test('auto-opens How Ratings & Scores Work guide when searching a ratings query', () => {
@@ -128,7 +227,8 @@ describe('KnowledgeBasePanel mobile filter disclosure (R324)', () => {
 
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
     assert.match(filtersButton.className, /\bmin-h-\[44px\]/);
-    assert.match(filtersButton.className, /\bmd:hidden\b/);
+    assert.match(filtersButton.className, /\bdesktop-shell:min-h-\[38px\]/);
+    assert.doesNotMatch(filtersButton.className, /\bmd:hidden\b/);
 
     fireEvent.click(filtersButton);
     const panel = harness.document.getElementById(filtersButton.getAttribute('aria-controls')!)!;
