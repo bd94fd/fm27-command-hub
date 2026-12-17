@@ -52,6 +52,7 @@ import {
 } from '../services/contractPlan';
 import { resolveChatClubKey } from '../services/chatStorage';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
+import type { StorageWriteResult } from '../utils/browserStorage';
 import { resolveBrowserStorage } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
 
@@ -132,7 +133,7 @@ interface RecruitmentWorkspaceProps {
   onImportScoutingTargets?: (
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
-  ) => void;
+  ) => StorageWriteResult | boolean | void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   onAddCase: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
@@ -844,6 +845,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                     onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
                     onImportScoutingTargets={onImportScoutingTargets}
                     onSelectPlayer={onSelectPlayer}
+                    snapshotResetNonce={snapshotResetNonce}
                     drilldown={shortlistDrilldown}
                     agentQuotes={agentQuotes}
                     onLogAgentQuote={setQuoteTarget}

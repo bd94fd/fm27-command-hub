@@ -15,9 +15,15 @@ import { HydratedSaveState } from '../utils/fmSaveHydrator';
 
 import { FormationPresetKey } from '../utils/bestXiSolver';
 import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPlanner';
+import {
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from '../utils/browserStorage';
 
 function notifyCrossTab(
-  storeId: 'campaign' | 'trackedTargets',
+  storeId: 'campaign' | 'trackedTargets' | 'importedScoutingTargets' | 'shortlistFilterPresets',
   options?: { revision?: number; syncedAt?: string },
 ): Promise<void> {
   return import('./crossTabSync')
@@ -34,6 +40,7 @@ export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_targets_v1';
+const FM27_SHORTLIST_FILTER_PRESETS_KEY = 'fm27_shortlist_filter_presets_v1';
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface PersistedCustomSlot {
@@ -1375,6 +1382,7 @@ export async function clearPersistedFmState(): Promise<void> {
       window.localStorage.removeItem(FM27_PREVIOUS_KEY);
       window.localStorage.removeItem(FM27_TRACKED_TARGETS_KEY);
       window.localStorage.removeItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);
+      window.localStorage.removeItem(FM27_SHORTLIST_FILTER_PRESETS_KEY);
     } catch (err) {
       console.warn('Failed to clear FM27 state from localStorage:', err);
     }
@@ -1386,6 +1394,8 @@ export async function clearPersistedFmState(): Promise<void> {
   }
   await notifyCrossTab('campaign', { revision: 0 });
   await notifyCrossTab('trackedTargets');
+  await notifyCrossTab('importedScoutingTargets');
+  await notifyCrossTab('shortlistFilterPresets');
 }
 
 /**
@@ -1494,17 +1504,17 @@ export function loadImportedScoutingTargets(): RecruitmentTarget[] {
 /**
  * Save scouting view import targets to localStorage.
  */
-export function saveImportedScoutingTargets(targets: RecruitmentTarget[]): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return false;
+export function saveImportedScoutingTargets(
+  targets: RecruitmentTarget[],
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): StorageWriteResult {
+  const result = writeJsonStorage(FM27_IMPORTED_SCOUTING_TARGETS_KEY, targets, storage);
+  if (result.ok) {
+    void notifyCrossTab('importedScoutingTargets');
+  } else if (!result.unavailable) {
+    console.warn('Failed to save imported scouting targets to localStorage.');
   }
-  try {
-    window.localStorage.setItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY, JSON.stringify(targets));
-    return true;
-  } catch (err) {
-    console.warn('Failed to save imported scouting targets to localStorage:', err);
-    return false;
-  }
+  return result;
 }
 
 export type {

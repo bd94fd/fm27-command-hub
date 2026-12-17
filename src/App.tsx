@@ -6,6 +6,7 @@
 import React, { lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   emitFeedback,
+  emitStorageQuotaWarning,
   feedback,
   subscribeFeedback,
   type FeedbackMessage,
@@ -61,10 +62,12 @@ import {
 } from './utils/developerDiagnostics';
 import type { UsageSection } from './types/usageSignals';
 import {
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   FmHubPersistedState,
   loadImportedScoutingTargets,
   saveImportedScoutingTargets,
 } from './services/fmStorage';
+import type { StorageWriteResult } from './utils/browserStorage';
 import type { RecruitmentTarget } from './types/fmSave';
 import type { DeepJourneyReport } from './services/saveCache';
 import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
@@ -230,6 +233,25 @@ function CommandHubApp() {
   const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
     loadImportedScoutingTargets(),
   );
+  const importedScoutingTargetsRef = useRef<RecruitmentTarget[]>(importedScoutingTargets);
+  importedScoutingTargetsRef.current = importedScoutingTargets;
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void import('./services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (cancelled) return;
+      unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
+        const next = loadImportedScoutingTargets();
+        importedScoutingTargetsRef.current = next;
+        setImportedScoutingTargets(next);
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, []);
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
@@ -636,6 +658,7 @@ function CommandHubApp() {
       onCleared: () => {
         captureEvent('all_data_cleared');
         clearCampaign();
+        importedScoutingTargetsRef.current = [];
         setImportedScoutingTargets([]);
         clearJourneyReport();
         setIsRestoredFromMemory(false);
@@ -682,6 +705,9 @@ function CommandHubApp() {
       });
       closeAll();
       restoreBackup(result.state, result.trackedScoutTargets);
+      const restoredScoutingTargets = result.companionStores?.importedScoutingTargets ?? [];
+      importedScoutingTargetsRef.current = restoredScoutingTargets;
+      setImportedScoutingTargets(restoredScoutingTargets);
       setSnapshotResetNonce((nonce) => nonce + 1);
       clearJourneyReport();
 
@@ -818,67 +844,80 @@ function CommandHubApp() {
   const handleToggleTrackPlayerFromModal = recruitment.toggleTrackPlayerFromModal;
 
   const handleImportScoutingTargets = useCallback(
-    (incoming: RecruitmentTarget[], _meta: { fileName: string; parsedCount: number }) => {
-      if (incoming.length === 0) return;
-      setImportedScoutingTargets((prev) => {
-        const byName = new Map<string, number>();
-        const merged = prev.map((target, index) => {
-          byName.set(target.name.trim().toLowerCase(), index);
-          return target;
-        });
-        for (const next of incoming) {
-          const key = next.name.trim().toLowerCase();
-          if (!key) continue;
-          const existingIdx = byName.get(key);
-          if (existingIdx === undefined) {
-            byName.set(key, merged.length);
-            merged.push(next);
-          } else {
-            const current = merged[existingIdx];
-            merged[existingIdx] = {
-              ...current,
-              age: next.age !== null ? next.age : current.age,
-              nationality: next.nationality || current.nationality,
-              primaryPosition:
-                next.primaryPosition && next.primaryPosition !== 'UTL'
-                  ? next.primaryPosition
-                  : current.primaryPosition,
-              secondaryPositions:
-                next.secondaryPositions && next.secondaryPositions.length > 0
-                  ? next.secondaryPositions
-                  : current.secondaryPositions,
-              currentClub: next.currentClub ?? current.currentClub,
-              personality: next.personality ?? current.personality,
-              currentWagePw:
-                next.currentWagePw !== null && next.currentWagePw !== undefined
-                  ? next.currentWagePw
-                  : current.currentWagePw,
-              transferValue:
-                next.transferValue !== null && next.transferValue !== undefined
-                  ? next.transferValue
-                  : current.transferValue,
-              transferValueState:
-                next.transferValue !== null && next.transferValue !== undefined
-                  ? next.transferValueState
-                  : current.transferValueState,
-              isFreeAgent: next.isFreeAgent || current.isFreeAgent,
-              contractExpiryMonths:
-                next.contractExpiryMonths > 0
-                  ? next.contractExpiryMonths
-                  : current.contractExpiryMonths,
-              expires: next.expires ?? current.expires,
-              demandedWageEur:
-                next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
-              attributes: {
-                ...current.attributes,
-                ...next.attributes,
-              },
-            };
-          }
-        }
-        saveImportedScoutingTargets(merged);
-        return merged;
+    (
+      incoming: RecruitmentTarget[],
+      _meta: { fileName: string; parsedCount: number },
+    ): StorageWriteResult => {
+      if (incoming.length === 0) {
+        return { ok: true, quotaExceeded: false, unavailable: false };
+      }
+      const prev = importedScoutingTargetsRef.current;
+      const byName = new Map<string, number>();
+      const merged = prev.map((target, index) => {
+        byName.set(target.name.trim().toLowerCase(), index);
+        return target;
       });
+      for (const next of incoming) {
+        const key = next.name.trim().toLowerCase();
+        if (!key) continue;
+        const existingIdx = byName.get(key);
+        if (existingIdx === undefined) {
+          byName.set(key, merged.length);
+          merged.push(next);
+        } else {
+          const current = merged[existingIdx];
+          merged[existingIdx] = {
+            ...current,
+            age: next.age !== null ? next.age : current.age,
+            nationality: next.nationality || current.nationality,
+            primaryPosition:
+              next.primaryPosition && next.primaryPosition !== 'UTL'
+                ? next.primaryPosition
+                : current.primaryPosition,
+            secondaryPositions:
+              next.secondaryPositions && next.secondaryPositions.length > 0
+                ? next.secondaryPositions
+                : current.secondaryPositions,
+            currentClub: next.currentClub ?? current.currentClub,
+            personality: next.personality ?? current.personality,
+            currentWagePw:
+              next.currentWagePw !== null && next.currentWagePw !== undefined
+                ? next.currentWagePw
+                : current.currentWagePw,
+            transferValue:
+              next.transferValue !== null && next.transferValue !== undefined
+                ? next.transferValue
+                : current.transferValue,
+            transferValueState:
+              next.transferValue !== null && next.transferValue !== undefined
+                ? next.transferValueState
+                : current.transferValueState,
+            isFreeAgent: next.isFreeAgent || current.isFreeAgent,
+            contractExpiryMonths:
+              next.contractExpiryMonths > 0
+                ? next.contractExpiryMonths
+                : current.contractExpiryMonths,
+            expires: next.expires ?? current.expires,
+            demandedWageEur:
+              next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
+            attributes: {
+              ...current.attributes,
+              ...next.attributes,
+            },
+          };
+        }
+      }
+      const writeResult = saveImportedScoutingTargets(merged);
+      importedScoutingTargetsRef.current = merged;
+      setImportedScoutingTargets(merged);
+      if (!writeResult.ok) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+          featureLabel: 'Imported scouting targets',
+          quotaExceeded: writeResult.quotaExceeded,
+        });
+      }
+      return writeResult;
     },
     [],
   );

@@ -858,11 +858,52 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
         fixtureOrder: ['14/02/2027::Leeds United'],
         wakeLockEnabled: true,
       },
+      shortlistFilterPresets: [
+        {
+          id: 'sl-preset-bristol',
+          name: 'U23 Midfield',
+          tierFilter: 'ACTIONABLE',
+          posFilter: 'CM',
+          ranges: {
+            age: { min: 18, max: 23 },
+            wage: { min: null, max: 15000 },
+            fee: { min: null, max: 5000000 },
+            expiryMonths: { min: null, max: 24 },
+          },
+          ipRole: 'Deep-Lying Playmaker',
+          oopRole: 'ALL',
+          roleMatchMode: 'fit',
+          roleFitMinPct: 75,
+          attributeRules: [],
+          createdAt: '2027-02-14T12:00:00.000Z',
+        },
+      ],
+      importedScoutingTargets: [
+        {
+          uid: 4242,
+          name: 'Imported Bristol Target',
+          age: 22,
+          nationality: 'England',
+          primaryPosition: 'M (C)',
+          secondaryPositions: [],
+          currentClub: 'Como',
+          personality: 'Resolute',
+          currentWagePw: 9000,
+          transferValue: 3000000,
+          transferValueState: 'ok',
+          isFreeAgent: false,
+          contractExpiryMonths: 18,
+          expires: '30/06/2028',
+          demandedWageEur: 10000,
+          shortlistOrigin: 'scouting_view_import',
+          attributes: {},
+        },
+      ],
     },
     mockLocalStorage,
   );
 
-  // 1. Export produces v3 JSON containing all 8 companion stores
+  // 1. Export produces v3 JSON containing all 10 companion stores
   const exportedV3 = await exportFmStateBackupJson();
   assert.ok(exportedV3);
   const rawV3 = JSON.parse(exportedV3) as {
@@ -870,7 +911,7 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
     companionStores: Record<string, unknown>;
   };
   assert.equal(rawV3.backupFormatVersion, 3);
-  assert.equal(Object.keys(rawV3.companionStores).length, 8);
+  assert.equal(Object.keys(rawV3.companionStores).length, 10);
 
   // 2. Restore into a completely different active campaign
   mockLocalStorage.clear();

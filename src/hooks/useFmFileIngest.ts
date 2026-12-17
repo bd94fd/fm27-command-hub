@@ -32,7 +32,9 @@ import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
-import { emitFeedback } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../services/fmStorage';
+import type { StorageWriteResult } from '../utils/browserStorage';
 import type {
   FmImportScope,
   FmSaveProgressStage,
@@ -155,7 +157,7 @@ export interface FmFileIngestOptions {
   onImportScoutingTargets?: (
     targets: RecruitmentTarget[],
     meta: { fileName: string; parsedCount: number },
-  ) => void;
+  ) => StorageWriteResult | boolean | void;
   onUpdateSaveDate?: (date: string) => void;
   onApplyExportMetadata?: (meta: ExportMetadataUpdate) => void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
@@ -603,10 +605,24 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             const mappedTargets = mapParsedPlayersToRecruitmentTargets(parsed.parsedPlayers, {
               referenceDate: parsed.detectedDate,
             });
-            onImportScoutingTargets?.(mappedTargets, {
+            const importResult = onImportScoutingTargets?.(mappedTargets, {
               fileName: file.name,
               parsedCount: mappedTargets.length,
             });
+            const persistFailed =
+              importResult === false ||
+              (typeof importResult === 'object' && importResult !== null && !importResult.ok);
+            if (persistFailed) {
+              emitStorageQuotaWarning({
+                storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+                featureLabel: 'Imported scouting targets',
+                quotaExceeded:
+                  typeof importResult === 'object' && importResult !== null
+                    ? importResult.quotaExceeded
+                    : undefined,
+              });
+              continue;
+            }
             trackFeatureOpen('squad_view_import');
             captureEvent('squad_view_imported', {
               file_format: fileFormat,

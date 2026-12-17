@@ -363,7 +363,7 @@ function createHookHarness() {
   return { renderHook, unmount };
 }
 
-test('R272: coordinator key registry covers primary campaign, tracked targets, and all 8 companion stores', () => {
+test('R272: coordinator key registry covers primary campaign, tracked targets, and all 10 companion stores', () => {
   assert.equal(CROSS_TAB_STORAGE_KEY_TO_STORE_ID[FM27_STORAGE_KEY], 'campaign');
   assert.equal(CROSS_TAB_STORAGE_KEY_TO_STORE_ID[FM27_TRACKED_TARGETS_KEY], 'trackedTargets');
   for (const entry of COMPANION_STORE_REGISTRY) {
@@ -373,7 +373,7 @@ test('R272: coordinator key registry covers primary campaign, tracked targets, a
       `missing coordinator key mapping for companion store ${entry.id}`,
     );
   }
-  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 10);
+  assert.equal(Object.keys(CROSS_TAB_STORAGE_KEY_TO_STORE_ID).length, 12);
 });
 
 test('R272: missing syncRevision in legacy v1/v2/v3 backups defaults to 0 and schema rejects invalid revisions', () => {

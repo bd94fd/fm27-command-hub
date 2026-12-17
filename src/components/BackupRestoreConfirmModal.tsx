@@ -241,7 +241,7 @@ export const BackupRestoreConfirmModal: React.FC<BackupRestoreConfirmModalProps>
           <p id="backup-restore-dialog-description" className="mt-1 text-sm text-slate-400">
             {isLegacyBackup
               ? 'Restoring this legacy backup will replace your current squad, tracked targets, and journey history, and clear existing companion stores.'
-              : 'Restoring this v3 backup replaces your squad, tracked targets, journey timeline, and all eight companion campaign stores.'}
+              : 'Restoring this v3 backup replaces your squad, tracked targets, journey timeline, and all ten companion campaign stores.'}
           </p>
         </div>
 

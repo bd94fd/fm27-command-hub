@@ -264,7 +264,11 @@ test('R305: shortlistFilterPresets supports save, load, rename, delete, and malf
     attributeRules: [{ id: 'a1', key: 'attr_passing', min: 15, max: null }],
   });
 
-  assert.equal(saveShortlistFilterPresets(created.next, storage), true);
+  assert.deepEqual(saveShortlistFilterPresets(created.next, storage), {
+    ok: true,
+    quotaExceeded: false,
+    unavailable: false,
+  });
   const loaded = loadShortlistFilterPresets(storage);
   assert.equal(loaded.length, 1);
   assert.equal(loaded[0].name, 'U23 Ball-Playing CM');
