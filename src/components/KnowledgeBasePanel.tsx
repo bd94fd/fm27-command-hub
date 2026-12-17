@@ -30,7 +30,12 @@ import {
   type SaveCompatibilityMetaInput,
   type SaveCompatibilityResolution,
 } from '../utils/fm27SaveCompatibility';
-import { rankSquadForFm27Role } from '../utils/fm27RoleMatcher';
+import {
+  FM27_ROLES,
+  rankSquadForFm27Roles,
+  type BatchRoleRankingEntry,
+  type RankedRoleCandidate,
+} from '../utils/fm27RoleMatcher';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { useCurrency } from '../context/CurrencyContext';
 import { useModalDialog } from '../hooks/useModalDialog';
@@ -93,10 +98,27 @@ const POSITION_GROUPS: string[] = [
   ...Array.from(new Set(FM27_ROLE_CATALOG.map((r) => r.positionGroup))),
 ];
 
+const EMPTY_PLAYERS: PlayerRecord[] = [];
+const EMPTY_ROLE_MATCHES: ReadonlyMap<string, RankedRoleCandidate[]> = new Map();
+const EMPTY_CANDIDATES: readonly RankedRoleCandidate[] = [];
+
+const CATALOG_ROLE_ENTRIES: readonly BatchRoleRankingEntry[] = FM27_ROLE_CATALOG.map(
+  (entry, idx) => ({
+    id: entry.id,
+    role:
+      FM27_ROLES.find(
+        (r) =>
+          r.name === entry.name &&
+          r.phase === entry.rawPhase &&
+          r.positionGroup === entry.positionGroup,
+      ) ?? FM27_ROLES[idx],
+  }),
+);
+
 export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   isOpen,
   onClose,
-  players = [],
+  players = EMPTY_PLAYERS,
   initialQuery = '',
   saveCompatibility = null,
   saveMeta = null,
@@ -222,6 +244,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       );
     });
   }, [roleSearch, phaseFilter, posGroupFilter]);
+
+  const topMatchesByRoleId = useMemo<ReadonlyMap<string, RankedRoleCandidate[]>>(() => {
+    if (!isOpen || drawerTab !== 'roles') return EMPTY_ROLE_MATCHES;
+    const permanentPlayers = players.filter((p) => !p.onTrial);
+    if (permanentPlayers.length === 0) return EMPTY_ROLE_MATCHES;
+    return rankSquadForFm27Roles(permanentPlayers, CATALOG_ROLE_ENTRIES, 3);
+  }, [isOpen, drawerTab, players]);
 
   const verification = useMemo(() => {
     if (!verifyInput.trim()) return null;
@@ -808,128 +837,111 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
               {/* Role Cards with Live Squad Fit */}
               <div className="space-y-3">
-                {(() => {
-                  const permanentPlayers = players.filter((p) => !p.onTrial);
-                  return filteredRoles.map((role) => {
-                    const tierInfo = TIER_META[role.verificationTier];
-                    const topMatches =
-                      permanentPlayers.length > 0
-                        ? rankSquadForFm27Role(
-                            permanentPlayers,
-                            {
-                              positionGroup: role.positionGroup,
-                              positionGroups: role.positionGroups,
-                              name: role.name,
-                              phase: role.rawPhase,
-                              attributes: role.attributes,
-                              priorities: role.priorities,
-                            },
-                            3,
-                          )
-                        : [];
-                    return (
-                      <div
-                        key={role.id}
-                        className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-bold text-white">{role.name}</h3>
-                            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
-                              {role.positionGroup}
+                {filteredRoles.map((role) => {
+                  const tierInfo = TIER_META[role.verificationTier];
+                  const topMatches = topMatchesByRoleId.get(role.id) ?? EMPTY_CANDIDATES;
+                  return (
+                    <div
+                      key={role.id}
+                      className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-white">{role.name}</h3>
+                          <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-2xs font-mono text-slate-300">
+                            {role.positionGroup}
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
+                            role.phase === 'IP'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                          }`}
+                        >
+                          {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
+                        >
+                          {tierInfo.label}
+                        </span>
+                        <span className="type-meta font-mono text-slate-400">
+                          Verified v{role.lastVerifiedBuild} · {role.patchVerified}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1 text-micro">
+                        <div className="flex flex-wrap gap-1 items-center">
+                          <span className="text-slate-400 font-semibold mr-1">Primary:</span>
+                          {role.primaryAttributes.map((attr) => (
+                            <span
+                              key={`p-${attr}`}
+                              className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-emerald-300"
+                            >
+                              {attr}
                             </span>
-                          </div>
-                          <span
-                            className={`rounded-md border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider ${
-                              role.phase === 'IP'
-                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                            }`}
-                          >
-                            {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
-                          </span>
+                          ))}
                         </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${tierInfo.badgeClass}`}
-                          >
-                            {tierInfo.label}
-                          </span>
-                          <span className="type-meta font-mono text-slate-400">
-                            Verified v{role.lastVerifiedBuild} · {role.patchVerified}
-                          </span>
-                        </div>
-
-                        <div className="space-y-1 text-micro">
+                        {role.secondaryAttributes.length > 0 && (
                           <div className="flex flex-wrap gap-1 items-center">
-                            <span className="text-slate-400 font-semibold mr-1">Primary:</span>
-                            {role.primaryAttributes.map((attr) => (
+                            <span className="text-slate-400 font-semibold mr-1">Secondary:</span>
+                            {role.secondaryAttributes.map((attr) => (
                               <span
-                                key={`p-${attr}`}
-                                className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-emerald-300"
+                                key={`s-${attr}`}
+                                className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-slate-300"
                               >
                                 {attr}
                               </span>
                             ))}
                           </div>
-                          {role.secondaryAttributes.length > 0 && (
-                            <div className="flex flex-wrap gap-1 items-center">
-                              <span className="text-slate-400 font-semibold mr-1">Secondary:</span>
-                              {role.secondaryAttributes.map((attr) => (
-                                <span
-                                  key={`s-${attr}`}
-                                  className="rounded-md bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-slate-300"
-                                >
-                                  {attr}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        {topMatches.length > 0 ? (
-                          <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                            <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
-                              <Users className="h-3 w-3 text-emerald-400" />
-                              Best-Suited Players in Your Squad
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                              {topMatches.map((m) => (
-                                <div
-                                  key={m.player.id}
-                                  className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-micro"
-                                >
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="font-semibold text-slate-100 truncate">
-                                      {m.player.name}
-                                    </span>
-                                    <span className="font-mono font-bold text-emerald-400 shrink-0">
-                                      {m.fitPct}%
-                                    </span>
-                                  </div>
-                                  <div className="text-2xs font-mono text-slate-400">
-                                    {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
-                                    {formatWeeklyWage(m.player.wagePw, currencySymbol)}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : players.length > 0 ? (
-                          <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
-                            No natural/accomplished fits (&ge;15/20) in your active {players.length}
-                            -player squad for {role.name}.
-                          </div>
-                        ) : (
-                          <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
-                            Load a .fm save to rank your squad&apos;s best fits for {role.name}.
-                          </div>
                         )}
                       </div>
-                    );
-                  });
-                })()}
+
+                      {topMatches.length > 0 ? (
+                        <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-slate-400">
+                            <Users className="h-3 w-3 text-emerald-400" />
+                            Best-Suited Players in Your Squad
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                            {topMatches.map((m) => (
+                              <div
+                                key={m.player.id}
+                                className="rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-micro"
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-semibold text-slate-100 truncate">
+                                    {m.player.name}
+                                  </span>
+                                  <span className="font-mono font-bold text-emerald-400 shrink-0">
+                                    {m.fitPct}%
+                                  </span>
+                                </div>
+                                <div className="text-2xs font-mono text-slate-400">
+                                  {m.player.position} · {m.player.ability.toFixed(1)}★ ·{' '}
+                                  {formatWeeklyWage(m.player.wagePw, currencySymbol)}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ) : players.length > 0 ? (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                          No natural/accomplished fits (&ge;15/20) in your active {players.length}
+                          -player squad for {role.name}.
+                        </div>
+                      ) : (
+                        <div className="pt-1.5 border-t border-slate-800/80 text-micro text-slate-500 italic">
+                          Load a .fm save to rank your squad&apos;s best fits for {role.name}.
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ) : (
