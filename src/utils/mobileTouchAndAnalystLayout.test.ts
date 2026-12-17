@@ -24,8 +24,8 @@ test('R189: AppHeader and shared mobile primitives enforce 44px mobile touch tar
   const banner = readSrc('src/components/mobile/MobileSectionBanner.tsx');
   const playerCard = readSrc('src/components/mobile/MobilePlayerCard.tsx');
 
-  // Preserve 5-tab mobile bar intact
-  assert.match(header, /grid grid-cols-5/);
+  // Preserve 5-tab mobile bar intact with responsive wrapping at 200% text scale
+  assert.match(header, /aria-label="Mobile sections"[\s\S]*?flex flex-wrap gap-1/);
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
 
   // No remaining 40px mobile touch targets in AppHeader, and 5-tab mobile bar uses 44px

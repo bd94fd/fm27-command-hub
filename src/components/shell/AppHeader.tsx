@@ -247,12 +247,12 @@ export function AppHeader({
         }`}
       >
         <div
-          className="flex items-center justify-between gap-x-1 min-[360px]:gap-x-2 sm:gap-x-4 pl-[calc(0.375rem+env(safe-area-inset-left,0px))] pr-[calc(0.375rem+env(safe-area-inset-right,0px))] min-[360px]:pl-[calc(0.625rem+env(safe-area-inset-left,0px))] min-[360px]:pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-1.5 sm:pb-3"
+          className="flex flex-wrap desktop-shell:flex-nowrap items-center justify-between gap-x-1 min-[360px]:gap-x-2 sm:gap-x-4 gap-y-1.5 pl-[calc(0.375rem+env(safe-area-inset-left,0px))] pr-[calc(0.375rem+env(safe-area-inset-right,0px))] min-[360px]:pl-[calc(0.625rem+env(safe-area-inset-left,0px))] min-[360px]:pr-[calc(0.625rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] pb-1.5 sm:pb-3"
           style={{
             paddingTop: 'calc(0.35rem + env(safe-area-inset-top, 0px))',
           }}
         >
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 desktop-shell:flex-initial desktop-shell:shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-[8rem] flex-1 desktop-shell:min-w-0 desktop-shell:flex-initial desktop-shell:shrink-0">
             <button
               type="button"
               onClick={onToggleMenu}
@@ -783,7 +783,7 @@ export function AppHeader({
         {/* 5-tab everyday mobile section bar (Hub · Tactics · Matches · Squad · Transfers) */}
         <nav
           aria-label="Mobile sections"
-          className="desktop-shell:hidden grid grid-cols-5 gap-1 pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] py-1 border-t border-slate-200/80 dark:border-slate-800/80"
+          className="desktop-shell:hidden flex flex-wrap gap-1 pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] py-1 border-t border-slate-200/80 dark:border-slate-800/80"
         >
           {mobileNavItems.map((item) => (
             <button
@@ -792,7 +792,7 @@ export function AppHeader({
               aria-current={item.active ? 'page' : undefined}
               data-active-chip={item.active ? 'true' : undefined}
               onClick={item.onClick}
-              className={`min-w-0 inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              className={`flex-1 min-w-fit inline-flex items-center justify-center min-h-[44px] px-1 py-1 rounded-lg text-xs font-semibold text-center leading-tight transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 item.active
                   ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 shadow-xs'
                   : 'text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-700'

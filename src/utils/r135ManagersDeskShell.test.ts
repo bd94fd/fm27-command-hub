@@ -170,7 +170,7 @@ test('R135: AppHeader renders 4-world strip + Ask button, Today renders live adm
   assert.equal(populatedTiles[3].sublabel, 'Tactics, squad & match AI');
 
   const header = readSrc('src/components/shell/AppHeader.tsx');
-  assert.match(header, /grid grid-cols-5/);
+  assert.match(header, /aria-label="Mobile sections"[\s\S]*?flex flex-wrap gap-1/);
   assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.match(header, />\s*Ask\s*</);
 

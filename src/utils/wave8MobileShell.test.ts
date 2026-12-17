@@ -77,7 +77,7 @@ test('Wave 19 (R118), Wave 22 (R128) & R185: mobile header uses 5-tab non-scroll
   const staff = readSrc('src/components/StaffDirectory.tsx');
 
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
-  assert.match(header, /grid grid-cols-5/);
+  assert.match(header, /aria-label="Mobile sections"[\s\S]*?flex flex-wrap gap-1/);
   assert.match(header, /data-mobile-header-hidden/);
   assert.match(app, /useAutoHideMobileHeader/);
   assert.match(app, /useMobilePageSwipe/);
@@ -95,7 +95,10 @@ test('Wave 19 (R119) & R135: MobileMoreSheet uses tidy 3x3 quick-jump grid + col
   const staff = readSrc('src/components/StaffDirectory.tsx');
   const subTabBar = readSrc('src/components/mobile/MobileSubTabBar.tsx');
 
-  assert.match(more, /grid grid-cols-3 gap-1\.5/);
+  assert.match(
+    more,
+    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,5\.5rem\),1fr\)\)\] gap-1\.5/,
+  );
   assert.match(more, /MOBILE_SECTION_ORDER\.map/);
   assert.match(more, /Storage &amp; Privacy/);
   assert.match(more, /aria-expanded=\{storageDetailsOpen\}/);

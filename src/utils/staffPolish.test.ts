@@ -222,7 +222,11 @@ test('R252: StaffDirectory unifies emerald accents, uses grid3 sub-tabs, and wra
     }),
   );
 
-  assert.match(html, /grid grid-cols-3/, 'Staff MobileSubTabBar must use layout="grid3"');
+  assert.match(
+    html,
+    /grid grid-cols-\[repeat\(auto-fit,minmax\(min\(100%,5\.5rem\),1fr\)\)\]/,
+    'Staff MobileSubTabBar must use responsive auto-fit layout="grid3"',
+  );
   assert.match(html, /bg-emerald-500\/20/, 'Active All filter pill must use emerald styling');
   assert.doesNotMatch(
     html,
@@ -287,8 +291,14 @@ test('R321: MobileSubTabBar sets title on every tab button and renders responsiv
   assert.match(html, /title="Directory"/);
   assert.match(html, /title="Training &amp; Dept Matrix"/);
   assert.match(html, /aria-label="Training &amp; Dept Matrix"/);
-  assert.match(html, /class="truncate sm:hidden" aria-hidden="true">Matrix<\/span>/);
-  assert.match(html, /class="truncate hidden sm:inline">Training &amp; Dept Matrix<\/span>/);
+  assert.match(
+    html,
+    /class="whitespace-normal break-words sm:hidden" aria-hidden="true">Matrix<\/span>/,
+  );
+  assert.match(
+    html,
+    /class="whitespace-normal break-words hidden sm:inline">Training &amp; Dept Matrix<\/span>/,
+  );
   assert.match(html, /title="Department Org Chart"/);
 });
 

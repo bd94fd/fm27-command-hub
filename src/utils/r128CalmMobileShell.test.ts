@@ -30,7 +30,7 @@ test('R128 + R185: mobile top bar fits 5 everyday tabs without horizontal scroll
   const more = readSrc('src/components/MobileMoreSheet.tsx');
 
   assert.match(header, /MOBILE_PRIMARY_SECTION_ORDER/);
-  assert.match(header, /grid grid-cols-5/);
+  assert.match(header, /aria-label="Mobile sections"[\s\S]*?flex flex-wrap gap-1/);
   assert.match(header, /aria-label="Ask AI Analyst"/);
   assert.doesNotMatch(header, /aria-label="Mobile sections"[\s\S]*overflow-x-auto/);
 
