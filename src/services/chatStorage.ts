@@ -5,9 +5,11 @@
 
 import { normalizeAnalystCitations } from '../utils/analystCitations';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
+import { resolveClubKey } from '../utils/clubKey';
 import { publishCrossTabUpdate } from './crossTabSync';
 
 export type { StorageLike };
+export { resolveClubKey as resolveChatClubKey };
 
 export const FM27_CHAT_STORAGE_KEY = 'fm27_command_hub_chat_history_v1';
 export const MAX_TURNS_PER_CLUB = 40;
@@ -40,41 +42,6 @@ export interface StoredClubChatRecord {
 export interface PersistedChatStore {
   version: 1;
   clubs: Record<string, StoredClubChatRecord>;
-}
-
-const EMPTY_PLACEHOLDER_CLUBS = new Set([
-  '',
-  '--',
-  'awaiting .fm save',
-  'no club loaded',
-  'unknown club',
-  'unknown',
-]);
-
-/**
- * Resolves a stable, normalized club key for per-club offline chat persistence.
- * Uses the normalized club name when available so CSV + .fm imports for the
- * same club share one continuous thread, falling back to clubUid or 'general'.
- */
-export function resolveChatClubKey(clubName?: string | null, clubUid?: number | null): string {
-  const trimmedName = (clubName ?? '').trim();
-  if (trimmedName && !EMPTY_PLACEHOLDER_CLUBS.has(trimmedName.toLowerCase())) {
-    const slug = trimmedName
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    if (slug) {
-      return `club:${slug}`;
-    }
-  }
-
-  if (typeof clubUid === 'number' && Number.isFinite(clubUid) && clubUid > 0) {
-    return `club-uid:${Math.trunc(clubUid)}`;
-  }
-
-  return 'general';
 }
 
 function sanitizeStringArray(value: unknown, limit = 16): string[] | undefined {

@@ -7,6 +7,7 @@
  */
 
 import {
+  isMemoryStorage,
   resolveBrowserStorage,
   writeJsonStorage,
   type StorageLike,
@@ -162,7 +163,7 @@ export function saveShortlistFilterPresets(
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const result = writeJsonStorage(SHORTLIST_FILTER_PRESETS_STORAGE_KEY, presets, storage);
-  if (result.ok) {
+  if (result.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('shortlistFilterPresets');
   }
   return result;

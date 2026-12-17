@@ -24,6 +24,40 @@ export interface StorageWriteResult {
   unavailable: boolean;
 }
 
+const memoryStorageInstances = new WeakSet<object>();
+
+/**
+ * Creates an ephemeral in-memory `StorageLike` backed by a `Map`.
+ * Tagged internally so companion store writers can skip cross-tab broadcasts
+ * during Demo Mode without altering the `StorageLike` interface.
+ */
+export function createMemoryStorage(initial?: Record<string, string>): StorageLike {
+  const entries = new Map<string, string>(initial ? Object.entries(initial) : undefined);
+  const adapter: StorageLike = {
+    getItem(key: string): string | null {
+      return entries.has(key) ? (entries.get(key) ?? null) : null;
+    },
+    setItem(key: string, value: string): void {
+      entries.set(key, String(value));
+    },
+    removeItem(key: string): void {
+      entries.delete(key);
+    },
+  };
+  memoryStorageInstances.add(adapter);
+  return adapter;
+}
+
+/**
+ * Returns `true` when `storage` was created by `createMemoryStorage()` (e.g.
+ * the Demo Mode ephemeral session adapter).
+ */
+export function isMemoryStorage(storage: unknown): boolean {
+  return (
+    Boolean(storage) && typeof storage === 'object' && memoryStorageInstances.has(storage as object)
+  );
+}
+
 /**
  * Detects browser Web Storage quota exhaustion errors across Chromium, Firefox,
  * WebKit, and test harnesses.

@@ -19,6 +19,8 @@ import {
 } from './utils/matchScopeHelpers';
 import { CompareTrayProvider } from './context/CompareTrayContext';
 import { CurrencyProvider } from './context/CurrencyContext';
+import { WorkspaceSessionProvider } from './context/WorkspaceSessionContext';
+import { resolveClubKey } from './utils/clubKey';
 import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
 import { EMPTY_CLUB_META } from './data/squadData';
 import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
@@ -64,9 +66,15 @@ import {
   FM27_IMPORTED_SCOUTING_TARGETS_KEY,
   FmHubPersistedState,
   loadImportedScoutingTargets,
+  loadTrackedScoutTargets,
   saveImportedScoutingTargets,
 } from './services/fmStorage';
-import type { StorageWriteResult } from './utils/browserStorage';
+import {
+  createMemoryStorage,
+  resolveBrowserStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from './utils/browserStorage';
 import type { RecruitmentTarget } from './types/fmSave';
 import type { DeepJourneyReport } from './services/saveCache';
 import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
@@ -205,12 +213,21 @@ export function CommandHubApp() {
   const importedScoutingTargetsRef = useRef<RecruitmentTarget[]>(importedScoutingTargets);
   importedScoutingTargetsRef.current = importedScoutingTargets;
 
+  const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
+  const sessionStorage = useMemo<StorageLike | null>(
+    () => (isDemoMode ? createMemoryStorage() : resolveBrowserStorage()),
+    [isDemoMode, snapshotResetNonce],
+  );
+  const isDemoModeRef = useRef<boolean>(isDemoMode);
+  isDemoModeRef.current = isDemoMode;
+
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
     let cancelled = false;
     void import('./services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (cancelled) return;
       unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
+        if (isDemoModeRef.current) return;
         const next = loadImportedScoutingTargets();
         importedScoutingTargetsRef.current = next;
         setImportedScoutingTargets(next);
@@ -221,7 +238,6 @@ export function CommandHubApp() {
       unsubscribe?.();
     };
   }, []);
-  const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
   const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);
@@ -574,6 +590,19 @@ export function CommandHubApp() {
     });
   }, [persistence]);
 
+  const resetTransientWorkspaceState = useCallback(
+    (options?: { bumpSessionNonce?: boolean }) => {
+      setSelectedPlayer(null);
+      setSelectedStaff(null);
+      setSelectedSavedTacticIndex(0);
+      clearJourneyReport();
+      if (options?.bumpSessionNonce !== false) {
+        setSnapshotResetNonce((nonce) => nonce + 1);
+      }
+    },
+    [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
+  );
+
   const handleTrySampleClub = useCallback(async () => {
     if (loadingSampleClubRef.current) return;
     loadingSampleClubRef.current = true;
@@ -584,6 +613,9 @@ export function CommandHubApp() {
         await import('./data/sampleClubFixture');
       const fixture = await loadSampleClubFixture();
       enterDemoMode(campaignFromSampleClub(fixture));
+      importedScoutingTargetsRef.current = [];
+      setImportedScoutingTargets([]);
+      resetTransientWorkspaceState();
       setIsRestoredFromMemory(false);
       setStorageWarningOpen(false);
       setCrossTabConflict(null);
@@ -600,16 +632,17 @@ export function CommandHubApp() {
       loadingSampleClubRef.current = false;
       setIsLoadingSampleClub(false);
     }
-  }, [enterDemoMode, persistence, showGlobalToast]);
+  }, [enterDemoMode, persistence, resetTransientWorkspaceState, showGlobalToast]);
 
   const handleExitDemoForRealImport = useCallback(() => {
     exitDemoMode();
-    clearJourneyReport();
-    setSelectedPlayer(null);
-    setSelectedStaff(null);
-    setSnapshotResetNonce((nonce) => nonce + 1);
+    setTrackedTargets(loadTrackedScoutTargets());
+    const restoredScoutingTargets = loadImportedScoutingTargets();
+    importedScoutingTargetsRef.current = restoredScoutingTargets;
+    setImportedScoutingTargets(restoredScoutingTargets);
+    resetTransientWorkspaceState();
     persistence.resumeAutosave();
-  }, [clearJourneyReport, exitDemoMode, persistence, setSelectedPlayer, setSelectedStaff]);
+  }, [exitDemoMode, persistence, resetTransientWorkspaceState, setTrackedTargets]);
 
   const handleExitDemoMode = useCallback(() => {
     handleExitDemoForRealImport();
@@ -630,6 +663,7 @@ export function CommandHubApp() {
     hydratedFmSave,
     isDemoMode,
     onExitDemoForRealImport: handleExitDemoForRealImport,
+    onResetTransientState: resetTransientWorkspaceState,
     setPlayers,
     setStaff,
     setMatches,
@@ -694,12 +728,10 @@ export function CommandHubApp() {
         clearCampaign();
         importedScoutingTargetsRef.current = [];
         setImportedScoutingTargets([]);
-        clearJourneyReport();
+        resetTransientWorkspaceState({ bumpSessionNonce: false });
         setIsRestoredFromMemory(false);
         setStorageWarningOpen(false);
         persistence.syncKnownRevision(0);
-        setSelectedPlayer(null);
-        setSelectedStaff(null);
       },
       onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
       showToast: showGlobalToast,
@@ -744,8 +776,7 @@ export function CommandHubApp() {
       const restoredScoutingTargets = result.companionStores?.importedScoutingTargets ?? [];
       importedScoutingTargetsRef.current = restoredScoutingTargets;
       setImportedScoutingTargets(restoredScoutingTargets);
-      setSnapshotResetNonce((nonce) => nonce + 1);
-      clearJourneyReport();
+      resetTransientWorkspaceState();
 
       if (result.saveHistory.length >= 2) {
         const restoredHistory = result.saveHistory;
@@ -862,6 +893,7 @@ export function CommandHubApp() {
     trackedTargets,
     setTrackedTargets,
     hydratedFmSave,
+    storage: sessionStorage,
     onSelectTab: handleSelectTab,
     onSelectPlayer: setSelectedPlayer,
   });
@@ -943,7 +975,7 @@ export function CommandHubApp() {
           };
         }
       }
-      const writeResult = saveImportedScoutingTargets(merged);
+      const writeResult = saveImportedScoutingTargets(merged, sessionStorage);
       importedScoutingTargetsRef.current = merged;
       setImportedScoutingTargets(merged);
       if (!writeResult.ok) {
@@ -955,7 +987,7 @@ export function CommandHubApp() {
       }
       return writeResult;
     },
-    [],
+    [sessionStorage],
   );
 
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
@@ -986,303 +1018,315 @@ export function CommandHubApp() {
     [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel],
   );
 
+  const workspaceClubKey = useMemo(
+    () => resolveClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
+    [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
+  );
+
   return (
     <CurrencyProvider currencySymbol={currencySymbol}>
-      <CompareTrayProvider>
-        <div
-          className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
-          style={
-            {
-              '--app-header-offset': headerHidden
-                ? '0px'
-                : measuredHeaderHeight !== null
-                  ? `${measuredHeaderHeight}px`
-                  : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
-            } as React.CSSProperties & { '--app-header-offset': string }
-          }
-        >
-          <AppHeader
-            clubName={clubName}
-            activeTab={activeTab}
-            mobileHomeOpen={mobileHomeOpen}
-            hubPanel={hubPanel}
-            headerHidden={headerHidden}
-            headerRef={headerRef}
-            squadCount={players.length}
-            matchCount={matches.length}
-            staffCount={staff.length}
-            hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
-            isDemoMode={isDemoMode}
-            isMenuOpen={showMoreSheet}
-            backgroundSync={backgroundSyncStatus}
-            confirmResetPending={confirmResetPending}
-            resetStatusMessage={resetStatusMessage}
-            isExportingBackup={isExporting}
-            isImportingBackup={isImporting}
-            isClearingMemory={isClearing}
-            usageSignalsEnabled={usageSignalsEnabled}
-            canPromptInstall={pwa.canPromptInstall}
-            isInstalled={pwa.isInstalled}
-            quickFmInputRef={quickFmFileInputRef}
-            backupInputRef={backupFileInputRef}
-            onSelectTab={handleSelectTab}
-            onOpenHome={handleOpenMobileHome}
-            onOpenMobileSection={handleOpenMobileSection}
-            onRevealHeader={revealHeader}
-            onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
-            onToggleUsageSignals={handleToggleUsageSignals}
-            onQuickSync={handleMobileQuickSyncClick}
-            onQuickFmPicked={handleQuickFmFilePicked}
-            onImportBackup={handleImportBackup}
-            onOpenSearch={() => handleSetCommandPaletteOpen(true)}
-            onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
-            onOpenShare={() => handleSetShareOpen(true)}
-            onExportBackup={handleExportBackup}
-            onPromptInstall={handlePromptInstall}
-            onResetMemory={requestClear}
-            onCancelResetMemory={cancelClear}
-            onExitDemoMode={handleExitDemoMode}
-          />
-
-          {/* PWA Status Banners: Cross-Tab Conflict, Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
-          {(!pwa.isOnline ||
-            storageWarningOpen ||
-            Boolean(crossTabConflict) ||
-            pwa.showUpdateBanner ||
-            pwa.showInstallBanner) && (
-            <LazyBoundary
-              scopeLabel="Status banners"
-              fallback={<div className="h-12" aria-hidden="true" />}
-            >
-              <PwaStatusBanners
-                isOnline={pwa.isOnline}
-                clubName={clubName}
-                saveDate={saveDate}
-                hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
-                showStorageWarning={storageWarningOpen}
-                onExportBackup={handleExportBackup}
-                onDismissStorageWarning={() => setStorageWarningOpen(false)}
-                showCrossTabConflict={Boolean(crossTabConflict)}
-                onLoadLatestTabState={handleLoadLatestTabState}
-                onKeepLocalTabState={handleKeepLocalTabState}
-                showUpdateBanner={pwa.showUpdateBanner}
-                onApplyUpdate={pwa.applyUpdate}
-                onDismissUpdate={pwa.dismissUpdateBanner}
-                showInstallBanner={pwa.showInstallBanner}
-                canPromptInstall={pwa.canPromptInstall}
-                isIosSafari={pwa.isIosSafari}
-                onPromptInstall={handlePromptInstall}
-                onDismissInstall={pwa.dismissInstallBanner}
-              />
-            </LazyBoundary>
-          )}
-
-          {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
-          <AppMainContent
-            mainRef={mainContentRef}
-            swipeTransition={swipeTransition}
-            activeTab={activeTab}
-            mobileHomeOpen={mobileHomeOpen}
-            isKeyboardOpen={isKeyboardOpen}
-            backgroundSyncStatus={backgroundSyncStatus}
-            hydratedFmSave={hydratedFmSave}
-            liveGovernance={liveGovernance}
-            liveLastMatchTactic={liveLastMatchTactic}
-            clubName={clubName}
-            managerName={managerName}
-            saveDate={saveDate}
-            nextFixture={nextFixture}
-            leagueStandingSub={leagueStandingSub}
-            balance={balance}
-            wageSpend={wageSpend}
-            playerBasicWeekly={playerBasicWeekly}
-            summary={summary}
-            hasManualMatches={hasManualMatches}
-            manualMatchCount={manualMatchCount}
-            isRestoredFromMemory={isRestoredFromMemory}
-            isDemoMode={isDemoMode}
-            isLoadingSampleClub={isLoadingSampleClub}
-            showMobileDetails={showMobileDetails}
-            players={players}
-            staff={staff}
-            matches={matches}
-            recruitmentCases={recruitmentCases}
-            shortlists={shortlists}
-            trackedTargets={trackedTargets}
-            importedScoutingTargets={importedScoutingTargets}
-            activeShape={activeShape}
-            customSlots={customSlots}
-            customSlotsByShape={customSlotsByShape}
-            customTacticPresets={customTacticPresets}
-            activeTacticPresetId={activeTacticPresetId}
-            selectedSavedTacticIndex={selectedSavedTacticIndex}
-            importedTrainingSchedule={importedTrainingSchedule}
-            applyToAnalystOnly={applyToAnalystOnly}
-            sandboxDraftChangeCount={sandboxDraftChangeCount}
-            tacticsSubTab={tacticsSubTab}
-            dictionaryVersion={dictionaryVersion}
-            hubPanel={hubPanel}
-            latestJourneyReport={latestJourneyReport}
-            snapshotResetNonce={snapshotResetNonce}
-            pendingAnalystPrompt={pendingAnalystPrompt}
-            externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
-            getLatestJourneyReportAsync={getLatestJourneyReportAsync}
-            onSelectTab={handleSelectTab}
-            onOpenHome={handleOpenMobileHome}
-            onOpenMobileSection={handleOpenMobileSection}
-            onQuickSync={handleMobileQuickSyncClick}
-            onTrySampleClub={() => {
-              void handleTrySampleClub();
-            }}
-            onExitDemoMode={handleExitDemoMode}
-            onOpenKnowledgeBase={handleOpenKnowledgeBase}
-            onOpenShare={() => handleSetShareOpen(true)}
-            onPanelChange={handleHubPanelChange}
-            onJourneyReportChange={setLatestJourneyReport}
-            onUpdateSaveDate={setSaveDate}
-            onApplyExportMetadata={handleApplyExportMetadata}
-            onClearPendingPrompt={handleClearPendingPrompt}
-            onClearExternalFmFile={() => {
-              if (quickPickedFmFile) {
-                setQuickPickedFmFile(null);
-              } else {
-                pwa.clearLaunchedFmFile();
-              }
-            }}
-            onToggleMobileDetails={() => setShowMobileDetails((v) => !v)}
-            onSelectPlayer={setSelectedPlayer}
-            onSelectStaff={setSelectedStaff}
-            onBusyStateChange={setWorkspaceBusy}
-            onAddMatch={handleAddMatch}
-            onUpdateMatch={handleUpdateMatch}
-            onDeleteMatch={handleDeleteMatch}
-            onApplyPlayerUpdates={handleApplyPlayerUpdates}
-            onBulkMergePlayers={handleBulkMergePlayers}
-            onApplyDecodedFmSave={handleApplyDecodedFmSave}
-            onRollbackInterimSave={rollbackInterimSave}
-            onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
-            onChangeShape={setActiveShape}
-            onChangeCustomSlots={setCustomSlots}
-            onSelectSavedTacticIndex={setSelectedSavedTacticIndex}
-            onSelectTacticPreset={selectTacticPreset}
-            onRenameTacticPreset={renameTacticPreset}
-            onDuplicateTacticPreset={duplicateTacticPreset}
-            onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
-            onOpenShareTactics={handleOpenShareTactics}
-            onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
-            onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
-            onCommitSandboxDraft={commitSandboxDraft}
-            onDiscardSandboxDraft={discardSandboxDraft}
-            onSubTabChange={handleTacticsSubTabChange}
-            onAskAnalystPrompt={handleAskAnalystPrompt}
-            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-            onOpenCalibrationLab={handleOpenCalibrationLab}
-            onToggleTrackTarget={handleToggleTrackTarget}
-            onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
-            onImportScoutingTargets={handleImportScoutingTargets}
-            onAddCase={handleAddRecruitmentCase}
-            onUpdateCase={handleUpdateRecruitmentCase}
-            onDeleteCase={handleDeleteRecruitmentCase}
-            onCreateShortlist={handleCreateShortlist}
-            onDeleteShortlist={handleDeleteShortlist}
-            onAddToShortlist={handleAddPlayerToShortlist}
-            onAddPlayersToShortlist={handleAddPlayersToShortlist}
-            onRemoveFromShortlist={handleRemovePlayerFromShortlist}
-            onRemovePlayersFromShortlist={handleRemovePlayersFromShortlist}
-          />
-
-          <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
-            <span>
-              FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified Knowledge
-              Base)
-            </span>
-            <span>Dual-Phase IP/OOP Tactics · Live .fm Save Analytics</span>
-          </footer>
-
-          <AppOverlays
-            activeTab={activeTab}
-            mobileHomeOpen={mobileHomeOpen}
-            hubPanel={hubPanel}
-            isKeyboardOpen={isKeyboardOpen}
-            showMoreSheet={showMoreSheet}
-            showShareModal={showShareModal}
-            shareModalInitialKind={shareModalInitialKind}
-            showKnowledgeBase={showKnowledgeBase}
-            knowledgeBaseQuery={knowledgeBaseQuery}
-            showCommandPalette={showCommandPalette}
-            calibrationLabOpen={calibrationLabOpen}
-            calibrationLabTab={calibrationLabTab}
-            selectedPlayer={selectedPlayer}
-            selectedStaff={selectedStaff}
-            feedbackMessage={feedbackMessage}
-            confirmResetPending={confirmResetPending}
-            resetStatusMessage={resetStatusMessage}
-            onCancelResetMemory={cancelClear}
-            isRestoredFromMemory={isRestoredFromMemory}
-            backgroundSyncStatus={backgroundSyncStatus}
-            pwa={pwa}
-            hydratedFmSave={hydratedFmSave}
-            liveGovernance={liveGovernance}
-            liveLastMatchTactic={liveLastMatchTactic}
-            players={players}
-            staff={staff}
-            matches={matches}
-            shortlists={shortlists}
-            trackedTargets={trackedTargets}
-            clubName={clubName}
-            saveDate={saveDate}
-            balanceLabel={balance}
-            wageSpendLabel={wageSpend}
-            activeShape={activeShape}
-            customSlots={customSlots}
-            activePresetName={activeTacticPresetName}
-            activePresetMentality={activeTacticPreset?.mentality}
-            activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
-            selectedSavedTacticIndex={selectedSavedTacticIndex}
-            recentViews={recentViews}
-            hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
-            hasBackupableData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
-            usageSignalsEnabled={usageSignalsEnabled}
-            onToggleUsageSignals={handleToggleUsageSignals}
-            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
-            onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
-            onSetMoreOpen={setShowMoreSheet}
-            onSetShareOpen={handleSetShareOpen}
-            onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
-            onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
-            onSetCalibrationLabOpen={setCalibrationLabOpen}
-            onSetSelectedPlayer={setSelectedPlayer}
-            onSetSelectedStaff={setSelectedStaff}
-            onSelectTab={handleSelectTab}
-            onOpenMobileHome={handleOpenMobileHome}
-            onOpenMobileSection={handleOpenMobileSection}
-            onScrollToTop={handleScrollToTop}
-            onExportBackup={handleExportBackup}
-            onRequestRestore={() => backupFileInputRef.current?.click()}
-            isExportingBackup={isExporting}
-            isImportingBackup={isImporting}
-            pendingBackupRestore={pendingRestore}
-            onConfirmBackupRestore={() => {
-              void confirmPendingRestore();
-            }}
-            onCancelBackupRestore={cancelPendingRestore}
-            showHubAccessModal={showHubAccessModal}
-            onSubmitHubAccessToken={handleSubmitHubAccessToken}
-            onCancelHubAccessModal={handleCancelHubAccessModal}
-            onClearMemory={requestClear}
-            onDismissToast={(id) =>
-              setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))
+      <WorkspaceSessionProvider
+        isDemoMode={isDemoMode}
+        clubKey={workspaceClubKey}
+        sessionResetNonce={snapshotResetNonce}
+        storage={sessionStorage}
+      >
+        <CompareTrayProvider>
+          <div
+            className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
+            style={
+              {
+                '--app-header-offset': headerHidden
+                  ? '0px'
+                  : measuredHeaderHeight !== null
+                    ? `${measuredHeaderHeight}px`
+                    : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
+              } as React.CSSProperties & { '--app-header-offset': string }
             }
-            onToast={showGlobalToast}
-            onTrackPlayer={handleTrackPlayerInRecruitment}
-            onToggleTrack={handleToggleTrackPlayerFromModal}
-            onAddToShortlist={handleAddPlayerToShortlist}
-            onOpenRecentView={handleOpenRecentView}
-            onChangeShape={setActiveShape}
-            onDictionaryChanged={() => setDictionaryVersion((v) => v + 1)}
-          />
-        </div>
-      </CompareTrayProvider>
+          >
+            <AppHeader
+              clubName={clubName}
+              activeTab={activeTab}
+              mobileHomeOpen={mobileHomeOpen}
+              hubPanel={hubPanel}
+              headerHidden={headerHidden}
+              headerRef={headerRef}
+              squadCount={players.length}
+              matchCount={matches.length}
+              staffCount={staff.length}
+              hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+              isDemoMode={isDemoMode}
+              isMenuOpen={showMoreSheet}
+              backgroundSync={backgroundSyncStatus}
+              confirmResetPending={confirmResetPending}
+              resetStatusMessage={resetStatusMessage}
+              isExportingBackup={isExporting}
+              isImportingBackup={isImporting}
+              isClearingMemory={isClearing}
+              usageSignalsEnabled={usageSignalsEnabled}
+              canPromptInstall={pwa.canPromptInstall}
+              isInstalled={pwa.isInstalled}
+              quickFmInputRef={quickFmFileInputRef}
+              backupInputRef={backupFileInputRef}
+              onSelectTab={handleSelectTab}
+              onOpenHome={handleOpenMobileHome}
+              onOpenMobileSection={handleOpenMobileSection}
+              onRevealHeader={revealHeader}
+              onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
+              onToggleUsageSignals={handleToggleUsageSignals}
+              onQuickSync={handleMobileQuickSyncClick}
+              onQuickFmPicked={handleQuickFmFilePicked}
+              onImportBackup={handleImportBackup}
+              onOpenSearch={() => handleSetCommandPaletteOpen(true)}
+              onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
+              onOpenShare={() => handleSetShareOpen(true)}
+              onExportBackup={handleExportBackup}
+              onPromptInstall={handlePromptInstall}
+              onResetMemory={requestClear}
+              onCancelResetMemory={cancelClear}
+              onExitDemoMode={handleExitDemoMode}
+            />
+
+            {/* PWA Status Banners: Cross-Tab Conflict, Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
+            {(!pwa.isOnline ||
+              storageWarningOpen ||
+              Boolean(crossTabConflict) ||
+              pwa.showUpdateBanner ||
+              pwa.showInstallBanner) && (
+              <LazyBoundary
+                scopeLabel="Status banners"
+                fallback={<div className="h-12" aria-hidden="true" />}
+              >
+                <PwaStatusBanners
+                  isOnline={pwa.isOnline}
+                  clubName={clubName}
+                  saveDate={saveDate}
+                  hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+                  showStorageWarning={storageWarningOpen}
+                  onExportBackup={handleExportBackup}
+                  onDismissStorageWarning={() => setStorageWarningOpen(false)}
+                  showCrossTabConflict={Boolean(crossTabConflict)}
+                  onLoadLatestTabState={handleLoadLatestTabState}
+                  onKeepLocalTabState={handleKeepLocalTabState}
+                  showUpdateBanner={pwa.showUpdateBanner}
+                  onApplyUpdate={pwa.applyUpdate}
+                  onDismissUpdate={pwa.dismissUpdateBanner}
+                  showInstallBanner={pwa.showInstallBanner}
+                  canPromptInstall={pwa.canPromptInstall}
+                  isIosSafari={pwa.isIosSafari}
+                  onPromptInstall={handlePromptInstall}
+                  onDismissInstall={pwa.dismissInstallBanner}
+                />
+              </LazyBoundary>
+            )}
+
+            {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
+            <AppMainContent
+              mainRef={mainContentRef}
+              swipeTransition={swipeTransition}
+              activeTab={activeTab}
+              mobileHomeOpen={mobileHomeOpen}
+              isKeyboardOpen={isKeyboardOpen}
+              backgroundSyncStatus={backgroundSyncStatus}
+              hydratedFmSave={hydratedFmSave}
+              liveGovernance={liveGovernance}
+              liveLastMatchTactic={liveLastMatchTactic}
+              clubName={clubName}
+              managerName={managerName}
+              saveDate={saveDate}
+              nextFixture={nextFixture}
+              leagueStandingSub={leagueStandingSub}
+              balance={balance}
+              wageSpend={wageSpend}
+              playerBasicWeekly={playerBasicWeekly}
+              summary={summary}
+              hasManualMatches={hasManualMatches}
+              manualMatchCount={manualMatchCount}
+              isRestoredFromMemory={isRestoredFromMemory}
+              isDemoMode={isDemoMode}
+              isLoadingSampleClub={isLoadingSampleClub}
+              showMobileDetails={showMobileDetails}
+              players={players}
+              staff={staff}
+              matches={matches}
+              recruitmentCases={recruitmentCases}
+              shortlists={shortlists}
+              trackedTargets={trackedTargets}
+              importedScoutingTargets={importedScoutingTargets}
+              activeShape={activeShape}
+              customSlots={customSlots}
+              customSlotsByShape={customSlotsByShape}
+              customTacticPresets={customTacticPresets}
+              activeTacticPresetId={activeTacticPresetId}
+              selectedSavedTacticIndex={selectedSavedTacticIndex}
+              importedTrainingSchedule={importedTrainingSchedule}
+              applyToAnalystOnly={applyToAnalystOnly}
+              sandboxDraftChangeCount={sandboxDraftChangeCount}
+              tacticsSubTab={tacticsSubTab}
+              dictionaryVersion={dictionaryVersion}
+              hubPanel={hubPanel}
+              latestJourneyReport={latestJourneyReport}
+              snapshotResetNonce={snapshotResetNonce}
+              pendingAnalystPrompt={pendingAnalystPrompt}
+              externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
+              getLatestJourneyReportAsync={getLatestJourneyReportAsync}
+              onSelectTab={handleSelectTab}
+              onOpenHome={handleOpenMobileHome}
+              onOpenMobileSection={handleOpenMobileSection}
+              onQuickSync={handleMobileQuickSyncClick}
+              onTrySampleClub={() => {
+                void handleTrySampleClub();
+              }}
+              onExitDemoMode={handleExitDemoMode}
+              onOpenKnowledgeBase={handleOpenKnowledgeBase}
+              onOpenShare={() => handleSetShareOpen(true)}
+              onPanelChange={handleHubPanelChange}
+              onJourneyReportChange={setLatestJourneyReport}
+              onUpdateSaveDate={setSaveDate}
+              onApplyExportMetadata={handleApplyExportMetadata}
+              onClearPendingPrompt={handleClearPendingPrompt}
+              onClearExternalFmFile={() => {
+                if (quickPickedFmFile) {
+                  setQuickPickedFmFile(null);
+                } else {
+                  pwa.clearLaunchedFmFile();
+                }
+              }}
+              onToggleMobileDetails={() => setShowMobileDetails((v) => !v)}
+              onSelectPlayer={setSelectedPlayer}
+              onSelectStaff={setSelectedStaff}
+              onBusyStateChange={setWorkspaceBusy}
+              onAddMatch={handleAddMatch}
+              onUpdateMatch={handleUpdateMatch}
+              onDeleteMatch={handleDeleteMatch}
+              onApplyPlayerUpdates={handleApplyPlayerUpdates}
+              onBulkMergePlayers={handleBulkMergePlayers}
+              onApplyDecodedFmSave={handleApplyDecodedFmSave}
+              onRollbackInterimSave={rollbackInterimSave}
+              onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
+              onChangeShape={setActiveShape}
+              onChangeCustomSlots={setCustomSlots}
+              onSelectSavedTacticIndex={setSelectedSavedTacticIndex}
+              onSelectTacticPreset={selectTacticPreset}
+              onRenameTacticPreset={renameTacticPreset}
+              onDuplicateTacticPreset={duplicateTacticPreset}
+              onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
+              onOpenShareTactics={handleOpenShareTactics}
+              onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
+              onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
+              onCommitSandboxDraft={commitSandboxDraft}
+              onDiscardSandboxDraft={discardSandboxDraft}
+              onSubTabChange={handleTacticsSubTabChange}
+              onAskAnalystPrompt={handleAskAnalystPrompt}
+              developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+              onOpenCalibrationLab={handleOpenCalibrationLab}
+              onToggleTrackTarget={handleToggleTrackTarget}
+              onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
+              onImportScoutingTargets={handleImportScoutingTargets}
+              onAddCase={handleAddRecruitmentCase}
+              onUpdateCase={handleUpdateRecruitmentCase}
+              onDeleteCase={handleDeleteRecruitmentCase}
+              onCreateShortlist={handleCreateShortlist}
+              onDeleteShortlist={handleDeleteShortlist}
+              onAddToShortlist={handleAddPlayerToShortlist}
+              onAddPlayersToShortlist={handleAddPlayersToShortlist}
+              onRemoveFromShortlist={handleRemovePlayerFromShortlist}
+              onRemovePlayersFromShortlist={handleRemovePlayersFromShortlist}
+            />
+
+            <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
+              <span>
+                FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified
+                Knowledge Base)
+              </span>
+              <span>Dual-Phase IP/OOP Tactics · Live .fm Save Analytics</span>
+            </footer>
+
+            <AppOverlays
+              activeTab={activeTab}
+              mobileHomeOpen={mobileHomeOpen}
+              hubPanel={hubPanel}
+              isKeyboardOpen={isKeyboardOpen}
+              showMoreSheet={showMoreSheet}
+              showShareModal={showShareModal}
+              shareModalInitialKind={shareModalInitialKind}
+              showKnowledgeBase={showKnowledgeBase}
+              knowledgeBaseQuery={knowledgeBaseQuery}
+              showCommandPalette={showCommandPalette}
+              calibrationLabOpen={calibrationLabOpen}
+              calibrationLabTab={calibrationLabTab}
+              selectedPlayer={selectedPlayer}
+              selectedStaff={selectedStaff}
+              feedbackMessage={feedbackMessage}
+              confirmResetPending={confirmResetPending}
+              resetStatusMessage={resetStatusMessage}
+              onCancelResetMemory={cancelClear}
+              isRestoredFromMemory={isRestoredFromMemory}
+              backgroundSyncStatus={backgroundSyncStatus}
+              pwa={pwa}
+              hydratedFmSave={hydratedFmSave}
+              liveGovernance={liveGovernance}
+              liveLastMatchTactic={liveLastMatchTactic}
+              players={players}
+              staff={staff}
+              matches={matches}
+              shortlists={shortlists}
+              trackedTargets={trackedTargets}
+              clubName={clubName}
+              saveDate={saveDate}
+              balanceLabel={balance}
+              wageSpendLabel={wageSpend}
+              activeShape={activeShape}
+              customSlots={customSlots}
+              activePresetName={activeTacticPresetName}
+              activePresetMentality={activeTacticPreset?.mentality}
+              activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
+              selectedSavedTacticIndex={selectedSavedTacticIndex}
+              recentViews={recentViews}
+              hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+              hasBackupableData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+              usageSignalsEnabled={usageSignalsEnabled}
+              onToggleUsageSignals={handleToggleUsageSignals}
+              developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+              onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
+              onSetMoreOpen={setShowMoreSheet}
+              onSetShareOpen={handleSetShareOpen}
+              onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
+              onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
+              onSetCalibrationLabOpen={setCalibrationLabOpen}
+              onSetSelectedPlayer={setSelectedPlayer}
+              onSetSelectedStaff={setSelectedStaff}
+              onSelectTab={handleSelectTab}
+              onOpenMobileHome={handleOpenMobileHome}
+              onOpenMobileSection={handleOpenMobileSection}
+              onScrollToTop={handleScrollToTop}
+              onExportBackup={handleExportBackup}
+              onRequestRestore={() => backupFileInputRef.current?.click()}
+              isExportingBackup={isExporting}
+              isImportingBackup={isImporting}
+              pendingBackupRestore={pendingRestore}
+              onConfirmBackupRestore={() => {
+                void confirmPendingRestore();
+              }}
+              onCancelBackupRestore={cancelPendingRestore}
+              showHubAccessModal={showHubAccessModal}
+              onSubmitHubAccessToken={handleSubmitHubAccessToken}
+              onCancelHubAccessModal={handleCancelHubAccessModal}
+              onClearMemory={requestClear}
+              onDismissToast={(id) =>
+                setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))
+              }
+              onToast={showGlobalToast}
+              onTrackPlayer={handleTrackPlayerInRecruitment}
+              onToggleTrack={handleToggleTrackPlayerFromModal}
+              onAddToShortlist={handleAddPlayerToShortlist}
+              onOpenRecentView={handleOpenRecentView}
+              onChangeShape={setActiveShape}
+              onDictionaryChanged={() => setDictionaryVersion((v) => v + 1)}
+            />
+          </div>
+        </CompareTrayProvider>
+      </WorkspaceSessionProvider>
     </CurrencyProvider>
   );
 }

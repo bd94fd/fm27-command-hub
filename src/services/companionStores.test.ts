@@ -237,8 +237,11 @@ test('normalizeCompanionStoresBackup validates all eight stores and strips malfo
 
   assert.equal(normalized.chatHistory?.clubs['club:bristol-city']?.turns.length, 2);
   assert.equal(normalized.personalPlaybook?.customPlaybooks.length, 1);
-  assert.equal(normalized.transferPlan?.moves.length, 1);
-  assert.equal(normalized.transferPlan?.moves[0].fee, 500);
+  assert.equal(normalized.transferPlan?.version, 1);
+  if (normalized.transferPlan?.version === 1) {
+    assert.equal(normalized.transferPlan.moves.length, 1);
+    assert.equal(normalized.transferPlan.moves[0].fee, 500);
+  }
   assert.equal(Object.keys(normalized.contractPlan?.clubs['club:bristol-city'] ?? {}).length, 2);
   assert.equal(normalized.shortlistAgentQuotes?.['555']?.quotedWagePw, 12000);
   assert.deepEqual(normalized.clubDnaWeights, {
@@ -585,12 +588,36 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
       },
     ],
   });
-  assert.equal(tpNorm.transferPlan?.moves.length, 1);
-  assert.equal(tpNorm.transferPlan?.moves[0].id, 'plan-restored-4');
-  assert.equal(tpNorm.transferPlan?.moves[0].position, 'MID');
-  assert.equal(tpNorm.transferPlan?.moves[0].playerId, 'p-9');
-  assert.equal(tpNorm.transferPlan?.moves[0].age, null);
-  assert.equal(tpNorm.transferPlan?.moves[0].note, null);
+  assert.equal(tpNorm.transferPlan?.version, 1);
+  if (tpNorm.transferPlan?.version === 1) {
+    assert.equal(tpNorm.transferPlan.moves.length, 1);
+    assert.equal(tpNorm.transferPlan.moves[0].id, 'plan-restored-4');
+    assert.equal(tpNorm.transferPlan.moves[0].position, 'MID');
+    assert.equal(tpNorm.transferPlan.moves[0].playerId, 'p-9');
+    assert.equal(tpNorm.transferPlan.moves[0].age, null);
+    assert.equal(tpNorm.transferPlan.moves[0].note, null);
+  }
+  const tpV2Norm = normalizeCompanionStoresBackup({
+    transferPlan: {
+      version: 2,
+      clubs: {
+        'club:alpha': [
+          { id: 'a1', kind: 'sign', playerName: 'Alpha Striker', position: 'FWD', fee: 1000 },
+        ],
+        'club:beta': [
+          { id: 'b1', kind: 'sell', playerName: 'Beta Winger', position: 'MID', fee: 2000 },
+        ],
+        'club:empty': [{ kind: 'invalid', playerName: 'Dropped' }],
+      },
+    },
+  });
+  assert.equal(tpV2Norm.transferPlan?.version, 2);
+  if (tpV2Norm.transferPlan?.version === 2) {
+    assert.deepEqual(Object.keys(tpV2Norm.transferPlan.clubs), ['club:alpha', 'club:beta']);
+    assert.equal(tpV2Norm.transferPlan.clubs['club:alpha']?.[0]?.playerName, 'Alpha Striker');
+    assert.equal(tpV2Norm.transferPlan.clubs['club:beta']?.[0]?.playerName, 'Beta Winger');
+  }
+  assert.equal(summarizeCompanionStores(tpV2Norm)?.transferPlanMoves, 2);
   assert.equal(
     normalizeCompanionStoresBackup({ transferPlan: { moves: [] } }).transferPlan,
     undefined,

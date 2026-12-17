@@ -1,4 +1,5 @@
 import {
+  isMemoryStorage,
   writeJsonStorage,
   type ReadonlyStorage,
   type StorageWriteResult,
@@ -140,7 +141,7 @@ export function writeContractDecision(
     clubs: { ...storedPlan.clubs, [clubKey]: current },
   };
   const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok) {
+  if (write.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('contractPlan');
   }
   return {
@@ -172,7 +173,7 @@ export function clearContractPlan(
     clubs: nextClubs,
   };
   const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok) {
+  if (write.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('contractPlan');
   }
   return {

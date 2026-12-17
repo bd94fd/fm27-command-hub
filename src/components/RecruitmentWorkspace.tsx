@@ -53,8 +53,8 @@ import {
 import { resolveChatClubKey } from '../services/chatStorage';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import type { StorageWriteResult } from '../utils/browserStorage';
-import { resolveBrowserStorage } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -232,9 +232,18 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const [contractHorizonTier, setContractHorizonTier] = useState<
     'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
   >('ALL');
+  const {
+    isDemoMode: isSessionDemoMode,
+    clubKey: sessionClubKey,
+    sessionResetNonce,
+    storage: sessionStorage,
+  } = useWorkspaceSession();
   const [localTrackedTargets, setLocalTrackedTargets] = useState<RecruitmentTarget[]>(() =>
-    loadTrackedScoutTargets(),
+    loadTrackedScoutTargets(sessionStorage),
   );
+  useEffect(() => {
+    setLocalTrackedTargets(loadTrackedScoutTargets(sessionStorage));
+  }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
   const [compareTarget, setCompareTarget] = useState<RecruitmentTarget | null>(null);
   const [deepScoutTarget, setDeepScoutTarget] = useState<RecruitmentTarget | null>(null);
 
@@ -270,7 +279,11 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       onToggleTrackTarget(target);
       return;
     }
-    const { targets: next, tracked } = toggleTrackedScoutTarget(target, localTrackedTargets);
+    const { targets: next, tracked } = toggleTrackedScoutTarget(
+      target,
+      localTrackedTargets,
+      sessionStorage,
+    );
     setLocalTrackedTargets(next);
     if (tracked && !cases.some((c) => c.playerName.toLowerCase() === target.name.toLowerCase())) {
       const bestRole = computeTargetBestRoleFit(target);
@@ -503,24 +516,26 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     };
   }, [audit.playerAdvice, contractHorizonTier]);
 
-  const planClubKey = useMemo(() => resolveChatClubKey(clubName ?? null, null), [clubName]);
-  const planStorage = useMemo(() => resolveBrowserStorage(), []);
+  const planClubKey = useMemo(
+    () => (clubName ? resolveChatClubKey(clubName, null) : sessionClubKey),
+    [clubName, sessionClubKey],
+  );
+  const planStorage = sessionStorage;
   const [contractDecisions, setContractDecisions] = useState<Record<string, ContractDecision>>(() =>
     readContractPlan(planStorage, planClubKey),
   );
 
   useEffect(() => {
     setContractDecisions(readContractPlan(planStorage, planClubKey));
-  }, [planStorage, planClubKey, snapshotResetNonce]);
+  }, [planStorage, planClubKey, snapshotResetNonce, sessionResetNonce]);
 
-  useEffect(
-    () =>
-      subscribeCrossTabStore('contractPlan', () => {
-        setContractDecisions(readContractPlan(planStorage, planClubKey));
-        emitFeedback({ text: 'Contract decisions updated from another tab.', tone: 'info' });
-      }),
-    [planStorage, planClubKey],
-  );
+  useEffect(() => {
+    if (isSessionDemoMode) return;
+    return subscribeCrossTabStore('contractPlan', () => {
+      setContractDecisions(readContractPlan(planStorage, planClubKey));
+      emitFeedback({ text: 'Contract decisions updated from another tab.', tone: 'info' });
+    });
+  }, [isSessionDemoMode, planStorage, planClubKey]);
 
   const contractCentre = useMemo(
     () =>
@@ -589,16 +604,17 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   );
 
   const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
-    readShortlistAgentQuotes(),
+    readShortlistAgentQuotes(sessionStorage),
   );
   useEffect(() => {
     setClubDnaWeights(loadPersistedClubDnaWeights());
-    setAgentQuotes(readShortlistAgentQuotes());
-  }, [snapshotResetNonce]);
+    setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
+  }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
 
   useEffect(() => {
+    if (isSessionDemoMode) return;
     const unsubQuotes = subscribeCrossTabStore('shortlistAgentQuotes', () => {
-      setAgentQuotes(readShortlistAgentQuotes());
+      setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
       emitFeedback({ text: 'Shortlist agent quotes updated from another tab.', tone: 'info' });
     });
     const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
@@ -609,38 +625,44 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       unsubQuotes();
       unsubDna();
     };
-  }, []);
+  }, [isSessionDemoMode, sessionStorage]);
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
 
-  const handleSaveAgentQuote = useCallback((quote: ShortlistAgentQuote) => {
-    setAgentQuotes((prev) => {
-      const next = upsertShortlistAgentQuote(prev, quote);
-      const result = writeShortlistAgentQuotes(next);
-      if (!result.ok) {
-        emitStorageQuotaWarning({
-          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-          featureLabel: 'Shortlist agent quotes',
-          quotaExceeded: result.quotaExceeded,
-        });
-      }
-      return next;
-    });
-  }, []);
+  const handleSaveAgentQuote = useCallback(
+    (quote: ShortlistAgentQuote) => {
+      setAgentQuotes((prev) => {
+        const next = upsertShortlistAgentQuote(prev, quote);
+        const result = writeShortlistAgentQuotes(next, sessionStorage);
+        if (!result.ok) {
+          emitStorageQuotaWarning({
+            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+            featureLabel: 'Shortlist agent quotes',
+            quotaExceeded: result.quotaExceeded,
+          });
+        }
+        return next;
+      });
+    },
+    [sessionStorage],
+  );
 
-  const handleClearAgentQuote = useCallback((targetUid: number) => {
-    setAgentQuotes((prev) => {
-      const next = removeShortlistAgentQuote(prev, targetUid);
-      const result = writeShortlistAgentQuotes(next);
-      if (!result.ok) {
-        emitStorageQuotaWarning({
-          storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-          featureLabel: 'Shortlist agent quotes',
-          quotaExceeded: result.quotaExceeded,
-        });
-      }
-      return next;
-    });
-  }, []);
+  const handleClearAgentQuote = useCallback(
+    (targetUid: number) => {
+      setAgentQuotes((prev) => {
+        const next = removeShortlistAgentQuote(prev, targetUid);
+        const result = writeShortlistAgentQuotes(next, sessionStorage);
+        if (!result.ok) {
+          emitStorageQuotaWarning({
+            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
+            featureLabel: 'Shortlist agent quotes',
+            quotaExceeded: result.quotaExceeded,
+          });
+        }
+        return next;
+      });
+    },
+    [sessionStorage],
+  );
 
   const targetsWithQuotes = useMemo(
     () => applyAgentQuotesToTargets(scoutedTargets, agentQuotes),

@@ -24,6 +24,7 @@ import {
 } from '../utils/recruitmentLists';
 import type { ActiveTab } from './useAppNavigation';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { StorageLike } from '../utils/browserStorage';
 import type { PlayerRecord, RecruitmentCase, ShortlistRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 
@@ -35,6 +36,7 @@ export interface UseRecruitmentStateOptions {
   trackedTargets: RecruitmentTarget[];
   setTrackedTargets: React.Dispatch<React.SetStateAction<RecruitmentTarget[]>>;
   hydratedFmSave: HydratedSaveState | null;
+  storage?: StorageLike | null;
   onSelectTab: (tab: ActiveTab) => void;
   onSelectPlayer: (player: PlayerRecord | null) => void;
 }
@@ -230,6 +232,7 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     trackedTargets,
     setTrackedTargets,
     hydratedFmSave,
+    storage,
     onSelectTab,
     onSelectPlayer,
   } = options;
@@ -313,28 +316,41 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
     [shortlists, setShortlists],
   );
 
+  const saveTargetsToSession = useCallback(
+    (targets: RecruitmentTarget[]) =>
+      storage !== undefined
+        ? saveTrackedScoutTargets(targets, storage)
+        : saveTrackedScoutTargets(targets),
+    [storage],
+  );
+
   const toggleTrackTarget = useCallback(
     (target: RecruitmentTarget): boolean => {
       const previous = trackedTargets;
-      const { targets: next, tracked } = toggleTrackedScoutTarget(target, previous);
+      const { targets: next, tracked } =
+        storage !== undefined
+          ? toggleTrackedScoutTarget(target, previous, storage)
+          : toggleTrackedScoutTarget(target, previous);
       setTrackedTargets(next);
       if (tracked) {
         feedback.success(`Added ${target.name} to Shortlist`);
       } else {
         feedback.undo(`Removed ${target.name} from Shortlist`, () => {
-          undoShortlistRemoval(previous, setTrackedTargets);
+          undoShortlistRemoval(previous, setTrackedTargets, { saveTargets: saveTargetsToSession });
         });
       }
       return tracked;
     },
-    [trackedTargets, setTrackedTargets],
+    [trackedTargets, setTrackedTargets, storage, saveTargetsToSession],
   );
 
   const setTargetsTrackedBulk = useCallback(
     (targets: readonly RecruitmentTarget[], track: boolean) => {
-      setTargetsTrackedBulkWithUndo(trackedTargets, targets, track, setTrackedTargets);
+      setTargetsTrackedBulkWithUndo(trackedTargets, targets, track, setTrackedTargets, {
+        saveTargets: saveTargetsToSession,
+      });
     },
-    [trackedTargets, setTrackedTargets],
+    [trackedTargets, setTrackedTargets, saveTargetsToSession],
   );
 
   const toggleTrackPlayerFromModal = (player: PlayerRecord) => {

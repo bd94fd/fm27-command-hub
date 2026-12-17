@@ -164,3 +164,40 @@ test('a throwing window.localStorage getter is handled safely without leaking an
   assert.equal(savePlanMoves([move()]), false);
   assert.doesNotThrow(() => clearPlanMoves());
 });
+
+test('per-club transfer plans stay isolated across Club A and Club B and per-club clear preserves other clubs', () => {
+  installStorage();
+  const clubAMove = move({ id: 'a1', playerName: 'Club A Striker', fee: 500_000 });
+  const clubBMove = move({ id: 'b1', playerName: 'Club B Keeper', position: 'GK', fee: 200_000 });
+
+  assert.equal(savePlanMoves([clubAMove], 'club:alpha'), true);
+  assert.deepEqual(loadPlanMoves('club:alpha'), [clubAMove]);
+  assert.deepEqual(loadPlanMoves('club:beta'), []);
+
+  assert.equal(savePlanMoves([clubBMove], 'club:beta'), true);
+  assert.deepEqual(loadPlanMoves('club:alpha'), [clubAMove]);
+  assert.deepEqual(loadPlanMoves('club:beta'), [clubBMove]);
+
+  clearPlanMoves('club:alpha');
+  assert.deepEqual(loadPlanMoves('club:alpha'), []);
+  assert.deepEqual(loadPlanMoves('club:beta'), [clubBMove]);
+
+  clearPlanMoves('club:beta');
+  assert.equal(storage.has(PLAN_STORAGE_KEY), false);
+});
+
+test('existing version 1 flat transfer plan migrates seamlessly into active club on first real-session read', () => {
+  installStorage();
+  const legacyMove = move({ id: 'legacy-1', playerName: 'Legacy Target', fee: 350_000 });
+  storage.set(PLAN_STORAGE_KEY, JSON.stringify({ version: 1, moves: [legacyMove] }));
+
+  const loaded = loadPlanMoves('club:bristol-city');
+  assert.deepEqual(loaded, [legacyMove]);
+
+  const rawAfterRead = storage.get(PLAN_STORAGE_KEY);
+  assert.ok(rawAfterRead);
+  const parsed = JSON.parse(rawAfterRead) as { version: number; clubs: Record<string, PlanMove[]> };
+  assert.equal(parsed.version, 2);
+  assert.deepEqual(parsed.clubs['club:bristol-city'], [legacyMove]);
+  assert.deepEqual(loadPlanMoves('club:other-club'), []);
+});

@@ -414,6 +414,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   useEffect(
     () =>
       subscribeCrossTabStore('chatHistory', () => {
+        if (isDemoModeRef.current) return;
         const key = chatClubKeyRef.current;
         setChatState({ clubKey: key, turns: loadClubChatHistory(key) });
         feedback.info('Analyst chat updated from another tab.');
