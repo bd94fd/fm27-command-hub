@@ -188,33 +188,44 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function buildRoutineXmlRecord(
+function buildRoutineXmlBody(
   routine: SetPieceRoutine,
   category: SetPieceCategoryKey,
   clubName: string,
+  indent = '',
 ): string {
   const handler = SP_HANDLERS[category];
   const assignmentsXml = routine.assignments
     .map(
       (a, idx) =>
-        `    <record index="${idx}" slot="${escapeXml(a.code)}" role="${escapeXml(a.role)}" specialist="${escapeXml(a.player)}" instruction="${escapeXml(a.instruction)}" />`,
+        `${indent}    <record index="${idx}" slot="${escapeXml(a.code)}" role="${escapeXml(a.role)}" specialist="${escapeXml(a.player)}" instruction="${escapeXml(a.instruction)}" />`,
     )
     .join('\n');
 
   return [
-    '<?xml version="1.0" encoding="utf-8"?>',
-    `<record format="fmf_v8" handler="${handler}" category="${category}">`,
-    `  <string id="club" value="${escapeXml(clubName)}" />`,
-    `  <string id="routine_id" value="${escapeXml(routine.id)}" />`,
-    `  <string id="name" value="${escapeXml(routine.name)}" />`,
-    `  <string id="delivery" value="${escapeXml(routine.delivery)}" />`,
-    `  <string id="left_taker" value="${escapeXml(routine.leftTaker)}" />`,
-    `  <string id="right_taker" value="${escapeXml(routine.rightTaker)}" />`,
-    `  <string id="notes" value="${escapeXml(routine.auditNote)}" />`,
-    '  <list id="assignments">',
+    `${indent}<record format="fmf_v8" handler="${handler}" category="${category}">`,
+    `${indent}  <string id="club" value="${escapeXml(clubName)}" />`,
+    `${indent}  <string id="routine_id" value="${escapeXml(routine.id)}" />`,
+    `${indent}  <string id="name" value="${escapeXml(routine.name)}" />`,
+    `${indent}  <string id="delivery" value="${escapeXml(routine.delivery)}" />`,
+    `${indent}  <string id="left_taker" value="${escapeXml(routine.leftTaker)}" />`,
+    `${indent}  <string id="right_taker" value="${escapeXml(routine.rightTaker)}" />`,
+    `${indent}  <string id="notes" value="${escapeXml(routine.auditNote)}" />`,
+    `${indent}  <list id="assignments">`,
     assignmentsXml,
-    '  </list>',
-    '</record>',
+    `${indent}  </list>`,
+    `${indent}</record>`,
+  ].join('\n');
+}
+
+function buildRoutineXmlRecord(
+  routine: SetPieceRoutine,
+  category: SetPieceCategoryKey,
+  clubName: string,
+): string {
+  return [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    buildRoutineXmlBody(routine, category, clubName),
   ].join('\n');
 }
 
@@ -301,7 +312,7 @@ export function serializeSetPiecePackFmf(
     '  <list id="routines">',
     ...routines.map((routine) => {
       const category = resolveRoutineCategory(routine);
-      return buildRoutineXmlRecord(routine, category, clubName);
+      return buildRoutineXmlBody(routine, category, clubName, '    ');
     }),
     '  </list>',
     '</record>',
@@ -378,5 +389,7 @@ export function triggerFmfDownload(filename: string, bytes: Uint8Array): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 4000);
 }

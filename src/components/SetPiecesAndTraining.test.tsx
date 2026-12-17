@@ -188,13 +188,17 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.ok(screen.getByText(/\.afkspr/));
     assert.ok(screen.getByText(/Direct Free Kick Takers/));
 
-    // Switch to Throw-ins
+    // Switch to Throw-ins (no throw-in routines in fixture -> fallback uses All Categories label)
     fireEvent.click(screen.getByRole('tab', { name: 'Throw-ins' }));
+    assert.ok(screen.getByText(/Saved Set Pieces · All Categories/));
+    assert.equal(screen.queryByText(/Saved Set Pieces · Throw-ins/), null);
     assert.ok(screen.getByText(/Long Throw Specialists/));
     assert.ok(screen.getByText(/\.tispr/));
 
-    // Switch to Penalties
+    // Switch to Penalties (also falls back to All Categories label)
     fireEvent.click(screen.getByRole('tab', { name: 'Penalties' }));
+    assert.ok(screen.getByText(/Saved Set Pieces · All Categories/));
+    assert.equal(screen.queryByText(/Saved Set Pieces · Penalties/), null);
     assert.ok(screen.getByText(/Penalty Taker Ladder/));
     assert.ok(screen.getAllByText(/Branco van den Boomen/).length >= 1);
   });

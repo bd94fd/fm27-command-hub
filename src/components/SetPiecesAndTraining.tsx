@@ -129,11 +129,17 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const activeRoutine =
     filteredRoutines.find((r) => r.id === preferredId) || filteredRoutines[0] || null;
 
-  const categoryDecodedLine =
-    formatDecodedSetPiecesForCategory(decodedByCategory, activeCategory) || decodedSetPiecesLine;
+  const categorySpecificDecodedLine = formatDecodedSetPiecesForCategory(
+    decodedByCategory,
+    activeCategory,
+  );
+  const categoryDecodedLine = categorySpecificDecodedLine || decodedSetPiecesLine;
 
   const activeCategoryLabel =
     CATEGORY_OPTIONS.find((o) => o.id === activeCategory)?.label ?? 'Corners';
+  const decodedBannerTitle = categorySpecificDecodedLine
+    ? `Saved Set Pieces · ${activeCategoryLabel}`
+    : 'Saved Set Pieces · All Categories';
 
   const specialistCards: SpecialistCardSpec[] = (() => {
     const s = setPieceSummary;
@@ -402,7 +408,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               aria-hidden="true"
             />
             <span className="font-semibold text-sky-700 dark:text-sky-400">
-              Saved Set Pieces · {activeCategoryLabel}
+              {decodedBannerTitle}
             </span>
             <span className="text-slate-400 dark:text-slate-400" aria-hidden="true">
               ·

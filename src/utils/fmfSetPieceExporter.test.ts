@@ -197,6 +197,15 @@ test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 c
   assert.equal(parsedPack.version, FMF_V8_VERSION);
   assert.equal(parsedPack.handler, 'sp_pack');
   assert.match(parsedPack.payloadText, /handler="set_piece_pack"/);
+  assert.ok(
+    parsedPack.payloadText.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'),
+    'Pack archive must emit XML declaration at document root',
+  );
+  assert.equal(
+    (parsedPack.payloadText.match(/<\?xml\b/g) || []).length,
+    1,
+    'Pack archive must not embed XML declarations inside <list id="routines">',
+  );
 
   // Invalid FMF archive rejections
   assert.throws(() => parseFmfV8Archive(new Uint8Array(10)), /too short/);
@@ -206,4 +215,76 @@ test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 c
 
   // Safe no-op in headless Node (no document)
   assert.doesNotThrow(() => triggerFmfDownload(pack.filename, pack.bytes));
+});
+
+test('R371: triggerFmfDownload defers URL.revokeObjectURL by 4000ms after link.click()', (t) => {
+  const originalDocument = globalThis.document;
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+  const originalSetTimeout = globalThis.setTimeout;
+
+  const events: string[] = [];
+  const scheduled: Array<{ fn: () => void; delay: number }> = [];
+  const fakeLink = {
+    href: '',
+    download: '',
+    style: { display: '' },
+    click() {
+      events.push(`click:${this.download}:${this.href}`);
+    },
+  };
+
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    writable: true,
+    value: {
+      createElement(tag: string) {
+        assert.equal(tag, 'a');
+        return fakeLink;
+      },
+      body: {
+        appendChild(node: unknown) {
+          assert.equal(node, fakeLink);
+          events.push('append');
+        },
+        removeChild(node: unknown) {
+          assert.equal(node, fakeLink);
+          events.push('remove');
+        },
+      },
+    },
+  });
+  URL.createObjectURL = () => 'blob:fm27-test-url';
+  URL.revokeObjectURL = (url: string) => {
+    events.push(`revoke:${url}`);
+  };
+  globalThis.setTimeout = ((fn: () => void, delay?: number) => {
+    scheduled.push({ fn, delay: Number(delay) });
+    return 1 as unknown as ReturnType<typeof setTimeout>;
+  }) as typeof setTimeout;
+
+  t.after(() => {
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      writable: true,
+      value: originalDocument,
+    });
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    globalThis.setTimeout = originalSetTimeout;
+  });
+
+  triggerFmfDownload('ajax-corners.acspr', new Uint8Array([1, 2, 3]));
+
+  assert.deepEqual(events, ['append', 'click:ajax-corners.acspr:blob:fm27-test-url', 'remove']);
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].delay, 4000);
+
+  scheduled[0].fn();
+  assert.deepEqual(events, [
+    'append',
+    'click:ajax-corners.acspr:blob:fm27-test-url',
+    'remove',
+    'revoke:blob:fm27-test-url',
+  ]);
 });

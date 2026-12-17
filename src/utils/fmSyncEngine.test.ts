@@ -203,6 +203,28 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
   assert.equal(rankPenaltyTakers([]).length, 0);
   assert.equal(pickBestPenaltyTaker([]), null);
 
+  // Defending routines must not double-assign top aerial players (a1/a2/a3) into marker slots (m1/m2/m3)
+  const top3AerialNames = new Set(setPieces.aerialThreats.slice(0, 3).map((t) => t.name));
+  for (const routineId of [
+    'defending-fk-direct',
+    'defending-fk-wide',
+    'defending-fk-indirect',
+    'defending-throw-ins',
+  ]) {
+    const routine = setPieces.routines.find((r) => r.id === routineId);
+    assert.ok(routine, `Expected defending routine ${routineId}`);
+    for (const assignment of routine.assignments) {
+      if (/^M\d/.test(assignment.code)) {
+        const assignedName = assignment.player.split(' (')[0];
+        assert.equal(
+          top3AerialNames.has(assignedName),
+          false,
+          `${routineId} slot ${assignment.code} double-assigned aerial player ${assignedName}`,
+        );
+      }
+    }
+  }
+
   // Zero raw CA/PA in any generated routine text
   const serialized = JSON.stringify(setPieces);
   assert.doesNotMatch(

@@ -436,9 +436,11 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
   const c1 = creators[0] || pool[0];
   const c2 = creators[1] || c1;
   const b1 = creators[2] || c1;
-  const m1 = sortedMarkers[0] || a1;
-  const m2 = sortedMarkers[1] || a2;
-  const m3 = sortedMarkers[2] || a3;
+  const nonAerialMarkers = sortedMarkers.filter((p) => !top3AerialIds.has(p.id));
+  const m1 = nonAerialMarkers[0] || sortedMarkers[0] || a1;
+  const m2 = nonAerialMarkers[1] || nonAerialMarkers[0] || sortedMarkers[1] || a2;
+  const m3 =
+    nonAerialMarkers[2] || nonAerialMarkers[1] || nonAerialMarkers[0] || sortedMarkers[2] || a3;
   const fkDirectPrimary = sortedDirectFk[0] || pool[0];
   const fkDirectBackup = sortedDirectFk[1] || fkDirectPrimary;
   const fkWideLeft = sortedWideFk.find((p) => !isLeftFoot(p)) || sortedWideFk[0] || pool[0];
