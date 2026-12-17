@@ -29,6 +29,91 @@ export const OUT_OF_POSSESSION_ROLES = FM27_ROLES.filter((r) => r.phase === 'Out
 export const IP_ROLE_NAMES = new Set(IN_POSSESSION_ROLES.map((r) => r.name));
 export const OOP_ROLE_NAMES = new Set(OUT_OF_POSSESSION_ROLES.map((r) => r.name));
 
+const IP_ROLE_BY_LOWER_NAME = new Map<string, Fm27RoleItem>(
+  IN_POSSESSION_ROLES.map((role) => [role.name.toLowerCase(), role]),
+);
+
+const OOP_ROLE_BY_LOWER_NAME = new Map<string, Fm27RoleItem>(
+  OUT_OF_POSSESSION_ROLES.map((role) => [role.name.toLowerCase(), role]),
+);
+
+/**
+ * Resolves a canonical FM27 role by `(name, phase)` using exact case-insensitive
+ * matching first, falling back to the longest matching canonical role name in the
+ * same phase only when no exact match exists.
+ */
+export function findCanonicalFm27Role(
+  name: string,
+  phase: 'In Possession' | 'Out of Possession',
+): Fm27RoleItem | undefined {
+  const normalized = (name || '').trim().toLowerCase();
+  if (!normalized) return undefined;
+
+  const exactMap = phase === 'In Possession' ? IP_ROLE_BY_LOWER_NAME : OOP_ROLE_BY_LOWER_NAME;
+  const exact = exactMap.get(normalized);
+  if (exact) return exact;
+
+  const catalog = phase === 'In Possession' ? IN_POSSESSION_ROLES : OUT_OF_POSSESSION_ROLES;
+  let bestMatch: Fm27RoleItem | undefined;
+  let bestLength = 0;
+  for (let i = 0; i < catalog.length; i++) {
+    const candidate = catalog[i];
+    const candidateLower = candidate.name.toLowerCase();
+    if (candidateLower.length > bestLength && normalized.includes(candidateLower)) {
+      bestMatch = candidate;
+      bestLength = candidateLower.length;
+    }
+  }
+  return bestMatch;
+}
+
+export const CANONICAL_POSITION_GROUP_TO_CODES: Readonly<Record<string, readonly string[]>> = {
+  Goalkeeper: ['GK'],
+  'Centre-back': ['DC'],
+  'Wide centre-back': ['DC'],
+  'Full-back': ['DL', 'DR'],
+  'Wing-back': ['WBL', 'WBR'],
+  'Defensive midfield': ['DM'],
+  'Central midfield': ['MC'],
+  'Attacking midfield': ['AMC'],
+  'Wide midfield': ['ML', 'MR'],
+  'Wide attack': ['AML', 'AMR'],
+  Striker: ['STC', 'ST'],
+};
+
+/**
+ * Resolves deduplicated canonical position codes across all declared FM27 role
+ * `positionGroups`. Shared by `fm27RoleMatcher.ts` and `dualPhaseRoleEngine.ts`.
+ */
+export function resolveRolePositionCodes(positionGroups: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const codes: string[] = [];
+  for (let i = 0; i < positionGroups.length; i++) {
+    const groupCodes = CANONICAL_POSITION_GROUP_TO_CODES[positionGroups[i]];
+    if (!groupCodes) continue;
+    for (let j = 0; j < groupCodes.length; j++) {
+      const code = groupCodes[j];
+      if (!seen.has(code)) {
+        seen.add(code);
+        codes.push(code);
+      }
+    }
+  }
+  return codes;
+}
+
+/**
+ * Returns the canonical list of position groups declared by an FM27 role,
+ * falling back to `[role.positionGroup]` for ad-hoc role objects without `positionGroups`.
+ */
+export function getRolePositionGroups(
+  role: Pick<Fm27RoleItem, 'positionGroup' | 'positionGroups'>,
+): readonly string[] {
+  return role.positionGroups && role.positionGroups.length > 0
+    ? role.positionGroups
+    : [role.positionGroup];
+}
+
 /**
  * Infer authentic FM27 Dual-Phase roles (separate In-Possession and Out-of-Possession)
  * from a player's natural position and attributes.
@@ -126,7 +211,7 @@ export function inferFm27Roles(
   if (/\bMC\b|M\s*\(C\)/.test(p)) {
     if ((attrs.passing || 0) >= 13 && (attrs.firstTouch || 0) >= 11) {
       return {
-        ipRole: 'Deep-Lying Playmaker',
+        ipRole: 'Midfield Playmaker',
         oopRole: 'Screening Central Midfielder',
       };
     }
@@ -269,20 +354,20 @@ function getPositionGroupRatingSpec(
     const keys = flank === 'L' ? KEYS_FB_L : flank === 'R' ? KEYS_FB_R : KEYS_WB_ANY;
     return { keys, returnNullIfMissing: false };
   }
-  if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELDER')) {
+  if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELD')) {
     return { keys: KEYS_DM, returnNullIfMissing: false };
   }
-  if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELDER')) {
+  if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELD')) {
     return { keys: KEYS_MC, returnNullIfMissing: false };
   }
-  if (grp === 'ML/MR' || (grp.includes('WIDE MIDFIELDER') && !grp.includes('WINGER'))) {
+  if (grp === 'ML/MR' || (grp.includes('WIDE MIDFIELD') && !grp.includes('WINGER'))) {
     const keys = flank === 'L' ? KEYS_WM_L : flank === 'R' ? KEYS_WM_R : KEYS_WM_ANY;
     return { keys, returnNullIfMissing: false };
   }
-  if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELDER')) {
+  if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELD')) {
     return { keys: KEYS_AMC, returnNullIfMissing: false };
   }
-  if (grp === 'AML/AMR' || grp.includes('WINGER')) {
+  if (grp === 'AML/AMR' || grp.includes('WINGER') || grp.includes('WIDE ATTACK')) {
     const keys = flank === 'L' ? KEYS_WING_L : flank === 'R' ? KEYS_WING_R : KEYS_WING_ANY;
     return { keys, returnNullIfMissing: false };
   }
@@ -335,13 +420,18 @@ export function doesPlayerMatchRolePositionGroup(
       combined.includes('D (R')
     );
   }
-  if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELDER')) {
+  if (grp === 'DM' || grp.includes('DEFENSIVE MIDFIELD')) {
     return combined.includes('DM');
   }
-  if (grp === 'MC' || grp.includes('CENTRAL MIDFIELDER')) {
+  if (grp === 'MC' || grp === 'CM' || grp.includes('CENTRAL MIDFIELD')) {
     return /\bMC\b|\bCM\b|(?<!A)M\s*\(C/.test(combined);
   }
-  if (grp === 'ML/MR' || grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
+  if (
+    grp === 'ML/MR' ||
+    grp.includes('WIDE MIDFIELD') ||
+    grp.includes('WINGER') ||
+    grp.includes('WIDE ATTACK')
+  ) {
     return (
       combined.includes('ML') ||
       combined.includes('MR') ||
@@ -354,7 +444,7 @@ export function doesPlayerMatchRolePositionGroup(
       combined.includes('M/AM')
     );
   }
-  if (grp === 'AMC' || grp.includes('ATTACKING MIDFIELDER')) {
+  if (grp === 'AMC' || grp === 'AM' || grp.includes('ATTACKING MIDFIELD')) {
     return combined.includes('AMC') || combined.includes('AM (C');
   }
   if (grp === 'AML/AMR') {
@@ -425,6 +515,40 @@ export function getRolePositionFamiliarity(
   return best ?? 1;
 }
 
+export function doesPlayerMatchRolePositionGroups(
+  position: string,
+  secondaryPositions: string[] | undefined,
+  positionGroups: readonly string[],
+): boolean {
+  for (let i = 0; i < positionGroups.length; i++) {
+    if (doesPlayerMatchRolePositionGroup(position, secondaryPositions, positionGroups[i])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getBestRolePositionFamiliarity(
+  player: Pick<PlayerRecord, 'position' | 'secondaryPositions' | 'positionRatings'>,
+  positionGroups: readonly string[],
+  flank?: 'L' | 'C' | 'R',
+  indexedRatings?: ReadonlyMap<string, number> | null,
+): number | null {
+  let best: number | null = null;
+  for (let i = 0; i < positionGroups.length; i++) {
+    const fam = getRolePositionFamiliarity(player, positionGroups[i], flank, indexedRatings);
+    if (fam !== null && (best === null || fam > best)) {
+      best = fam;
+    }
+  }
+  return best;
+}
+
+function isGoalkeeperPositionGroup(positionGroup: string): boolean {
+  const upper = (positionGroup || '').toUpperCase();
+  return upper === 'GK' || upper.includes('GOALKEEPER');
+}
+
 /**
  * Computes a 0–100 role-fit percentage for a PlayerRecord against any pure FM27 IP/OOP role
  * from src/data/fm27Roles.json using the shared 3:1 (primary : secondary) weighted
@@ -445,13 +569,14 @@ export function scorePlayerForFm27Role(
   let baseScore =
     computeWeightedAttributeFit(spec, player.attributes, { missingFallback: 9 }) ?? 50;
   const isGkPlayer = (player.position || '').toUpperCase().includes('GK');
-  const effectivePosGroup = slotContext?.positionGroup || role.positionGroup;
+  const effectivePosGroups = slotContext?.positionGroup
+    ? [slotContext.positionGroup]
+    : getRolePositionGroups(role);
   const effectiveFlank = slotContext?.flank;
-  const roleGrpUpper = effectivePosGroup.toUpperCase();
-  const isGkRole = roleGrpUpper === 'GK' || roleGrpUpper.includes('GOALKEEPER');
-  const familiarity = getRolePositionFamiliarity(
+  const isGkRole = effectivePosGroups.some(isGoalkeeperPositionGroup);
+  const familiarity = getBestRolePositionFamiliarity(
     player,
-    effectivePosGroup,
+    effectivePosGroups,
     effectiveFlank,
     slotContext?.indexedPositionRatings,
   );
@@ -471,7 +596,11 @@ export function scorePlayerForFm27Role(
       baseScore *= 0.25;
     }
   } else if (
-    doesPlayerMatchRolePositionGroup(player.position, player.secondaryPositions, effectivePosGroup)
+    doesPlayerMatchRolePositionGroups(
+      player.position,
+      player.secondaryPositions,
+      effectivePosGroups,
+    )
   ) {
     baseScore = Math.min(99, baseScore + 8);
   } else {
@@ -533,6 +662,7 @@ export function rankSquadForFm27Role(
   const count = entries ? entries.length : players.length;
   if (count === 0) return [];
 
+  const roleGroups = getRolePositionGroups(role);
   const matched: Array<RankedRoleCandidate & { isSurplus: boolean }> = [];
   for (let i = 0; i < count; i++) {
     const entry = entries ? entries[i] : null;
@@ -540,20 +670,16 @@ export function rankSquadForFm27Role(
     const indexedRatings = entry
       ? entry.indexedPositionRatings
       : indexPositionRatingsUpper(player.positionRatings);
-    const familiarity = getRolePositionFamiliarity(
+    const familiarity = getBestRolePositionFamiliarity(
       player,
-      role.positionGroup,
+      roleGroups,
       undefined,
       indexedRatings,
     );
     const matchedPosition =
       familiarity !== null
         ? familiarity >= 15
-        : doesPlayerMatchRolePositionGroup(
-            player.position,
-            player.secondaryPositions,
-            role.positionGroup,
-          );
+        : doesPlayerMatchRolePositionGroups(player.position, player.secondaryPositions, roleGroups);
     if (!matchedPosition) continue;
 
     matched.push({
@@ -608,13 +734,15 @@ export function getNaturalRolesForPlayer(
   phase: 'In Possession' | 'Out of Possession',
 ): Fm27RoleItem[] {
   const catalog = phase === 'In Possession' ? IN_POSSESSION_ROLES : OUT_OF_POSSESSION_ROLES;
+  const indexedRatings = indexPositionRatingsUpper(player.positionRatings);
   const naturalPool = catalog.filter((role) => {
-    const fam = getRolePositionFamiliarity(player, role.positionGroup);
+    const roleGroups = getRolePositionGroups(role);
+    const fam = getBestRolePositionFamiliarity(player, roleGroups, undefined, indexedRatings);
     if (fam !== null) return fam >= 15;
-    return doesPlayerMatchRolePositionGroup(
+    return doesPlayerMatchRolePositionGroups(
       player.position,
       player.secondaryPositions,
-      role.positionGroup,
+      roleGroups,
     );
   });
   return naturalPool.length > 0 ? naturalPool : catalog;

@@ -198,8 +198,13 @@ test('positional-familiarity gate excludes unnatural positions (AMC 20/20, MC 2/
   const defaults = resolveNaturalDefaultRoles(amcOnlyPlayer);
   const resolvedIp = IN_POSSESSION_ROLES.find((r) => r.name === defaults.ipRole);
   const resolvedOop = OUT_OF_POSSESSION_ROLES.find((r) => r.name === defaults.oopRole);
-  assert.equal(resolvedIp?.positionGroup, 'Attacking Midfielder');
-  assert.equal(resolvedOop?.positionGroup, 'Attacking Midfielder');
+  assert.ok(resolvedIp, 'Expected resolved IP role');
+  assert.ok(resolvedOop, 'Expected resolved OOP role');
+  assert.ok(
+    (resolvedIp.positionGroups ?? [resolvedIp.positionGroup]).includes('Attacking midfield'),
+    `Expected AMC default IP role "${resolvedIp.name}" to include "Attacking midfield" in positionGroups`,
+  );
+  assert.equal(resolvedOop.positionGroup, 'Attacking Midfielder');
 });
 
 test('natural-position OOP role filtering restricts STC players to Striker OOP roles (never Pressing Full-Back)', async () => {
@@ -419,7 +424,6 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
     for (const role of IN_POSSESSION_ROLES) {
       const s1 = scorePlayerForFm27Role(player, role);
       const s2 = scorePlayerForFm27Role(player, role, {
-        positionGroup: role.positionGroup,
         indexedPositionRatings: indexed,
       });
       assert.equal(s1, s2);
@@ -798,8 +802,9 @@ test('R355: rankSquadForFm27Role skips attribute scoring for non-matching positi
 test('R355: rankSquadForFm27Role and rankSquadForFm27Roles match baseline output across all 79 canonical roles and index positionRatings once per squad', async () => {
   const {
     FM27_ROLES,
-    doesPlayerMatchRolePositionGroup,
-    getRolePositionFamiliarity,
+    doesPlayerMatchRolePositionGroups,
+    getBestRolePositionFamiliarity,
+    getRolePositionGroups,
     rankSquadForFm27Role,
     rankSquadForFm27Roles,
     scorePlayerForFm27Role,
@@ -934,16 +939,17 @@ test('R355: rankSquadForFm27Role and rankSquadForFm27Roles match baseline output
   const baselineRank = (role: (typeof FM27_ROLES)[number], limit: number) => {
     const isSurplus = (p: (typeof squad)[number]) =>
       p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    const roleGroups = getRolePositionGroups(role);
     return squad
       .map((player) => {
-        const familiarity = getRolePositionFamiliarity(player, role.positionGroup);
+        const familiarity = getBestRolePositionFamiliarity(player, roleGroups);
         const matchedPosition =
           familiarity !== null
             ? familiarity >= 15
-            : doesPlayerMatchRolePositionGroup(
+            : doesPlayerMatchRolePositionGroups(
                 player.position,
                 player.secondaryPositions,
-                role.positionGroup,
+                roleGroups,
               );
         return {
           player,
@@ -1002,4 +1008,174 @@ test('R355: rankSquadForFm27Role and rankSquadForFm27Roles match baseline output
   assert.equal(rankSquadForFm27Roles([], batchEntries, 3).size, 0);
   assert.equal(rankSquadForFm27Roles(squad, [], 3).size, 0);
   assert.equal(rankSquadForFm27Roles(squad, batchEntries, 0).size, 0);
+});
+
+test('R393: findCanonicalFm27Role resolves all 79 catalog roles exactly and falls back to longest name only when unmatched', async () => {
+  const { FM27_ROLES, findCanonicalFm27Role } = await import('./fm27RoleMatcher');
+
+  assert.equal(FM27_ROLES.length, 79);
+  for (const role of FM27_ROLES) {
+    const exact = findCanonicalFm27Role(role.name, role.phase);
+    assert.equal(
+      exact?.name,
+      role.name,
+      `Expected exact match for "${role.name}" (${role.phase}), got "${exact?.name}"`,
+    );
+    assert.equal(exact?.phase, role.phase);
+
+    const caseInsensitive = findCanonicalFm27Role(`  ${role.name.toUpperCase()}  `, role.phase);
+    assert.equal(caseInsensitive?.name, role.name);
+  }
+
+  // Longest-name fallback when no exact match exists
+  assert.equal(
+    findCanonicalFm27Role('Ball-Playing Goalkeeper (Custom)', 'In Possession')?.name,
+    'Ball-Playing Goalkeeper',
+  );
+  assert.equal(
+    findCanonicalFm27Role('Wide Centre-Back - Left', 'In Possession')?.name,
+    'Wide Centre-Back',
+  );
+  assert.equal(
+    findCanonicalFm27Role('Wide Centre-Back - Right', 'Out of Possession')?.name,
+    'Wide Centre-Back',
+  );
+  assert.equal(
+    findCanonicalFm27Role('Inside Full-Back (L)', 'In Possession')?.name,
+    'Inside Full-Back',
+  );
+  assert.equal(findCanonicalFm27Role('', 'In Possession'), undefined);
+  assert.equal(findCanonicalFm27Role('Nonexistent Role', 'In Possession'), undefined);
+});
+
+test('R393: multi-position roles include natural AMC and DM players across scoring, ranking, and natural role pools while preserving slotContext.positionGroup overrides', async () => {
+  const {
+    IN_POSSESSION_ROLES,
+    getNaturalRolesForPlayer,
+    rankSquadForFm27Role,
+    scorePlayerForFm27Role,
+  } = await import('./fm27RoleMatcher');
+
+  const basePlayer = {
+    number: 10,
+    apps: '10',
+    minutes: 900,
+    rating: 7.2,
+    goals: 4,
+    xG: 3.2,
+    xGPer90: 0.32,
+    assists: 4,
+    xA: 3.1,
+    xAPer90: 0.31,
+    drbPer90: 1.8,
+    prPassesPer90: 5.0,
+    hdrPct: 45,
+    intPer90: 1.2,
+    tckPct: 72,
+    personality: 'Professional',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2029-06-30',
+    nation: 'ENG',
+    wagePw: 900,
+    status: 'Starter' as const,
+    ipRole: 'Attacking Midfielder',
+    oopRole: 'Tracking Attacking Midfielder',
+    notes: '',
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 15,
+      jumpingReach: 11,
+      determination: 14,
+      passing: 16,
+      finishing: 13,
+      tackling: 13,
+      firstTouch: 15,
+      decisions: 15,
+      workRate: 15,
+      offTheBall: 15,
+      vision: 16,
+      technique: 15,
+      composure: 14,
+      positioning: 14,
+      anticipation: 14,
+      teamwork: 14,
+    },
+  };
+
+  const naturalAmc = {
+    ...basePlayer,
+    id: 'natural-amc',
+    name: 'Natural AMC',
+    position: 'AM (C)',
+    positionRatings: { AMC: 20, MC: 4, DM: 1 },
+  };
+
+  const naturalDm = {
+    ...basePlayer,
+    id: 'natural-dm',
+    name: 'Natural DM',
+    position: 'DM',
+    positionRatings: { DM: 20, MC: 5, AMC: 1 },
+  };
+
+  const advancedPlaymaker = IN_POSSESSION_ROLES.find((r) => r.name === 'Advanced Playmaker');
+  const channelMidfielder = IN_POSSESSION_ROLES.find((r) => r.name === 'Channel Midfielder');
+  const boxToBox = IN_POSSESSION_ROLES.find((r) => r.name === 'Box-to-Box Midfielder');
+  assert.ok(advancedPlaymaker && channelMidfielder && boxToBox);
+
+  // Natural AMC matches Advanced Playmaker and Channel Midfielder
+  const amcNaturalNames = new Set(
+    getNaturalRolesForPlayer(naturalAmc, 'In Possession').map((r) => r.name),
+  );
+  assert.ok(amcNaturalNames.has('Advanced Playmaker'));
+  assert.ok(amcNaturalNames.has('Channel Midfielder'));
+  assert.equal(amcNaturalNames.has('Box-to-Box Midfielder'), false);
+
+  const apRanked = rankSquadForFm27Role([naturalAmc, naturalDm], advancedPlaymaker, 5);
+  assert.deepEqual(
+    apRanked.map((c) => c.player.id),
+    ['natural-amc'],
+  );
+  const cmRanked = rankSquadForFm27Role([naturalAmc, naturalDm], channelMidfielder, 5);
+  assert.deepEqual(
+    cmRanked.map((c) => c.player.id),
+    ['natural-amc'],
+  );
+
+  // Natural DM matches Box-to-Box Midfielder
+  const dmNaturalNames = new Set(
+    getNaturalRolesForPlayer(naturalDm, 'In Possession').map((r) => r.name),
+  );
+  assert.ok(dmNaturalNames.has('Box-to-Box Midfielder'));
+  assert.equal(dmNaturalNames.has('Advanced Playmaker'), false);
+
+  const b2bRanked = rankSquadForFm27Role([naturalAmc, naturalDm], boxToBox, 5);
+  assert.deepEqual(
+    b2bRanked.map((c) => c.player.id),
+    ['natural-dm'],
+  );
+
+  // Explicit slotContext.positionGroup override enforces strict per-slot check
+  const amcApUnscoped = scorePlayerForFm27Role(naturalAmc, advancedPlaymaker);
+  const amcApForcedMcSlot = scorePlayerForFm27Role(naturalAmc, advancedPlaymaker, {
+    positionGroup: 'Central Midfielder',
+  });
+  assert.ok(
+    amcApUnscoped >= 70 && amcApForcedMcSlot < 35,
+    `Expected unscoped AMC Advanced Playmaker (${amcApUnscoped}) >> MC-slot override (${amcApForcedMcSlot})`,
+  );
+});
+
+test('R393: inferFm27Roles assigns Midfield Playmaker (not DM-only Deep-Lying Playmaker) to passing central midfielders', () => {
+  const inferred = inferFm27Roles('M (C)', {
+    passing: 15,
+    firstTouch: 13,
+    workRate: 11,
+    stamina: 11,
+  });
+  assert.equal(inferred.ipRole, 'Midfield Playmaker');
+  assert.equal(inferred.oopRole, 'Screening Central Midfielder');
 });

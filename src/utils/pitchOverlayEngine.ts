@@ -120,10 +120,11 @@ export function computeGamePhaseVerticalShift(
   const oop = (slot.oopRole || '').toLowerCase();
 
   if (grp.includes('goalkeeper')) {
+    const isSweepingOrBallPlaying = oop.includes('sweeper') || ip.includes('ball-playing');
     if (stage === 'build-up') {
-      return ip.includes('sweeper') || ip.includes('ball-playing') ? 1 : 2;
+      return isSweepingOrBallPlaying ? 1 : 2;
     }
-    return ip.includes('sweeper') || ip.includes('ball-playing') ? -6 : -3;
+    return isSweepingOrBallPlaying ? -6 : -3;
   }
 
   if (grp.includes('centre-back')) {

@@ -95,7 +95,7 @@ const TEST_SQUAD: PlayerRecord[] = [
 
 test('R372: computeGamePhaseVerticalShift returns deterministic role-aware shifts across all position groups', () => {
   const roleCases: Array<[string, string, string]> = [
-    ['Goalkeeper', 'Sweeper Keeper', 'Line-Holding Keeper'],
+    ['Goalkeeper', 'Ball-Playing Goalkeeper', 'Sweeper Keeper'],
     ['Goalkeeper', 'No-Nonsense Goalkeeper', 'Line-Holding Keeper'],
     ['Centre-Back', 'Ball-Playing Centre-Back', 'Covering Centre-Back'],
     ['Centre-Back', 'Centre-Back', 'Stopping Centre-Back'],
@@ -105,7 +105,7 @@ test('R372: computeGamePhaseVerticalShift returns deterministic role-aware shift
     ['Defensive Midfielder', 'Half-Back', 'Screening Defensive Midfielder'],
     ['Defensive Midfielder', 'Defensive Midfielder', 'Screening Defensive Midfielder'],
     ['Central Midfielder', 'Box-to-Box Midfielder', 'Pressing Central Midfielder'],
-    ['Central Midfielder', 'Deep-Lying Playmaker', 'Screening Central Midfielder'],
+    ['Central Midfielder', 'Midfield Playmaker', 'Screening Central Midfielder'],
     ['Attacking Midfielder', 'Attacking Midfielder', 'Tracking Attacking Midfielder'],
     ['Attacking Midfielder', 'Second Striker', 'Pressing Attacking Midfielder'],
     ['Wide Midfielder / Winger', 'Inside Forward', 'Tracking Winger'],
@@ -143,6 +143,44 @@ test('R372: computeGamePhaseVerticalShift returns deterministic role-aware shift
     wbFinal < ifbFinal,
     'Wing-Back should push higher in Final Third than Inside Full-Back',
   );
+
+  // R393: OOP Sweeper Keeper with non-ball-playing IP role still receives sweeper shift
+  const oopSweeperBuildUp = computeGamePhaseVerticalShift(
+    {
+      positionGroup: 'Goalkeeper',
+      ipRole: 'No-Nonsense Goalkeeper',
+      oopRole: 'Sweeper Keeper',
+    },
+    'build-up',
+  );
+  const oopSweeperFinal = computeGamePhaseVerticalShift(
+    {
+      positionGroup: 'Goalkeeper',
+      ipRole: 'No-Nonsense Goalkeeper',
+      oopRole: 'Sweeper Keeper',
+    },
+    'final-third',
+  );
+  const lineHolderBuildUp = computeGamePhaseVerticalShift(
+    {
+      positionGroup: 'Goalkeeper',
+      ipRole: 'No-Nonsense Goalkeeper',
+      oopRole: 'Line-Holding Keeper',
+    },
+    'build-up',
+  );
+  const lineHolderFinal = computeGamePhaseVerticalShift(
+    {
+      positionGroup: 'Goalkeeper',
+      ipRole: 'No-Nonsense Goalkeeper',
+      oopRole: 'Line-Holding Keeper',
+    },
+    'final-third',
+  );
+  assert.equal(oopSweeperBuildUp, 1);
+  assert.equal(oopSweeperFinal, -6);
+  assert.equal(lineHolderBuildUp, 2);
+  assert.equal(lineHolderFinal, -3);
 });
 
 test('R372: applyGamePhaseToNodes keeps all 4 FORMATION_PRESETS within pitch bounds across all 3 game phases', () => {
