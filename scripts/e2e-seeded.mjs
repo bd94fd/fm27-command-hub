@@ -15,8 +15,13 @@
  *   3. Navigation and rendering across all six top-level tabs
  *   4. Interactive modal open/close (`PlayerDetailModal` on Squad)
  *   5. Campaign backup export, browser wipe, restore, and reload persistence
- *   6. Zero uncaught runtime errors, zero console errors, zero HTTP >= 400
- *      errors, and zero `AppErrorBoundary` fallbacks
+ *   6. State-mutating flows (stubbed Analyst chat reply + reload persistence,
+ *      Shortlist target tracking + `localStorage` persistence after reload)
+ *   7. Error-recovery flows (corrupt backup JSON validation, Analyst API HTTP 500
+ *      and network failure fallback + follow-up recovery, corrupt `localStorage`
+ *      boot recovery to onboarding)
+ *   8. Zero uncaught runtime errors, zero unexpected console errors, zero
+ *      unexpected HTTP >= 400 errors, and zero `AppErrorBoundary` fallbacks
  */
 
 import {
@@ -39,14 +44,19 @@ import {
   sleep,
   startBrowser,
   TAB_TARGETS,
+  withExpectedErrors,
+  withFetchStub,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
+const CHAT_STORAGE_KEY = 'fm27_command_hub_chat_history_v1';
+const TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 const EXPECTED_CLUB = 'Arsenal';
 const EXPECTED_PLAYERS = 14;
+const SEEDED_SHORTLIST_TARGET = 'Benjamin Sesko';
 
 const SEEDED_HYDRATED_EXPR = `(() => {
   const base = Number(${SAVE_HYDRATED_MARKER_EXPR}) || 0;
@@ -246,6 +256,111 @@ async function waitForDownload(downloadDir, { timeout = 30000 } = {}) {
     await sleep(300);
   }
   throw new Error(`No backup JSON download appeared in ${downloadDir}`);
+}
+
+async function waitForAnalystComposer(client, timeout = 20000) {
+  return Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          const button = document.querySelector('button[aria-label="Send message"]');
+          return Boolean(box && button && !button.disabled);
+        })()`,
+        { timeout, interval: 200, label: 'Analyst composer ready' },
+      )
+      .catch(() => false),
+  );
+}
+
+async function sendAnalystPrompt(client, message, timeout = 20000) {
+  const ready = await waitForAnalystComposer(client, timeout);
+  if (!ready) return false;
+  const typed = Boolean(
+    await client
+      .evaluate(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          if (!box) return false;
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+          if (!setter) return false;
+          setter.call(box, ${JSON.stringify(message)});
+          box.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        })()`,
+      )
+      .catch(() => false),
+  );
+  if (!typed) return false;
+  await sleep(150);
+  return Boolean(
+    await client
+      .evaluate(
+        `(() => {
+          const button = document.querySelector('button[aria-label="Send message"]');
+          if (!button || button.disabled) return false;
+          button.click();
+          return true;
+        })()`,
+      )
+      .catch(() => false),
+  );
+}
+
+async function openTransfersShortlistSubTab(client) {
+  const onTransfers = await clickTab(client.evaluate, sleep, 'Transfers');
+  if (!onTransfers) return false;
+  await sleep(300);
+  const switched = Boolean(
+    await client.evaluate(`(() => {
+      const tabs = [...document.querySelectorAll('main [role="tab"]')].filter(
+        (el) => el.getClientRects().length > 0,
+      );
+      const shortlistTab = tabs.find((el) => /^Shortlist/i.test((el.textContent || '').trim()));
+      if (!shortlistTab) return false;
+      shortlistTab.click();
+      return true;
+    })()`),
+  );
+  if (!switched) return false;
+  return Boolean(
+    await client
+      .waitFor(
+        `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)})`,
+        { timeout: 15000, interval: 250, label: `Shortlist target ${SEEDED_SHORTLIST_TARGET}` },
+      )
+      .catch(() => false),
+  );
+}
+
+async function readShortlistTargetPinState(client, targetName) {
+  return client.evaluate(`(() => {
+    const articles = [...document.querySelectorAll('main article')];
+    const card = articles.find((el) => (el.innerText || '').includes(${JSON.stringify(targetName)}));
+    let buttonText = '';
+    if (card) {
+      const btn = [...card.querySelectorAll('button')].find((b) =>
+        /★\\s*Pin(?:ned)?/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+      );
+      buttonText = (btn?.textContent || '').replace(/\\s+/g, ' ').trim();
+    }
+    let storedNames = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(${JSON.stringify(TRACKED_TARGETS_KEY)}) || '[]');
+      if (Array.isArray(raw)) {
+        storedNames = raw
+          .map((item) => (item && typeof item.name === 'string' ? item.name : ''))
+          .filter(Boolean);
+      }
+    } catch {}
+    return {
+      foundCard: Boolean(card),
+      buttonText,
+      isPinnedInUi: /Pinned/i.test(buttonText),
+      isPinnedInStorage: storedNames.includes(${JSON.stringify(targetName)}),
+      storedCount: storedNames.length,
+    };
+  })()`);
 }
 
 async function checkHeadingHierarchy(client, axeSource, screenLabel, check) {
@@ -805,7 +920,393 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       );
     }
 
-    // 6. Zero console/runtime errors and zero HTTP >= 400 errors
+    // 6. State-mutating flows: Analyst chat stubbed reply + Shortlist target tracking
+    const analystStubMarker = `SEEDED-STUB-ANALYST-${profile.name.toUpperCase()}`;
+    const onHubForChat = await clickTab(client.evaluate, sleep, 'Hub');
+    let chatStubOk = false;
+    let chatStubDetail = '';
+    if (onHubForChat) {
+      await withFetchStub(
+        client,
+        {
+          urlPattern: '*tactical-chat*',
+          status: 200,
+          json: {
+            analysisMarkdown: `## ${analystStubMarker}\n\nRotate Bukayo Saka after 65 minutes and protect William Saliba ahead of Nottingham Forest.`,
+            sourceCitations: [],
+          },
+        },
+        async (stub) => {
+          const sent = await sendAnalystPrompt(
+            client,
+            `Seeded E2E (${profile.name}): who should we rotate for Nottingham Forest?`,
+          );
+          if (!sent) {
+            chatStubDetail = 'Analyst composer was not ready';
+            return;
+          }
+          const rendered = Boolean(
+            await client
+              .waitFor(
+                `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(analystStubMarker)})`,
+                { timeout: 15000, interval: 250, label: 'stubbed Analyst reply' },
+              )
+              .catch(() => false),
+          );
+          const composerSettled = await waitForAnalystComposer(client, 15000);
+          const chatBoundary = await hasErrorBoundary(client);
+          chatStubOk = Boolean(
+            rendered && composerSettled && stub.intercepted.length >= 1 && !chatBoundary,
+          );
+          chatStubDetail = chatBoundary
+            ? 'AppErrorBoundary rendered'
+            : `${stub.intercepted.length} intercepted · marker=${rendered}`;
+        },
+      );
+    } else {
+      chatStubDetail = 'could not open Hub tab';
+    }
+    check(
+      'Analyst chat submits prompt and renders stubbed 200 JSON reply',
+      chatStubOk,
+      chatStubDetail,
+    );
+
+    let chatPersistedOk = false;
+    let chatPersistedDetail = '';
+    if (chatStubOk) {
+      await sleep(400);
+      await client.send('Page.reload', { ignoreCache: true });
+      await client.waitFor(SEEDED_HYDRATED_EXPR, {
+        timeout: 20000,
+        interval: 300,
+        label: 'post-chat reload hydration',
+      });
+      await sleep(400);
+      await clickTab(client.evaluate, sleep, 'Hub');
+      const persistedInUi = Boolean(
+        await client
+          .waitFor(
+            `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(analystStubMarker)})`,
+            { timeout: 15000, interval: 250, label: 'persisted Analyst transcript after reload' },
+          )
+          .catch(() => false),
+      );
+      const persistedInStorage = Boolean(
+        await client.evaluate(
+          `(localStorage.getItem(${JSON.stringify(CHAT_STORAGE_KEY)}) || '').includes(${JSON.stringify(analystStubMarker)})`,
+        ),
+      );
+      const reloadChatBoundary = await hasErrorBoundary(client);
+      chatPersistedOk = Boolean(persistedInUi && persistedInStorage && !reloadChatBoundary);
+      chatPersistedDetail = reloadChatBoundary
+        ? 'AppErrorBoundary rendered'
+        : `ui=${persistedInUi}, storage=${persistedInStorage}`;
+    } else {
+      chatPersistedDetail = 'skipped — stubbed Analyst reply failed';
+    }
+    check(
+      'Analyst chat transcript persists across full page reload',
+      chatPersistedOk,
+      chatPersistedDetail,
+    );
+
+    const shortlistOpened = await openTransfersShortlistSubTab(client);
+    let shortlistPinOk = false;
+    let shortlistPinDetail = '';
+    if (shortlistOpened) {
+      const clickedPin = Boolean(
+        await client.evaluate(`(() => {
+          const articles = [...document.querySelectorAll('main article')];
+          const card = articles.find((el) =>
+            (el.innerText || '').includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)}),
+          );
+          if (!card) return false;
+          const btn = [...card.querySelectorAll('button')].find((b) =>
+            /★\\s*Pin(?:ned)?/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+      if (clickedPin) {
+        await client
+          .waitFor(
+            `(() => {
+              const raw = localStorage.getItem(${JSON.stringify(TRACKED_TARGETS_KEY)}) || '';
+              return raw.includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)});
+            })()`,
+            { timeout: 10000, interval: 200, label: 'tracked target localStorage persistence' },
+          )
+          .catch(() => false);
+        await sleep(300);
+        const pinState = await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET);
+        const shortlistBoundary = await hasErrorBoundary(client);
+        shortlistPinOk = Boolean(
+          pinState?.isPinnedInUi && pinState?.isPinnedInStorage && !shortlistBoundary,
+        );
+        shortlistPinDetail = shortlistBoundary
+          ? 'AppErrorBoundary rendered'
+          : `${SEEDED_SHORTLIST_TARGET} · ui="${pinState?.buttonText || 'missing'}" · stored=${pinState?.storedCount ?? 0}`;
+      } else {
+        shortlistPinDetail = `Pin button not found for ${SEEDED_SHORTLIST_TARGET}`;
+      }
+    } else {
+      shortlistPinDetail = 'could not open Transfers Shortlist sub-tab';
+    }
+    check(
+      'Shortlist target tracking pins Benjamin Sesko and persists to localStorage',
+      shortlistPinOk,
+      shortlistPinDetail,
+    );
+
+    let shortlistReloadOk = false;
+    let shortlistReloadDetail = '';
+    if (shortlistPinOk) {
+      await client.send('Page.reload', { ignoreCache: true });
+      await client.waitFor(SEEDED_HYDRATED_EXPR, {
+        timeout: 20000,
+        interval: 300,
+        label: 'post-shortlist reload hydration',
+      });
+      await sleep(400);
+      const reopenedShortlist = await openTransfersShortlistSubTab(client);
+      const reloadedPinState = reopenedShortlist
+        ? await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET)
+        : null;
+      const shortlistReloadBoundary = await hasErrorBoundary(client);
+      shortlistReloadOk = Boolean(
+        reopenedShortlist &&
+        reloadedPinState?.isPinnedInUi &&
+        reloadedPinState?.isPinnedInStorage &&
+        !shortlistReloadBoundary,
+      );
+      shortlistReloadDetail = shortlistReloadBoundary
+        ? 'AppErrorBoundary rendered'
+        : `${SEEDED_SHORTLIST_TARGET} · ui="${reloadedPinState?.buttonText || 'missing'}" · stored=${reloadedPinState?.storedCount ?? 0}`;
+    } else {
+      shortlistReloadDetail = 'skipped — initial Shortlist pin failed';
+    }
+    check(
+      'Shortlist tracked target persists across full page reload',
+      shortlistReloadOk,
+      shortlistReloadDetail,
+    );
+
+    // 7. Error-recovery flows: corrupt backup JSON, Analyst 500 + network failure + recovery,
+    //    and corrupt localStorage boot recovery
+    const corruptBackupPath = join(downloadDir, 'corrupt-backup.json');
+    writeFileSync(corruptBackupPath, '{not valid json', 'utf8');
+    await clickTab(client.evaluate, sleep, 'Hub');
+    await client.setFileInput('input[accept=".json"]', corruptBackupPath);
+    const corruptBackupErrorShown = Boolean(
+      await client
+        .waitFor(`/not valid JSON/i.test(document.body?.innerText || '')`, {
+          timeout: 10000,
+          interval: 200,
+          label: 'corrupt backup validation message',
+        })
+        .catch(() => false),
+    );
+    await sleep(300);
+    const afterCorruptBackup = await readHydratedSummary(client);
+    const corruptBackupBoundary = await hasErrorBoundary(client);
+    check(
+      'corrupt backup JSON upload shows validation error without losing Arsenal state',
+      Boolean(
+        corruptBackupErrorShown &&
+        afterCorruptBackup.hydratedMarker > 0 &&
+        afterCorruptBackup.stored?.clubName === EXPECTED_CLUB &&
+        afterCorruptBackup.stored?.players === EXPECTED_PLAYERS &&
+        !corruptBackupBoundary,
+      ),
+      corruptBackupBoundary
+        ? 'AppErrorBoundary rendered'
+        : `errorShown=${corruptBackupErrorShown} · ${afterCorruptBackup.stored?.clubName || 'none'} · ${afterCorruptBackup.stored?.players || 0} players`,
+    );
+
+    // 7b. Analyst API HTTP 500 -> graceful fallback
+    let analyst500Ok = false;
+    let analyst500Detail = '';
+    await withExpectedErrors(client, { http: /^500\s+.*tactical-chat/ }, async (errScope) => {
+      await withFetchStub(
+        client,
+        {
+          urlPattern: '*tactical-chat*',
+          status: 500,
+          json: { error: 'Injected E2E HTTP 500 failure' },
+        },
+        async (stub) => {
+          const sent = await sendAnalystPrompt(
+            client,
+            `Seeded E2E HTTP 500 (${profile.name}): summarize match prep risks.`,
+          );
+          if (!sent) {
+            analyst500Detail = 'Analyst composer was not ready';
+            return;
+          }
+          const fallbackShown = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                    const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                    return /Answered locally|unavailable right now|could not complete/i.test(text);
+                  })()`,
+                { timeout: 20000, interval: 250, label: 'Analyst HTTP 500 fallback notice' },
+              )
+              .catch(() => false),
+          );
+          const composerReady = await waitForAnalystComposer(client, 15000);
+          const boundary = await hasErrorBoundary(client);
+          analyst500Ok = Boolean(
+            fallbackShown &&
+            composerReady &&
+            stub.intercepted.length >= 1 &&
+            errScope.matchedHttp.length >= 1 &&
+            !boundary,
+          );
+          analyst500Detail = boundary
+            ? 'AppErrorBoundary rendered'
+            : `fallback=${fallbackShown}, intercepted=${stub.intercepted.length}, scoped500=${errScope.matchedHttp.length}`;
+        },
+      );
+    });
+    check(
+      'Analyst API HTTP 500 falls back cleanly without AppErrorBoundary',
+      analyst500Ok,
+      analyst500Detail,
+    );
+
+    // 7c. Analyst API failed network request -> graceful fallback
+    let analystNetFailOk = false;
+    let analystNetFailDetail = '';
+    await withExpectedErrors(client, { http: /tactical-chat/ }, async () => {
+      await withFetchStub(
+        client,
+        {
+          urlPattern: '*tactical-chat*',
+          failReason: 'Failed',
+        },
+        async (stub) => {
+          const sent = await sendAnalystPrompt(
+            client,
+            `Seeded E2E network failure (${profile.name}): highlight set-piece threats.`,
+          );
+          if (!sent) {
+            analystNetFailDetail = 'Analyst composer was not ready';
+            return;
+          }
+          const fallbackShown = Boolean(
+            await client
+              .waitFor(
+                `(() => {
+                  const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+                  return /Could not reach Live AI Analyst|Answered locally|offline/i.test(text);
+                })()`,
+                { timeout: 20000, interval: 250, label: 'Analyst network failure fallback notice' },
+              )
+              .catch(() => false),
+          );
+          const composerReady = await waitForAnalystComposer(client, 15000);
+          const boundary = await hasErrorBoundary(client);
+          analystNetFailOk = Boolean(
+            fallbackShown && composerReady && stub.intercepted.length >= 1 && !boundary,
+          );
+          analystNetFailDetail = boundary
+            ? 'AppErrorBoundary rendered'
+            : `fallback=${fallbackShown}, intercepted=${stub.intercepted.length}`;
+        },
+      );
+    });
+    check(
+      'Analyst API failed network request falls back cleanly without AppErrorBoundary',
+      analystNetFailOk,
+      analystNetFailDetail,
+    );
+
+    // 7d. Follow-up Analyst prompt recovers after failures
+    const recoveryMarker = `SEEDED-RECOVERY-REPLY-${profile.name.toUpperCase()}`;
+    let analystRecoveryOk = false;
+    let analystRecoveryDetail = '';
+    await withFetchStub(
+      client,
+      {
+        urlPattern: '*tactical-chat*',
+        status: 200,
+        json: {
+          analysisMarkdown: `## ${recoveryMarker}\n\nLive Analyst recovered cleanly after injected failures.`,
+          sourceCitations: [],
+        },
+      },
+      async (stub) => {
+        const sent = await sendAnalystPrompt(
+          client,
+          `Seeded E2E recovery (${profile.name}): confirm live Analyst answers again.`,
+        );
+        if (!sent) {
+          analystRecoveryDetail = 'Analyst composer was not ready after failures';
+          return;
+        }
+        const recovered = Boolean(
+          await client
+            .waitFor(
+              `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(recoveryMarker)})`,
+              { timeout: 15000, interval: 250, label: 'Analyst follow-up recovery reply' },
+            )
+            .catch(() => false),
+        );
+        const composerReady = await waitForAnalystComposer(client, 15000);
+        const boundary = await hasErrorBoundary(client);
+        analystRecoveryOk = Boolean(
+          recovered && composerReady && stub.intercepted.length >= 1 && !boundary,
+        );
+        analystRecoveryDetail = boundary
+          ? 'AppErrorBoundary rendered'
+          : `recovered=${recovered}, intercepted=${stub.intercepted.length}`;
+      },
+    );
+    check(
+      'Analyst chat accepts and renders follow-up prompt after API failures',
+      analystRecoveryOk,
+      analystRecoveryDetail,
+    );
+
+    // 7e. Corrupt localStorage state boots cleanly to empty onboarding
+    await resetBrowserState(client, args.url);
+    await client.evaluate(
+      `localStorage.setItem(${JSON.stringify(STATE_KEY)}, '{corrupt-seeded-e2e-json'); true;`,
+    );
+    await client.send('Page.reload', { ignoreCache: true });
+    await client.waitFor(`Boolean(document.querySelector('main[data-active-tab]'))`, {
+      timeout: 20000,
+      interval: 250,
+      label: 'app shell after corrupt localStorage reload',
+    });
+    await sleep(600);
+    const corruptBoot = await client.evaluate(`(() => {
+      const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+      return {
+        hasShell: Boolean(document.querySelector('main[data-active-tab]')),
+        alreadyHydrated: Boolean(${SAVE_HYDRATED_MARKER_EXPR}),
+        mentionsImport: /Start with your save file|\\.fm|Import|Squad View/i.test(text),
+      };
+    })()`);
+    const corruptBootBoundary = await hasErrorBoundary(client);
+    check(
+      'corrupt localStorage state recovers cleanly to empty onboarding',
+      Boolean(
+        corruptBoot?.hasShell &&
+        !corruptBoot.alreadyHydrated &&
+        corruptBoot.mentionsImport &&
+        !corruptBootBoundary,
+      ),
+      corruptBootBoundary
+        ? 'AppErrorBoundary rendered'
+        : `shell=${Boolean(corruptBoot?.hasShell)}, hydrated=${Boolean(corruptBoot?.alreadyHydrated)}`,
+    );
+
+    // 8. Zero console/runtime errors and zero HTTP >= 400 errors
     const newConsoleErrors = client.consoleErrors.slice(consoleBaseline);
     const newHttpErrors = client.httpErrors.slice(httpBaseline);
     check(
