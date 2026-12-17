@@ -1278,5 +1278,285 @@ describe('server/routes/fmDecodeRoutes fault injection & recovery', () => {
         await busySrv.close();
       }
     });
+
+    it('R408: removes tmpAutoTryDir via cleanupTempInputs when autoTryLayout is enabled', async () => {
+      let capturedAutoTryDir = '';
+      let capturedArgs: string[] = [];
+      const srv = await startRouterServer({
+        autoTryLayout: true,
+        spawnProcess: ((
+          _bin: string,
+          spawnArgs?: readonly string[],
+          opts?: { env?: NodeJS.ProcessEnv },
+        ) => {
+          const child = createFakeChild(0);
+          capturedArgs = spawnArgs ? [...spawnArgs] : [];
+          capturedAutoTryDir = opts?.env?.FM27_AUTO_TRY_TEMP_DIR ?? '';
+          assert.ok(
+            capturedAutoTryDir,
+            'FM27_AUTO_TRY_TEMP_DIR must be passed when autoTryLayout is enabled',
+          );
+          fs.mkdirSync(capturedAutoTryDir, { recursive: true });
+          fs.writeFileSync(
+            path.join(capturedAutoTryDir, 'probe-layout.json'),
+            '{"ok":true}',
+            'utf8',
+          );
+          setImmediate(() => {
+            child.stdout.write('{"ok":true,"autoTry":true}');
+            child.stdout.end();
+            child.emit('close', 0, null);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId,
+            filename: 'auto-try.fm',
+            autoTryLayout: true,
+          }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+        assert.ok(capturedArgs.includes('--auto-try-layout'));
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'done');
+        assert.equal(terminal.body.payload?.autoTry, true);
+
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(
+          fs.existsSync(capturedAutoTryDir),
+          false,
+          'tmpAutoTryDir must be recursively removed',
+        );
+        assert.equal(fs.existsSync(filePath), false, 'uploaded save file must be removed');
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('R408: cleanupOutputFile destroys open outStream (even if destroy throws) and unlinks output and staging files on error', async () => {
+      let destroyCalls = 0;
+      let shouldThrowOnDestroy = false;
+      const srv = await startRouterServer({
+        createWriteStream: ((filePath: fs.PathLike, opts?: BufferEncoding | object) => {
+          const real = fs.createWriteStream(
+            filePath,
+            opts as Parameters<typeof fs.createWriteStream>[1],
+          );
+          const origDestroy = real.destroy.bind(real);
+          real.destroy = ((...args: Parameters<typeof real.destroy>) => {
+            destroyCalls += 1;
+            if (shouldThrowOnDestroy) {
+              origDestroy(...args);
+              throw new Error('simulated destroy failure');
+            }
+            return origDestroy(...args);
+          }) as typeof real.destroy;
+          return real;
+        }) as unknown as typeof fs.createWriteStream,
+        spawnProcess: ((_bin: string, spawnArgs?: readonly string[]) => {
+          const child = createFakeChild(0);
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const outIdx = argsList.indexOf('--output-file');
+          const outPath = argsList[outIdx + 1];
+          const stagingPath = `${outPath}.tmp`;
+          setImmediate(() => {
+            fs.writeFileSync(stagingPath, '{"partial":true}', 'utf8');
+            child.stdout.write('{"partial":');
+            setTimeout(() => {
+              child.emit('error', new Error('worker crashed mid-stream'));
+            }, 15);
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        for (const throwFlag of [false, true]) {
+          shouldThrowOnDestroy = throwFlag;
+          const beforeDestroyCalls = destroyCalls;
+          const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+          const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uploadId, filename: `open-stream-${String(throwFlag)}.fm` }),
+          });
+          assert.equal(finishRes.status, 200);
+          const { jobId } = (await finishRes.json()) as { jobId: string };
+
+          const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+          assert.equal(terminal.body.status, 'error');
+          assert.ok(
+            destroyCalls > beforeDestroyCalls,
+            `cleanupOutputFile must destroy open outStream (throw=${String(throwFlag)})`,
+          );
+
+          const outPath = path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`);
+          const stagingPath = `${outPath}.tmp`;
+          await new Promise((r) => setTimeout(r, 30));
+          assert.equal(fs.existsSync(filePath), false);
+          assert.equal(fs.existsSync(outPath), false);
+          assert.equal(fs.existsSync(stagingPath), false);
+        }
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('R408: spawn failure with autoTryLayout cleans up tmpAutoTryDir, input, output, and staging files', async () => {
+      let createdAutoTryDir = '';
+      let createdStagingPath = '';
+      const srv = await startRouterServer({
+        autoTryLayout: true,
+        spawnProcess: ((
+          _bin: string,
+          spawnArgs?: readonly string[],
+          opts?: { env?: NodeJS.ProcessEnv },
+        ) => {
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const outIdx = argsList.indexOf('--output-file');
+          createdStagingPath = `${argsList[outIdx + 1]}.tmp`;
+          createdAutoTryDir = opts?.env?.FM27_AUTO_TRY_TEMP_DIR ?? '';
+          if (createdAutoTryDir) {
+            fs.mkdirSync(createdAutoTryDir, { recursive: true });
+            fs.writeFileSync(path.join(createdAutoTryDir, 'attempt.json'), '{}', 'utf8');
+          }
+          fs.writeFileSync(createdStagingPath, '{}', 'utf8');
+          throw new Error('ENOMEM: cannot allocate memory');
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId,
+            filename: 'spawn-autotray-fail.fm',
+            autoTryLayout: true,
+          }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /Server \.fm decode failed/i);
+
+        await new Promise((r) => setTimeout(r, 30));
+        assert.ok(createdAutoTryDir.length > 0);
+        assert.equal(fs.existsSync(createdAutoTryDir), false);
+        assert.equal(fs.existsSync(createdStagingPath), false);
+        assert.equal(fs.existsSync(filePath), false);
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await srv.close();
+      }
+    });
+
+    it('R408: timeout finalizeError releases checkpoint buffers, destroys open outStream, cleans temp files, and ignores repeat settlement', async () => {
+      const childRef: { current: FakeChildProcess | null } = { current: null };
+      let cpFilePath = '';
+      let autoTryDir = '';
+      let stagingPath = '';
+      let destroyCalls = 0;
+
+      const srv = await startRouterServer({
+        autoTryLayout: true,
+        decodeTimeoutMs: 70,
+        createWriteStream: ((filePath: fs.PathLike, opts?: BufferEncoding | object) => {
+          const real = fs.createWriteStream(
+            filePath,
+            opts as Parameters<typeof fs.createWriteStream>[1],
+          );
+          const origDestroy = real.destroy.bind(real);
+          real.destroy = ((...args: Parameters<typeof real.destroy>) => {
+            destroyCalls += 1;
+            return origDestroy(...args);
+          }) as typeof real.destroy;
+          return real;
+        }) as unknown as typeof fs.createWriteStream,
+        spawnProcess: ((
+          _bin: string,
+          spawnArgs?: readonly string[],
+          opts?: { env?: NodeJS.ProcessEnv },
+        ) => {
+          const child = createFakeChild(0);
+          childRef.current = child;
+          const argsList = spawnArgs ? [...spawnArgs] : [];
+          const cpIdx = argsList.indexOf('--checkpoint-file');
+          const baseCp = argsList[cpIdx + 1];
+          const outIdx = argsList.indexOf('--output-file');
+          stagingPath = `${argsList[outIdx + 1]}.tmp`;
+          autoTryDir = opts?.env?.FM27_AUTO_TRY_TEMP_DIR ?? '';
+          cpFilePath = `${baseCp.slice(0, -5)}-stage_2_club_core.json`;
+
+          setImmediate(async () => {
+            if (autoTryDir) {
+              await fs.promises.mkdir(autoTryDir, { recursive: true });
+              await fs.promises.writeFile(path.join(autoTryDir, 'trial.json'), '{}', 'utf8');
+            }
+            await fs.promises.writeFile(stagingPath, '{"staging":true}', 'utf8');
+            await fs.promises.writeFile(cpFilePath, '{"stage":2}', 'utf8');
+            child.stderr.write('CHECKPOINT: stage_2_club_core\n');
+            child.stdout.write('{"partial":true');
+          });
+          return child as unknown as ChildProcess;
+        }) as unknown as typeof import('child_process').spawn,
+      });
+
+      try {
+        const { uploadId, filePath } = await initAndUploadSmallSave(srv.baseUrl);
+        const finishRes = await fetch(`${srv.baseUrl}/api/fm27/decode-save/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uploadId,
+            filename: 'timeout-cleanup.fm',
+            autoTryLayout: true,
+          }),
+        });
+        assert.equal(finishRes.status, 200);
+        const { jobId } = (await finishRes.json()) as { jobId: string };
+
+        // Wait for timeout finalizeError to settle
+        await new Promise((r) => setTimeout(r, 110));
+
+        // Emit late events after settlement — finalizeError must ignore repeat settlement calls
+        childRef.current?.stdout.write('late-ignored-chunk');
+        childRef.current?.stderr.write('PROGRESS: late-ignored-progress\n');
+        childRef.current?.emit('error', new Error('late process error after timeout'));
+        childRef.current?.emit('close', 1, null);
+
+        const terminal = await pollUntilTerminal(srv.baseUrl, jobId);
+        assert.equal(terminal.httpStatus, 200);
+        assert.equal(terminal.body.status, 'error');
+        assert.match(terminal.body.error || '', /exceeded 0s timeout/i);
+        assert.equal(childRef.current?.killed, true);
+        assert.ok(destroyCalls >= 1, 'open outStream must be destroyed on timeout');
+
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(
+          fs.existsSync(cpFilePath),
+          false,
+          'checkpoint file must be released and unlinked',
+        );
+        assert.equal(fs.existsSync(autoTryDir), false, 'tmpAutoTryDir must be removed');
+        assert.equal(fs.existsSync(stagingPath), false, 'staging output file must be removed');
+        assert.equal(fs.existsSync(filePath), false, 'uploaded save file must be removed');
+        assert.equal(fs.existsSync(path.resolve(os.tmpdir(), `fm27-out-${jobId}.json`)), false);
+      } finally {
+        await srv.close();
+      }
+    });
   });
 });
