@@ -323,3 +323,41 @@ test('R244: formatAnalystFallbackNotice and formatOfflineFallbackReason emit pla
     assert.doesNotMatch(text, forbidden);
   }
 });
+
+test('R332: formatAiErrorMessage intercepts JS runtime errors and returns plain-language surface fallbacks', () => {
+  const runtimeErrors: unknown[] = [
+    new TypeError("Cannot read properties of undefined (reading 'meta')"),
+    new ReferenceError('decodedPayload is not defined'),
+    new RangeError('toFixed() digits argument must be between 0 and 100'),
+    new SyntaxError('Unexpected token u in JSON'),
+    new Error("Cannot read properties of null (reading 'toFixed')"),
+  ];
+
+  for (const err of runtimeErrors) {
+    const analystMsg = formatAiErrorMessage(err, { surface: 'analyst' });
+    assert.equal(analystMsg, 'Live AI Analyst could not complete this request.');
+    assert.doesNotMatch(analystMsg, /TypeError|ReferenceError|RangeError|SyntaxError|Cannot read/i);
+
+    const debriefMsg = formatAiErrorMessage(err, { surface: 'match-debrief' });
+    assert.equal(
+      debriefMsg,
+      'Live AI Match Debrief could not complete this request. Try again in a moment.',
+    );
+
+    const journeyMsg = formatAiErrorMessage(err, { surface: 'journey' });
+    assert.equal(
+      journeyMsg,
+      'Live AI Journey Briefing could not complete this request. Try again in a moment.',
+    );
+  }
+
+  // Network TypeErrors still map to connection/offline copy
+  assert.match(
+    formatAiErrorMessage(new TypeError('Failed to fetch'), { isOffline: false }),
+    /Could not reach the AI service/i,
+  );
+  assert.match(
+    formatAiErrorMessage(new TypeError('Failed to fetch'), { isOffline: true }),
+    /You appear to be offline/i,
+  );
+});

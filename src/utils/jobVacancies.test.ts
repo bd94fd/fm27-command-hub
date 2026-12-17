@@ -70,8 +70,8 @@ test('hydrateAppFromDecodedFmSave normalizes decoded job vacancies', () => {
 
   const hydrated = hydrateAppFromDecodedFmSave(payload, [], []);
 
-  assert.equal(hydrated.decodedPayload.jobVacancies?.[0].role, 'Assistant Manager');
-  assert.equal(hydrated.decodedPayload.jobVacancies?.[0].club, 'Leicester City');
+  assert.equal(hydrated.decodedPayload?.jobVacancies?.[0].role, 'Assistant Manager');
+  assert.equal(hydrated.decodedPayload?.jobVacancies?.[0].club, 'Leicester City');
 });
 
 test('StaffDirectory renders a real decoded vacancy instead of filtering it out', () => {

@@ -279,3 +279,26 @@ test('buildThreeTierSquadDepth maps AM (C) to AMW without colliding with CM and 
   assert.equal(cb.firstChoice?.name, 'Centre Back');
   assert.equal(st.firstChoice?.name, 'Striker');
 });
+
+test('R332: buildPlayVsInstructionsReport parses numeric shotsFor and shotsAgainst (including 0 and NaN) without throwing', () => {
+  const matches = [
+    mkMatch({
+      shotsFor: 16 as unknown as string,
+      shotsAgainst: 6 as unknown as string,
+    }),
+    mkMatch({
+      shotsFor: 14 as unknown as string,
+      shotsAgainst: 0 as unknown as string,
+    }),
+    mkMatch({
+      shotsFor: 12 as unknown as string,
+      shotsAgainst: Number.NaN as unknown as string,
+    }),
+  ];
+
+  const report = buildPlayVsInstructionsReport(matches, mkTactic());
+  assert.equal(report.hasEnoughData, true);
+  assert.equal(report.sampleSize, 3);
+  assert.equal(report.avgShotsFor, 14);
+  assert.equal(report.avgShotsAgainst, 3);
+});

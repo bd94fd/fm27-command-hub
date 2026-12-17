@@ -1182,7 +1182,7 @@ test('Pass 1 Tier-1: hydrates contracts, structured suspensions, full league tab
 
   // HydratedSaveState exposes Tier-1 fields
   assert.equal(hydrated.activeSuspensions.length, 1);
-  assert.equal(hydrated.decodedPayload.leagueStanding?.rows?.length, 5);
+  assert.equal(hydrated.decodedPayload?.leagueStanding?.rows?.length, 5);
   assert.equal(hydrated.divisionBenchmarks?.clubCount, 16);
   assert.equal(hydrated.competitionRules?.maxSquadSize, 25);
   assert.equal(hydrated.competitionRules?.matchdaySubsLimit, 5);
