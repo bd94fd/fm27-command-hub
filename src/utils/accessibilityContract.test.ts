@@ -441,8 +441,21 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
   assert.match(lab, /calibrationTablist\.getPanelProps\('governance'\)/);
   assert.match(lab, /<Icon className="h-3\.5 w-3\.5" aria-hidden="true" \/>/);
 
-  // Guard against any component introducing raw role="tablist" without roving keyboard support
+  // Guard against any component introducing raw role="tablist" without roving keyboard support,
+  // or using useRovingTablist / MobileSubTabBar without matching getPanelProps / getTabPanelProps.
   const unmigratedTablists: string[] = [];
+  const unboundTablists: string[] = [];
+  const sharedTabBarPrimitives = new Set([
+    path.normalize('src/components/mobile/MobileSubTabBar.tsx'),
+    path.normalize('src/components/ChartRankedListToggle.tsx'),
+  ]);
+  const splitParentPanelMap = new Map<string, string>([
+    [
+      path.normalize('src/components/recruitment/RecruitmentHeader.tsx'),
+      path.normalize('src/components/RecruitmentWorkspace.tsx'),
+    ],
+  ]);
+
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
@@ -450,7 +463,8 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
         walk(full);
         continue;
       }
-      if (!entry.name.endsWith('.tsx')) continue;
+      if (!entry.name.endsWith('.tsx') || entry.name.endsWith('.test.tsx')) continue;
+      const normalized = path.normalize(full);
       const src = read(full);
       if (src.includes('role="tablist"')) {
         const hasRovingSupport =
@@ -461,6 +475,18 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
           unmigratedTablists.push(full);
         }
       }
+
+      const usesRovingTablist = /\buseRovingTablist\s*(?:<[^>]+>)?\s*\(/.test(src);
+      const usesMobileSubTabBar = /<MobileSubTabBar\b/.test(src);
+      if ((usesRovingTablist || usesMobileSubTabBar) && !sharedTabBarPrimitives.has(normalized)) {
+        const panelTargetFile = splitParentPanelMap.get(normalized) ?? full;
+        const panelSrc = panelTargetFile === full ? src : read(panelTargetFile);
+        const hasPanelBinding =
+          panelSrc.includes('getPanelProps(') || panelSrc.includes('getTabPanelProps(');
+        if (!hasPanelBinding) {
+          unboundTablists.push(full);
+        }
+      }
     }
   };
   walk('src');
@@ -469,6 +495,35 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
     [],
     'Every role="tablist" must adopt useRovingTablist or roving arrow-key navigation',
   );
+  assert.deepEqual(
+    unboundTablists,
+    [],
+    'Every MobileSubTabBar and useRovingTablist consumer must bind tabpanels via getTabPanelProps or getPanelProps',
+  );
+
+  // R329: MatchLogArchive binds both mobile sub-tab panels when matches.length >= 2
+  const matchLog = read('src/components/MatchLogArchive.tsx');
+  assert.match(
+    matchLog,
+    /import\s*\{\s*getTabPanelProps\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
+  );
+  assert.match(matchLog, /getTabPanelProps\('matches-views',\s*'trends'\)/);
+  assert.match(matchLog, /getTabPanelProps\('matches-views',\s*'matches'\)/);
+
+  // R329: AutoSyncWorkspace adopts useRovingTablist, filters quality when diagnostics are off, and binds all 4 hub panels
+  const workspace = read('src/components/AutoSyncWorkspace.tsx');
+  assert.match(
+    workspace,
+    /import\s*\{\s*useRovingTablist\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
+  );
+  assert.match(workspace, /HUB_PANELS\.filter\(\(panelId\)\s*=>\s*panelId\s*!==\s*'quality'\)/);
+  assert.match(workspace, /useRovingTablist<HubPanel>\(/);
+  assert.match(workspace, /hubTablist\.getTablistProps\(\)/);
+  assert.match(workspace, /hubTablist\.getTabProps\(/);
+  assert.match(workspace, /hubTablist\.getPanelProps\('analyst'\)/);
+  assert.match(workspace, /hubTablist\.getPanelProps\('finances'\)/);
+  assert.match(workspace, /hubTablist\.getPanelProps\('quality'\)/);
+  assert.match(workspace, /hubTablist\.getPanelProps\('journey'\)/);
 });
 
 test('R232 + R250 WCAG 2.2: BulkSelectionBar renders its shortlist picker in MobileSheetFrame and exposes dialog ARIA attributes', () => {

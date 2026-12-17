@@ -9,6 +9,7 @@ import {
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { useRovingTablist } from '../hooks/useRovingTablist';
 import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { StatusBanner } from './StatusBanner';
@@ -471,6 +472,22 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setMobileHubViewLocal('chat');
     }
   }, [developerDiagnosticsEnabled, mobileHubView]);
+
+  const visibleHubPanels = useMemo<readonly HubPanel[]>(
+    () =>
+      developerDiagnosticsEnabled
+        ? HUB_PANELS
+        : HUB_PANELS.filter((panelId) => panelId !== 'quality'),
+    [developerDiagnosticsEnabled],
+  );
+
+  const hubTablist = useRovingTablist<HubPanel>({
+    items: visibleHubPanels,
+    activeId: VIEW_TO_HUB_PANEL[mobileHubView],
+    onChange: (nextPanel) => setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel]),
+    ariaLabel: 'Hub sections',
+    idPrefix: 'hub',
+  });
   const clearChatConfirm = useInlineConfirm({
     armedMessage:
       'Confirm clearing chat history. Activate Confirm Clear to remove messages, or press Escape or Cancel.',
@@ -1229,38 +1246,17 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     >
       {/* DESKTOP HUB SUB-TAB BAR (md+ only; mobile uses MobileClubHome / MobileSectionBanner) */}
       <div
-        role="tablist"
-        aria-label="Hub sections"
+        {...hubTablist.getTablistProps()}
         data-surface="strip"
         className="hidden md:flex items-center gap-1 px-4 pt-2.5 surface-strip"
       >
-        {HUB_PANELS.map((panelId, index) => {
+        {visibleHubPanels.map((panelId, index) => {
           const viewId = HUB_PANEL_TO_VIEW[panelId];
           const isSelected = mobileHubView === viewId;
           return (
             <button
               key={panelId}
-              id={`hub-tab-${panelId}`}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={`hub-panel-${panelId}`}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => setMobileHubView(viewId)}
-              onKeyDown={(e) => {
-                let nextIndex: number | null = null;
-                if (e.key === 'ArrowRight') nextIndex = (index + 1) % HUB_PANELS.length;
-                else if (e.key === 'ArrowLeft')
-                  nextIndex = (index - 1 + HUB_PANELS.length) % HUB_PANELS.length;
-                else if (e.key === 'Home') nextIndex = 0;
-                else if (e.key === 'End') nextIndex = HUB_PANELS.length - 1;
-                if (nextIndex !== null) {
-                  e.preventDefault();
-                  const nextPanel = HUB_PANELS[nextIndex];
-                  setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel]);
-                  document.getElementById(`hub-tab-${nextPanel}`)?.focus();
-                }
-              }}
+              {...hubTablist.getTabProps(panelId, index)}
               className={`min-h-[38px] px-4 py-2 text-xs rounded-t-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isSelected
                   ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-semibold border-t border-x border-slate-200 dark:border-slate-800 border-b-2 border-b-emerald-500 dark:border-b-emerald-400 -mb-px'
@@ -1811,9 +1807,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
       <div
-        role="tabpanel"
-        id="hub-panel-analyst"
-        aria-labelledby="hub-tab-analyst"
+        {...hubTablist.getPanelProps('analyst')}
         className={mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col md:block' : 'hidden'}
       >
         <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
@@ -2183,12 +2177,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
       {mobileHubView === 'finances' && (
-        <div
-          role="tabpanel"
-          id="hub-panel-finances"
-          aria-labelledby="hub-tab-finances"
-          className="p-3.5 sm:p-5 space-y-4"
-        >
+        <div {...hubTablist.getPanelProps('finances')} className="p-3.5 sm:p-5 space-y-4">
           {hydratedFmSave && liveGovernance && (
             <LazyBoundary
               scopeLabel="Club Governance"
@@ -2238,12 +2227,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
       {developerDiagnosticsEnabled && mobileHubView === 'data' && (
-        <div
-          role="tabpanel"
-          id="hub-panel-quality"
-          aria-labelledby="hub-tab-quality"
-          className="p-3.5 sm:p-5 space-y-3"
-        >
+        <div {...hubTablist.getPanelProps('quality')} className="p-3.5 sm:p-5 space-y-3">
           {hydratedFmSave && (
             <LazyBoundary
               scopeLabel="Save Verification"
@@ -2312,12 +2296,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
       {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (Journey sub-tab) */}
       {mobileHubView === 'journey' && (
-        <div
-          role="tabpanel"
-          id="hub-panel-journey"
-          aria-labelledby="hub-tab-journey"
-          className="p-3.5 sm:p-5 space-y-4"
-        >
+        <div {...hubTablist.getPanelProps('journey')} className="p-3.5 sm:p-5 space-y-4">
           <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
             <SeasonRecapAwardsCard
               clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
