@@ -103,7 +103,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   real-save-regression:
-    if: ${{ vars.FM27_REAL_SAVE_DIR != '' && vars.FM27_REAL_SAVE_RUNNER != '' }}
+    if: ${{ github.event_name == 'push' && vars.FM27_REAL_SAVE_DIR != '' && vars.FM27_REAL_SAVE_RUNNER != '' }}
     runs-on: ${{ vars.FM27_REAL_SAVE_RUNNER }}
     timeout-minutes: 30
     steps:
