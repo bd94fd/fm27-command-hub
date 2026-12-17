@@ -17,6 +17,7 @@ import {
   createBackupTransferController,
   createGuardedAsyncRunner,
   readBackupFileText,
+  resolveBackupSaveDate,
   runBackupExport,
   runBackupImportFile,
   stagePendingBackupRestore,
@@ -1130,4 +1131,293 @@ test('R310: createBackupTransferController orchestrates export, empty input, sta
   await new Promise((resolve) => setTimeout(resolve, 15));
   assert.deepEqual(failedReasons, ['file_read_error']);
   assert.deepEqual(telemetryEvents, ['campaign_backup_restore_failed']);
+});
+
+test('R381: runBackupExport prioritizes live in-memory edits and live trackedTargets over older stored JSON', async () => {
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  let storedExportCalls = 0;
+  let loadTrackedCalls = 0;
+  let exportedCount = 0;
+
+  const liveSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Bristol City',
+    saveDate: '19/09/2027',
+    players: [
+      {
+        id: 'p-live',
+        name: 'Unsaved Live Signing',
+        position: 'ST',
+      } as PersistableSnapshot['players'][number],
+    ],
+  };
+  const liveTargets = [
+    {
+      uid: 777,
+      name: 'Live Shortlist Striker',
+      club: 'Lyon',
+      position: 'ST',
+    },
+  ] as unknown as NonNullable<Parameters<typeof runBackupExport>[2]>['trackedTargets'];
+
+  const ok = await runBackupExport(
+    liveSnapshot,
+    () => {
+      exportedCount += 1;
+    },
+    {
+      trackedTargets: liveTargets,
+      exportStoredJson: async () => {
+        storedExportCalls += 1;
+        return JSON.stringify({
+          version: 1,
+          clubName: 'Stale Stored Club',
+          saveDate: '01/08/2027',
+          players: [{ id: 'p-stale', name: 'Stale Player' }],
+        });
+      },
+      loadTrackedTargets: () => {
+        loadTrackedCalls += 1;
+        return [
+          {
+            uid: 1,
+            name: 'Stale Stored Target',
+            club: 'Old FC',
+            position: 'DC',
+          },
+        ] as unknown as ReturnType<
+          NonNullable<NonNullable<Parameters<typeof runBackupExport>[2]>['loadTrackedTargets']>
+        >;
+      },
+      loadSaveHistory: async () => [],
+      loadCompanionStores: () => ({}),
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+      notifyFeedback: (input) => ({
+        id: 1,
+        tone: input.tone ?? 'info',
+        text: input.text,
+        durationMs: 5000,
+      }),
+    },
+  );
+
+  assert.equal(ok, true);
+  assert.equal(exportedCount, 1);
+  assert.equal(storedExportCalls, 0);
+  assert.equal(loadTrackedCalls, 0);
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].fileName, 'fm27-hub-backup-19-09-2027.json');
+
+  const parsed = JSON.parse(downloads[0].json) as {
+    backupFormatVersion: number;
+    clubName: string;
+    saveDate: string;
+    players: Array<{ id: string; name: string }>;
+    trackedScoutTargets: Array<{ name: string }>;
+  };
+  assert.equal(parsed.backupFormatVersion, 3);
+  assert.equal(parsed.clubName, 'Bristol City');
+  assert.equal(parsed.saveDate, '19/09/2027');
+  assert.equal(parsed.players[0]?.name, 'Unsaved Live Signing');
+  assert.equal(parsed.trackedScoutTargets[0]?.name, 'Live Shortlist Striker');
+});
+
+test('R381: runBackupExport succeeds when browser storage fails during autosave and falls back to loadTrackedTargets only when omitted', async () => {
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  let exportedCount = 0;
+
+  const liveSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Leeds United',
+    saveDate: '24/10/2027',
+    players: [
+      {
+        id: 'p-live-2',
+        name: 'Quota-Safe Player',
+        position: 'MC',
+      } as PersistableSnapshot['players'][number],
+    ],
+  };
+
+  const ok = await runBackupExport(
+    liveSnapshot,
+    () => {
+      exportedCount += 1;
+    },
+    {
+      exportStoredJson: async () => {
+        throw new Error('QuotaExceededError');
+      },
+      loadSaveHistory: async () => {
+        throw new Error('IndexedDB blocked');
+      },
+      loadTrackedTargets: () =>
+        [
+          {
+            uid: 99,
+            name: 'Stored Fallback Target',
+            club: 'Ajax',
+            position: 'DM',
+          },
+        ] as unknown as ReturnType<
+          NonNullable<NonNullable<Parameters<typeof runBackupExport>[2]>['loadTrackedTargets']>
+        >,
+      loadCompanionStores: () => {
+        throw new Error('localStorage blocked');
+      },
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+      notifyFeedback: (input) => ({
+        id: 1,
+        tone: input.tone ?? 'info',
+        text: input.text,
+        durationMs: 5000,
+      }),
+    },
+  );
+
+  assert.equal(ok, true);
+  assert.equal(exportedCount, 1);
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].fileName, 'fm27-hub-backup-24-10-2027.json');
+  const parsed = JSON.parse(downloads[0].json) as {
+    backupFormatVersion: number;
+    players: Array<{ name: string }>;
+    trackedScoutTargets: Array<{ name: string }>;
+    saveHistory: unknown[];
+    companionStores: Record<string, unknown>;
+  };
+  assert.equal(parsed.backupFormatVersion, 3);
+  assert.equal(parsed.players[0]?.name, 'Quota-Safe Player');
+  assert.equal(parsed.trackedScoutTargets[0]?.name, 'Stored Fallback Target');
+  assert.deepEqual(parsed.saveHistory, []);
+  assert.deepEqual(parsed.companionStores, {});
+});
+
+test('R381: runBackupExport and createBackupTransferController block exports in Demo Mode with an info notice', async () => {
+  const notices: Array<{ text: string; tone?: string }> = [];
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  let storedExportCalls = 0;
+  let exportedCount = 0;
+
+  const demoSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Sample FC',
+    saveDate: '01/07/2027',
+    players: [{ id: 'demo-1', name: 'Sample Player' } as PersistableSnapshot['players'][number]],
+  };
+
+  const ok = await runBackupExport(
+    demoSnapshot,
+    () => {
+      exportedCount += 1;
+    },
+    {
+      isDemoMode: true,
+      exportStoredJson: async () => {
+        storedExportCalls += 1;
+        return '{"version":1,"clubName":"Hidden Real Club","saveDate":"15/11/2027"}';
+      },
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+      notifyFeedback: (input) => {
+        notices.push(input);
+        return { id: 1, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+      },
+    },
+  );
+
+  assert.equal(ok, false);
+  assert.equal(exportedCount, 0);
+  assert.equal(storedExportCalls, 0);
+  assert.equal(downloads.length, 0);
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].tone, 'info');
+  assert.match(notices[0].text, /Demo Mode/i);
+
+  // Also verify createBackupTransferController forwards isDemoMode from depsRef.current
+  const controllerNotices: Array<{ text: string; tone?: string }> = [];
+  const depsRef: {
+    current: Parameters<typeof createBackupTransferController>[0]['current'];
+  } = {
+    current: {
+      snapshot: demoSnapshot,
+      clubName: 'Sample FC',
+      isDemoMode: true,
+      trackedTargets: [],
+      trackedTargetsCount: 0,
+      pauseAutosave: () => {},
+      cancelPendingRestore: () => {},
+      resumeAutosave: () => {},
+      onImport: () => {},
+      onExported: () => {
+        exportedCount += 1;
+      },
+      onImportFailed: () => {},
+      pendingRestore: null,
+    },
+  };
+  const controller = createBackupTransferController(
+    depsRef,
+    {
+      setIsExporting: () => {},
+      setIsImporting: () => {},
+      setPendingRestore: () => {},
+    },
+    {
+      exportDeps: {
+        downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+        notifyFeedback: (input) => {
+          controllerNotices.push(input);
+          return { id: 2, tone: input.tone ?? 'info', text: input.text, durationMs: 5000 };
+        },
+      },
+    },
+  );
+
+  await controller.exportBackup();
+  assert.equal(exportedCount, 0);
+  assert.equal(downloads.length, 0);
+  assert.equal(controllerNotices[0]?.tone, 'info');
+  assert.match(controllerNotices[0]?.text ?? '', /Demo Mode/i);
+});
+
+test('R381: empty in-memory snapshot falls back to stored JSON and derives filename from the stored payload saveDate', async () => {
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  let exportedCount = 0;
+
+  const emptyWithPlaceholderDate: PersistableSnapshot = {
+    ...emptySnapshot(),
+    saveDate: '--',
+  };
+  const storedJson = JSON.stringify({
+    version: 1,
+    backupFormatVersion: 3,
+    clubName: 'Stored Campaign FC',
+    saveDate: '05/12/2027',
+    players: [{ id: 'p-stored', name: 'Stored Player' }],
+  });
+
+  const ok = await runBackupExport(
+    emptyWithPlaceholderDate,
+    () => {
+      exportedCount += 1;
+    },
+    {
+      exportStoredJson: async () => storedJson,
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+      notifyFeedback: (input) => ({
+        id: 1,
+        tone: input.tone ?? 'info',
+        text: input.text,
+        durationMs: 5000,
+      }),
+    },
+  );
+
+  assert.equal(ok, true);
+  assert.equal(exportedCount, 1);
+  assert.equal(downloads.length, 1);
+  assert.equal(downloads[0].fileName, 'fm27-hub-backup-05-12-2027.json');
+  assert.equal(downloads[0].json, storedJson);
+  assert.equal(resolveBackupSaveDate('not-json', '11/08/2027'), '11/08/2027');
+  assert.equal(resolveBackupSaveDate('{"saveDate":"  "}', '11/08/2027'), '11/08/2027');
 });

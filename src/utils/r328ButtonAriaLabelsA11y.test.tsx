@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import axe from 'axe-core';
-import React from 'react';
+import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   createComponentTestHarness,
@@ -131,6 +131,7 @@ function makeTarget(): RecruitmentTarget {
 function renderAppHeader(
   isExportingBackup: boolean,
   backgroundSync: BackgroundSyncStatus | null = null,
+  isDemoMode = false,
 ) {
   return render(
     <AppHeader
@@ -142,6 +143,7 @@ function renderAppHeader(
       matchCount={12}
       staffCount={10}
       hasData={true}
+      isDemoMode={isDemoMode}
       isMenuOpen={false}
       backgroundSync={backgroundSync}
       confirmResetPending={false}
@@ -245,6 +247,31 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
     );
     assert.equal(busyItem.hasAttribute('disabled'), true);
     assert.equal(busyItem.getAttribute('aria-busy'), 'true');
+  });
+
+  test('R381: AppHeader overflow menu hides Backup menuitem during Demo Mode while preserving Share and Restore', async () => {
+    await act(async () => {
+      renderAppHeader(false, null, true);
+      await import('../components/shell/DemoModeBanner');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+
+    assert.equal(
+      screen.queryByRole('menuitem', {
+        name: /^Backup/i,
+      }),
+      null,
+    );
+    assert.ok(
+      screen.getByRole('menuitem', {
+        name: /^Share/i,
+      }),
+    );
+    assert.ok(
+      screen.getByRole('menuitem', {
+        name: /^Restore/i,
+      }),
+    );
   });
 
   test('R379: buildVisiblePrefixAriaLabel prefixes visible text without duplicating matching prefixes (G208)', () => {
