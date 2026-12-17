@@ -5,7 +5,9 @@ import path from 'node:path';
 import {
   mapParsedPlayersToRecruitmentTargets,
   parseFmStructuredExport,
+  parseHtmlTableRows,
   mergeParsedPlayersIntoSquad,
+  parseTransferValueToAmount,
   parseWageToWeekly,
 } from './fmFileImporter';
 import { SQUAD_PLAYERS } from '../data/squadData';
@@ -632,4 +634,216 @@ test('R399: mapParsedPlayersToRecruitmentTargets returns 1m for valid same-month
   assert.equal(byName['Past Prior Month'], 0);
   assert.equal(byName['Missing Date'], 0);
   assert.equal(byName['Unparseable Date'], 0);
+});
+
+test('R404: parseHtmlTableRows decodes numeric decimal/hex and named currency and accented Latin entities in pure JS', () => {
+  const html = `
+    <html><body><table>
+      <tr><th>Name</th><th>Pos</th><th>Transfer Value</th><th>Wage p/a</th><th>Mins</th><th>Av Rat</th></tr>
+      <tr><td>Jos&eacute; Gim&eacute;nez</td><td>D (C)</td><td>&#163;25.0M</td><td>&euro;1.200K p/a</td><td>1,440</td><td>7.30</td></tr>
+      <tr><td>&Ouml;mer Toprak &amp; Co</td><td>D (C)</td><td>&#xA3;1,500K</td><td>&#8364;52,5K p/a</td><td>900</td><td>7.05</td></tr>
+      <tr><td>&pound;100 &ndash; &mdash; &#99999999;</td><td>M (C)</td><td>&amp;lt;test&amp;gt;</td><td>-</td><td>0</td><td>-</td></tr>
+    </table></body></html>
+  `;
+
+  const rows = parseHtmlTableRows(html);
+  assert.equal(rows[1][0], 'José Giménez');
+  assert.equal(rows[1][2], '£25.0M');
+  assert.equal(rows[1][3], '€1.200K p/a');
+  assert.equal(rows[2][0], 'Ömer Toprak & Co');
+  assert.equal(rows[2][2], '£1,500K');
+  assert.equal(rows[2][3], '€52,5K p/a');
+  // Single-pass decoding: &amp;lt; becomes &lt; (not <), out-of-range numeric entity stays untouched
+  assert.equal(rows[3][0], '£100 – — &#99999999;');
+  assert.equal(rows[3][2], '&lt;test&gt;');
+
+  const parsed = parseFmStructuredExport(html, 'atletico-view.html');
+  assert.equal(parsed.format, 'HTML');
+  const gimenez = parsed.parsedPlayers[0];
+  assert.equal(gimenez.name, 'José Giménez');
+  assert.equal(gimenez.transferValue, 25_000_000);
+  assert.equal(gimenez.wagePw, 23_077);
+
+  const existingSquad = mergeParsedPlayersIntoSquad(
+    [],
+    [
+      {
+        name: 'José Giménez',
+        position: 'D (C)',
+        minutes: 900,
+        rating: 7.1,
+        personality: 'Resolute',
+        expires: '30/6/2028',
+        nation: 'URU',
+      },
+    ],
+  ).updatedSquad;
+
+  const merged = mergeParsedPlayersIntoSquad(existingSquad, [gimenez]);
+  assert.equal(merged.matchedCount, 1);
+  assert.equal(merged.addedCount, 0);
+  assert.equal(merged.updatedSquad[0].minutes, 1440);
+  assert.equal(merged.updatedSquad[0].rating, 7.3);
+  assert.equal(merged.updatedSquad[0].wagePw, 23_077);
+});
+
+test('R404: parseWageToWeekly and parseTransferValueToAmount parse thousands-separated K/M values while preserving comma/dot decimals', () => {
+  assert.equal(parseWageToWeekly('£1,200K p/a'), 23_077);
+  assert.equal(parseWageToWeekly('€1.200K p/a'), 23_077);
+  assert.equal(parseWageToWeekly('€52,5K p/a'), 1_010);
+  assert.equal(parseWageToWeekly('€1,5M p/a'), 28_846);
+  assert.equal(parseWageToWeekly('£1.5M p/a'), 28_846);
+
+  assert.equal(parseTransferValueToAmount('£1,500K'), 1_500_000);
+  assert.equal(parseTransferValueToAmount('€1.500K'), 1_500_000);
+  assert.equal(parseTransferValueToAmount('£25.0M'), 25_000_000);
+  assert.equal(parseTransferValueToAmount('€1,5M'), 1_500_000);
+  assert.equal(parseTransferValueToAmount('£1,500K - £2,500K'), 2_000_000);
+});
+
+test('R404: mergeParsedPlayersIntoSquad uses two-pass sibling-safe matching without overwriting unmatched siblings', () => {
+  const initialSquad = mergeParsedPlayersIntoSquad(
+    [],
+    [
+      {
+        name: 'Jude Bellingham',
+        position: 'AM (C)',
+        minutes: 1200,
+        goals: 8,
+        rating: 7.4,
+        personality: 'Model Citizen',
+        expires: '30/6/2029',
+        nation: 'ENG',
+      },
+      {
+        name: 'Jobe Bellingham',
+        position: 'M (C)',
+        minutes: 600,
+        goals: 2,
+        rating: 6.95,
+        personality: 'Driven',
+        expires: '30/6/2028',
+        nation: 'ENG',
+      },
+      {
+        name: 'Jan Vertonghen',
+        position: 'D (C)',
+        minutes: 900,
+        goals: 1,
+        rating: 7.1,
+        personality: 'Professional',
+        expires: '30/6/2027',
+        nation: 'BEL',
+      },
+    ],
+  ).updatedSquad;
+
+  // Partial import with only Jude Bellingham must not spill over onto Jobe Bellingham
+  const judeOnly = mergeParsedPlayersIntoSquad(initialSquad, [
+    { name: 'Jude Bellingham', minutes: 1500, goals: 12, rating: 7.65 },
+  ]);
+  assert.equal(judeOnly.matchedCount, 1);
+  assert.equal(judeOnly.addedCount, 0);
+  const jude = judeOnly.updatedSquad.find((p) => p.name === 'Jude Bellingham');
+  const jobe = judeOnly.updatedSquad.find((p) => p.name === 'Jobe Bellingham');
+  assert.equal(jude?.minutes, 1500);
+  assert.equal(jude?.goals, 12);
+  assert.equal(jobe?.minutes, 600);
+  assert.equal(jobe?.goals, 2);
+  assert.equal(jobe?.rating, 6.95);
+
+  // Ambiguous surname-only import ("J. Bellingham") must not match either sibling,
+  // while unique surname fallback ("J. Vertonghen") still resolves cleanly
+  const fallbackRes = mergeParsedPlayersIntoSquad(initialSquad, [
+    { name: 'J. Bellingham', minutes: 999, goals: 9 },
+    { name: 'J. Vertonghen', minutes: 1080, goals: 3 },
+  ]);
+  assert.equal(fallbackRes.matchedCount, 1);
+  assert.equal(fallbackRes.addedCount, 1);
+  assert.equal(fallbackRes.updatedSquad.find((p) => p.name === 'Jude Bellingham')?.minutes, 1200);
+  assert.equal(fallbackRes.updatedSquad.find((p) => p.name === 'Jobe Bellingham')?.minutes, 600);
+  assert.equal(fallbackRes.updatedSquad.find((p) => p.name === 'Jan Vertonghen')?.minutes, 1080);
+  assert.equal(fallbackRes.updatedSquad.find((p) => p.name === 'Jan Vertonghen')?.goals, 3);
+
+  // Multiple remaining import rows sharing a unique squad surname must not mismerge
+  const multiRemaining = mergeParsedPlayersIntoSquad(initialSquad, [
+    { name: 'Jude Bellingham', minutes: 1300 },
+    { name: 'A. Vertonghen', minutes: 500 },
+    { name: 'B. Vertonghen', minutes: 700 },
+  ]);
+  assert.equal(multiRemaining.matchedCount, 1);
+  assert.equal(multiRemaining.addedCount, 2);
+  assert.equal(multiRemaining.updatedSquad.find((p) => p.name === 'Jan Vertonghen')?.minutes, 900);
+});
+
+test('R404: placeholder values (-, —, N/A) are filtered on parse and never overwrite valid squad metadata on merge', () => {
+  const csv = [
+    'Name,Pos,Apps,Mins,Av Rat,Personality,Expires,Nat',
+    'Jude Bellingham,-,—,1500,7.55,N/A,-,—',
+  ].join('\n');
+
+  const parsed = parseFmStructuredExport(csv, 'placeholders.csv');
+  assert.equal(parsed.parsedPlayers.length, 1);
+  const delta = parsed.parsedPlayers[0];
+  assert.equal(delta.position, undefined);
+  assert.equal(delta.apps, undefined);
+  assert.equal(delta.personality, undefined);
+  assert.equal(delta.expires, undefined);
+  assert.equal(delta.nation, undefined);
+  assert.equal(delta.minutes, 1500);
+  assert.equal(delta.rating, 7.55);
+
+  const existingSquad = mergeParsedPlayersIntoSquad(
+    [],
+    [
+      {
+        name: 'Jude Bellingham',
+        position: 'AM (C)',
+        apps: '18 (2)',
+        minutes: 1200,
+        rating: 7.4,
+        personality: 'Model Citizen',
+        expires: '30/6/2029',
+        nation: 'ENG',
+      },
+    ],
+  ).updatedSquad;
+
+  // Test both parsed delta and direct placeholder delta passed to mergeParsedPlayersIntoSquad
+  const merged = mergeParsedPlayersIntoSquad(existingSquad, [
+    {
+      name: 'Jude Bellingham',
+      position: '-',
+      apps: '—',
+      minutes: 1500,
+      personality: 'N/A',
+      expires: '-',
+      nation: '—',
+    },
+  ]);
+  assert.equal(merged.matchedCount, 1);
+  const updated = merged.updatedSquad[0];
+  assert.equal(updated.minutes, 1500);
+  assert.equal(updated.position, 'AM (C)');
+  assert.equal(updated.apps, '18 (2)');
+  assert.equal(updated.personality, 'Model Citizen');
+  assert.equal(updated.expires, '30/6/2029');
+  assert.equal(updated.nation, 'ENG');
+});
+
+test('R404: Hdrs W/90 is never mapped into hdrPct while Hdr % continues to parse normally', () => {
+  const per90Csv = ['Name,Pos,Mins,Av Rat,Hdrs W/90', 'Virgil van Dijk,D (C),1800,7.45,4.2'].join(
+    '\n',
+  );
+  const parsedPer90 = parseFmStructuredExport(per90Csv, 'aerial-per90.csv');
+  assert.equal(parsedPer90.parsedPlayers.length, 1);
+  assert.equal(parsedPer90.parsedPlayers[0].hdrPct, undefined);
+
+  const pctCsv = [
+    'Name,Pos,Mins,Av Rat,Hdrs W/90,Hdr %',
+    'Virgil van Dijk,D (C),1800,7.45,4.2,78.5%',
+  ].join('\n');
+  const parsedPct = parseFmStructuredExport(pctCsv, 'aerial-pct.csv');
+  assert.equal(parsedPct.parsedPlayers.length, 1);
+  assert.equal(parsedPct.parsedPlayers[0].hdrPct, 78.5);
 });
