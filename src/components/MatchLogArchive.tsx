@@ -7,6 +7,7 @@ import { hubAuthFetch } from '../utils/hubAuth';
 import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
 import { useInnerTabSwipe } from '../hooks/useMobileSwipeNav';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { KpiStrip, KpiTile } from './KpiTile';
 import { SectionHeading } from './ui/SectionHeading';
@@ -761,7 +762,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
       </SectionHeading>
       <WorkspaceViewShell header={matchesHeader} bareContent contentClassName="space-y-3">
         {shouldMountTrends && (
-          <div className="space-y-4">
+          <div
+            {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'trends') : {})}
+            className="space-y-4"
+          >
             <LazyBoundary
               scopeLabel="Match xG Charts"
               fallback={
@@ -907,6 +911,7 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
           </div>
         )}
         <div
+          {...(matches.length >= 2 ? getTabPanelProps('matches-views', 'matches') : {})}
           data-surface="elevated"
           className={`${mobileSection === 'matches' ? 'block' : 'hidden desktop-shell:block'} p-3 sm:p-5 surface-elevated border rounded-xl space-y-3 sm:space-y-4`}
         >

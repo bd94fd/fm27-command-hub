@@ -147,4 +147,108 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     );
     await harness.flushMicrotasks(10);
   });
+
+  test('R329: hides Data & Save tab and cycles Analyst, Finances, and Journey via roving arrow keys when diagnostics are off', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const panelChanges: HubPanel[] = [];
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled={false}
+        onPanelChange={(nextPanel) => {
+          panelChanges.push(nextPanel);
+        }}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const tabs = screen.getAllByRole('tab');
+    assert.deepEqual(
+      tabs.map((tab: HTMLElement) => tab.textContent?.trim()),
+      ['Analyst', 'Finances', 'Journey'],
+    );
+    assert.equal(harness.document.getElementById('hub-tab-quality'), null);
+
+    const analystTab = screen.getByRole('tab', { name: 'Analyst' });
+    const financesTab = screen.getByRole('tab', { name: 'Finances' });
+    const journeyTab = screen.getByRole('tab', { name: 'Journey' });
+
+    assert.equal(analystTab.getAttribute('aria-controls'), 'hub-panel-analyst');
+    assert.equal(
+      harness.document.getElementById('hub-panel-analyst')?.getAttribute('aria-labelledby'),
+      'hub-tab-analyst',
+    );
+
+    fireEvent.keyDown(analystTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      assert.equal(financesTab.getAttribute('aria-selected'), 'true');
+    });
+    assert.equal(
+      harness.document.getElementById('hub-panel-finances')?.getAttribute('role'),
+      'tabpanel',
+    );
+    assert.equal(
+      harness.document.getElementById('hub-panel-finances')?.getAttribute('aria-labelledby'),
+      'hub-tab-finances',
+    );
+
+    fireEvent.keyDown(financesTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      assert.equal(journeyTab.getAttribute('aria-selected'), 'true');
+    });
+    assert.equal(
+      harness.document.getElementById('hub-panel-journey')?.getAttribute('role'),
+      'tabpanel',
+    );
+
+    // Wrapping ArrowRight from Journey returns directly to Analyst without bouncing through quality
+    fireEvent.keyDown(journeyTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      assert.equal(analystTab.getAttribute('aria-selected'), 'true');
+    });
+    assert.deepEqual(panelChanges, ['finances', 'journey', 'analyst']);
+    await harness.flushMicrotasks(10);
+  });
+
+  test('R329: renders Data & Save tab and binds #hub-panel-quality when developerDiagnosticsEnabled is true', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const qualityTab = harness.document.getElementById('hub-tab-quality');
+    assert.ok(qualityTab, 'Expected #hub-tab-quality to render when diagnostics are enabled');
+    assert.equal(qualityTab.getAttribute('aria-controls'), 'hub-panel-quality');
+
+    fireEvent.click(qualityTab);
+    await waitFor(() => {
+      const qualityPanel = harness.document.getElementById('hub-panel-quality');
+      assert.ok(qualityPanel, 'Expected #hub-panel-quality to mount when Data & Save is active');
+      assert.equal(qualityPanel.getAttribute('role'), 'tabpanel');
+      assert.equal(qualityPanel.getAttribute('aria-labelledby'), 'hub-tab-quality');
+    });
+    await harness.flushMicrotasks(10);
+  });
 });
