@@ -17,6 +17,7 @@ import { type CanonicalFmPositionCode, parseFmPositions } from './fmPositionPars
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 import { formatStarRating } from './formatting';
+import { isActiveClubPlayer } from './loanSemantics';
 
 export type InstructionCheckStatus = 'aligned' | 'drifting' | 'mismatch';
 
@@ -462,7 +463,7 @@ export function buildThreeTierSquadDepth(players: PlayerRecord[]): ThreeTierSqua
   }
 
   for (const player of players) {
-    if (player.onLoan || player.onTrial) continue;
+    if (!isActiveClubPlayer(player)) continue;
     const code = classifyPlayerBucket(player);
     if (code) {
       grouped.get(code)?.push(player);

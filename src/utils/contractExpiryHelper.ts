@@ -5,6 +5,7 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import { parseFmDate } from './fmDate';
+import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 
 export const EXPIRING_CONTRACT_WINDOW_MONTHS = 12;
 
@@ -49,10 +50,22 @@ export function monthsBetweenDates(from: Date, to: Date): number {
  * - Falls back to `contractExpiryMonths` only when `expires` was omitted completely.
  */
 export function resolvePlayerContractMonthsLeft(
-  player: Pick<PlayerRecord, 'expires' | 'contractExpiryMonths' | 'onTrial'>,
+  player: Pick<PlayerRecord, 'expires' | 'contractExpiryMonths' | 'onTrial'> &
+    Partial<Pick<PlayerRecord, 'onLoan' | 'loanDetails'>>,
   saveDate?: string | null,
 ): number | null {
   if (player.onTrial === true) return null;
+
+  if (isIncomingLoanPlayer(player)) {
+    const loanMonthsLeft = resolveIncomingLoanMonthsLeft(player);
+    if (loanMonthsLeft !== null) return loanMonthsLeft;
+
+    const loanEndDate = parseContractDate(player.loanDetails?.loanEnd);
+    if (loanEndDate) {
+      const refDate = parseContractDate(saveDate) || new Date(Date.UTC(2027, 8, 15));
+      return monthsBetweenDates(refDate, loanEndDate);
+    }
+  }
 
   const rawExpires = (player.expires || '').trim();
   if (rawExpires === '--' || rawExpires === 'N/A') {
@@ -87,6 +100,8 @@ export interface ExpiringPlayerContractCounts {
 /**
  * Counts signed club players expiring within `maxMonths` (default 12m), broken down
  * by the exact same tier rules as `classifySquadTier` in `transferAudit.ts`.
+ * Expiring incoming loans (`onLoan === true`) are counted separately in `onLoanCount`
+ * rather than permanent club contracts (`allClubCount`).
  * Kept zero-dependency so the initial mobile shell bundle stays within budget.
  */
 export function countExpiringPlayerContracts(
@@ -101,7 +116,8 @@ export function countExpiringPlayerContracts(
       | 'status'
       | 'age'
       | 'contractDetails'
-    >
+    > &
+      Partial<Pick<PlayerRecord, 'loanDetails'>>
   >,
   saveDate?: string | null,
   maxMonths = EXPIRING_CONTRACT_WINDOW_MONTHS,
@@ -116,10 +132,13 @@ export function countExpiringPlayerContracts(
     const monthsLeft = resolvePlayerContractMonthsLeft(p, saveDate);
     if (monthsLeft === null || monthsLeft > maxMonths) continue;
 
-    allClubCount += 1;
-    if (p.onLoan === true) {
+    if (isIncomingLoanPlayer(p)) {
       onLoanCount += 1;
-    } else if (
+      continue;
+    }
+
+    allClubCount += 1;
+    if (
       (typeof p.teamSlot === 'number' && p.teamSlot > 0) ||
       p.status === 'Youth' ||
       (/youth|u21|u19|u18|reserve/i.test(p.contractDetails?.promisedPlayingTime || '') &&

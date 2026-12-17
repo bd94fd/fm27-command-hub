@@ -1,0 +1,289 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { PlayerRecord } from '../types/fm27';
+import { buildContractExpiryCentre } from './contractExpiryCentre';
+import {
+  countExpiringPlayerContracts,
+  resolvePlayerContractMonthsLeft,
+} from './contractExpiryHelper';
+import {
+  canRenewPlayerContract,
+  isActiveClubPlayer,
+  isIncomingLoanPlayer,
+  resolveClubWeeklyWageShare,
+  resolveIncomingLoanMonthsLeft,
+} from './loanSemantics';
+import { buildMobileClubHomeSummary } from './mobileClubHomeSummary';
+import { buildProjectedWageRoomSummary } from './projectedWageRoom';
+import { buildThreeTierSquadDepth } from './tacticalPlayAndDepth';
+import { buildSquadTransferAudit, classifySquadTier } from './transferAudit';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p-1',
+    number: 9,
+    name: 'Test Striker',
+    position: 'ST (C)',
+    apps: '10',
+    minutes: 810,
+    rating: 7.2,
+    goals: 6,
+    xG: 5.1,
+    xGPer90: 0.57,
+    assists: 2,
+    xA: 1.4,
+    xAPer90: 0.16,
+    drbPer90: 1.2,
+    prPassesPer90: 1.5,
+    hdrPct: 48,
+    intPer90: 0.4,
+    tckPct: 55,
+    personality: 'Professional',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2029',
+    nation: 'ENG',
+    wagePw: 6000,
+    status: 'Starter',
+    teamSlot: 0,
+    onLoan: false,
+    onTrial: false,
+    ipRole: 'Poacher',
+    oopRole: 'Centre Forward',
+    notes: '',
+    attributes: {
+      pace: 14,
+      acceleration: 14,
+      stamina: 13,
+      jumpingReach: 13,
+      determination: 15,
+      passing: 12,
+      finishing: 14,
+      tackling: 7,
+      firstTouch: 13,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 14,
+    },
+    ...overrides,
+  };
+}
+
+test('R397: loanSemantics predicates distinguish permanent, incoming loan, and trialist players', () => {
+  const permanent = { onLoan: false, onTrial: false, wagePw: 5000 };
+  const incomingLoan = {
+    onLoan: true,
+    onTrial: false,
+    wagePw: 8000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 10,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 8000,
+      borrowerWagePw: 3200,
+      wageSharePct: 40,
+    },
+  };
+  const zeroCostLoan = {
+    onLoan: true,
+    onTrial: false,
+    wagePw: 8000,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 10,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 8000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+  };
+  const fallbackLoan = {
+    onLoan: true,
+    onTrial: false,
+    wagePw: 8000,
+    loanDetails: null,
+  };
+  const trialist = { onLoan: true, onTrial: true, wagePw: 1000 };
+
+  assert.equal(isIncomingLoanPlayer(permanent), false);
+  assert.equal(isActiveClubPlayer(permanent), true);
+  assert.equal(canRenewPlayerContract(permanent), true);
+  assert.equal(resolveClubWeeklyWageShare(permanent), 5000);
+  assert.equal(resolveIncomingLoanMonthsLeft(permanent), null);
+
+  assert.equal(isIncomingLoanPlayer(incomingLoan), true);
+  assert.equal(isActiveClubPlayer(incomingLoan), true);
+  assert.equal(canRenewPlayerContract(incomingLoan), false);
+  assert.equal(resolveClubWeeklyWageShare(incomingLoan), 3200);
+  assert.equal(resolveIncomingLoanMonthsLeft(incomingLoan), 5);
+
+  assert.equal(resolveClubWeeklyWageShare(zeroCostLoan), 0);
+  assert.equal(resolveClubWeeklyWageShare(fallbackLoan), 8000);
+  assert.equal(resolveIncomingLoanMonthsLeft(fallbackLoan), null);
+
+  assert.equal(isIncomingLoanPlayer(trialist), false);
+  assert.equal(isActiveClubPlayer(trialist), false);
+  assert.equal(canRenewPlayerContract(trialist), false);
+  assert.equal(resolveClubWeeklyWageShare(trialist), null);
+  assert.equal(resolveIncomingLoanMonthsLeft(trialist), null);
+});
+
+test('R397 reproduction: 20yo loan-in striker on £8,000/wk with 5m left alongside permanent striker', () => {
+  const saveDate = '15/01/2028';
+  const permanentStriker = makePlayer({
+    id: 'st-perm',
+    name: 'Permanent Striker',
+    position: 'ST (C)',
+    age: 26,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 6000,
+    expires: '30/06/2030',
+    onLoan: false,
+  });
+  const loanInStriker = makePlayer({
+    id: 'st-loan',
+    name: 'Borrowed Striker',
+    position: 'ST (C)',
+    age: 20,
+    ability: 3.5,
+    potential: 4.5,
+    wagePw: 8000,
+    expires: '30/06/2028',
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Premier Parent FC',
+      parentClubUid: 42,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 8000,
+      borrowerWagePw: null,
+      wageSharePct: null,
+    },
+  });
+
+  const squad = [permanentStriker, loanInStriker];
+  assert.equal(classifySquadTier(loanInStriker), 'on_loan');
+
+  // 1. Transfer Audit: ST depth is 2 (Balanced), tagged Loaned In, Hold verdict (no Renew Now / Protect Youth Asset)
+  const audit = buildSquadTransferAudit(squad, saveDate, {
+    wagePayrollWeekly: 20000,
+    wageBudgetWeekly: 22000,
+    balanceNum: 500000,
+  });
+  const stBucket = audit.positionalNeeds.find((b) => b.code === 'ST')!;
+  assert.equal(stBucket.currentCount, 2);
+  assert.equal(stBucket.status, 'Balanced');
+  assert.equal(stBucket.onLoanPlayers.length, 1);
+
+  const loanAdvice = audit.playerAdvice.find((a) => a.player.id === 'st-loan')!;
+  assert.equal(loanAdvice.verdict, 'Hold');
+  assert.notEqual(loanAdvice.verdict, 'Protect Youth Asset');
+  assert.notEqual(loanAdvice.verdict, 'Renew Now');
+  assert.notEqual(loanAdvice.verdict, 'Sell / Transfer List');
+  assert.notEqual(loanAdvice.verdict, 'Loan Out');
+  assert.ok(loanAdvice.tags.includes('Loaned In'));
+  assert.ok(!loanAdvice.tags.includes('Out on Loan'));
+  assert.match(loanAdvice.headline, /Loaned in from Premier Parent FC/i);
+  assert.match(loanAdvice.rationale, /drops ST depth to 1\/2/i);
+
+  // 2. Projected Wage Room: £8,000/wk relief (and £0 when borrowerWagePw is 0)
+  const wageRoom = buildProjectedWageRoomSummary({
+    players: squad,
+    saveDate,
+    wagePayrollWeekly: 20000,
+    wageBudgetWeekly: 22000,
+  });
+  assert.equal(wageRoom.expiringCount, 1);
+  assert.equal(wageRoom.expiringReliefWeekly, 8000);
+  assert.equal(wageRoom.projectedWageRoomWeekly, 10000);
+
+  const zeroCostWageRoom = buildProjectedWageRoomSummary({
+    players: [
+      permanentStriker,
+      {
+        ...loanInStriker,
+        loanDetails: {
+          ...loanInStriker.loanDetails!,
+          borrowerWagePw: 0,
+          wageSharePct: 0,
+        },
+      },
+    ],
+    saveDate,
+    wagePayrollWeekly: 20000,
+    wageBudgetWeekly: 22000,
+  });
+  assert.equal(zeroCostWageRoom.expiringCount, 1);
+  assert.equal(zeroCostWageRoom.expiringReliefWeekly, 0);
+  assert.equal(zeroCostWageRoom.expiringMissingWageCount, 0);
+
+  // 3. Contract Expiry Centre: incoming loan is excluded (never suggestedDecision: 'renew')
+  const centre = buildContractExpiryCentre({
+    players: audit.playerAdvice,
+    staff: [],
+    saveDate,
+  });
+  assert.equal(centre.playerCount, 0);
+  assert.equal(centre.rows.length, 0);
+
+  // 4. Three-tier tactical depth: includes active incoming loan striker
+  const depth = buildThreeTierSquadDepth(squad);
+  const stDepth = depth.rows.find((r) => r.code === 'ST')!;
+  assert.equal(stDepth.totalOptions, 2);
+  assert.ok(
+    stDepth.firstChoice?.name === 'Borrowed Striker' || stDepth.backup?.name === 'Borrowed Striker',
+    'Loan-in striker should be included in 3-tier ST depth',
+  );
+});
+
+test('R397: contractExpiryHelper and mobileClubHomeSummary never mislabel incoming loans as out on loan', () => {
+  const saveDate = '15/01/2028';
+  const permanentExpiring = makePlayer({
+    id: 'perm-exp',
+    name: 'Permanent Expiring',
+    expires: '30/06/2028',
+    onLoan: false,
+  });
+  const loanInExpiring = makePlayer({
+    id: 'loan-exp',
+    name: 'Loaned In Expiring',
+    expires: '30/06/2030',
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Parent FC',
+      parentClubUid: 7,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 5,
+      parentWagePw: 4000,
+      borrowerWagePw: 2000,
+      wageSharePct: 50,
+    },
+  });
+
+  assert.equal(resolvePlayerContractMonthsLeft(loanInExpiring, saveDate), 5);
+
+  const counts = countExpiringPlayerContracts([permanentExpiring, loanInExpiring], saveDate, 12);
+  assert.equal(counts.allClubCount, 1);
+  assert.equal(counts.seniorCount, 1);
+  assert.equal(counts.onLoanCount, 1);
+
+  const home = buildMobileClubHomeSummary({
+    hydrated: null,
+    players: [permanentExpiring, loanInExpiring],
+    matches: [],
+    staff: [],
+    saveDate,
+  });
+  const alert = home.alerts.find((a) => a.id === 'contracts');
+  assert.ok(alert);
+  assert.doesNotMatch(alert.detail, /out on loan/i);
+  assert.match(alert.detail, /1 loaned in/i);
+});

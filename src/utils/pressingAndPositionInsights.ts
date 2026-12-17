@@ -11,6 +11,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { PlayerMatchRating } from '../types/fmSave';
 import { MISSING_VALUE } from './displayValue';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { isActiveClubPlayer } from './loanSemantics';
 
 export interface PressingLeaderRow {
   playerId: string;
@@ -49,8 +50,9 @@ function round1(val: number): number {
 }
 
 /**
- * Ranks active outfield squad players by real fmsave 0.16.0 pressing intensity (`pressuresPer90`).
- * Excludes goalkeepers, loaned-out players, and anyone without decoded pressing counts.
+ * Ranks active outfield squad players (including active incoming loans) by real
+ * fmsave 0.16.0 pressing intensity (`pressuresPer90`).
+ * Excludes goalkeepers, trialists, and anyone without decoded pressing counts.
  */
 export function buildSquadPressingLeaderboard(
   players: PlayerRecord[],
@@ -59,7 +61,7 @@ export function buildSquadPressingLeaderboard(
   const candidates: PressingLeaderRow[] = [];
 
   for (const p of players) {
-    if (p.onLoan) continue;
+    if (!isActiveClubPlayer(p)) continue;
     if (isGoalkeeperPlayer(p)) continue;
     const attempted = p.pressuresAttempted;
     const per90 = p.pressuresPer90;

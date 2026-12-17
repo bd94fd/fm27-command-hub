@@ -20,12 +20,24 @@ import {
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
 import { projectFinanceScenario } from './financeScenarios';
+import {
+  isActiveClubPlayer,
+  resolveClubWeeklyWageShare,
+  resolveIncomingLoanMonthsLeft,
+} from './loanSemantics';
 
 export interface ProjectedWageRoomInput {
   players: ReadonlyArray<
     Pick<
       PlayerRecord,
-      'id' | 'name' | 'wagePw' | 'expires' | 'contractExpiryMonths' | 'onTrial' | 'onLoan'
+      | 'id'
+      | 'name'
+      | 'wagePw'
+      | 'expires'
+      | 'contractExpiryMonths'
+      | 'onTrial'
+      | 'onLoan'
+      | 'loanDetails'
     >
   >;
   saveDate?: string | null;
@@ -87,23 +99,26 @@ export function buildProjectedWageRoomSummary(
   const earners: ExpiringLeaverWageItem[] = [];
 
   for (const p of input.players) {
-    // Trialists are not on club payroll; loaned-out players are excluded from expiring payroll relief.
-    if (p.onTrial === true || p.onLoan === true) continue;
-    const monthsLeft = resolvePlayerContractMonthsLeft(p, input.saveDate);
+    // Trialists are not on club payroll; active incoming loans expire off payroll when their loan ends.
+    if (!isActiveClubPlayer(p)) continue;
+    const monthsLeft =
+      resolveIncomingLoanMonthsLeft(p) ?? resolvePlayerContractMonthsLeft(p, input.saveDate);
     if (monthsLeft === null || monthsLeft > maxMonths) continue;
 
     expiringCount += 1;
-    const wage = typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : 0;
-    if (wage > 0) {
+    const wage = resolveClubWeeklyWageShare(p);
+    if (wage !== null) {
       expiringKnownWageCount += 1;
-      expiringReliefWeekly += wage;
-      earners.push({
-        id: p.id,
-        name: p.name,
-        wagePw: wage,
-        wageLabel: formatWeeklyAmount(wage, currencySymbol),
-        monthsLeft,
-      });
+      if (wage > 0) {
+        expiringReliefWeekly += wage;
+        earners.push({
+          id: p.id,
+          name: p.name,
+          wagePw: wage,
+          wageLabel: formatWeeklyAmount(wage, currencySymbol),
+          monthsLeft,
+        });
+      }
     } else {
       expiringMissingWageCount += 1;
     }

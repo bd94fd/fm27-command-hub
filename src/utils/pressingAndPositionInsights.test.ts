@@ -100,7 +100,7 @@ function mkHighPressTactic(): LastMatchTacticBlueprint {
   } as unknown as LastMatchTacticBlueprint;
 }
 
-test('R113: buildSquadPressingLeaderboard ranks outfielders, excludes GK/loaned/missing, and formats Analyst summary', () => {
+test('R113/R397: buildSquadPressingLeaderboard ranks outfielders including active incoming loans, excludes GK/trialists/missing, and formats Analyst summary', () => {
   const empty = buildSquadPressingLeaderboard([mkPlayer({ id: 'p0' })]);
   assert.equal(empty.rows.length, 0);
   assert.equal(empty.teamAvgPressuresPer90, null);
@@ -117,12 +117,23 @@ test('R113: buildSquadPressingLeaderboard ranks outfielders, excludes GK/loaned/
       pressureSuccessPct: 83,
     }),
     mkPlayer({
-      id: 'loan1',
-      name: 'Loaned Out',
+      id: 'trial1',
+      name: 'Trialist Mid',
       position: 'CM',
-      onLoan: true,
+      onTrial: true,
       pressuresAttempted: 80,
       pressuresCompleted: 40,
+      pressuresPer90: 14.0,
+      pressureSuccessPct: 50,
+    }),
+    mkPlayer({
+      id: 'loan1',
+      name: 'Loaned In Presser',
+      position: 'CM',
+      onLoan: true,
+      minutes: 540,
+      pressuresAttempted: 72,
+      pressuresCompleted: 36,
       pressuresPer90: 12.0,
       pressureSuccessPct: 50,
     }),
@@ -159,18 +170,19 @@ test('R113: buildSquadPressingLeaderboard ranks outfielders, excludes GK/loaned/
   ];
 
   const board = buildSquadPressingLeaderboard(players);
-  assert.equal(board.totalPlayersWithData, 3);
-  assert.equal(board.rows[0].name, 'Mbey Epolo');
-  assert.equal(board.rows[1].name, 'Quinten Boudry');
-  assert.equal(board.rows[2].name, 'Brendan Schoonbaert');
-  assert.equal(board.teamAvgPressuresPer90, 5.7);
+  assert.equal(board.totalPlayersWithData, 4);
+  assert.equal(board.rows[0].name, 'Loaned In Presser');
+  assert.equal(board.rows[1].name, 'Mbey Epolo');
+  assert.equal(board.rows[2].name, 'Quinten Boudry');
+  assert.equal(board.rows[3].name, 'Brendan Schoonbaert');
+  assert.equal(board.teamAvgPressuresPer90, 7.1);
   assert.equal(board.teamAvgSuccessPct, 51);
-  assert.match(board.headline, /Mbey Epolo leads the press at 9\.0\/90 \(56% won\)/);
+  assert.match(board.headline, /Loaned In Presser leads the press at 12\.0\/90 \(50% won\)/);
 
   const analystLine = formatSquadPressingForAnalyst(board);
   assert.ok(analystLine);
-  assert.match(analystLine, /PRESSING LEADERS \(3 outfielders · avg 5\.7\/90, 51% won\)/);
-  assert.match(analystLine, /1\. Mbey Epolo \(ST\) 9\.0\/90 \(56%\)/);
+  assert.match(analystLine, /PRESSING LEADERS \(4 outfielders · avg 7\.1\/90, 51% won\)/);
+  assert.match(analystLine, /1\. Loaned In Presser \(CM\) 12\.0\/90 \(50%\)/);
 });
 
 test('R113: buildPlayVsInstructionsReport adds Pressing Execution check when squad pressing data is decoded', () => {
