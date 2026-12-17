@@ -129,14 +129,30 @@ if (fs.existsSync(assetsDir)) {
     }
     return [...visited];
   };
+  const indexChunk = assetJsNames.find((name) => name.startsWith('index-'));
+  const entryClosure = new Set(indexChunk ? getClosure(indexChunk) : []);
+
+  for (const retiredPrefix of ['shared-lazy-analysis-engines-', 'shared-lazy-sheets-']) {
+    const retired = assetJsNames.find((name) => name.startsWith(retiredPrefix));
+    if (retired) {
+      violations.push(`retired coupled manual chunk reappeared: ${retired}`);
+    }
+  }
+
   const sharedLazyUiChunk = assetJsNames.find((name) => name.startsWith('shared-lazy-ui-'));
   if (sharedLazyUiChunk) {
     const forbiddenInUi = [
       /^shared-lazy-core-utils-/,
       /^shared-lazy-analysis-engines-/,
+      /^shared-lazy-report-export-/,
+      /^shared-lazy-recruitment-engines-/,
+      /^shared-lazy-player-analytics-/,
+      /^shared-lazy-compare-/,
+      /^shared-lazy-sheets-/,
       /^shared-lazy-tactics-data-/,
       /^shared-lazy-save-utils-/,
       /^shared-lazy-finances-staff-/,
+      /^offlineBriefingEngine-/,
       /^squadViewHelpers-/,
       /^transferAudit-/,
       /^fm27-roles-data-/,
@@ -151,6 +167,208 @@ if (fs.existsSync(assetsDir)) {
       violations.push(
         `shared-lazy-ui transitive closure pulled domain chunks: ${leaked.join(', ')}`,
       );
+    }
+  }
+
+  const OVERLAY_CHUNK_PATTERNS = [
+    /^BackupRestoreConfirmModal-/,
+    /^ShareReportModal-/,
+    /^StaffDetailModal-/,
+    /^CommandPaletteModal-/,
+    /^MobileMoreSheet-/,
+  ];
+  const LIGHTWEIGHT_OVERLAY_MAX_INC_BYTES = 50 * 1024;
+  const LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE = [
+    /^offlineBriefingEngine-/,
+    /^shared-lazy-compare-/,
+    /^shared-lazy-sheets-/,
+    /^shared-lazy-analysis-engines-/,
+    /^shared-lazy-report-export-/,
+    /^shared-lazy-recruitment-engines-/,
+    /^shared-lazy-player-analytics-/,
+    /^shared-lazy-core-utils-/,
+    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-finances-staff-/,
+    /^squadViewHelpers-/,
+    /^transferAudit-/,
+    /^fm27-roles-data-/,
+  ];
+
+  const closureGuards = [
+    {
+      label: 'overlay: BackupRestoreConfirmModal',
+      prefix: 'BackupRestoreConfirmModal-',
+      maxIncrementalGzipBytes: LIGHTWEIGHT_OVERLAY_MAX_INC_BYTES,
+      forbidden: [
+        ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
+        ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('BackupRestoreConfirmModal-')),
+      ],
+    },
+    {
+      label: 'overlay: MobileMoreSheet',
+      prefix: 'MobileMoreSheet-',
+      maxIncrementalGzipBytes: LIGHTWEIGHT_OVERLAY_MAX_INC_BYTES,
+      forbidden: [
+        ...LIGHTWEIGHT_OVERLAY_FORBIDDEN_BASE,
+        ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('MobileMoreSheet-')),
+      ],
+    },
+    {
+      label: 'overlay: ShareReportModal',
+      prefix: 'ShareReportModal-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('ShareReportModal-')),
+      ],
+    },
+    {
+      label: 'overlay: StaffDetailModal',
+      prefix: 'StaffDetailModal-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('StaffDetailModal-')),
+      ],
+    },
+    {
+      label: 'overlay: CommandPaletteModal',
+      prefix: 'CommandPaletteModal-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        ...OVERLAY_CHUNK_PATTERNS.filter((re) => !re.test('CommandPaletteModal-')),
+      ],
+    },
+    {
+      label: 'tab: TacticalWarRoom',
+      prefix: 'TacticalWarRoom-',
+      forbidden: [/^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'tab: RecruitmentWorkspace',
+      prefix: 'RecruitmentWorkspace-',
+      forbidden: [/^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'tab: SquadAnalyticsTable',
+      prefix: 'SquadAnalyticsTable-',
+      forbidden: [/^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'tab: SquadAnalyticsView',
+      prefix: 'SquadAnalyticsView-',
+      forbidden: [/^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'tab: PlayerDetailModal',
+      prefix: 'PlayerDetailModal-',
+      forbidden: [/^offlineBriefingEngine-/, ...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'tab: MatchLogArchive',
+      prefix: 'MatchLogArchive-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-core-utils-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        /^shared-lazy-compare-/,
+        /^shared-lazy-tactics-data-/,
+        /^shared-lazy-finances-staff-/,
+        /^squadViewHelpers-/,
+        /^transferAudit-/,
+        /^fm27-roles-data-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: offlineBriefingEngine',
+      prefix: 'offlineBriefingEngine-',
+      forbidden: [...OVERLAY_CHUNK_PATTERNS],
+    },
+    {
+      label: 'util: shared-lazy-report-export',
+      prefix: 'shared-lazy-report-export-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        /^shared-lazy-compare-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: shared-lazy-recruitment-engines',
+      prefix: 'shared-lazy-recruitment-engines-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-player-analytics-/,
+        /^shared-lazy-compare-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: shared-lazy-player-analytics',
+      prefix: 'shared-lazy-player-analytics-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-compare-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+    {
+      label: 'util: shared-lazy-compare',
+      prefix: 'shared-lazy-compare-',
+      forbidden: [
+        /^offlineBriefingEngine-/,
+        /^shared-lazy-report-export-/,
+        /^shared-lazy-recruitment-engines-/,
+        /^shared-lazy-player-analytics-/,
+        ...OVERLAY_CHUNK_PATTERNS,
+      ],
+    },
+  ];
+
+  for (const guard of closureGuards) {
+    const chunk = assetJsNames.find((name) => name.startsWith(guard.prefix));
+    if (!chunk) {
+      violations.push(`expected standalone lazy chunk matching ${guard.prefix}*.js in dist/assets`);
+      continue;
+    }
+    const closure = getClosure(chunk);
+    const totalGzip = closure.reduce((sum, name) => sum + gzipBytes(path.join(assetsDir, name)), 0);
+    const incremental = closure.filter((name) => !entryClosure.has(name));
+    const incGzip = incremental.reduce(
+      (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+      0,
+    );
+    const limitSuffix = guard.maxIncrementalGzipBytes
+      ? ` / ${format(guard.maxIncrementalGzipBytes, 'bytes')} inc`
+      : '';
+    console.log(
+      `${guard.label.padEnd(38)} ${format(incGzip, 'bytes').padStart(10)} inc (${incremental.length} ch) · ${format(totalGzip, 'bytes')} total (${closure.length} ch)${limitSuffix}`,
+    );
+    if (guard.maxIncrementalGzipBytes && incGzip > guard.maxIncrementalGzipBytes) {
+      violations.push(
+        `${guard.label} incremental closure ${format(incGzip, 'bytes')} exceeds budget ${format(guard.maxIncrementalGzipBytes, 'bytes')}`,
+      );
+    }
+    const leaked = closure.filter((name) => guard.forbidden.some((re) => re.test(name)));
+    if (leaked.length > 0) {
+      violations.push(`${guard.label} transitive closure leaked chunks: ${leaked.join(', ')}`);
     }
   }
 }

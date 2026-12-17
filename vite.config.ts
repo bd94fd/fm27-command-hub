@@ -332,6 +332,7 @@ for arg in sys.argv[1:]:
                     'flag',
                     'folder-open',
                     'funnel',
+                    'funnel-x',
                     'git-branch',
                     'git-compare',
                     'house',
@@ -342,6 +343,7 @@ for arg in sys.argv[1:]:
                     'link-horizontal',
                     'list-ordered',
                     'list-plus',
+                    'lock',
                     'message-square-quote',
                     'network',
                     'pause',
@@ -352,6 +354,7 @@ for arg in sys.argv[1:]:
                     'printer',
                     'rotate-ccw-clock',
                     'send',
+                    'share',
                     'shield',
                     'shield-check',
                     'shield-exclamation-point',
@@ -375,6 +378,7 @@ for arg in sys.argv[1:]:
                     'users',
                     'wallet',
                     'wifi',
+                    'wifi-off',
                     'wrench',
                     'zap',
                   ]);
@@ -389,7 +393,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan|crossTabSync))\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -417,7 +421,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -459,7 +463,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|fmFileImporter)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -469,15 +473,41 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-analysis-engines',
+                debugName: 'shared-lazy-report-export',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|seasonRecapAwards|cardIntelligenceEngine|progressionDiff|offlineBriefingEngine|reportExport|reportDelivery|loanWatch)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:reportExport|reportDelivery)\.ts$/.test(moduleId)
+                  ) {
+                    return 'shared-lazy-report-export';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-recruitment-engines',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch)\.ts$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-analysis-engines';
+                    return 'shared-lazy-recruitment-engines';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-player-analytics',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:cardIntelligenceEngine|progressionDiff|seasonRecapAwards)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-player-analytics';
                   }
                   return null;
                 },
@@ -487,7 +517,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:fm27AttributeRegistry|mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary|listboxKeyboard)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:fm27AttributeRegistry|mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|metaScoreMetadata|playerCopyCatalog|squadPoolSummary|listboxKeyboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -511,15 +541,15 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-sheets',
+                debugName: 'shared-lazy-compare',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:BackupRestoreConfirmModal|ShareReportModal|StaffDetailModal|CommandPaletteModal|MobileMoreSheet)\.tsx|components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/](?:paletteSearch|mobileNavHelpers|playerComparisonEngine|shortlistShareBuilder)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/]playerComparisonEngine\.ts)$/.test(
                       moduleId,
                     )
                   ) {
-                    return 'shared-lazy-sheets';
+                    return 'shared-lazy-compare';
                   }
                   return null;
                 },
@@ -571,7 +601,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets|fmfShortlistExporter)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -604,6 +634,34 @@ for arg in sys.argv[1:]:
                     )
                   ) {
                     return 'lazy-analyst-panels';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-analyst-payload',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]utils[\\/](?:analystPayload|tacticalAnalystContext)\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-analyst-payload';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-backup-transfer',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:services[\\/]fmBackup\.ts|utils[\\/]companionStores\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-backup-transfer';
                   }
                   return null;
                 },
