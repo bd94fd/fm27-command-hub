@@ -17,21 +17,8 @@ import { formatWeeklyAmount } from './moneyFormat';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
 import { countMissingNonBoardStaffRoles } from './staffStandardRoles';
 import { countExpiringPlayerContracts } from './contractExpiryHelper';
+import { parseFmDate } from './fmDate';
 import { CANONICAL_LABELS } from './sectionLabels';
-
-function parseDmyOrIsoDate(raw?: string | null): Date | null {
-  const s = (raw || '').trim();
-  if (!s) return null;
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    return new Date(Date.UTC(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1])));
-  }
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
-  }
-  return null;
-}
 
 export interface HomeRecentFormItem {
   id: string;
@@ -196,12 +183,12 @@ export function buildMobileClubHomeSummary({
   // 4. Club backroom staff alerts: expiring contracts (<= 190 days), missing non-board roles, and overloaded coaches.
   // Never count global Job Centre listings (other clubs' vacancies) as this club's own vacancies.
   if (staff.length > 0) {
-    const refDate = parseDmyOrIsoDate(saveDate);
+    const refDate = parseFmDate(saveDate, { allowBareYear: false });
     let expiringStaffCount = 0;
     if (refDate) {
       const refMs = refDate.getTime();
       for (const member of staff) {
-        const expDate = parseDmyOrIsoDate(member.expires);
+        const expDate = parseFmDate(member.expires);
         if (!expDate) continue;
         const days = Math.round((expDate.getTime() - refMs) / 86_400_000);
         if (days >= -30 && days <= 190) {

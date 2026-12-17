@@ -1,6 +1,7 @@
 import { PlayerRecord } from '../types/fm27';
 import { clampAttributeValue, type RecruitmentTarget } from '../types/fmSave';
 import { inferFm27Roles } from './fm27RoleMatcher';
+import { parseFmDate } from './fmDate';
 import { normalizePlayerName } from './displayValue';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -1036,42 +1037,13 @@ function buildImportedTargetUid(name: string): number {
   return -(100_000 + positiveBucket);
 }
 
-function parseDmyOrIsoDate(raw: string | null | undefined): Date | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === '-' || trimmed === '—') return null;
-
-  const dmy = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](20\d{2})$/);
-  if (dmy) {
-    const day = Number(dmy[1]);
-    const month = Number(dmy[2]);
-    const year = Number(dmy[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
-  }
-
-  const iso = trimmed.match(/^(20\d{2})[/-](\d{1,2})[/-](\d{1,2})$/);
-  if (iso) {
-    const year = Number(iso[1]);
-    const month = Number(iso[2]);
-    const day = Number(iso[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
-  }
-
-  const parsed = Date.parse(trimmed);
-  return Number.isFinite(parsed) ? new Date(parsed) : null;
-}
-
 function estimateContractExpiryMonths(
   expires: string | undefined,
   referenceDate?: string | null,
 ): number {
-  const expiryDate = parseDmyOrIsoDate(expires);
+  const expiryDate = parseFmDate(expires);
   if (!expiryDate) return 0;
-  const ref = parseDmyOrIsoDate(referenceDate) ?? new Date();
+  const ref = parseFmDate(referenceDate, { allowBareYear: false }) ?? new Date();
   const months =
     (expiryDate.getUTCFullYear() - ref.getUTCFullYear()) * 12 +
     (expiryDate.getUTCMonth() - ref.getUTCMonth());
