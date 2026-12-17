@@ -1,0 +1,486 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { makeComponentPlayer } from '../../test/componentFixtures';
+import { CompareTrayProvider } from '../../context/CompareTrayContext';
+import type { ShortlistRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type {
+  ShortlistAuditSummary,
+  ShortlistTargetAdvice,
+} from '../../utils/shortlistAdviceEngine';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../../utils/feedbackBus';
+import { ShortlistView } from './ShortlistView';
+
+function makeTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
+): RecruitmentTarget {
+  return {
+    age: 23,
+    nationality: 'Belgium',
+    currentClub: 'Cercle Brugge',
+    currentWagePw: 1400,
+    transferValue: 300_000,
+    demandedWageEur: 1400,
+    contractExpiryMonths: 18,
+    isFreeAgent: false,
+    personality: 'Resolute',
+    secondaryPositions: [],
+    attributes: {
+      passing: 15,
+      vision: 15,
+      firstTouch: 14,
+      decisions: 14,
+      stamina: 14,
+      tackling: 13,
+    },
+    ...overrides,
+  };
+}
+
+function makeAdvice(
+  target: RecruitmentTarget,
+  overrides: Partial<ShortlistTargetAdvice> = {},
+): ShortlistTargetAdvice {
+  return {
+    target,
+    syntheticPlayer: makeComponentPlayer({
+      id: String(target.uid),
+      uid: target.uid,
+      name: target.name,
+      position: target.primaryPosition,
+      age: target.age,
+      nation: target.nationality,
+      wagePw: target.currentWagePw ?? 1200,
+    }),
+    bucketCode: 'CM',
+    exactSlot: 'MC',
+    tier: 'direct_xi_upgrade',
+    tierLabel: 'Direct XI Upgrade',
+    badgeTone: 'emerald',
+    priorityScore: 88,
+    isActionable: true,
+    bestIpRole: 'Deep-Lying Playmaker',
+    bestOopRole: 'Pressing Central Midfielder',
+    ipRoleFitPct: 84,
+    oopRoleFitPct: 79,
+    dnaFitPct: 82,
+    archetypeName: 'Tempo Controller',
+    archetypeScore: 83,
+    targetIncumbent: null,
+    incumbentRoleLabel: 'First-Team Starter',
+    comparison: null,
+    footballDelta: 4.5,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'cash_fee',
+      estimatedFee: 300_000,
+      feeLabel: '£300K',
+      expectedWagePw: 1400,
+      netWeeklyWageDelta: -150,
+      budgetSummary: 'Fits within transfer and wage budgets',
+      whenViableNote: null,
+    },
+    character: {
+      modifier: 3,
+      personalityLabel: 'Resolute',
+      positiveSignals: ['Resolute'],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: 'Immediate upgrade in central midfield',
+    howFitsNow: 'Steps straight into the starting XI.',
+    howFitsFuture: 'Prime years ahead.',
+    whyUpgradeOrHold: 'Stronger passing and composure.',
+    dealStructureAdvice: 'Cash fee within remaining budget.',
+    ...overrides,
+  };
+}
+
+function makeAudit(items: ShortlistTargetAdvice[]): ShortlistAuditSummary {
+  const byBucketCode: ShortlistAuditSummary['byBucketCode'] = {
+    GK: [],
+    RB: [],
+    CB: [],
+    LB: [],
+    DM: [],
+    CM: [],
+    AM: [],
+    W: [],
+    ST: [],
+  };
+  for (const item of items) {
+    byBucketCode[item.bucketCode].push(item);
+  }
+  return {
+    items,
+    directUpgrades: items.filter((i) => i.tier === 'direct_xi_upgrade'),
+    gapFillersNow: items.filter((i) => i.tier === 'fills_gap_now'),
+    cheaperBackups: items.filter((i) => i.tier === 'cheaper_squad_upgrade'),
+    futureSuccessors: items.filter((i) => i.tier === 'future_succession'),
+    budgetBlocked: items.filter((i) => i.tier === 'monitor_budget_blocked'),
+    belowLevel: items.filter((i) => i.tier === 'below_squad_level'),
+    actionableCount: items.filter((i) => i.isActionable).length,
+    bySquadPlayerId: {},
+    byBucketCode,
+    loanViableTargets: items.filter((i) => i.budget.dealRoute === 'loan_option'),
+  };
+}
+
+function buildFixtures() {
+  const cmTarget = makeTarget({
+    uid: 4101,
+    name: 'Callum Vance',
+    primaryPosition: 'M (C)',
+    age: 24,
+    nationality: 'England',
+    currentClub: 'Exeter City',
+    contractExpiryMonths: 14,
+  });
+  const freeAgentStriker = makeTarget({
+    uid: 4102,
+    name: 'Matteo Rossi',
+    primaryPosition: 'ST (C)',
+    age: 21,
+    nationality: 'Italy',
+    currentClub: '',
+    isFreeAgent: true,
+    transferValue: 0,
+    contractExpiryMonths: 0,
+  });
+  const loanKeeper = makeTarget({
+    uid: 4103,
+    name: 'Noah Lindholm',
+    primaryPosition: 'GK',
+    age: 20,
+    nationality: 'Sweden',
+    currentClub: 'Malmo FF',
+    contractExpiryMonths: 24,
+  });
+
+  const cmAdvice = makeAdvice(cmTarget, {
+    bucketCode: 'CM',
+    exactSlot: 'MC',
+    tier: 'direct_xi_upgrade',
+    tierLabel: 'Direct XI Upgrade',
+    priorityScore: 91,
+    footballDelta: 5.2,
+    headline: 'Controls midfield tempo',
+  });
+  const strikerAdvice = makeAdvice(freeAgentStriker, {
+    bucketCode: 'ST',
+    exactSlot: 'STC',
+    tier: 'fills_gap_now',
+    tierLabel: 'Fills Gap Now',
+    badgeTone: 'sky',
+    priorityScore: 84,
+    footballDelta: 3.1,
+    bestIpRole: 'Channel Forward',
+    ipRoleFitPct: 81,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'free_agent',
+      estimatedFee: 0,
+      feeLabel: 'Free',
+      expectedWagePw: 950,
+      netWeeklyWageDelta: -300,
+      budgetSummary: 'Free transfer within wage cap',
+      whenViableNote: null,
+    },
+    headline: 'Free-agent striker depth',
+  });
+  const keeperAdvice = makeAdvice(loanKeeper, {
+    bucketCode: 'GK',
+    exactSlot: 'GK',
+    tier: 'future_succession',
+    tierLabel: 'Future U23',
+    badgeTone: 'amber',
+    priorityScore: 76,
+    footballDelta: 1.4,
+    bestIpRole: 'Ball-Playing Goalkeeper',
+    ipRoleFitPct: 78,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'loan_option',
+      estimatedFee: 0,
+      feeLabel: 'Loan',
+      expectedWagePw: 800,
+      netWeeklyWageDelta: -400,
+      budgetSummary: 'Loan cover available',
+      whenViableNote: null,
+    },
+    headline: 'Loan goalkeeper cover',
+  });
+
+  const squadPlayer = makeComponentPlayer({
+    id: 'sq-410',
+    uid: 99410,
+    name: 'Bram Maes',
+    position: 'D (C)',
+    age: 25,
+    nation: 'Belgium',
+    status: 'Starter',
+    ipRole: 'Ball-Playing Centre-Back',
+    personality: 'Model Citizen',
+    wagePw: 1800,
+    expires: '30/06/2029',
+    notes: 'Club captain and aerial leader',
+  });
+
+  const customShortlist: ShortlistRecord = {
+    id: 'sl-custom-1',
+    name: 'Summer Priority',
+    description: 'Mixed targets and managed squad benchmark',
+    playerIds: ['4101', 'sq-410'],
+    createdAt: '2026-06-01T00:00:00.000Z',
+  };
+
+  return {
+    cmTarget,
+    freeAgentStriker,
+    loanKeeper,
+    cmAdvice,
+    strikerAdvice,
+    keeperAdvice,
+    squadPlayer,
+    customShortlist,
+    audit: makeAudit([cmAdvice, strikerAdvice, keeperAdvice]),
+  };
+}
+
+describe('ShortlistView interactive DOM tests (R410)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    __resetFeedbackBusForTests();
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    __resetFeedbackBusForTests();
+    harness.cleanup();
+  });
+
+  test('filters by tier chips, position dropdown, and search input, and sorts visible cards', async () => {
+    const fx = buildFixtures();
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={fx.audit}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    const getRenderedNames = () =>
+      Array.from(harness.document.querySelectorAll('article h3 button')).map((el) =>
+        el.textContent?.trim(),
+      );
+
+    // All three targets render initially
+    assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
+
+    // Filter by Free Agents chip -> only Matteo Rossi
+    fireEvent.click(screen.getByText(/Free Agents \(1\)/));
+    assert.deepEqual(getRenderedNames(), ['Matteo Rossi']);
+
+    // Filter by Loans chip -> only Noah Lindholm
+    fireEvent.click(screen.getByText(/Loans \(1\)/));
+    assert.deepEqual(getRenderedNames(), ['Noah Lindholm']);
+
+    // Return to All chip -> all three visible again
+    fireEvent.click(screen.getByText(/^All \(3\)$/));
+    assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
+
+    // Filter by Position dropdown -> GK shows only Noah Lindholm, then reset to ALL
+    const posSelect = screen.getByLabelText('Filter shortlist by position') as HTMLSelectElement;
+    fireEvent.change(posSelect, { target: { value: 'GK' } });
+    assert.deepEqual(getRenderedNames(), ['Noah Lindholm']);
+    fireEvent.change(posSelect, { target: { value: 'ALL' } });
+    assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
+
+    // Sort by age ascending and verify card order changes (20 -> 21 -> 24)
+    const sortSelect = screen.getByLabelText('Sort shortlist targets') as HTMLSelectElement;
+    fireEvent.change(sortSelect, { target: { value: 'age' } });
+    assert.deepEqual(getRenderedNames(), ['Noah Lindholm', 'Matteo Rossi', 'Callum Vance']);
+
+    // Toggle sort direction to descending (24 -> 21 -> 20)
+    const dirBtn = screen.getByLabelText(/Sort Age/i);
+    fireEvent.click(dirBtn);
+    assert.deepEqual(getRenderedNames(), ['Callum Vance', 'Matteo Rossi', 'Noah Lindholm']);
+
+    // Search narrows down to matching player
+    const searchInput = screen.getByLabelText('Search shortlist targets');
+    fireEvent.change(searchInput, { target: { value: 'Callum' } });
+    assert.deepEqual(getRenderedNames(), ['Callum Vance']);
+  });
+
+  test('supports bulk row selection, BulkSelectionBar actions, and selected/active in-game CSV export via adviceToCsvRow', async () => {
+    const fx = buildFixtures();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    const bulkPinned: RecruitmentTarget[][] = [];
+    const addedToCompare: RecruitmentTarget[] = [];
+    const addedToShortlist: Array<{ shortlistId: string; ids: readonly string[] }> = [];
+
+    try {
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            shortlists={[fx.customShortlist]}
+            players={[fx.squadPlayer]}
+            clubName="KVV Zelzate"
+            onSetTargetsTrackedBulk={(targets) => bulkPinned.push([...targets])}
+            onAddPlayersToShortlist={(shortlistId, ids) =>
+              addedToShortlist.push({ shortlistId, ids })
+            }
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={(target) => addedToCompare.push(target)}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Export all active in-game shortlist targets via handleExportActiveCsv
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      assert.equal(harness.downloads.entries.length, 1);
+      const activeDownload = harness.downloads.entries[0];
+      assert.match(activeDownload.filename, /^fm27-shortlist-kvv-zelzate.*\.csv$/);
+      const activeCsv = await activeDownload.readText();
+      assert.ok(activeCsv.includes('Callum Vance'));
+      assert.ok(activeCsv.includes('Matteo Rossi'));
+      assert.ok(activeCsv.includes('Free Agent'));
+      assert.ok(activeCsv.includes('14m'));
+      assert.ok(activeCsv.includes('Controls midfield tempo'));
+      assert.equal(feedbackMessages.at(-1)?.tone, 'success');
+      assert.match(feedbackMessages.at(-1)?.text ?? '', /Exported 3 targets to CSV/);
+
+      // Select two targets via checkboxes -> BulkSelectionBar appears
+      fireEvent.click(screen.getByLabelText('Select Callum Vance'));
+      fireEvent.click(screen.getByLabelText('Select Matteo Rossi'));
+      assert.ok(screen.getByText('2 selected'));
+
+      // Export only selected targets via handleExportSelectedCsv
+      fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
+      assert.equal(harness.downloads.entries.length, 2);
+      const selectedDownload = harness.downloads.entries[1];
+      assert.match(selectedDownload.filename, /^fm27-shortlist-selected-kvv-zelzate.*\.csv$/);
+      const selectedCsv = await selectedDownload.readText();
+      assert.ok(selectedCsv.includes('Callum Vance'));
+      assert.ok(selectedCsv.includes('Matteo Rossi'));
+      assert.equal(selectedCsv.includes('Noah Lindholm'), false);
+      assert.match(feedbackMessages.at(-1)?.text ?? '', /Exported 2 selected targets to CSV/);
+
+      // Bulk add to compare tray
+      fireEvent.click(screen.getByRole('button', { name: /\+ Compare/i }));
+      assert.deepEqual(
+        addedToCompare.map((t) => t.name),
+        ['Callum Vance', 'Matteo Rossi'],
+      );
+
+      // Bulk Pin the selected targets (clears selection afterwards)
+      fireEvent.click(screen.getByRole('button', { name: /Pin All/i }));
+      assert.equal(bulkPinned.length, 1);
+      assert.deepEqual(
+        bulkPinned[0].map((t) => t.name),
+        ['Callum Vance', 'Matteo Rossi'],
+      );
+
+      // Verify download failure surfaces error toast
+      harness.downloads.setShouldFail(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+      assert.equal(feedbackMessages.at(-1)?.text, 'Could not download CSV in this browser.');
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('exports both adviceToCsvRow and squadPlayerToCsvRow rows from a custom shortlist', async () => {
+    const fx = buildFixtures();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+
+    try {
+      render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            shortlists={[fx.customShortlist]}
+            players={[fx.squadPlayer]}
+            clubName="KVV Zelzate"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      // Switch to custom shortlist "Summer Priority" (contains advice target 4101 + squad player sq-410)
+      fireEvent.click(screen.getByRole('button', { name: /Summer Priority/i }));
+
+      // Export all entries in custom shortlist
+      fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      assert.equal(harness.downloads.entries.length, 1);
+      const customDownload = harness.downloads.entries[0];
+      assert.match(customDownload.filename, /^fm27-shortlist-summer-priority.*\.csv$/);
+      const customCsv = await customDownload.readText();
+      // Advice row (Callum Vance)
+      assert.ok(customCsv.includes('Callum Vance'));
+      assert.ok(customCsv.includes('Deep-Lying Playmaker'));
+      // Squad player row (Bram Maes via squadPlayerToCsvRow)
+      assert.ok(customCsv.includes('Bram Maes'));
+      assert.ok(customCsv.includes('In-Squad'));
+      assert.ok(customCsv.includes('KVV Zelzate'));
+      assert.ok(customCsv.includes('Ball-Playing Centre-Back'));
+      assert.ok(customCsv.includes('Model Citizen'));
+      assert.ok(customCsv.includes('30/06/2029'));
+      assert.ok(customCsv.includes('Club captain and aerial leader'));
+      assert.equal(feedbackMessages.at(-1)?.tone, 'success');
+
+      // Select only the squad player entry and export selected CSV
+      fireEvent.click(screen.getByLabelText('Select Bram Maes'));
+      fireEvent.click(screen.getByRole('button', { name: 'Export Selected CSV' }));
+      assert.equal(harness.downloads.entries.length, 2);
+      const selectedCustomCsv = await harness.downloads.entries[1].readText();
+      assert.ok(selectedCustomCsv.includes('Bram Maes'));
+      assert.equal(selectedCustomCsv.includes('Callum Vance'), false);
+    } finally {
+      unsubscribe();
+    }
+  });
+});

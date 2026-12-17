@@ -110,6 +110,20 @@ export interface FetchStubController {
   reset: () => void;
 }
 
+export interface CapturedDownload {
+  filename: string;
+  href: string;
+  blob: Blob | null;
+  readText: () => Promise<string>;
+}
+
+export interface DownloadStubController {
+  entries: CapturedDownload[];
+  revokedUrls: string[];
+  setShouldFail: (fail: boolean) => void;
+  reset: () => void;
+}
+
 export interface ComponentTestHarness {
   env: DomTestEnv;
   window: Window & typeof globalThis;
@@ -119,6 +133,7 @@ export interface ComponentTestHarness {
   clipboard: ClipboardStubController;
   animationFrame: AnimationFrameStubController;
   fetchStub: FetchStubController;
+  downloads: DownloadStubController;
   cleanup: () => void;
   flushMicrotasks: (turns?: number) => Promise<void>;
 }
@@ -450,6 +465,77 @@ export function createComponentTestHarness(
     },
   };
 
+  // 6. Deterministic offline download stub (URL.createObjectURL / revokeObjectURL + a[download].click)
+  const downloadEntries: CapturedDownload[] = [];
+  const revokedUrls: string[] = [];
+  const blobsByObjectUrl = new Map<string, Blob>();
+  let nextBlobUrlId = 1;
+  let shouldFailDownload = false;
+
+  const origCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const origRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const stubCreateObjectURL = (obj: Blob | MediaSource): string => {
+    if (shouldFailDownload) {
+      throw new Error('Object URL creation disabled by test stub');
+    }
+    const url = `blob:fm27-test/${nextBlobUrlId}`;
+    nextBlobUrlId += 1;
+    if (obj instanceof Blob) {
+      blobsByObjectUrl.set(url, obj);
+    }
+    return url;
+  };
+  const stubRevokeObjectURL = (url: string): void => {
+    revokedUrls.push(url);
+  };
+  Object.defineProperty(URL, 'createObjectURL', {
+    value: stubCreateObjectURL,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    value: stubRevokeObjectURL,
+    configurable: true,
+    writable: true,
+  });
+
+  const anchorProto = win.HTMLAnchorElement.prototype;
+  const origAnchorClick = anchorProto.click;
+  Object.defineProperty(anchorProto, 'click', {
+    value: function (this: HTMLAnchorElement) {
+      if (this.download) {
+        const href = this.getAttribute('href') ?? this.href ?? '';
+        const blob = blobsByObjectUrl.get(href) ?? null;
+        downloadEntries.push({
+          filename: this.download,
+          href,
+          blob,
+          readText: async () => (blob ? blob.text() : ''),
+        });
+        return;
+      }
+      if (typeof origAnchorClick === 'function') {
+        origAnchorClick.call(this);
+      }
+    },
+    configurable: true,
+    writable: true,
+  });
+
+  const downloads: DownloadStubController = {
+    entries: downloadEntries,
+    revokedUrls,
+    setShouldFail: (fail: boolean) => {
+      shouldFailDownload = fail;
+    },
+    reset: () => {
+      downloadEntries.length = 0;
+      revokedUrls.length = 0;
+      blobsByObjectUrl.clear();
+      shouldFailDownload = false;
+    },
+  };
+
   let cleaned = false;
   const cleanup = () => {
     if (cleaned) return;
@@ -459,6 +545,18 @@ export function createComponentTestHarness(
       nativeClearTimeout(id);
     }
     pendingWinTimeouts.clear();
+    if (origCreateObjectURL) {
+      Object.defineProperty(URL, 'createObjectURL', origCreateObjectURL);
+    }
+    if (origRevokeObjectURL) {
+      Object.defineProperty(URL, 'revokeObjectURL', origRevokeObjectURL);
+    }
+    Object.defineProperty(anchorProto, 'click', {
+      value: origAnchorClick,
+      configurable: true,
+      writable: true,
+    });
+    blobsByObjectUrl.clear();
     try {
       rtlCleanup();
     } catch {
@@ -484,6 +582,7 @@ export function createComponentTestHarness(
     clipboard,
     animationFrame,
     fetchStub,
+    downloads,
     cleanup,
     flushMicrotasks: env.flushMicrotasks,
   };
