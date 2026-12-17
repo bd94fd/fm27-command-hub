@@ -21,6 +21,10 @@ export interface FilteredEmptyStateProps {
   activeFilters: readonly FilteredEmptyStateBadge[];
   onReset: () => void;
   resetLabel?: string;
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 const BADGE_TONE_CLASSES: Record<NonNullable<FilteredEmptyStateBadge['tone']>, string> = {
@@ -37,6 +41,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
   activeFilters,
   onReset,
   resetLabel = 'Reset filters',
+  secondaryAction,
 }) => (
   <div
     role="status"
@@ -69,13 +74,24 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
         ))}
       </div>
     )}
-    <button
-      type="button"
-      onClick={onReset}
-      className="mt-4 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-    >
-      <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-      <span>{resetLabel}</span>
-    </button>
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <button
+        type="button"
+        onClick={onReset}
+        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+      >
+        <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+        <span>{resetLabel}</span>
+      </button>
+      {secondaryAction && (
+        <button
+          type="button"
+          onClick={secondaryAction.onClick}
+          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        >
+          <span>{secondaryAction.label}</span>
+        </button>
+      )}
+    </div>
   </div>
 );

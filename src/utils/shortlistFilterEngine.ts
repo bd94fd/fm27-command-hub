@@ -36,8 +36,32 @@ import {
   type ShortlistRecommendationTier,
   type ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
-import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
+import type { ShortlistAgentQuote, ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 import type { PositionBucketCode } from './transferAudit';
+
+export type ShortlistUnavailableReason = 'not_for_sale' | 'not_interested' | 'dismissed';
+
+/**
+ * Classifies whether a shortlist target should be excluded from active scouting views
+ * by default: capped/not-for-sale valuation, `not_interested` agent quote, or explicit
+ * dismissal reason.
+ */
+export function getShortlistUnavailableReason(
+  target: Pick<RecruitmentTarget, 'transferValueState'>,
+  quote?: ShortlistAgentQuote | null,
+): ShortlistUnavailableReason | null {
+  if (quote?.dismissReason) return 'dismissed';
+  if (quote?.interest === 'not_interested') return 'not_interested';
+  if (target.transferValueState === 'capped') return 'not_for_sale';
+  return null;
+}
+
+export function isShortlistTargetUnavailableOrDismissed(
+  target: Pick<RecruitmentTarget, 'transferValueState'>,
+  quote?: ShortlistAgentQuote | null,
+): boolean {
+  return getShortlistUnavailableReason(target, quote) !== null;
+}
 
 export type ShortlistFilterKey =
   | 'ALL'
@@ -743,9 +767,9 @@ export function findShortlistNearMisses(
     const key = String(item.target.uid || item.target.name);
     if (matchedIds.has(key)) continue;
 
-    // Respect R142 Agent Quotes: never push targets who already said Not Interested.
+    // Respect R142/R367: never push unavailable, not-for-sale, unwilling, or dismissed targets.
     const quote = agentQuotes[String(item.target.uid)];
-    if (quote?.interest === 'not_interested') continue;
+    if (isShortlistTargetUnavailableOrDismissed(item.target, quote)) continue;
 
     const missedReasons: string[] = [];
     let relaxAction: ShortlistRelaxAction | null = null;
