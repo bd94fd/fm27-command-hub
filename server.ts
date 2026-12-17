@@ -1,4 +1,5 @@
 import express from 'express';
+import type { Server } from 'node:http';
 import compression from 'compression';
 import helmet from 'helmet';
 import path from 'path';
@@ -34,6 +35,41 @@ export interface CreateAppOptions {
   geminiService?: GeminiService;
   sentryRuntime?: ServerSentryRuntime;
   serveFrontend?: boolean;
+  distPath?: string;
+}
+
+export interface ApiErrorLike {
+  type?: string;
+  status?: number;
+  name?: string;
+  message?: string;
+  stack?: string;
+  statusCode?: number;
+}
+
+export interface SignalTargetLike {
+  on: (event: 'SIGTERM' | 'SIGINT', listener: () => void) => unknown;
+  off: (event: 'SIGTERM' | 'SIGINT', listener: () => void) => unknown;
+}
+
+export interface StartServerOptions {
+  config?: ServerConfig;
+  host?: string;
+  distPath?: string;
+  serveFrontend?: boolean;
+  warmPythonRuntime?: () => void;
+  cleanupUploadsAndJobs?: () => Promise<void> | void;
+  shutdownPostHog?: () => Promise<void> | void;
+  geminiService?: GeminiService;
+  sentryRuntime?: ServerSentryRuntime;
+  signalTarget?: SignalTargetLike;
+  exit?: (code: number) => void;
+}
+
+export interface StartedServer {
+  app: express.Express;
+  server: Server;
+  dispose: () => void;
 }
 
 const NO_CACHE_STATIC_FILES = new Set([
@@ -50,6 +86,69 @@ const NO_CACHE_STATIC_FILES = new Set([
 function isApiRequest(req: express.Request): boolean {
   const requestPath = req.path || req.originalUrl || '';
   return requestPath === '/api' || requestPath.startsWith('/api/');
+}
+
+export function createApiErrorMiddleware(): express.ErrorRequestHandler {
+  return (
+    err: ApiErrorLike,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction,
+  ) => {
+    if (!isApiRequest(req)) {
+      return next(err);
+    }
+    // A partially written response cannot be converted to JSON safely.
+    if (res.headersSent) {
+      return next(err);
+    }
+    const requestId = (res.locals.requestId as string | undefined) || randomUUID();
+    if (
+      err &&
+      (err.type === 'entity.too.large' ||
+        err.status === 413 ||
+        err.statusCode === 413 ||
+        err.name === 'PayloadTooLargeError')
+    ) {
+      return res.status(413).json({
+        error:
+          'Request payload was too large (upload chunks are limited to 8 MB each; total .fm save limit is 1024 MB / 1 GB; attached screenshots are automatically compressed).',
+        requestId,
+      });
+    }
+    if (err && err.type === 'entity.parse.failed') {
+      return res.status(400).json({
+        error: 'Malformed JSON request body. Please retry the request.',
+        requestId,
+      });
+    }
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+          ? err.statusCode
+          : 500;
+    const startedAt = res.locals.requestStartedAtMs as number | undefined;
+    if (status >= 500) {
+      logServerError(
+        buildServerErrorEvent({
+          requestId,
+          method: req.method,
+          path: req.path,
+          status,
+          durationMs: startedAt ? Date.now() - startedAt : undefined,
+          error: err,
+        }),
+      );
+    }
+    return res.status(status).json({
+      error:
+        redactSensitiveText(err?.message || 'Unexpected server API error.', 1200) ||
+        'Unexpected server API error.',
+      status,
+      requestId,
+    });
+  };
 }
 
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
@@ -134,75 +233,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     sentryRuntime.setupExpressErrorHandler(app);
   }
 
-  app.use(
-    (
-      err: {
-        type?: string;
-        status?: number;
-        name?: string;
-        message?: string;
-        stack?: string;
-        statusCode?: number;
-      },
-      req: express.Request,
-      res: express.Response,
-      next: express.NextFunction,
-    ) => {
-      if (!isApiRequest(req)) {
-        return next(err);
-      }
-      // A partially written response cannot be converted to JSON safely.
-      if (res.headersSent) {
-        return next(err);
-      }
-      const requestId = (res.locals.requestId as string | undefined) || randomUUID();
-      if (
-        err &&
-        (err.type === 'entity.too.large' ||
-          err.status === 413 ||
-          err.statusCode === 413 ||
-          err.name === 'PayloadTooLargeError')
-      ) {
-        return res.status(413).json({
-          error:
-            'Request payload was too large (upload chunks are limited to 8 MB each; total .fm save limit is 1024 MB / 1 GB; attached screenshots are automatically compressed).',
-          requestId,
-        });
-      }
-      if (err && err.type === 'entity.parse.failed') {
-        return res.status(400).json({
-          error: 'Malformed JSON request body. Please retry the request.',
-          requestId,
-        });
-      }
-      const status =
-        typeof err?.status === 'number' && err.status >= 400 && err.status < 600
-          ? err.status
-          : typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
-            ? err.statusCode
-            : 500;
-      const startedAt = res.locals.requestStartedAtMs as number | undefined;
-      if (status >= 500) {
-        logServerError(
-          buildServerErrorEvent({
-            requestId,
-            method: req.method,
-            path: req.path,
-            status,
-            durationMs: startedAt ? Date.now() - startedAt : undefined,
-            error: err,
-          }),
-        );
-      }
-      return res.status(status).json({
-        error:
-          redactSensitiveText(err?.message || 'Unexpected server API error.', 1200) ||
-          'Unexpected server API error.',
-        status,
-        requestId,
-      });
-    },
-  );
+  app.use(createApiErrorMiddleware());
 
   if (options.serveFrontend !== false) {
     if (config.nodeEnv !== 'production') {
@@ -213,7 +244,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       });
       app.use(vite.middlewares);
     } else {
-      const distPath = path.join(process.cwd(), 'dist');
+      const distPath = options.distPath ?? path.join(process.cwd(), 'dist');
       app.use(
         '/assets',
         express.static(path.join(distPath, 'assets'), {
@@ -270,28 +301,49 @@ export function logStartupTelemetryWarnings(
   return warnings;
 }
 
-async function startServer() {
-  const config = loadServerConfig();
-  const sentryRuntime = createServerSentryRuntime({
-    dsn: config.sentryDsn,
-    environment: config.sentryEnvironment,
-    release: config.sentryRelease,
-    tracesSampleRate: config.sentryTracesSampleRate,
-  });
-  const geminiService = new GeminiService({ config });
-  logStartupTelemetryWarnings(config, sentryRuntime);
-  const app = await createApp({ config, geminiService, sentryRuntime, serveFrontend: true });
-
-  const server = app.listen(config.port, '0.0.0.0', () => {
-    console.log(`FM27 Command Hub running on http://localhost:${config.port}`);
-    emitPostHogLog('info', 'FM27 Command Hub server started', {
-      port: config.port,
-      node_env: config.nodeEnv,
-      hub_access_token_required: Boolean(config.hubAccessToken),
+export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
+  const config = options.config ?? loadServerConfig();
+  const sentryRuntime =
+    options.sentryRuntime ??
+    createServerSentryRuntime({
+      dsn: config.sentryDsn,
+      environment: config.sentryEnvironment,
+      release: config.sentryRelease,
+      tracesSampleRate: config.sentryTracesSampleRate,
     });
+  const geminiService = options.geminiService ?? new GeminiService({ config });
+  const host = options.host ?? '0.0.0.0';
+  const warmPythonRuntime = options.warmPythonRuntime ?? warmServerPythonRuntime;
+  const cleanupUploadsAndJobs = options.cleanupUploadsAndJobs ?? cleanupAllPendingUploadsAndJobs;
+  const shutdownPostHog = options.shutdownPostHog ?? shutdownPostHogLogs;
+  const exit = options.exit ?? ((code: number) => process.exit(code));
+
+  logStartupTelemetryWarnings(config, sentryRuntime);
+  const app = await createApp({
+    config,
+    geminiService,
+    sentryRuntime,
+    serveFrontend: options.serveFrontend ?? true,
+    distPath: options.distPath,
   });
 
-  warmServerPythonRuntime();
+  const server = await new Promise<Server>((resolve, reject) => {
+    const httpServer = app.listen(config.port, host, () => {
+      httpServer.off('error', reject);
+      const address = httpServer.address();
+      const listeningPort = typeof address === 'object' && address ? address.port : config.port;
+      console.log(`FM27 Command Hub running on http://localhost:${listeningPort}`);
+      emitPostHogLog('info', 'FM27 Command Hub server started', {
+        port: listeningPort,
+        node_env: config.nodeEnv,
+        hub_access_token_required: Boolean(config.hubAccessToken),
+      });
+      resolve(httpServer);
+    });
+    httpServer.once('error', reject);
+  });
+
+  warmPythonRuntime();
 
   let shuttingDown = false;
   const handleShutdown = (signal: string) => {
@@ -300,24 +352,45 @@ async function startServer() {
     console.log(`Received ${signal}, shutting down FM27 Command Hub gracefully...`);
     emitPostHogLog('info', 'FM27 Command Hub server shutting down', { signal });
     const forceTimer = setTimeout(() => {
-      process.exit(0);
+      exit(0);
     }, 8_000);
     forceTimer.unref();
 
     server.close(() => {
       void Promise.allSettled([
-        cleanupAllPendingUploadsAndJobs(),
+        cleanupUploadsAndJobs(),
         geminiService.shutdown(),
-        shutdownPostHogLogs(),
+        shutdownPostHog(),
         sentryRuntime.flush(2000),
       ]).finally(() => {
-        process.exit(0);
+        clearTimeout(forceTimer);
+        exit(0);
       });
     });
   };
 
-  process.on('SIGTERM', () => handleShutdown('SIGTERM'));
-  process.on('SIGINT', () => handleShutdown('SIGINT'));
+  const onSigTerm = () => handleShutdown('SIGTERM');
+  const onSigInt = () => handleShutdown('SIGINT');
+  const signalTarget = options.signalTarget;
+  if (signalTarget) {
+    signalTarget.on('SIGTERM', onSigTerm);
+    signalTarget.on('SIGINT', onSigInt);
+  } else {
+    process.on('SIGTERM', onSigTerm);
+    process.on('SIGINT', onSigInt);
+  }
+
+  const dispose = () => {
+    if (signalTarget) {
+      signalTarget.off('SIGTERM', onSigTerm);
+      signalTarget.off('SIGINT', onSigInt);
+    } else {
+      process.off('SIGTERM', onSigTerm);
+      process.off('SIGINT', onSigInt);
+    }
+  };
+
+  return { app, server, dispose };
 }
 
 const isDirectEntry =

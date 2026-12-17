@@ -410,6 +410,12 @@ describe('server routes & JSON 404', () => {
       body: JSON.stringify({ message: 'Hello' }),
     });
     assert.equal(unauthRes.status, 401);
+
+    const authRes = await fetch(`${srv.baseUrl}/api/fm27/usage-summary`, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer secret-token-123' },
+    });
+    assert.equal(authRes.status, 200);
   });
 
   it('serves POST /api/fm27/match-debrief with structured tactical debrief schema', async () => {
