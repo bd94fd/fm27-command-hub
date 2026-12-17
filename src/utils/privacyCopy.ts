@@ -13,15 +13,18 @@ export const PRIVACY_COPY = {
   usageSignalsSubline: 'Section and feature names only',
   sentLabel: 'Sent:',
   sentSummary:
-    'section views, feature counts, app version, and optional cookieless analytics or error reports when configured (memory-only).',
+    'section views, feature counts, app version, page speed metrics, and redacted error reports (cookieless, memory-only; plus optional analytics when configured).',
   neverSentLabel: 'Never sent:',
-  neverSentSummary: '.fm save files, club or player names, wages, prompts, cookies, or device IDs.',
+  neverSentSummary:
+    '.fm save files, club or player names, wages, prompts, cookies, or device IDs in usage signals or error reports. AI Analyst prompts and optional Server Decode uploads are sent only when you run them.',
   browserOptOutPassiveNote:
     'Automatically paused when browser Do Not Track or Global Privacy Control is active.',
   browserOptOutActiveNote:
     'Paused because browser Do Not Track or Global Privacy Control is active.',
   commandPaletteOnSubtitle:
-    'Section views, feature counts, and app version only (cookieless, memory-only). Tap to turn usage signals off.',
-  commandPaletteOffSubtitle: 'Usage signals are off on this device. Tap to turn them on.',
-  commandPaletteBrowserOptOutSubtitle: 'Paused by browser Do Not Track or Global Privacy Control.',
+    'Background usage signals, page speed, and redacted error reports only (cookieless, memory-only; AI Analyst & Server Decode send only on your action). Tap to turn off.',
+  commandPaletteOffSubtitle:
+    'Background usage signals, page speed, and automatic error reports are off on this device. Tap to turn on.',
+  commandPaletteBrowserOptOutSubtitle:
+    'Background signals and automatic error reports are paused by browser Do Not Track or Global Privacy Control.',
 } as const;
