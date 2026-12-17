@@ -355,7 +355,6 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         for build, expected_flag in cases:
             with self.subTest(build=build):
                 captured_kwargs: dict[str, Any] = {}
-                orig_build_decoder = players_reader.build_player_decoder
 
                 def _spy_build_player_decoder(
                     layout: Any,
@@ -405,10 +404,6 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
                 with mock.patch.object(
                     players_reader, "build_player_decoder", side_effect=_spy_build_player_decoder
                 ):
-                    # Preserve inspect.signature on the mock wrapper
-                    players_reader.build_player_decoder.__signature__ = (  # type: ignore[attr-defined]
-                        __import__("inspect").signature(orig_build_decoder)
-                    )
                     mapper._extract_club_players_fast(save, 50)
 
                 self.assertEqual(
@@ -419,13 +414,11 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
                 self.assertTrue(captured_kwargs.get("has_individual_training"))
 
     def test_finances_fast_passes_month_label_clock_on_month_end_save(self) -> None:
-        import inspect
         import fmsave.readers.finances as finances_reader
         from fmsave._save import FM27_27_2_0_BUILD, GAME_DB_SECTION, Save
 
         fallbacks = self._capture_fallbacks()
         captured: dict[str, Any] = {}
-        orig_read = finances_reader.read_club_finances
 
         def _spy_read_club_finances(*args: Any, **kwargs: Any) -> tuple[tuple[Any, ...], tuple[Any, ...], Any]:
             captured["args"] = args
@@ -465,7 +458,6 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         fake_save._finance_month_label_clock = Save._finance_month_label_clock.__get__(fake_save, object)
 
         with mock.patch.object(finances_reader, "read_club_finances", side_effect=_spy_read_club_finances):
-            finances_reader.read_club_finances.__signature__ = inspect.signature(orig_read)  # type: ignore[attr-defined]
             res = mapper._extract_club_finances_fast(fake_save, 50)
 
         self.assertEqual(fallbacks, [])
@@ -473,13 +465,11 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         self.assertEqual(captured["kwargs"].get("month_label_clock"), datetime.date(2026, 10, 30))
 
     def test_finances_fast_falls_back_cleanly_when_month_label_clock_helper_absent(self) -> None:
-        import inspect
         import fmsave.readers.finances as finances_reader
         from fmsave._save import FM27_27_2_0_BUILD, GAME_DB_SECTION
 
         fallbacks = self._capture_fallbacks()
         captured: dict[str, Any] = {}
-        orig_read = finances_reader.read_club_finances
 
         def _spy_read_club_finances(*args: Any, **kwargs: Any) -> tuple[tuple[Any, ...], tuple[Any, ...], Any]:
             captured["kwargs"] = kwargs
@@ -512,7 +502,6 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         fake_save = types.SimpleNamespace(_context=ctx)
 
         with mock.patch.object(finances_reader, "read_club_finances", side_effect=_spy_read_club_finances):
-            finances_reader.read_club_finances.__signature__ = inspect.signature(orig_read)  # type: ignore[attr-defined]
             res = mapper._extract_club_finances_fast(fake_save, 50)
 
         self.assertEqual(fallbacks, [])
