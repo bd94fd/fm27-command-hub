@@ -477,9 +477,22 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   });
 
   if (analysis.bestIpRole) {
+    const roleWords = analysis.bestIpRole.role.name
+      .trim()
+      .split(/[\s-]+/)
+      .filter((w) => w.length > 0 && !/^(?:to|of|the|in|and)$/i.test(w));
+    const compactRoleCode =
+      roleWords.length >= 2
+        ? roleWords.map((w) => w[0].toUpperCase()).join('')
+        : analysis.bestIpRole.role.name === 'Goalkeeper'
+          ? 'GK'
+          : analysis.bestIpRole.role.name === 'Striker'
+            ? 'ST'
+            : analysis.bestIpRole.role.name.slice(0, 3).toUpperCase();
     headerPills.push({
       id: 'best-fit',
       label: `Best Fit: ${analysis.bestIpRole.role.name} · ${analysis.bestIpRole.fitPct}%`,
+      compactLabel: `${compactRoleCode} · ${analysis.bestIpRole.fitPct}%`,
       ariaLabel: `Best role fit ${analysis.bestIpRole.role.name} at ${analysis.bestIpRole.fitPct} percent`,
       tone: 'info',
       priority: STATUS_PRIORITY.verdictOrFit + 1,
@@ -630,15 +643,15 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               }}
             />
           )}
-          <div className="flex items-center sm:items-start short-viewport:items-center gap-2 sm:gap-3 short-viewport:gap-2 min-w-0">
+          <div className="flex items-start short-viewport:items-center gap-2 sm:gap-3 short-viewport:gap-2 min-w-0">
             <div
-              className="flex h-8 w-8 sm:h-11 sm:w-11 short-viewport:h-8 short-viewport:w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm short-viewport:text-xs font-mono"
+              className="flex h-9 w-9 sm:h-11 sm:w-11 short-viewport:h-8 short-viewport:w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm short-viewport:text-xs font-mono"
               title={realNumber ? `Squad Number #${realNumber}` : `Primary Position: ${posCode}`}
             >
               {realNumber ? `#${realNumber}` : posCode}
             </div>
             <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 min-w-0">
                 <h2
                   className={
                     onSelectPlayer && squadPlayers.length > 1
@@ -648,42 +661,45 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 >
                   {player.name}
                 </h2>
-                <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200">
-                  {player.position}
-                </span>
-                <span className="inline-flex">
-                  <StatusPillOverflow
-                    pills={headerPills}
-                    maxVisible={STATUS_PILL_CAPS.modalHeader}
-                    popoverAriaLabel="Additional player status"
-                    size="sm"
-                    trailingSlot={
-                      metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null
-                    }
-                  />
-                </span>
+                <StatusPillOverflow
+                  pills={headerPills}
+                  maxVisible={STATUS_PILL_CAPS.modalHeader}
+                  mobileMaxVisible={2}
+                  mobileTwoRow
+                  popoverAriaLabel="Additional player status"
+                  size="sm"
+                  leadingSlot={
+                    <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200 whitespace-nowrap shrink-0">
+                      {player.position}
+                    </span>
+                  }
+                  trailingSlot={
+                    metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null
+                  }
+                />
               </div>
-              <p className="type-body sm:text-xs text-slate-400 leading-snug">
-                Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
-                {formatFootLabel(player)}
-                {player.heightCm ? ` · ${player.heightCm} cm` : ''}
-                <span className="hidden sm:inline short-viewport:hidden">
-                  {' '}
-                  · {player.personality}
-                </span>{' '}
-                · {formatWeeklyWage(player.wagePw, currencySymbol)}
-                <span className="hidden sm:inline short-viewport:hidden">
-                  {' '}
-                  (exp {formatContractExpiry(player.expires)})
-                </span>
-                {player.marketValueCapped || player.marketValueState === 'capped'
-                  ? ` · ${formatCappedMarketValueLabel(currencySymbol, 'short')}`
-                  : typeof player.marketValue === 'number' && player.marketValue > 0
-                    ? ` · ${formatCompactMoney(player.marketValue, currencySymbol)}`
-                    : ''}
-              </p>
             </div>
           </div>
+          <p className="type-meta sm:text-xs text-slate-400 leading-snug truncate sm:whitespace-normal">
+            Age {formatAge(player.age)} · {formatNation(player.nation)} · {formatFootLabel(player)}
+            {player.heightCm ? (
+              <span className="hidden sm:inline short-viewport:hidden">
+                {' '}
+                · {player.heightCm} cm
+              </span>
+            ) : null}
+            <span className="hidden sm:inline short-viewport:hidden"> · {player.personality}</span>{' '}
+            · {formatWeeklyWage(player.wagePw, currencySymbol)}
+            <span className="hidden sm:inline short-viewport:hidden">
+              {' '}
+              (exp {formatContractExpiry(player.expires)})
+            </span>
+            {player.marketValueCapped || player.marketValueState === 'capped'
+              ? ` · ${formatCappedMarketValueLabel(currencySymbol, 'short')}`
+              : typeof player.marketValue === 'number' && player.marketValue > 0
+                ? ` · ${formatCompactMoney(player.marketValue, currencySymbol)}`
+                : ''}
+          </p>
 
           <div className="hidden sm:block short-viewport:hidden">
             <PlayerQuickActionBar
@@ -709,7 +725,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             {...detailTablist.getTablistProps()}
             ref={tabStripRef}
             onScroll={updateTabScrollFade}
-            className="flex gap-1 overflow-x-auto px-3 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar snap-x"
+            className="grid grid-cols-5 sm:flex sm:gap-1 sm:overflow-x-auto px-1 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar sm:snap-x"
           >
             {(
               [
@@ -730,13 +746,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <button
                   key={t.id}
                   {...detailTablist.getTabProps(t.id, index)}
-                  className={`min-h-[44px] inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  className={`min-h-[44px] w-full sm:w-auto min-w-0 inline-flex sm:shrink-0 sm:snap-start items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap border-b-2 px-0.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
                     activeTab === t.id
                       ? 'border-emerald-400 text-emerald-300'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  <Icon aria-hidden="true" className="h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0" />
                   <span className="sm:hidden">{t.shortLabel}</span>
                   <span className="hidden sm:inline">{t.label}</span>
                 </button>

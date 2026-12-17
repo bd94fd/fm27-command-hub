@@ -128,9 +128,9 @@ test('MobilePlayerCard keeps WCAG contrast and includes visible VS text in aria-
   assert.match(src, /aria-label=\{`VS — Compare \$\{p\.name\}`\}/);
 });
 
-test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch viewports and avoids outer truncate clipping', () => {
+test('R151/R325: MetricInfoPopover trigger meets 44px minimum touch size on touch viewports and Durability uses the header badge slot', () => {
   const popover = read('src/components/MetricInfoPopover.tsx');
-  assert.match(popover, /min-h-\[36px\]\s+min-w-\[36px\]/);
+  assert.match(popover, /min-h-\[44px\]\s+min-w-\[44px\]/);
   assert.doesNotMatch(popover, /sm:min-h-\[2\dpx\]/);
   assert.doesNotMatch(popover, /sm:min-w-\[2\dpx\]/);
 
@@ -141,7 +141,7 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
   );
   assert.match(
     strip,
-    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/,
+    /label="Durability"\s+badge=\{<MetricInfoPopover metricId="durability" \/>\}/,
   );
 });
 
@@ -498,6 +498,30 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(pizza, /aria-pressed=\{isSelected\}/);
   assert.match(pizza, /aria-live="polite"/);
   assert.match(pizza, /aria-atomic="true"/);
+});
+
+test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts and MultiPlayerComparisonChart keep SVG images non-interactive with ChartPointInspector controls and live readouts', () => {
+  const inspector = read('src/components/charts/ChartPointInspector.tsx');
+  assert.match(inspector, /aria-pressed=\{isPinned\}/);
+  assert.match(inspector, /resolveRovingTabIndex/);
+  assert.match(inspector, /event\.key === 'Escape'/);
+
+  for (const file of [
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+    'src/components/charts/MultiPlayerComparisonChart.tsx',
+  ]) {
+    const src = read(file);
+    const svgBlocks = src.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
+    assert.ok(svgBlocks.length >= 1, `Expected SVG block(s) in ${file}`);
+    for (const svg of svgBlocks) {
+      assert.match(svg, /role="img"/, `Expected role="img" on SVG in ${file}`);
+      assert.doesNotMatch(svg, /role="button"/, `No role="button" inside SVG in ${file}`);
+      assert.doesNotMatch(svg, /tabIndex=/, `No tabIndex inside SVG in ${file}`);
+    }
+    assert.match(src, /<ChartPointInspector\b/, `Expected ChartPointInspector in ${file}`);
+    assert.match(src, /aria-live="polite"/, `Expected aria-live="polite" in ${file}`);
+    assert.match(src, /aria-atomic="true"/, `Expected aria-atomic="true" in ${file}`);
+  }
 });
 
 test('R235 unified heading scale: type-section-title and type-card-title are removed and SectionHeading enforces monotonic scales', async () => {

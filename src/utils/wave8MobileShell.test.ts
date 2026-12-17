@@ -131,8 +131,12 @@ test('Wave 20 (R124) & Wave 24 (R135): Content-First mobile layout puts MobileSu
   // Matches: 1-line MobileSummaryBar tucks scope cards + 4-card KPI strip
   assert.match(matchArchive, /<MobileSummaryBar[\s\S]*?expanded=\{showMobileSummary\}/);
 
-  // Staff: MobileSubTabBar first (order-1 md:order-2), KPI strip + Action Plan tucked into MobileSummaryBar
-  assert.match(staff, /<MobileSubTabBar[\s\S]*?order-1 md:order-2/);
+  // Staff: MobileSubTabBar sits in the header strip ahead of MobileSummaryBar (R321)
+  assert.match(staff, /<MobileSubTabBar[\s\S]*?idPrefix="staff-views"/);
+  assert.ok(
+    staff.indexOf('<MobileSubTabBar') < staff.indexOf('<MobileSummaryBar'),
+    'Staff MobileSubTabBar must render before MobileSummaryBar',
+  );
   assert.match(staff, /<MobileSummaryBar[\s\S]*?expanded=\{showMobileSummary\}/);
 
   // Squad: redundant mobile title row hidden below sm so sub-tabs start at the top

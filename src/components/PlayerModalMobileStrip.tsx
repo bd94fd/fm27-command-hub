@@ -171,19 +171,8 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
       />
       <KpiTile
         size="compact"
-        label={
-          <span className="inline-flex items-center gap-0.5 min-w-0">
-            <span className="truncate">Durability</span>
-            <MetricInfoPopover metricId="durability" />
-          </span>
-        }
-        badge={
-          <span
-            className={`rounded-md border px-1 py-0.25 type-meta font-semibold shrink-0 ${durabilityBadgeClass}`}
-          >
-            {analysis.physical.durability.tier}
-          </span>
-        }
+        label="Durability"
+        badge={<MetricInfoPopover metricId="durability" />}
         value={
           <>
             {analysis.physical.durability.stamina ?? MISSING_VALUE}
@@ -192,7 +181,18 @@ export const PlayerOverviewKpiStrip: React.FC<PlayerOverviewKpiStripProps> = ({
           </>
         }
         valueClassName="text-slate-100"
-        sublabel="Stamina / Nat Fit"
+        sublabel={
+          <div className="flex items-center justify-between gap-1.5 min-w-0">
+            <span className="truncate" title="Stamina / Nat Fit">
+              Stamina / Nat Fit
+            </span>
+            <span
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold shrink-0 whitespace-nowrap ${durabilityBadgeClass}`}
+            >
+              {analysis.physical.durability.tier}
+            </span>
+          </div>
+        }
       />
     </KpiStrip>
   );

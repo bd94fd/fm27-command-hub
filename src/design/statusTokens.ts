@@ -116,6 +116,7 @@ export const STATUS_PRIORITY = {
 export interface PrioritizedStatusPill {
   readonly id: string;
   readonly label: string;
+  readonly compactLabel?: string;
   readonly ariaLabel: string;
   readonly tone: SemanticTone;
   readonly priority: number;

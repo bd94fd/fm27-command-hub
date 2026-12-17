@@ -17,14 +17,18 @@ import {
   type PrioritizedStatusPill,
 } from '../design/statusTokens';
 import { useAnchoredPopover } from '../hooks/useAnchoredPopover';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 export interface StatusPillOverflowProps {
   pills: readonly PrioritizedStatusPill[];
   maxVisible: number;
+  mobileMaxVisible?: number;
+  mobileTwoRow?: boolean;
   popoverAriaLabel?: string;
   size?: 'xs' | 'sm';
   className?: string;
+  leadingSlot?: React.ReactNode;
   trailingSlot?: React.ReactNode;
 }
 
@@ -33,12 +37,18 @@ const POPOVER_WIDTH = 304;
 export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
   pills,
   maxVisible,
+  mobileMaxVisible,
+  mobileTwoRow = false,
   popoverAriaLabel = 'Additional player status',
   size = 'xs',
   className = '',
+  leadingSlot,
   trailingSlot,
 }) => {
-  const { visible, overflow } = partitionStatusPills(pills, maxVisible);
+  const isMobileViewport = useIsMobileViewport('sm');
+  const effectiveMaxVisible =
+    isMobileViewport && mobileMaxVisible !== undefined ? mobileMaxVisible : maxVisible;
+  const { visible, overflow } = partitionStatusPills(pills, effectiveMaxVisible);
   const popoverId = useId();
   const { open, isNarrow, coords, triggerRef, panelRef, closePopover, togglePopover } =
     useAnchoredPopover({
@@ -48,7 +58,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
       offset: 8,
     });
 
-  if (visible.length === 0 && overflow.length === 0 && !trailingSlot) {
+  if (visible.length === 0 && overflow.length === 0 && !leadingSlot && !trailingSlot) {
     return null;
   }
 
@@ -94,103 +104,133 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
     </div>
   );
 
-  return (
-    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`.trim()}>
-      {visible.map((pill) => (
-        <span
-          key={pill.id}
-          aria-label={pill.ariaLabel}
-          title={pill.title ?? pill.ariaLabel}
-          className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
-            pill.tone,
-          )}`}
-        >
-          {pill.label}
-        </span>
-      ))}
-
-      {trailingSlot}
-
-      {overflow.length > 0 && (
+  const visiblePills = visible.map((pill) => (
+    <span
+      key={pill.id}
+      aria-label={pill.ariaLabel}
+      title={pill.title ?? pill.ariaLabel}
+      className={`inline-flex items-center rounded-md border whitespace-nowrap ${pillSizeCls} ${getStatusBadgeClass(
+        pill.tone,
+      )}`}
+    >
+      {pill.compactLabel ? (
         <>
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            aria-controls={open ? popoverId : undefined}
-            aria-label={`Show ${overflow.length} more status ${overflow.length === 1 ? 'tag' : 'tags'}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              togglePopover();
-            }}
-            className={`inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
-              size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
-            }`}
-          >
-            +{overflow.length} more
-          </button>
+          <span className="sm:hidden">{pill.compactLabel}</span>
+          <span className="hidden sm:inline">{pill.label}</span>
+        </>
+      ) : (
+        pill.label
+      )}
+    </span>
+  ));
 
-          {open && !isNarrow && coords && typeof document !== 'undefined'
-            ? createPortal(
-                <div
-                  id={popoverId}
-                  ref={panelRef}
-                  role="dialog"
-                  tabIndex={-1}
-                  aria-label={popoverAriaLabel}
-                  style={{
-                    position: 'fixed',
-                    top: coords.top,
-                    left: coords.left,
-                    width: coords.width,
-                  }}
-                  onClick={(event) => event.stopPropagation()}
-                  className="z-[75] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2 focus:outline-none"
-                >
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
-                    <span className="type-label text-slate-500 dark:text-slate-400">
+  const overflowTrigger =
+    overflow.length > 0 ? (
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? popoverId : undefined}
+          aria-label={`Show ${overflow.length} more status ${overflow.length === 1 ? 'tag' : 'tags'}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            togglePopover();
+          }}
+          className={`inline-flex items-center justify-center rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 font-medium whitespace-nowrap transition-colors cursor-pointer min-h-[44px] min-w-[44px] desktop-shell:min-h-[26px] desktop-shell:min-w-0 ${
+            size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-2 py-0.5 type-meta'
+          }`}
+        >
+          +{overflow.length} more
+        </button>
+
+        {open && !isNarrow && coords && typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                id={popoverId}
+                ref={panelRef}
+                role="dialog"
+                tabIndex={-1}
+                aria-label={popoverAriaLabel}
+                style={{
+                  position: 'fixed',
+                  top: coords.top,
+                  left: coords.left,
+                  width: coords.width,
+                }}
+                onClick={(event) => event.stopPropagation()}
+                className="z-[75] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2 focus:outline-none"
+              >
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                  <span className="type-label text-slate-500 dark:text-slate-400">
+                    {popoverAriaLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => closePopover({ restoreFocus: true })}
+                    aria-label={`Close ${popoverAriaLabel}`}
+                    className="min-h-[36px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                {overflowContent}
+              </div>,
+              document.body,
+            )
+          : null}
+
+        {open && isNarrow && typeof document !== 'undefined'
+          ? createPortal(
+              <div className="relative z-[80]" onClick={(event) => event.stopPropagation()}>
+                <MobileSheetFrame
+                  isOpen
+                  onClose={() => closePopover({ restoreFocus: true })}
+                  ariaLabel={popoverAriaLabel}
+                  closeAriaLabel={`Close ${popoverAriaLabel}`}
+                  maxWidthClass="sm:max-w-md"
+                  bodyClassName="p-4"
+                  header={
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
                       {popoverAriaLabel}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => closePopover({ restoreFocus: true })}
-                      aria-label={`Close ${popoverAriaLabel}`}
-                      className="min-h-[36px] min-w-[36px] desktop-shell:min-h-[28px] desktop-shell:min-w-[28px] inline-flex items-center justify-center rounded-md text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
+                  }
+                >
                   {overflowContent}
-                </div>,
-                document.body,
-              )
-            : null}
+                </MobileSheetFrame>
+              </div>,
+              document.body,
+            )
+          : null}
+      </>
+    ) : null;
 
-          {open && isNarrow && typeof document !== 'undefined'
-            ? createPortal(
-                <div className="relative z-[80]" onClick={(event) => event.stopPropagation()}>
-                  <MobileSheetFrame
-                    isOpen
-                    onClose={() => closePopover({ restoreFocus: true })}
-                    ariaLabel={popoverAriaLabel}
-                    closeAriaLabel={`Close ${popoverAriaLabel}`}
-                    maxWidthClass="sm:max-w-md"
-                    bodyClassName="p-4"
-                    header={
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                        {popoverAriaLabel}
-                      </span>
-                    }
-                  >
-                    {overflowContent}
-                  </MobileSheetFrame>
-                </div>,
-                document.body,
-              )
-            : null}
-        </>
-      )}
+  if (mobileTwoRow) {
+    return (
+      <div
+        className={`flex flex-col gap-1.5 sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center min-w-0 ${className}`.trim()}
+      >
+        <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden min-w-0 sm:contents">
+          {leadingSlot}
+          {visiblePills}
+        </div>
+        {(trailingSlot || overflowTrigger) && (
+          <div className="flex items-center gap-1.5 flex-wrap sm:contents">
+            {trailingSlot}
+            {overflowTrigger}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`inline-flex flex-wrap items-center gap-1.5 ${className}`.trim()}>
+      {leadingSlot}
+      {visiblePills}
+      {trailingSlot}
+      {overflowTrigger}
     </div>
   );
 };

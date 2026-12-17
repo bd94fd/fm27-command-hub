@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Compass,
   ExternalLink,
+  Filter,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -106,10 +107,17 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'All' | KnowledgeCategory>('All');
   const [selectedTier, setSelectedTier] = useState<'All' | VerificationTier>('All');
   const [selectedStatus, setSelectedStatus] = useState<LifecycleStatusFilter>('active');
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
   const [verifyInput, setVerifyInput] = useState('');
   const accuracyCheckerHeadingId = useId();
+  const filtersPanelId = useId();
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const activeFilterCount =
+    (selectedCategory !== 'All' ? 1 : 0) +
+    (selectedTier !== 'All' ? 1 : 0) +
+    (selectedStatus !== 'active' ? 1 : 0);
 
   const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(() => {
     if (saveCompatibility) return saveCompatibility;
@@ -129,6 +137,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
           setSelectedCategory('All');
           setSelectedTier('All');
           setSelectedStatus('active');
+          setShowMobileFilters(false);
         }
       }
     }
@@ -184,6 +193,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     setSelectedCategory('All');
     setSelectedTier('All');
     setSelectedStatus('active');
+    setShowMobileFilters(false);
     setHighlightedEntryId(replacement.id);
   };
 
@@ -192,6 +202,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
     setSelectedCategory('All');
     setSelectedTier('All');
     setSelectedStatus('active');
+    setShowMobileFilters(false);
     setHighlightedEntryId(null);
   };
 
@@ -313,95 +324,146 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
         <div
           {...drawerTablist.getPanelProps(drawerTab)}
-          className="px-5 pt-5 space-y-5 flex-1"
+          className="px-4 pt-4 space-y-4 md:px-5 md:pt-5 md:space-y-5 flex-1"
           style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
         >
           {drawerTab === 'mechanics' ? (
             <>
               {/* Search & Category Filter */}
               <div className="space-y-2.5">
-                <div className="relative">
-                  <Search
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
-                  />
-                  <LabeledInput
-                    label="Search FM27 mechanics"
-                    srOnlyLabel
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.2.1, corners, SCR, fatigue)…"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
-                  />
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CATEGORIES.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setSelectedCategory(cat)}
-                      className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-medium transition cursor-pointer ${
-                        selectedCategory === cat
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'bg-slate-800/70 text-slate-400 border border-slate-700/60 hover:text-slate-200'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <Search
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                    />
+                    <LabeledInput
+                      label="Search FM27 mechanics"
+                      srOnlyLabel
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search FM27 mechanics (e.g. Tracking Winger, Patch 27.2.1, corners, SCR, fatigue)…"
+                      className="min-h-[44px] desktop-shell:min-h-[38px] w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-100 placeholder:text-slate-400 focus-visible:border-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={showMobileFilters}
+                    aria-controls={filtersPanelId}
+                    aria-label={
+                      activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'
+                    }
+                    onClick={() => setShowMobileFilters((prev) => !prev)}
+                    className={`md:hidden min-h-[44px] min-w-[44px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                      showMobileFilters || activeFilterCount > 0
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border-slate-700 bg-slate-950 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <span>Filters</span>
+                    {activeFilterCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/20 px-1.5 type-meta font-semibold text-emerald-300"
+                      >
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </button>
                 </div>
                 <div
-                  className="flex flex-wrap items-center gap-1.5"
-                  role="group"
-                  aria-label="Filter by verification tier"
+                  id={filtersPanelId}
+                  className={
+                    showMobileFilters
+                      ? 'space-y-3 rounded-xl border border-slate-800 bg-slate-950 p-3 md:space-y-2.5 md:rounded-none md:border-0 md:bg-transparent md:p-0'
+                      : 'hidden md:block md:space-y-2.5'
+                  }
                 >
-                  {TIER_FILTERS.map((tier) => {
-                    const active = selectedTier === tier;
-                    const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
-                    return (
+                  {activeFilterCount > 0 && (
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2 md:hidden">
+                      <span className="type-meta font-medium text-slate-300">
+                        {activeFilterCount} active {activeFilterCount === 1 ? 'filter' : 'filters'}
+                      </span>
                       <button
-                        key={tier}
                         type="button"
-                        onClick={() => setSelectedTier(tier)}
-                        className={`target-min inline-flex items-center justify-center rounded-lg px-2.5 py-1 text-micro font-medium border transition cursor-pointer ${
-                          active
-                            ? tier === 'All'
-                              ? 'bg-slate-100 text-slate-900 border-white'
-                              : TIER_META[tier].badgeClass
-                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                        onClick={handleResetFilters}
+                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      >
+                        <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                        Reset filters
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-medium transition cursor-pointer ${
+                          selectedCategory === cat
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                            : 'bg-slate-800/70 text-slate-400 border border-slate-700/60 hover:text-slate-200'
                         }`}
                       >
-                        {label}
+                        {cat}
                       </button>
-                    );
-                  })}
-                </div>
-                <div
-                  className="flex flex-wrap items-center gap-2 pt-0.5"
-                  role="group"
-                  aria-label="Filter by lifecycle status"
-                >
-                  <span className="type-meta font-medium text-slate-400">Status:</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {STATUS_FILTERS.map((opt) => {
-                      const active = selectedStatus === opt.id;
+                    ))}
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    role="group"
+                    aria-label="Filter by verification tier"
+                  >
+                    {TIER_FILTERS.map((tier) => {
+                      const active = selectedTier === tier;
+                      const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
                       return (
                         <button
-                          key={opt.id}
+                          key={tier}
                           type="button"
-                          aria-pressed={active}
-                          onClick={() => setSelectedStatus(opt.id)}
-                          className={`target-min inline-flex items-center justify-center rounded-full px-2.5 py-0.5 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                          onClick={() => setSelectedTier(tier)}
+                          className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-lg px-3 py-1 text-micro font-medium border transition cursor-pointer ${
                             active
-                              ? 'bg-emerald-700 text-white border-emerald-500'
-                              : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:text-white'
+                              ? tier === 'All'
+                                ? 'bg-slate-100 text-slate-900 border-white'
+                                : TIER_META[tier].badgeClass
+                              : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
                           }`}
                         >
-                          {opt.label}
+                          {label}
                         </button>
                       );
                     })}
+                  </div>
+                  <div
+                    className="flex flex-wrap items-center gap-2 pt-0.5"
+                    role="group"
+                    aria-label="Filter by lifecycle status"
+                  >
+                    <span className="type-meta font-medium text-slate-400">Status:</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {STATUS_FILTERS.map((opt) => {
+                        const active = selectedStatus === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setSelectedStatus(opt.id)}
+                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-full px-3 py-1 type-meta font-semibold border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                              active
+                                ? 'bg-emerald-700 text-white border-emerald-500'
+                                : 'bg-slate-800/70 text-slate-300 border-slate-700 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

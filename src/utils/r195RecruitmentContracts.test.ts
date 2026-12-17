@@ -561,3 +561,93 @@ test('R250: ContractExpiryCentre supports embedded header deduplication and Comp
   assert.match(toolbarSrc, /inlineChips\?: boolean/);
   assert.match(toolbarSrc, /lg:flex-row lg:items-center/);
 });
+
+test('R323: SquadAdviceView stacks mobile card headers, keeps position/age/stars nowrap, and wraps verdict filter chips', () => {
+  const surplusPlayer = {
+    id: 'sterling-1',
+    name: 'Raheem Sterling',
+    position: 'AM (RL)',
+    age: 31,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 195000,
+    expires: '2027-06-30',
+    apps: 1,
+    minutes: 120,
+    marketValue: 14000000,
+    status: 'Surplus',
+  } as unknown as PlayerRecord;
+
+  const adviceItem = {
+    player: surplusPlayer,
+    verdict: 'Sell / Transfer List',
+    monthsLeft: 8,
+    abilityReadinessTier: 'developing_prospect',
+    abilityReadinessLabel: 'Developing',
+    tags: ['Surplus To Requirements', '#3 W'],
+    headline: 'Transfer list Surplus To Requirements player to cut £195.0K/wk',
+    rationale: 'Marked Surplus To Requirements in squad standing.',
+    recommendedMove: 'Transfer list & offer via TransferRoom',
+    priority: 1,
+  } as unknown as PlayerAdviceItem;
+
+  const html = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(SquadAdviceView, {
+        scopedPlayerAdvice: [adviceItem],
+        scopedCountsByVerdict: {
+          'Renew Now': 2,
+          'Protect Youth Asset': 0,
+          'Sell / Transfer List': 2,
+          'Replace Before Selling': 0,
+          'Loan Out': 0,
+          'Let Expire': 0,
+          Hold: 13,
+        },
+        verdictFilter: 'ALL',
+        setVerdictFilter: () => {},
+        search: '',
+        setSearch: () => {},
+        filteredAdvice: [adviceItem],
+        onSelectPlayer: () => {},
+      }),
+    }),
+  );
+
+  // Verdict filter chips wrap cleanly on mobile instead of horizontal scroll clipping
+  assert.match(
+    html,
+    /role="group" aria-label="Filter squad transfer advice by verdict" class="flex flex-wrap gap-1\.5"/,
+  );
+  assert.doesNotMatch(html, /flex-nowrap overflow-x-auto/);
+
+  // Card header stacks vertically on mobile and returns to side-by-side on sm+
+  assert.match(html, /flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2/);
+  assert.match(
+    html,
+    /text-left group min-h-\[44px\] w-full sm:w-auto sm:flex-1 min-w-0 cursor-pointer/,
+  );
+
+  // Position pill, age, and star rating never split across lines
+  assert.match(
+    html,
+    /<span class="whitespace-nowrap rounded-md bg-slate-800 px-1\.5 py-0\.5 type-meta font-mono text-slate-300">AM \(RL\)<\/span>/,
+  );
+  assert.match(
+    html,
+    /<span class="whitespace-nowrap type-meta font-mono text-slate-400">31y<\/span>/,
+  );
+  assert.match(
+    html,
+    /<span class="whitespace-nowrap type-meta font-mono font-bold text-amber-300 tabular-nums">3\.0★\/3\.0★<\/span>/,
+  );
+
+  // Status badges align left on mobile and right-aligned with shrink-0 on sm+
+  assert.match(
+    html,
+    /flex flex-wrap items-center justify-start sm:justify-end gap-1\.5 sm:shrink-0/,
+  );
+  assert.match(html, /In-Game: Surplus/);
+  assert.match(html, /App Advice: Sell/);
+});
