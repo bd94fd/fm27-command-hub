@@ -712,3 +712,294 @@ test('R275: all 79 roles conform to single canonical schema and maintain cross-e
     );
   }
 });
+
+test('R355: rankSquadForFm27Role skips attribute scoring for non-matching positions', async () => {
+  const { FM27_ROLES, rankSquadForFm27Role } = await import('./fm27RoleMatcher');
+
+  const strikerRole = FM27_ROLES.find((r) => r.name === 'Poacher' && r.phase === 'In Possession');
+  assert.ok(strikerRole, 'Expected Poacher role in FM27_ROLES');
+
+  const makeTrackedPlayer = (
+    id: string,
+    position: string,
+    positionRatings: Record<string, number>,
+  ) => {
+    let attrReads = 0;
+    const rawAttrs = {
+      pace: 14,
+      acceleration: 14,
+      stamina: 13,
+      jumpingReach: 12,
+      determination: 14,
+      passing: 12,
+      finishing: 16,
+      tackling: 8,
+      firstTouch: 14,
+      decisions: 14,
+      workRate: 13,
+      offTheBall: 15,
+      composure: 14,
+      anticipation: 14,
+    };
+    const trackedAttrs = new Proxy(rawAttrs, {
+      get(target, prop, receiver) {
+        attrReads++;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const player = {
+      id,
+      number: 9,
+      name: `Player ${id}`,
+      position,
+      positionRatings,
+      age: 24,
+      ability: 3.5,
+      potential: 4.0,
+      wagePw: 900,
+      expires: '2029-06-30',
+      nation: 'ENG',
+      personality: 'Professional',
+      status: 'Starter' as const,
+      ipRole: 'Poacher',
+      oopRole: 'Central Outlet Centre Forward',
+      apps: '10',
+      minutes: 900,
+      rating: 7.1,
+      goals: 5,
+      xG: 4.2,
+      xGPer90: 0.42,
+      assists: 1,
+      xA: 1.0,
+      xAPer90: 0.1,
+      drbPer90: 1.2,
+      prPassesPer90: 2.0,
+      hdrPct: 50,
+      intPer90: 0.5,
+      tckPct: 60,
+      notes: '',
+      attributes: trackedAttrs,
+    };
+    return { player, getAttrReads: () => attrReads };
+  };
+
+  const gk = makeTrackedPlayer('gk-1', 'GK', { GK: 20, ST: 1 });
+  const cb = makeTrackedPlayer('cb-1', 'D (C)', { DC: 20, ST: 3 });
+  const st = makeTrackedPlayer('st-1', 'ST (C)', { ST: 20, STC: 20 });
+
+  const ranked = rankSquadForFm27Role([gk.player, cb.player, st.player], strikerRole, 3);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].player.id, 'st-1');
+  assert.equal(gk.getAttrReads(), 0, 'Non-matching GK must not run attribute scoring');
+  assert.equal(cb.getAttrReads(), 0, 'Non-matching CB must not run attribute scoring');
+  assert.ok(st.getAttrReads() > 0, 'Matching ST must run attribute scoring');
+});
+
+test('R355: rankSquadForFm27Role and rankSquadForFm27Roles match baseline output across all 79 canonical roles and index positionRatings once per squad', async () => {
+  const {
+    FM27_ROLES,
+    doesPlayerMatchRolePositionGroup,
+    getRolePositionFamiliarity,
+    rankSquadForFm27Role,
+    rankSquadForFm27Roles,
+    scorePlayerForFm27Role,
+  } = await import('./fm27RoleMatcher');
+
+  const templates: Array<{
+    position: string;
+    secondaryPositions?: string[];
+    positionRatings?: Record<string, number>;
+    status?: 'Starter' | 'Surplus';
+    promisedPlayingTime?: string;
+    ability: number;
+    attrSeed: number;
+  }> = [
+    { position: 'GK', positionRatings: { GK: 20 }, ability: 3.5, attrSeed: 1 },
+    { position: 'GK', positionRatings: { GK: 18 }, status: 'Surplus', ability: 4.5, attrSeed: 2 },
+    { position: 'D (C)', positionRatings: { DC: 20, DR: 12 }, ability: 3.5, attrSeed: 3 },
+    { position: 'D (C)', positionRatings: { DC: 20, DR: 12 }, ability: 4.0, attrSeed: 3 },
+    { position: 'D/WB (R)', positionRatings: { DR: 19, WBR: 18 }, ability: 3.5, attrSeed: 4 },
+    { position: 'D/WB (L)', positionRatings: { DL: 19, WBL: 17 }, ability: 3.0, attrSeed: 5 },
+    { position: 'DM', positionRatings: { DM: 20, MC: 16 }, ability: 3.5, attrSeed: 6 },
+    {
+      position: 'M (C)',
+      positionRatings: { MC: 20, DM: 15, AMC: 15 },
+      promisedPlayingTime: 'Surplus to Requirements',
+      ability: 4.5,
+      attrSeed: 7,
+    },
+    { position: 'M (C)', positionRatings: { MC: 19, AMC: 15 }, ability: 3.0, attrSeed: 8 },
+    { position: 'AM (C)', positionRatings: { AMC: 20, MC: 15 }, ability: 3.5, attrSeed: 9 },
+    {
+      position: 'M/AM (R)',
+      positionRatings: { AMR: 20, MR: 18, AML: 15 },
+      ability: 3.5,
+      attrSeed: 10,
+    },
+    { position: 'M/AM (L)', positionRatings: { AML: 20, ML: 18 }, ability: 3.0, attrSeed: 11 },
+    { position: 'ST (C)', positionRatings: { ST: 20, STC: 20 }, ability: 3.5, attrSeed: 12 },
+    {
+      position: 'ST (C)',
+      secondaryPositions: ['AM (C)'],
+      positionRatings: undefined,
+      ability: 3.0,
+      attrSeed: 13,
+    },
+  ];
+
+  const ratingReadsByPlayerId = new Map<string, number>();
+  const squad = templates.map((t, idx) => {
+    const id = `eq-${idx}`;
+    const rawRatings = t.positionRatings;
+    const player = {
+      id,
+      number: idx + 1,
+      name: `Squad Player ${idx}`,
+      position: t.position,
+      secondaryPositions: t.secondaryPositions,
+      positionRatings: rawRatings,
+      age: 22 + (idx % 10),
+      ability: t.ability,
+      potential: 4.0,
+      wagePw: 700 + idx * 50,
+      expires: '2029-06-30',
+      nation: 'BEL',
+      personality: 'Professional',
+      status: t.status ?? ('Starter' as const),
+      contractDetails: t.promisedPlayingTime
+        ? {
+            promisedPlayingTime: t.promisedPlayingTime,
+            releaseClauses: [],
+            optionalExtensionYears: 0,
+            bonuses: {},
+            loanWageContributionPct: null,
+          }
+        : undefined,
+      ipRole: 'Central Midfielder',
+      oopRole: 'Pressing Central Midfielder',
+      apps: '10',
+      minutes: 900,
+      rating: 7.0,
+      goals: 1,
+      xG: 1,
+      xGPer90: 0.1,
+      assists: 1,
+      xA: 1,
+      xAPer90: 0.1,
+      drbPer90: 1,
+      prPassesPer90: 3,
+      hdrPct: 50,
+      intPer90: 1,
+      tckPct: 70,
+      notes: '',
+      attributes: {
+        pace: 10 + (t.attrSeed % 7),
+        acceleration: 10 + ((t.attrSeed + 1) % 7),
+        stamina: 11 + (t.attrSeed % 6),
+        jumpingReach: 10 + (t.attrSeed % 7),
+        determination: 12 + (t.attrSeed % 5),
+        passing: 10 + ((t.attrSeed + 2) % 7),
+        finishing: 9 + (t.attrSeed % 8),
+        tackling: 9 + ((t.attrSeed + 3) % 8),
+        firstTouch: 11 + (t.attrSeed % 6),
+        decisions: 11 + ((t.attrSeed + 4) % 6),
+        workRate: 11 + (t.attrSeed % 6),
+        offTheBall: 10 + ((t.attrSeed + 5) % 7),
+        vision: 10 + (t.attrSeed % 7),
+        technique: 11 + (t.attrSeed % 6),
+        composure: 10 + (t.attrSeed % 7),
+        positioning: 10 + (t.attrSeed % 7),
+        marking: 9 + (t.attrSeed % 8),
+        anticipation: 11 + (t.attrSeed % 6),
+        concentration: 10 + (t.attrSeed % 7),
+        reflexes: 10 + (t.attrSeed % 7),
+        handling: 10 + (t.attrSeed % 7),
+        oneOnOnes: 10 + (t.attrSeed % 7),
+        aerialReach: 10 + (t.attrSeed % 7),
+        communication: 10 + (t.attrSeed % 7),
+        rushingOut: 10 + (t.attrSeed % 7),
+      },
+    };
+    Object.defineProperty(player, 'positionRatings', {
+      enumerable: true,
+      get() {
+        ratingReadsByPlayerId.set(id, (ratingReadsByPlayerId.get(id) ?? 0) + 1);
+        return rawRatings;
+      },
+    });
+    return player;
+  });
+
+  // Baseline reference logic (scores all players before filtering, unindexed)
+  const baselineRank = (role: (typeof FM27_ROLES)[number], limit: number) => {
+    const isSurplus = (p: (typeof squad)[number]) =>
+      p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
+    return squad
+      .map((player) => {
+        const familiarity = getRolePositionFamiliarity(player, role.positionGroup);
+        const matchedPosition =
+          familiarity !== null
+            ? familiarity >= 15
+            : doesPlayerMatchRolePositionGroup(
+                player.position,
+                player.secondaryPositions,
+                role.positionGroup,
+              );
+        return {
+          player,
+          fitPct: scorePlayerForFm27Role(player, role),
+          matchedPosition,
+        };
+      })
+      .filter((c) => c.matchedPosition)
+      .sort((a, b) => {
+        const aSurplus = isSurplus(a.player);
+        const bSurplus = isSurplus(b.player);
+        if (aSurplus !== bSurplus) return aSurplus ? 1 : -1;
+        if (b.fitPct !== a.fitPct) return b.fitPct - a.fitPct;
+        return b.player.ability - a.player.ability;
+      })
+      .slice(0, limit);
+  };
+
+  // Batch rank across all 79 canonical roles and verify positionRatings is indexed once per player
+  ratingReadsByPlayerId.clear();
+  const batchEntries = FM27_ROLES.map((role, idx) => ({ id: `role-${idx}`, role }));
+  const batchMap = rankSquadForFm27Roles(squad, batchEntries, 3);
+  for (const player of squad) {
+    assert.equal(
+      ratingReadsByPlayerId.get(player.id),
+      1,
+      `Expected batch ranking to read positionRatings exactly once for ${player.id} across all 79 roles`,
+    );
+  }
+
+  for (let i = 0; i < FM27_ROLES.length; i++) {
+    const role = FM27_ROLES[i];
+    const expected = baselineRank(role, 3).map((c) => ({
+      id: c.player.id,
+      fitPct: c.fitPct,
+      matchedPosition: c.matchedPosition,
+    }));
+    const single = rankSquadForFm27Role(squad, role, 3).map((c) => ({
+      id: c.player.id,
+      fitPct: c.fitPct,
+      matchedPosition: c.matchedPosition,
+    }));
+    const batched = (batchMap.get(`role-${i}`) ?? []).map((c) => ({
+      id: c.player.id,
+      fitPct: c.fitPct,
+      matchedPosition: c.matchedPosition,
+    }));
+
+    assert.deepEqual(single, expected, `Single rank mismatch on role ${role.name} (${role.phase})`);
+    assert.deepEqual(batched, expected, `Batch rank mismatch on role ${role.name} (${role.phase})`);
+  }
+
+  // Edge cases: empty squad, empty roles, zero limit
+  assert.deepEqual(rankSquadForFm27Role([], FM27_ROLES[0], 3), []);
+  assert.deepEqual(rankSquadForFm27Role(squad, FM27_ROLES[0], 0), []);
+  assert.equal(rankSquadForFm27Roles([], batchEntries, 3).size, 0);
+  assert.equal(rankSquadForFm27Roles(squad, [], 3).size, 0);
+  assert.equal(rankSquadForFm27Roles(squad, batchEntries, 0).size, 0);
+});
