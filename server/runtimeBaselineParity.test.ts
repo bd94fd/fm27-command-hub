@@ -94,6 +94,37 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
   );
 });
 
+test('ci.yml restricts real-save-regression self-hosted runner job to trusted push events', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const [, realSaveJob = ''] = ci.split(/^  real-save-regression:\s*$/m);
+  assert.ok(realSaveJob.length > 0, 'ci.yml must define the real-save-regression job');
+
+  const ifLineMatch = realSaveJob.match(/^\s+if:\s*(.+)$/m);
+  assert.ok(ifLineMatch, 'real-save-regression job must declare an if condition');
+  const condition = ifLineMatch[1];
+
+  assert.match(
+    condition,
+    /github\.event_name\s*==\s*'push'/,
+    "real-save-regression must require github.event_name == 'push' so untrusted pull requests cannot run on the self-hosted runner",
+  );
+  assert.match(
+    condition,
+    /vars\.FM27_REAL_SAVE_DIR\s*!=\s*''/,
+    'real-save-regression must require non-empty vars.FM27_REAL_SAVE_DIR',
+  );
+  assert.match(
+    condition,
+    /vars\.FM27_REAL_SAVE_RUNNER\s*!=\s*''/,
+    'real-save-regression must require non-empty vars.FM27_REAL_SAVE_RUNNER',
+  );
+  assert.doesNotMatch(
+    condition,
+    /github\.event_name\s*==\s*'pull_request'/,
+    'real-save-regression must not run on pull_request events',
+  );
+});
+
 test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs after CI succeeds', () => {
   const ci = read('.github/workflows/ci.yml');
   assert.match(ci, /^name:\s*CI\s*$/m, 'ci.yml must keep exact workflow name CI');
