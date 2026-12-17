@@ -10,15 +10,20 @@
  */
 
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
-import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/crossTabSync';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
+import {
+  BUILT_IN_PLAYBOOK_NAMES,
+  PERSONAL_PLAYBOOK_UPDATED_EVENT,
+  readPersonalPlaybookStore,
+  subscribePersonalPlaybookUpdates,
+} from './personalPlaybookMeta';
 import {
   BUILT_IN_PLAYBOOK_IDS,
   DEFAULT_PLAYBOOK_ID,
   MAX_CUSTOM_PLAYBOOKS,
   MAX_PLAYBOOK_NON_NEGOTIABLES,
   MAX_PLAYBOOK_RULES,
-  normalizePersonalPlaybookStore,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
   type PersonalPlaybook,
   type PersonalPlaybookRule,
@@ -27,11 +32,15 @@ import {
 
 export {
   BUILT_IN_PLAYBOOK_IDS,
+  BUILT_IN_PLAYBOOK_NAMES,
   DEFAULT_PLAYBOOK_ID,
   MAX_CUSTOM_PLAYBOOKS,
   MAX_PLAYBOOK_NON_NEGOTIABLES,
   MAX_PLAYBOOK_RULES,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
+  PERSONAL_PLAYBOOK_UPDATED_EVENT,
+  readPersonalPlaybookStore,
+  subscribePersonalPlaybookUpdates,
   type PersonalPlaybook,
   type PersonalPlaybookRule,
   type PersonalPlaybookStore,
@@ -40,7 +49,7 @@ export {
 export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   {
     id: 'bobby-playbook-v2',
-    name: "Bobby Dean's Playbook v2.0",
+    name: BUILT_IN_PLAYBOOK_NAMES['bobby-playbook-v2'],
     subtitle:
       'Dual-Phase 4-3-3 architecture, Tracking Wingers OOP, 3-man Rest-Defence box, 2-window subs & disciplined wage control.',
     source: 'template',
@@ -69,7 +78,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   },
   {
     id: 'high-press-youth',
-    name: 'High-Press Youth Developer',
+    name: BUILT_IN_PLAYBOOK_NAMES['high-press-youth'],
     subtitle:
       'Front-foot counter-pressing template built around athletic U23 recruitment, aggressive turnovers, and player trading.',
     source: 'template',
@@ -111,7 +120,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   },
   {
     id: 'pragmatic-counter',
-    name: 'Pragmatic Low-Block Counter',
+    name: BUILT_IN_PLAYBOOK_NAMES['pragmatic-counter'],
     subtitle:
       'Underdog survival and promotion blueprint built on compact defending, fast counters, and set-piece margins.',
     source: 'template',
@@ -152,7 +161,7 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   },
   {
     id: 'possession-control',
-    name: 'Positional Possession Control',
+    name: BUILT_IN_PLAYBOOK_NAMES['possession-control'],
     subtitle:
       'Patient ball-dominant blueprint built on 3-2 rest-defence build-up, technical midfielders, and high xG control.',
     source: 'template',
@@ -184,25 +193,6 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   },
 ];
 
-export function readPersonalPlaybookStore(
-  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
-): PersonalPlaybookStore {
-  const fallback: PersonalPlaybookStore = {
-    activePlaybookId: DEFAULT_PLAYBOOK_ID,
-    customPlaybooks: [],
-  };
-  if (!storage) return fallback;
-  try {
-    const raw = storage.getItem(PERSONAL_PLAYBOOK_STORAGE_KEY);
-    if (!raw) return fallback;
-    return normalizePersonalPlaybookStore(JSON.parse(raw));
-  } catch {
-    return fallback;
-  }
-}
-
-export const PERSONAL_PLAYBOOK_UPDATED_EVENT = 'fm27:personal-playbook-updated';
-
 export function writePersonalPlaybookStore(
   store: PersonalPlaybookStore,
   storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
@@ -221,19 +211,6 @@ export function writePersonalPlaybookStore(
     }
   }
   return result;
-}
-
-export function subscribePersonalPlaybookUpdates(listener: () => void): () => void {
-  const unsubCrossTab = subscribeCrossTabStore('personalPlaybook', () => listener());
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
-    return unsubCrossTab;
-  }
-  const onUpdate = () => listener();
-  window.addEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
-  return () => {
-    window.removeEventListener(PERSONAL_PLAYBOOK_UPDATED_EVENT, onUpdate);
-    unsubCrossTab();
-  };
 }
 
 export function getAllPlaybooks(store: PersonalPlaybookStore): PersonalPlaybook[] {

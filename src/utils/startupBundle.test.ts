@@ -849,3 +849,94 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
     'CommandHubApp boot closure must exclude MobileClubHome, error recovery, and rare action runtimes',
   );
 });
+
+test('R360: AutoSyncWorkspace cold-start closure excludes save runtime, core-utils, tactics, squad, and finances chunks', () => {
+  const workspaceSource = readFileSync(
+    new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
+    'utf8',
+  );
+  const ingestSource = readFileSync(
+    new URL('../hooks/useFmFileIngest.ts', import.meta.url),
+    'utf8',
+  );
+  const dispatchSource = readFileSync(
+    new URL('../hooks/useAnalystDispatch.ts', import.meta.url),
+    'utf8',
+  );
+  const playbookMetaSource = readFileSync(
+    new URL('./personalPlaybookMeta.ts', import.meta.url),
+    'utf8',
+  );
+  const financesPanelSource = readFileSync(
+    new URL('../components/analyst/HubFinancesPanel.tsx', import.meta.url),
+    'utf8',
+  );
+
+  // Source-level seam guards
+  assert.match(ingestSource, /from '\.\.\/utils\/saveCachePredicates'/);
+  assert.doesNotMatch(
+    ingestSource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\.\/services\/saveCache['"]/m,
+  );
+  assert.match(workspaceSource, /from '\.\.\/utils\/personalPlaybookMeta'/);
+  assert.doesNotMatch(
+    workspaceSource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\.\/utils\/personalPlaybook['"]/m,
+  );
+  assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/clubFinances'/);
+  assert.doesNotMatch(workspaceSource, /from '\.\.\/utils\/nextMatchBriefing'/);
+  assert.match(dispatchSource, /from '\.\.\/utils\/personalPlaybookMeta'/);
+  assert.doesNotMatch(
+    dispatchSource,
+    /^import\s+\{[^}]*\}\s+from\s+['"]\.\.\/utils\/personalPlaybook['"]/m,
+  );
+  assert.doesNotMatch(
+    dispatchSource,
+    /^import\s+\{[^}]*parseAnalystChatResponse[^}]*\}\s+from\s+['"]\.\.\/utils\/analystResponse['"]/m,
+  );
+  assert.doesNotMatch(playbookMetaSource, /from\s+['"][^'"]*matchAndTacticsData['"]/);
+  assert.match(financesPanelSource, /buildFinancesPanelFromSave\(/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const autoSyncChunk = jsAssets.find((name) => name.startsWith('AutoSyncWorkspace-'));
+  assert.ok(autoSyncChunk, 'Expected AutoSyncWorkspace-*.js inside dist/assets');
+
+  const closure = [...computeStaticImportClosure(distAssetsDir, autoSyncChunk)];
+  const forbidden = [
+    /^shared-lazy-save-runtime-/,
+    /^shared-lazy-core-utils-/,
+    /^shared-lazy-finances-staff-/,
+    /^fmSaveHydrator-/,
+    /^squadViewHelpers-/,
+    /^shared-lazy-tactics-data-/,
+    /^saveDataQuality-/,
+    /^fm27-roles-data-/,
+  ];
+  const violations = closure.filter((name) => forbidden.some((re) => re.test(name)));
+  assert.deepEqual(
+    violations,
+    [],
+    `AutoSyncWorkspace cold-start closure leaked heavy lazy chunks: ${violations.join(', ')}`,
+  );
+
+  const gzipSize = (fileName: string): number =>
+    zlib.gzipSync(readFileSync(path.join(distAssetsDir, fileName)), { level: 9 }).length;
+  const totalGzip = closure.reduce((sum, name) => sum + gzipSize(name), 0);
+  assert.ok(
+    totalGzip <= 220 * 1024,
+    `AutoSyncWorkspace closure (${(totalGzip / 1024).toFixed(1)} KiB) must stay at or under 220.0 KiB gzip`,
+  );
+  assert.ok(
+    closure.length <= 16,
+    `AutoSyncWorkspace closure (${closure.length} chunks) must stay at or under 16 chunks`,
+  );
+});

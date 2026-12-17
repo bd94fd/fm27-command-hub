@@ -10,10 +10,7 @@ import { MobileSubTabBar } from '../components/mobile/MobileSubTabBar';
 import { StaffActionPlanPanel } from '../components/staff/StaffActionPlanPanel';
 import { StaffOrgChartView } from '../components/staff/StaffOrgChartView';
 import { buildStaffActionPlan } from './staffActionPlan';
-import {
-  filterUsableSponsorshipDeals,
-  isUsableSponsorshipDeal,
-} from '../components/AutoSyncWorkspace';
+import { filterUsableSponsorshipDeals, isUsableSponsorshipDeal } from './clubFinances';
 import { StaffAttributes, StaffRecord } from '../types/fm27';
 
 const ROOT = process.cwd();

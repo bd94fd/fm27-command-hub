@@ -26,7 +26,6 @@ import type {
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
-import { parseAnalystChatResponse } from '../utils/analystResponse';
 import type { AnalystChatResponse } from '../utils/analystResponse';
 import {
   ApiResponseError,
@@ -40,7 +39,7 @@ import {
 } from '../utils/apiResponse';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import { MISSING_VALUE } from '../utils/displayValue';
-import { getActivePlaybook } from '../utils/personalPlaybook';
+import { getActivePlaybookMeta as getActivePlaybook } from '../utils/personalPlaybookMeta';
 import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
 import {
   buildCompactFmImportDeltaContext,
@@ -405,9 +404,15 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     };
 
     try {
-      const { buildLiveTacticalAnalystContext, buildConversationTranscript } =
-        await import('../utils/tacticalAnalystContext');
-      const { runPreFlightAnalystValidation } = await import('../utils/analystPayload');
+      const [
+        { buildLiveTacticalAnalystContext, buildConversationTranscript },
+        { runPreFlightAnalystValidation },
+        { parseAnalystChatResponse },
+      ] = await Promise.all([
+        import('../utils/tacticalAnalystContext'),
+        import('../utils/analystPayload'),
+        import('../utils/analystResponse'),
+      ]);
       const historyForApi = buildConversationTranscript(priorTurnsForHistory, 6);
 
       const contextInput = {

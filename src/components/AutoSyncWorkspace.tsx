@@ -38,7 +38,10 @@ import {
   readFirstTasksDismissed,
   shouldShowFirstTasksStrip,
 } from '../utils/onboardingCopy';
-import { getActivePlaybook, subscribePersonalPlaybookUpdates } from '../utils/personalPlaybook';
+import {
+  getActivePlaybookMeta as getActivePlaybook,
+  subscribePersonalPlaybookUpdates,
+} from '../utils/personalPlaybookMeta';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -116,7 +119,6 @@ import {
 import { AnalystComposer } from './analyst/AnalystComposer';
 import { MobileSectionBanner } from './mobile/MobileSectionBanner';
 import { SectionHeading } from './ui/SectionHeading';
-import { buildNextMatchBriefing } from '../utils/nextMatchBriefing';
 
 const AnalystChatFeed = lazy(() =>
   import('./analyst/AnalystChatFeed').then((m) => ({
@@ -134,11 +136,8 @@ const NextMatchBriefingCard = lazy(() =>
   })),
 );
 type MobileHubView = 'chat' | 'finances' | 'journey' | 'data';
-import { buildFinancesPanelFromSave } from '../utils/clubFinances';
 import { resolveSaveCompatibility } from '../utils/fm27SaveCompatibility';
 import { mergeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
-
-export { isUsableSponsorshipDeal, filterUsableSponsorshipDeals } from '../utils/clubFinances';
 
 const HubFinancesPanel = lazy(() =>
   import('./analyst/HubFinancesPanel').then((m) => ({
@@ -1002,17 +1001,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setFailedFmImport(null);
     clearChatConfirm.complete('Chat history cleared.');
   }, [chatClubKey, setTurns, clearChatConfirm]);
-
-  const financesPanel = useMemo(() => {
-    if (mobileHubView !== 'finances') return null;
-    return buildFinancesPanelFromSave({
-      hydratedSave: hydratedFmSave,
-      players,
-      staff,
-      balanceLabel: balance,
-      wageSpendLabel: wageSpend,
-    });
-  }, [hydratedFmSave, balance, wageSpend, staff, players, mobileHubView]);
 
   const decodedSavePayload = hydratedFmSave?.decodedPayload ?? null;
 
@@ -2088,34 +2076,28 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           )}
 
           {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
-          {(() => {
-            const nextBriefing = buildNextMatchBriefing(hydratedFmSave?.decodedPayload ?? null);
-            if (!nextBriefing) return null;
-            return (
-              <div
-                className={turns.length === 0 ? 'block pt-1 md:pt-0' : 'hidden md:block md:pt-0'}
-              >
-                <LazyBoundary
-                  scopeLabel="Next Match Briefing"
-                  fallback={
-                    <WorkspaceCardSkeleton
-                      label="Next match briefing"
-                      heightClass="min-h-[160px]"
-                      rows={2}
-                    />
-                  }
-                >
-                  <NextMatchBriefingCard
-                    briefing={nextBriefing}
-                    onAskAnalyst={(prompt) => {
-                      setMobileHubView('chat');
-                      void handleSendToAnalyst(undefined, prompt);
-                    }}
+          {Boolean(hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
+            <div className={turns.length === 0 ? 'block pt-1 md:pt-0' : 'hidden md:block md:pt-0'}>
+              <LazyBoundary
+                scopeLabel="Next Match Briefing"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Next match briefing"
+                    heightClass="min-h-[160px]"
+                    rows={2}
                   />
-                </LazyBoundary>
-              </div>
-            );
-          })()}
+                }
+              >
+                <NextMatchBriefingCard
+                  decodedPayload={hydratedFmSave?.decodedPayload ?? null}
+                  onAskAnalyst={(prompt) => {
+                    setMobileHubView('chat');
+                    void handleSendToAnalyst(undefined, prompt);
+                  }}
+                />
+              </LazyBoundary>
+            </div>
+          )}
         </div>
 
         {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
@@ -2164,32 +2146,22 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               />
             </LazyBoundary>
           )}
-          {financesPanel ? (
-            <LazyBoundary
-              scopeLabel="Club Finances"
-              fallback={
-                <WorkspaceCardSkeleton label="Club finances" heightClass="min-h-[220px]" rows={3} />
-              }
-            >
-              <HubFinancesPanel
-                data={financesPanel}
-                players={players}
-                saveDate={currentSaveDate}
-                snapshotResetNonce={snapshotResetNonce}
-              />
-            </LazyBoundary>
-          ) : !liveGovernance ? (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Club Finances &amp; Board Governance
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                {importCoverage === 'squad_view'
-                  ? 'Your squad view is loaded, but wage compliance, runway projections, sponsorship deals, and board objectives require a full .fm save.'
-                  : 'Import a .fm save file to inspect wage compliance, runway projections, sponsorship deals, and board objectives.'}
-              </p>
-            </div>
-          ) : null}
+          <LazyBoundary
+            scopeLabel="Club Finances"
+            fallback={
+              <WorkspaceCardSkeleton label="Club finances" heightClass="min-h-[220px]" rows={3} />
+            }
+          >
+            <HubFinancesPanel
+              hydratedSave={hydratedFmSave}
+              players={players}
+              staff={staff}
+              balanceLabel={balance}
+              wageSpendLabel={wageSpend}
+              saveDate={currentSaveDate}
+              snapshotResetNonce={snapshotResetNonce}
+            />
+          </LazyBoundary>
         </div>
       )}
 

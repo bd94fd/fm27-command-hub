@@ -17,7 +17,7 @@ import {
   isDecodedCacheSyncModeCompatible,
   isPartialDecodedCheckpoint,
   resolveDecodedPayloadFastSync,
-} from '../services/saveCache';
+} from '../utils/saveCachePredicates';
 import type { DecodedFmSavePayload, HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ParsedPlayerDelta, SquadMergeResult } from '../utils/fmFileImporter';
