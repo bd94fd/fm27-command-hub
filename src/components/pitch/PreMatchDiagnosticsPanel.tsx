@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useId } from 'react';
 import { AlertTriangle, CheckCircle2, Shield } from 'lucide-react';
 import type {
   ChannelMetricVerdict,
   TacticalSynergyReport,
 } from '../../utils/tacticalSynergyEngine';
 import type { PlaybookGuardrailAlert } from '../InteractivePitchBuilder';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { SectionHeading } from '../ui/SectionHeading';
 
 export interface PreMatchDiagnosticsPanelProps {
@@ -34,6 +35,7 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
   avgFitPct,
 }) => {
   const totalAlerts = synergyReport.alerts.length + guardrails.length;
+  const channelPartnershipsHeadingId = useId();
 
   return (
     <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4">
@@ -72,7 +74,10 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
       {/* Channel Partnerships Matrix */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+          <span
+            id={channelPartnershipsHeadingId}
+            className="text-xs font-semibold text-slate-800 dark:text-slate-200"
+          >
             Channel Partnerships
           </span>
           <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
@@ -80,41 +85,59 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <ScrollableTableRegion
+          labelledBy={channelPartnershipsHeadingId}
+          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+        >
           <table className="w-full text-left border-collapse">
+            <caption className="sr-only">Channel partnerships for {synergyReport.shape}</caption>
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 type-meta text-slate-500 dark:text-slate-400">
-                <th className="py-2 px-3 font-medium">Channel</th>
-                <th className="py-2 px-2 font-medium">Penetration</th>
-                <th className="py-2 px-2 font-medium">Solidity</th>
-                <th className="py-2 px-2 font-medium">Support</th>
+                <th scope="col" className="py-2 px-3 font-medium">
+                  Channel
+                </th>
+                <th scope="col" className="py-2 px-2 font-medium">
+                  Penetration
+                </th>
+                <th scope="col" className="py-2 px-2 font-medium">
+                  Solidity
+                </th>
+                <th scope="col" className="py-2 px-2 font-medium">
+                  Support
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70 text-xs">
               {synergyReport.channels.map((row) => (
                 <tr
                   key={row.channel}
-                  title={row.summary}
                   className="hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
                 >
-                  <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100">
-                    {row.channel}
+                  <td className="py-2 px-3 align-top">
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                      {row.channel}
+                    </div>
+                    {row.summary && (
+                      <p className="type-meta text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+                        {row.summary}
+                      </p>
+                    )}
                   </td>
-                  <td className="py-2 px-2">
+                  <td className="py-2 px-2 align-top">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.penetration)}`}
                     >
                       {row.penetration}
                     </span>
                   </td>
-                  <td className="py-2 px-2">
+                  <td className="py-2 px-2 align-top">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.solidity)}`}
                     >
                       {row.solidity}
                     </span>
                   </td>
-                  <td className="py-2 px-2">
+                  <td className="py-2 px-2 align-top">
                     <span
                       className={`inline-block px-2 py-0.5 rounded-md border type-meta font-semibold ${verdictPillClass(row.support)}`}
                     >
@@ -125,7 +148,7 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollableTableRegion>
       </div>
 
       {/* Live Alerts: Contradictions, Role Conflicts, Partnerships, and Guardrails */}
