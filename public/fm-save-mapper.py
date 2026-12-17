@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=70"
+MAPPER_CACHE_BUSTER = "?v=71"
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -2780,12 +2780,12 @@ def _extract_structured_suspensions(
         try:
             _scan_iter(primary_iter)
         except Exception as exc:
-            _record_fast_fallback("fixtures_primary_scan", exc)
+            _record_fast_fallback("suspensions_primary_scan", exc)
             if fallback_table is not None and not timed_out:
                 try:
                     _scan_iter(fallback_table)
                 except Exception as fb_exc:
-                    _record_warning(f"fixtures_fallback_scan: {type(fb_exc).__name__}")
+                    _record_warning(f"suspensions_fallback_scan: {type(fb_exc).__name__}")
         else:
             if (
                 used_scoped
@@ -2797,7 +2797,7 @@ def _extract_structured_suspensions(
                 try:
                     _scan_iter(fallback_table)
                 except Exception as fb_exc:
-                    _record_warning(f"fixtures_fallback_scan: {type(fb_exc).__name__}")
+                    _record_warning(f"suspensions_fallback_scan: {type(fb_exc).__name__}")
 
     return results, timed_out
 
