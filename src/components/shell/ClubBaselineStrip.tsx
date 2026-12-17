@@ -32,6 +32,7 @@ export interface ClubBaselineStripProps {
   isDemoMode?: boolean;
   onImportOwnSave?: () => void;
   onExitDemoMode?: () => void;
+  onOpenLeagueReport?: () => void;
   onOpenDataAndSave?: () => void;
 }
 
@@ -56,6 +57,7 @@ export function ClubBaselineStrip({
   isDemoMode = false,
   onImportOwnSave,
   onExitDemoMode,
+  onOpenLeagueReport,
   onOpenDataAndSave,
 }: ClubBaselineStripProps) {
   const isCompactShell = useIsMobileViewport('compact');
@@ -71,6 +73,7 @@ export function ClubBaselineStrip({
     (summary.played > 0 ? leagueStandingSub : null) ||
     (hasManualMatches ? null : hydrated?.leagueRecordLabel) ||
     MISSING_VALUE;
+  const isLeagueActive = activeTab === 'sync' && hubPanel === 'league';
   const isDataAndSaveActive = activeTab === 'sync' && hubPanel === 'quality';
 
   return (
@@ -148,12 +151,30 @@ export function ClubBaselineStrip({
             |
           </span>
 
-          <div className="shrink-0 tabular-nums">
-            <span>League: </span>
-            <strong className="font-medium text-emerald-700 dark:text-emerald-400">
-              {leagueSummary}
-            </strong>
-          </div>
+          {onOpenLeagueReport ? (
+            <button
+              type="button"
+              onClick={onOpenLeagueReport}
+              aria-current={isLeagueActive ? 'page' : undefined}
+              className={`shrink-0 tabular-nums inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                isLeagueActive
+                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                  : 'hover:bg-slate-200/70 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <span>League: </span>
+              <strong className="font-medium text-emerald-700 dark:text-emerald-400">
+                {leagueSummary}
+              </strong>
+            </button>
+          ) : (
+            <div className="shrink-0 tabular-nums">
+              <span>League: </span>
+              <strong className="font-medium text-emerald-700 dark:text-emerald-400">
+                {leagueSummary}
+              </strong>
+            </div>
+          )}
 
           <span
             aria-hidden="true"

@@ -23,7 +23,7 @@ import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
 export interface HubOnboardingCardProps {
-  mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
+  mobileHubView: 'chat' | 'league' | 'finances' | 'journey' | 'data';
   welcomeFileInputRef: React.RefObject<HTMLInputElement | null>;
   onWelcomeImportClick: () => void;
   onFilesSelected: (e: React.ChangeEvent<HTMLInputElement>) => void;

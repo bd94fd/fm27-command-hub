@@ -169,7 +169,7 @@ test('R185: ClubGovernanceBanner uses plain missing-data copy and hides extracti
 });
 
 test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPaletteModal exposes Developer diagnostics setting', () => {
-  assert.equal(MOBILE_SECTION_ORDER.length, 9);
+  assert.equal(MOBILE_SECTION_ORDER.length, 10);
   assert.ok(MOBILE_SECTION_ORDER.includes('tactics'));
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.tab, 'tactics');
 

@@ -1,0 +1,400 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { PlayerRecord } from '../types/fm27';
+import type { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSave';
+import type { DecodedFmSavePayload } from './fmSaveHydrator';
+import {
+  buildDivisionComparison,
+  buildLeagueReportAnalystPrompt,
+  normalizeStandingRows,
+  resolveStandingsZone,
+  selectCohortPlayers,
+} from './divisionComparison';
+
+function makePlayer(
+  overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
+): PlayerRecord {
+  return {
+    number: 1,
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 0,
+    hdrPct: 50,
+    intPer90: 1,
+    tckPct: 70,
+    personality: 'Balanced',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2028',
+    nation: 'ENG',
+    wagePw: 10_000,
+    status: 'Starter',
+    squadUnit: 'First Team',
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    attributes: {
+      reflexes: 14,
+      handling: 13,
+      positioning: 13,
+      decisions: 13,
+      tackling: 14,
+      jumpingReach: 14,
+      pace: 14,
+      acceleration: 14,
+      passing: 14,
+      stamina: 14,
+      finishing: 14,
+    },
+    ...overrides,
+  };
+}
+
+const SAMPLE_BENCHMARKS: DivisionBenchmarks = {
+  competitionName: 'Premier Division',
+  scope: 'division',
+  clubCount: 16,
+  byPositionGroup: {
+    GK: {
+      sampleSize: 42,
+      medianWeeklyWage: 14_200,
+      medianAttributes: { reflexes: 13.8, handling: 13.5, decisions: 13.0 },
+    },
+    DEF: {
+      sampleSize: 138,
+      medianWeeklyWage: 16_000,
+      medianAttributes: { tackling: 13.9, jumpingReach: 13.6, pace: 13.8, passing: 12.2 },
+    },
+    MID: {
+      sampleSize: 156,
+      medianWeeklyWage: 18_500,
+      medianAttributes: { passing: 13.7, stamina: 14.1, decisions: 13.4, tackling: 12.0 },
+    },
+    FWD: {
+      sampleSize: 94,
+      medianWeeklyWage: 20_500,
+      medianAttributes: { finishing: 13.6, pace: 14.2, acceleration: 14.0, decisions: 13.0 },
+    },
+  },
+};
+
+test('R374: selectCohortPlayers separates First Team from Youth/U18 players and builds Starting XI', () => {
+  const players: PlayerRecord[] = [
+    makePlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', status: 'Starter', minutes: 1080 }),
+    makePlayer({
+      id: 'gk2',
+      name: 'Keeper Backup',
+      position: 'GK',
+      status: 'Rotation',
+      minutes: 90,
+    }),
+    makePlayer({ id: 'def1', name: 'Def One', position: 'DC', status: 'Starter', minutes: 1050 }),
+    makePlayer({ id: 'def2', name: 'Def Two', position: 'DL', status: 'Starter', minutes: 990 }),
+    makePlayer({
+      id: 'res1',
+      name: 'Reserve Striker',
+      position: 'ST',
+      status: 'Rotation',
+      squadUnit: 'Reserves',
+      minutes: 45,
+    }),
+    makePlayer({
+      id: 'youth1',
+      name: 'Academy Kid',
+      position: 'MC',
+      status: 'Youth',
+      squadUnit: 'U18',
+      minutes: 0,
+    }),
+  ];
+
+  const firstTeam = selectCohortPlayers(players, 'firstTeam');
+  assert.equal(firstTeam.length, 4);
+  assert.ok(!firstTeam.some((p) => p.id === 'res1'));
+  assert.ok(!firstTeam.some((p) => p.id === 'youth1'));
+
+  const xiFromSlots = selectCohortPlayers(players, 'startingXI', ['gk1', 'def1']);
+  assert.deepEqual(
+    xiFromSlots.map((p) => p.id),
+    ['gk1', 'def1'],
+  );
+});
+
+test('R374: buildDivisionComparison computes GK/DEF/MID/FWD averages, wages, deltas, and sample sizes', () => {
+  const players: PlayerRecord[] = [
+    makePlayer({
+      id: 'gk1',
+      name: 'First GK',
+      position: 'GK',
+      wagePw: 18_000,
+      attributes: { reflexes: 16, handling: 15, decisions: 14 },
+    }),
+    makePlayer({
+      id: 'gk2',
+      name: 'Second GK',
+      position: 'GK',
+      status: 'Rotation',
+      wagePw: 15_000,
+      attributes: { reflexes: 14, handling: 13, decisions: 12 },
+    }),
+    makePlayer({
+      id: 'def1',
+      name: 'Center Back',
+      position: 'DC',
+      wagePw: 19_000,
+      attributes: { tackling: 15, jumpingReach: 15, pace: 13, passing: 12 },
+    }),
+    makePlayer({
+      id: 'mid1',
+      name: 'Playmaker',
+      position: 'MC',
+      wagePw: 22_000,
+      attributes: { passing: 16, stamina: 15, decisions: 15, tackling: 11 },
+    }),
+    makePlayer({
+      id: 'fwd1',
+      name: 'Striker',
+      position: 'ST',
+      wagePw: 24_000,
+      attributes: { finishing: 15, pace: 15, acceleration: 13, decisions: 14 },
+    }),
+  ];
+
+  const firstTeamReport = buildDivisionComparison(players, SAMPLE_BENCHMARKS, 'firstTeam');
+  assert.ok(firstTeamReport);
+  assert.equal(firstTeamReport.competitionName, 'Premier Division');
+  assert.equal(firstTeamReport.scope, 'firstTeam');
+  assert.equal(firstTeamReport.groups.length, 4);
+
+  const gk = firstTeamReport.groups[0];
+  assert.equal(gk.group, 'GK');
+  assert.equal(gk.clubSampleSize, 2);
+  assert.equal(gk.divisionSampleSize, 42);
+  assert.equal(gk.clubMedianWeeklyWage, 16_500);
+  assert.equal(gk.divisionMedianWeeklyWage, 14_200);
+  assert.equal(gk.wageDelta, 2_300);
+
+  const reflexes = gk.attributes.find((a) => a.key === 'reflexes');
+  assert.ok(reflexes);
+  assert.equal(reflexes.clubAvg, 15.0);
+  assert.equal(reflexes.divisionMedian, 13.8);
+  assert.equal(reflexes.delta, 1.2);
+
+  const def = firstTeamReport.groups[1];
+  const defPace = def.attributes.find((a) => a.key === 'pace');
+  assert.ok(defPace);
+  assert.equal(defPace.delta, -0.8);
+
+  const xiReport = buildDivisionComparison(players, SAMPLE_BENCHMARKS, 'startingXI', {
+    startingXiIds: ['gk1', 'def1', 'mid1', 'fwd1'],
+  });
+  assert.ok(xiReport);
+  assert.equal(xiReport.groups[0].clubSampleSize, 1);
+  assert.equal(xiReport.groups[0].clubMedianWeeklyWage, 18_000);
+  assert.equal(xiReport.groups[0].attributes[0].clubAvg, 16.0);
+
+  assert.equal(buildDivisionComparison(players, null, 'firstTeam'), null);
+});
+
+test('R374: resolveStandingsZone and normalizeStandingRows handle full rows, top5 fallback, and competitionRules', () => {
+  const rules: CompetitionRegistrationRules = {
+    competitionName: 'Premier Division',
+    maxSquadSize: 25,
+    minHomegrownClub: 4,
+    minHomegrownNation: 8,
+    maxForeignPlayers: null,
+    u21Exempt: true,
+    matchdaySubsLimit: 5,
+    promotionPlaces: 2,
+    playoffPlaces: 4,
+    relegationPlaces: 3,
+  };
+
+  assert.equal(resolveStandingsZone(1, 16, rules), 'promotion');
+  assert.equal(resolveStandingsZone(2, 16, rules), 'promotion');
+  assert.equal(resolveStandingsZone(3, 16, rules), 'playoff');
+  assert.equal(resolveStandingsZone(6, 16, rules), 'playoff');
+  assert.equal(resolveStandingsZone(7, 16, rules), 'none');
+  assert.equal(resolveStandingsZone(14, 16, rules), 'relegation');
+  assert.equal(resolveStandingsZone(16, 16, rules), 'relegation');
+  assert.equal(resolveStandingsZone(1, 16, null), 'none');
+
+  const standingWithRows: DecodedFmSavePayload['leagueStanding'] = {
+    competitionName: 'Premier Division',
+    position: 3,
+    totalTeams: 16,
+    played: 12,
+    won: 8,
+    drawn: 1,
+    lost: 3,
+    goalsFor: 23,
+    goalsAgainst: 12,
+    goalDiff: 11,
+    points: 25,
+    homeSplit: { played: 6, won: 5, drawn: 1, lost: 0, goalsFor: 14, goalsAgainst: 4, points: 16 },
+    awaySplit: { played: 6, won: 3, drawn: 0, lost: 3, goalsFor: 9, goalsAgainst: 8, points: 9 },
+    nextOpponentStanding: {
+      clubName: 'Westvale Athletic',
+      position: 5,
+      points: 22,
+      played: 12,
+      goalDiff: 7,
+    },
+    top5: [],
+    rows: [
+      {
+        position: 1,
+        clubUid: 101,
+        clubName: 'Albion Rovers',
+        played: 12,
+        won: 9,
+        drawn: 2,
+        lost: 1,
+        goalsFor: 26,
+        goalsAgainst: 10,
+        goalDifference: 16,
+        points: 29,
+        form: ['W', 'W', 'D', 'W', 'W'],
+      },
+      {
+        position: 3,
+        clubUid: 103,
+        clubName: 'FC Northbridge',
+        played: 12,
+        won: 8,
+        drawn: 1,
+        lost: 3,
+        goalsFor: 23,
+        goalsAgainst: 12,
+        goalDifference: 11,
+        points: 25,
+        form: ['W', 'W', 'L', 'W', 'W'],
+      },
+      {
+        position: 5,
+        clubUid: 105,
+        clubName: 'Westvale Athletic',
+        played: 12,
+        won: 6,
+        drawn: 4,
+        lost: 2,
+        goalsFor: 19,
+        goalsAgainst: 12,
+        goalDifference: 7,
+        points: 22,
+        form: ['W', 'D', 'D', 'W', 'L'],
+      },
+    ],
+  };
+
+  const fullResult = normalizeStandingRows({
+    leagueStanding: standingWithRows,
+    managedClubName: 'FC Northbridge',
+    managedClubUid: 103,
+    nextOpponentName: 'Westvale Athletic',
+    competitionRules: rules,
+  });
+  assert.equal(fullResult.isFallbackTop5, false);
+  assert.equal(fullResult.rows.length, 3);
+  assert.equal(fullResult.rows[0].zone, 'promotion');
+  assert.equal(fullResult.rows[1].isManagedClub, true);
+  assert.equal(fullResult.rows[1].zone, 'playoff');
+  assert.equal(fullResult.rows[2].isNextOpponent, true);
+  assert.equal(Number(fullResult.rows[1].ppg.toFixed(2)), 2.08);
+
+  const fallbackResult = normalizeStandingRows({
+    leagueStanding: {
+      ...standingWithRows,
+      rows: undefined,
+      top5: [
+        { pos: 1, club: 'Albion Rovers', played: 12, pts: 29, gd: 16 },
+        { pos: 3, club: 'FC Northbridge', played: 12, pts: 25, gd: 11 },
+      ],
+    },
+    managedClubName: 'FC Northbridge',
+    competitionRules: rules,
+  });
+  assert.equal(fallbackResult.isFallbackTop5, true);
+  assert.equal(fallbackResult.rows.length, 2);
+  assert.equal(fallbackResult.rows[1].isManagedClub, true);
+  assert.equal(fallbackResult.rows[1].won, null);
+});
+
+test('R374: buildLeagueReportAnalystPrompt summarizes standing, splits, and gaps without raw CA/PA', () => {
+  const players = [
+    makePlayer({
+      id: 'def1',
+      name: 'Center Back',
+      position: 'DC',
+      wagePw: 18_000,
+      attributes: { tackling: 14, jumpingReach: 14, pace: 12, passing: 12 },
+    }),
+  ];
+  const report = buildDivisionComparison(players, SAMPLE_BENCHMARKS, 'firstTeam');
+  const prompt = buildLeagueReportAnalystPrompt({
+    clubName: 'FC Northbridge',
+    report,
+    leagueStanding: {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      homeSplit: {
+        played: 6,
+        won: 5,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 14,
+        goalsAgainst: 4,
+        points: 16,
+      },
+      awaySplit: { played: 6, won: 3, drawn: 0, lost: 3, goalsFor: 9, goalsAgainst: 8, points: 9 },
+      nextOpponentStanding: null,
+      top5: [],
+    },
+  });
+
+  assert.match(prompt, /FC Northbridge/);
+  assert.match(prompt, /#3 of 16/);
+  assert.match(prompt, /Home 6GP 5W-1D-0L/);
+  assert.match(prompt, /Pace 12\.0 vs 13\.8 \(-1\.8\)/);
+  assert.doesNotMatch(prompt, /\b(?:current_ability|potential_ability|rawCA|rawPA)\b/i);
+});
+
+test('R374: divisionComparison.ts and LeagueReportPanel.tsx enforce Zero Raw CA/PA strictly', () => {
+  const helperSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/utils/divisionComparison.ts'),
+    'utf8',
+  );
+  const panelSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/LeagueReportPanel.tsx'),
+    'utf8',
+  );
+  const forbidden =
+    /\b(?:current_ability|potential_ability|currentAbility|potentialAbility|rawCa|rawPa)\b/i;
+  assert.doesNotMatch(helperSrc, forbidden);
+  assert.doesNotMatch(panelSrc, forbidden);
+});

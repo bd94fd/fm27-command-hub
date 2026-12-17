@@ -174,11 +174,12 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const tabs = screen.getAllByRole('tab');
     assert.deepEqual(
       tabs.map((tab: HTMLElement) => tab.textContent?.trim()),
-      ['Analyst', 'Finances', 'Journey'],
+      ['Analyst', 'League', 'Finances', 'Journey'],
     );
     assert.equal(harness.document.getElementById('hub-tab-quality'), null);
 
     const analystTab = screen.getByRole('tab', { name: 'Analyst' });
+    const leagueTab = screen.getByRole('tab', { name: 'League' });
     const financesTab = screen.getByRole('tab', { name: 'Finances' });
     const journeyTab = screen.getByRole('tab', { name: 'Journey' });
 
@@ -189,6 +190,19 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     );
 
     fireEvent.keyDown(analystTab, { key: 'ArrowRight' });
+    await waitFor(() => {
+      assert.equal(leagueTab.getAttribute('aria-selected'), 'true');
+    });
+    assert.equal(
+      harness.document.getElementById('hub-panel-league')?.getAttribute('role'),
+      'tabpanel',
+    );
+    assert.equal(
+      harness.document.getElementById('hub-panel-league')?.getAttribute('aria-labelledby'),
+      'hub-tab-league',
+    );
+
+    fireEvent.keyDown(leagueTab, { key: 'ArrowRight' });
     await waitFor(() => {
       assert.equal(financesTab.getAttribute('aria-selected'), 'true');
     });
@@ -215,7 +229,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     await waitFor(() => {
       assert.equal(analystTab.getAttribute('aria-selected'), 'true');
     });
-    assert.deepEqual(panelChanges, ['finances', 'journey', 'analyst']);
+    assert.deepEqual(panelChanges, ['league', 'finances', 'journey', 'analyst']);
     await harness.flushMicrotasks(10);
   });
 

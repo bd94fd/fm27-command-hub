@@ -1,0 +1,388 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { CurrencyProvider } from '../context/CurrencyContext';
+import type { PlayerRecord } from '../types/fm27';
+import type {
+  CompetitionRegistrationRules,
+  DivisionBenchmarks,
+  LeagueTableRow,
+} from '../types/fmSave';
+import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { LeagueReportPanel } from './LeagueReportPanel';
+import { ClubBaselineStrip } from './shell/ClubBaselineStrip';
+
+function makePlayer(
+  overrides: Partial<PlayerRecord> & { id: string; name: string; position: string },
+): PlayerRecord {
+  return {
+    number: 1,
+    apps: '12',
+    minutes: 1080,
+    rating: 7.1,
+    goals: 2,
+    xG: 1.8,
+    xGPer90: 0.15,
+    assists: 2,
+    xA: 1.5,
+    xAPer90: 0.12,
+    drbPer90: 1.0,
+    prPassesPer90: 4.0,
+    hdrPct: 55,
+    intPer90: 1.2,
+    tckPct: 72,
+    personality: 'Balanced',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2028',
+    nation: 'ENG',
+    wagePw: 15_000,
+    status: 'Starter',
+    squadUnit: 'First Team',
+    ipRole: 'Central Midfielder',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    attributes: {
+      reflexes: 15,
+      handling: 14,
+      decisions: 14,
+      tackling: 15,
+      jumpingReach: 14,
+      pace: 13,
+      passing: 15,
+      stamina: 15,
+      finishing: 15,
+      acceleration: 14,
+    },
+    ...overrides,
+  };
+}
+
+function make16ClubRows(): LeagueTableRow[] {
+  const names = [
+    'Albion Rovers',
+    'Kingsport United',
+    'FC Northbridge',
+    'Harbor City',
+    'Westvale Athletic',
+    'St. Jude Wanderers',
+    'Redbridge Town',
+    'Oakfield FC',
+    'Castleton Borough',
+    'Brampton County',
+    'Easton Villa',
+    'Moorland Rangers',
+    'Southport Albion',
+    'Blackwood Athletic',
+    'Thornton United',
+    'Millbrook FC',
+  ];
+  return names.map((clubName, idx) => {
+    const pos = idx + 1;
+    const pts = Math.max(6, 30 - idx * 2);
+    const gf = Math.max(8, 26 - idx);
+    const ga = 10 + idx;
+    return {
+      position: pos,
+      clubUid: 100 + pos,
+      clubName,
+      played: 12,
+      won: Math.max(1, 9 - Math.floor(idx / 2)),
+      drawn: 2,
+      lost: Math.min(9, 1 + Math.floor(idx / 2)),
+      goalsFor: gf,
+      goalsAgainst: ga,
+      goalDifference: gf - ga,
+      points: pts,
+      form: ['W', 'W', 'D', 'L', 'W'],
+    };
+  });
+}
+
+const SAMPLE_BENCHMARKS: DivisionBenchmarks = {
+  competitionName: 'Premier Division',
+  scope: 'division',
+  clubCount: 16,
+  byPositionGroup: {
+    GK: {
+      sampleSize: 42,
+      medianWeeklyWage: 14_200,
+      medianAttributes: { reflexes: 13.8, handling: 13.5, decisions: 13.0 },
+    },
+    DEF: {
+      sampleSize: 138,
+      medianWeeklyWage: 16_000,
+      medianAttributes: { tackling: 13.9, jumpingReach: 13.6, pace: 13.8 },
+    },
+    MID: {
+      sampleSize: 156,
+      medianWeeklyWage: 18_500,
+      medianAttributes: { passing: 13.7, stamina: 14.1, decisions: 13.4 },
+    },
+    FWD: {
+      sampleSize: 94,
+      medianWeeklyWage: 20_500,
+      medianAttributes: { finishing: 13.6, pace: 14.2, acceleration: 14.0 },
+    },
+  },
+};
+
+const SAMPLE_RULES: CompetitionRegistrationRules = {
+  competitionName: 'Premier Division',
+  maxSquadSize: 25,
+  minHomegrownClub: 4,
+  minHomegrownNation: 8,
+  maxForeignPlayers: null,
+  u21Exempt: true,
+  matchdaySubsLimit: 5,
+  promotionPlaces: 2,
+  playoffPlaces: 4,
+  relegationPlaces: 3,
+};
+
+describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders 16-club sortable standings, splits, zones, highlights, and benchmark toggle', () => {
+    const rows = make16ClubRows();
+    const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      homeSplit: {
+        played: 6,
+        won: 5,
+        drawn: 1,
+        lost: 0,
+        goalsFor: 14,
+        goalsAgainst: 4,
+        points: 16,
+      },
+      awaySplit: { played: 6, won: 3, drawn: 0, lost: 3, goalsFor: 9, goalsAgainst: 8, points: 9 },
+      nextOpponentStanding: {
+        clubName: 'Westvale Athletic',
+        position: 5,
+        points: 22,
+        played: 12,
+        goalDiff: 7,
+      },
+      top5: [],
+      rows,
+    };
+
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk1',
+        name: 'First GK',
+        position: 'GK',
+        wagePw: 22_000,
+        attributes: { reflexes: 16, handling: 15, decisions: 14 },
+      }),
+      makePlayer({
+        id: 'gk2',
+        name: 'Backup GK',
+        position: 'GK',
+        status: 'Rotation',
+        wagePw: 11_000,
+        attributes: { reflexes: 12, handling: 12, decisions: 12 },
+      }),
+      makePlayer({
+        id: 'def1',
+        name: 'Lead CB',
+        position: 'DC',
+        wagePw: 19_000,
+        attributes: { tackling: 15, jumpingReach: 15, pace: 13 },
+      }),
+      makePlayer({
+        id: 'mid1',
+        name: 'Lead CM',
+        position: 'MC',
+        wagePw: 21_400,
+        attributes: { passing: 15, stamina: 15, decisions: 14 },
+      }),
+      makePlayer({
+        id: 'fwd1',
+        name: 'Lead ST',
+        position: 'ST',
+        wagePw: 24_000,
+        attributes: { finishing: 15, pace: 14, acceleration: 14 },
+      }),
+    ];
+
+    const analystPrompts: string[] = [];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          clubUid={103}
+          players={players}
+          leagueStanding={leagueStanding}
+          divisionBenchmarks={SAMPLE_BENCHMARKS}
+          upcomingFixtures={[
+            {
+              dateIso: '2026-11-21',
+              dateDmy: '21/11/2026',
+              competition: 'Premier Division',
+              opponent: 'Westvale Athletic',
+              venue: 'H',
+            },
+          ]}
+          competitionRules={SAMPLE_RULES}
+          startingXiIds={['gk1', 'def1', 'mid1', 'fwd1']}
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Table heading, splits, and zone legend
+    assert.ok(screen.getByText('Premier Division Table (16 Teams)'));
+    assert.ok(screen.getByText('Home Split'));
+    assert.ok(screen.getByText('Away Split'));
+    assert.ok(screen.getByText('Promotion (1–2)'));
+    assert.ok(screen.getByText('Playoffs (3–6)'));
+    assert.ok(screen.getByText('Relegation (14–16)'));
+
+    // All 16 clubs rendered
+    const tableRows = screen.getAllByRole('row');
+    assert.equal(tableRows.length, 17); // 1 header + 16 club rows
+    assert.ok(screen.getByText('FC Northbridge'));
+    assert.ok(screen.getByText('Next Opponent'));
+
+    // Sorting by Club descending puts Westvale Athletic before Albion Rovers
+    const clubSortBtn = screen.getByRole('button', { name: 'Club' });
+    fireEvent.click(clubSortBtn); // asc
+    fireEvent.click(clubSortBtn); // desc
+    const sortedBodyRows = screen.getAllByRole('row').slice(1);
+    assert.match(sortedBodyRows[0].textContent ?? '', /Westvale Athletic/);
+
+    // First Team vs Starting XI toggle updates GK Reflexes average (14.0 -> 16.0)
+    assert.equal(screen.queryByText('16.0'), null);
+    assert.ok(screen.getAllByText('14.0').length >= 1);
+    const xiButton = screen.getByRole('button', { name: 'Starting XI' });
+    fireEvent.click(xiButton);
+    assert.equal(xiButton.getAttribute('aria-pressed'), 'true');
+    assert.ok(screen.getByText('16.0'));
+
+    // Ask Analyst handoff
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Analyst' }));
+    assert.equal(analystPrompts.length, 1);
+    assert.match(analystPrompts[0], /FC Northbridge/);
+    assert.match(analystPrompts[0], /Starting XI/);
+  });
+
+  test('falls back to top5 when rows is absent and renders graceful empty states when null', () => {
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 3,
+            totalTeams: 16,
+            played: 12,
+            won: 8,
+            drawn: 1,
+            lost: 3,
+            goalsFor: 23,
+            goalsAgainst: 12,
+            goalDiff: 11,
+            points: 25,
+            nextOpponentStanding: null,
+            top5: [
+              { pos: 1, club: 'Albion Rovers', played: 12, pts: 29, gd: 16 },
+              { pos: 3, club: 'FC Northbridge', played: 12, pts: 25, gd: 11 },
+            ],
+          }}
+          divisionBenchmarks={null}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText(/Showing top-5 standings snapshot/));
+    assert.ok(screen.getByText('Albion Rovers'));
+    assert.ok(screen.getByText('Division benchmarks unavailable'));
+
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText('No domestic standings loaded'));
+    assert.ok(screen.getByText('Division benchmarks unavailable'));
+  });
+
+  test('ClubBaselineStrip league summary button triggers onOpenLeagueReport', () => {
+    let opened = 0;
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ClubBaselineStrip
+          activeTab="sync"
+          hubPanel="analyst"
+          clubName="FC Northbridge"
+          hydrated={null}
+          hasSave
+          saveDate="14 Nov 2026"
+          nextFixture="vs Westvale Athletic (H)"
+          wageSpend="£180K/wk"
+          summary={{
+            played: 12,
+            wins: 8,
+            draws: 1,
+            losses: 3,
+            points: 25,
+            totalXgFor: 20.1,
+            totalXgAgainst: 11.4,
+            xgMatchesCount: 12,
+            xgDiff: 8.7,
+            avgPossession: 56.4,
+          }}
+          leagueStandingSub="#3 of 16 · 25 Pts"
+          hasManualMatches={false}
+          onOpenLeagueReport={() => {
+            opened += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    const leagueButton = screen.getByRole('button', { name: /League:/ });
+    fireEvent.click(leagueButton);
+    assert.equal(opened, 1);
+  });
+});

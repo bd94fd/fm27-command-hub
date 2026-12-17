@@ -27,6 +27,7 @@ export const CANONICAL_LABELS = {
   squad: 'Squad',
   transfers: 'Transfers',
   analyst: 'Analyst',
+  league: 'League',
   staff: 'Staff',
   finances: 'Finances',
   journey: 'Journey',
@@ -45,6 +46,7 @@ export const TAB_LABELS: Record<string, string> = {
 
 export const PANEL_LABELS: Record<string, string> = {
   analyst: CANONICAL_LABELS.analyst,
+  league: CANONICAL_LABELS.league,
   finances: CANONICAL_LABELS.finances,
   journey: CANONICAL_LABELS.journey,
   quality: CANONICAL_LABELS.diagnostics,

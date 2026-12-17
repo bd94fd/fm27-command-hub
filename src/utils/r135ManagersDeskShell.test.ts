@@ -25,11 +25,17 @@ test('R135 + R185: 5-tab primary mobile nav promotes Tactics, keeps Analyst in s
     'squad',
     'transfers',
   ]);
-  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, ['analyst', 'staff', 'finances', 'journey']);
+  assert.deepEqual(MOBILE_SECONDARY_SECTION_ORDER, [
+    'analyst',
+    'league',
+    'staff',
+    'finances',
+    'journey',
+  ]);
   assert.equal(MOBILE_SECTION_DESTINATIONS.hub.label, 'Hub');
   assert.equal(MOBILE_SECTION_DESTINATIONS.tactics.label, 'Tactics');
   assert.equal(MOBILE_SECTION_DESTINATIONS.matches.label, 'Matches');
-  assert.equal(MOBILE_SECTION_ORDER.length, 9);
+  assert.equal(MOBILE_SECTION_ORDER.length, 10);
   assert.equal(isPrimaryMobileSectionId('hub'), true);
   assert.equal(isPrimaryMobileSectionId('tactics'), true);
   assert.equal(isPrimaryMobileSectionId('analyst'), false);

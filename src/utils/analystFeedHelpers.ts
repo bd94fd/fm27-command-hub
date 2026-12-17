@@ -114,7 +114,7 @@ export function shouldRunPreFlightAnalystValidation(options: {
   isActive: boolean;
   isDesktopViewport: boolean;
   isMobileHomeOpen: boolean;
-  mobileHubView: 'chat' | 'finances' | 'journey' | 'data';
+  mobileHubView: 'chat' | 'league' | 'finances' | 'journey' | 'data';
 }): boolean {
   if (!options.hasLoadedSave) return false;
   if (!options.isActive) return false;

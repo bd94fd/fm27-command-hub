@@ -112,6 +112,7 @@ const SECTION_ICON_MAP: Record<MobileSectionId, React.ReactNode> = {
   squad: <Users className="w-4 h-4 text-sky-400" />,
   transfers: <Briefcase className="w-4 h-4 text-amber-300" />,
   analyst: <MessageSquare className="w-4 h-4 text-emerald-400" />,
+  league: <Trophy className="w-4 h-4 text-emerald-300" />,
   staff: <UserCheck className="w-4 h-4 text-sky-400" />,
   finances: <Wallet className="w-4 h-4 text-emerald-300" />,
   journey: <Compass className="w-4 h-4 text-amber-300" />,
