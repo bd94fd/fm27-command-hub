@@ -628,24 +628,25 @@ function CommandHubApp() {
     [hydratedFmSave, setClubName, setSaveDate, setWageSpend],
   );
 
-  const { confirmResetPending, isClearing, requestClear } = useClearAllData({
-    pauseAutosave: persistence.pauseAutosave,
-    cancelPendingRestore: persistence.cancelPendingRestore,
-    resumeAutosave: persistence.resumeAutosave,
-    onCleared: () => {
-      captureEvent('all_data_cleared');
-      clearCampaign();
-      setImportedScoutingTargets([]);
-      clearJourneyReport();
-      setIsRestoredFromMemory(false);
-      setStorageWarningOpen(false);
-      persistence.syncKnownRevision(0);
-      setSelectedPlayer(null);
-      setSelectedStaff(null);
-    },
-    onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
-    showToast: showGlobalToast,
-  });
+  const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
+    useClearAllData({
+      pauseAutosave: persistence.pauseAutosave,
+      cancelPendingRestore: persistence.cancelPendingRestore,
+      resumeAutosave: persistence.resumeAutosave,
+      onCleared: () => {
+        captureEvent('all_data_cleared');
+        clearCampaign();
+        setImportedScoutingTargets([]);
+        clearJourneyReport();
+        setIsRestoredFromMemory(false);
+        setStorageWarningOpen(false);
+        persistence.syncKnownRevision(0);
+        setSelectedPlayer(null);
+        setSelectedStaff(null);
+      },
+      onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
+      showToast: showGlobalToast,
+    });
 
   const {
     isExporting,
@@ -929,6 +930,7 @@ function CommandHubApp() {
             isMenuOpen={showMoreSheet}
             backgroundSync={backgroundSyncStatus}
             confirmResetPending={confirmResetPending}
+            resetStatusMessage={resetStatusMessage}
             isExportingBackup={isExporting}
             isImportingBackup={isImporting}
             isClearingMemory={isClearing}
@@ -949,6 +951,7 @@ function CommandHubApp() {
             onOpenShare={() => handleSetShareOpen(true)}
             onExportBackup={handleExportBackup}
             onResetMemory={requestClear}
+            onCancelResetMemory={cancelClear}
             onExitDemoMode={handleExitDemoMode}
           />
 
@@ -1127,6 +1130,8 @@ function CommandHubApp() {
             selectedStaff={selectedStaff}
             feedbackMessage={feedbackMessage}
             confirmResetPending={confirmResetPending}
+            resetStatusMessage={resetStatusMessage}
+            onCancelResetMemory={cancelClear}
             isRestoredFromMemory={isRestoredFromMemory}
             backgroundSyncStatus={backgroundSyncStatus}
             pwa={pwa}

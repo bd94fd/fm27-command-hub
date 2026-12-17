@@ -5,7 +5,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppErrorBoundary } from '../components/AppErrorBoundary.tsx';
-import { CONFIRM_WINDOW_MS, clearAllBrowserStorage } from '../hooks/useClearAllData.ts';
+import { clearAllBrowserStorage } from '../hooks/useClearAllData.ts';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
@@ -112,16 +112,17 @@ test('R243: AppErrorBoundary hides raw error.message behind collapsed Technical 
   assert.match(overlayHtml, /aria-expanded="false"/);
   assert.doesNotMatch(overlayHtml, /Maximum call stack size exceeded/);
 
-  // Source contract: AppErrorBoundary delegates to shared clearAllBrowserStorage and CONFIRM_WINDOW_MS
+  // Source contract: AppErrorBoundary delegates to shared clearAllBrowserStorage with untimed Escape-dismissible confirmation
   const boundarySrc = readSrc('src/components/AppErrorBoundary.tsx');
-  assert.equal(CONFIRM_WINDOW_MS, 5000);
   assert.match(boundarySrc, /clearAllBrowserStorage/);
-  assert.match(boundarySrc, /CONFIRM_WINDOW_MS/);
+  assert.match(boundarySrc, /handleConfirmEscape/);
+  assert.doesNotMatch(boundarySrc, /CONFIRM_WINDOW_MS/);
 });
 
-test('R243: PersonalPlaybookManager uses 5-second two-tap delete confirmation and text-base sm:text-xs on all 6 editor fields', () => {
+test('R243 + R320: PersonalPlaybookManager uses untimed useInlineConfirm delete confirmation and text-base sm:text-xs on all 6 editor fields', () => {
   const src = readSrc('src/components/playbook/PersonalPlaybookManager.tsx');
-  assert.match(src, /CONFIRM_WINDOW_MS/);
+  assert.match(src, /useInlineConfirm/);
+  assert.doesNotMatch(src, /CONFIRM_WINDOW_MS/);
   assert.match(src, /Tap Again to Delete/);
   assert.match(src, /handleRequestDeleteCustom/);
   assert.match(src, /handleCancelDelete/);

@@ -7,6 +7,7 @@ import {
   type StructuredExportDestination,
 } from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
@@ -470,8 +471,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       setMobileHubViewLocal('chat');
     }
   }, [developerDiagnosticsEnabled, mobileHubView]);
-  const [clearChatArmed, setClearChatArmed] = useState<boolean>(false);
-  const clearChatTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearChatConfirm = useInlineConfirm({
+    armedMessage:
+      'Confirm clearing chat history. Activate Confirm Clear to remove messages, or press Escape or Cancel.',
+    cancelledMessage: 'Clear chat cancelled.',
+    confirmedMessage: 'Chat history cleared.',
+    focusConfirmOnArm: true,
+    restoreFocusOnCancel: true,
+    escapeEnabled: true,
+  });
+  const clearChatArmed = clearChatConfirm.armed;
   const [importScope] = useState<FmImportScope>('club_and_division');
   const [serverDecodeAvailable, setServerDecodeAvailable] = useState<boolean | null>(null);
   const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(() => {
@@ -952,38 +961,18 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   };
 
   const disarmClearChat = useCallback(() => {
-    if (clearChatTimerRef.current) {
-      clearTimeout(clearChatTimerRef.current);
-      clearChatTimerRef.current = null;
-    }
-    setClearChatArmed(false);
-  }, []);
+    clearChatConfirm.cancel({ restoreFocus: true });
+  }, [clearChatConfirm]);
 
   const armClearChat = useCallback(() => {
-    if (clearChatTimerRef.current) {
-      clearTimeout(clearChatTimerRef.current);
-    }
-    setClearChatArmed(true);
-    clearChatTimerRef.current = setTimeout(() => {
-      clearChatTimerRef.current = null;
-      setClearChatArmed(false);
-    }, 5000);
-  }, []);
-
-  useEffect(
-    () => () => {
-      if (clearChatTimerRef.current) {
-        clearTimeout(clearChatTimerRef.current);
-      }
-    },
-    [],
-  );
+    clearChatConfirm.arm();
+  }, [clearChatConfirm]);
 
   useEffect(() => {
     if (turns.length === 0 && clearChatArmed) {
-      disarmClearChat();
+      clearChatConfirm.cancel({ restoreFocus: false, silent: true });
     }
-  }, [turns.length, clearChatArmed, disarmClearChat]);
+  }, [turns.length, clearChatArmed, clearChatConfirm]);
 
   const handleConfirmClearChat = useCallback(() => {
     clearClubChatHistory(chatClubKey);
@@ -991,8 +980,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setChatError(null);
     setChatFallbackNotice(null);
     setFailedFmImport(null);
-    disarmClearChat();
-  }, [chatClubKey, setTurns, disarmClearChat]);
+    clearChatConfirm.complete('Chat history cleared.');
+  }, [chatClubKey, setTurns, clearChatConfirm]);
 
   const financesPanel = useMemo(() => {
     if (mobileHubView !== 'finances') return null;
@@ -1535,6 +1524,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   {clearChatArmed ? (
                     <>
                       <button
+                        ref={clearChatConfirm.confirmRef}
                         type="button"
                         onClick={handleConfirmClearChat}
                         className={`min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-bold border rounded-lg cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${STATUS_TONE_CLASSES.critical.interactiveBadge}`}
@@ -1551,6 +1541,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     </>
                   ) : (
                     <button
+                      ref={clearChatConfirm.triggerRef}
                       type="button"
                       onClick={armClearChat}
                       className="min-h-[40px] md:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
@@ -1560,6 +1551,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   )}
                 </>
               )}
+              <div {...clearChatConfirm.statusRegionProps} className="sr-only">
+                {clearChatConfirm.statusMessage}
+              </div>
             </div>
           </div>
         </>

@@ -9,9 +9,9 @@
  * feed both the app and the AI Analyst.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { CONFIRM_WINDOW_MS } from '../../hooks/useClearAllData';
+import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
@@ -31,27 +31,21 @@ export const PersonalPlaybookManager: React.FC = () => {
   const [store, setStore] = useState<PersonalPlaybookStore>(() => readPersonalPlaybookStore());
   const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const confirmDeleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearConfirmDeleteTimer = () => {
-    if (confirmDeleteTimerRef.current !== null) {
-      clearTimeout(confirmDeleteTimerRef.current);
-      confirmDeleteTimerRef.current = null;
-    }
-  };
+  const deleteConfirm = useInlineConfirm<string>({
+    armedMessage:
+      'Confirm deleting custom playbook. Activate Tap Again to Delete to remove it, or press Escape or Cancel.',
+    cancelledMessage: 'Delete playbook cancelled.',
+    confirmedMessage: 'Custom playbook deleted.',
+    focusConfirmOnArm: false,
+    restoreFocusOnCancel: true,
+  });
+  const confirmDeleteId = deleteConfirm.armedKey;
 
   useEffect(() => {
     return subscribeCrossTabStore('personalPlaybook', () => {
       setStore(readPersonalPlaybookStore());
       emitFeedback({ text: 'Personal playbooks updated from another tab.', tone: 'info' });
     });
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearConfirmDeleteTimer();
-    };
   }, []);
 
   const allPlaybooks = useMemo(() => getAllPlaybooks(store), [store]);
@@ -70,31 +64,27 @@ export const PersonalPlaybookManager: React.FC = () => {
   };
 
   const handleActivate = (id: string) => {
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
     setEditingDraft(null);
     persistStore({ ...store, activePlaybookId: id });
   };
 
   const handleStartFromTemplate = (template: PersonalPlaybook) => {
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
     const cloned = cloneTemplateToCustomPlaybook(template);
     setEditingDraft(cloned);
     setNonNegotiablesText(cloned.nonNegotiables.join('\n'));
   };
 
   const handleStartBlank = () => {
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
     const blank = createBlankCustomPlaybook();
     setEditingDraft(blank);
     setNonNegotiablesText('');
   };
 
   const handleEditCustom = (playbook: PersonalPlaybook) => {
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.cancel({ restoreFocus: false, silent: true });
     setEditingDraft({ ...playbook, nonNegotiables: [...playbook.nonNegotiables] });
     setNonNegotiablesText(playbook.nonNegotiables.join('\n'));
   };
@@ -131,22 +121,15 @@ export const PersonalPlaybookManager: React.FC = () => {
   };
 
   const handleCancelDelete = () => {
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.cancel({ restoreFocus: true });
   };
 
   const handleRequestDeleteCustom = (id: string) => {
-    if (confirmDeleteId !== id) {
-      clearConfirmDeleteTimer();
-      setConfirmDeleteId(id);
-      confirmDeleteTimerRef.current = setTimeout(() => {
-        confirmDeleteTimerRef.current = null;
-        setConfirmDeleteId(null);
-      }, CONFIRM_WINDOW_MS);
+    if (!deleteConfirm.isArmed(id)) {
+      deleteConfirm.arm(id);
       return;
     }
-    clearConfirmDeleteTimer();
-    setConfirmDeleteId(null);
+    deleteConfirm.complete('Custom playbook deleted.');
     handleDeleteCustom(id);
   };
 
@@ -165,6 +148,9 @@ export const PersonalPlaybookManager: React.FC = () => {
 
   return (
     <div className="space-y-4" data-testid="personal-playbook-manager">
+      <div {...deleteConfirm.statusRegionProps} className="sr-only">
+        {deleteConfirm.statusMessage}
+      </div>
       {/* Active Playbook Selector & Actions */}
       <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-3.5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -238,6 +224,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               Edit This Playbook
             </button>
             <button
+              ref={deleteConfirm.triggerRef}
               type="button"
               onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
               className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
