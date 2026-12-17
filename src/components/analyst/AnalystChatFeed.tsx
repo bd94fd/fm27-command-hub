@@ -25,7 +25,25 @@ import {
   type AnalystBulletListItem,
 } from '../../utils/analystMarkdown';
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { StatusBanner } from '../StatusBanner';
+
+export function buildMarkdownTableLabel(headers: string[]): string {
+  const cleaned = headers
+    .map((header) =>
+      parseAnalystInlineTokens(header)
+        .map((token) => token.text)
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean);
+  if (cleaned.length === 0) {
+    return 'Analyst response table';
+  }
+  const preview = cleaned.slice(0, 4).join(', ');
+  return cleaned.length > 4 ? `${preview} (${cleaned.length} columns)` : preview;
+}
 
 function renderBulletList(items: AnalystBulletListItem[], nested = false): React.ReactNode {
   return (
@@ -368,12 +386,15 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                       );
                     }
                     if (block.type === 'table') {
+                      const tableLabel = buildMarkdownTableLabel(block.headers);
                       return (
-                        <div
+                        <ScrollableTableRegion
                           key={blockIdx}
-                          className="my-1.5 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800"
+                          label={tableLabel}
+                          className="my-1.5 rounded-lg border border-slate-200 dark:border-slate-800"
                         >
                           <table className="w-full border-collapse text-left text-xs">
+                            <caption className="sr-only">{tableLabel}</caption>
                             <thead className="bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
                               <tr>
                                 {block.headers.map((header, colIdx) => (
@@ -402,7 +423,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                               ))}
                             </tbody>
                           </table>
-                        </div>
+                        </ScrollableTableRegion>
                       );
                     }
                     if (block.type === 'bullet-list') {

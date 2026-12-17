@@ -167,11 +167,25 @@ test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile 
   assert.match(picker, /getOptionTabIndex\(/);
 });
 
-test('WCAG 2.2: MetaRatingBadge portalled popover shares focus management and MobileSheetFrame', () => {
+test('WCAG 2.2: MetaRatingBadge portalled popover shares focus management, MobileSheetFrame, and SC 1.4.13 hoverable grace timer', () => {
   const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
   assert.match(metaBadge, /usePopoverDialog\(/);
   assert.match(metaBadge, /tabIndex=\{-1\}/);
   assert.match(metaBadge, /<MobileSheetFrame/);
+  assert.match(metaBadge, /HOVER_CLOSE_DELAY_MS\s*=\s*\d+/);
+  assert.match(metaBadge, /closeTimerRef/);
+  assert.match(metaBadge, /cancelScheduledClose/);
+  assert.match(metaBadge, /scheduleClose/);
+  assert.match(metaBadge, /useEffect\(\(\)\s*=>\s*\(\)\s*=>\s*cancelScheduledClose\(\)/);
+  assert.match(metaBadge, /panelRef\.current\?\.contains\(document\.activeElement\)/);
+  assert.match(
+    metaBadge,
+    /onMouseEnter=\{supportsHover\(\)\s*\?\s*cancelScheduledClose\s*:\s*undefined\}/,
+  );
+  assert.match(
+    metaBadge,
+    /onMouseLeave=\{supportsHover\(\)\s*\?\s*scheduleClose\s*:\s*undefined\}/,
+  );
 });
 
 test('WCAG 2.2: Fm27BinaryCalibrationLab wires useModalDialog, trapTabKey, and tabIndex={-1}', () => {

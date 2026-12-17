@@ -12,6 +12,7 @@ import type { ShareV2ShortlistPayload } from '../../utils/shareSummary';
 import { MISSING_VALUE } from '../../utils/formatting';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import type { SemanticTone } from '../../design/statusTokens';
 import { SharedModeChrome } from './SharedModeChrome';
 
@@ -75,19 +76,43 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
         </section>
       ) : (
         <section aria-label="Shortlist targets" className="flex flex-col gap-3">
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70">
+          <ScrollableTableRegion
+            label="Shortlist targets"
+            className="hidden md:block rounded-xl border border-slate-800 bg-slate-900/70"
+          >
             <table className="w-full text-left border-collapse">
+              <caption className="sr-only">
+                {payload.name} shortlist targets ({countLabel})
+              </caption>
               <thead>
                 <tr className="border-b border-slate-800 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="px-4 py-3">Player</th>
-                  <th className="px-3 py-3">Pos</th>
-                  <th className="px-3 py-3">Age</th>
-                  <th className="px-3 py-3">Club</th>
-                  <th className="px-3 py-3">Verdict</th>
-                  <th className="px-3 py-3">Best IP Role</th>
-                  <th className="px-3 py-3 text-right">Fit</th>
-                  <th className="px-3 py-3">Deal / Fee</th>
-                  <th className="px-4 py-3">Contract</th>
+                  <th scope="col" className="px-4 py-3">
+                    Player
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Pos
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Age
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Club
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Verdict
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Best IP Role
+                  </th>
+                  <th scope="col" className="px-3 py-3 text-right">
+                    Fit
+                  </th>
+                  <th scope="col" className="px-3 py-3">
+                    Deal / Fee
+                  </th>
+                  <th scope="col" className="px-4 py-3">
+                    Contract
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 text-sm">
@@ -116,7 +141,7 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollableTableRegion>
 
           <ul className="md:hidden flex flex-col gap-3">
             {payload.targets.map((target, index) => {
