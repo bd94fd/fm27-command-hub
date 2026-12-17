@@ -12,6 +12,7 @@ import {
   analyzeRestDefenseMatrix,
   classifySlotRestDefenseCategory,
 } from '../utils/restDefenseEngine';
+import { feedback } from '../utils/feedbackBus';
 
 interface WakeLockSentinelLike {
   released?: boolean;
@@ -312,7 +313,20 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 onResetChecklist();
                 return;
               }
+              const previousChecked: Record<string, boolean> = {};
+              for (const [id, checked] of Object.entries(localCheckedItems)) {
+                if (checked) previousChecked[id] = true;
+              }
+              const clearedCount = Object.keys(previousChecked).length;
+              if (clearedCount === 0) return;
               setLocalCheckedItems({});
+              let undone = false;
+              const itemLabel = clearedCount === 1 ? 'checklist item' : 'checklist items';
+              feedback.undo(`Reset ${clearedCount} matchday ${itemLabel}`, () => {
+                if (undone) return;
+                undone = true;
+                setLocalCheckedItems(previousChecked);
+              });
             }}
             className="rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition cursor-pointer"
           >

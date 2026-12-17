@@ -71,6 +71,9 @@ test('undo action is carried through untouched and runs on demand', async () => 
   assert.equal(restored, 0, 'undo must not run until it is asked for');
   await message.action?.run();
   assert.equal(restored, 1);
+  // Rapid duplicate clicks must not execute the undo handler twice.
+  await message.action?.run();
+  assert.equal(restored, 1);
 });
 
 test('the toast host announces errors assertively and everything else politely', () => {

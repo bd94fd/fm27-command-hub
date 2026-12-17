@@ -86,6 +86,7 @@ import {
   extractPresetInstructionsFromSavedTactic,
   normalizeSolvedSlotsToSynergySlots,
 } from '../utils/tacticalSynergyEngine';
+import { feedback } from '../utils/feedbackBus';
 
 export interface PlaybookGuardrailAlert {
   id: string;
@@ -636,30 +637,85 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     ? savedTacticInstructions!.teamInstructions
     : activePresetTeamInstructions;
 
-  const handleUpdateActivePresetInstructions = useCallback(
-    (update: { mentality?: string; teamInstructions?: PresetTeamInstructions }) => {
+  const updatePresetInstructionsForId = useCallback(
+    (
+      presetId: string,
+      update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+    ) => {
       if (onUpdateTacticPresetInstructions) {
-        onUpdateTacticPresetInstructions(activeTacticPresetId, update);
+        onUpdateTacticPresetInstructions(presetId, update);
       } else {
         setLocalPresetInstructions((prev) => ({
           ...prev,
-          [activeTacticPresetId]: {
-            ...prev[activeTacticPresetId],
+          [presetId]: {
+            ...prev[presetId],
             ...update,
           },
         }));
       }
     },
-    [activeTacticPresetId, onUpdateTacticPresetInstructions],
+    [onUpdateTacticPresetInstructions],
   );
+
+  const handleUpdateActivePresetInstructions = useCallback(
+    (update: { mentality?: string; teamInstructions?: PresetTeamInstructions }) => {
+      updatePresetInstructionsForId(activeTacticPresetId, update);
+    },
+    [activeTacticPresetId, updatePresetInstructionsForId],
+  );
+
+  const clonePresetTeamInstructions = (
+    ti: PresetTeamInstructions | undefined,
+  ): PresetTeamInstructions | undefined =>
+    ti
+      ? {
+          inPossession: [...ti.inPossession],
+          inTransition: [...ti.inTransition],
+          outOfPossession: [...ti.outOfPossession],
+        }
+      : undefined;
+
+  const getPriorActivePresetInstructions = useCallback(() => {
+    const rawMentality = onUpdateTacticPresetInstructions
+      ? activePreset?.mentality
+      : (localPresetInstructions[activeTacticPresetId]?.mentality ?? activePreset?.mentality);
+    const rawTeamInstructions = onUpdateTacticPresetInstructions
+      ? activePreset?.teamInstructions
+      : (localPresetInstructions[activeTacticPresetId]?.teamInstructions ??
+        activePreset?.teamInstructions);
+    return {
+      mentality: rawMentality,
+      teamInstructions: clonePresetTeamInstructions(rawTeamInstructions),
+    };
+  }, [
+    activePreset,
+    activeTacticPresetId,
+    localPresetInstructions,
+    onUpdateTacticPresetInstructions,
+  ]);
 
   const handleLoadInstructionsFromSave = useCallback(() => {
     if (!savedTacticInstructions) return;
-    handleUpdateActivePresetInstructions({
+    const targetPresetId = activeTacticPresetId;
+    const presetLabel = activePreset?.name || 'Active preset';
+    const prior = getPriorActivePresetInstructions();
+    updatePresetInstructionsForId(targetPresetId, {
       mentality: savedTacticInstructions.mentality,
       teamInstructions: savedTacticInstructions.teamInstructions,
     });
-  }, [savedTacticInstructions, handleUpdateActivePresetInstructions]);
+    let undone = false;
+    feedback.undo(`Loaded save instructions into "${presetLabel}"`, () => {
+      if (undone) return;
+      undone = true;
+      updatePresetInstructionsForId(targetPresetId, prior);
+    });
+  }, [
+    activePreset?.name,
+    activeTacticPresetId,
+    getPriorActivePresetInstructions,
+    savedTacticInstructions,
+    updatePresetInstructionsForId,
+  ]);
 
   const handleCopySaveToPreset = useCallback(() => {
     if (!savedTacticInstructions) return;
@@ -686,11 +742,25 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   ]);
 
   const handleResetPresetInstructions = useCallback(() => {
-    handleUpdateActivePresetInstructions({
+    const targetPresetId = activeTacticPresetId;
+    const presetLabel = activePreset?.name || 'Active preset';
+    const prior = getPriorActivePresetInstructions();
+    updatePresetInstructionsForId(targetPresetId, {
       mentality: undefined,
       teamInstructions: undefined,
     });
-  }, [handleUpdateActivePresetInstructions]);
+    let undone = false;
+    feedback.undo(`Reset team instructions for "${presetLabel}"`, () => {
+      if (undone) return;
+      undone = true;
+      updatePresetInstructionsForId(targetPresetId, prior);
+    });
+  }, [
+    activePreset?.name,
+    activeTacticPresetId,
+    getPriorActivePresetInstructions,
+    updatePresetInstructionsForId,
+  ]);
 
   const guardrails = useMemo(
     () =>

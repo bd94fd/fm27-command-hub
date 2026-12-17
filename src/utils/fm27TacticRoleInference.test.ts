@@ -3,9 +3,14 @@ import test from 'node:test';
 import { createSeedFm27BinaryDictionary } from './fm27BinaryDictionary.ts';
 import {
   buildTacticOverrideKey,
+  clearTacticRoleOverrides,
   getSlotPositionBucket,
   getValidFm27RolesForSlot,
+  loadTacticRoleOverrides,
   resolveSlotDualPhaseRoles,
+  restoreTacticRoleOverrides,
+  saveTacticRoleOverride,
+  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
 } from './fm27TacticRoleInference.ts';
 
 const RETIRED_FM24_ROLE_RE =
@@ -166,4 +171,104 @@ test('resolveSlotDualPhaseRoles obeys precedence: confirmed override > explicit 
   assert.ok(inferred.validOopRoles.includes(inferred.oopRole));
   assert.equal(RETIRED_FM24_ROLE_RE.test(inferred.ipRole), false);
   assert.equal(RETIRED_FM24_ROLE_RE.test(inferred.oopRole), false);
+});
+
+test('restoreTacticRoleOverrides restores cleared tactic overrides, preserves other tactics, and reports quota errors', () => {
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+  };
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { localStorage: mockLocalStorage },
+  });
+
+  try {
+    const keyA = buildTacticOverrideKey('4-3-3 Control', 0);
+    const keyB = buildTacticOverrideKey('4-2-3-1 Counter', 1);
+
+    saveTacticRoleOverride({
+      tacticKey: keyA,
+      slotIndex: 1,
+      phase: 'ip',
+      roleName: 'Wing-Back',
+      positionCode: 'DR',
+    });
+    saveTacticRoleOverride({
+      tacticKey: keyA,
+      slotIndex: 1,
+      phase: 'oop',
+      roleName: 'Holding Full-Back',
+      positionCode: 'DR',
+    });
+    saveTacticRoleOverride({
+      tacticKey: keyB,
+      slotIndex: 5,
+      phase: 'ip',
+      roleName: 'Deep-Lying Playmaker',
+      positionCode: 'DM',
+    });
+
+    const snapshot = loadTacticRoleOverrides();
+    clearTacticRoleOverrides(keyA);
+    assert.equal(loadTacticRoleOverrides().bySlot[`${keyA}::1`], undefined);
+    assert.equal(loadTacticRoleOverrides().bySlot[`${keyB}::5`]?.ipRole, 'Deep-Lying Playmaker');
+
+    // Edit tactic B after clearing tactic A, then restore tactic A
+    saveTacticRoleOverride({
+      tacticKey: keyB,
+      slotIndex: 6,
+      phase: 'ip',
+      roleName: 'Box-to-Box Midfielder',
+      positionCode: 'MC',
+    });
+
+    const restoredA = restoreTacticRoleOverrides(snapshot, keyA);
+    assert.equal(restoredA.ok, true);
+    const afterRestoreA = loadTacticRoleOverrides();
+    assert.deepEqual(afterRestoreA.bySlot[`${keyA}::1`], {
+      ipRole: 'Wing-Back',
+      oopRole: 'Holding Full-Back',
+    });
+    assert.equal(afterRestoreA.bySlot[`${keyB}::6`]?.ipRole, 'Box-to-Box Midfielder');
+
+    // Full restore without tacticKey replaces the store with the snapshot
+    clearTacticRoleOverrides();
+    assert.equal(store.has(TACTIC_ROLE_OVERRIDES_STORAGE_KEY), false);
+    const restoredAll = restoreTacticRoleOverrides(snapshot);
+    assert.equal(restoredAll.ok, true);
+    assert.deepEqual(loadTacticRoleOverrides().bySlot[`${keyA}::1`], {
+      ipRole: 'Wing-Back',
+      oopRole: 'Holding Full-Back',
+    });
+    assert.equal(loadTacticRoleOverrides().bySlot[`${keyB}::6`], undefined);
+
+    // Quota error during restore surfaces typed StorageWriteResult
+    mockLocalStorage.setItem = () => {
+      const err = new Error('Storage quota exceeded');
+      err.name = 'QuotaExceededError';
+      throw err;
+    };
+    const quotaFail = restoreTacticRoleOverrides(snapshot, keyA);
+    assert.equal(quotaFail.ok, false);
+    assert.equal(quotaFail.quotaExceeded, true);
+  } finally {
+    if (previousWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: previousWindow,
+      });
+    }
+  }
 });

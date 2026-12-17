@@ -40,13 +40,14 @@ import {
 } from '../services/fmStorage';
 import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
-import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import {
   FM27_MATCHDAY_COMPANION_KEY,
   buildMatchdayFixtureKey,
   clearMatchdayChecklistForFixture,
   loadMatchdayCompanionState,
+  restoreMatchdayChecklistForFixture,
   saveMatchdayCompanionState,
   toggleMatchdayChecklistItem,
   type PersistedMatchdayCompanionState,
@@ -258,6 +259,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
     () => buildMatchdayFixtureKey(saveDate, nextFixture),
     [saveDate, nextFixture],
   );
+  const companionStateRef = useRef(companionState);
+  companionStateRef.current = companionState;
   const companionCheckedItems = companionState.checkedByFixture[matchdayFixtureKey] ?? {};
 
   const handleToggleCompanionCheck = useCallback(
@@ -277,15 +280,45 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   );
 
   const handleResetCompanionChecklist = useCallback(() => {
-    setCompanionState((prev) => {
-      const next = clearMatchdayChecklistForFixture(prev, matchdayFixtureKey);
-      if (!saveMatchdayCompanionState(next)) {
+    const current = companionStateRef.current;
+    const previousFixtureChecked = current.checkedByFixture[matchdayFixtureKey];
+    const checkedSnapshot: Record<string, boolean> = {};
+    if (previousFixtureChecked) {
+      for (const [id, checked] of Object.entries(previousFixtureChecked)) {
+        if (checked) checkedSnapshot[id] = true;
+      }
+    }
+    const clearedCount = Object.keys(checkedSnapshot).length;
+    if (clearedCount === 0) return;
+
+    const fixtureKey = matchdayFixtureKey;
+    const next = clearMatchdayChecklistForFixture(current, fixtureKey);
+    setCompanionState(next);
+    if (!saveMatchdayCompanionState(next)) {
+      emitStorageQuotaWarning({
+        storeKey: FM27_MATCHDAY_COMPANION_KEY,
+        featureLabel: 'Matchday companion',
+      });
+      return;
+    }
+
+    let undone = false;
+    const itemLabel = clearedCount === 1 ? 'checklist item' : 'checklist items';
+    feedback.undo(`Reset ${clearedCount} matchday ${itemLabel}`, () => {
+      if (undone) return;
+      undone = true;
+      const restored = restoreMatchdayChecklistForFixture(
+        companionStateRef.current,
+        fixtureKey,
+        checkedSnapshot,
+      );
+      setCompanionState(restored);
+      if (!saveMatchdayCompanionState(restored)) {
         emitStorageQuotaWarning({
           storeKey: FM27_MATCHDAY_COMPANION_KEY,
           featureLabel: 'Matchday companion',
         });
       }
-      return next;
     });
   }, [matchdayFixtureKey]);
 

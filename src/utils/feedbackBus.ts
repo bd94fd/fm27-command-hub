@@ -108,8 +108,21 @@ export const feedback = {
   success: (text: string) => emitFeedback({ text, tone: 'success' }),
   info: (text: string) => emitFeedback({ text, tone: 'info' }),
   error: (text: string) => emitFeedback({ text, tone: 'error' }),
-  undo: (text: string, run: FeedbackAction['run']) =>
-    emitFeedback({ text, tone: 'info', action: { label: 'Undo', run } }),
+  undo: (text: string, run: FeedbackAction['run']) => {
+    let executed = false;
+    return emitFeedback({
+      text,
+      tone: 'info',
+      action: {
+        label: 'Undo',
+        run: () => {
+          if (executed) return;
+          executed = true;
+          return run();
+        },
+      },
+    });
+  },
 };
 
 export function __resetFeedbackBusForTests(): void {

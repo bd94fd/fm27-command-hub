@@ -268,7 +268,7 @@ test('all companion UI callers check write results and emit deduplicated warning
 
   const warRoom = read('src/components/TacticalWarRoom.tsx');
   const warRoomWarnings = warRoom.match(/emitStorageQuotaWarning\(/g) ?? [];
-  assert.equal(warRoomWarnings.length, 3);
+  assert.equal(warRoomWarnings.length, 4);
 
   const saveImport = read('src/hooks/useFmSaveImport.ts');
   const importWarnings = saveImport.match(/emitStorageQuotaWarning\(/g) ?? [];

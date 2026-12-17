@@ -402,6 +402,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   };
 
   const handleDeletePreset = (id: string) => {
+    const deleted = presets.find((entry) => entry.id === id);
+    if (!deleted) return;
+    const previousPresets = presets.map((entry) => ({
+      ...entry,
+      ranges: {
+        age: { ...entry.ranges.age },
+        wage: { ...entry.ranges.wage },
+        fee: { ...entry.ranges.fee },
+        expiryMonths: { ...entry.ranges.expiryMonths },
+      },
+      attributeRules: entry.attributeRules.map((rule) => ({ ...rule })),
+    }));
+    const previousActivePresetId = activePresetId;
+
     const next = deleteShortlistFilterPreset(presets, id);
     const writeResult = saveShortlistFilterPresets(next);
     setPresets(next);
@@ -412,7 +426,24 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         featureLabel: 'Shortlist filter presets',
         quotaExceeded: writeResult.quotaExceeded,
       });
+      return;
     }
+
+    let undone = false;
+    feedback.undo(`Deleted filter preset "${deleted.name}"`, () => {
+      if (undone) return;
+      undone = true;
+      const restoreResult = saveShortlistFilterPresets(previousPresets);
+      setPresets(previousPresets);
+      setActivePresetId(previousActivePresetId);
+      if (!restoreResult.ok) {
+        emitStorageQuotaWarning({
+          storeKey: SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+          featureLabel: 'Shortlist filter presets',
+          quotaExceeded: restoreResult.quotaExceeded,
+        });
+      }
+    });
   };
 
   const handleScoutingFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
