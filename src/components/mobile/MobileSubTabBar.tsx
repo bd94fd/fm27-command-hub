@@ -54,11 +54,12 @@ export function MobileSubTabBar<T extends string = string>({
   });
 
   const isGridLayout = layout === 'grid2' || layout === 'grid3';
+  const labelWrapCls = isGridLayout ? 'whitespace-normal break-words' : 'truncate';
   const containerCls =
     layout === 'grid2'
-      ? 'grid grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+      ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
       : layout === 'grid3'
-        ? 'grid grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+        ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
         : layout === 'wrap'
           ? 'flex flex-wrap gap-1.5'
           : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
@@ -84,8 +85,10 @@ export function MobileSubTabBar<T extends string = string>({
             aria-selected={isActive}
             data-active-chip={isActive ? 'true' : undefined}
             className={`${
-              isGridLayout ? 'min-w-0 px-2' : 'shrink-0 px-3'
-            } inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              isGridLayout
+                ? 'min-w-0 px-2 whitespace-normal text-center leading-tight break-words'
+                : 'shrink-0 px-3 whitespace-nowrap'
+            } inline-flex items-center justify-center gap-1.5 min-h-[44px] md:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive
                 ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-500/40'
                 : 'bg-white dark:bg-slate-950/60 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
@@ -94,13 +97,13 @@ export function MobileSubTabBar<T extends string = string>({
             {item.icon && <span className="shrink-0">{item.icon}</span>}
             {item.shortLabel ? (
               <>
-                <span className="truncate sm:hidden" aria-hidden="true">
+                <span className={`${labelWrapCls} sm:hidden`} aria-hidden="true">
                   {item.shortLabel}
                 </span>
-                <span className="truncate hidden sm:inline">{item.label}</span>
+                <span className={`${labelWrapCls} hidden sm:inline`}>{item.label}</span>
               </>
             ) : (
-              <span className="truncate">{item.label}</span>
+              <span className={labelWrapCls}>{item.label}</span>
             )}
           </button>
         );
