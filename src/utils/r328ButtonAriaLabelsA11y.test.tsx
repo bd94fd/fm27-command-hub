@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import axe from 'axe-core';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -17,6 +18,10 @@ import {
 import { AutoSyncWorkspace } from '../components/AutoSyncWorkspace';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
 import { AppHeader } from '../components/shell/AppHeader';
+import type { BackgroundSyncStatus } from '../components/shell/backgroundSync';
+import { SquadCompareView } from '../components/squad/SquadCompareView';
+import { CurrencyProvider } from '../context/CurrencyContext';
+import { buildVisiblePrefixAriaLabel } from './accessibleName';
 import { findShortlistCoverTargets } from './pitchLensHelpers';
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
@@ -123,7 +128,10 @@ function makeTarget(): RecruitmentTarget {
   };
 }
 
-function renderAppHeader(isExportingBackup: boolean) {
+function renderAppHeader(
+  isExportingBackup: boolean,
+  backgroundSync: BackgroundSyncStatus | null = null,
+) {
   return render(
     <AppHeader
       clubName="Arsenal FC"
@@ -135,7 +143,7 @@ function renderAppHeader(isExportingBackup: boolean) {
       staffCount={10}
       hasData={true}
       isMenuOpen={false}
-      backgroundSync={null}
+      backgroundSync={backgroundSync}
       confirmResetPending={false}
       isExportingBackup={isExportingBackup}
       quickFmInputRef={{ current: null }}
@@ -237,5 +245,189 @@ describe('R328: WCAG 2.2 SC 2.5.3 Label in Name button aria-label alignment', ()
     );
     assert.equal(busyItem.hasAttribute('disabled'), true);
     assert.equal(busyItem.getAttribute('aria-busy'), 'true');
+  });
+
+  test('R379: buildVisiblePrefixAriaLabel prefixes visible text without duplicating matching prefixes (G208)', () => {
+    assert.equal(
+      buildVisiblePrefixAriaLabel('Paused', 'view active .fm save upload progress'),
+      'Paused: view active .fm save upload progress',
+    );
+    assert.equal(
+      buildVisiblePrefixAriaLabel('42%', 'view active .fm save upload progress'),
+      '42%: view active .fm save upload progress',
+    );
+    assert.equal(
+      buildVisiblePrefixAriaLabel('Import', 'Import .fm save or squad view'),
+      'Import .fm save or squad view',
+    );
+    assert.equal(
+      buildVisiblePrefixAriaLabel('  Syncing  ', '  upload in progress ', ' — '),
+      'Syncing — upload in progress',
+    );
+    assert.equal(buildVisiblePrefixAriaLabel('', 'Fallback context'), 'Fallback context');
+    assert.equal(buildVisiblePrefixAriaLabel('Paused', ''), 'Paused');
+  });
+
+  test('R379: AppHeader sync button prefixes aria-label with visible text across idle and active backgroundSync states and hides decorative icons', () => {
+    const cases: Array<{
+      name: string;
+      backgroundSync: BackgroundSyncStatus | null;
+      expectedVisible: string;
+      expectedAriaLabel: string;
+    }> = [
+      {
+        name: 'idle',
+        backgroundSync: null,
+        expectedVisible: 'Import',
+        expectedAriaLabel: 'Import .fm save or squad view',
+      },
+      {
+        name: 'paused',
+        backgroundSync: {
+          label: 'Uploading save.fm',
+          clubCoreReady: false,
+          paused: true,
+          progressPct: 42,
+        },
+        expectedVisible: 'Paused',
+        expectedAriaLabel: 'Paused: view active .fm save upload progress',
+      },
+      {
+        name: 'percentage',
+        backgroundSync: {
+          label: 'Uploading save.fm',
+          clubCoreReady: false,
+          paused: false,
+          progressPct: 42,
+        },
+        expectedVisible: '42%',
+        expectedAriaLabel: '42%: view active .fm save upload progress',
+      },
+      {
+        name: 'indeterminate',
+        backgroundSync: {
+          label: 'Decoding save.fm',
+          clubCoreReady: true,
+          paused: false,
+        },
+        expectedVisible: 'Syncing',
+        expectedAriaLabel: 'Syncing: view active .fm save upload progress',
+      },
+    ];
+
+    for (const item of cases) {
+      harness.cleanup();
+      harness = createComponentTestHarness({ width: 1280, height: 800 });
+      renderAppHeader(false, item.backgroundSync);
+
+      const syncBtn = screen.getByRole('button', { name: item.expectedAriaLabel });
+      assert.equal(
+        syncBtn.textContent?.trim(),
+        item.expectedVisible,
+        `[${item.name}] visible text mismatch`,
+      );
+      assert.equal(
+        syncBtn.getAttribute('aria-label')?.startsWith(item.expectedVisible),
+        true,
+        `[${item.name}] aria-label must start with visible text`,
+      );
+      const svgIcon = syncBtn.querySelector('svg');
+      assert.ok(svgIcon, `[${item.name}] expected decorative icon SVG`);
+      assert.equal(
+        svgIcon.getAttribute('aria-hidden'),
+        'true',
+        `[${item.name}] decorative icon must be aria-hidden="true"`,
+      );
+    }
+  });
+
+  test('R379: SquadCompareView Player A, B, and C buttons compute accessible names from visible content with aria-hidden separators and sr-only cues', async () => {
+    const playerA = makeStarter();
+    const playerB: PlayerRecord = {
+      ...makeStarter(),
+      id: 'starter-cb',
+      name: 'William Saliba',
+      position: 'D (C)',
+      age: 25,
+      ability: 4.5,
+      wagePw: 190000,
+    };
+    const playerC: PlayerRecord = {
+      ...makeStarter(),
+      id: 'starter-gk',
+      name: 'David Raya',
+      position: 'GK',
+      age: 30,
+      ability: 4.0,
+      wagePw: 120000,
+    };
+
+    const { container } = render(
+      <CurrencyProvider currencySymbol="£">
+        <SquadCompareView
+          players={[playerA, playerB, playerC]}
+          comparePlayerA={playerA}
+          comparePlayerB={playerB}
+          setCompareAId={() => {}}
+          setCompareBId={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const addThirdBtn = screen.getByRole('button', { name: 'Add 3rd player to comparison' });
+    fireEvent.click(addThirdBtn);
+
+    const buttons = Array.from(container.querySelectorAll('button'));
+    const playerABtn = buttons.find((b) => (b.textContent ?? '').includes('Mbey Epolo'));
+    const playerBBtn = buttons.find((b) => (b.textContent ?? '').includes('William Saliba'));
+    const playerCBtn = buttons.find((b) => (b.textContent ?? '').includes('David Raya'));
+
+    assert.ok(playerABtn, 'Expected Player A button');
+    assert.ok(playerBBtn, 'Expected Player B button');
+    assert.ok(playerCBtn, 'Expected Player C button');
+
+    for (const [label, btn, expectedStart, expectedCue] of [
+      ['Player A', playerABtn, 'Mbey Epolo', ', change Player A'],
+      ['Player B', playerBBtn, 'William Saliba', ', change Player B'],
+      ['Player C', playerCBtn, '3rd David Raya', ', change Player C'],
+    ] as const) {
+      assert.equal(
+        btn.hasAttribute('aria-label'),
+        false,
+        `${label} button must not override visible text with aria-label`,
+      );
+      const normalized = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
+      assert.equal(
+        normalized.startsWith(expectedStart),
+        true,
+        `${label} accessible text "${normalized}" must start with "${expectedStart}"`,
+      );
+      const srCue = btn.querySelector('.sr-only');
+      assert.equal(srCue?.textContent, expectedCue, `${label} must include sr-only action cue`);
+
+      const dotSpans = Array.from(btn.querySelectorAll('span')).filter(
+        (span) => span.textContent?.trim() === '·',
+      );
+      assert.ok(dotSpans.length >= 2, `${label} should mark decorative dot separators`);
+      for (const dot of dotSpans) {
+        assert.equal(
+          dot.getAttribute('aria-hidden'),
+          'true',
+          `${label} decorative separator must be aria-hidden="true"`,
+        );
+      }
+    }
+
+    const axeResults = await axe.run(container, {
+      runOnly: {
+        type: 'rule',
+        values: ['label-content-name-mismatch', 'button-name'],
+      },
+    });
+    assert.deepEqual(
+      axeResults.violations.map((v) => `${v.id}: ${v.help}`),
+      [],
+      `Unexpected axe-core violations: ${JSON.stringify(axeResults.violations)}`,
+    );
   });
 });

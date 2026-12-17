@@ -203,7 +203,12 @@ async function assertAxeClean(container: HTMLElement): Promise<void> {
   const results = await axe.run(container, {
     runOnly: {
       type: 'rule',
-      values: ['nested-interactive', 'button-name', 'aria-allowed-attr'],
+      values: [
+        'nested-interactive',
+        'button-name',
+        'aria-allowed-attr',
+        'label-content-name-mismatch',
+      ],
     },
   });
   assert.deepEqual(
@@ -417,6 +422,26 @@ describe('ChartPointInspector & accessible SVG charts (R317)', () => {
     const group = screen.getByRole('group', { name: 'Inspect Joran Triest percentile slices' });
     const buttons = within(group).getAllByRole('button');
     assert.equal(buttons.length, 4);
+
+    // R379: Percentile chips expose visible text with literal whitespace as accessible name
+    // and link the expanded metric readout via aria-describedby (no aria-label override).
+    const expectedChips = [
+      { visible: 'PAC 92p', description: 'Pace: 92th percentile' },
+      { visible: 'FIN 88p', description: 'Finishing: 88th percentile' },
+      { visible: 'DEC 74p', description: 'Decisions: 74th percentile' },
+      { visible: 'LTH --', description: 'Long Throws: Unrated' },
+    ];
+    buttons.forEach((btn, idx) => {
+      assert.equal(btn.hasAttribute('aria-label'), false);
+      assert.equal(btn.textContent?.replace(/\s+/g, ' ').trim(), expectedChips[idx].visible);
+      const descId = btn.getAttribute('aria-describedby');
+      assert.ok(descId, `Expected aria-describedby on chip ${idx}`);
+      const descEl = document.getElementById(descId);
+      assert.ok(descEl, `Expected sr-only description element #${descId}`);
+      assert.equal(descEl.classList.contains('sr-only'), true);
+      assert.equal(btn.contains(descEl), false, 'Description span must live outside the button');
+      assert.equal(descEl.textContent, expectedChips[idx].description);
+    });
 
     const liveRegion = container.querySelector('[aria-live="polite"][aria-atomic="true"]');
     assert.ok(liveRegion);

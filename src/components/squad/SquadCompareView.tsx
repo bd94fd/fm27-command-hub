@@ -155,7 +155,6 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               {/* Player A Chip */}
               <button
                 type="button"
-                aria-label={`Change Player A: ${comparePlayerA?.name || 'Select player'}`}
                 onClick={() => handleOpenPicker('a')}
                 className="min-h-[44px] min-w-0 rounded-xl border border-emerald-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               >
@@ -170,19 +169,27 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 </div>
                 {comparePlayerA && (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
+                    {' '}
                     <span className="text-emerald-200 font-semibold">
                       {comparePlayerA.position}
-                    </span>
-                    <span className="text-slate-500">·</span>
-                    <span>{comparePlayerA.age > 0 ? `${comparePlayerA.age}y` : MISSING_VALUE}</span>
-                    <span className="text-slate-500">·</span>
-                    <span>{comparePlayerA.ability.toFixed(1)}★</span>
-                    <span className="text-slate-500">·</span>
+                    </span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
+                    <span>{comparePlayerA.age > 0 ? `${comparePlayerA.age}y` : MISSING_VALUE}</span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
+                    <span>{comparePlayerA.ability.toFixed(1)}★</span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
                     <span className="text-slate-200 whitespace-nowrap">
                       {formatWeeklyWage(comparePlayerA.wagePw, currencySymbol)}
                     </span>
                   </div>
                 )}
+                <span className="sr-only">, change Player A</span>
               </button>
 
               {/* Centre VS Badge + optional +3rd */}
@@ -206,7 +213,6 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               {/* Player B Chip */}
               <button
                 type="button"
-                aria-label={`Change Player B: ${comparePlayerB?.name || 'Select player'}`}
                 onClick={() => handleOpenPicker('b')}
                 className="min-h-[44px] min-w-0 rounded-xl border border-sky-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-2 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
               >
@@ -218,17 +224,27 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 </div>
                 {comparePlayerB && (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 type-meta font-mono tabular-nums text-slate-300">
-                    <span className="text-sky-200 font-semibold">{comparePlayerB.position}</span>
-                    <span className="text-slate-500">·</span>
-                    <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : MISSING_VALUE}</span>
-                    <span className="text-slate-500">·</span>
-                    <span>{comparePlayerB.ability.toFixed(1)}★</span>
-                    <span className="text-slate-500">·</span>
+                    {' '}
+                    <span className="text-sky-200 font-semibold">
+                      {comparePlayerB.position}
+                    </span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
+                    <span>{comparePlayerB.age > 0 ? `${comparePlayerB.age}y` : MISSING_VALUE}</span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
+                    <span>{comparePlayerB.ability.toFixed(1)}★</span>{' '}
+                    <span aria-hidden="true" className="text-slate-500">
+                      ·
+                    </span>{' '}
                     <span className="text-slate-200 whitespace-nowrap">
                       {formatWeeklyWage(comparePlayerB.wagePw, currencySymbol)}
                     </span>
                   </div>
                 )}
+                <span className="sr-only">, change Player B</span>
               </button>
             </div>
 
@@ -237,23 +253,24 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
               <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
                 <button
                   type="button"
-                  aria-label={`Change Player C: ${comparePlayerC.name}`}
                   onClick={() => handleOpenPicker('c')}
                   className="flex-1 min-h-[44px] desktop-shell:min-h-[40px] min-w-0 flex items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-slate-950/60 hover:bg-slate-800 px-2.5 py-1.5 text-left cursor-pointer"
                 >
                   <div className="min-w-0 flex items-center gap-2">
                     <span className="type-label font-bold uppercase tracking-wider text-amber-300 shrink-0">
                       3rd
-                    </span>
+                    </span>{' '}
                     <span className="text-xs font-bold text-amber-200 truncate">
                       {comparePlayerC.name}
-                    </span>
+                    </span>{' '}
                     <span className="type-meta font-mono text-slate-400 shrink-0">
-                      {comparePlayerC.position} · {comparePlayerC.ability.toFixed(1)}★ ·{' '}
+                      {comparePlayerC.position} <span aria-hidden="true">·</span>{' '}
+                      {comparePlayerC.ability.toFixed(1)}★ <span aria-hidden="true">·</span>{' '}
                       {formatWeeklyWage(comparePlayerC.wagePw, currencySymbol)}
                     </span>
                   </div>
                   <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span className="sr-only">, change Player C</span>
                 </button>
                 <button
                   type="button"

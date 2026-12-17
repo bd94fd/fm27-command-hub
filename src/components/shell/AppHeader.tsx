@@ -28,6 +28,7 @@ import {
   resolveActiveMobileSectionId,
 } from '../../utils/mobileSwipeNav';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sectionLabels';
+import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 
@@ -346,46 +347,57 @@ export function AppHeader({
             />
 
             {/* Always-visible Import CTA, 44px on touch and compact on desktop */}
-            <button
-              type="button"
-              onClick={onQuickSync}
-              aria-label={
-                backgroundSync
-                  ? 'View active .fm save upload progress'
-                  : 'Import .fm save or squad view'
-              }
-              title={
-                backgroundSync
-                  ? 'View active .fm save upload progress'
-                  : 'Pick a .fm save or exported squad view (.html, .rtf, .csv)'
-              }
-              className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                backgroundSync
-                  ? backgroundSync.paused
-                    ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
-                    : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
-                  : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
-              }`}
-            >
-              {backgroundSync ? (
-                <RefreshCw
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
+            {(() => {
+              const syncVisibleLabel = backgroundSync
+                ? backgroundSync.paused
+                  ? 'Paused'
+                  : typeof backgroundSync.progressPct === 'number'
+                    ? `${backgroundSync.progressPct}%`
+                    : 'Syncing'
+                : 'Import';
+              const syncAriaLabel = backgroundSync
+                ? buildVisiblePrefixAriaLabel(
+                    syncVisibleLabel,
+                    'view active .fm save upload progress',
+                  )
+                : buildVisiblePrefixAriaLabel(syncVisibleLabel, 'Import .fm save or squad view');
+              return (
+                <button
+                  type="button"
+                  onClick={onQuickSync}
+                  aria-label={syncAriaLabel}
+                  title={
+                    backgroundSync
+                      ? 'View active .fm save upload progress'
+                      : 'Pick a .fm save or exported squad view (.html, .rtf, .csv)'
+                  }
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-[38px] desktop-shell:min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    backgroundSync
+                      ? backgroundSync.paused
+                        ? 'text-slate-950 bg-amber-400 hover:bg-amber-300'
+                        : 'text-slate-950 bg-emerald-400 hover:bg-emerald-300'
+                      : 'text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 desktop-shell:border-0 desktop-shell:dark:border-0 desktop-shell:text-slate-950 desktop-shell:dark:text-slate-950 desktop-shell:bg-emerald-400 desktop-shell:dark:bg-emerald-400 desktop-shell:hover:bg-emerald-300 desktop-shell:dark:hover:bg-emerald-300 desktop-shell:shadow-sm desktop-shell:shadow-emerald-500/20'
                   }`}
-                />
-              ) : (
-                <Upload className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0" />
-              )}
-              <span className={backgroundSync ? 'inline' : 'hidden desktop-shell:inline'}>
-                {backgroundSync
-                  ? backgroundSync.paused
-                    ? 'Paused'
-                    : typeof backgroundSync.progressPct === 'number'
-                      ? `${backgroundSync.progressPct}%`
-                      : 'Syncing'
-                  : 'Import'}
-              </span>
-            </button>
+                >
+                  {backgroundSync ? (
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        backgroundSync.paused ? '' : 'animate-spin motion-reduce:animate-none'
+                      }`}
+                    />
+                  ) : (
+                    <Upload
+                      aria-hidden="true"
+                      className="w-4 h-4 desktop-shell:w-3.5 desktop-shell:h-3.5 shrink-0"
+                    />
+                  )}
+                  <span className={backgroundSync ? 'inline' : 'hidden desktop-shell:inline'}>
+                    {syncVisibleLabel}
+                  </span>
+                </button>
+              );
+            })()}
 
             <button
               type="button"

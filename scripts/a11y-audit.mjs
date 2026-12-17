@@ -386,6 +386,147 @@ async function runHeadingOutlineChecks(client, label, results) {
   return violations;
 }
 
+/**
+ * Checks WCAG 2.2 SC 2.5.3 Label in Name (Level A): every visible interactive
+ * control with visible text whose accessible name is overridden via aria-label
+ * or aria-labelledby must contain its normalized visible text within its
+ * accessible name (excluding sr-only and aria-hidden="true" descendants).
+ */
+async function runLabelInNameChecks(client, label, results) {
+  const raw = await client.evaluate(`(() => {
+    const selector = [
+      'button',
+      'a[href]',
+      '[role="button"]',
+      '[role="link"]',
+      '[role="tab"]',
+      '[role="menuitem"]',
+      '[role="switch"]',
+      '[role="checkbox"]',
+      '[role="radio"]',
+      'summary',
+    ].join(', ');
+
+    const isElementHidden = (el) => {
+      if (el.getAttribute('aria-hidden') === 'true') return true;
+      if (el.classList.contains('sr-only')) return true;
+      const style = getComputedStyle(el);
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        parseFloat(style.opacity) === 0
+      ) {
+        return true;
+      }
+      const rect = el.getBoundingClientRect();
+      if (
+        rect.width <= 1 &&
+        rect.height <= 1 &&
+        (style.overflow === 'hidden' || style.clip !== 'auto' || style.clipPath !== 'none')
+      ) {
+        return true;
+      }
+      if (el.getClientRects().length === 0) return true;
+      return false;
+    };
+
+    const collectVisibleText = (root) => {
+      const parts = [];
+      const walk = (node) => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = (node.textContent || '').trim();
+          if (text) parts.push(text);
+          return;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return;
+        const el = node;
+        const tag = el.tagName;
+        if (tag === 'SVG' || tag === 'STYLE' || tag === 'SCRIPT') return;
+        if (el !== root && isElementHidden(el)) return;
+        for (const child of el.childNodes) {
+          walk(child);
+        }
+      };
+      walk(root);
+      return parts.join(' ').replace(/\\s+/g, ' ').trim();
+    };
+
+    const normalize = (value) =>
+      String(value || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9%]+/g, ' ')
+        .replace(/\\s+/g, ' ')
+        .trim();
+
+    const getExplicitAccessibleName = (el) => {
+      const labelledBy = el.getAttribute('aria-labelledby');
+      if (labelledBy) {
+        const text = labelledBy
+          .split(/\\s+/)
+          .map((id) => document.getElementById(id)?.textContent || '')
+          .join(' ')
+          .replace(/\\s+/g, ' ')
+          .trim();
+        if (text) return text;
+      }
+      const ariaLabel = el.getAttribute('aria-label');
+      if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
+      return null;
+    };
+
+    const candidates = [...document.querySelectorAll(selector)];
+    const violations = [];
+    let checked = 0;
+
+    for (const el of candidates) {
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      if (el.closest('[aria-hidden="true"], [inert]')) continue;
+      if (isElementHidden(el)) continue;
+
+      const explicitName = getExplicitAccessibleName(el);
+      if (!explicitName) continue;
+
+      const visibleText = collectVisibleText(el);
+      const normVisible = normalize(visibleText);
+      if (normVisible.length < 2) continue;
+
+      checked += 1;
+      const normName = normalize(explicitName);
+      if (!normName.includes(normVisible)) {
+        violations.push({
+          tag: el.tagName.toLowerCase(),
+          visible: visibleText.slice(0, 60),
+          accessibleName: explicitName.slice(0, 80),
+        });
+      }
+    }
+
+    return JSON.stringify({ checked, violations });
+  })()`);
+
+  const { checked, violations } = JSON.parse(raw);
+  if (violations.length > 0) {
+    const sample = violations
+      .slice(0, 5)
+      .map((v) => `${v.tag}(visible="${v.visible}" vs name="${v.accessibleName}")`)
+      .join(', ');
+    results.push({
+      profile: label.profile,
+      check: 'label-in-name: WCAG 2.2 SC 2.5.3',
+      ok: false,
+      detail: `${violations.length} mismatch(es) on ${label.screen} — ${sample}`,
+    });
+  } else {
+    results.push({
+      profile: label.profile,
+      check: 'label-in-name: visible text matches accessible names',
+      ok: true,
+      detail: `${label.screen} (${checked} labeled controls)`,
+    });
+  }
+  return violations;
+}
+
 /** Runs axe in the page (WCAG 2.2 A/AA + heading-order) and returns its violations. */
 async function runAxe(client, label, results) {
   const raw = await client.evaluate(`(async () => {
@@ -728,7 +869,8 @@ async function runFirstRunChecks(client, browserSend, profile, args, axeSource, 
     const label = { profile: profile.name, screen };
     await runAxe(client, label, results);
     await runTargetSizeChecks(client, label, results);
-    console.log(`  axe + target-size ${screen}: done`);
+    await runLabelInNameChecks(client, label, results);
+    console.log(`  axe + target-size + label-in-name ${screen}: done`);
   };
   await configureProfileViewport(client, browserSend, profile);
   await client.navigate(args.url, 3000);
@@ -760,7 +902,8 @@ async function runLoadedSaveChecks(
     await runAxe(client, label, results);
     await runTargetSizeChecks(client, label, results);
     await runHeadingOutlineChecks(client, label, results);
-    console.log(`  axe + target-size + heading-outline ${screen}: done`);
+    await runLabelInNameChecks(client, label, results);
+    console.log(`  axe + target-size + heading-outline + label-in-name ${screen}: done`);
   };
 
   await configureProfileViewport(client, browserSend, profile);
@@ -948,22 +1091,29 @@ async function runLoadedSaveChecks(
   // The player sheet: focus must move inside, stay inside, and come back.
   await clickTab(client.evaluate, sleep, 'Squad');
   await client.evaluate(`(() => {
-    const btn = [...document.querySelectorAll('button[role="tab"], button')].find(
-      (b) => b.getClientRects().length > 0 && /^Roster$/i.test((b.innerText || b.textContent || '').trim()),
+    const btn = [...document.querySelectorAll('main button[role="tab"], main button')].find(
+      (b) => b.getClientRects().length > 0 && /^(Players|Roster)$/i.test((b.innerText || b.textContent || '').trim()),
     );
     if (btn) btn.click();
   })()`);
   await sleep(450);
   const opened = await client.evaluate(`(() => {
-    // A squad row: the widest clickable control that carries a star rating.
-    const rows = [...document.querySelectorAll('main button')].filter(
-      (b) => b.getClientRects().length > 0 && /★/.test(b.textContent || '')
+    // Desktop table row button/row or mobile squad card carrying a star rating.
+    const tableBtn = [...document.querySelectorAll('main tbody button')].find(
+      (b) => b.getClientRects().length > 0 && (b.textContent || '').trim().length > 2,
     );
-    const target = rows.sort(
-      (a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width
-    )[0];
+    const tableRow = [...document.querySelectorAll('main tbody tr')].find(
+      (tr) => tr.getClientRects().length > 0 && (tr.textContent || '').trim().length > 2,
+    );
+    const cardRows = [...document.querySelectorAll('main button')].filter(
+      (b) => b.getClientRects().length > 0 && /★/.test(b.textContent || ''),
+    );
+    const target =
+      tableBtn ||
+      tableRow ||
+      cardRows.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
     if (!target) return false;
-    target.focus();
+    target.focus?.();
     target.click();
     return true;
   })()`);
