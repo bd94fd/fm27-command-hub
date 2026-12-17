@@ -121,6 +121,7 @@ describe('AppErrorBoundary Sentry capture', () => {
       componentStack:
         '\n    at PitchBuilder (/Users/bob/src/PitchBuilder.tsx:42:9)\n    at player "John Smith" card',
     });
+    await new Promise((resolve) => setTimeout(resolve, 25));
 
     assert.equal(fetchUrls.length, 1);
     assert.match(fetchUrls[0], /\/api\/fm27\/client-error$/);
@@ -167,6 +168,7 @@ describe('AppErrorBoundary Sentry capture', () => {
     // Opted out -> no Sentry call
     setUsageSignalsEnabled(false);
     boundary.componentDidCatch(new Error('opted out crash'), { componentStack: '\n  at Squad' });
+    await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(sentryCalls.length, 0);
 
     // Opted in and Sentry throws -> boundary does not throw
@@ -174,6 +176,29 @@ describe('AppErrorBoundary Sentry capture', () => {
     assert.doesNotThrow(() =>
       boundary.componentDidCatch(new Error('throwing sentry'), { componentStack: '\n  at Squad' }),
     );
+    await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(sentryCalls.length, 1);
+  });
+
+  test('R359: AppErrorBoundary keeps a minimal inline fallback when the lazy recovery chunk cannot load', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const boundary = new AppErrorBoundary({
+      children: null,
+      scopeLabel: 'Tactical War Room',
+      mode: 'overlay',
+      onClose: () => {},
+    });
+    boundary.state = {
+      hasError: true,
+      errorMessage: 'Offline chunk error',
+      lastReport: null,
+      retryCount: 0,
+    };
+    const html = renderToStaticMarkup(
+      boundary.render() as Parameters<typeof renderToStaticMarkup>[0],
+    );
+    assert.match(html, /Tactical War Room could not load/);
+    assert.match(html, /Reload View/);
+    assert.match(html, /Close Overlay/);
   });
 });

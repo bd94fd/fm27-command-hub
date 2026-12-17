@@ -40,7 +40,7 @@ function makeTurn(id: string, role: 'user' | 'assistant', text: string): ChatTur
 }
 
 test('R215: App.tsx performs atomic overlay cleanup, trackedTargets + journey hydration, nonce bump, and storage warning on backup import', () => {
-  const app = read('../App.tsx');
+  const app = read('../CommandHubApp.tsx');
 
   // Destructures closeAll and invokes it in onImport
   assert.match(app, /\bcloseAll\b/);
@@ -75,7 +75,7 @@ test('R215: App.tsx performs atomic overlay cleanup, trackedTargets + journey hy
 });
 
 test('R271: App.tsx gates restoreBackup, snapshotResetNonce, and clearJourneyReport behind commit success', () => {
-  const app = read('../App.tsx');
+  const app = read('../CommandHubApp.tsx');
   const onImportStart = app.indexOf('onImport: (result) => {');
   assert.ok(onImportStart > 0, 'Expected onImport callback in App.tsx');
   const onImportSlice = app.slice(onImportStart, onImportStart + 900);

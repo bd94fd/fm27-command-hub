@@ -68,7 +68,7 @@ test('Wave 8 (R82 & R83) & R92: Staff/Transfers/Matches stay compact on mobile a
 
 test('Wave 19 (R118), Wave 22 (R128) & R185: mobile header uses 5-tab non-scrolling strip with auto-hide on scroll, and two-level swipe is wired', () => {
   const header = readSrc('src/components/shell/AppHeader.tsx');
-  const app = readSrc('src/App.tsx');
+  const app = readSrc('src/CommandHubApp.tsx');
   const main = readSrc('src/components/shell/AppMainContent.tsx');
   const squad = readSrc('src/components/SquadAnalyticsTable.tsx');
   const tactics = readSrc('src/components/TacticalWarRoom.tsx');

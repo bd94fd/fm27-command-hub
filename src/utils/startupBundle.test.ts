@@ -601,6 +601,11 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   const indexChunk = jsAssets.find((name) => name.startsWith('index-'));
   assert.ok(indexChunk, 'Expected index-*.js inside dist/assets');
   const entryClosure = computeStaticImportClosure(distAssetsDir, indexChunk);
+  const commandHubChunk = jsAssets.find((name) => name.startsWith('CommandHubApp-'));
+  const hubBootClosure = new Set<string>([
+    ...entryClosure,
+    ...(commandHubChunk ? computeStaticImportClosure(distAssetsDir, commandHubChunk) : []),
+  ]);
 
   const findChunk = (prefix: string): string => {
     const found = jsAssets.find((name) => name.startsWith(prefix));
@@ -644,7 +649,7 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
   for (const prefix of ['BackupRestoreConfirmModal-', 'MobileMoreSheet-']) {
     const chunk = findChunk(prefix);
     const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
-    const incremental = closure.filter((name) => !entryClosure.has(name));
+    const incremental = closure.filter((name) => !hubBootClosure.has(name));
     const incBytes = incremental.reduce((sum, name) => sum + gzipSize(name), 0);
     assert.ok(
       incBytes < maxLightweightIncBytes,
@@ -716,4 +721,131 @@ test('R358: coupled manual chunk groups stay split by domain with isolated overl
       `${prefix} transitive closure must stay decoupled from sibling domain groups and overlays`,
     );
   }
+});
+
+test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome, and rare action runtimes off the initial boot path', () => {
+  const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+  const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+  const boundarySource = readFileSync(
+    new URL('../components/AppErrorBoundary.tsx', import.meta.url),
+    'utf8',
+  );
+  const lazyBoundarySource = readFileSync(
+    new URL('../components/LazyBoundary.tsx', import.meta.url),
+    'utf8',
+  );
+  const mainContentSource = readFileSync(
+    new URL('../components/shell/AppMainContent.tsx', import.meta.url),
+    'utf8',
+  );
+  const backupHookSource = readFileSync(
+    new URL('../hooks/useBackupTransfer.ts', import.meta.url),
+    'utf8',
+  );
+  const saveImportHookSource = readFileSync(
+    new URL('../hooks/useFmSaveImport.ts', import.meta.url),
+    'utf8',
+  );
+  const clearAllHookSource = readFileSync(
+    new URL('../hooks/useClearAllData.ts', import.meta.url),
+    'utf8',
+  );
+
+  // Thin root router + immediate Hub preload when not in share mode
+  assert.match(appSource, /const CommandHubApp = lazy\(/);
+  assert.match(appSource, /export function preloadCommandHubApp\(/);
+  assert.doesNotMatch(appSource, /from '\.\/components\/shell\/AppHeader'/);
+  assert.doesNotMatch(appSource, /from '\.\/services\/fmStorage'/);
+  assert.match(mainSource, /preloadCommandHubApp\(\)/);
+  assert.doesNotMatch(mainSource, /^import\s+\{[^}]*\}\s+from\s+['"]\.\/utils\/errorReport['"]/m);
+
+  // Thin AppErrorBoundary wrapper without heavy recovery/icon dependencies
+  assert.match(boundarySource, /import\('\.\/AppErrorBoundaryFallback'\)/);
+  assert.doesNotMatch(boundarySource, /from 'lucide-react'/);
+  assert.doesNotMatch(boundarySource, /^import\s+(?!type\b).*from '\.\.\/utils\/errorReport'/m);
+  assert.doesNotMatch(boundarySource, /from '\.\.\/utils\/errorRedaction'/);
+  assert.doesNotMatch(boundarySource, /from '\.\.\/hooks\/clearAllDataRuntime'/);
+
+  // LazyBoundary decoupled from WorkspaceSkeletons value import; MobileClubHome lazy in AppMainContent
+  assert.doesNotMatch(lazyBoundarySource, /^import\s+\{[^}]*OverlaySheetSkeleton\b/m);
+  assert.match(mainContentSource, /const MobileClubHome = lazy\(/);
+
+  // Rare action hooks dynamically load their runtime modules
+  assert.match(backupHookSource, /import\('\.\/backupTransferRuntime'\)/);
+  assert.match(saveImportHookSource, /import\('\.\/fmSaveImportRuntime'\)/);
+  assert.match(clearAllHookSource, /import\('\.\/clearAllDataRuntime'\)/);
+
+  const distAssetsDir = path.join(process.cwd(), 'dist', 'assets');
+  if (!existsSync(distAssetsDir)) {
+    assert.ok(
+      !requireDistBundleChecks,
+      'dist/assets is required when REQUIRE_DIST_BUNDLE_CHECKS=1',
+    );
+    return;
+  }
+
+  const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const indexChunk = jsAssets.find((name) => name.startsWith('index-'));
+  const hubChunk = jsAssets.find((name) => name.startsWith('CommandHubApp-'));
+  const shareChunk = jsAssets.find((name) => name.startsWith('SharedReportView-'));
+  assert.ok(indexChunk, 'Expected index-*.js in dist/assets');
+  assert.ok(hubChunk, 'Expected CommandHubApp-*.js in dist/assets');
+  assert.ok(shareChunk, 'Expected SharedReportView-*.js in dist/assets');
+
+  const gzipSize = (fileName: string): number =>
+    zlib.gzipSync(readFileSync(path.join(distAssetsDir, fileName)), { level: 9 }).length;
+
+  const entryClosure = [...computeStaticImportClosure(distAssetsDir, indexChunk)];
+  const entryGzip = entryClosure.reduce((sum, name) => sum + gzipSize(name), 0);
+  assert.ok(
+    entryGzip < 115 * 1024,
+    `Thin root entry closure (${(entryGzip / 1024).toFixed(1)} KiB) must stay under 115.0 KiB`,
+  );
+  const entryForbidden = [
+    /^CommandHubApp-/,
+    /^hub-shared-core-/,
+    /^hub-shared-storage-/,
+    /^lucide-lazy-icons-/,
+    /^MobileClubHome-/,
+    /^lazy-error-recovery-/,
+    /^lazy-backup-transfer-/,
+    /^SharedReportView-/,
+    /^shared-lazy-/,
+  ];
+  assert.deepEqual(
+    entryClosure.filter((name) => entryForbidden.some((re) => re.test(name))),
+    [],
+    'Thin root entry must not statically import Hub shell, storage, icons, or lazy UI chunks',
+  );
+
+  const shareClosure = [...computeStaticImportClosure(distAssetsDir, shareChunk)];
+  const shareForbidden = [
+    /^CommandHubApp-/,
+    /^hub-shared-storage-/,
+    /^MobileClubHome-/,
+    /^lazy-error-recovery-/,
+    /^lazy-backup-transfer-/,
+    /^shared-lazy-save-runtime-/,
+  ];
+  assert.deepEqual(
+    shareClosure.filter((name) => shareForbidden.some((re) => re.test(name))),
+    [],
+    'SharedReportView must not statically import CommandHubApp or Hub storage chunks',
+  );
+
+  const hubClosure = [...computeStaticImportClosure(distAssetsDir, hubChunk)];
+  const hubForbidden = [
+    /^MobileClubHome-/,
+    /^SharedReportView-/,
+    /^lazy-error-recovery-/,
+    /^lazy-backup-transfer-/,
+    /^fmSaveImportRuntime-/,
+    /^shared-lazy-save-runtime-/,
+    /^shared-lazy-ui-/,
+  ];
+  assert.deepEqual(
+    hubClosure.filter((name) => hubForbidden.some((re) => re.test(name))),
+    [],
+    'CommandHubApp boot closure must exclude MobileClubHome, error recovery, and rare action runtimes',
+  );
 });

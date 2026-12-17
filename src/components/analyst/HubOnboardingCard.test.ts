@@ -90,7 +90,7 @@ test('R297: onboarding and quick_sync import CTAs emit allowlisted import_starte
     path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
     'utf8',
   );
-  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/CommandHubApp.tsx'), 'utf8');
 
   assert.match(
     workspaceSrc,

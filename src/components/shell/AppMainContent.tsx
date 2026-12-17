@@ -9,11 +9,11 @@
 
 import { Suspense, lazy, useMemo, useState } from 'react';
 import type { ComponentProps } from 'react';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
 import { BackgroundSyncPill } from './BackgroundSyncPill';
 import { ClubBaselineStrip } from './ClubBaselineStrip';
-import { MobileClubHome } from './MobileClubHome';
 import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
@@ -70,6 +70,9 @@ export function mergeRecruitmentTargets(
 
 const EMPTY_ARRAY: never[] = Object.freeze([]) as unknown as never[];
 
+const MobileClubHome = lazy(() =>
+  import('./MobileClubHome').then((m) => ({ default: m.MobileClubHome })),
+);
 const AutoSyncWorkspace = lazy(() =>
   import('../AutoSyncWorkspace').then((m) => ({ default: m.AutoSyncWorkspace })),
 );
@@ -204,6 +207,7 @@ export interface AppMainContentProps {
 }
 
 export function AppMainContent(props: AppMainContentProps) {
+  const isMobileViewport = useIsMobileViewport();
   const {
     mainRef,
     swipeTransition,
@@ -498,31 +502,46 @@ export function AppMainContent(props: AppMainContentProps) {
         />
       )}
 
-      {mobileHomeOpen && (
-        <MobileClubHome
-          clubName={clubName}
-          saveDate={saveDate}
-          hasSave={hasSave}
-          isDemoMode={isDemoMode}
-          hydrated={hydratedFmSave}
-          players={players}
-          matches={matches}
-          staff={staff}
-          leagueRecordLabel={leagueRecordLabel}
-          leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
-          nextFixture={nextFixture}
-          balance={balance}
-          wageSpend={wageSpend}
-          activeShape={activeShape}
-          onOpenSection={onOpenMobileSection}
-          onSelectPlayer={(player) => onSelectPlayer(player)}
-          onAskAnalystPrompt={onAskAnalystPrompt}
-          onQuickSync={onQuickSync}
-          onTrySampleClub={onTrySampleClub}
-          isLoadingSampleClub={isLoadingSampleClub}
-          onOpenKnowledgeBase={onOpenKnowledgeBase}
-          onOpenShare={onOpenShare}
-        />
+      {mobileHomeOpen && isMobileViewport && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              aria-label="Loading Club Home"
+              className="desktop-shell:hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+            >
+              <span className="sr-only">Loading Club Home...</span>
+              <div className="h-5 w-44 rounded-md bg-slate-200 dark:bg-slate-800 animate-pulse motion-reduce:animate-none" />
+              <div className="h-24 rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 animate-pulse motion-reduce:animate-none" />
+            </div>
+          }
+        >
+          <MobileClubHome
+            clubName={clubName}
+            saveDate={saveDate}
+            hasSave={hasSave}
+            isDemoMode={isDemoMode}
+            hydrated={hydratedFmSave}
+            players={players}
+            matches={matches}
+            staff={staff}
+            leagueRecordLabel={leagueRecordLabel}
+            leagueStandingSub={hydratedFmSave?.leagueStandingLabel || leagueStandingSub}
+            nextFixture={nextFixture}
+            balance={balance}
+            wageSpend={wageSpend}
+            activeShape={activeShape}
+            onOpenSection={onOpenMobileSection}
+            onSelectPlayer={(player) => onSelectPlayer(player)}
+            onAskAnalystPrompt={onAskAnalystPrompt}
+            onQuickSync={onQuickSync}
+            onTrySampleClub={onTrySampleClub}
+            isLoadingSampleClub={isLoadingSampleClub}
+            onOpenKnowledgeBase={onOpenKnowledgeBase}
+            onOpenShare={onOpenShare}
+          />
+        </Suspense>
       )}
 
       <ClubBaselineStrip

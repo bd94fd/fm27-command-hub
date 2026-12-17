@@ -153,7 +153,7 @@ test('R306: EmptyStatePanel and ClubBaselineStrip render Try Sample Club and Dem
 });
 
 test('R306: sampleClubFixture is dynamically imported only and stays out of initial entry bundle', () => {
-  const appSrc = readText('src/App.tsx');
+  const appSrc = readText('src/CommandHubApp.tsx');
   assert.doesNotMatch(appSrc, /^import\s+.*sampleClubFixture/m);
   assert.match(appSrc, /await import\('\.\/data\/sampleClubFixture'\)/);
 

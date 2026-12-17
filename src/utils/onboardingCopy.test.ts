@@ -144,7 +144,7 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
 });
 
 test('user-facing status and sync copy avoids internal decoder and QA jargon', () => {
-  const clearData = readSrc('src/hooks/useClearAllData.ts');
+  const clearData = readSrc('src/hooks/clearAllDataRuntime.ts');
   const baseline = readSrc('src/components/shell/ClubBaselineStrip.tsx');
   const proofCard = readSrc('src/components/LiveFmSaveProofCard.tsx');
   const governance = readSrc('src/components/ClubGovernanceBanner.tsx');

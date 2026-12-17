@@ -68,8 +68,12 @@ describe('AppErrorBoundary interactive component tests', () => {
     assert.ok(screen.getByText('Squad Workspace encountered an unexpected data issue'));
 
     // Technical details are collapsed by default and expand on click
+    const detailsBtn = await screen.findByRole(
+      'button',
+      { name: 'Technical details' },
+      { timeout: 5000 },
+    );
     assert.equal(screen.queryByText('Corrupted squad record'), null);
-    const detailsBtn = screen.getByRole('button', { name: 'Technical details' });
     assert.equal(detailsBtn.getAttribute('aria-expanded'), 'false');
     fireEvent.click(detailsBtn);
     assert.ok(screen.getByText('Corrupted squad record'));
@@ -133,7 +137,9 @@ describe('AppErrorBoundary interactive component tests', () => {
     );
 
     // First tap enters confirmation state without clearing storage yet
-    fireEvent.click(screen.getByRole('button', { name: 'Reset Local Cache & Reload' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Reset Local Cache & Reload' }, { timeout: 5000 }),
+    );
     assert.ok(screen.getByRole('button', { name: 'Tap Again to Confirm Reset' }));
     const cancelBtn = screen.getByRole('button', { name: 'Cancel' });
     assert.equal(pauseAutosaveCalls, 0);
@@ -170,6 +176,11 @@ describe('AppErrorBoundary interactive component tests', () => {
       </AppErrorBoundary>,
     );
 
+    const closeIconBtn = await screen.findByRole(
+      'button',
+      { name: 'Close Player Detail' },
+      { timeout: 5000 },
+    );
     const dialog = screen.getByRole('dialog');
     assert.equal(dialog.getAttribute('aria-modal'), 'true');
     assert.ok(screen.getByText('Player Detail could not load'));
@@ -177,7 +188,6 @@ describe('AppErrorBoundary interactive component tests', () => {
 
     // Flush rAF focus guard and verify initial focus landed on first focusable control
     harness.animationFrame.flush();
-    const closeIconBtn = screen.getByRole('button', { name: 'Close Player Detail' });
     const closeOverlayBtn = screen.getByRole('button', { name: 'Close Overlay' });
     assert.equal(harness.document.activeElement, closeIconBtn);
 
