@@ -323,11 +323,6 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     posFilter !== 'ALL' ||
     search.trim().length > 0;
 
-  const roleFitMaps = useMemo(
-    () => computeShortlistRoleFitMaps(shortlistAudit.items, players, advancedFilters),
-    [shortlistAudit.items, players, advancedFilters],
-  );
-
   const handleResetAllFilters = () => {
     setTierFilter('ALL');
     setPosFilter('ALL');
@@ -530,6 +525,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [shortlists, activeListId],
   );
   const effectiveListId = activeCustomShortlist ? activeCustomShortlist.id : IN_GAME_SHORTLIST_ID;
+
+  const roleFitCustomPlayers = activeCustomShortlist ? players : EMPTY_PLAYERS;
+  const roleFitMaps = useMemo(
+    () =>
+      computeShortlistRoleFitMaps(shortlistAudit.items, roleFitCustomPlayers, {
+        roleMatchMode,
+        ipRole: ipRoleFilter,
+        oopRole: oopRoleFilter,
+      }),
+    [shortlistAudit.items, roleFitCustomPlayers, roleMatchMode, ipRoleFilter, oopRoleFilter],
+  );
 
   const handleSelectList = (nextListId: string) => {
     setActiveListId(nextListId);

@@ -10,6 +10,7 @@
 import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
+import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -22,6 +23,7 @@ import {
   isFiniteFilterNumber,
   matchesNumericRange,
   readPlayerAttributeValue,
+  resolveTouchlineRoleDefinition,
   scorePlayerRoleFit,
   type AttributeFilterRule,
   type NumericRangeFilter,
@@ -115,6 +117,11 @@ export interface ShortlistRoleFitMaps {
   ipRoleFitByKey: Map<string, number>;
   oopRoleFitByKey: Map<string, number>;
 }
+
+export type ShortlistRoleFitFilters = Pick<
+  ShortlistAdvancedFilters,
+  'roleMatchMode' | 'ipRole' | 'oopRole'
+>;
 
 const LEGACY_ATTR_FALLBACK_KEY: Partial<
   Record<PlayerAttributeFilterKey, 'keyPace' | 'keyVision' | 'keyDecision' | 'keyStamina'>
@@ -212,7 +219,7 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
 export function computeShortlistRoleFitMaps(
   items: readonly ShortlistTargetAdvice[],
   customPlayers: readonly PlayerRecord[],
-  filters: ShortlistAdvancedFilters,
+  filters: ShortlistRoleFitFilters,
 ): ShortlistRoleFitMaps {
   const ipRoleFitByKey = new Map<string, number>();
   const oopRoleFitByKey = new Map<string, number>();
@@ -225,26 +232,34 @@ export function computeShortlistRoleFitMaps(
     return { ipRoleFitByKey, oopRoleFitByKey };
   }
 
+  const ipRoleDef = activeIp ? resolveTouchlineRoleDefinition(activeIp, 'in') : undefined;
+  const oopRoleDef = activeOop ? resolveTouchlineRoleDefinition(activeOop, 'out') : undefined;
+  if (!ipRoleDef && !oopRoleDef) {
+    return { ipRoleFitByKey, oopRoleFitByKey };
+  }
+
   for (const item of items) {
     const key = getShortlistItemFitKey(item);
-    if (activeIp) {
-      const fit = scorePlayerRoleFit(item.syntheticPlayer, activeIp, 'in');
-      if (fit !== null) ipRoleFitByKey.set(key, fit);
+    const attrs = item.syntheticPlayer.attributes;
+    if (ipRoleDef) {
+      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs);
+      if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(key, fit);
     }
-    if (activeOop) {
-      const fit = scorePlayerRoleFit(item.syntheticPlayer, activeOop, 'out');
-      if (fit !== null) oopRoleFitByKey.set(key, fit);
+    if (oopRoleDef) {
+      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs);
+      if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(key, fit);
     }
   }
 
   for (const player of customPlayers) {
-    if (activeIp) {
-      const fit = scorePlayerRoleFit(player, activeIp, 'in');
-      if (fit !== null) ipRoleFitByKey.set(`player:${player.id}`, fit);
+    const attrs = player.attributes;
+    if (ipRoleDef) {
+      const fit = computeTouchlineAttributeFit(ipRoleDef, attrs);
+      if (fit !== null && Number.isFinite(fit)) ipRoleFitByKey.set(`player:${player.id}`, fit);
     }
-    if (activeOop) {
-      const fit = scorePlayerRoleFit(player, activeOop, 'out');
-      if (fit !== null) oopRoleFitByKey.set(`player:${player.id}`, fit);
+    if (oopRoleDef) {
+      const fit = computeTouchlineAttributeFit(oopRoleDef, attrs);
+      if (fit !== null && Number.isFinite(fit)) oopRoleFitByKey.set(`player:${player.id}`, fit);
     }
   }
 

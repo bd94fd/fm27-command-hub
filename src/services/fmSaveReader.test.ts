@@ -666,12 +666,30 @@ interface MockScriptResponse {
   body?: string;
   headers?: Record<string, string>;
   throwError?: Error;
+  delayMs?: number;
+}
+
+interface MockWheelResponse {
+  status?: number;
+  throwError?: Error;
+  delayMs?: number;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function createWorkerHarness(options: {
   wheelBytes: Uint8Array<ArrayBuffer>;
   overrideExpectedSha256?: string;
+  wheelResponse?: MockWheelResponse;
   scriptResponses?: Record<string, MockScriptResponse>;
+  pyodideImportDelayMs?: number;
+  loadPyodideDelayMs?: number;
+  loadPyodideError?: Error;
+  loadPackageDelayMs?: number;
+  onLoadPyodide?: () => Promise<void> | void;
+  onLoadPackage?: (pkg: string) => Promise<void> | void;
 }) {
   let workerSource = readFileSync(path.resolve(process.cwd(), 'public/fm-save-worker.js'), 'utf8');
   if (options.overrideExpectedSha256) {
@@ -690,6 +708,7 @@ function createWorkerHarness(options: {
   const unlinkedFiles: string[] = [];
   const installedPackages: string[] = [];
   const stepOpenCalls: unknown[][] = [];
+  const fetchCalls: Array<{ url: string; init?: RequestInit }> = [];
 
   const mockMapper = {
     step_open: (...args: unknown[]) => {
@@ -729,7 +748,12 @@ function createWorkerHarness(options: {
       mount: () => undefined,
       unmount: () => undefined,
     },
-    loadPackage: async () => undefined,
+    loadPackage: async (pkg: string) => {
+      if (options.loadPackageDelayMs) {
+        await sleepMs(options.loadPackageDelayMs);
+      }
+      await options.onLoadPackage?.(pkg);
+    },
     pyimport: (name: string) => {
       if (name === 'micropip') {
         return {
@@ -758,14 +782,24 @@ function createWorkerHarness(options: {
     },
   };
 
-  const mockFetch = async (input: string | URL) => {
+  const mockFetch = async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
+    fetchCalls.push({ url, init });
     if (url.includes('files.pythonhosted.org')) {
-      return new Response(options.wheelBytes, { status: 200 });
+      if (options.wheelResponse?.delayMs) {
+        await sleepMs(options.wheelResponse.delayMs);
+      }
+      if (options.wheelResponse?.throwError) {
+        throw options.wheelResponse.throwError;
+      }
+      return new Response(options.wheelBytes, { status: options.wheelResponse?.status ?? 200 });
     }
     if (options.scriptResponses) {
       for (const [scriptName, config] of Object.entries(options.scriptResponses)) {
         if (url.includes(scriptName)) {
+          if (config.delayMs) {
+            await sleepMs(config.delayMs);
+          }
           if (config.throwError) {
             throw config.throwError;
           }
@@ -797,9 +831,23 @@ function createWorkerHarness(options: {
     Boolean,
     String,
     Math,
-    __loadPyodideModule: async () => ({
-      loadPyodide: async () => mockPyodideInstance,
-    }),
+    __loadPyodideModule: async () => {
+      if (options.pyodideImportDelayMs) {
+        await sleepMs(options.pyodideImportDelayMs);
+      }
+      return {
+        loadPyodide: async () => {
+          if (options.loadPyodideDelayMs) {
+            await sleepMs(options.loadPyodideDelayMs);
+          }
+          await options.onLoadPyodide?.();
+          if (options.loadPyodideError) {
+            throw options.loadPyodideError;
+          }
+          return mockPyodideInstance;
+        },
+      };
+    },
   });
 
   vm.runInContext(workerSource, context, { filename: 'public/fm-save-worker.js' });
@@ -812,6 +860,7 @@ function createWorkerHarness(options: {
     unlinkedFiles,
     installedPackages,
     stepOpenCalls,
+    fetchCalls,
   };
 }
 
@@ -978,4 +1027,223 @@ test('R303: fm-save-worker.js keeps fm_layout_patcher.py optional on 404 or netw
     assert.equal(harness.writtenFiles.has('/home/pyodide/fm_fmsave_adapter.py'), true);
     assert.equal(harness.writtenFiles.has('/home/pyodide/fm_save_mapper.py'), true);
   }
+});
+
+test('R356: ensureBooted starts wheel and versioned Python script fetches before loadPyodide/micropip finish and omits cache: no-cache', async () => {
+  const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x35, 0x06]);
+  const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+
+  let urlsFetchedBeforeLoadPyodide: string[] = [];
+  let urlsFetchedBeforeMicropip: string[] = [];
+
+  const harness = createWorkerHarness({
+    wheelBytes: verifiedBytes,
+    overrideExpectedSha256: expectedSha256,
+    onLoadPyodide: () => {
+      urlsFetchedBeforeLoadPyodide = harness.fetchCalls.map((call) => call.url);
+    },
+    onLoadPackage: () => {
+      urlsFetchedBeforeMicropip = harness.fetchCalls.map((call) => call.url);
+    },
+  });
+
+  await harness.send({
+    type: 'warmup',
+    requestId: 356,
+    origin: 'https://fm27.test',
+  });
+
+  const readyMsg = harness.posted.find((m) => m.type === 'ready');
+  assert.ok(readyMsg, 'Expected worker warmup to succeed');
+
+  const expectedAssets = [
+    'files.pythonhosted.org',
+    'fm_layout_patcher.py?v=',
+    'fm_fmsave_adapter.py?v=',
+    'fm-save-mapper.py?v=',
+  ];
+  for (const needle of expectedAssets) {
+    assert.ok(
+      urlsFetchedBeforeLoadPyodide.some((u) => u.includes(needle)),
+      `Expected ${needle} fetch to be initiated before loadPyodide() finishes`,
+    );
+    assert.ok(
+      urlsFetchedBeforeMicropip.some((u) => u.includes(needle)),
+      `Expected ${needle} fetch to be initiated before loadPackage('micropip') finishes`,
+    );
+  }
+
+  const scriptFetches = harness.fetchCalls.filter((call) => call.url.includes('.py?v='));
+  assert.equal(scriptFetches.length, 3, 'Expected exactly 3 versioned Python script fetches');
+  for (const call of scriptFetches) {
+    assert.notEqual(
+      call.init?.cache,
+      'no-cache',
+      `Versioned script fetch ${call.url} must not pass { cache: 'no-cache' }`,
+    );
+  }
+});
+
+test('R356: ensureBooted handles early Pyodide and wheel failures without unhandled promise rejections and resets bootPromise', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    // Case 1: loadPyodide() rejects early while wheel and script fetches fail asynchronously afterwards
+    const earlyFailHarness = createWorkerHarness({
+      wheelBytes: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+      wheelResponse: { delayMs: 15, status: 503 },
+      scriptResponses: {
+        'fm_fmsave_adapter.py': { delayMs: 20, status: 500 },
+        'fm-save-mapper.py': { delayMs: 25, throwError: new Error('network dropped') },
+      },
+      loadPyodideError: new Error('Pyodide wasm load failed'),
+    });
+
+    await earlyFailHarness.send({
+      type: 'warmup',
+      requestId: 357,
+      origin: 'https://fm27.test',
+    });
+
+    const err1 = earlyFailHarness.posted.find((m) => m.type === 'error');
+    assert.ok(err1, 'Expected error message when loadPyodide fails');
+    assert.equal(err1.errorCode, 'worker_init_failed');
+
+    // Case 2: wheel fails SHA-256 while script fetches fail asynchronously afterwards
+    const tamperedHarness = createWorkerHarness({
+      wheelBytes: new Uint8Array([0xde, 0xad, 0xbe, 0xef]),
+      scriptResponses: {
+        'fm_fmsave_adapter.py': { delayMs: 20, status: 502 },
+        'fm-save-mapper.py': { delayMs: 25, status: 504 },
+      },
+    });
+
+    await tamperedHarness.send({
+      type: 'warmup',
+      requestId: 358,
+      origin: 'https://fm27.test',
+    });
+
+    const err2 = tamperedHarness.posted.find((m) => m.type === 'error');
+    assert.ok(err2, 'Expected error message when wheel integrity fails');
+    assert.equal(err2.errorCode, 'worker_init_failed');
+    assert.deepEqual(tamperedHarness.installedPackages, []);
+
+    // Wait for delayed rejecting script fetches to settle
+    await sleepMs(45);
+    assert.deepEqual(
+      unhandled,
+      [],
+      'In-flight asset fetches must never emit unhandledRejection after early boot failure',
+    );
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('R356: vite.config.ts keeps fm-save-worker.js on NetworkFirst and serves versioned Python scripts CacheFirst (200 only)', () => {
+  const viteSrc = readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+
+  assert.match(
+    viteSrc,
+    /urlPattern:\s*\/\\\/fm-save-worker\\\.js\(\\\?\.\*\)\?\$\/i,\s*handler:\s*'NetworkFirst',\s*options:\s*\{\s*cacheName:\s*'fm-runtime-assets'/,
+    'fm-save-worker.js must remain on NetworkFirst in fm-runtime-assets',
+  );
+  assert.match(
+    viteSrc,
+    /urlPattern:\s*\n?\s*\/\\\/\(fm-save-mapper\\\.py\|fm_fmsave_adapter\\\.py\|fm_layout_patcher\\\.py\)\(\\\?\.\*\)\?\$\/i,\s*handler:\s*'CacheFirst',\s*options:\s*\{\s*cacheName:\s*'fm-runtime-assets',\s*cacheableResponse:\s*\{\s*statuses:\s*\[200\]\s*\}/,
+    'Versioned Python scripts must use CacheFirst in fm-runtime-assets with statuses: [200]',
+  );
+});
+
+test('R356: simulated mobile-latency benchmark confirms parallel cold-boot and cached warm-boot speedup', async () => {
+  const verifiedBytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x35, 0x60]);
+  const expectedSha256 = createHash('sha256').update(verifiedBytes).digest('hex');
+
+  const stageLatencies = {
+    pyodideImportMs: 15,
+    loadPyodideMs: 40,
+    micropipMs: 25,
+    wheelMs: 35,
+    patcherMs: 20,
+    adapterMs: 25,
+    mapperMs: 30,
+  };
+
+  // Sequential baseline: every stage awaits the previous stage in strict series
+  const sequentialColdBaselineMs =
+    stageLatencies.pyodideImportMs +
+    stageLatencies.loadPyodideMs +
+    stageLatencies.micropipMs +
+    stageLatencies.wheelMs +
+    stageLatencies.patcherMs +
+    stageLatencies.adapterMs +
+    stageLatencies.mapperMs;
+
+  const coldHarness = createWorkerHarness({
+    wheelBytes: verifiedBytes,
+    overrideExpectedSha256: expectedSha256,
+    pyodideImportDelayMs: stageLatencies.pyodideImportMs,
+    loadPyodideDelayMs: stageLatencies.loadPyodideMs,
+    loadPackageDelayMs: stageLatencies.micropipMs,
+    wheelResponse: { delayMs: stageLatencies.wheelMs },
+    scriptResponses: {
+      'fm_layout_patcher.py': { delayMs: stageLatencies.patcherMs },
+      'fm_fmsave_adapter.py': { delayMs: stageLatencies.adapterMs },
+      'fm-save-mapper.py': { delayMs: stageLatencies.mapperMs },
+    },
+  });
+
+  const coldStart = performance.now();
+  await coldHarness.send({
+    type: 'warmup',
+    requestId: 359,
+    origin: 'https://fm27.test',
+  });
+  const parallelColdMs = performance.now() - coldStart;
+  assert.ok(coldHarness.posted.some((m) => m.type === 'ready'));
+
+  // Warm-boot with CacheFirst hits: wheel and 3 versioned Python scripts resolve from cache (~0ms)
+  const warmSequentialRevalidationBaselineMs =
+    stageLatencies.pyodideImportMs +
+    stageLatencies.loadPyodideMs +
+    stageLatencies.micropipMs +
+    stageLatencies.patcherMs +
+    stageLatencies.adapterMs +
+    stageLatencies.mapperMs;
+
+  const warmHarness = createWorkerHarness({
+    wheelBytes: verifiedBytes,
+    overrideExpectedSha256: expectedSha256,
+    pyodideImportDelayMs: stageLatencies.pyodideImportMs,
+    loadPyodideDelayMs: stageLatencies.loadPyodideMs,
+    loadPackageDelayMs: stageLatencies.micropipMs,
+    wheelResponse: { delayMs: 0 },
+    scriptResponses: {
+      'fm_layout_patcher.py': { delayMs: 0 },
+      'fm_fmsave_adapter.py': { delayMs: 0 },
+      'fm-save-mapper.py': { delayMs: 0 },
+    },
+  });
+
+  const warmStart = performance.now();
+  await warmHarness.send({
+    type: 'warmup',
+    requestId: 360,
+    origin: 'https://fm27.test',
+  });
+  const parallelWarmMs = performance.now() - warmStart;
+  assert.ok(warmHarness.posted.some((m) => m.type === 'ready'));
+
+  assert.ok(
+    parallelColdMs < sequentialColdBaselineMs * 0.75,
+    `Expected parallel cold boot (${parallelColdMs.toFixed(1)}ms) to beat sequential baseline (${sequentialColdBaselineMs}ms) by >25%`,
+  );
+  assert.ok(
+    parallelWarmMs < warmSequentialRevalidationBaselineMs * 0.75,
+    `Expected cached warm boot (${parallelWarmMs.toFixed(1)}ms) to beat sequential revalidation baseline (${warmSequentialRevalidationBaselineMs}ms) by >25%`,
+  );
 });

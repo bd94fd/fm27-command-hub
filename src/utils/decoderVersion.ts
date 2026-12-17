@@ -9,10 +9,10 @@
  * fingerprint decode cache without pulling `fmSaveHydrator.ts` into the
  * initial app bundle.
  */
-export const WORKER_CACHE_BUSTER = '?v=65';
+export const WORKER_CACHE_BUSTER = '?v=67';
 
 /**
- * Normalises `WORKER_CACHE_BUSTER` (e.g. `'?v=65'`) into a compact cache key
+ * Normalises `WORKER_CACHE_BUSTER` (e.g. `'?v=67'`) into a compact cache key
  * segment (e.g. `'v39'`). When the decoder version bumps, the IndexedDB
  * fingerprint decode cache automatically misses so re-uploading the same `.fm`
  * save runs a fresh decode without wiping Save Journey history.
