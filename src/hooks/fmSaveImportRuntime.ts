@@ -207,6 +207,9 @@ export function createFmSaveImportController(
           baseline.saveDate,
           baseline.clubName,
           baseline.players,
+          undefined,
+          undefined,
+          baseline.hydratedFmSave?.recruitmentTargets,
         );
         if (baselineResult.writeAttempted && !baselineResult.saved) {
           emitStorageQuotaWarning({
@@ -233,6 +236,9 @@ export function createFmSaveImportController(
         hydrated.saveDateLabel,
         decoded.meta.clubName || 'Managed Club',
         hydrated.updatedSquad,
+        undefined,
+        undefined,
+        hydrated.recruitmentTargets,
       );
       if (hydratedResult.writeAttempted && !hydratedResult.saved) {
         emitStorageQuotaWarning({

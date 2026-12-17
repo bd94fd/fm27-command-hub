@@ -22,23 +22,104 @@ export interface PlayerProgressionSnapshot {
   attributes: Record<string, number>;
 }
 
+export type ShortlistTargetValueState = 'ok' | 'capped' | 'unset' | 'zero';
+
+/**
+ * Visible-only recruitment target market snapshot stored inside a ProgressionSnapshot.
+ * Strictly excludes raw CA/PA and hidden attributes.
+ */
+export interface ShortlistTargetSnapshot {
+  uid: number;
+  name: string;
+  currentClub?: string;
+  transferValue: number | null;
+  transferValueState?: ShortlistTargetValueState;
+  currentWagePw: number | null;
+  contractExpiryMonths: number;
+  isFreeAgent: boolean;
+  minReleaseClause: number | null;
+}
+
 export interface ProgressionSnapshot {
   saveDate: string;
   clubName: string;
   capturedAt: string;
   players: Record<number, PlayerProgressionSnapshot>;
+  shortlistTargets?: Record<number, ShortlistTargetSnapshot>;
 }
+
+const VALID_VALUE_STATES = new Set<ShortlistTargetValueState>(['ok', 'capped', 'unset', 'zero']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function parseNullableFiniteNumber(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  return value;
+}
+
+function normalizeShortlistTargetsMap(
+  raw: unknown,
+): Record<number, ShortlistTargetSnapshot> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const result: Record<number, ShortlistTargetSnapshot> = {};
+  let count = 0;
+
+  for (const entry of Object.values(raw)) {
+    if (!isRecord(entry)) continue;
+    const uid = entry.uid;
+    const name = entry.name;
+    if (typeof uid !== 'number' || !Number.isFinite(uid) || uid <= 0) continue;
+    if (typeof name !== 'string' || !name.trim()) continue;
+
+    const cleanUid = Math.round(uid);
+    const currentClub =
+      typeof entry.currentClub === 'string' && entry.currentClub.trim()
+        ? entry.currentClub.trim()
+        : undefined;
+    const rawState = entry.transferValueState;
+    const transferValueState =
+      typeof rawState === 'string' && VALID_VALUE_STATES.has(rawState as ShortlistTargetValueState)
+        ? (rawState as ShortlistTargetValueState)
+        : undefined;
+    const contractExpiryMonths =
+      typeof entry.contractExpiryMonths === 'number' && Number.isFinite(entry.contractExpiryMonths)
+        ? Math.max(0, Math.round(entry.contractExpiryMonths))
+        : 0;
+
+    result[cleanUid] = {
+      uid: cleanUid,
+      name: name.trim(),
+      ...(currentClub ? { currentClub } : {}),
+      transferValue: parseNullableFiniteNumber(entry.transferValue),
+      ...(transferValueState ? { transferValueState } : {}),
+      currentWagePw: parseNullableFiniteNumber(entry.currentWagePw),
+      contractExpiryMonths,
+      isFreeAgent: Boolean(entry.isFreeAgent),
+      minReleaseClause: parseNullableFiniteNumber(entry.minReleaseClause),
+    };
+    count += 1;
+  }
+
+  return count > 0 ? result : undefined;
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(
-      (item): item is ProgressionSnapshot =>
-        isRecord(item) && typeof item.saveDate === 'string' && isRecord(item.players),
-    )
-    .slice(-MAX_PROGRESSION_SNAPSHOTS);
+  const normalized: ProgressionSnapshot[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.saveDate !== 'string' || !isRecord(item.players)) {
+      continue;
+    }
+    const shortlistTargets = normalizeShortlistTargetsMap(item.shortlistTargets);
+    normalized.push({
+      saveDate: item.saveDate,
+      clubName: typeof item.clubName === 'string' ? item.clubName : 'Managed Club',
+      capturedAt: typeof item.capturedAt === 'string' ? item.capturedAt : '',
+      players: item.players as Record<number, PlayerProgressionSnapshot>,
+      ...(shortlistTargets ? { shortlistTargets } : {}),
+    });
+  }
+  return normalized.slice(-MAX_PROGRESSION_SNAPSHOTS);
 }

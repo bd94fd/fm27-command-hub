@@ -4,10 +4,12 @@
  */
 
 import { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
+import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import {
   FM27_PROGRESSION_ARCHIVE_KEY,
@@ -15,6 +17,8 @@ import {
   normalizeProgressionArchive,
   type PlayerProgressionSnapshot,
   type ProgressionSnapshot,
+  type ShortlistTargetSnapshot,
+  type ShortlistTargetValueState,
 } from './progressionArchiveSchema';
 
 export {
@@ -23,6 +27,8 @@ export {
   MAX_PROGRESSION_SNAPSHOTS,
   type PlayerProgressionSnapshot,
   type ProgressionSnapshot,
+  type ShortlistTargetSnapshot,
+  type ShortlistTargetValueState,
 };
 
 export type { StorageLike };
@@ -286,14 +292,76 @@ function estimateStarsFromVisibleAttributes(
   return { abilityStars, potentialStars };
 }
 
+function extractMinReleaseClause(target: RecruitmentTarget): number | null {
+  const clauses = target.contractDetails?.releaseClauses;
+  if (!Array.isArray(clauses) || clauses.length === 0) return null;
+  const amounts = clauses
+    .map((c) => c.amount)
+    .filter(
+      (amount): amount is number =>
+        typeof amount === 'number' && Number.isFinite(amount) && amount > 0,
+    );
+  if (amounts.length === 0) return null;
+  return Math.round(Math.min(...amounts));
+}
+
+function buildShortlistTargetSnapshots(
+  recruitmentTargets?: readonly RecruitmentTarget[],
+): Record<number, ShortlistTargetSnapshot> | undefined {
+  if (!recruitmentTargets || recruitmentTargets.length === 0) return undefined;
+  const byUid: Record<number, ShortlistTargetSnapshot> = {};
+  let count = 0;
+
+  for (const target of recruitmentTargets) {
+    if (typeof target.uid !== 'number' || !Number.isFinite(target.uid) || target.uid <= 0) {
+      continue;
+    }
+    const cleanUid = Math.round(target.uid);
+    const currentClub =
+      typeof target.currentClub === 'string' && target.currentClub.trim()
+        ? target.currentClub.trim()
+        : undefined;
+    const transferValue =
+      typeof target.transferValue === 'number' && Number.isFinite(target.transferValue)
+        ? Math.round(target.transferValue)
+        : null;
+    const currentWagePw =
+      typeof target.currentWagePw === 'number' && Number.isFinite(target.currentWagePw)
+        ? Math.round(target.currentWagePw)
+        : null;
+    const contractExpiryMonths =
+      typeof target.contractExpiryMonths === 'number' &&
+      Number.isFinite(target.contractExpiryMonths)
+        ? Math.max(0, Math.round(target.contractExpiryMonths))
+        : 0;
+
+    byUid[cleanUid] = {
+      uid: cleanUid,
+      name: target.name.trim() || `Target ${cleanUid}`,
+      ...(currentClub ? { currentClub } : {}),
+      transferValue,
+      ...(target.transferValueState ? { transferValueState: target.transferValueState } : {}),
+      currentWagePw,
+      contractExpiryMonths,
+      isFreeAgent: Boolean(target.isFreeAgent),
+      minReleaseClause: extractMinReleaseClause(target),
+    };
+    count += 1;
+  }
+
+  return count > 0 ? byUid : undefined;
+}
+
 /**
- * Builds a compact progression snapshot keyed by numeric player `uid`.
+ * Builds a compact progression snapshot keyed by numeric player `uid`,
+ * optionally including visible-only shortlist target market snapshots (zero raw CA/PA).
  */
 export function buildProgressionSnapshot(
   saveDate: string,
   clubName: string,
   players: PlayerRecord[],
   capturedAt: string = new Date().toISOString(),
+  recruitmentTargets?: readonly RecruitmentTarget[],
 ): ProgressionSnapshot {
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
@@ -323,11 +391,14 @@ export function buildProgressionSnapshot(
     };
   }
 
+  const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
+
   return {
     saveDate: saveDate.trim() || 'Unknown Date',
     clubName: clubName.trim() || 'Managed Club',
     capturedAt,
     players: playersByUid,
+    ...(shortlistTargets ? { shortlistTargets } : {}),
   };
 }
 
@@ -461,6 +532,7 @@ export function captureProgressionSnapshot(
   players: PlayerRecord[],
   storage?: StorageLike | null,
   capturedAt?: string,
+  recruitmentTargets?: readonly RecruitmentTarget[],
 ): {
   archive: ProgressionSnapshot[];
   saved: boolean;
@@ -469,7 +541,13 @@ export function captureProgressionSnapshot(
   writeAttempted: boolean;
   prunedCount: number;
 } {
-  const snapshot = buildProgressionSnapshot(saveDate, clubName, players, capturedAt);
+  const snapshot = buildProgressionSnapshot(
+    saveDate,
+    clubName,
+    players,
+    capturedAt,
+    recruitmentTargets,
+  );
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
     return {
@@ -805,4 +883,215 @@ export function buildPlayerProgressionSeries(
   }
 
   return points;
+}
+
+export type ShortlistWatchlistChangeKind =
+  'price_drop' | 'status_flip' | 'clause_change' | 'expiring_contract' | 'club_move';
+
+export interface ShortlistWatchlistChangeBadge {
+  kind: ShortlistWatchlistChangeKind;
+  label: string;
+  tone: 'positive' | 'info' | 'warning' | 'critical';
+}
+
+export interface ShortlistWatchlistTargetDiff {
+  uid: number;
+  name: string;
+  badges: ShortlistWatchlistChangeBadge[];
+}
+
+export interface ShortlistWatchlistDiffReport {
+  baselineSaveDate: string;
+  latestSaveDate: string;
+  changesByUid: Record<number, ShortlistWatchlistTargetDiff>;
+  changes: ShortlistWatchlistTargetDiff[];
+}
+
+function normalizeClubKey(club?: string): string {
+  return (club ?? '').trim().toLowerCase();
+}
+
+/**
+ * Computes save-to-save recruitment market diffs for shortlisted targets using
+ * only visible recruitment fields (price drops, status flips, release clause changes,
+ * expiring contract windows, and club moves). Legacy snapshots without `shortlistTargets`
+ * return an empty diff report cleanly.
+ */
+export function computeShortlistWatchlistDiff(
+  baseline: ProgressionSnapshot,
+  latest: ProgressionSnapshot,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): ShortlistWatchlistDiffReport {
+  const changesByUid: Record<number, ShortlistWatchlistTargetDiff> = {};
+  const changes: ShortlistWatchlistTargetDiff[] = [];
+
+  const baseTargets = baseline.shortlistTargets;
+  const latestTargets = latest.shortlistTargets;
+  if (!baseTargets || !latestTargets) {
+    return {
+      baselineSaveDate: baseline.saveDate,
+      latestSaveDate: latest.saveDate,
+      changesByUid,
+      changes,
+    };
+  }
+
+  for (const curr of Object.values(latestTargets)) {
+    const base = baseTargets[curr.uid];
+    if (!base) continue;
+
+    const badges: ShortlistWatchlistChangeBadge[] = [];
+
+    // 1. Price drop (visible asking valuation dropped between saves)
+    if (
+      base.transferValueState !== 'capped' &&
+      curr.transferValueState !== 'capped' &&
+      typeof base.transferValue === 'number' &&
+      base.transferValue > 0 &&
+      typeof curr.transferValue === 'number' &&
+      curr.transferValue >= 0 &&
+      curr.transferValue < base.transferValue
+    ) {
+      const drop = base.transferValue - curr.transferValue;
+      badges.push({
+        kind: 'price_drop',
+        label: `Price -${formatClubMoney(drop, currencySymbol)}`,
+        tone: 'positive',
+      });
+    }
+
+    // 2. Status flips (free agency or not-for-sale availability changes)
+    if (!base.isFreeAgent && curr.isFreeAgent) {
+      badges.push({
+        kind: 'status_flip',
+        label: 'Now Free Agent',
+        tone: 'positive',
+      });
+    } else if (base.isFreeAgent && !curr.isFreeAgent) {
+      badges.push({
+        kind: 'status_flip',
+        label: 'Signed Contract',
+        tone: 'warning',
+      });
+    } else if (base.transferValueState === 'capped' && curr.transferValueState !== 'capped') {
+      badges.push({
+        kind: 'status_flip',
+        label: 'Now Available',
+        tone: 'positive',
+      });
+    } else if (base.transferValueState !== 'capped' && curr.transferValueState === 'capped') {
+      badges.push({
+        kind: 'status_flip',
+        label: 'Not For Sale',
+        tone: 'critical',
+      });
+    }
+
+    // 3. Release clause changes
+    const baseClause = base.minReleaseClause;
+    const currClause = curr.minReleaseClause;
+    if (baseClause !== currClause) {
+      if (baseClause === null && currClause !== null) {
+        badges.push({
+          kind: 'clause_change',
+          label: `Clause ${formatClubMoney(currClause, currencySymbol)}`,
+          tone: 'info',
+        });
+      } else if (baseClause !== null && currClause === null) {
+        badges.push({
+          kind: 'clause_change',
+          label: 'Clause Removed',
+          tone: 'warning',
+        });
+      } else if (baseClause !== null && currClause !== null && currClause < baseClause) {
+        badges.push({
+          kind: 'clause_change',
+          label: `Clause ↓ ${formatClubMoney(currClause, currencySymbol)}`,
+          tone: 'positive',
+        });
+      } else if (baseClause !== null && currClause !== null && currClause > baseClause) {
+        badges.push({
+          kind: 'clause_change',
+          label: `Clause ↑ ${formatClubMoney(currClause, currencySymbol)}`,
+          tone: 'warning',
+        });
+      }
+    }
+
+    // 4. Expiring contract window transitions (Bosman <=6m or Expiring <=12m)
+    if (!curr.isFreeAgent) {
+      if (
+        base.contractExpiryMonths > 6 &&
+        curr.contractExpiryMonths <= 6 &&
+        curr.contractExpiryMonths > 0
+      ) {
+        badges.push({
+          kind: 'expiring_contract',
+          label: 'Bosman ≤6m',
+          tone: 'positive',
+        });
+      } else if (
+        base.contractExpiryMonths > 12 &&
+        curr.contractExpiryMonths <= 12 &&
+        curr.contractExpiryMonths > 0
+      ) {
+        badges.push({
+          kind: 'expiring_contract',
+          label: 'Expiring ≤12m',
+          tone: 'warning',
+        });
+      }
+    }
+
+    // 5. Club moves
+    const baseClubKey = normalizeClubKey(base.currentClub);
+    const currClubKey = normalizeClubKey(curr.currentClub);
+    if (currClubKey && currClubKey !== baseClubKey) {
+      badges.push({
+        kind: 'club_move',
+        label: `Moved → ${curr.currentClub!.trim()}`,
+        tone: 'info',
+      });
+    }
+
+    if (badges.length > 0) {
+      const entry: ShortlistWatchlistTargetDiff = {
+        uid: curr.uid,
+        name: curr.name,
+        badges,
+      };
+      changesByUid[curr.uid] = entry;
+      changes.push(entry);
+    }
+  }
+
+  return {
+    baselineSaveDate: baseline.saveDate,
+    latestSaveDate: latest.saveDate,
+    changesByUid,
+    changes,
+  };
+}
+
+/**
+ * Selects the two most recent progression snapshots containing `shortlistTargets`
+ * (scoped to `clubName` when provided) and computes their watchlist diff.
+ */
+export function selectLatestShortlistWatchlistDiff(
+  archive: readonly ProgressionSnapshot[],
+  clubName?: string,
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
+): ShortlistWatchlistDiffReport | null {
+  const normalizedClub = (clubName ?? '').trim().toLowerCase();
+  const candidates = archive.filter((snap) => {
+    if (!snap.shortlistTargets || Object.keys(snap.shortlistTargets).length === 0) {
+      return false;
+    }
+    if (!normalizedClub) return true;
+    return snap.clubName.trim().toLowerCase() === normalizedClub;
+  });
+  if (candidates.length < 2) return null;
+  const baseline = candidates[candidates.length - 2];
+  const latest = candidates[candidates.length - 1];
+  return computeShortlistWatchlistDiff(baseline, latest, currencySymbol);
 }
