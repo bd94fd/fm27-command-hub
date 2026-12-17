@@ -207,3 +207,129 @@ test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 c
   // Safe no-op in headless Node (no document)
   assert.doesNotThrow(() => triggerFmfDownload(pack.filename, pack.bytes));
 });
+
+function writeUint32LE(target: Uint8Array, offset: number, value: number): void {
+  const v = value >>> 0;
+  target[offset] = v & 0xff;
+  target[offset + 1] = (v >>> 8) & 0xff;
+  target[offset + 2] = (v >>> 16) & 0xff;
+  target[offset + 3] = (v >>> 24) & 0xff;
+}
+
+function buildRawFmfV8Archive(inner: Uint8Array, compressedSizeOverride?: number): Uint8Array {
+  const zstdFrame = encodeZstdRawFrame(inner);
+  const archive = new Uint8Array(18 + zstdFrame.byteLength);
+  archive.set(FMF_V8_MAGIC, 0);
+  writeUint32LE(archive, 6, FMF_V8_VERSION);
+  writeUint32LE(archive, 10, inner.byteLength);
+  writeUint32LE(archive, 14, compressedSizeOverride ?? zstdFrame.byteLength);
+  archive.set(zstdFrame, 18);
+  return archive;
+}
+
+test('R400: serializeSetPiecePackFmf emits well-formed XML with a single top-level prolog and handles empty packs', () => {
+  const squad: PlayerRecord[] = [
+    makeTestPlayer('cb1', 'Josip Sutalo', 'D (C)', { jumpingReach: 17, heading: 16, marking: 16 }),
+    makeTestPlayer('cm1', 'Branco van den Boomen', 'M (C)', { corners: 16, freeKicks: 17 }),
+  ];
+  const routines = buildDynamicSetPieceRoutines(squad).routines;
+  const twoRoutinePack = serializeSetPiecePackFmf(routines.slice(0, 2), 'AFC Ajax');
+  const parsedTwo = parseFmfV8Archive(twoRoutinePack.bytes);
+
+  assert.ok(parsedTwo.payloadText.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'));
+  const declarations = parsedTwo.payloadText.match(/<\?xml\b[^?]*\?>/g) ?? [];
+  assert.equal(declarations.length, 1, 'Multi-routine pack must emit exactly one XML declaration');
+  assert.equal(parsedTwo.payloadText.indexOf('<?xml', 1), -1);
+  assert.match(parsedTwo.payloadText, /<list id="routines">\n<record format="fmf_v8"/);
+
+  // Full 10-routine pack also has exactly one prolog while standalone entries retain theirs
+  const fullPack = serializeSetPiecePackFmf(routines, 'AFC Ajax');
+  const parsedFull = parseFmfV8Archive(fullPack.bytes);
+  assert.equal((parsedFull.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
+  for (const entry of fullPack.entries) {
+    const parsedEntry = parseFmfV8Archive(entry.bytes);
+    assert.ok(parsedEntry.payloadText.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'));
+    assert.equal((parsedEntry.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
+  }
+
+  // Empty routines pack emits a valid empty <list id="routines"> element
+  const emptyPack = serializeSetPiecePackFmf([], 'AFC Ajax');
+  assert.equal(emptyPack.entries.length, 0);
+  const parsedEmpty = parseFmfV8Archive(emptyPack.bytes);
+  assert.equal((parsedEmpty.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
+  assert.match(parsedEmpty.payloadText, /count="0"/);
+  assert.match(parsedEmpty.payloadText, /<list id="routines">\n {2}<\/list>/);
+});
+
+test('R400: decodeZstdRawFrame rejects oversized FCS before allocating untrusted buffers', () => {
+  for (const oversizedFcs of [1, 256 * 1024 * 1024, 4_294_674_813, 0xffff_ffff]) {
+    const malformedFrame = new Uint8Array(12);
+    malformedFrame.set(ZSTD_MAGIC, 0);
+    malformedFrame[4] = 0xa0;
+    writeUint32LE(malformedFrame, 5, oversizedFcs);
+    // Minimal last raw block of size 0
+    malformedFrame[9] = 0x01;
+    malformedFrame[10] = 0x00;
+    malformedFrame[11] = 0x00;
+
+    assert.throws(
+      () => decodeZstdRawFrame(malformedFrame),
+      /declared content size exceeds frame length/,
+      `Expected oversized FCS=${oversizedFcs} to throw before allocation`,
+    );
+  }
+
+  // Off-by-one FCS on a non-empty frame is also rejected
+  const validFrame = encodeZstdRawFrame(new TextEncoder().encode('hello'));
+  const offByOne = new Uint8Array(validFrame);
+  writeUint32LE(offByOne, 5, offByOne.byteLength - 12 + 1);
+  assert.throws(() => decodeZstdRawFrame(offByOne), /declared content size exceeds frame length/);
+});
+
+test('R400: parseFmfV8Archive validates outer compressed frame and inner record slice bounds', () => {
+  // 1. Outer compressedSize exceeds available bytes (18 + compressedSize > bytes.byteLength)
+  const validInner = new Uint8Array([
+    0x02, 0x00, 0x73, 0x70, 0x03, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
+  ]);
+  const truncatedOuter = buildRawFmfV8Archive(
+    validInner,
+    encodeZstdRawFrame(validInner).byteLength + 1,
+  );
+  assert.throws(() => parseFmfV8Archive(truncatedOuter), /truncated compressed frame/);
+
+  const hugeOuter = buildRawFmfV8Archive(validInner, 0xffff_ffff);
+  assert.throws(() => parseFmfV8Archive(hugeOuter), /truncated compressed frame/);
+
+  // 2. Inner record shorter than minimum 6-byte header (2-byte handlerLen + 4-byte payloadLen)
+  const shortInnerArchive = buildRawFmfV8Archive(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00]));
+  assert.throws(() => parseFmfV8Archive(shortInnerArchive), /inner record too short/);
+
+  // 3. Handler length overruns inner record before 4-byte payloadLen
+  const badHandlerInner = new Uint8Array([0x10, 0x00, 0x61, 0x62, 0x00, 0x00, 0x00, 0x00]);
+  const badHandlerArchive = buildRawFmfV8Archive(badHandlerInner);
+  assert.throws(() => parseFmfV8Archive(badHandlerArchive), /truncated handler header/);
+
+  // 4. Truncated payload (declared payloadLen=255, only 3 bytes "<r>" present)
+  const truncatedPayloadInner = new Uint8Array([
+    0x02, 0x00, 0x73, 0x70, 0xff, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
+  ]);
+  const truncatedPayloadArchive = buildRawFmfV8Archive(truncatedPayloadInner);
+  assert.throws(() => parseFmfV8Archive(truncatedPayloadArchive), /payload length mismatch/);
+
+  // 5. Trailing unconsumed bytes (declared payloadLen=2, 3 bytes "<r>" present)
+  const trailingPayloadInner = new Uint8Array([
+    0x02, 0x00, 0x73, 0x70, 0x02, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
+  ]);
+  const trailingPayloadArchive = buildRawFmfV8Archive(trailingPayloadInner);
+  assert.throws(() => parseFmfV8Archive(trailingPayloadArchive), /payload length mismatch/);
+
+  // 6. Valid exact-length inner record (including empty payload) parses cleanly
+  const parsedValid = parseFmfV8Archive(buildRawFmfV8Archive(validInner));
+  assert.equal(parsedValid.handler, 'sp');
+  assert.equal(parsedValid.payloadText, '<r>');
+
+  const emptyPayloadInner = new Uint8Array([0x02, 0x00, 0x73, 0x70, 0x00, 0x00, 0x00, 0x00]);
+  const parsedEmptyPayload = parseFmfV8Archive(buildRawFmfV8Archive(emptyPayloadInner));
+  assert.equal(parsedEmptyPayload.handler, 'sp');
+  assert.equal(parsedEmptyPayload.payloadText, '');
+});

@@ -123,6 +123,9 @@ export function decodeZstdRawFrame(frame: Uint8Array): Uint8Array {
     throw new Error(`Unsupported Zstandard frame header descriptor: 0x${fhd.toString(16)}`);
   }
   const expectedSize = readUint32LE(frame, 5);
+  if (expectedSize > frame.byteLength - 12) {
+    throw new Error('Invalid Zstandard frame: declared content size exceeds frame length');
+  }
   const out = new Uint8Array(expectedSize);
   let srcPos = 9;
   let dstPos = 0;
@@ -192,6 +195,7 @@ function buildRoutineXmlRecord(
   routine: SetPieceRoutine,
   category: SetPieceCategoryKey,
   clubName: string,
+  includeXmlDeclaration = true,
 ): string {
   const handler = SP_HANDLERS[category];
   const assignmentsXml = routine.assignments
@@ -202,7 +206,7 @@ function buildRoutineXmlRecord(
     .join('\n');
 
   return [
-    '<?xml version="1.0" encoding="utf-8"?>',
+    ...(includeXmlDeclaration ? ['<?xml version="1.0" encoding="utf-8"?>'] : []),
     `<record format="fmf_v8" handler="${handler}" category="${category}">`,
     `  <string id="club" value="${escapeXml(clubName)}" />`,
     `  <string id="routine_id" value="${escapeXml(routine.id)}" />`,
@@ -301,7 +305,7 @@ export function serializeSetPiecePackFmf(
     '  <list id="routines">',
     ...routines.map((routine) => {
       const category = resolveRoutineCategory(routine);
-      return buildRoutineXmlRecord(routine, category, clubName);
+      return buildRoutineXmlRecord(routine, category, clubName, false);
     }),
     '  </list>',
     '</record>',
@@ -343,15 +347,27 @@ export function parseFmfV8Archive(bytes: Uint8Array): DecodedFmfV8Archive {
   }
   const uncompressedSize = readUint32LE(bytes, 10);
   const compressedSize = readUint32LE(bytes, 14);
+  if (18 + compressedSize > bytes.byteLength) {
+    throw new Error('Invalid FMF v8 archive: truncated compressed frame');
+  }
   const frame = bytes.subarray(18, 18 + compressedSize);
   const inner = decodeZstdRawFrame(frame);
   if (inner.byteLength !== uncompressedSize) {
     throw new Error('FMF v8 uncompressed size mismatch');
   }
+  if (inner.byteLength < 6) {
+    throw new Error('Invalid FMF v8 archive: inner record too short');
+  }
   const handlerLen = inner[0] | (inner[1] << 8);
+  if (2 + handlerLen + 4 > inner.byteLength) {
+    throw new Error('Invalid FMF v8 archive: truncated handler header');
+  }
   const handler = TEXT_DECODER.decode(inner.subarray(2, 2 + handlerLen));
   const payloadLen = readUint32LE(inner, 2 + handlerLen);
   const payloadStart = 2 + handlerLen + 4;
+  if (payloadStart + payloadLen !== inner.byteLength) {
+    throw new Error('Invalid FMF v8 archive: payload length mismatch');
+  }
   const payloadText = TEXT_DECODER.decode(inner.subarray(payloadStart, payloadStart + payloadLen));
   return {
     version,
