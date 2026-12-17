@@ -429,7 +429,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <SectionHeading
-                  level={3}
+                  level={2}
                   scale="card"
                   className="text-slate-900 dark:text-slate-100"
                 >
