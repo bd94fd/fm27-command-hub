@@ -10,6 +10,9 @@ import path from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AnalystComposer } from '../components/analyst/AnalystComposer';
+import { HubFinancesPanel } from '../components/analyst/HubFinancesPanel';
+import { KpiTile } from '../components/KpiTile';
+import { buildClubFinancesPanel } from './clubFinances';
 
 const ROOT = process.cwd();
 const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -190,4 +193,64 @@ test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad to
 
   const staffDir = readSrc('src/components/StaffDirectory.tsx');
   assert.doesNotMatch(staffDir, /accent="sky"/);
+});
+
+test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KPI tiles, and KpiTile wraps cleanly with title tooltip', () => {
+  const financesSrc = readSrc('src/components/analyst/HubFinancesPanel.tsx');
+  assert.match(financesSrc, /aria-label="Club Finances"/);
+  assert.match(financesSrc, /id="hub-finances-heading"[\s\S]{0,120}hidden md:flex/);
+  assert.match(financesSrc, /col-span-2 sm:col-span-1/);
+
+  const kpiSrc = readSrc('src/components/KpiTile.tsx');
+  assert.match(kpiSrc, /whitespace-normal sm:truncate/);
+  assert.match(kpiSrc, /title=\{typeof label === 'string' \? label : undefined\}/);
+
+  const kpiHtml = renderToStaticMarkup(
+    React.createElement(KpiTile, { label: 'Latest Monthly Net', value: '--' }),
+  );
+  assert.match(kpiHtml, /title="Latest Monthly Net"/);
+  assert.match(kpiHtml, /whitespace-normal sm:truncate/);
+
+  // 3-tile Cash & Runway state: Financial Runway spans 2 columns on mobile
+  const threeTileData = buildClubFinancesPanel({
+    financesBalance: 112_400_000,
+    wagePayrollWeekly: 3_250_000,
+    currencySymbol: '£',
+  });
+  const threeTileHtml = renderToStaticMarkup(
+    React.createElement(HubFinancesPanel, { data: threeTileData, players: [] }),
+  );
+  assert.match(threeTileHtml, /<section aria-label="Club Finances"/);
+  assert.match(threeTileHtml, /<h2 id="hub-finances-heading"[^>]*hidden md:flex/);
+  assert.match(threeTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
+
+  // 4-tile Cash & Runway state (with Scouting Budget): balanced 2x2 grid with no col-span-2
+  const fourTileData = buildClubFinancesPanel({
+    financesBalance: 112_400_000,
+    wagePayrollWeekly: 3_250_000,
+    scoutingBudget: 1_500_000,
+    currencySymbol: '£',
+  });
+  const fourTileHtml = renderToStaticMarkup(
+    React.createElement(HubFinancesPanel, { data: fourTileData, players: [] }),
+  );
+  assert.doesNotMatch(fourTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
+  assert.doesNotMatch(fourTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Scouting Budget/);
+
+  // 5-tile Cash & Runway state (multi-month ledger + Scouting Budget): Scouting Budget spans 2 columns on mobile
+  const fiveTileData = buildClubFinancesPanel({
+    financesBalance: 112_400_000,
+    wagePayrollWeekly: 3_250_000,
+    scoutingBudget: 1_500_000,
+    currencySymbol: '£',
+    monthlyFinances: [
+      { month: '2026-10', balance: 111_900_000, wageSpend: 13_000_000, netCashflow: 2_000_000 },
+      { month: '2026-11', balance: 112_400_000, wageSpend: 13_000_000, netCashflow: 500_000 },
+    ],
+  });
+  const fiveTileHtml = renderToStaticMarkup(
+    React.createElement(HubFinancesPanel, { data: fiveTileData, players: [] }),
+  );
+  assert.doesNotMatch(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
+  assert.match(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Scouting Budget/);
 });
