@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const requireDistBundleChecks = process.env.REQUIRE_DIST_BUNDLE_CHECKS === '1';
 
@@ -462,9 +463,15 @@ test('R178: VitePWA defers registerSW.js off the render-blocking critical path',
 const FORBIDDEN_SHARED_LAZY_UI_CLOSURE_PATTERNS = [
   /^shared-lazy-core-utils-/,
   /^shared-lazy-analysis-engines-/,
+  /^shared-lazy-report-export-/,
+  /^shared-lazy-recruitment-engines-/,
+  /^shared-lazy-player-analytics-/,
+  /^shared-lazy-compare-/,
+  /^shared-lazy-sheets-/,
   /^shared-lazy-tactics-data-/,
   /^shared-lazy-save-utils-/,
   /^shared-lazy-finances-staff-/,
+  /^offlineBriefingEngine-/,
   /^squadViewHelpers-/,
   /^transferAudit-/,
   /^fm27-roles-data-/,
@@ -535,8 +542,14 @@ test('R228: shared-lazy-ui stays domain-free and AppMainContent defers AutoSyncW
   const matchForbidden = [
     /^shared-lazy-core-utils-/,
     /^shared-lazy-analysis-engines-/,
+    /^shared-lazy-report-export-/,
+    /^shared-lazy-recruitment-engines-/,
+    /^shared-lazy-player-analytics-/,
+    /^shared-lazy-compare-/,
+    /^shared-lazy-sheets-/,
     /^shared-lazy-tactics-data-/,
     /^shared-lazy-finances-staff-/,
+    /^offlineBriefingEngine-/,
     /^squadViewHelpers-/,
     /^transferAudit-/,
     /^fm27-roles-data-/,
@@ -549,4 +562,158 @@ test('R228: shared-lazy-ui stays domain-free and AppMainContent defers AutoSyncW
     [],
     `MatchLogArchive transitive closure must exclude unrelated domain chunks: ${matchViolations.join(', ')}`,
   );
+});
+
+test('R358: coupled manual chunk groups stay split by domain with isolated overlays, tabs, and offlineBriefingEngine', () => {
+  const viteConfigSource = readFileSync(new URL('../../vite.config.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(viteConfigSource, /shared-lazy-analysis-engines/);
+  assert.doesNotMatch(viteConfigSource, /shared-lazy-sheets/);
+  assert.match(viteConfigSource, /shared-lazy-report-export/);
+  assert.match(viteConfigSource, /shared-lazy-recruitment-engines/);
+  assert.match(viteConfigSource, /shared-lazy-player-analytics/);
+  assert.match(viteConfigSource, /shared-lazy-compare/);
+  assert.doesNotMatch(viteConfigSource, /offlineBriefingEngine/);
+
+  const distAssetsDir = path.resolve(process.cwd(), 'dist', 'assets');
+  if (requireDistBundleChecks) {
+    assert.ok(
+      existsSync(distAssetsDir),
+      'dist/assets is missing. Run `npm run build` before `npm run verify:bundle`.',
+    );
+  }
+  if (!existsSync(distAssetsDir)) return;
+
+  const jsAssets = readdirSync(distAssetsDir).filter((name) => name.endsWith('.js'));
+  const gzipSize = (file: string): number =>
+    zlib.gzipSync(readFileSync(path.join(distAssetsDir, file)), { level: 9 }).length;
+
+  assert.equal(
+    jsAssets.some((name) => name.startsWith('shared-lazy-analysis-engines-')),
+    false,
+    'shared-lazy-analysis-engines must stay retired',
+  );
+  assert.equal(
+    jsAssets.some((name) => name.startsWith('shared-lazy-sheets-')),
+    false,
+    'shared-lazy-sheets must stay retired',
+  );
+
+  const indexChunk = jsAssets.find((name) => name.startsWith('index-'));
+  assert.ok(indexChunk, 'Expected index-*.js inside dist/assets');
+  const entryClosure = computeStaticImportClosure(distAssetsDir, indexChunk);
+
+  const findChunk = (prefix: string): string => {
+    const found = jsAssets.find((name) => name.startsWith(prefix));
+    assert.ok(found, `Expected standalone lazy chunk matching ${prefix}*.js inside dist/assets`);
+    return found;
+  };
+
+  const overlayPrefixes = [
+    'BackupRestoreConfirmModal-',
+    'ShareReportModal-',
+    'StaffDetailModal-',
+    'CommandPaletteModal-',
+    'MobileMoreSheet-',
+  ];
+  const overlayPatterns = overlayPrefixes.map((prefix) => new RegExp(`^${prefix}`));
+
+  // Standalone offlineBriefingEngine chunk must exist and stay free of overlays.
+  const offlineChunk = findChunk('offlineBriefingEngine-');
+  const offlineClosure = [...computeStaticImportClosure(distAssetsDir, offlineChunk)];
+  assert.deepEqual(
+    offlineClosure.filter((chunk) => overlayPatterns.some((pattern) => pattern.test(chunk))),
+    [],
+    'offlineBriefingEngine must not pull overlay chunks',
+  );
+
+  // Lightweight overlays must stay under 50 KiB incremental gzip and domain-isolated.
+  const lightweightForbiddenBase = [
+    /^offlineBriefingEngine-/,
+    /^shared-lazy-compare-/,
+    /^shared-lazy-report-export-/,
+    /^shared-lazy-recruitment-engines-/,
+    /^shared-lazy-player-analytics-/,
+    /^shared-lazy-core-utils-/,
+    /^shared-lazy-tactics-data-/,
+    /^shared-lazy-finances-staff-/,
+    /^squadViewHelpers-/,
+    /^transferAudit-/,
+    /^fm27-roles-data-/,
+  ];
+  const maxLightweightIncBytes = 50 * 1024;
+  for (const prefix of ['BackupRestoreConfirmModal-', 'MobileMoreSheet-']) {
+    const chunk = findChunk(prefix);
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    const incremental = closure.filter((name) => !entryClosure.has(name));
+    const incBytes = incremental.reduce((sum, name) => sum + gzipSize(name), 0);
+    assert.ok(
+      incBytes < maxLightweightIncBytes,
+      `${prefix} incremental gzip (${(incBytes / 1024).toFixed(1)} KiB) must stay under 50.0 KiB`,
+    );
+    const forbidden = [
+      ...lightweightForbiddenBase,
+      ...overlayPatterns.filter((pattern) => !pattern.test(prefix)),
+    ];
+    assert.deepEqual(
+      closure.filter((name) => forbidden.some((pattern) => pattern.test(name))),
+      [],
+      `${prefix} transitive closure leaked cross-domain chunks`,
+    );
+  }
+
+  // Remaining lazy overlays must stay independent of offlineBriefingEngine, compare, and sibling overlays.
+  for (const prefix of ['ShareReportModal-', 'StaffDetailModal-', 'CommandPaletteModal-']) {
+    const chunk = findChunk(prefix);
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    const forbidden = [
+      /^offlineBriefingEngine-/,
+      /^shared-lazy-compare-/,
+      ...overlayPatterns.filter((pattern) => !pattern.test(prefix)),
+    ];
+    assert.deepEqual(
+      closure.filter((name) => forbidden.some((pattern) => pattern.test(name))),
+      [],
+      `${prefix} transitive closure leaked unrelated chunks`,
+    );
+  }
+
+  // Major lazy tabs must not pull offlineBriefingEngine or unrelated overlay chunks.
+  for (const prefix of [
+    'TacticalWarRoom-',
+    'RecruitmentWorkspace-',
+    'SquadAnalyticsTable-',
+    'SquadAnalyticsView-',
+    'PlayerDetailModal-',
+  ]) {
+    const chunk = findChunk(prefix);
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    const forbidden = [/^offlineBriefingEngine-/, ...overlayPatterns];
+    assert.deepEqual(
+      closure.filter((name) => forbidden.some((pattern) => pattern.test(name))),
+      [],
+      `${prefix} transitive closure must exclude offlineBriefingEngine and unrelated overlays`,
+    );
+  }
+
+  // Decoupled domain utility chunks must not pull offlineBriefingEngine or each other.
+  const domainGroups = [
+    'shared-lazy-report-export-',
+    'shared-lazy-recruitment-engines-',
+    'shared-lazy-player-analytics-',
+    'shared-lazy-compare-',
+  ];
+  for (const prefix of domainGroups) {
+    const chunk = findChunk(prefix);
+    const closure = [...computeStaticImportClosure(distAssetsDir, chunk)];
+    const forbidden = [
+      /^offlineBriefingEngine-/,
+      ...domainGroups.filter((other) => other !== prefix).map((other) => new RegExp(`^${other}`)),
+      ...overlayPatterns,
+    ];
+    assert.deepEqual(
+      closure.filter((name) => forbidden.some((pattern) => pattern.test(name))),
+      [],
+      `${prefix} transitive closure must stay decoupled from sibling domain groups and overlays`,
+    );
+  }
 });
