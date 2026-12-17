@@ -251,7 +251,7 @@ export const PLAYER_COPY = {
   },
   matchLog: {
     analystSource: 'Tactical Analyst' as const,
-    playbookSource: 'Playbook v2.0 Engine' as const,
+    playbookSource: 'Tactical Playbook' as const,
   },
 } as const;
 

@@ -43,11 +43,11 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
           <div className="flex items-center gap-1.5">
             <Shield className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
             <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
-              Playbook v2.0
+              Tactical Guardrails
             </SectionHeading>
           </div>
           <p className="type-meta text-slate-600 dark:text-slate-400 mt-0.5">
-            Live Guardrails &amp; Pre-Match Diagnostics
+            Pre-Match Diagnostics &amp; Channel Balance
           </p>
         </div>
 
@@ -133,8 +133,7 @@ export const PreMatchDiagnosticsPanel: React.FC<PreMatchDiagnosticsPanelProps> =
         <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>
-            No instruction contradictions, role conflicts, or Playbook v2.0 guardrail issues
-            detected.
+            No instruction contradictions, role conflicts, or tactical guardrail issues detected.
           </span>
         </div>
       ) : (

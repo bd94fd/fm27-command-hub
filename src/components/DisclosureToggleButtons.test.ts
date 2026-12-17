@@ -149,7 +149,7 @@ test('Repeated MatchLogCard instances generate unique debrief panel IDs matching
     primaryTacticalFlaws: [],
     subOptimalRoleCombinations: [],
     inGameAdjustmentRecommendations: ['Keep rest defence shape'],
-    source: 'Playbook v2.0 Engine' as const,
+    source: 'Tactical Playbook' as const,
   };
 
   const html = renderToStaticMarkup(

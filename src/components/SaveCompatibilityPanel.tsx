@@ -77,11 +77,13 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
             {compatibility.build}
           </div>
           <div className="mt-0.5 text-micro text-slate-400 truncate">
-            fmsave {compatibility.fmsaveVersion}
+            Save Format {compatibility.fmsaveVersion}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 min-w-0">
-          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">Layout</div>
+          <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
+            Save Structure
+          </div>
           <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white truncate">
             {compatibility.layoutBase ?? '--'}
           </div>
@@ -142,7 +144,9 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
                 >
                   {LEVEL_LABEL[row.level]}
                 </span>
-                <span className="text-micro text-slate-400">layout {row.layoutBase ?? '--'}</span>
+                <span className="text-micro text-slate-400">
+                  save structure {row.layoutBase ?? '--'}
+                </span>
               </div>
               <p className="type-body text-slate-400">{row.note}</p>
               {row.fieldsChanged.length > 0 && (

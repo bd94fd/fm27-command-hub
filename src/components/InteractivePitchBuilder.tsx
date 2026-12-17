@@ -115,7 +115,7 @@ const HOLDING_PIVOT_OOP_ROLES = new Set([
 ]);
 
 /**
- * Evaluates Bobby Dean Playbook v2.0 tactical guardrails on the active 11 slots.
+ * Evaluates tactical guardrails on the active 11 slots.
  */
 export function evaluatePlaybookGuardrails(
   slots: SolvedSlot[],
@@ -166,7 +166,7 @@ export function evaluatePlaybookGuardrails(
         title: `${VERIFIED_FM27_PATCH_LABEL} Wide OOP Overload (${wide.label})`,
         detail: fbIsAttacking
           ? `${wide.label} is set to Wide Outlet Winger OOP on the same flank as attacking ${sameFlankFb?.label} (${sameFlankFb?.ipRole}). Switch ${wide.label} to Tracking Winger OOP to prevent 2v1 flank overloads.`
-          : `${wide.label} is set to Wide Outlet Winger OOP. Playbook v2.0 recommends Tracking Winger OOP to protect full-backs against overlapping opponents.`,
+          : `${wide.label} is set to Wide Outlet Winger OOP. Tactical guardrails recommend Tracking Winger OOP to protect full-backs against overlapping opponents.`,
       });
     }
   }
@@ -2573,7 +2573,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             </div>
           )}
 
-          {/* Live Playbook v2.0 Guardrails & Pre-Match Diagnostics Panel */}
+          {/* Live Tactical Guardrails & Pre-Match Diagnostics Panel */}
           <PreMatchDiagnosticsPanel
             synergyReport={synergyReport}
             guardrails={guardrails}

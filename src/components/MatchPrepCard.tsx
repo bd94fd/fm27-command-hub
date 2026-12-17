@@ -195,7 +195,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 
     for (const slot of subCandidates) {
       if (!slot.player) continue;
-      // Playbook v2.0 Law 2: NEVER sub both starting CBs when protecting a lead
+      // Tactical continuity rule: NEVER sub both starting CBs when protecting a lead
       if (isCbSlot(slot) && cbSubbedCount >= 1) continue;
 
       const availableBench = bench.filter((b) => !usedBenchIds.has(b.id));
@@ -249,7 +249,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   // CamelCase set-piece takers (corners, penalties, freeKicks)
   const setPieceTakers = useMemo(() => pickSetPieceTakers(activeXiPlayers), [activeXiPlayers]);
 
-  // Playbook v2.0 home/away/table cues
+  // Tactical home/away/table cues
   const tacticalCues = useMemo(() => {
     const cues: string[] = [];
     const venue = nextFixtureObj?.venue;
@@ -274,7 +274,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
       );
     } else {
       cues.push(
-        'Playbook v2.0 Default: Balanced Ground Build-Up, Tracking Wingers OOP, 1 structural tweak per 20-25m.',
+        'Tactical Baseline: Balanced Ground Build-Up, Tracking Wingers OOP, 1 structural tweak per 20-25m.',
       );
     }
 
@@ -542,7 +542,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           </div>
         </div>
 
-        {/* 3. Set-Piece Takers & Playbook v2.0 Cues */}
+        {/* 3. Set-Piece Takers & Match Cues */}
         <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -580,7 +580,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
               <Compass className="w-4 h-4 text-emerald-500" />
-              Playbook v2.0 Match Cues
+              Match Cues
             </div>
             {tacticalCues.map((cue, idx) => (
               <div

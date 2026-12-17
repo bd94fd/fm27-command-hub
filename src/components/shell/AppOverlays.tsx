@@ -41,6 +41,11 @@ const BackupRestoreConfirmModal = lazy(() =>
     default: m.BackupRestoreConfirmModal,
   })),
 );
+const HubAccessModal = lazy(() =>
+  import('../HubAccessModal').then((m) => ({
+    default: m.HubAccessModal,
+  })),
+);
 
 const MobileMoreSheet = lazy(() =>
   import('../MobileMoreSheet').then((m) => ({ default: m.MobileMoreSheet })),
@@ -131,6 +136,9 @@ export interface AppOverlaysProps {
   pendingBackupRestore?: PendingBackupRestore | null;
   onConfirmBackupRestore?: () => void;
   onCancelBackupRestore?: () => void;
+  showHubAccessModal?: boolean;
+  onSubmitHubAccessToken?: (token: string) => void;
+  onCancelHubAccessModal?: () => void;
   onClearMemory: () => void;
   onDismissToast: (id: number) => void;
   onToast: (message: string, tone?: FeedbackTone) => void;
@@ -208,6 +216,9 @@ export function AppOverlays(props: AppOverlaysProps) {
     pendingBackupRestore = null,
     onConfirmBackupRestore,
     onCancelBackupRestore,
+    showHubAccessModal = false,
+    onSubmitHubAccessToken,
+    onCancelHubAccessModal,
     onClearMemory,
     onDismissToast,
     onToast,
@@ -446,6 +457,20 @@ export function AppOverlays(props: AppOverlaysProps) {
             onConfirm={onConfirmBackupRestore}
             onExportFirst={onExportBackup}
             onCancel={onCancelBackupRestore}
+          />
+        </OverlayBoundary>
+      )}
+
+      {showHubAccessModal && onSubmitHubAccessToken && onCancelHubAccessModal && (
+        <OverlayBoundary
+          scopeLabel="Unlock Protected Hub"
+          size="compact"
+          onClose={onCancelHubAccessModal}
+        >
+          <HubAccessModal
+            isOpen={showHubAccessModal}
+            onSubmit={onSubmitHubAccessToken}
+            onCancel={onCancelHubAccessModal}
           />
         </OverlayBoundary>
       )}

@@ -578,7 +578,7 @@ export function partitionContractClausesAndBonuses(
 }
 
 /**
- * Generates Playbook v2.0 contract notes flagging bloated Unused Sub fees,
+ * Generates contract notes flagging bloated Unused Sub fees,
  * low Release Clauses, steep yearly wage rises, and appearance-based extensions.
  */
 export function getPlaybookContractNotes(player: PlayerRecord): string[] {
@@ -594,7 +594,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       (player.wagePw > 0 && bonuses.unusedSubFee >= player.wagePw * 0.1))
   ) {
     notes.push(
-      `Bloated Unused Sub Fee (£${bonuses.unusedSubFee.toLocaleString()}/match) — Playbook v2.0: strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
+      `Bloated Unused Sub Fee (£${bonuses.unusedSubFee.toLocaleString()}/match) — strip or cap unused-sub bonuses in the next renewal to protect matchday cashflow.`,
     );
   }
 
@@ -608,7 +608,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
       rc.amount <= 250000 && (player.ability >= 3.0 || player.potential >= 3.5);
     if (belowMarket || lowForKeyAsset) {
       notes.push(
-        `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — Playbook v2.0: renegotiate or remove before rival bids trigger it below true value.`,
+        `Low Release Clause (${rc.type}: £${rc.amount.toLocaleString()}) — renegotiate or remove before rival bids trigger it below true value.`,
       );
     }
   }
@@ -633,7 +633,7 @@ export function getPlaybookContractNotes(player: PlayerRecord): string[] {
 }
 
 /**
- * Scores a player or scouted target against Bobby Dean's Playbook v2.0 Section 7 Recruitment Archetypes:
+ * Scores a player or scouted target against the 6 FM27 Recruitment Archetypes:
  * - Goal Threat (ST: Fin/Com/Off/Pac or Jum)
  * - Wide Runner (AML/AMR: Pac/Acc/Off/Wor/Sta/Cro/Drb)
  * - Midfield Runner/Organiser (DM/MC: Sta/Wor/Dec/Pos/Fir/Pas)

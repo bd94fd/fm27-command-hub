@@ -75,6 +75,7 @@ import { AppHeader } from './components/shell/AppHeader';
 import { AppMainContent } from './components/shell/AppMainContent';
 import { AppOverlays } from './components/shell/AppOverlays';
 import { LazyBoundary } from './components/LazyBoundary';
+import { registerHubTokenRequester } from './utils/hubAuth';
 
 const SharedReportView = lazy(() =>
   import('./components/SharedReportView').then((m) => ({ default: m.SharedReportView })),
@@ -169,9 +170,12 @@ function CommandHubApp() {
     setSelectedPlayer,
     selectedStaff,
     setSelectedStaff,
-    anyOverlayOpen,
+    anyOverlayOpen: anyManagedOverlayOpen,
     closeAll,
   } = useOverlayState();
+  const [showHubAccessModal, setShowHubAccessModal] = useState<boolean>(false);
+  const hubAuthPromptResolverRef = useRef<((token: string | null) => void) | null>(null);
+  const anyOverlayOpen = anyManagedOverlayOpen || showHubAccessModal;
   overlaysOpenRef.current = anyOverlayOpen;
   const campaignOwner = useCampaignState();
   const {
@@ -302,6 +306,38 @@ function CommandHubApp() {
   // Everything that reports progress posts to the feedback bus, so a toast can be
   // raised from a deep component without threading a callback through every layer.
   useEffect(() => subscribeFeedback(setFeedbackMessage), []);
+
+  useEffect(() => {
+    const unregister = registerHubTokenRequester(
+      () =>
+        new Promise<string | null>((resolve) => {
+          hubAuthPromptResolverRef.current = resolve;
+          setShowHubAccessModal(true);
+        }),
+    );
+    return () => {
+      unregister();
+      const pending = hubAuthPromptResolverRef.current;
+      if (pending) {
+        hubAuthPromptResolverRef.current = null;
+        pending(null);
+      }
+    };
+  }, []);
+
+  const handleSubmitHubAccessToken = useCallback((token: string) => {
+    setShowHubAccessModal(false);
+    const resolve = hubAuthPromptResolverRef.current;
+    hubAuthPromptResolverRef.current = null;
+    resolve?.(token);
+  }, []);
+
+  const handleCancelHubAccessModal = useCallback(() => {
+    setShowHubAccessModal(false);
+    const resolve = hubAuthPromptResolverRef.current;
+    hubAuthPromptResolverRef.current = null;
+    resolve?.(null);
+  }, []);
 
   useEffect(() => {
     trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
@@ -1225,6 +1261,9 @@ function CommandHubApp() {
               void confirmPendingRestore();
             }}
             onCancelBackupRestore={cancelPendingRestore}
+            showHubAccessModal={showHubAccessModal}
+            onSubmitHubAccessToken={handleSubmitHubAccessToken}
+            onCancelHubAccessModal={handleCancelHubAccessModal}
             onClearMemory={requestClear}
             onDismissToast={(id) =>
               setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))

@@ -625,7 +625,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                                 </button>
                               ) : (
                                 <span>
-                                  Excluded from verified AI Analyst grounding for newer builds.
+                                  Not used in verified AI Analyst answers for newer game patches.
                                 </span>
                               )}
                             </div>
@@ -937,7 +937,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
               <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 space-y-1">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
                   <BookOpen aria-hidden="true" className="h-4 w-4 text-amber-300" />
-                  Personal Playbook — User Tactical Heuristics
+                  Personal Playbook — Manager Rules &amp; Preferences
                 </div>
                 <p className="text-xs text-amber-100 leading-relaxed">
                   Rules here reflect personal tactical preferences and custom club templates rather
