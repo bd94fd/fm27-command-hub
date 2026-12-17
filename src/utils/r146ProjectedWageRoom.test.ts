@@ -8,7 +8,7 @@ import {
   formatProjectedWageRoomForAnalyst,
 } from './projectedWageRoom';
 
-test('R146: expiring <=12m player wages move projected wage room and monthly net UP while excluding trialists & loans', () => {
+test('R146/R397: expiring <=12m permanent and incoming-loan wages move projected wage room and monthly net UP while excluding trialists', () => {
   const summary = buildProjectedWageRoomSummary({
     saveDate: '15/09/2027',
     wagePayrollWeekly: 10000,
@@ -50,7 +50,7 @@ test('R146: expiring <=12m player wages move projected wage room and monthly net
       },
       {
         id: '5',
-        name: 'Loaned Out Expiring',
+        name: 'Loaned In Expiring',
         wagePw: 800,
         expires: '30/06/2028',
         onTrial: false,
@@ -70,24 +70,117 @@ test('R146: expiring <=12m player wages move projected wage room and monthly net
   assert.equal(summary.available, true);
   assert.equal(summary.currentWageRoomWeekly, -500);
   assert.equal(summary.currentWageRoomLabel, '-£500/wk over cap');
-  assert.equal(summary.expiringCount, 3);
-  assert.equal(summary.expiringKnownWageCount, 2);
+  assert.equal(summary.expiringCount, 4);
+  assert.equal(summary.expiringKnownWageCount, 3);
   assert.equal(summary.expiringMissingWageCount, 1);
-  assert.equal(summary.expiringReliefWeekly, 1800);
-  assert.equal(summary.expiringReliefLabel, '+£1,800/wk');
-  assert.equal(summary.projectedWageRoomWeekly, 1300);
-  assert.equal(summary.projectedWageRoomLabel, '+£1,300/wk under cap');
+  assert.equal(summary.expiringReliefWeekly, 2600);
+  assert.equal(summary.expiringReliefLabel, '+£2,600/wk');
+  assert.equal(summary.projectedWageRoomWeekly, 2100);
+  assert.equal(summary.projectedWageRoomLabel, '+£2,100/wk under cap');
   assert.equal(summary.topExpiringEarners[0].name, 'Expiring Senior A');
-  assert.equal(summary.topExpiringEarners[1].name, 'Expiring Senior B');
+  assert.equal(summary.topExpiringEarners[1].name, 'Loaned In Expiring');
+  assert.equal(summary.topExpiringEarners[2].name, 'Expiring Senior B');
   assert.ok(summary.projectedMonthlyNetAfterLabel, 'Monthly net after saving should be projected');
 
   const analystLine = formatProjectedWageRoomForAnalyst(summary);
   assert.ok(analystLine);
   assert.match(analystLine, /Current -£500\/wk over cap/);
-  assert.match(analystLine, /\+£1,300\/wk under cap/);
+  assert.match(analystLine, /\+£2,100\/wk under cap/);
   assert.match(analystLine, /unbanked relief/);
   assert.match(analystLine, /Do not spend unbanked wage relief/);
   assert.doesNotMatch(analystLine, /\b(CA|PA)\b/);
+});
+
+test('R397: projected wage room uses borrowerWagePw for partial and zero-cost incoming loans and honors loanMonthsLeft', () => {
+  const summary = buildProjectedWageRoomSummary({
+    saveDate: '15/09/2027',
+    wagePayrollWeekly: 20000,
+    wageBudgetWeekly: 25000,
+    players: [
+      {
+        id: 'loan-full-fallback',
+        name: 'Fallback Loan Striker',
+        wagePw: 8000,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: true,
+        loanDetails: {
+          parentClub: 'Parent A',
+          parentClubUid: 1,
+          loanStart: '2027-08-01',
+          loanEnd: '2028-02-15',
+          loanMonthsLeft: 5,
+          parentWagePw: 8000,
+          borrowerWagePw: null,
+          wageSharePct: null,
+        },
+      },
+      {
+        id: 'loan-partial',
+        name: 'Partial Split Winger',
+        wagePw: 6000,
+        expires: '30/06/2030', // parent contract far out, but loanMonthsLeft is 6
+        onTrial: false,
+        onLoan: true,
+        loanDetails: {
+          parentClub: 'Parent B',
+          parentClubUid: 2,
+          loanStart: '2027-08-01',
+          loanEnd: '2028-03-15',
+          loanMonthsLeft: 6,
+          parentWagePw: 6000,
+          borrowerWagePw: 2400,
+          wageSharePct: 40,
+        },
+      },
+      {
+        id: 'loan-zero',
+        name: 'Zero Cost Keeper',
+        wagePw: 5000,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: true,
+        loanDetails: {
+          parentClub: 'Parent C',
+          parentClubUid: 3,
+          loanStart: '2027-08-01',
+          loanEnd: '2028-02-15',
+          loanMonthsLeft: 5,
+          parentWagePw: 5000,
+          borrowerWagePw: 0,
+          wageSharePct: 0,
+        },
+      },
+      {
+        id: 'loan-long',
+        name: 'Two-Year Loan Midfielder',
+        wagePw: 4000,
+        expires: '30/06/2028',
+        onTrial: false,
+        onLoan: true,
+        loanDetails: {
+          parentClub: 'Parent D',
+          parentClubUid: 4,
+          loanStart: '2027-08-01',
+          loanEnd: '2029-06-30',
+          loanMonthsLeft: 18,
+          parentWagePw: 4000,
+          borrowerWagePw: 2000,
+          wageSharePct: 50,
+        },
+      },
+    ],
+  });
+
+  assert.equal(summary.expiringCount, 3);
+  assert.equal(summary.expiringKnownWageCount, 3);
+  assert.equal(summary.expiringMissingWageCount, 0);
+  assert.equal(summary.expiringReliefWeekly, 10400); // 8000 + 2400 + 0
+  assert.equal(summary.topExpiringEarners.length, 2);
+  assert.equal(summary.topExpiringEarners[0].name, 'Fallback Loan Striker');
+  assert.equal(summary.topExpiringEarners[0].wagePw, 8000);
+  assert.equal(summary.topExpiringEarners[1].name, 'Partial Split Winger');
+  assert.equal(summary.topExpiringEarners[1].wagePw, 2400);
 });
 
 test('R146: missing wage budget or payroll refuses to invent a wage room', () => {

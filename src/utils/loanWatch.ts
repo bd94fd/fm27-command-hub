@@ -10,6 +10,7 @@ import type { DecodedLoanedOutPlayer, PlayerMatchRating } from '../types/fmSave'
 import { DEFAULT_CURRENCY_SYMBOL, formatWeeklyAmount, type CurrencySymbol } from './formatting';
 import { resolvePlayerContractMonthsLeft } from './contractExpiryHelper';
 import { parseFmDate } from './fmDate';
+import { isIncomingLoanPlayer, resolveIncomingLoanMonthsLeft } from './loanSemantics';
 
 export type LoanDirection = 'out' | 'in';
 
@@ -220,7 +221,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
   });
 
   const loansIn: LoanWatchItem[] = input.players
-    .filter((p) => p.onLoan === true && p.onTrial !== true)
+    .filter((p) => isIncomingLoanPlayer(p))
     .map((p) => {
       const minutes = finiteOrNull(p.minutes) ?? 0;
       const rating = finiteOrNull(p.rating);
@@ -229,7 +230,7 @@ export function buildLoanWatchSummary(input: LoanWatchInput): LoanWatchSummary {
         clubMatches !== null && clubMatches > 0 ? minutes / (clubMatches * 90) : null;
       const j = judge('in', minutes, rating, monthsIn, fastSync, minutesShare);
       const loanMonthsLeft =
-        finiteOrNull(ld?.loanMonthsLeft) ?? resolvePlayerContractMonthsLeft(p, input.saveDate);
+        resolveIncomingLoanMonthsLeft(p) ?? resolvePlayerContractMonthsLeft(p, input.saveDate);
       return {
         key: `in-${p.id}`,
         direction: 'in',

@@ -216,7 +216,7 @@ test('KVV Zelzate Fix #2 & #3: Primary-position headcount avoids multi-position 
     cm.secondaryCoverPlayers.some((p) => p.id === 'vers-1'),
     true,
   );
-  assert.equal(st.currentCount, 0);
+  assert.equal(st.currentCount, 1);
   assert.equal(
     st.onLoanPlayers.some((p) => p.id === 'loan-1'),
     true,
@@ -230,9 +230,11 @@ test('KVV Zelzate Fix #2 & #3: Primary-position headcount avoids multi-position 
   assert.equal(youthAdvice.verdict, 'Protect Youth Asset');
   assert.doesNotMatch(youthAdvice.headline, /surplus/i);
 
-  // Loaned player is NOT told to be loaned out again
+  // Incoming loan player is tagged Loaned In, held for form/cover tracking, and never told to renew/sell/loan out
   const loanAdvice = audit.playerAdvice.find((a) => a.player.id === 'loan-1')!;
-  assert.notEqual(loanAdvice.verdict, 'Loan Out');
+  assert.equal(loanAdvice.verdict, 'Hold');
+  assert.ok(loanAdvice.tags.includes('Loaned In'));
+  assert.ok(!loanAdvice.tags.includes('Out on Loan'));
 
   // Minor -£54/wk variance is NOT treated as a material wage-budget breach
   assert.equal(audit.clubProfile.wageComplianceSeverity, 'minor_over');

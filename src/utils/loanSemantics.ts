@@ -1,0 +1,80 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * R397: Canonical, zero-dependency loan semantics helper shared across
+ * Transfer Audit, Projected Wage Room, Contract Expiry Centre, Loan Watch,
+ * Tactical Depth, Pressing Insights, Recruitment Workspace, and Mobile Club Home.
+ *
+ * Data-model contract (preserved for snapshot compatibility):
+ * - Active `players[]` with `onLoan === true` (and `onTrial !== true`) are
+ *   BORROWED INCOMING players currently playing for the managed club.
+ * - Club-owned players sent OUT on loan live separately in `HydratedSaveState.loansOut`.
+ */
+
+import type { PlayerRecord } from '../types/fm27';
+
+export type LoanSemanticsPlayer = Partial<
+  Pick<PlayerRecord, 'onLoan' | 'onTrial' | 'wagePw' | 'loanDetails'>
+>;
+
+/**
+ * True when an active `players[]` entry is an incoming borrowed player
+ * (playing for this club on loan from a parent club).
+ */
+export function isIncomingLoanPlayer(player: LoanSemanticsPlayer): boolean {
+  return player.onLoan === true && player.onTrial !== true;
+}
+
+/**
+ * True when an active `players[]` entry is available to play for the managed club
+ * this season (permanent squad members AND incoming loans; excludes trialists).
+ */
+export function isActiveClubPlayer(player: LoanSemanticsPlayer): boolean {
+  return player.onTrial !== true;
+}
+
+/**
+ * True when the managed club owns the player's contract and can offer a permanent
+ * contract renewal (excludes both trialists and borrowed incoming loans).
+ */
+export function canRenewPlayerContract(player: LoanSemanticsPlayer): boolean {
+  return player.onTrial !== true && !isIncomingLoanPlayer(player);
+}
+
+/**
+ * Resolves the weekly wage actually paid by the managed club for this player.
+ *
+ * - For incoming loans: uses decoded finite `loanDetails.borrowerWagePw` when
+ *   present (including `0` for zero-cost loans), falling back to finite positive
+ *   `wagePw` only when `borrowerWagePw` is absent.
+ * - For permanent players: uses finite positive `wagePw`, or `null` when unknown.
+ * - For trialists: returns `null` (not on club payroll).
+ */
+export function resolveClubWeeklyWageShare(player: LoanSemanticsPlayer): number | null {
+  if (player.onTrial === true) return null;
+
+  if (isIncomingLoanPlayer(player)) {
+    const borrowerWage = player.loanDetails?.borrowerWagePw;
+    if (typeof borrowerWage === 'number' && Number.isFinite(borrowerWage) && borrowerWage >= 0) {
+      return borrowerWage;
+    }
+  }
+
+  return typeof player.wagePw === 'number' && Number.isFinite(player.wagePw) && player.wagePw > 0
+    ? player.wagePw
+    : null;
+}
+
+/**
+ * Resolves the remaining loan duration in months from decoded `loanDetails.loanMonthsLeft`
+ * for an incoming loan, or `null` when absent or not an incoming loan.
+ */
+export function resolveIncomingLoanMonthsLeft(player: LoanSemanticsPlayer): number | null {
+  if (!isIncomingLoanPlayer(player)) return null;
+  const loanMonthsLeft = player.loanDetails?.loanMonthsLeft;
+  if (typeof loanMonthsLeft === 'number' && Number.isFinite(loanMonthsLeft)) {
+    return Math.round(loanMonthsLeft);
+  }
+  return null;
+}

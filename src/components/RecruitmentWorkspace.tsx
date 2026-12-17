@@ -43,6 +43,7 @@ import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
+import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
 import {
   CONTRACT_PLAN_STORAGE_KEY,
@@ -260,8 +261,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       players.filter(
         (p) =>
           (p.teamSlot === undefined || p.teamSlot === 0) &&
-          !p.onLoan &&
-          !p.onTrial &&
+          isActiveClubPlayer(p) &&
           p.status !== 'Youth',
       ),
     [players],
