@@ -67,6 +67,83 @@ async function ensureBooted(reply, origin) {
         label: 'Starting the local save reader on your device…',
         technicalDetail: `Booting local WebAssembly Python 3.14 runtime (Pyodide ${PYODIDE_VERSION})`,
       });
+
+      const resolvedOrigin = origin || self.location.origin;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=65', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=65', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=65', resolvedOrigin).href;
+
+      // Kick off independent asset fetches (wheel + SHA-256 verification and the
+      // three versioned Python scripts) immediately so they run in parallel with
+      // Pyodide module import, runtime initialization, and micropip loading.
+      const wheelBytesPromise = (async () => {
+        // Direct wheel URL skips the PyPI JSON index round-trip and hits
+        // Workbox CacheFirst (fm-python-wheels) on warm & offline phone boots.
+        const wheelResp = await fetch(FMSAVE_WHEEL_URL);
+        if (!wheelResp.ok) {
+          const fetchErr = new Error(
+            `Failed to download fmsave ${FMSAVE_VERSION} wheel (HTTP ${wheelResp.status}).`
+          );
+          fetchErr.code = 'worker_init_failed';
+          throw fetchErr;
+        }
+        const wheelBytes = new Uint8Array(await wheelResp.arrayBuffer());
+        const actualSha256 = await computeSha256Hex(wheelBytes);
+        if (actualSha256 !== FMSAVE_WHEEL_SHA256) {
+          const integrityErr = new Error(
+            `fmsave ${FMSAVE_VERSION} wheel integrity check failed (expected SHA-256 ${FMSAVE_WHEEL_SHA256}, got ${actualSha256}).`
+          );
+          integrityErr.code = 'worker_init_failed';
+          throw integrityErr;
+        }
+        return wheelBytes;
+      })();
+
+      const patcherSourcePromise = (async () => {
+        let patcherResp = null;
+        try {
+          patcherResp = await fetch(patcherUrl);
+        } catch {
+          // Optional runtime layout patcher; mapper degrades gracefully if absent
+          return null;
+        }
+        if (!patcherResp?.ok) return null;
+        return readValidatedPythonScript(patcherResp, 'fm_layout_patcher.py');
+      })();
+
+      const adapterSourcePromise = (async () => {
+        const adapterResp = await fetch(adapterUrl);
+        if (!adapterResp.ok) {
+          const adapterErr = new Error(
+            `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`
+          );
+          adapterErr.code = 'worker_init_failed';
+          throw adapterErr;
+        }
+        return readValidatedPythonScript(adapterResp, 'fm_fmsave_adapter.py');
+      })();
+
+      const mapperSourcePromise = (async () => {
+        const mapperResp = await fetch(mapperUrl);
+        if (!mapperResp.ok) {
+          const mapperErr = new Error(
+            `Failed to load save reader script (HTTP ${mapperResp.status}).`
+          );
+          mapperErr.code = 'worker_init_failed';
+          throw mapperErr;
+        }
+        return readValidatedPythonScript(mapperResp, 'fm-save-mapper.py');
+      })();
+
+      // Attach no-op rejection handlers immediately so an early failure in
+      // Pyodide, micropip, or wheel verification never emits unhandled rejections
+      // from in-flight asset promises.
+      const noop = () => {};
+      wheelBytesPromise.catch(noop);
+      patcherSourcePromise.catch(noop);
+      adapterSourcePromise.catch(noop);
+      mapperSourcePromise.catch(noop);
+
       const { loadPyodide } = await import(PYODIDE_INDEX_URL + 'pyodide.mjs');
       const instance = await loadPyodide({ indexURL: PYODIDE_INDEX_URL });
 
@@ -93,25 +170,7 @@ async function ensureBooted(reply, origin) {
       await instance.loadPackage('micropip');
       const micropip = instance.pyimport('micropip');
       try {
-        // Direct wheel URL skips the PyPI JSON index round-trip and hits
-        // Workbox CacheFirst (fm-python-wheels) on warm & offline phone boots.
-        const wheelResp = await fetch(FMSAVE_WHEEL_URL);
-        if (!wheelResp.ok) {
-          const fetchErr = new Error(
-            `Failed to download fmsave ${FMSAVE_VERSION} wheel (HTTP ${wheelResp.status}).`
-          );
-          fetchErr.code = 'worker_init_failed';
-          throw fetchErr;
-        }
-        const wheelBytes = new Uint8Array(await wheelResp.arrayBuffer());
-        const actualSha256 = await computeSha256Hex(wheelBytes);
-        if (actualSha256 !== FMSAVE_WHEEL_SHA256) {
-          const integrityErr = new Error(
-            `fmsave ${FMSAVE_VERSION} wheel integrity check failed (expected SHA-256 ${FMSAVE_WHEEL_SHA256}, got ${actualSha256}).`
-          );
-          integrityErr.code = 'worker_init_failed';
-          throw integrityErr;
-        }
+        const wheelBytes = await wheelBytesPromise;
         const wheelFilename =
           FMSAVE_WHEEL_URL.split('/').pop() || `fmsave-${FMSAVE_VERSION}-py3-none-any.whl`;
         const verifiedWheelPath = `/tmp/${wheelFilename}`;
@@ -129,40 +188,15 @@ async function ensureBooted(reply, origin) {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=64', origin || self.location.origin).href;
-      let patcherResp = null;
-      try {
-        patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
-      } catch {
-        // Optional runtime layout patcher; mapper degrades gracefully if absent
-      }
-      if (patcherResp?.ok) {
-        const patcherSource = await readValidatedPythonScript(patcherResp, 'fm_layout_patcher.py');
+      const [patcherSource, adapterSource, mapperSource] = await Promise.all([
+        patcherSourcePromise,
+        adapterSourcePromise,
+        mapperSourcePromise,
+      ]);
+      if (patcherSource !== null) {
         instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
       }
-
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=64', origin || self.location.origin).href;
-      const adapterResp = await fetch(adapterUrl, { cache: 'no-cache' });
-      if (!adapterResp.ok) {
-        const adapterErr = new Error(
-          `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`
-        );
-        adapterErr.code = 'worker_init_failed';
-        throw adapterErr;
-      }
-      const adapterSource = await readValidatedPythonScript(adapterResp, 'fm_fmsave_adapter.py');
       instance.FS.writeFile('/home/pyodide/fm_fmsave_adapter.py', adapterSource);
-
-      const mapperUrl = new URL('/fm-save-mapper.py?v=64', origin || self.location.origin).href;
-      const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
-      if (!mapperResp.ok) {
-        const mapperErr = new Error(
-          `Failed to load save reader script (HTTP ${mapperResp.status}).`
-        );
-        mapperErr.code = 'worker_init_failed';
-        throw mapperErr;
-      }
-      const mapperSource = await readValidatedPythonScript(mapperResp, 'fm-save-mapper.py');
       instance.FS.writeFile('/home/pyodide/fm_save_mapper.py', mapperSource);
       mapperModule = instance.pyimport('fm_save_mapper');
 
