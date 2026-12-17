@@ -339,7 +339,8 @@ function normalizeContractPlan(raw: unknown): PersistedContractPlanPayload | und
       if (
         !CONTRACT_ROW_KEY_RE.test(rowKey) ||
         typeof decision !== 'string' ||
-        !VALID_CONTRACT_DECISIONS.has(decision as ContractDecision)
+        !VALID_CONTRACT_DECISIONS.has(decision as ContractDecision) ||
+        (rowKey.startsWith('staff:') && decision === 'sell')
       ) {
         continue;
       }

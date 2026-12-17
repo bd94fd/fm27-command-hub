@@ -147,3 +147,51 @@ test('caps the number of rows stored per club', () => {
   assert.ok(Object.keys(plan).length <= 250, 'plan should stay capped');
   assert.ok(Object.keys(plan).length > 0);
 });
+
+test('R331: drops staff sell entries on read and rejects them on write', () => {
+  const raw = JSON.stringify({
+    v: 1,
+    clubs: {
+      'club:alpha': {
+        'player:p1': 'sell',
+        'staff:s1': 'sell',
+        'staff:s2': 'renew',
+        'staff:s3': 'release',
+      },
+    },
+  });
+  const parsed = parseContractPlan(raw);
+  assert.deepEqual(parsed.clubs['club:alpha'], {
+    'player:p1': 'sell',
+    'staff:s2': 'renew',
+    'staff:s3': 'release',
+  });
+
+  const storage = new MemoryStorage();
+  storage.setItem(CONTRACT_PLAN_STORAGE_KEY, raw);
+  assert.deepEqual(readContractPlan(storage, 'club:alpha'), {
+    'player:p1': 'sell',
+    'staff:s2': 'renew',
+    'staff:s3': 'release',
+  });
+
+  const writesBefore = storage.setItemCalls;
+  const rejected = writeContractDecision(storage, 'club:alpha', 'staff:s1', 'sell');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.quotaExceeded, false);
+  assert.equal(rejected.unavailable, false);
+  assert.equal(storage.setItemCalls, writesBefore);
+  assert.deepEqual(rejected.plan, {
+    'player:p1': 'sell',
+    'staff:s2': 'renew',
+    'staff:s3': 'release',
+  });
+
+  // Clearing a staff decision or setting renew/release remains allowed
+  const cleared = writeContractDecision(storage, 'club:alpha', 'staff:s2', null);
+  assert.equal(cleared.ok, true);
+  assert.deepEqual(cleared.plan, {
+    'player:p1': 'sell',
+    'staff:s3': 'release',
+  });
+});

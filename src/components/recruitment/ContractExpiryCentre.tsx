@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { SectionHeading } from '../ui/SectionHeading';
-import type {
-  ContractCentreRow,
-  ContractCentreSummary,
-  ContractDecision,
+import {
+  isContractDecisionAllowed,
+  type ContractCentreRow,
+  type ContractCentreSummary,
+  type ContractDecision,
 } from '../../utils/contractExpiryCentre';
 import { useCurrency } from '../../context/CurrencyContext';
 import {
@@ -337,9 +338,11 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                     <div
                       role="group"
                       aria-label={`Plan for ${row.name}`}
-                      className="grid grid-cols-3 md:inline-flex items-center gap-1.5 shrink-0"
+                      className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} md:inline-flex items-center gap-1.5 shrink-0`}
                     >
-                      {DECISION_LABELS.map((option) => {
+                      {DECISION_LABELS.filter((option) =>
+                        isContractDecisionAllowed(row.kind, option.id),
+                      ).map((option) => {
                         const isActive = activeDecision === option.id;
                         const isSuggested =
                           activeDecision === null && row.suggestedDecision === option.id;
