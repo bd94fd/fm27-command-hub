@@ -18,6 +18,12 @@ import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget';
 import type { HubPanel } from '../utils/navigationUrl';
 import type { ParsedPlayerDelta } from '../utils/fmFileImporter';
 import { buildClubFinancesPanel } from '../utils/clubFinances';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
+import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
 import { AutoSyncWorkspace } from './AutoSyncWorkspace';
 import { FinanceScenarioPanel } from './FinanceScenarioPanel';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -560,5 +566,127 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.ok(harness.document.getElementById('scenario-sponsorship'));
     assert.ok(harness.document.getElementById('scenario-fee-out'));
     assert.ok(harness.document.getElementById('scenario-fee-in'));
+  });
+
+  test('R388: malformed 2,700-byte .fm upload renders a single inline onboarding alert with Choose another file, emits error toast, and skips server init', async () => {
+    __resetFeedbackBusForTests();
+    const feedbackMessages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+    try {
+      harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+
+      render(
+        <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+      );
+
+      const fileInput = screen.getByLabelText(
+        'Import .fm save file or squad view export',
+      ) as HTMLInputElement;
+      const malformedBytes = new TextEncoder()
+        .encode('malformed-fm-save-content--'.repeat(100))
+        .slice(0, 2700);
+      const malformedFile = new harness.window.File([malformedBytes], 'broken.fm', {
+        type: 'application/octet-stream',
+      });
+
+      const startedAt = performance.now();
+      fireEvent.change(fileInput, { target: { files: [malformedFile] } });
+
+      await waitFor(() => {
+        const alerts = screen.getAllByRole('alert');
+        assert.equal(
+          alerts.length,
+          1,
+          'Must render exactly one inline error alert without duplication',
+        );
+        assert.ok(alerts[0].textContent?.includes(SAVE_IMPORT_ERROR_COPY.not_fm_save));
+      });
+      const elapsedMs = performance.now() - startedAt;
+
+      assert.ok(elapsedMs < 500, `Expected < 500ms rejection, got ${elapsedMs.toFixed(1)}ms`);
+      assert.equal(
+        harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/decode-save/init')),
+        false,
+        'Must not POST to /api/fm27/decode-save/init for malformed .fm files',
+      );
+
+      // Verify alert is positioned inside #mobile-onboarding-details (HubOnboardingCard)
+      const onboardingWrapper = harness.document.getElementById('mobile-onboarding-details');
+      const alertEl = screen.getByRole('alert');
+      assert.ok(
+        onboardingWrapper?.contains(alertEl),
+        'Inline error alert must render inside HubOnboardingCard',
+      );
+
+      // Format errors show Choose another file and collapsed Technical details, never Decode on this device / Try Fast Sync
+      const chooseBtn = screen.getByRole('button', { name: 'Choose another file' });
+      assert.ok(chooseBtn);
+      assert.equal(screen.queryByRole('button', { name: 'Decode on this device' }), null);
+      assert.equal(screen.queryByRole('button', { name: 'Try Fast Sync' }), null);
+      const techToggle = screen.getByRole('button', { name: 'Technical details' });
+      assert.equal(techToggle.getAttribute('aria-expanded'), 'false');
+
+      // Clicking Choose another file opens the file picker
+      let filePickerClicks = 0;
+      fileInput.click = () => {
+        filePickerClicks += 1;
+      };
+      fireEvent.click(chooseBtn);
+      assert.equal(filePickerClicks, 1);
+
+      // Error toast emitted via feedbackBus
+      assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+      assert.equal(feedbackMessages.at(-1)?.text, SAVE_IMPORT_ERROR_COPY.not_fm_save);
+
+      // Dismissing clears the alert cleanly
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }));
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('alert'), null);
+      });
+    } finally {
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
+  });
+
+  test('R388: valid .fm header hitting server HTTP 500 still offers Decode on this device and Retry import inside onboarding', async () => {
+    __resetFeedbackBusForTests();
+    try {
+      harness.window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+      harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+      harness.fetchStub.respondJson(
+        '/api/fm27/decode-save/init',
+        { error: 'Failed to initialize server upload (HTTP 500).' },
+        { status: 500 },
+      );
+
+      render(
+        <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+      );
+
+      const fileInput = screen.getByLabelText(
+        'Import .fm save file or squad view export',
+      ) as HTMLInputElement;
+      const validHeader = new Uint8Array([
+        0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00, 0x01, 0x02,
+      ]);
+      const validFile = new harness.window.File([validHeader], 'career.fm', {
+        type: 'application/octet-stream',
+      });
+
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+      await waitFor(() => {
+        const alertEl = screen.getByRole('alert');
+        assert.ok(alertEl.textContent?.includes(SAVE_IMPORT_ERROR_COPY.server_unreachable));
+      });
+
+      assert.ok(screen.getByRole('button', { name: 'Decode on this device' }));
+      assert.ok(screen.getByRole('button', { name: 'Retry import' }));
+      assert.equal(screen.queryByRole('button', { name: 'Choose another file' }), null);
+    } finally {
+      __resetFeedbackBusForTests();
+    }
   });
 });

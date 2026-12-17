@@ -534,9 +534,10 @@ test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer re
     /CANCELLED_BY_USER/,
   );
 
+  const validFmHeader = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
   let receivedFallbackFastSync: boolean | undefined;
   const fallbackRes = await decodeFmSaveWithServerFirst(
-    new File(['x'], 'narrow.fm'),
+    new File([validFmHeader], 'narrow.fm'),
     undefined,
     { forceBrowserWorker: true, viewportWidth: 390 },
     {
@@ -628,9 +629,13 @@ test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer re
       });
     }) as typeof fetch;
 
-    const firstJob = decodeFmSaveFile(new File(['a'], 'first.fm'), undefined, 'Wrexham');
+    const firstJob = decodeFmSaveFile(
+      new File([validFmHeader, 'a'], 'first.fm'),
+      undefined,
+      'Wrexham',
+    );
     // Second call supersedes firstJob (triggers cancelFmSaveDecode concurrency guard)
-    const secondJob = decodeFmSaveFile(new File(['b'], 'second.fm'), undefined, {
+    const secondJob = decodeFmSaveFile(new File([validFmHeader, 'b'], 'second.fm'), undefined, {
       forceBrowserWorker: true,
     });
     // Cancel second job immediately so it doesn't try to boot real Worker

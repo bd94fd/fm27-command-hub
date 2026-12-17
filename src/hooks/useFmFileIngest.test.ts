@@ -63,7 +63,12 @@ function makeOptions(
   };
 }
 
+const VALID_FM_TEST_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
+
 function makeFile(name: string, type = 'application/octet-stream'): File {
+  if (name.toLowerCase().endsWith('.fm')) {
+    return new File([VALID_FM_TEST_HEADER, 'synthetic-fm-save'], name, { type });
+  }
   return new File(['not-a-real-file'], name, { type });
 }
 
@@ -1768,6 +1773,147 @@ test('R310: useFmFileIngest covers empty input, forceLocal/fastSyncOverride, mes
     // 7. Unsupported file extension
     await ingest([makeFile('notes.pdf', 'application/pdf')]);
     assert.match(captured.errors.filter(Boolean).at(-1) ?? '', /Unsupported file "notes\.pdf"/);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});
+
+test('R388: resolveFailedFmImportFallbackModes omits local and fast_sync for format errors or after local decode ran', () => {
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', false, 'not_fm_save'), []);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', false, 'unsupported_game'), []);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', false, 'corrupt_save'), []);
+  assert.deepEqual(
+    resolveFailedFmImportFallbackModes('server', false, 'unknown_error', {
+      localDecodeAttempted: true,
+    }),
+    [],
+  );
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', false, 'server_unreachable'), [
+    'local',
+    'fast_sync',
+  ]);
+  assert.deepEqual(resolveFailedFmImportFallbackModes('server', true, 'server_timeout'), ['local']);
+});
+
+test('R388: malformed 2,700-byte .fm file rejects in <500ms without worker warmup or fetch, emits error toast, and omits local/fast_sync fallbacks', async () => {
+  __resetFeedbackBusForTests();
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  let warmCalls = 0;
+  try {
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      throw new Error('fetch should not be called');
+    }) as typeof fetch;
+
+    const { prevalidateFmSaveFile, decodeFmSaveFile, cancelFmSaveDecode, createUploadController } =
+      await import('../services/fmSaveReader.ts');
+
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const failedStates: Array<FailedFmImportState | null> = [];
+    const malformedBytes = new TextEncoder()
+      .encode('invalid-save-data-'.repeat(150))
+      .slice(0, 2700);
+    const malformedFile = new File([malformedBytes], 'bad-save.fm', {
+      type: 'application/octet-stream',
+    });
+
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        fastSync: false,
+        setFailedFmImport: (value) => {
+          failedStates.push(typeof value === 'function' ? null : value);
+        },
+        deps: {
+          fmSaveReader: {
+            decodeFmSaveFile,
+            cancelFmSaveDecode,
+            createUploadController,
+            prevalidateFmSaveFile,
+            warmBrowserDecoder: () => {
+              warmCalls += 1;
+            },
+          },
+        },
+      }),
+    );
+
+    const startedAt = performance.now();
+    await ingest([malformedFile]);
+    const elapsedMs = performance.now() - startedAt;
+
+    assert.ok(elapsedMs < 500, `Expected < 500ms rejection, got ${elapsedMs.toFixed(1)}ms`);
+    assert.equal(fetchCalls, 0);
+    assert.equal(warmCalls, 0, 'Must not warm Pyodide worker before pre-validation');
+    assert.equal(captured.errors.filter(Boolean).at(-1), SAVE_IMPORT_ERROR_COPY.not_fm_save);
+    const failed = failedStates.filter((s) => s !== null).at(-1);
+    assert.ok(failed);
+    assert.equal(failed?.errorCode, 'not_fm_save');
+    assert.deepEqual(failed?.fallbackModes, []);
+    assert.match(failed?.technicalDetail ?? '', /2700 bytes/);
+    assert.deepEqual(
+      feedbackMessages.map((m) => ({ tone: m.tone, text: m.text })),
+      [{ tone: 'error', text: SAVE_IMPORT_ERROR_COPY.not_fm_save }],
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});
+
+test('R388: server import that already fell back to browser_worker omits local fallback on subsequent failure', async () => {
+  __resetFeedbackBusForTests();
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const failedStates: Array<FailedFmImportState | null> = [];
+    const save = makeFile('career.fm');
+
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'server',
+        fastSync: false,
+        setFailedFmImport: (value) => {
+          failedStates.push(typeof value === 'function' ? null : value);
+        },
+        deps: {
+          fmSaveReader: {
+            cancelFmSaveDecode: () => {},
+            createUploadController: () =>
+              ({
+                isPaused: () => false,
+                isLocalFallbackRequested: () => false,
+                pause: () => {},
+                resume: () => {},
+                requestLocalFallback: () => {},
+                getAttemptSignal: () => undefined,
+              }) as never,
+            warmBrowserDecoder: () => {},
+            decodeFmSaveFile: async (_file, onProgress) => {
+              onProgress?.({
+                stage: 'boot',
+                transport: 'browser_worker',
+                label: 'Starting local reader…',
+              });
+              throw new Error('Unexpected local failure');
+            },
+          },
+        },
+      }),
+    );
+
+    await ingest([save]);
+
+    const failed = failedStates.filter((s) => s !== null).at(-1);
+    assert.ok(failed);
+    assert.deepEqual(failed?.fallbackModes, []);
+    assert.equal(feedbackMessages.at(-1)?.tone, 'error');
   } finally {
     unsubscribe();
     __resetFeedbackBusForTests();

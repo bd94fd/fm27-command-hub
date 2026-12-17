@@ -23,9 +23,14 @@ function makeDecodedStub(clubName = 'KVV Zelzate'): DecodedFmSavePayload {
   } as unknown as DecodedFmSavePayload;
 }
 
+const VALID_FMF_HEADER = [0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00] as const;
+
 function makeFakePayloadBlob(sizeBytes: number): Blob {
   const buf = new Uint8Array(sizeBytes);
   for (let i = 0; i < sizeBytes; i++) buf[i] = i % 251;
+  if (sizeBytes >= VALID_FMF_HEADER.length) {
+    buf.set(VALID_FMF_HEADER, 0);
+  }
   return new Blob([buf]);
 }
 

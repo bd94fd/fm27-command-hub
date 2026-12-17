@@ -21,6 +21,17 @@ import { captureEvent } from '../../utils/telemetry';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
+import { InlineAiErrorBanner } from '../InlineAiErrorBanner';
+
+export interface HubOnboardingImportError {
+  message: string;
+  technicalDetail?: string;
+  retryLabel?: string;
+  onRetry?: () => void;
+  retryDisabled?: boolean;
+  secondaryAction?: React.ReactNode;
+  onDismiss: () => void;
+}
 
 export interface HubOnboardingCardProps {
   mobileHubView: 'chat' | 'league' | 'finances' | 'journey' | 'data';
@@ -37,6 +48,7 @@ export interface HubOnboardingCardProps {
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
   headingLevel?: SectionHeadingLevel;
+  importError?: HubOnboardingImportError | null;
 }
 
 export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
@@ -54,6 +66,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   onTrySampleClub,
   isLoadingSampleClub = false,
   headingLevel = 1,
+  importError = null,
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
   const needsServerUnavailableWarning =
@@ -127,6 +140,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
             {onTrySampleClub ? SAMPLE_CLUB_HELPER : ONBOARDING_UPLOAD_HELPER}
           </p>
         </div>
+        {importError && <InlineAiErrorBanner {...importError} className="text-left" />}
         <input
           ref={welcomeFileInputRef}
           id="welcome-fm-upload"
