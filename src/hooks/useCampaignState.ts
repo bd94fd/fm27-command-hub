@@ -23,8 +23,10 @@ import type {
 } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
+import type { SampleClubFixture } from '../data/sampleClubFixture';
 import {
   campaignFromBackup,
+  campaignFromSampleClub,
   campaignPersistSnapshot,
   clearedCampaignState,
   duplicateTacticPreset as duplicateTacticPresetHelper,
@@ -52,7 +54,10 @@ export interface CampaignStateOwner {
   restoreSnapshot: (saved: FmHubPersistedState) => void;
   /** A backup file is a whole campaign, so it replaces the squad, tracked targets, and save outright. */
   restoreBackup: (imported: FmHubPersistedState, trackedTargets?: RecruitmentTarget[]) => void;
+  enterDemoMode: (fixture: SampleClubFixture) => void;
+  exitDemoMode: () => void;
   clearCampaign: () => void;
+  setIsDemoMode: Dispatch<SetStateAction<boolean>>;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setMatches: Dispatch<SetStateAction<MatchLogEntry[]>>;
   setStaff: Dispatch<SetStateAction<StaffRecord[]>>;
@@ -133,6 +138,7 @@ export function useCampaignState(): CampaignStateOwner {
   const [importedTrainingSchedule, setImportedTrainingSchedule] =
     useState<PersistedImportedTrainingSchedule | null>(opening.importedTrainingSchedule);
   const [applyToAnalystOnly, setApplyToAnalystOnly] = useState<boolean>(opening.applyToAnalystOnly);
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(opening.isDemoMode);
 
   const campaign = useMemo<CampaignState>(
     () => ({
@@ -156,6 +162,7 @@ export function useCampaignState(): CampaignStateOwner {
       activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
+      isDemoMode,
     }),
     [
       players,
@@ -178,6 +185,7 @@ export function useCampaignState(): CampaignStateOwner {
       activeTacticPresetId,
       importedTrainingSchedule,
       applyToAnalystOnly,
+      isDemoMode,
     ],
   );
 
@@ -291,6 +299,7 @@ export function useCampaignState(): CampaignStateOwner {
     setActiveTacticPresetId(next.activeTacticPresetId);
     setImportedTrainingSchedule(next.importedTrainingSchedule);
     setApplyToAnalystOnly(next.applyToAnalystOnly);
+    setIsDemoMode(next.isDemoMode);
   }, []);
 
   const restoreSnapshot = useCallback(
@@ -306,6 +315,17 @@ export function useCampaignState(): CampaignStateOwner {
     },
     [applyCampaign],
   );
+
+  const enterDemoMode = useCallback(
+    (fixture: SampleClubFixture) => {
+      applyCampaign(campaignFromSampleClub(fixture));
+    },
+    [applyCampaign],
+  );
+
+  const exitDemoMode = useCallback(() => {
+    applyCampaign(clearedCampaignState());
+  }, [applyCampaign]);
 
   const clearCampaign = useCallback(() => {
     applyCampaign(clearedCampaignState());
@@ -362,7 +382,10 @@ export function useCampaignState(): CampaignStateOwner {
     snapshot,
     restoreSnapshot,
     restoreBackup,
+    enterDemoMode,
+    exitDemoMode,
     clearCampaign,
+    setIsDemoMode,
     setPlayers,
     setMatches,
     setStaff,

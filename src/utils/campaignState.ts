@@ -23,6 +23,7 @@ import type {
   StaffRecord,
 } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
+import type { SampleClubFixture } from '../data/sampleClubFixture';
 import type { FormationPresetKey } from './bestXiSolver';
 import type { HydratedSaveState } from './fmSaveHydrator';
 
@@ -53,6 +54,7 @@ export interface CampaignState {
   activeTacticPresetId: string;
   importedTrainingSchedule: PersistedImportedTrainingSchedule | null;
   applyToAnalystOnly: boolean;
+  isDemoMode: boolean;
 }
 
 export const DEFAULT_ACTIVE_SHAPE: FormationPresetKey = '4-3-3 DM Wide';
@@ -230,6 +232,27 @@ export function initialCampaignState(): CampaignState {
     activeTacticPresetId: defaultPresets[0].id,
     importedTrainingSchedule: null,
     applyToAnalystOnly: false,
+    isDemoMode: false,
+  };
+}
+
+/** Builds an isolated in-memory demo campaign from the lazily loaded sample club fixture. */
+export function campaignFromSampleClub(fixture: SampleClubFixture): CampaignState {
+  const defaultPresets = createDefaultTacticPresets(fixture.activeShape, []);
+  return {
+    ...clearedCampaignState(),
+    players: fixture.players,
+    matches: fixture.matches,
+    saveDate: fixture.saveDate,
+    nextFixture: fixture.nextFixture,
+    leagueStandingSub: fixture.leagueStandingSub,
+    wageSpend: fixture.wageSpend,
+    balance: fixture.balance,
+    clubName: fixture.clubName,
+    activeShape: fixture.activeShape,
+    customTacticPresets: defaultPresets,
+    activeTacticPresetId: defaultPresets[0].id,
+    isDemoMode: true,
   };
 }
 
@@ -319,6 +342,7 @@ export function restorePersistedCampaign(
       typeof saved.applyToAnalystOnly === 'boolean'
         ? saved.applyToAnalystOnly
         : current.applyToAnalystOnly,
+    isDemoMode: false,
   };
 }
 
@@ -377,11 +401,14 @@ export function campaignFromBackup(
     activeTacticPresetId: nextActiveTacticPresetId,
     importedTrainingSchedule: imported.importedTrainingSchedule ?? null,
     applyToAnalystOnly: Boolean(imported.applyToAnalystOnly),
+    isDemoMode: false,
   };
 }
 
 /** The shape written to localStorage, IndexedDB and the backup file. */
-export function campaignPersistSnapshot(state: Omit<CampaignState, 'trackedTargets'>) {
+export function campaignPersistSnapshot(
+  state: Omit<CampaignState, 'trackedTargets' | 'isDemoMode'>,
+) {
   const customSlotsByShape = setCustomSlotsForShape(
     state.customSlotsByShape,
     state.activeShape,

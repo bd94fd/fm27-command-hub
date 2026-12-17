@@ -114,10 +114,17 @@ test('the Hub renders the first-run copy instead of its own hardcoded pitch', ()
   assert.match(ONBOARDING_INTRO, /\.html/);
   assert.match(ONBOARDING_INTRO, /\.rtf/);
   assert.match(ONBOARDING_INTRO, /\.csv/);
-  assert.doesNotMatch(ONBOARDING_INTRO, /Ctrl\+P/i);
-  assert.doesNotMatch(ONBOARDING_UPLOAD_HELPER, /Ctrl\+P/i);
-  assert.doesNotMatch(ONBOARDING_STEPS.map((s) => `${s.title} ${s.body}`).join(' '), /Ctrl\+P/i);
-  assert.match(SQUAD_VIEW_EXPORT_STEPS.join(' '), /Ctrl\+P/);
+  assert.doesNotMatch(ONBOARDING_INTRO, /Ctrl\+P|Cmd\+P/i);
+  assert.doesNotMatch(ONBOARDING_UPLOAD_HELPER, /Ctrl\+P|Cmd\+P/i);
+  assert.doesNotMatch(
+    ONBOARDING_STEPS.map((s) => `${s.title} ${s.body}`).join(' '),
+    /Ctrl\+P|Cmd\+P/i,
+  );
+  assert.doesNotMatch(SQUAD_VIEW_EXPORT_STEPS.join(' '), /Ctrl\+P|Cmd\+P/i);
+  assert.match(SQUAD_VIEW_EXPORT_STEPS.join(' '), /\.fm/);
+  assert.match(SQUAD_VIEW_EXPORT_STEPS.join(' '), /starter CSV template/i);
+  assert.match(onboardingCard, /Download Starter CSV Template/);
+  assert.match(onboardingCard, /Try Sample Club/);
   assert.match(ONBOARDING_STEPS[2].body, /Squad views load instantly/i);
   assert.match(ONBOARDING_STEPS[2].body, /panel by panel/i);
   const composer = readSrc('src/components/analyst/AnalystComposer.tsx');

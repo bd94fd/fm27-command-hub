@@ -101,3 +101,14 @@ test('R297: onboarding and quick_sync import CTAs emit allowlisted import_starte
     /const handleMobileQuickSyncClick = useCallback\(\(\) => \{[\s\S]{0,220}captureEvent\('import_started',\s*\{\s*entry_point:\s*'quick_sync'\s*\}\);/,
   );
 });
+
+test('R306: HubOnboardingCard renders Try Sample Club CTA, Download Starter CSV Template link, and no Ctrl+P/Cmd+P', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(HubOnboardingCard, makeProps({ onTrySampleClub: () => {} })),
+  );
+  assert.match(html, /Try Sample Club/);
+  assert.match(html, /Download Starter CSV Template/);
+  assert.match(html, /href="\/fm27-starter-squad-template\.csv"/);
+  assert.match(html, /download="fm27-starter-squad-template\.csv"/);
+  assert.doesNotMatch(html, /Ctrl\+P|Cmd\+P/i);
+});

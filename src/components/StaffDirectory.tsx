@@ -59,6 +59,8 @@ interface StaffDirectoryProps {
   jobVacancies?: JobVacancyEntry[];
   onSelectStaff: (member: StaffRecord) => void;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   onAskAnalyst?: (prompt: string) => void;
 }
 
@@ -115,6 +117,8 @@ const StaffKpiStrip: React.FC<{ kpi: StaffKpiSummary }> = ({ kpi }) => (
 
 export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   importCoverage = 'none',
   staff,
   clubName,
@@ -245,6 +249,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
           }
           onRequestImport={onRequestImport}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
           icon={<UserCheck className="h-5 w-5" />}
           headingLevel={2}
         />

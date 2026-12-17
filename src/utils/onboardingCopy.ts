@@ -12,10 +12,16 @@ import type { NavTab } from './navigationUrl';
 export const ONBOARDING_TITLE = 'Start with your save or squad view';
 
 export const ONBOARDING_INTRO =
-  'Import a Football Manager 27 .fm save or an exported squad view (.html, .rtf, .csv) to unlock squad ratings, wages, an XI builder and tactical analysis.';
+  'Import a Football Manager 27 .fm save or an exported squad view (.html, .rtf, .csv), or explore a sample club first to unlock squad ratings, wages, an XI builder and tactical analysis.';
 
 export const ONBOARDING_UPLOAD_HELPER =
   'Supports .fm saves and exported squad views (.html, .rtf, .csv) with all 47 attributes and wages';
+
+export const SAMPLE_CLUB_HELPER =
+  'Sample club loads on demand and never mixes with your real saves.';
+
+export const STARTER_CSV_TEMPLATE_HREF = '/fm27-starter-squad-template.csv';
+export const STARTER_CSV_TEMPLATE_FILENAME = 'fm27-starter-squad-template.csv';
 
 export interface SaveFileLocation {
   platform: string;
@@ -37,13 +43,13 @@ export const SAVE_FILE_FALLBACK =
   'Game Pass and custom installs can keep the folder somewhere else. Search your drive for files ending in .fm.';
 
 export const SQUAD_VIEW_EXPORT_STEPS: string[] = [
-  'Open your Squad or Scouting screen in Football Manager 27 and pick a view showing player attributes, wages and club.',
-  'Press Ctrl+P (or Cmd+P on Mac) and save as Web Page (.html) or Text File (.rtf), or export a .csv table.',
-  'Choose Import .fm Save or Squad View above and pick your .html, .rtf or .csv file.',
+  'Upload your .fm save directly above for full club, tactics, staff, and contract parsing without exporting views.',
+  'Or open your Squad screen in Football Manager 27, use a community .fmf view exporter to save a .csv or .html table, or fill in the starter CSV template below.',
+  'Choose Import .fm Save or Squad View above and pick your .csv, .html, or .rtf file to map attributes, form, and wages automatically.',
 ];
 
 export const SQUAD_VIEW_EXPORT_TIP =
-  'All 47 outfield and goalkeeping attributes, weekly wages and club name are read automatically when present.';
+  'Sports Interactive removed native print-to-export starting in FM26. Use direct .fm import for full club data, or download the starter CSV template below for the exact supported column headers.';
 
 export interface OnboardingStep {
   id: 'find' | 'import' | 'wait';

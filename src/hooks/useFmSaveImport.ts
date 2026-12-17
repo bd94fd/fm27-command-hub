@@ -36,6 +36,8 @@ export interface FmSaveImportDeps {
   wageSpend: string;
   balance: string;
   hydratedFmSave: HydratedSaveState | null;
+  isDemoMode?: boolean;
+  onExitDemoForRealImport?: () => void;
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
   setStaff: Dispatch<SetStateAction<StaffRecord[]>>;
   setMatches: Dispatch<SetStateAction<MatchLogEntry[]>>;
@@ -152,6 +154,7 @@ export function createFmSaveImportController(
     }
 
     const baseline = preSyncBaselineRef.current ?? capturePreSyncBaseline(d);
+    const isReplacingDemo = Boolean(d.isDemoMode);
 
     const [
       { hydrateAppFromDecodedFmSave },
@@ -163,7 +166,11 @@ export function createFmSaveImportController(
       isInterim ? Promise.resolve(null) : import('../services/saveCache'),
     ]);
 
-    const hydrated = hydrateAppFromDecodedFmSave(decoded, baseline.players, baseline.matches);
+    const hydrated = hydrateAppFromDecodedFmSave(
+      decoded,
+      isReplacingDemo ? [] : baseline.players,
+      isReplacingDemo ? [] : baseline.matches,
+    );
 
     // If a rollback or final hydration superseded this in-flight interim checkpoint,
     // abort before mutating state so stale partial data cannot overwrite the baseline.
@@ -174,7 +181,12 @@ export function createFmSaveImportController(
     if (!isInterim) {
       importEpochRef.current += 1;
       preSyncBaselineRef.current = null;
-      if (baseline.players.length > 0 && baseline.saveDate && baseline.saveDate !== '--') {
+      if (
+        !isReplacingDemo &&
+        baseline.players.length > 0 &&
+        baseline.saveDate &&
+        baseline.saveDate !== '--'
+      ) {
         const baselineResult = captureProgressionSnapshot(
           baseline.saveDate,
           baseline.clubName,
@@ -245,10 +257,14 @@ export function createFmSaveImportController(
         });
     }
 
+    if (!isInterim && isReplacingDemo) {
+      d.onExitDemoForRealImport?.();
+    }
+
     d.setHydratedFmSave(hydrated);
     d.setPlayers(hydrated.updatedSquad);
     d.setStaff(hydrated.updatedStaff || []);
-    if (!isInterim || hydrated.updatedMatches.length > 0) {
+    if (!isInterim || isReplacingDemo || hydrated.updatedMatches.length > 0) {
       d.setMatches(hydrated.updatedMatches);
     }
     const labels = selectHydratedHeaderLabels(hydrated, isInterim);

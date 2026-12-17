@@ -87,6 +87,8 @@ interface TacticalWarRoomProps {
   nextFixture: string;
   clubName: string;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   activeSuspensions?: ActiveSuspensionRecord[];
   competitionRules?: CompetitionRegistrationRules | null;
   hydratedFmSave?: HydratedSaveState | null;
@@ -129,6 +131,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   nextFixture,
   clubName,
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   activeSuspensions = EMPTY_SUSPENSIONS,
   competitionRules = null,
   hydratedFmSave = null,
@@ -538,6 +542,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
             <EmptyStatePanel
               copy={EMPTY_STATES.tactics}
               onRequestImport={onRequestImport}
+              onTrySampleClub={onTrySampleClub}
+              isLoadingSampleClub={isLoadingSampleClub}
               icon={<Shield className="h-5 w-5" />}
               headingLevel={2}
             />

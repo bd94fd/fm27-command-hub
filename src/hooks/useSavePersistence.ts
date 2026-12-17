@@ -112,6 +112,7 @@ export async function persistSnapshotWithFeedback(
 
 export interface SavePersistenceOptions {
   snapshot: PersistableSnapshot;
+  isDemoMode?: boolean;
   onRestore: (saved: FmHubPersistedState) => void;
   onJourneyReport: (report: DeepJourneyReport | null) => void;
   onPersisted: () => void;
@@ -155,6 +156,7 @@ async function readLatestPersistedCampaign(): Promise<FmHubPersistedState | null
  */
 export function useSavePersistence({
   snapshot,
+  isDemoMode = false,
   onRestore,
   onJourneyReport,
   onPersisted,
@@ -164,6 +166,8 @@ export function useSavePersistence({
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
   const autosavePausedRef = useRef(false);
+  const isDemoModeRef = useRef(isDemoMode);
+  isDemoModeRef.current = isDemoMode;
   // Closed until the IndexedDB recency check settles, so an older localStorage
   // restore can never be written back over a newer IndexedDB snapshot.
   const autosaveGateRef = useRef(true);
@@ -266,6 +270,7 @@ export function useSavePersistence({
 
   const forceKeepLocal = useCallback(async (): Promise<boolean> => {
     clearPendingTimer();
+    if (isDemoModeRef.current) return false;
     autosavePausedRef.current = false;
     callbacksRef.current.onConflict?.(null);
     return persistSnapshotWithFeedback(latestSnapshotRef.current, {
@@ -379,6 +384,11 @@ export function useSavePersistence({
       hasUnsavedEditsRef.current = false;
       return;
     }
+    if (isDemoMode) {
+      clearPendingTimer();
+      hasUnsavedEditsRef.current = false;
+      return;
+    }
     if (autosaveGateRef.current || autosavePausedRef.current) return;
     if (!hasPersistableContent(snapshot)) return;
 
@@ -387,7 +397,7 @@ export function useSavePersistence({
     let cancelled = false;
     let flushed = false;
     const flushSave = () => {
-      if (cancelled || flushed || autosavePausedRef.current) return;
+      if (cancelled || flushed || autosavePausedRef.current || isDemoModeRef.current) return;
       flushed = true;
       pendingTimerRef.current = null;
       void persistSnapshotWithFeedback(snapshot, {
@@ -426,7 +436,7 @@ export function useSavePersistence({
       window.removeEventListener('pagehide', handlePageHide);
       document.removeEventListener('visibilitychange', handleVisibilityFlush);
     };
-  }, [snapshot, clearPendingTimer, recordPersisted]);
+  }, [snapshot, isDemoMode, clearPendingTimer, recordPersisted]);
 
   return {
     cancelPendingRestore,

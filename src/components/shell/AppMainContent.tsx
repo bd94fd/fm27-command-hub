@@ -139,6 +139,8 @@ export interface AppMainContentProps {
   hasManualMatches: boolean;
   manualMatchCount: number;
   isRestoredFromMemory: boolean;
+  isDemoMode?: boolean;
+  isLoadingSampleClub?: boolean;
   showMobileDetails: boolean;
   players: PlayerRecord[];
   staff: StaffRecord[];
@@ -166,6 +168,8 @@ export interface AppMainContentProps {
   onOpenHome: () => void;
   onOpenMobileSection: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
   onQuickSync: () => void;
+  onTrySampleClub?: () => void;
+  onExitDemoMode?: () => void;
   onOpenKnowledgeBase: (topicQuery?: string) => void;
   onOpenShare: () => void;
   onPanelChange: (panel: HubPanel) => void;
@@ -239,6 +243,8 @@ export function AppMainContent(props: AppMainContentProps) {
     hasManualMatches,
     manualMatchCount: _manualMatchCount,
     isRestoredFromMemory: _isRestoredFromMemory,
+    isDemoMode = false,
+    isLoadingSampleClub = false,
     showMobileDetails: _showMobileDetails,
     players,
     staff,
@@ -266,6 +272,8 @@ export function AppMainContent(props: AppMainContentProps) {
     onOpenHome,
     onOpenMobileSection,
     onQuickSync,
+    onTrySampleClub,
+    onExitDemoMode,
     onOpenKnowledgeBase,
     onOpenShare,
     onPanelChange,
@@ -438,6 +446,7 @@ export function AppMainContent(props: AppMainContentProps) {
           clubName={clubName}
           saveDate={saveDate}
           hasSave={hasSave}
+          isDemoMode={isDemoMode}
           hydrated={hydratedFmSave}
           players={players}
           matches={matches}
@@ -452,6 +461,8 @@ export function AppMainContent(props: AppMainContentProps) {
           onSelectPlayer={(player) => onSelectPlayer(player)}
           onAskAnalystPrompt={onAskAnalystPrompt}
           onQuickSync={onQuickSync}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
           onOpenKnowledgeBase={onOpenKnowledgeBase}
           onOpenShare={onOpenShare}
         />
@@ -469,6 +480,9 @@ export function AppMainContent(props: AppMainContentProps) {
         summary={summary}
         leagueStandingSub={leagueStandingSub}
         hasManualMatches={hasManualMatches}
+        isDemoMode={isDemoMode}
+        onImportOwnSave={onQuickSync}
+        onExitDemoMode={onExitDemoMode}
         onOpenDataAndSave={
           developerDiagnosticsEnabled ? () => onOpenMobileSection('sync', 'quality') : undefined
         }
@@ -530,6 +544,9 @@ export function AppMainContent(props: AppMainContentProps) {
                   developerDiagnosticsEnabled={developerDiagnosticsEnabled}
                   onOpenCalibrationLab={gatedOpenCalibrationLab}
                   onOpenHome={onOpenHome}
+                  isDemoMode={isDemoMode}
+                  onTrySampleClub={onTrySampleClub}
+                  isLoadingSampleClub={isLoadingSampleClub}
                 />
               </Suspense>
             </AppErrorBoundary>
@@ -543,6 +560,8 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <TacticalWarRoom
                 onRequestImport={() => onSelectTab('sync')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 players={players}
                 matches={matches}
                 saveDate={saveDate}
@@ -586,6 +605,8 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
                 onRequestImport={() => onSelectTab('sync')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalystPrompt}
                 players={players}
                 matches={matches}
@@ -625,6 +646,8 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <RecruitmentWorkspace
                 onRequestImport={() => onSelectTab('sync')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 cases={recruitmentCases}
                 shortlists={shortlists}
                 players={players}
@@ -678,6 +701,8 @@ export function AppMainContent(props: AppMainContentProps) {
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
                 onRequestImport={() => onSelectTab('sync')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
                 staff={staff}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
@@ -697,6 +722,8 @@ export function AppMainContent(props: AppMainContentProps) {
             >
               <MatchLogArchive
                 onRequestImport={() => onSelectTab('sync')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
                 matches={matches}
                 onUpdateMatch={onUpdateMatch}

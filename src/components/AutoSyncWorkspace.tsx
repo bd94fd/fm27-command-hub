@@ -54,6 +54,7 @@ import {
   Copy,
   Check,
   MoreHorizontal,
+  PlayCircle,
   RefreshCw,
   Sliders,
 } from 'lucide-react';
@@ -271,6 +272,9 @@ interface AutoSyncWorkspaceProps {
   developerDiagnosticsEnabled?: boolean;
   onOpenCalibrationLab?: (tab?: 'roles' | 'instructions' | 'diff' | 'governance') => void;
   onOpenHome?: () => void;
+  isDemoMode?: boolean;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
 }
 
 export interface ClubChatHydrationState {
@@ -354,6 +358,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   developerDiagnosticsEnabled = false,
   onOpenCalibrationLab,
   onOpenHome,
+  isDemoMode = false,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
 }) => {
   const latestMatch = matches[0];
   const nextEventNum = (latestMatch?.eventNumber || matches.length) + 1;
@@ -366,6 +373,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   );
   const chatClubKeyRef = useRef<string>(chatClubKey);
   chatClubKeyRef.current = chatClubKey;
+  const isDemoModeRef = useRef<boolean>(isDemoMode);
+  isDemoModeRef.current = isDemoMode;
   const analystAbortRef = useRef<AbortController | null>(null);
 
   const [activePlaybookName, setActivePlaybookName] = useState<string>(
@@ -402,12 +411,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         const baseTurns =
           prev.clubKey === targetClubKey ? prev.turns : loadClubChatHistory(targetClubKey);
         const nextTurns = typeof action === 'function' ? action(baseTurns) : action;
-        const saved = saveClubChatHistory(targetClubKey, nextTurns);
-        if (!saved) {
-          emitStorageQuotaWarning({
-            storeKey: FM27_CHAT_STORAGE_KEY,
-            featureLabel: 'Analyst chat history',
-          });
+        if (!isDemoModeRef.current) {
+          const saved = saveClubChatHistory(targetClubKey, nextTurns);
+          if (!saved) {
+            emitStorageQuotaWarning({
+              storeKey: FM27_CHAT_STORAGE_KEY,
+              featureLabel: 'Analyst chat history',
+            });
+          }
         }
         return { clubKey: targetClubKey, turns: nextTurns };
       });
@@ -1290,6 +1301,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                   <span>Import .fm / View</span>
                 </button>
+                {onTrySampleClub && (
+                  <button
+                    type="button"
+                    onClick={onTrySampleClub}
+                    disabled={isLoadingSampleClub}
+                    aria-busy={isLoadingSampleClub || undefined}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                  >
+                    <PlayCircle
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 shrink-0 text-emerald-400"
+                    />
+                    <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setMobileOnboardingExpanded((prev) => !prev)}
@@ -1329,6 +1355,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               isDeviceOnline={isDeviceOnline}
               serverDecodeAvailable={serverDecodeAvailable}
               fastSync={fastSync}
+              onTrySampleClub={onTrySampleClub}
+              isLoadingSampleClub={isLoadingSampleClub}
               headingLevel={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
               onToggleFastSync={(checked) => {
                 fastSyncManuallyToggledRef.current = true;

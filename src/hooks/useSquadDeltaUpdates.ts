@@ -11,6 +11,8 @@ import type { PlayerAutoUpdate } from '../components/AutoSyncWorkspace';
 export interface SquadDeltaUpdatesOptions {
   players: PlayerRecord[];
   setPlayers: Dispatch<SetStateAction<PlayerRecord[]>>;
+  isDemoMode?: boolean;
+  onExitDemoForRealImport?: () => void;
 }
 
 export interface SquadDeltaUpdates {
@@ -22,15 +24,28 @@ export interface SquadDeltaUpdates {
 export function useSquadDeltaUpdates({
   players,
   setPlayers,
+  isDemoMode = false,
+  onExitDemoForRealImport,
 }: SquadDeltaUpdatesOptions): SquadDeltaUpdates {
-  const depsRef = useRef({ players, setPlayers });
-  depsRef.current = { players, setPlayers };
+  const depsRef = useRef({ players, setPlayers, isDemoMode, onExitDemoForRealImport });
+  depsRef.current = { players, setPlayers, isDemoMode, onExitDemoForRealImport };
 
   const bulkMergePlayers = useCallback(async (parsedPlayers: ParsedPlayerDelta[]) => {
     const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter');
-    const { players: current, setPlayers: update } = depsRef.current;
-    const result = mergeParsedPlayersIntoSquad(current, parsedPlayers);
-    if (result.matchedCount > 0) update(result.updatedSquad);
+    const {
+      players: current,
+      setPlayers: update,
+      isDemoMode: replacingDemo,
+      onExitDemoForRealImport: clearDemo,
+    } = depsRef.current;
+    const baseSquad = replacingDemo ? [] : current;
+    const result = mergeParsedPlayersIntoSquad(baseSquad, parsedPlayers);
+    if (result.matchedCount > 0) {
+      if (replacingDemo) {
+        clearDemo?.();
+      }
+      update(result.updatedSquad);
+    }
     return result;
   }, []);
 
