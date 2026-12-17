@@ -295,7 +295,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/]ui[\\/]SectionHeading\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/]ui[\\/]SectionHeading\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|fmDate|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -351,7 +351,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates|contractExpiryHelper|fmDate|nextMatchBriefing)\.ts|components[\\/]filters[\\/]PlayerFilterControls\.tsx|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates|contractExpiryHelper|nextMatchBriefing)\.ts|components[\\/]filters[\\/]PlayerFilterControls\.tsx|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

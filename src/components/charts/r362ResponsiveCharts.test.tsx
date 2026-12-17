@@ -119,6 +119,11 @@ test('R362: formatShortChartDate formats ISO and DMY dates into DD MMM and appen
   assert.equal(formatShortChartDate('15/09/2026'), '15 Sep');
   assert.equal(formatShortChartDate('15/09/2026', true), "15 Sep '26");
 
+  // R396: D Mon YYYY text dates parse cleanly while bare years remain rejected
+  assert.equal(formatShortChartDate('5 Nov 2026'), '05 Nov');
+  assert.equal(formatShortChartDate('5 Nov 2026', true), "05 Nov '26");
+  assert.equal(formatShortChartDate('2026'), '2026');
+
   // Rejects impossible calendar dates without rolling over and falls back gracefully
   assert.equal(formatShortChartDate('2026-02-31'), '2026-02-31');
   assert.equal(formatShortChartDate('MD 1'), 'MD 1');
@@ -129,6 +134,8 @@ test('R362: doesDateRangeSpanYears detects single-year vs multi-year ranges', ()
   assert.equal(doesDateRangeSpanYears(['2026-10-19', '2026-11-12']), false);
   assert.equal(doesDateRangeSpanYears(['2026-12-26', '2027-01-02']), true);
   assert.equal(doesDateRangeSpanYears(['15/12/2026', '03/01/2027']), true);
+  assert.equal(doesDateRangeSpanYears(['26 Dec 2026', '2 Jan 2027']), true);
+  assert.equal(doesDateRangeSpanYears(['5 Oct 2026', '5 Nov 2026']), false);
   assert.equal(doesDateRangeSpanYears([]), false);
 });
 

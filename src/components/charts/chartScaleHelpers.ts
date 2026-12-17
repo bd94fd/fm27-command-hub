@@ -1,4 +1,5 @@
 import type { PlayerRecord } from '../../types/fm27';
+import { parseFmDate } from '../../utils/fmDate';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -201,28 +202,13 @@ interface ParsedChartCalendarDate {
 }
 
 function parseChartCalendarDate(rawDate: string): ParsedChartCalendarDate | null {
-  const trimmed = (rawDate || '').trim();
-  if (!trimmed) return null;
-
-  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/);
-  const dmy = iso ? null : trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (!iso && !dmy) return null;
-
-  const year = Number(iso ? iso[1] : dmy![3]);
-  const monthIndex = Number(iso ? iso[2] : dmy![2]) - 1;
-  const day = Number(iso ? iso[3] : dmy![1]);
-  if (monthIndex < 0 || monthIndex > 11 || day < 1 || day > 31) return null;
-
-  const check = new Date(Date.UTC(year, monthIndex, day));
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== monthIndex ||
-    check.getUTCDate() !== day
-  ) {
-    return null;
-  }
-
-  return { year, monthIndex, day };
+  const parsed = parseFmDate(rawDate, { allowBareYear: false });
+  if (!parsed) return null;
+  return {
+    year: parsed.getUTCFullYear(),
+    monthIndex: parsed.getUTCMonth(),
+    day: parsed.getUTCDate(),
+  };
 }
 
 /**

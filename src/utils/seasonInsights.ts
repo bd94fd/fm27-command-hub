@@ -4,7 +4,7 @@
  */
 
 import { MatchLogEntry } from '../types/fm27';
-import { parseScoreGoals } from './matchScopeHelpers';
+import { deriveFootballSeasonLabel, parseScoreGoals } from './matchScopeHelpers';
 
 export interface MatchMomentumSummary {
   matchesAnalysed: number;
@@ -37,22 +37,8 @@ export interface SeasonChronicleEntry {
 }
 
 function extractSeasonLabel(dateStr: string): string {
-  const s = (dateStr || '').trim();
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (dmy) {
-    const month = Number(dmy[2]);
-    const year = Number(dmy[3]);
-    const startYear = month >= 7 ? year : year - 1;
-    return `${startYear}/${String(startYear + 1).slice(-2)}`;
-  }
-  const iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (iso) {
-    const year = Number(iso[1]);
-    const month = Number(iso[2]);
-    const startYear = month >= 7 ? year : year - 1;
-    return `${startYear}/${String(startYear + 1).slice(-2)}`;
-  }
-  return 'Current Season';
+  const label = deriveFootballSeasonLabel(dateStr);
+  return label === 'Unknown Season' ? 'Current Season' : label;
 }
 
 /**
