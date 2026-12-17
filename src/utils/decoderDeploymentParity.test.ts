@@ -124,7 +124,7 @@ function auditDecoderDeploymentParity(inputs: {
       errors.push(`vite.config.ts: Workbox globIgnores is missing **/${asset}`);
     }
 
-    if (runtimeAssetsPattern && !runtimeAssetsPattern.test(`/${asset}?v=62`)) {
+    if (runtimeAssetsPattern && !runtimeAssetsPattern.test(`/${asset}?v=63`)) {
       errors.push(
         `vite.config.ts: fm-runtime-assets runtimeCaching pattern does not match /${asset}`,
       );
@@ -225,7 +225,7 @@ test('R303: parity audit fails when any decoder .py or .js asset is omitted from
   );
 
   // 7. New decoder .py script added to worker without updating configs
-  const workerWithExtraPy = `${base.workerSource}\nconst extraUrl = new URL('/fm_future_helper.py?v=62', self.location.origin).href;\n`;
+  const workerWithExtraPy = `${base.workerSource}\nconst extraUrl = new URL('/fm_future_helper.py?v=63', self.location.origin).href;\n`;
   const extraPyErrors = auditDecoderDeploymentParity({
     ...base,
     workerSource: workerWithExtraPy,
