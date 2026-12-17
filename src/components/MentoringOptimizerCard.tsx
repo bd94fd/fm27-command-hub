@@ -3,33 +3,135 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
   BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   MessageSquare,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Save,
   Users,
 } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import {
   buildMentoringOptimizationPlan,
+  evaluateGroupHealth,
+  formatMentoringPlanChecklist,
+  scoreVisiblePersonality,
   type DecodedMentoringGroup,
+  type MentoringMemberSlot,
+  type RecommendedMentoringGroup,
 } from '../utils/mentoringOptimizer';
+import { readValidAttribute } from '../utils/attributeValidity';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
+import { resolveBrowserStorage } from '../utils/browserStorage';
+import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import {
+  clearClubMentoringPlan,
+  MENTORING_PLAN_STORAGE_KEY,
+  normalizeMentoringClubKey,
+  readClubMentoringPlan,
+  writeClubMentoringPlan,
+  type ClubMentoringPlan,
+  type SavedMentoringGroup,
+} from '../services/mentoringPlan';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 
 export interface MentoringOptimizerCardProps {
   players: PlayerRecord[];
   existingGroups?: DecodedMentoringGroup[];
+  clubName?: string;
+  snapshotResetNonce?: number;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
 
+interface EditableMentoringGroup {
+  id: string;
+  label: string;
+  mentorIds: string[];
+  menteeIds: string[];
+  applied: boolean;
+  alreadySetUp?: boolean;
+  rationale?: string;
+}
+
+function toMemberSlot(player: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemberSlot {
+  return {
+    playerId: player.id,
+    name: player.name,
+    position: player.position,
+    age: player.age,
+    personality: player.personality || 'Unknown',
+    determination: readValidAttribute(player.attributes.determination),
+    leadership: readValidAttribute(player.attributes.leadership),
+    role,
+    ability: player.ability,
+    potential: player.potential,
+  };
+}
+
+function recommendedToEditable(
+  groups: readonly RecommendedMentoringGroup[],
+): EditableMentoringGroup[] {
+  return groups.map((g) => ({
+    id: `group-${g.groupIndex}`,
+    label: g.unitLabel,
+    mentorIds: g.mentors.map((m) => m.playerId),
+    menteeIds: g.mentees.map((m) => m.playerId),
+    applied: g.alreadySetUp,
+    alreadySetUp: g.alreadySetUp,
+    rationale: g.rationale,
+  }));
+}
+
+function savedToEditable(
+  saved: ClubMentoringPlan,
+  validPlayerIds: ReadonlySet<string>,
+): EditableMentoringGroup[] {
+  return saved.groups.map((g) => ({
+    id: g.id,
+    label: g.label,
+    mentorIds: g.mentorIds.filter((id) => validPlayerIds.has(id)),
+    menteeIds: g.menteeIds.filter((id) => validPlayerIds.has(id)),
+    applied: g.applied,
+  }));
+}
+
+function editableToSavedGroups(groups: readonly EditableMentoringGroup[]): SavedMentoringGroup[] {
+  return groups.map((g) => ({
+    id: g.id,
+    label: g.label,
+    mentorIds: g.mentorIds,
+    menteeIds: g.menteeIds,
+    applied: g.applied,
+  }));
+}
+
+function inferPlayerMentoringRole(player: PlayerRecord): 'mentor' | 'mentee' {
+  const assessment = scoreVisiblePersonality(player.personality, player.attributes.determination);
+  const isSeniorEnough =
+    player.age >= 24 || (player.age >= 22 && (player.attributes.leadership ?? 0) >= 13);
+  if (isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid')) {
+    return 'mentor';
+  }
+  return player.age >= 24 ? 'mentor' : 'mentee';
+}
+
+const EMPTY_EXISTING_GROUPS: DecodedMentoringGroup[] = [];
+
 export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   players,
-  existingGroups = [],
+  existingGroups = EMPTY_EXISTING_GROUPS,
+  clubName,
+  snapshotResetNonce = 0,
   onAskAnalyst,
   onOpenKnowledgeBase,
 }) => {
@@ -37,29 +139,239 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     () => buildMentoringOptimizationPlan(players, existingGroups),
     [players, existingGroups],
   );
+  const clubKey = useMemo(() => normalizeMentoringClubKey(clubName), [clubName]);
+  const playerById = useMemo(() => {
+    const map = new Map<string, PlayerRecord>();
+    for (const p of players) map.set(p.id, p);
+    return map;
+  }, [players]);
+
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [hasSavedCustomPlan, setHasSavedCustomPlan] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [copiedRecently, setCopiedRecently] = useState(false);
+  const [storeSyncNonce, setStoreSyncNonce] = useState(0);
+  const [draftGroups, setDraftGroups] = useState<EditableMentoringGroup[]>(() => {
+    const saved = readClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    if (saved) {
+      return savedToEditable(saved, new Set(players.map((p) => p.id)));
+    }
+    return recommendedToEditable(plan.recommendedGroups);
+  });
+
+  useEffect(() => {
+    return subscribeCrossTabStore('mentoringPlan', () => {
+      setStoreSyncNonce((n) => n + 1);
+    });
+  }, []);
+
+  useEffect(() => {
+    const validIds = new Set(players.map((p) => p.id));
+    const saved = readClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    if (saved && saved.groups.length > 0) {
+      setDraftGroups(savedToEditable(saved, validIds));
+      setHasSavedCustomPlan(true);
+      setHasUnsavedChanges(false);
+    } else {
+      setDraftGroups(recommendedToEditable(plan.recommendedGroups));
+      setHasSavedCustomPlan(false);
+      setHasUnsavedChanges(false);
+    }
+  }, [clubKey, players, plan.recommendedGroups, snapshotResetNonce, storeSyncNonce]);
+
+  const resolvedGroups = useMemo(() => {
+    return draftGroups.map((group) => {
+      const mentors = group.mentorIds
+        .map((id) => playerById.get(id))
+        .filter((p): p is PlayerRecord => Boolean(p))
+        .map((p) => toMemberSlot(p, 'mentor'));
+      const mentees = group.menteeIds
+        .map((id) => playerById.get(id))
+        .filter((p): p is PlayerRecord => Boolean(p))
+        .map((p) => toMemberSlot(p, 'mentee'));
+      const health = evaluateGroupHealth({ mentors, mentees });
+      return {
+        ...group,
+        mentors,
+        mentees,
+        health,
+      };
+    });
+  }, [draftGroups, playerById]);
+
+  const unassignedEligiblePlayers = useMemo(() => {
+    const assignedIds = new Set<string>();
+    for (const group of draftGroups) {
+      for (const id of group.mentorIds) assignedIds.add(id);
+      for (const id of group.menteeIds) assignedIds.add(id);
+    }
+    const candidates: MentoringMemberSlot[] = [];
+    for (const p of players) {
+      if (p.squadUnit && p.squadUnit !== 'First Team') continue;
+      if (assignedIds.has(p.id)) continue;
+      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+      if (assessment.tier === 'risk') continue;
+      const isSeniorMentor =
+        (p.age >= 24 || (p.age >= 22 && (p.attributes.leadership ?? 0) >= 13)) &&
+        (assessment.tier === 'elite' || assessment.tier === 'solid');
+      const headroom = p.potential - p.ability;
+      const isYouthMentee =
+        (p.age <= 21 || (p.age <= 22 && headroom >= 0.5)) && assessment.score < 85;
+      if (isSeniorMentor) {
+        candidates.push(toMemberSlot(p, 'mentor'));
+      } else if (isYouthMentee) {
+        candidates.push(toMemberSlot(p, 'mentee'));
+      }
+    }
+    return candidates.sort((a, b) => {
+      if (a.role !== b.role) return a.role === 'mentor' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [draftGroups, players]);
+
+  const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
+    const result = writeClubMentoringPlan(resolveBrowserStorage(), clubKey, {
+      groups: editableToSavedGroups(nextGroups),
+      updatedAt: new Date().toISOString(),
+    });
+    if (!result.ok) {
+      emitStorageQuotaWarning({
+        storeKey: MENTORING_PLAN_STORAGE_KEY,
+        featureLabel: 'Mentoring plan',
+        quotaExceeded: result.quotaExceeded,
+      });
+      return false;
+    }
+    setHasSavedCustomPlan(true);
+    setHasUnsavedChanges(false);
+    if (showToast) {
+      emitFeedback({
+        text: `Saved mentoring plan (${nextGroups.length} group${nextGroups.length === 1 ? '' : 's'})`,
+        tone: 'success',
+      });
+    }
+    return true;
+  };
+
+  const handleReassignPlayer = (playerId: string, targetGroupId: string) => {
+    const player = playerById.get(playerId);
+    if (!player) return;
+    const role = inferPlayerMentoringRole(player);
+    setDraftGroups((prev) =>
+      prev.map((group) => {
+        const mentorIds = group.mentorIds.filter((id) => id !== playerId);
+        const menteeIds = group.menteeIds.filter((id) => id !== playerId);
+        if (group.id !== targetGroupId) {
+          return { ...group, mentorIds, menteeIds };
+        }
+        return role === 'mentor'
+          ? { ...group, mentorIds: [...mentorIds, playerId], menteeIds }
+          : { ...group, mentorIds, menteeIds: [...menteeIds, playerId] };
+      }),
+    );
+    setHasUnsavedChanges(true);
+  };
+
+  const handleToggleApplied = (groupId: string) => {
+    const nextGroups = draftGroups.map((group) =>
+      group.id === groupId ? { ...group, applied: !group.applied } : group,
+    );
+    setDraftGroups(nextGroups);
+    persistGroups(nextGroups, false);
+  };
+
+  const handleAddGroup = () => {
+    if (draftGroups.length >= 6) return;
+    const nextIndex = draftGroups.length + 1;
+    setDraftGroups((prev) => [
+      ...prev,
+      {
+        id: `group-custom-${Date.now().toString(36)}-${nextIndex}`,
+        label: 'Custom Mentoring Group',
+        mentorIds: [],
+        menteeIds: [],
+        applied: false,
+      },
+    ]);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleSavePlan = () => {
+    persistGroups(draftGroups, true);
+  };
+
+  const handleResetToAuto = () => {
+    const result = clearClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    if (!result.ok && !result.unavailable) {
+      emitStorageQuotaWarning({
+        storeKey: MENTORING_PLAN_STORAGE_KEY,
+        featureLabel: 'Mentoring plan',
+        quotaExceeded: result.quotaExceeded,
+      });
+    }
+    setDraftGroups(recommendedToEditable(plan.recommendedGroups));
+    setHasSavedCustomPlan(false);
+    setHasUnsavedChanges(false);
+    emitFeedback({ text: 'Mentoring plan reset to auto recommendations', tone: 'info' });
+  };
+
+  const handleCopyPlan = async () => {
+    const checklist = formatMentoringPlanChecklist(
+      resolvedGroups.map((g) => ({
+        label: g.label,
+        mentors: g.mentors,
+        mentees: g.mentees,
+        applied: g.applied,
+      })),
+      clubName,
+    );
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(checklist);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+      setCopiedRecently(true);
+      emitFeedback({ text: 'Mentoring checklist copied to clipboard', tone: 'success' });
+      window.setTimeout(() => setCopiedRecently(false), 2000);
+    } catch {
+      emitFeedback({
+        text: 'Clipboard copy unavailable in this browser — review groups directly above',
+        tone: 'error',
+      });
+    }
+  };
 
   const hasDetails =
     plan.badInfluences.length > 0 ||
     plan.existingGroupAudits.length > 0 ||
-    plan.recommendedGroups.length > 0 ||
+    resolvedGroups.length > 0 ||
     plan.worthPromoting.length > 0;
 
   return (
     <section
       aria-label="FM27 Mentoring Group Optimiser"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-3"
+      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
     >
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Users className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <Users
+              className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+              aria-hidden="true"
+            />
             <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Mentoring Group Optimiser
             </SectionHeading>
-            <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 type-meta font-semibold text-slate-300">
+            <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2 py-0.5 type-meta font-semibold text-slate-700 dark:text-slate-300">
               Visible Personality &amp; Stars Only
             </span>
+            {hasSavedCustomPlan && (
+              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
+                Custom Plan Saved
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300">{plan.headline}</p>
         </div>
@@ -70,9 +382,12 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               type="button"
               onClick={() => onOpenKnowledgeBase('mentoring personality')}
               aria-label="FM27 Why — Open FM27 Knowledge Base for Mentoring & Squad Dynamics"
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900/70 text-slate-300 hover:text-white hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
-              <BookOpen className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <BookOpen
+                className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
               <span>FM27 Why</span>
             </button>
           )}
@@ -84,10 +399,65 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   'Review our FM27 Mentoring Group Optimiser plan. Which mentoring groups should I set up first, which bad-influence seniors should I keep out, and which U18/U21 prospects are worth promoting to First Team training?',
                 )
               }
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-800 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Ask Analyst</span>
+            </button>
+          )}
+          {resolvedGroups.length > 0 && (isEditing || hasUnsavedChanges) && (
+            <button
+              type="button"
+              onClick={handleSavePlan}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Save my plan</span>
+            </button>
+          )}
+          {resolvedGroups.length > 0 && (hasSavedCustomPlan || hasUnsavedChanges) && (
+            <button
+              type="button"
+              onClick={handleResetToAuto}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Reset to auto</span>
+            </button>
+          )}
+          {resolvedGroups.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleCopyPlan()}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {copiedRecently ? (
+                <Check
+                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{copiedRecently ? 'Copied' : 'Copy plan'}</span>
+            </button>
+          )}
+          {resolvedGroups.length > 0 && (
+            <button
+              type="button"
+              aria-pressed={isEditing}
+              onClick={() => {
+                setIsEditing((prev) => !prev);
+                setExpandedOnMobile(true);
+              }}
+              className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                isEditing
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isEditing ? 'Done editing' : 'Edit groups'}</span>
             </button>
           )}
           {hasDetails && (
@@ -95,7 +465,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               type="button"
               onClick={() => setExpandedOnMobile((v) => !v)}
               aria-expanded={expandedOnMobile}
-              className="md:hidden min-h-[44px] px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="md:hidden min-h-[44px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <span>{expandedOnMobile ? 'Hide' : 'Details'}</span>
               {expandedOnMobile ? (
@@ -113,7 +483,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 1. Bad Influences to Keep Out */}
           {plan.badInfluences.length > 0 && (
             <div className="rounded-lg border border-rose-500/35 bg-rose-500/10 p-3 space-y-2">
-              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-300">
+              <div className="flex items-center gap-1.5 type-label font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Keep Out of Mentoring ({plan.badInfluences.length})</span>
               </div>
@@ -121,25 +491,25 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 {plan.badInfluences.map((b) => (
                   <div
                     key={b.playerId}
-                    className="rounded-md border border-rose-500/30 bg-slate-950/60 p-2.5 space-y-1 text-xs"
+                    className="rounded-md border border-rose-500/30 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-100">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
                         {b.name}{' '}
-                        <span className="font-mono type-meta text-slate-400">
+                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
                           ({b.position}, {b.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 type-meta font-semibold text-rose-200">
+                      <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 type-meta font-semibold text-rose-800 dark:text-rose-200">
                         {b.personality} · Det {b.determination ?? MISSING_VALUE}
                       </span>
                     </div>
                     {b.inActiveGroup && (
-                      <div className="type-meta font-semibold text-amber-300">
+                      <div className="type-meta font-semibold text-amber-800 dark:text-amber-300">
                         Currently in {b.inActiveGroup} — remove from group
                       </div>
                     )}
-                    <p className="type-body text-slate-300">{b.reason}</p>
+                    <p className="type-body text-slate-700 dark:text-slate-300">{b.reason}</p>
                   </div>
                 ))}
               </div>
@@ -149,24 +519,26 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {/* 2. Existing Group Audit */}
           {plan.existingGroupAudits.length > 0 && (
             <div className="space-y-1.5">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Current In-Game Groups ({plan.existingGroupAudits.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {plan.existingGroupAudits.map((g) => (
                   <div
                     key={g.groupNumber}
-                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 space-y-1 text-xs"
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100">{g.label}</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        {g.label}
+                      </span>
                       <span
                         className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${
                           g.status === 'healthy'
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                             : g.status === 'bad_influence'
-                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
-                              : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300'
+                              : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
                         }`}
                       >
                         {g.status === 'healthy'
@@ -176,97 +548,255 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             : 'Needs Stronger Mentor'}
                       </span>
                     </div>
-                    <div className="type-meta text-slate-400">{g.members.join(', ')}</div>
-                    <p className="type-body text-slate-300">{g.note}</p>
+                    <div className="type-meta text-slate-600 dark:text-slate-400">
+                      {g.members.join(', ')}
+                    </div>
+                    <p className="type-body text-slate-700 dark:text-slate-300">{g.note}</p>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* 3. Recommended Mentoring Groups */}
-          {plan.recommendedGroups.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="type-label font-bold uppercase tracking-wider text-slate-400">
-                Recommended First-Team Groups ({plan.recommendedGroups.length})
+          {/* 3. Recommended / Editable First-Team Groups */}
+          {resolvedGroups.length > 0 && (
+            <div className="space-y-2">
+              <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                Recommended First-Team Groups ({resolvedGroups.length})
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {plan.recommendedGroups.map((g) => (
-                  <div
-                    key={g.groupIndex}
-                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-2 text-xs"
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {resolvedGroups.map((g, idx) => (
+                  <article
+                    key={g.id}
+                    className="flex flex-col justify-between rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3 text-xs"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100">
-                        Group {g.groupIndex} · {g.unitLabel}
-                      </span>
-                      {g.alreadySetUp && (
-                        <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 type-meta font-semibold text-emerald-300">
-                          Already Set Up
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <div className="type-label uppercase text-emerald-300 font-semibold">
-                        Role Models (Mentors)
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {g.mentors.map((m) => (
-                          <span
-                            key={m.playerId}
-                            className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta text-emerald-200"
-                          >
-                            {m.name} · {m.personality} (Det {m.determination ?? MISSING_VALUE})
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          Group {idx + 1} · {g.label}{' '}
+                          <span className="font-normal text-slate-600 dark:text-slate-400">
+                            ({g.health.totalPlayers} player{g.health.totalPlayers === 1 ? '' : 's'}{' '}
+                            · {g.health.isUndersized ? 'Undersized (<3)' : '3+ valid'})
                           </span>
-                        ))}
+                        </div>
+                        <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={g.applied}
+                            onChange={() => handleToggleApplied(g.id)}
+                            className="h-4 w-4 rounded-md border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-emerald-500/40"
+                          />
+                          <span>Applied in FM27</span>
+                        </label>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="type-label uppercase text-emerald-700 dark:text-emerald-400 font-semibold">
+                          Role Models (Mentors)
+                        </div>
+                        {g.mentors.length === 0 ? (
+                          <div className="type-meta text-slate-500 dark:text-slate-400">
+                            No mentors assigned
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-1.5">
+                            {g.mentors.map((m) => (
+                              <div
+                                key={m.playerId}
+                                className="flex items-center justify-between gap-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 type-meta text-emerald-900 dark:text-emerald-200"
+                              >
+                                <span className="truncate font-medium">
+                                  {m.name} · {m.personality} (Det {m.determination ?? MISSING_VALUE}
+                                  )
+                                </span>
+                                {isEditing && (
+                                  <select
+                                    aria-label={`Reassign ${m.name}`}
+                                    value={g.id}
+                                    onChange={(e) =>
+                                      handleReassignPlayer(m.playerId, e.target.value)
+                                    }
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-md border border-emerald-500/40 bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 dark:text-emerald-200"
+                                  >
+                                    {resolvedGroups.map((opt, optIdx) => (
+                                      <option key={opt.id} value={opt.id}>
+                                        Group {optIdx + 1}
+                                      </option>
+                                    ))}
+                                    <option value="unassigned">Unassigned</option>
+                                  </select>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="type-label uppercase text-sky-700 dark:text-sky-400 font-semibold">
+                          Prospects (Mentees)
+                        </div>
+                        {g.mentees.length === 0 ? (
+                          <div className="type-meta text-slate-500 dark:text-slate-400">
+                            No prospects assigned
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-1.5">
+                            {g.mentees.map((m) => (
+                              <div
+                                key={m.playerId}
+                                className="flex items-center justify-between gap-2 rounded-md border border-sky-500/35 bg-sky-500/10 px-3 py-1.5 type-meta text-sky-900 dark:text-sky-200"
+                              >
+                                <span className="truncate font-medium">
+                                  {m.name} ({m.age}y · {formatStarRating(m.potential)} pot · Det{' '}
+                                  {m.determination ?? MISSING_VALUE})
+                                </span>
+                                {isEditing && (
+                                  <select
+                                    aria-label={`Reassign ${m.name}`}
+                                    value={g.id}
+                                    onChange={(e) =>
+                                      handleReassignPlayer(m.playerId, e.target.value)
+                                    }
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-md border border-sky-500/40 bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 dark:text-sky-200"
+                                  >
+                                    {resolvedGroups.map((opt, optIdx) => (
+                                      <option key={opt.id} value={opt.id}>
+                                        Group {optIdx + 1}
+                                      </option>
+                                    ))}
+                                    <option value="unassigned">Unassigned</option>
+                                  </select>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <div className="space-y-1">
-                      <div className="type-label uppercase text-sky-300 font-semibold">
-                        Prospects (Mentees)
+
+                    {/* Live Group Health & Determination Slip Guard */}
+                    {g.health.status === 'invalid' ? (
+                      <div
+                        role="status"
+                        className="flex items-start gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-300"
+                      >
+                        <AlertTriangle
+                          className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
+                          aria-hidden="true"
+                        />
+                        <span>{g.health.warnings[0]}</span>
                       </div>
-                      <div className="flex flex-wrap gap-1">
-                        {g.mentees.map((m) => (
-                          <span
-                            key={m.playerId}
-                            className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 type-meta text-sky-200"
-                          >
-                            {m.name} ({m.age}y · {formatStarRating(m.potential)} pot)
-                          </span>
-                        ))}
+                    ) : g.health.determinationSlipRisks.length > 0 ? (
+                      <div
+                        role="status"
+                        className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-300"
+                      >
+                        <AlertTriangle
+                          className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                          aria-hidden="true"
+                        />
+                        <div className="space-y-0.5">
+                          {g.health.determinationSlipRisks.map((risk) => (
+                            <div key={risk.playerId}>{risk.message}</div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    <p className="type-body text-slate-400">{g.rationale}</p>
-                  </div>
+                    ) : (
+                      <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                        <Check
+                          className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                          aria-hidden="true"
+                        />
+                        <span>No Det slip risk</span>
+                      </div>
+                    )}
+                  </article>
                 ))}
               </div>
+
+              {/* Unassigned Pool Strip (Edit Mode) */}
+              {isEditing && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="type-label font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                      Unassigned Pool
+                    </span>
+                    {unassignedEligiblePlayers.length === 0 ? (
+                      <span className="type-meta text-slate-500 dark:text-slate-400">
+                        All eligible first-team players assigned
+                      </span>
+                    ) : (
+                      unassignedEligiblePlayers.map((p) => (
+                        <div
+                          key={p.playerId}
+                          className="flex items-center gap-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1 type-meta text-slate-800 dark:text-slate-200"
+                        >
+                          <span>
+                            {p.role === 'mentor'
+                              ? `${p.name} · ${p.personality} (Det ${p.determination ?? MISSING_VALUE})`
+                              : `${p.name} (${p.age}y · ${formatStarRating(p.potential)} pot · Det ${p.determination ?? MISSING_VALUE})`}
+                          </span>
+                          <select
+                            aria-label={`Assign ${p.name}`}
+                            value="unassigned"
+                            onChange={(e) => {
+                              if (e.target.value !== 'unassigned') {
+                                handleReassignPlayer(p.playerId, e.target.value);
+                              }
+                            }}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] rounded-md border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-800 dark:text-slate-200"
+                          >
+                            <option value="unassigned">Assign...</option>
+                            {resolvedGroups.map((opt, optIdx) => (
+                              <option key={opt.id} value={opt.id}>
+                                Group {optIdx + 1}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  {resolvedGroups.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={handleAddGroup}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Add group</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           {/* 4. U18 / U21 Youth Worth Promoting for Mentoring */}
           {plan.worthPromoting.length > 0 && (
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
-              <div className="type-label font-bold uppercase tracking-wider text-sky-300">
+              <div className="type-label font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
                 Youth Worth Promoting to First-Team Training ({plan.worthPromoting.length})
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {plan.worthPromoting.map((y) => (
                   <div
                     key={y.playerId}
-                    className="rounded-md border border-slate-800 bg-slate-950/60 p-2.5 space-y-1 text-xs"
+                    className="rounded-md border border-slate-200 dark:border-slate-800 surface-recessed p-3 space-y-1 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-1">
-                      <span className="font-semibold text-slate-100">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
                         {y.name}{' '}
-                        <span className="font-mono type-meta text-slate-400">
+                        <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
                           ({y.position}, {y.squadUnit}, {y.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200">
+                      <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-800 dark:text-sky-200">
                         {y.suggestedGroupLabel}
                       </span>
                     </div>
-                    <p className="type-body text-slate-300">{y.reason}</p>
+                    <p className="type-body text-slate-700 dark:text-slate-300">{y.reason}</p>
                   </div>
                 ))}
               </div>

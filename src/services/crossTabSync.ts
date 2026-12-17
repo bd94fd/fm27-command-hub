@@ -41,6 +41,7 @@ export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTab
   fm27_command_hub_matchday_companion_v1: 'matchdayCompanion',
   fm27_shortlist_filter_presets_v1: 'shortlistFilterPresets',
   fm27_imported_scouting_targets_v1: 'importedScoutingTargets',
+  fm27_mentoring_plan_v1: 'mentoringPlan',
 };
 
 const VALID_STORE_IDS = new Set<string>(Object.values(CROSS_TAB_STORAGE_KEY_TO_STORE_ID));

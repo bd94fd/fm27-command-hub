@@ -667,3 +667,145 @@ export function formatDecodedSetPiecesSummary(
     labelSummary ? ` (${labelSummary})` : ''
   }`;
 }
+
+export type DecodedSetPieceHubCategory = 'corners' | 'free_kicks' | 'throw_ins' | 'penalties';
+
+export interface DecodedSetPieceRoutineEntry {
+  slot: number;
+  name: string;
+  category: DecodedSetPieceHubCategory | 'uncategorized';
+  phase: 'attacking' | 'defending' | 'unknown';
+}
+
+export interface DecodedSetPiecesByCategory {
+  totalSlots: number;
+  totalRoutines: number;
+  byCategory: Record<DecodedSetPieceHubCategory, DecodedSetPieceRoutineEntry[]>;
+  uncategorized: DecodedSetPieceRoutineEntry[];
+}
+
+function classifyDecodedRoutineCategory(
+  name: string,
+  slot: number,
+  rawType?: string,
+): DecodedSetPieceHubCategory | 'uncategorized' {
+  const probe = `${rawType ?? ''} ${name}`.toLowerCase();
+  if (/\bcorner|\bcor\b|acspr|dcspr/.test(probe)) return 'corners';
+  if (/free\s*kick|\bfk\b|direct|indirect|wide|afkspr|dfkspr/.test(probe)) return 'free_kicks';
+  if (/throw[-\s]*in|long\s*throw|\bti\b|tispr|\bthrow\b/.test(probe)) return 'throw_ins';
+  if (/penalt|\bpen\b/.test(probe)) return 'penalties';
+
+  // Standard FM27 set-piece table slot ranges (10 categories × 3 routine slots = 0..29)
+  if (Number.isInteger(slot) && slot >= 0) {
+    if (slot <= 5) return 'corners';
+    if (slot <= 17) return 'free_kicks';
+    if (slot <= 23) return 'throw_ins';
+  }
+  return 'uncategorized';
+}
+
+function classifyDecodedRoutinePhase(
+  name: string,
+  slot: number,
+  rawType?: string,
+): 'attacking' | 'defending' | 'unknown' {
+  const probe = `${rawType ?? ''} ${name}`.toLowerCase();
+  if (/defend|def\b|dcspr|dfkspr/.test(probe)) return 'defending';
+  if (/attack|att\b|acspr|afkspr/.test(probe)) return 'attacking';
+  if (Number.isInteger(slot) && slot >= 0 && slot <= 23) {
+    if (slot <= 2) return 'attacking';
+    if (slot <= 5) return 'defending';
+    if (slot <= 11) return 'attacking';
+    if (slot <= 17) return 'defending';
+    if (slot <= 20) return 'attacking';
+    return 'defending';
+  }
+  return 'unknown';
+}
+
+/**
+ * Structured per-category decoder for in-game FM27 set-piece routines (R371).
+ * Preserves formatDecodedSetPiecesSummary for Analyst context while letting
+ * SetPiecesAndTraining display decoded routines per category.
+ */
+export function decodeSetPiecesByCategory(
+  rawSetPieces: Record<string, unknown> | null | undefined,
+): DecodedSetPiecesByCategory | null {
+  if (!rawSetPieces || typeof rawSetPieces !== 'object') return null;
+  const routines = Array.isArray(rawSetPieces.routines) ? rawSetPieces.routines : [];
+  const totalSlots =
+    typeof rawSetPieces.totalSlots === 'number' && Number.isFinite(rawSetPieces.totalSlots)
+      ? rawSetPieces.totalSlots
+      : 0;
+  if (routines.length === 0 && totalSlots <= 0) return null;
+
+  const byCategory: Record<DecodedSetPieceHubCategory, DecodedSetPieceRoutineEntry[]> = {
+    corners: [],
+    free_kicks: [],
+    throw_ins: [],
+    penalties: [],
+  };
+  const uncategorized: DecodedSetPieceRoutineEntry[] = [];
+
+  for (let idx = 0; idx < routines.length; idx += 1) {
+    const item = routines[idx];
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawName = rec.name;
+    const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'Named Routine';
+    const slot =
+      typeof rec.slot === 'number' && Number.isFinite(rec.slot) ? Math.trunc(rec.slot) : idx;
+    const rawType =
+      typeof rec.category === 'string'
+        ? rec.category
+        : typeof rec.type === 'string'
+          ? rec.type
+          : typeof rec.kind === 'string'
+            ? rec.kind
+            : undefined;
+    const category = classifyDecodedRoutineCategory(name, slot, rawType);
+    const phase = classifyDecodedRoutinePhase(name, slot, rawType);
+    const entry: DecodedSetPieceRoutineEntry = { slot, name, category, phase };
+    if (category === 'uncategorized') {
+      uncategorized.push(entry);
+    } else {
+      byCategory[category].push(entry);
+    }
+  }
+
+  return {
+    totalSlots,
+    totalRoutines: routines.length,
+    byCategory,
+    uncategorized,
+  };
+}
+
+/**
+ * Formats a concise human-readable line for a single set-piece hub category.
+ */
+export function formatDecodedSetPiecesForCategory(
+  decoded: DecodedSetPiecesByCategory | null | undefined,
+  category: DecodedSetPieceHubCategory,
+): string | null {
+  if (!decoded) return null;
+  const items = decoded.byCategory[category];
+  if (items.length === 0) {
+    if (decoded.totalRoutines === 0 && decoded.totalSlots > 0) {
+      return `${decoded.totalSlots} set-piece slots decoded in save (no named routines for this category)`;
+    }
+    return null;
+  }
+
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
+  }
+  const names = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 4)
+    .map(([label, count]) => (count > 1 ? `${label} ×${count}` : label))
+    .join(', ');
+
+  return `${items.length} active in-game routine${items.length === 1 ? '' : 's'} decoded (${names})`;
+}

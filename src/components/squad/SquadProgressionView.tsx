@@ -219,6 +219,128 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                   </div>
                 )}
 
+                {/* Mentoring Impact & Visible Personality Transitions */}
+                {progressionDiff.mentoringProgress?.hasMentoringData && (
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <SectionHeading
+                        level={2}
+                        scale="card"
+                        className="text-slate-900 dark:text-slate-100"
+                      >
+                        Mentoring Progress &amp; Personality Shifts
+                      </SectionHeading>
+                      <span className="type-meta text-slate-600 dark:text-slate-400">
+                        U22 Determination &amp; visible personality labels only
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        {
+                          label: 'Mentored Youngsters (U22)',
+                          metrics: progressionDiff.mentoringProgress.mentored,
+                          accent: 'border-emerald-500/35 bg-emerald-500/10',
+                          valueTone: 'text-emerald-800 dark:text-emerald-300',
+                        },
+                        {
+                          label: 'Unmentored Youngsters (U22)',
+                          metrics: progressionDiff.mentoringProgress.unmentored,
+                          accent: 'border-slate-200 dark:border-slate-800 surface-recessed',
+                          valueTone: 'text-slate-800 dark:text-slate-200',
+                        },
+                      ].map((cohort) => {
+                        const avg = cohort.metrics.avgDeterminationDelta;
+                        const avgText =
+                          avg === null
+                            ? 'No Det delta'
+                            : `${avg > 0 ? '+' : ''}${avg.toFixed(2)} avg Det`;
+                        return (
+                          <div
+                            key={cohort.label}
+                            className={`rounded-lg border p-3 space-y-1 ${cohort.accent}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                {cohort.label}
+                              </span>
+                              <span className="type-meta font-mono text-slate-600 dark:text-slate-400">
+                                {cohort.metrics.youngsterCount} tracked
+                              </span>
+                            </div>
+                            <div
+                              className={`text-sm font-bold font-mono tabular-nums ${cohort.valueTone}`}
+                            >
+                              {avgText}
+                            </div>
+                            <div className="type-meta text-slate-600 dark:text-slate-400">
+                              {cohort.metrics.improvedCount} rose · {cohort.metrics.declinedCount}{' '}
+                              slipped · {cohort.metrics.personalityShiftCount} personality shift
+                              {cohort.metrics.personalityShiftCount === 1 ? '' : 's'}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {progressionDiff.mentoringProgress.byGroup.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {progressionDiff.mentoringProgress.byGroup.map((grp) => (
+                          <span
+                            key={grp.groupLabel}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 dark:border-slate-700 surface-recessed px-2 py-1 type-meta text-slate-700 dark:text-slate-300"
+                          >
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {grp.groupLabel}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              ({grp.youngsterCount} U22 ·{' '}
+                              {grp.avgDeterminationDelta === null
+                                ? '0.00'
+                                : `${grp.avgDeterminationDelta > 0 ? '+' : ''}${grp.avgDeterminationDelta.toFixed(2)}`}{' '}
+                              Det)
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {progressionDiff.mentoringProgress.personalityTransitions.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="type-label font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                          Visible Personality Transitions (
+                          {progressionDiff.mentoringProgress.personalityTransitions.length})
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {progressionDiff.mentoringProgress.personalityTransitions.map((t) => (
+                            <span
+                              key={`personality-${t.uid}`}
+                              className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-1 text-xs text-sky-900 dark:text-sky-200"
+                            >
+                              <span className="font-semibold">{t.playerName}</span>
+                              <span>
+                                {t.fromPersonality} &rarr;{' '}
+                                <span className="font-semibold">{t.toPersonality}</span>
+                              </span>
+                              {t.mentoringGroupLabel && (
+                                <StatusBadge tone="positive">{t.mentoringGroupLabel}</StatusBadge>
+                              )}
+                              {t.determinationDelta !== null && t.determinationDelta !== 0 && (
+                                <span className="font-mono tabular-nums font-bold">
+                                  Det{' '}
+                                  {t.determinationDelta > 0
+                                    ? `+${t.determinationDelta}`
+                                    : t.determinationDelta}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Player-Grouped Progression Controls */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">

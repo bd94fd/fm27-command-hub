@@ -754,6 +754,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               <SquadTrainingView
                 players={players}
                 mentoringGroups={mentoringGroups}
+                clubName={clubName}
+                snapshotResetNonce={snapshotResetNonce}
                 saveDate={saveDate}
                 upcomingFixtures={upcomingFixtures}
                 importedSchedule={importedTrainingSchedule}

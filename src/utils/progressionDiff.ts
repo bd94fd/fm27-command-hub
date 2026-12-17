@@ -16,6 +16,7 @@ import {
   MAX_PROGRESSION_SNAPSHOTS,
   normalizeProgressionArchive,
   type PlayerProgressionSnapshot,
+  type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
   type ShortlistTargetSnapshot,
   type ShortlistTargetValueState,
@@ -26,6 +27,7 @@ export {
   isGoalkeeperPosition,
   MAX_PROGRESSION_SNAPSHOTS,
   type PlayerProgressionSnapshot,
+  type ProgressionMentoringGroupSnapshot,
   type ProgressionSnapshot,
   type ShortlistTargetSnapshot,
   type ShortlistTargetValueState,
@@ -221,6 +223,40 @@ export interface YouthIntakeFlag {
   pace: number;
 }
 
+export interface PersonalityTransitionEntry {
+  uid: number;
+  playerName: string;
+  position: string;
+  age: number;
+  fromPersonality: string;
+  toPersonality: string;
+  mentoringGroupLabel: string | null;
+  determinationDelta: number | null;
+}
+
+export interface MentoringCohortMetrics {
+  youngsterCount: number;
+  avgDeterminationDelta: number | null;
+  improvedCount: number;
+  declinedCount: number;
+  personalityShiftCount: number;
+}
+
+export interface MentoringGroupProgressSummary {
+  groupLabel: string;
+  youngsterCount: number;
+  avgDeterminationDelta: number | null;
+  personalityShiftCount: number;
+}
+
+export interface MentoringProgressComparison {
+  hasMentoringData: boolean;
+  mentored: MentoringCohortMetrics;
+  unmentored: MentoringCohortMetrics;
+  byGroup: MentoringGroupProgressSummary[];
+  personalityTransitions: PersonalityTransitionEntry[];
+}
+
 export interface ProgressionDiffReport {
   baselineSaveDate: string;
   latestSaveDate: string;
@@ -230,6 +266,7 @@ export interface ProgressionDiffReport {
   filteredIrrelevantCount: number;
   playerSummaries: PlayerProgressionSummary[];
   mentoringDeterminationJumps: AttributeDeltaEntry[];
+  mentoringProgress: MentoringProgressComparison;
   newgenRadar: YouthIntakeFlag[];
   youthIntakeHighlights: YouthIntakeFlag[];
 }
@@ -352,9 +389,38 @@ function buildShortlistTargetSnapshots(
   return count > 0 ? byUid : undefined;
 }
 
+function buildMentoringGroupSnapshots(
+  mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
+): ProgressionMentoringGroupSnapshot[] | undefined {
+  if (!mentoringGroups || mentoringGroups.length === 0) return undefined;
+  const result: ProgressionMentoringGroupSnapshot[] = [];
+  for (let i = 0; i < mentoringGroups.length; i += 1) {
+    const group = mentoringGroups[i];
+    if (!group || !Array.isArray(group.members)) continue;
+    const members = group.members
+      .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      .map((m) => m.trim().slice(0, 120));
+    if (members.length === 0) continue;
+    const groupNumber =
+      typeof group.groupNumber === 'number' &&
+      Number.isFinite(group.groupNumber) &&
+      group.groupNumber > 0
+        ? Math.round(group.groupNumber)
+        : result.length + 1;
+    const label =
+      typeof group.label === 'string' && group.label.trim()
+        ? group.label.trim().slice(0, 80)
+        : `Group ${groupNumber}`;
+    result.push({ groupNumber, label, members });
+    if (result.length >= 16) break;
+  }
+  return result.length > 0 ? result : undefined;
+}
+
 /**
  * Builds a compact progression snapshot keyed by numeric player `uid`,
- * optionally including visible-only shortlist target market snapshots (zero raw CA/PA).
+ * optionally including visible-only shortlist target market snapshots and
+ * active mentoring groups (zero raw CA/PA).
  */
 export function buildProgressionSnapshot(
   saveDate: string,
@@ -362,6 +428,7 @@ export function buildProgressionSnapshot(
   players: PlayerRecord[],
   capturedAt: string = new Date().toISOString(),
   recruitmentTargets?: readonly RecruitmentTarget[],
+  mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
 ): ProgressionSnapshot {
   const playersByUid: Record<number, PlayerProgressionSnapshot> = {};
 
@@ -380,11 +447,16 @@ export function buildProgressionSnapshot(
       typeof p.potential === 'number' && Number.isFinite(p.potential)
         ? Math.min(5, Math.max(abilityStars ?? 1, p.potential))
         : undefined;
+    const personality =
+      typeof p.personality === 'string' && p.personality.trim()
+        ? p.personality.trim().slice(0, 64)
+        : undefined;
     playersByUid[p.uid] = {
       uid: p.uid,
       name: p.name,
       position: p.position,
       age: p.age,
+      ...(personality ? { personality } : {}),
       abilityStars,
       potentialStars,
       attributes: extractNumericCamelCaseAttributes(p.attributes),
@@ -392,6 +464,7 @@ export function buildProgressionSnapshot(
   }
 
   const shortlistTargets = buildShortlistTargetSnapshots(recruitmentTargets);
+  const normalizedMentoringGroups = buildMentoringGroupSnapshots(mentoringGroups);
 
   return {
     saveDate: saveDate.trim() || 'Unknown Date',
@@ -399,6 +472,7 @@ export function buildProgressionSnapshot(
     capturedAt,
     players: playersByUid,
     ...(shortlistTargets ? { shortlistTargets } : {}),
+    ...(normalizedMentoringGroups ? { mentoringGroups: normalizedMentoringGroups } : {}),
   };
 }
 
@@ -533,6 +607,7 @@ export function captureProgressionSnapshot(
   storage?: StorageLike | null,
   capturedAt?: string,
   recruitmentTargets?: readonly RecruitmentTarget[],
+  mentoringGroups?: readonly ProgressionMentoringGroupSnapshot[],
 ): {
   archive: ProgressionSnapshot[];
   saved: boolean;
@@ -547,6 +622,7 @@ export function captureProgressionSnapshot(
     players,
     capturedAt,
     recruitmentTargets,
+    mentoringGroups,
   );
   if (Object.keys(snapshot.players).length === 0) {
     const existing = loadProgressionArchive(storage);
@@ -626,6 +702,35 @@ export function computeProgressionDiff(
   const latestPlayers = latest.players || {};
   const dnaWeights = loadPersistedClubDnaWeights();
 
+  const normalizeMemberName = (name: string): string => name.trim().toLowerCase();
+  const mentoringGroupByPlayerName = new Map<string, string>();
+  for (const g of baseline.mentoringGroups ?? []) {
+    const label = g.label?.trim() || `Group ${g.groupNumber}`;
+    for (const member of g.members ?? []) {
+      const key = normalizeMemberName(member);
+      if (key) mentoringGroupByPlayerName.set(key, label);
+    }
+  }
+  for (const g of latest.mentoringGroups ?? []) {
+    const label = g.label?.trim() || `Group ${g.groupNumber}`;
+    for (const member of g.members ?? []) {
+      const key = normalizeMemberName(member);
+      if (key) mentoringGroupByPlayerName.set(key, label);
+    }
+  }
+
+  const personalityTransitions: PersonalityTransitionEntry[] = [];
+  const mentoredDeltas: number[] = [];
+  const unmentoredDeltas: number[] = [];
+  let mentoredYoungsterCount = 0;
+  let unmentoredYoungsterCount = 0;
+  let mentoredPersonalityShifts = 0;
+  let unmentoredPersonalityShifts = 0;
+  const groupCohortStats = new Map<
+    string,
+    { youngsterCount: number; detDeltas: number[]; personalityShiftCount: number }
+  >();
+
   for (const latestPlayer of Object.values(latestPlayers)) {
     if (latestPlayer.onTrial) continue;
     const uid = latestPlayer.uid;
@@ -667,6 +772,65 @@ export function computeProgressionDiff(
         pace: latestPlayer.attributes.pace ?? 0,
       });
       continue;
+    }
+
+    const mentoringGroupLabel =
+      mentoringGroupByPlayerName.get(normalizeMemberName(latestPlayer.name)) ??
+      mentoringGroupByPlayerName.get(normalizeMemberName(basePlayer.name)) ??
+      null;
+    const fromDet = basePlayer.attributes?.determination;
+    const toDet = latestPlayer.attributes?.determination;
+    const determinationDelta =
+      typeof fromDet === 'number' &&
+      Number.isFinite(fromDet) &&
+      typeof toDet === 'number' &&
+      Number.isFinite(toDet)
+        ? toDet - fromDet
+        : null;
+
+    const fromPersonality =
+      typeof basePlayer.personality === 'string' ? basePlayer.personality.trim() : '';
+    const toPersonality =
+      typeof latestPlayer.personality === 'string' ? latestPlayer.personality.trim() : '';
+    const personalityChanged =
+      Boolean(fromPersonality) &&
+      Boolean(toPersonality) &&
+      fromPersonality.toLowerCase() !== 'unknown' &&
+      toPersonality.toLowerCase() !== 'unknown' &&
+      fromPersonality.toLowerCase() !== toPersonality.toLowerCase();
+
+    if (personalityChanged) {
+      personalityTransitions.push({
+        uid,
+        playerName: latestPlayer.name,
+        position: latestPlayer.position,
+        age: latestPlayer.age,
+        fromPersonality,
+        toPersonality,
+        mentoringGroupLabel,
+        determinationDelta,
+      });
+    }
+
+    if (latestPlayer.age <= 22) {
+      if (mentoringGroupLabel) {
+        mentoredYoungsterCount += 1;
+        if (determinationDelta !== null) mentoredDeltas.push(determinationDelta);
+        if (personalityChanged) mentoredPersonalityShifts += 1;
+        const entry = groupCohortStats.get(mentoringGroupLabel) ?? {
+          youngsterCount: 0,
+          detDeltas: [],
+          personalityShiftCount: 0,
+        };
+        entry.youngsterCount += 1;
+        if (determinationDelta !== null) entry.detDeltas.push(determinationDelta);
+        if (personalityChanged) entry.personalityShiftCount += 1;
+        groupCohortStats.set(mentoringGroupLabel, entry);
+      } else {
+        unmentoredYoungsterCount += 1;
+        if (determinationDelta !== null) unmentoredDeltas.push(determinationDelta);
+        if (personalityChanged) unmentoredPersonalityShifts += 1;
+      }
     }
 
     const playerDeltas: AttributeDeltaEntry[] = [];
@@ -796,6 +960,57 @@ export function computeProgressionDiff(
       a.playerName.localeCompare(b.playerName),
   );
 
+  personalityTransitions.sort(
+    (a, b) =>
+      Number(Boolean(b.mentoringGroupLabel)) - Number(Boolean(a.mentoringGroupLabel)) ||
+      (b.determinationDelta ?? 0) - (a.determinationDelta ?? 0) ||
+      a.playerName.localeCompare(b.playerName),
+  );
+
+  const summarizeCohort = (
+    youngsterCount: number,
+    deltas: number[],
+    personalityShiftCount: number,
+  ): MentoringCohortMetrics => ({
+    youngsterCount,
+    avgDeterminationDelta:
+      deltas.length > 0
+        ? Number((deltas.reduce((sum, v) => sum + v, 0) / deltas.length).toFixed(2))
+        : null,
+    improvedCount: deltas.filter((v) => v > 0).length,
+    declinedCount: deltas.filter((v) => v < 0).length,
+    personalityShiftCount,
+  });
+
+  const byGroup: MentoringGroupProgressSummary[] = [...groupCohortStats.entries()]
+    .map(([groupLabel, stats]) => ({
+      groupLabel,
+      youngsterCount: stats.youngsterCount,
+      avgDeterminationDelta:
+        stats.detDeltas.length > 0
+          ? Number(
+              (stats.detDeltas.reduce((sum, v) => sum + v, 0) / stats.detDeltas.length).toFixed(2),
+            )
+          : null,
+      personalityShiftCount: stats.personalityShiftCount,
+    }))
+    .sort((a, b) => a.groupLabel.localeCompare(b.groupLabel));
+
+  const mentoringProgress: MentoringProgressComparison = {
+    hasMentoringData:
+      personalityTransitions.length > 0 ||
+      (baseline.mentoringGroups?.length ?? 0) > 0 ||
+      (latest.mentoringGroups?.length ?? 0) > 0,
+    mentored: summarizeCohort(mentoredYoungsterCount, mentoredDeltas, mentoredPersonalityShifts),
+    unmentored: summarizeCohort(
+      unmentoredYoungsterCount,
+      unmentoredDeltas,
+      unmentoredPersonalityShifts,
+    ),
+    byGroup,
+    personalityTransitions,
+  };
+
   return {
     baselineSaveDate: baseline.saveDate,
     latestSaveDate: latest.saveDate,
@@ -805,6 +1020,7 @@ export function computeProgressionDiff(
     filteredIrrelevantCount,
     playerSummaries,
     mentoringDeterminationJumps,
+    mentoringProgress,
     newgenRadar,
     youthIntakeHighlights: newgenRadar.filter((f) => f.isYouthIntakeHighlight),
   };

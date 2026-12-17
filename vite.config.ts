@@ -337,7 +337,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan|crossTabSync))\.ts$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|personalPlaybookMeta|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan|mentoringPlan|crossTabSync))\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -519,7 +519,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx|utils[\\/]fmfSetPieceExporter\.ts)$/.test(
                       moduleId,
                     )
                   ) {

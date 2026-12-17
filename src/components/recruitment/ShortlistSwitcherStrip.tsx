@@ -12,9 +12,11 @@ import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
 
 export const IN_GAME_SHORTLIST_ID = '__in_game__';
+export const EXPIRING_MARKET_LIST_ID = '__expiring_market__';
 
 export interface ShortlistSwitcherStripProps {
   inGameCount: number;
+  expiringMarketCount?: number;
   shortlists: readonly ShortlistRecord[];
   activeListId: string;
   onSelectList: (listId: string) => void;
@@ -24,6 +26,7 @@ export interface ShortlistSwitcherStripProps {
 
 export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   inGameCount,
+  expiringMarketCount = 0,
   shortlists,
   activeListId,
   onSelectList,
@@ -62,6 +65,19 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
           }`}
         >
           <span>In-Game Shortlist ({inGameCount})</span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={activeListId === EXPIRING_MARKET_LIST_ID}
+          onClick={() => onSelectList(EXPIRING_MARKET_LIST_ID)}
+          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+            activeListId === EXPIRING_MARKET_LIST_ID
+              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+              : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+          }`}
+        >
+          <span>Expiring Market ({expiringMarketCount})</span>
         </button>
 
         {shortlists.map((list) => {

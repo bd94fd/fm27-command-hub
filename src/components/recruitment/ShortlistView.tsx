@@ -43,6 +43,7 @@ import {
   buildTrackedTargetKeySet,
   computeShortlistRoleFitMaps,
   countActiveShortlistAdvancedFilters,
+  countShortlistBosman6m,
   countShortlistQuickFilters,
   EMPTY_SHORTLIST_NUMERIC_RANGES,
   findShortlistNearMisses,
@@ -98,7 +99,11 @@ import type { StorageWriteResult } from '../../utils/browserStorage';
 import { useRowSelection } from '../../hooks/useRowSelection';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { BulkSelectionBar } from '../BulkSelectionBar';
-import { IN_GAME_SHORTLIST_ID, ShortlistSwitcherStrip } from './ShortlistSwitcherStrip';
+import {
+  EXPIRING_MARKET_LIST_ID,
+  IN_GAME_SHORTLIST_ID,
+  ShortlistSwitcherStrip,
+} from './ShortlistSwitcherStrip';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
 import type { ShortlistDrilldownState } from './recruitmentTypes';
 
@@ -108,6 +113,7 @@ const SHORTLIST_TIER_LABELS: Record<ShortlistFilterKey, string> = {
   ALL: 'All',
   direct_xi_upgrade: 'Upgrades for XI',
   FREE_AGENT: 'Free Agents',
+  BOSMAN_6M: 'Bosman ≤6m',
   EXPIRING_12M: 'Expiring ≤12m',
   ACTIONABLE: 'Budget-Ready',
   LOAN: 'Loans',
@@ -126,6 +132,7 @@ interface ShortlistViewProps {
   players?: PlayerRecord[];
   cases?: RecruitmentCase[];
   clubName?: string;
+  fastSync?: boolean;
   onUpdateCase?: (id: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase?: (id: string) => void;
   onCreateShortlist?: (
@@ -250,6 +257,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   players = EMPTY_PLAYERS,
   cases = EMPTY_CASES,
   clubName,
+  fastSync = false,
   onUpdateCase,
   onDeleteCase,
   onCreateShortlist,
@@ -599,11 +607,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     [compareTrayTargets],
   );
 
+  const inGameItems = useMemo(
+    () => shortlistAudit.items.filter((item) => item.target.shortlistOrigin !== 'save_market_scan'),
+    [shortlistAudit.items],
+  );
+  const marketScanItems = useMemo(
+    () => shortlistAudit.items.filter((item) => item.target.shortlistOrigin === 'save_market_scan'),
+    [shortlistAudit.items],
+  );
+
   const activeCustomShortlist = useMemo(
     () => shortlists.find((list) => list.id === activeListId) ?? null,
     [shortlists, activeListId],
   );
-  const effectiveListId = activeCustomShortlist ? activeCustomShortlist.id : IN_GAME_SHORTLIST_ID;
+  const effectiveListId = activeCustomShortlist
+    ? activeCustomShortlist.id
+    : activeListId === EXPIRING_MARKET_LIST_ID
+      ? EXPIRING_MARKET_LIST_ID
+      : IN_GAME_SHORTLIST_ID;
+  const isExpiringMarketView = effectiveListId === EXPIRING_MARKET_LIST_ID;
+  const activeSourceItems = isExpiringMarketView ? marketScanItems : inGameItems;
 
   const roleFitCustomPlayers = activeCustomShortlist ? players : EMPTY_PLAYERS;
   const roleFitMaps = useMemo(
@@ -618,6 +641,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const handleSelectList = (nextListId: string) => {
     setActiveListId(nextListId);
+    if (nextListId !== EXPIRING_MARKET_LIST_ID && tierFilter === 'BOSMAN_6M') {
+      setTierFilter('ALL');
+    }
     setSearch('');
     selection.clear();
   };
@@ -732,18 +758,18 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const hiddenInGameCount = useMemo(() => {
     let count = 0;
-    for (const item of shortlistAudit.items) {
+    for (const item of activeSourceItems) {
       const quote = agentQuotes[String(item.target.uid)] ?? null;
       if (isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
         count += 1;
       }
     }
     return count;
-  }, [shortlistAudit.items, agentQuotes]);
+  }, [activeSourceItems, agentQuotes]);
 
   const filteredItems = useMemo(() => {
     const normalizedSearch = normalizeShortlistSearchQuery(deferredSearch);
-    const matching = shortlistAudit.items.filter((item) => {
+    const matching = activeSourceItems.filter((item) => {
       const quote = agentQuotes[String(item.target.uid)] ?? null;
       if (!showUnavailableTargets && isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
         return false;
@@ -762,7 +788,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     });
     return sortShortlistItems(matching, sortBy, sortDir);
   }, [
-    shortlistAudit.items,
+    activeSourceItems,
     agentQuotes,
     showUnavailableTargets,
     tierFilter,
@@ -779,7 +805,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const nearMisses = useMemo(
     () =>
       findShortlistNearMisses({
-        allItems: shortlistAudit.items,
+        allItems: activeSourceItems,
         matchedItems: filteredItems,
         tierFilter,
         posFilter,
@@ -794,7 +820,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         limit: 3,
       }),
     [
-      shortlistAudit.items,
+      activeSourceItems,
       filteredItems,
       tierFilter,
       posFilter,
@@ -842,42 +868,85 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   );
 
   const quickCounts = useMemo(
-    () => countShortlistQuickFilters(shortlistAudit.items),
-    [shortlistAudit.items],
+    () => ({
+      ...countShortlistQuickFilters(activeSourceItems),
+      bosman6m: countShortlistBosman6m(activeSourceItems),
+    }),
+    [activeSourceItems],
   );
 
-  const shortlistChips = useMemo(
-    () =>
-      [
-        { id: 'ALL' as const, label: `All (${shortlistAudit.items.length})` },
-        {
-          id: 'direct_xi_upgrade' as const,
-          label: `Upgrades for XI (${shortlistAudit.directUpgrades.length})`,
-        },
-        { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
-        { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
-        { id: 'ACTIONABLE' as const, label: `Budget-Ready (${shortlistAudit.actionableCount})` },
-        { id: 'LOAN' as const, label: `Loans (${shortlistAudit.loanViableTargets.length})` },
-        {
-          id: 'fills_gap_now' as const,
-          label: `Fills Gap (${shortlistAudit.gapFillersNow.length})`,
-        },
-        {
-          id: 'cheaper_squad_upgrade' as const,
-          label: `Cheaper (${shortlistAudit.cheaperBackups.length})`,
-        },
-        {
-          id: 'future_succession' as const,
-          label: `Future U23 (${shortlistAudit.futureSuccessors.length})`,
-        },
-        {
-          id: 'monitor_budget_blocked' as const,
-          label: `Blocked (${shortlistAudit.budgetBlocked.length})`,
-        },
-        { id: 'PINNED' as const, label: `★ Pinned (${trackedTargets.length})` },
-      ] as const,
-    [shortlistAudit, quickCounts, trackedTargets.length],
-  );
+  const activeTierCounts = useMemo(() => {
+    let directUpgrades = 0;
+    let actionable = 0;
+    let loans = 0;
+    let gapFillers = 0;
+    let cheaperBackups = 0;
+    let futureSuccessors = 0;
+    let budgetBlocked = 0;
+    let pinned = 0;
+    for (const item of activeSourceItems) {
+      if (item.tier === 'direct_xi_upgrade') directUpgrades += 1;
+      else if (item.tier === 'fills_gap_now') gapFillers += 1;
+      else if (item.tier === 'cheaper_squad_upgrade') cheaperBackups += 1;
+      else if (item.tier === 'future_succession') futureSuccessors += 1;
+      else if (item.tier === 'monitor_budget_blocked') budgetBlocked += 1;
+      if (item.isActionable) actionable += 1;
+      if (item.budget.dealRoute === 'loan_option') loans += 1;
+      if (isScoutTargetTrackedInSet(trackedTargetKeys, item.target)) pinned += 1;
+    }
+    return {
+      directUpgrades,
+      actionable,
+      loans,
+      gapFillers,
+      cheaperBackups,
+      futureSuccessors,
+      budgetBlocked,
+      pinned,
+    };
+  }, [activeSourceItems, trackedTargetKeys]);
+
+  const shortlistChips = useMemo(() => {
+    const baseChips: Array<{ id: ShortlistFilterKey; label: string }> = [
+      { id: 'ALL', label: `All (${activeSourceItems.length})` },
+      ...(isExpiringMarketView
+        ? [
+            { id: 'BOSMAN_6M' as const, label: `Bosman ≤6m (${quickCounts.bosman6m})` },
+            { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
+            { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
+            {
+              id: 'direct_xi_upgrade' as const,
+              label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
+            },
+            { id: 'ACTIONABLE' as const, label: `Budget-Ready (${activeTierCounts.actionable})` },
+          ]
+        : [
+            {
+              id: 'direct_xi_upgrade' as const,
+              label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
+            },
+            { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
+            { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
+            { id: 'ACTIONABLE' as const, label: `Budget-Ready (${activeTierCounts.actionable})` },
+            { id: 'LOAN' as const, label: `Loans (${activeTierCounts.loans})` },
+          ]),
+      { id: 'fills_gap_now', label: `Fills Gap (${activeTierCounts.gapFillers})` },
+      { id: 'cheaper_squad_upgrade', label: `Cheaper (${activeTierCounts.cheaperBackups})` },
+      { id: 'future_succession', label: `Future U23 (${activeTierCounts.futureSuccessors})` },
+      { id: 'monitor_budget_blocked', label: `Blocked (${activeTierCounts.budgetBlocked})` },
+      {
+        id: 'PINNED',
+        label: `★ Pinned (${isExpiringMarketView ? activeTierCounts.pinned : trackedTargets.length})`,
+      },
+    ];
+    return baseChips;
+  }, [
+    activeSourceItems.length,
+    isExpiringMarketView,
+    quickCounts,
+    activeTierCounts,
+    trackedTargets.length,
+  ]);
 
   const selectedInGameItems = useMemo(
     () => filteredItems.filter((item) => selection.selectedIds.has(adviceSelectionKey(item))),
@@ -911,7 +980,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     if (rows.length === 0) return;
     const csv = buildShortlistCsv(rows);
     const filename = buildSluggedCsvFileName(
-      'fm27-shortlist',
+      isExpiringMarketView ? 'fm27-expiring-market' : 'fm27-shortlist',
       activeCustomShortlist ? activeCustomShortlist.name : clubName,
     );
     if (downloadTextFile(filename, csv)) {
@@ -936,7 +1005,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     if (rows.length === 0) return;
     const csv = buildShortlistCsv(rows);
     const filename = buildSluggedCsvFileName(
-      'fm27-shortlist-selected',
+      isExpiringMarketView ? 'fm27-expiring-market-selected' : 'fm27-shortlist-selected',
       activeCustomShortlist ? activeCustomShortlist.name : clubName,
     );
     if (downloadTextFile(filename, csv)) {
@@ -1036,7 +1105,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     <div className="space-y-3">
       {/* Custom Shortlist Switcher Strip */}
       <ShortlistSwitcherStrip
-        inGameCount={shortlistAudit.items.length}
+        inGameCount={inGameItems.length}
+        expiringMarketCount={marketScanItems.length}
         shortlists={shortlists}
         activeListId={effectiveListId}
         onSelectList={handleSelectList}
@@ -1059,7 +1129,27 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
                 {activeCustomShortlist.description ||
-                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Squad table, or Player Detail modal.'}
+                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Expiring Market, Squad table, or Player Detail modal.'}
+              </p>
+            </>
+          ) : isExpiringMarketView ? (
+            <>
+              <SectionHeading
+                level={2}
+                scale="section"
+                className="text-white flex flex-wrap items-center gap-2"
+              >
+                <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                Expiring Market ({marketScanItems.length})
+                {activeTierCounts.actionable > 0 && (
+                  <StatusBadge tone="positive" className="font-mono">
+                    {activeTierCounts.actionable} Budget-Ready Moves
+                  </StatusBadge>
+                )}
+              </SectionHeading>
+              <p className="type-body text-slate-400 mt-1">
+                Bounded whole-save scan from your .fm file · Relative stars &amp; visible attributes
+                only
               </p>
             </>
           ) : (
@@ -1070,10 +1160,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 className="text-white flex flex-wrap items-center gap-1.5"
               >
                 <Bookmark className="h-4 w-4 text-emerald-400" />
-                Your In-Game FM27 Shortlist ({shortlistAudit.items.length})
-                {shortlistAudit.actionableCount > 0 && (
+                Your In-Game FM27 Shortlist ({inGameItems.length})
+                {activeTierCounts.actionable > 0 && (
                   <StatusBadge tone="positive" className="font-mono">
-                    {shortlistAudit.actionableCount} Budget-Ready Moves
+                    {activeTierCounts.actionable} Budget-Ready Moves
                   </StatusBadge>
                 )}
               </SectionHeading>
@@ -1138,7 +1228,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           ) : (
             <button
               type="button"
-              disabled={shortlistAudit.items.length === 0 || !onAskAnalyst}
+              disabled={activeSourceItems.length === 0 || !onAskAnalyst}
               onClick={handleAskAnalystCompareShortlist}
               className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
             >
@@ -1614,7 +1704,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       ) : (
         <>
           {/* Unified Compact Toolbar: Search + Position + Filters + Sort + Single-Row Scrollable Tier Chips */}
-          {shortlistAudit.items.length > 0 && (
+          {activeSourceItems.length > 0 && (
             <div className="surface-elevated rounded-xl p-3 space-y-2">
               <CompactListToolbar
                 search={search}
@@ -1740,17 +1830,49 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           )}
 
           {/* Empty State or Cards */}
-          {shortlistAudit.items.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
-              <div className="text-sm font-bold text-slate-200">
-                No In-Game Shortlist Players Found in This Save
+          {activeSourceItems.length === 0 ? (
+            isExpiringMarketView ? (
+              fastSync ? (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-center space-y-2 text-xs text-slate-200"
+                >
+                  <div className="flex justify-center">
+                    <StatusBadge tone="warning">Fast Sync Active</StatusBadge>
+                  </div>
+                  <div className="text-sm font-bold text-slate-100">
+                    Expiring Market Scan Requires Full Sync
+                  </div>
+                  <p className="max-w-lg mx-auto text-slate-300">
+                    Fast Sync skips the whole-save expiring-contract scan to protect mobile RAM and
+                    load speed. Re-import your .fm save with Full Sync enabled in Hub to populate
+                    external free agents and expiring contracts. Your In-Game Shortlist remains
+                    available.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-2 text-xs text-slate-400">
+                  <div className="text-sm font-bold text-slate-200">
+                    No Expiring Market Targets Found in This Save
+                  </div>
+                  <p className="max-w-md mx-auto">
+                    Import an .fm save with Full Sync enabled in Hub to run a bounded scan for
+                    external free agents and players whose contracts expire within 12 months.
+                  </p>
+                </div>
+              )
+            ) : (
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
+                <div className="text-sm font-bold text-slate-200">
+                  No In-Game Shortlist Players Found in This Save
+                </div>
+                <p className="max-w-md mx-auto">
+                  Add players to your Shortlist in Football Manager 27, save your game, and drop the
+                  updated .fm file in the Hub tab — or click Import Scouting View above to load an
+                  exported FM27 scouting table (.html, .csv, or .rtf).
+                </p>
               </div>
-              <p className="max-w-md mx-auto">
-                Add players to your Shortlist in Football Manager 27, save your game, and drop the
-                updated .fm file in the Hub tab — or click Import Scouting View above to load an
-                exported FM27 scouting table (.html, .csv, or .rtf).
-              </p>
-            </div>
+            )
           ) : filteredItems.length === 0 ? (
             !showUnavailableTargets && hiddenInGameCount > 0 && !hasAnyActiveFilter ? (
               <FilteredEmptyState

@@ -5,6 +5,8 @@ import {
   computeFm27EngineMetrics,
   buildDynamicSetPieceRoutines,
   buildDynamicTrainingSchedule,
+  pickBestPenaltyTaker,
+  rankPenaltyTakers,
 } from './fmSyncEngine';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 
@@ -187,7 +189,26 @@ test('buildDynamicSetPieceRoutines and buildDynamicTrainingSchedule compute rank
   assert.equal(setPieces.leftFootTakers[0].name, 'Left Foot Playmaker');
   assert.equal(setPieces.rightFootTakers[0].name, 'Right Foot Creator');
   assert.equal(setPieces.recoveryDefenders[0].name, 'Speed LB');
-  assert.equal(setPieces.routines.length, 3);
+  assert.equal(setPieces.routines.length, 11);
+  assert.equal(new Set(setPieces.routines.map((r) => r.category)).size, 10);
+  assert.ok(setPieces.directFreeKickTakers.length > 0);
+  assert.ok(setPieces.wideFreeKickTakers.length > 0);
+  assert.ok(setPieces.longThrowTakers.length > 0);
+  assert.ok(setPieces.defensiveMarkers.length > 0);
+  assert.ok(setPieces.penaltyTakers.length > 0);
+
+  // Shared penalty taker helper matches Set Pieces penalty ladder
+  const bestPen = pickBestPenaltyTaker(squad);
+  assert.equal(bestPen?.name, setPieces.penaltyTakers[0].name);
+  assert.equal(rankPenaltyTakers([]).length, 0);
+  assert.equal(pickBestPenaltyTaker([]), null);
+
+  // Zero raw CA/PA in any generated routine text
+  const serialized = JSON.stringify(setPieces);
+  assert.doesNotMatch(
+    serialized,
+    /\b(?:current_ability|potential_ability|raw CA|raw PA|CA\/PA)\b/i,
+  );
 
   const schedule = buildDynamicTrainingSchedule('24/10/2027', [
     {
