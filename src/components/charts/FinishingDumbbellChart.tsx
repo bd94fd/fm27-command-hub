@@ -8,6 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerRecord } from '../../types/fm27';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
 import {
@@ -69,9 +70,9 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Finishing &amp; Creativity Dumbbells
-            </h3>
+            </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400">

@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerRecord } from '../../types/fm27';
 import {
   buildThreeTierSquadDepth,
@@ -78,9 +79,9 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               3-Tier Squad Depth Verdicts
-            </h3>
+            </SectionHeading>
             <MetricInfoPopover metricId="three_tier_depth" />
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{depth.headline}</p>

@@ -102,7 +102,7 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <div className="flex items-center gap-1.5">
             <SlidersHorizontal className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
-            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-slate-100">
               {readOnly ? 'Team Instructions · Save Tactic (Read-Only)' : 'Team Instructions'}
             </SectionHeading>
             {!readOnly && (

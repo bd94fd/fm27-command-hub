@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { KpiStrip, KpiTile } from '../KpiTile';
+import { SectionHeading } from '../ui/SectionHeading';
 import {
   AttributeRadarChart,
   PlayerProgressionSparkline,
@@ -73,10 +74,14 @@ export function EngineTab({
       {/* Role-Personalised Verdict Banner (R136) */}
       <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3 sm:p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 text-2xs font-mono font-bold uppercase tracking-wider text-emerald-300">
+          <SectionHeading
+            level={3}
+            scale="eyebrow"
+            className="inline-flex items-center gap-1.5 text-emerald-300"
+          >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>Role Profile · {roleProfile.roleLabel}</span>
-          </div>
+          </SectionHeading>
           <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-2xs font-mono font-semibold text-emerald-200">
             {roleProfile.positionGroup}
           </span>
@@ -202,7 +207,9 @@ export function EngineTab({
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex flex-col items-center justify-center space-y-2 min-w-0">
             <div className="w-full flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-bold text-slate-200">6-Axis Comparison Radar</div>
+              <SectionHeading level={3} scale="eyebrow" className="text-slate-200">
+                6-Axis Comparison Radar
+              </SectionHeading>
               {compareCandidates.length > 0 && (
                 <select
                   value={comparePlayerId}

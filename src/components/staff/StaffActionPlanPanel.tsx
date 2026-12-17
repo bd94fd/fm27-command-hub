@@ -14,6 +14,7 @@ import type { StaffActionPlan } from '../../utils/staffActionPlan';
 import { formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { formatStars } from '../../utils/staffRatings';
 import { useCurrency } from '../../context/CurrencyContext';
+import { SectionHeading } from '../ui/SectionHeading';
 
 export interface StaffActionPlanPanelProps {
   plan: StaffActionPlan;
@@ -43,11 +44,13 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
     plan.payrollWatch.length > 0;
 
   const planLabel = (
-    <div className="flex items-center gap-1.5 min-w-0">
-      <Wrench className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-      <h2 className="text-xs font-bold text-white whitespace-nowrap">Backroom Action Plan</h2>
+    <div className="flex items-center gap-2 min-w-0">
+      <Wrench className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+      <SectionHeading level={2} scale="card" className="text-white whitespace-nowrap">
+        Backroom Action Plan
+      </SectionHeading>
       {plan.totalActionCount > 0 && (
-        <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 font-mono type-meta font-bold text-amber-300 tabular-nums shrink-0">
+        <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 font-mono type-meta font-bold text-amber-300 tabular-nums shrink-0">
           {plan.totalActionCount}
         </span>
       )}
@@ -57,13 +60,12 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
   return (
     <section
       aria-label="Backroom Staff Action Plan"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 space-y-2.5"
+      className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 space-y-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {leadingSummary ? <div className="min-w-0 flex-1">{leadingSummary}</div> : planLabel}
+        {planLabel}
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {leadingSummary && planLabel}
+        <div className="flex items-center gap-2 shrink-0">
           {hasCards && (
             <button
               type="button"
@@ -79,14 +81,18 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             <button
               type="button"
               onClick={() => onAskAnalyst(plan.analystPrompt)}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 px-2.5 sm:px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Ask Analyst</span>
             </button>
           )}
         </div>
       </div>
+
+      {leadingSummary && (
+        <div className="pt-2 border-t border-slate-800/80 min-w-0">{leadingSummary}</div>
+      )}
 
       {hasCards && expanded && (
         <div className="space-y-2.5 pt-1 border-t border-slate-800/80">

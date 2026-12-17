@@ -4,6 +4,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
   BookOpen,
@@ -53,9 +54,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Users className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
               Mentoring Group Optimiser
-            </h3>
+            </SectionHeading>
             <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 text-2xs font-semibold text-slate-300">
               Visible Personality &amp; Stars Only
             </span>

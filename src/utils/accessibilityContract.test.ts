@@ -637,17 +637,13 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/Fm27BinaryCalibrationLab.tsx': 9,
     'src/components/KnowledgeBasePanel.tsx': 3,
     'src/components/LastMatchTacticBlueprintCard.tsx': 1,
-    'src/components/MatchPrepCard.tsx': 1,
     'src/components/MatchdayCompanionView.tsx': 1,
-    'src/components/MentoringOptimizerCard.tsx': 1,
     'src/components/MetricInfoPopover.tsx': 2,
     'src/components/MobileMoreSheet.tsx': 3,
     'src/components/PlayVsInstructionsCard.tsx': 1,
     'src/components/PlayerDetailModal.tsx': 1,
     'src/components/SaveCompatibilityPanel.tsx': 1,
-    'src/components/SaveSnapshotDiffPanel.tsx': 1,
     'src/components/ScoutTargetDetailModal.tsx': 1,
-    'src/components/SeasonRecapAwardsCard.tsx': 1,
     'src/components/SetPiecesAndTraining.tsx': 2,
     'src/components/ShareReportModal.tsx': 5,
     'src/components/SharedReportView.tsx': 4,
@@ -656,20 +652,11 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/analyst/AnalystLevelPicker.tsx': 2,
     'src/components/analyst/NextMatchBriefingCard.tsx': 1,
     'src/components/calibration/CalibrationGovernanceTab.tsx': 4,
-    'src/components/charts/AgeMinutesCurveChart.tsx': 1,
-    'src/components/charts/FinishingDumbbellChart.tsx': 1,
-    'src/components/charts/PitchZoneHeatmap.tsx': 1,
-    'src/components/charts/PressingLeadersCard.tsx': 1,
-    'src/components/charts/SquadScatterAndPlannerCharts.tsx': 2,
-    'src/components/charts/WageValueAndPulseCharts.tsx': 1,
     'src/components/meta/MetaRatingBadge.tsx': 5,
     'src/components/mobile/QuickCompareSheet.tsx': 2,
     'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
     'src/components/playbook/PersonalPlaybookManager.tsx': 2,
-    'src/components/player-detail/AttributesTab.tsx': 4,
-    'src/components/player-detail/ContractTab.tsx': 4,
     'src/components/player-detail/OverviewTab.tsx': 1,
-    'src/components/player-detail/RolesTab.tsx': 3,
     'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
     'src/components/recruitment/FilteredEmptyState.tsx': 1,
     'src/components/recruitment/PositionalDepthView.tsx': 1,
@@ -677,10 +664,6 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/shell/AppHeader.tsx': 1,
     'src/components/shell/MobileClubHome.tsx': 2,
     'src/components/squad/SquadCompareView.tsx': 1,
-    'src/components/squad/SquadDepthVerdictCard.tsx': 1,
-    'src/components/squad/SquadProgressionView.tsx': 3,
-    'src/components/squad/SquadTrainingView.tsx': 2,
-    'src/components/staff/StaffActionPlanPanel.tsx': 1,
     'src/components/staff/StaffOrgChartView.tsx': 2,
   };
 
@@ -880,4 +863,75 @@ test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and Analyst
   assert.match(composer, /roleMode:\s*'menu'/);
   assert.match(composer, /ref=\{attachMenuRef\}/);
   assert.match(composer, /tabIndex=\{-1\}/);
+});
+
+test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and HeadToHeadPanel adopt SectionHeading with valid hierarchy and E2E heading-order gate', () => {
+  // Tactics Team Instructions promoted to level={2}
+  const teamInstructions = read('src/components/pitch/PresetTeamInstructionsEditor.tsx');
+  assert.match(teamInstructions, /<SectionHeading\s+level=\{2\}\s+scale="card"/);
+  assert.doesNotMatch(teamInstructions, /<SectionHeading\s+level=\{3\}/);
+
+  // Backroom Action Plan promoted to level={2} scale="card" (15px desktop / 14px mobile)
+  const staffPlan = read('src/components/staff/StaffActionPlanPanel.tsx');
+  assert.match(staffPlan, /<SectionHeading\s+level=\{2\}\s+scale="card"/);
+  assert.doesNotMatch(staffPlan, /<h2\b/);
+
+  // Squad Training sibling cards share uniform SectionHeading level={2} scale="card"
+  for (const rel of [
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/squad/SquadTrainingView.tsx',
+    'src/components/squad/SquadProgressionView.tsx',
+    'src/components/SeasonRecapAwardsCard.tsx',
+    'src/components/SaveSnapshotDiffPanel.tsx',
+    'src/components/charts/PitchZoneHeatmap.tsx',
+    'src/components/charts/FinishingDumbbellChart.tsx',
+    'src/components/charts/PressingLeadersCard.tsx',
+    'src/components/charts/AgeMinutesCurveChart.tsx',
+    'src/components/charts/WageValueAndPulseCharts.tsx',
+    'src/components/charts/SquadScatterAndPlannerCharts.tsx',
+    'src/components/squad/SquadDepthVerdictCard.tsx',
+  ]) {
+    const src = read(rel);
+    assert.match(
+      src,
+      /<SectionHeading\s+level=\{2\}\s+scale="card"/,
+      `Expected level=2 card SectionHeading in ${rel}`,
+    );
+    assert.doesNotMatch(src, /<h[1-4]\b/, `Expected zero raw headings in ${rel}`);
+  }
+
+  // MatchPrepCard uses SectionHeading level={2} scale="section"
+  const matchPrep = read('src/components/MatchPrepCard.tsx');
+  assert.match(matchPrep, /<SectionHeading[\s\S]{0,60}level=\{2\}[\s\S]{0,60}scale="section"/);
+  assert.doesNotMatch(matchPrep, /<h[1-4]\b/);
+
+  // PlayerDetailModal tabs use SectionHeading level={3} under modal h2
+  for (const rel of [
+    'src/components/player-detail/AttributesTab.tsx',
+    'src/components/player-detail/RolesTab.tsx',
+    'src/components/player-detail/ContractTab.tsx',
+    'src/components/player-detail/EngineTab.tsx',
+  ]) {
+    const src = read(rel);
+    assert.match(
+      src,
+      /<SectionHeading[\s\S]{0,40}level=\{3\}/,
+      `Expected level=3 SectionHeading in ${rel}`,
+    );
+    assert.doesNotMatch(src, /<h[1-4]\b/, `Expected zero raw headings in ${rel}`);
+  }
+
+  // HeadToHeadPanel exposes semantic SectionHeading titles (default level 3, level 2 in SquadCompareView)
+  const h2h = read('src/components/HeadToHeadPanel.tsx');
+  assert.match(h2h, /headingLevel\?:\s*2\s*\|\s*3/);
+  assert.match(h2h, /level:\s*2,\s*scale:\s*'card'/);
+  assert.match(h2h, /<SectionHeading\s+\{\.\.\.headingProps\}/);
+  const compareView = read('src/components/squad/SquadCompareView.tsx');
+  assert.match(compareView, /<HeadToHeadPanel[\s\S]{0,120}headingLevel=\{2\}/);
+
+  // Audit & E2E scripts enforce axe-core heading-order rule
+  const a11yAudit = read('scripts/a11y-audit.mjs');
+  assert.match(a11yAudit, /heading-order/);
+  const e2eSeeded = read('scripts/e2e-seeded.mjs');
+  assert.match(e2eSeeded, /heading-order/);
 });

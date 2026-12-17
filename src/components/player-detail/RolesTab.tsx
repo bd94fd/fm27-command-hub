@@ -4,6 +4,7 @@
  */
 
 import { pitchBadgeClass, tierBadgeClass } from '../../utils/playerDetailFormat';
+import { SectionHeading } from '../ui/SectionHeading';
 import { PITCH_ROWS, getPositionScore } from '../../utils/pitchFamiliarity';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type { PlayerRecord } from '../../types/fm27';
@@ -24,7 +25,9 @@ function RoleList({
 }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2.5">
-      <h4 className={`text-xs font-bold uppercase tracking-wider ${accent}`}>{title}</h4>
+      <SectionHeading level={3} scale="eyebrow" className={accent}>
+        {title}
+      </SectionHeading>
       <div className="space-y-1.5">
         {roles.map((r) => (
           <div
@@ -50,9 +53,9 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
       <div className="rounded-xl border border-emerald-900/50 bg-gradient-to-b from-emerald-950/40 to-slate-950 p-3.5 sm:p-4 space-y-3">
-        <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-300 text-center">
+        <SectionHeading level={3} scale="eyebrow" className="text-emerald-300 text-center">
           FM27 Positional Familiarity Map
-        </h4>
+        </SectionHeading>
         <div className="space-y-2.5">
           {PITCH_ROWS.map((row, rIdx) => (
             <div key={rIdx} className="flex items-center justify-center gap-2 sm:gap-3">
@@ -91,9 +94,9 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
         />
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-1.5">
             Scout &amp; Tactical Notes
-          </h4>
+          </SectionHeading>
           <p className="text-xs text-slate-300 leading-relaxed">
             {player.notes || 'Synced directly from FM27 save.'}
           </p>

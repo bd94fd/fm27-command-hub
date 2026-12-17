@@ -11,6 +11,7 @@ import React, { useMemo, useState } from 'react';
 import { Activity, Calendar, ChevronLeft, ChevronRight, RotateCcw, Upload } from 'lucide-react';
 import { EmptyStatePanel } from '../EmptyStatePanel';
 import { StatusBanner } from '../StatusBanner';
+import { SectionHeading } from '../ui/SectionHeading';
 import { EMPTY_STATES } from '../../utils/emptyStateCopy';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27GuidanceRegistry';
 import type { PlayerRecord } from '../../types/fm27';
@@ -175,9 +176,13 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
             <Calendar className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+                <SectionHeading
+                  level={2}
+                  scale="card"
+                  className="text-slate-900 dark:text-slate-100"
+                >
                   7-Day Training Planner &amp; Recovery ({saveDate})
-                </h3>
+                </SectionHeading>
                 {importedSchedule && (
                   <span className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 text-2xs font-semibold text-emerald-700 dark:text-emerald-300">
                     Saved to Campaign
@@ -420,9 +425,9 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-slate-100">
               FM27 Tactical Effectiveness — 4-Pillar Training Guide
-            </h3>
+            </SectionHeading>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Target your weakest Tactical Effectiveness pillar each week to raise matchday
               execution.

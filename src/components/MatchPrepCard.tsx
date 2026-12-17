@@ -5,6 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { EmptyStatePanel } from './EmptyStatePanel';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   EMPTY_STATES,
   PARTIAL_IMPORT_EMPTY_STATES,
@@ -389,7 +390,11 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               Matchday Prep Card
             </span>
           </div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+          <SectionHeading
+            level={2}
+            scale="section"
+            className="text-slate-900 dark:text-slate-100 mt-0.5"
+          >
             {nextFixtureObj ? (
               <>
                 {clubName && clubName !== '--' ? clubName : 'Managed Club'} vs{' '}
@@ -401,7 +406,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             ) : (
               'Next Fixture: -- (No upcoming fixture in save)'
             )}
-          </h3>
+          </SectionHeading>
           {nextFixtureObj && (
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
               {nextFixtureObj.dateDmy || nextFixtureObj.dateIso || '--'} ·{' '}

@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIsMobileViewport } from './useIsMobileViewport';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
 import {
   bindRegistrationUpdateListeners,
@@ -115,16 +116,17 @@ export function shouldShowUpdatePrompt(
 }
 
 /**
- * Shows the install banner on Android Chrome (native prompt) or iOS Safari (manual tip)
- * only when not already installed and not dismissed by the user.
+ * Shows the floating mobile install banner on compact viewports for Android Chrome
+ * (native prompt) or iOS Safari (manual tip) only when not already installed and not dismissed.
  */
 export function shouldShowInstallBanner(options: {
   isInstalled: boolean;
   dismissed: boolean;
   hasNativePrompt: boolean;
   isIosSafari: boolean;
+  isCompactViewport: boolean;
 }): boolean {
-  if (options.isInstalled || options.dismissed) return false;
+  if (!options.isCompactViewport || options.isInstalled || options.dismissed) return false;
   return options.hasNativePrompt || options.isIosSafari;
 }
 
@@ -166,6 +168,7 @@ export interface PwaLifecycleState {
 
 export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleState {
   const isBusy = Boolean(options?.isBusy);
+  const isCompactViewport = useIsMobileViewport('compact');
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
@@ -455,6 +458,7 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     dismissed: installDismissed,
     hasNativePrompt: Boolean(deferredPrompt),
     isIosSafari,
+    isCompactViewport,
   });
 
   return {
