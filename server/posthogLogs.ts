@@ -15,6 +15,7 @@ import { SeverityNumber } from '@opentelemetry/api-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs';
+import { resolveServerPostHogConfig } from './config.ts';
 
 export type PostHogLogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type PostHogLogAttributes = Record<string, string | number | boolean>;
@@ -80,9 +81,8 @@ function getPostHogLogger(): PostHogLoggerLike | null {
   if (logger !== undefined) return logger;
   try {
     const env = runtimeDeps.env ?? process.env;
-    const token = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim();
-    const host = (env.POSTHOG_HOST || env.VITE_POSTHOG_HOST || '').trim();
-    if (!token || !host) {
+    const { apiKey: token, host } = resolveServerPostHogConfig(env);
+    if (!token) {
       logger = null;
       return null;
     }

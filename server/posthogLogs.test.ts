@@ -127,4 +127,52 @@ describe('posthogLogs', () => {
     });
     assert.doesNotThrow(() => emitPostHogLog('info', 'Should not throw'));
   });
+
+  test('emitPostHogLog resolves the same normalized EU host as server/config.ts when host is unset or has trailing slashes', () => {
+    const createdOptions: Array<{ token: string; host: string; environment: string }> = [];
+
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_eu_only_key',
+        NODE_ENV: 'production',
+      },
+      createProvider: (options) => {
+        createdOptions.push(options);
+        return {
+          getLogger: () => ({ emit: () => {} }),
+          shutdown: async () => {},
+        };
+      },
+    });
+    emitPostHogLog('info', 'Default EU host check');
+
+    configurePostHogLogsForTests({
+      env: {
+        POSTHOG_API_KEY: 'phc_eu_only_key',
+        POSTHOG_HOST: ' https://eu.i.posthog.com/// ',
+        NODE_ENV: 'production',
+      },
+      createProvider: (options) => {
+        createdOptions.push(options);
+        return {
+          getLogger: () => ({ emit: () => {} }),
+          shutdown: async () => {},
+        };
+      },
+    });
+    emitPostHogLog('info', 'Normalized EU host check');
+
+    assert.deepEqual(createdOptions, [
+      {
+        token: 'phc_eu_only_key',
+        host: 'https://eu.i.posthog.com',
+        environment: 'production',
+      },
+      {
+        token: 'phc_eu_only_key',
+        host: 'https://eu.i.posthog.com',
+        environment: 'production',
+      },
+    ]);
+  });
 });

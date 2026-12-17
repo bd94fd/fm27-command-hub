@@ -17,6 +17,10 @@ COPY package.json package-lock.json ./
 RUN npm ci --legacy-peer-deps
 
 COPY . .
+ARG VITE_POSTHOG_KEY
+ARG VITE_POSTHOG_HOST
+ARG VITE_SENTRY_DSN
+ARG VITE_APP_VERSION
 RUN npm run build
 
 # Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.6)

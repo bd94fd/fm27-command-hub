@@ -297,3 +297,68 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
     'server.ts must dynamically import vite inside the non-production branch',
   );
 });
+
+test('Dockerfile declares public VITE_* telemetry build args before npm run build without leaking server secrets', () => {
+  const dockerfile = read('Dockerfile');
+  const builderStageMatch = dockerfile.match(
+    /^FROM\s+node:26-slim\s+AS\s+builder$([\s\S]*?)^FROM\s+node:26-slim\s+AS\s+runtime$/m,
+  );
+  assert.ok(builderStageMatch, 'Dockerfile must contain a builder stage before runtime');
+  const builderStage = builderStageMatch[1];
+  const buildIndex = builderStage.indexOf('RUN npm run build');
+  assert.ok(buildIndex > -1, 'Dockerfile builder stage must execute RUN npm run build');
+  const beforeBuild = builderStage.slice(0, buildIndex);
+
+  for (const argName of [
+    'VITE_POSTHOG_KEY',
+    'VITE_POSTHOG_HOST',
+    'VITE_SENTRY_DSN',
+    'VITE_APP_VERSION',
+  ]) {
+    assert.match(
+      beforeBuild,
+      new RegExp(`^ARG\\s+${argName}\\b`, 'm'),
+      `Dockerfile builder stage must declare ARG ${argName} before RUN npm run build`,
+    );
+  }
+
+  for (const secretName of ['GEMINI_API_KEY', 'HUB_ACCESS_TOKEN']) {
+    assert.doesNotMatch(
+      dockerfile,
+      new RegExp(`^ARG\\s+${secretName}\\b`, 'm'),
+      `Dockerfile must never declare private secret ${secretName} as a build ARG`,
+    );
+  }
+});
+
+test('render.yaml aligns PostHog hosts to EU and declares all required telemetry environment variables', () => {
+  const renderYaml = read('render.yaml');
+  assert.doesNotMatch(
+    renderYaml,
+    /https:\/\/us\.i\.posthog\.com/,
+    'render.yaml must not point PostHog to the US host',
+  );
+  assert.match(
+    renderYaml,
+    /- key:\s*POSTHOG_HOST\s*\n\s*value:\s*https:\/\/eu\.i\.posthog\.com\b/,
+    'render.yaml must set POSTHOG_HOST to https://eu.i.posthog.com',
+  );
+  assert.match(
+    renderYaml,
+    /- key:\s*VITE_POSTHOG_HOST\s*\n\s*value:\s*https:\/\/eu\.i\.posthog\.com\b/,
+    'render.yaml must set VITE_POSTHOG_HOST to https://eu.i.posthog.com',
+  );
+  for (const unsyncedKey of [
+    'POSTHOG_API_KEY',
+    'VITE_POSTHOG_KEY',
+    'VITE_SENTRY_DSN',
+    'VITE_APP_VERSION',
+    'SENTRY_DSN',
+  ]) {
+    assert.match(
+      renderYaml,
+      new RegExp(`- key:\\s*${unsyncedKey}\\s*\\n\\s*sync:\\s*false\\b`),
+      `render.yaml must declare ${unsyncedKey} with sync: false`,
+    );
+  }
+});

@@ -240,6 +240,35 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   return app;
 }
 
+export function collectStartupTelemetryWarnings(
+  config: Pick<ServerConfig, 'nodeEnv' | 'posthogHostMismatchWarning' | 'sentryDsn'>,
+  sentryRuntime?: Pick<ServerSentryRuntime, 'enabled'>,
+): string[] {
+  const warnings: string[] = [];
+  if (config.posthogHostMismatchWarning) {
+    warnings.push(`[telemetry] ${config.posthogHostMismatchWarning}`);
+  }
+  const sentryEnabled = sentryRuntime ? sentryRuntime.enabled : Boolean(config.sentryDsn);
+  if (config.nodeEnv === 'production' && !sentryEnabled) {
+    warnings.push(
+      '[telemetry] SENTRY_DSN is unset in production; server Sentry error reporting is disabled.',
+    );
+  }
+  return warnings;
+}
+
+export function logStartupTelemetryWarnings(
+  config: Pick<ServerConfig, 'nodeEnv' | 'posthogHostMismatchWarning' | 'sentryDsn'>,
+  sentryRuntime?: Pick<ServerSentryRuntime, 'enabled'>,
+  warn: (message: string) => void = console.warn,
+): string[] {
+  const warnings = collectStartupTelemetryWarnings(config, sentryRuntime);
+  for (const warning of warnings) {
+    warn(warning);
+  }
+  return warnings;
+}
+
 async function startServer() {
   const config = loadServerConfig();
   const sentryRuntime = createServerSentryRuntime({
@@ -249,6 +278,7 @@ async function startServer() {
     tracesSampleRate: config.sentryTracesSampleRate,
   });
   const geminiService = new GeminiService({ config });
+  logStartupTelemetryWarnings(config, sentryRuntime);
   const app = await createApp({ config, geminiService, sentryRuntime, serveFrontend: true });
 
   const server = app.listen(config.port, '0.0.0.0', () => {

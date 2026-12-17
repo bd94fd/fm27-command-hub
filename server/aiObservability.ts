@@ -6,7 +6,7 @@ import {
 } from '@google/genai';
 import { PostHogGoogleGenAI } from '@posthog/ai/gemini';
 import { PostHog } from 'posthog-node';
-import { DEFAULT_POSTHOG_HOST } from './config.ts';
+import { DEFAULT_POSTHOG_HOST, normalizePostHogHost } from './config.ts';
 
 export const DEFAULT_AI_DISTINCT_ID = 'fm27-command-hub-server';
 
@@ -127,7 +127,7 @@ export function createAiObservabilityRuntime(
   deps: AiObservabilityDeps = {},
 ): AiObservabilityRuntime {
   const apiKey = normalizeNonEmpty(config.apiKey);
-  const host = normalizeNonEmpty(config.host) ?? DEFAULT_POSTHOG_HOST;
+  const host = normalizePostHogHost(config.host) ?? DEFAULT_POSTHOG_HOST;
   // Privacy hardening: always keep privacyMode enabled so FM save data,
   // prompts, screenshots, and completions are never sent to PostHog.
   const privacyMode = true;
