@@ -58,12 +58,56 @@ describe('server routes & JSON 404', () => {
     assert.equal(healthJson.status, 'ok');
     assert.equal(healthJson.hasGeminiKey, true);
     assert.equal(healthJson.fallbackModel, 'gemini-3.5-flash-lite');
+    assert.deepEqual(healthJson.telemetry, {
+      posthogEnabled: false,
+      posthogHostOrigin: 'https://eu.i.posthog.com',
+      posthogHostMismatch: false,
+      sentryEnabled: false,
+    });
 
     const notFoundRes = await fetch(`${srv.baseUrl}/api/non-existent-endpoint`);
     assert.equal(notFoundRes.status, 404);
     assert.match(notFoundRes.headers.get('content-type') || '', /application\/json/i);
     const notFoundJson = (await notFoundRes.json()) as Record<string, unknown>;
     assert.match(String(notFoundJson.error), /API endpoint not found/i);
+  });
+
+  it('exposes non-secret telemetry readiness flags on /api/health without leaking keys or DSNs', async () => {
+    const config = loadServerConfig({
+      GEMINI_API_KEY: 'super-secret-gemini-key',
+      POSTHOG_API_KEY: 'phc_secret_ingest_token_123',
+      POSTHOG_HOST: 'https://eu.i.posthog.com/path?ignored=1',
+      VITE_POSTHOG_HOST: 'https://us.i.posthog.com',
+      SENTRY_DSN: 'https://secretkey@o1.ingest.de.sentry.io/4512606756012112',
+    } as NodeJS.ProcessEnv);
+    const app = await createApp({
+      config,
+      sentryRuntime: {
+        enabled: true,
+        setupExpressErrorHandler: () => {},
+        captureException: () => {},
+        flush: async () => {},
+      },
+      serveFrontend: false,
+    });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const healthRes = await fetch(`${srv.baseUrl}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const rawBody = await healthRes.text();
+    assert.equal(rawBody.includes('phc_secret_ingest_token_123'), false);
+    assert.equal(rawBody.includes('secretkey'), false);
+    assert.equal(rawBody.includes('super-secret-gemini-key'), false);
+    assert.equal(rawBody.includes('ignored=1'), false);
+
+    const healthJson = JSON.parse(rawBody) as { telemetry?: Record<string, unknown> };
+    assert.deepEqual(healthJson.telemetry, {
+      posthogEnabled: true,
+      posthogHostOrigin: 'https://eu.i.posthog.com',
+      posthogHostMismatch: true,
+      sentryEnabled: true,
+    });
   });
 
   it('accepts redacted client error reports and returns a request id', async () => {

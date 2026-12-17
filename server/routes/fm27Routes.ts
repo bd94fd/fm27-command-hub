@@ -30,6 +30,7 @@ import {
   MAX_HISTORY_TURN_CHARS,
   MAX_JOURNEY_REPORT_PAYLOAD_CHARS,
   MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
+  resolvePostHogHostOrigin,
 } from '../config.ts';
 import { compactJourneySummaryPayload, compactMatchDebriefPayload } from '../payloadCompactor.ts';
 import {
@@ -213,6 +214,12 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
       analystTimeoutMs: config.aiTimeoutMs,
       deepAnalystTimeoutMs: config.deepAiTimeoutMs,
       lastAiFailure: gemini.getLastUpstreamFailure(),
+      telemetry: {
+        posthogEnabled: Boolean(config.posthogApiKey),
+        posthogHostOrigin: resolvePostHogHostOrigin(config.posthogHost),
+        posthogHostMismatch: Boolean(config.posthogHostMismatchWarning),
+        sentryEnabled: Boolean(config.sentryDsn),
+      },
     });
   });
 

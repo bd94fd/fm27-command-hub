@@ -7,7 +7,13 @@ import {
   DEFAULT_AI_DISTINCT_ID,
   type PostHogMonitoringArgs,
 } from './aiObservability.ts';
-import { DEFAULT_POSTHOG_HOST, loadServerConfig } from './config.ts';
+import {
+  DEFAULT_POSTHOG_HOST,
+  loadServerConfig,
+  normalizePostHogHost,
+  resolvePostHogHostOrigin,
+  resolveServerPostHogConfig,
+} from './config.ts';
 import { GeminiService } from './geminiService.ts';
 
 test('loadServerConfig loads optional PostHog AI observability settings with privacyMode enforced', () => {
@@ -32,7 +38,41 @@ test('loadServerConfig loads optional PostHog AI observability settings with pri
   });
   assert.equal(fallback.posthogApiKey, 'phc_shared_key');
   assert.equal(fallback.posthogHost, 'https://eu.i.posthog.com');
+  assert.equal(fallback.posthogHostMismatchWarning, null);
   assert.equal(fallback.posthogAiPrivacyMode, true);
+});
+
+test('resolveServerPostHogConfig defaults to EU host, normalizes trailing slashes, and warns on US/EU mismatch', () => {
+  assert.equal(DEFAULT_POSTHOG_HOST, 'https://eu.i.posthog.com');
+  assert.equal(normalizePostHogHost('  https://eu.i.posthog.com///  '), 'https://eu.i.posthog.com');
+  assert.equal(normalizePostHogHost('   '), null);
+  assert.equal(
+    resolvePostHogHostOrigin('https://eu.i.posthog.com/i/v1/logs?token=secret'),
+    'https://eu.i.posthog.com',
+  );
+  assert.equal(resolvePostHogHostOrigin('not-a-url'), null);
+  assert.equal(resolvePostHogHostOrigin(null), null);
+
+  const aligned = resolveServerPostHogConfig({
+    POSTHOG_API_KEY: 'phc_eu_key',
+    POSTHOG_HOST: 'https://eu.i.posthog.com/',
+    VITE_POSTHOG_HOST: 'https://EU.I.POSTHOG.COM',
+  });
+  assert.equal(aligned.apiKey, 'phc_eu_key');
+  assert.equal(aligned.host, 'https://eu.i.posthog.com');
+  assert.equal(aligned.hostOrigin, 'https://eu.i.posthog.com');
+  assert.equal(aligned.hostMismatchWarning, null);
+
+  const mismatched = resolveServerPostHogConfig({
+    POSTHOG_API_KEY: 'phc_eu_key',
+    POSTHOG_HOST: 'https://us.i.posthog.com',
+    VITE_POSTHOG_HOST: 'https://eu.i.posthog.com',
+  });
+  assert.equal(mismatched.host, 'https://us.i.posthog.com');
+  assert.equal(mismatched.hostOrigin, 'https://us.i.posthog.com');
+  assert.match(mismatched.hostMismatchWarning ?? '', /PostHog host mismatch/i);
+  assert.match(mismatched.hostMismatchWarning ?? '', /https:\/\/us\.i\.posthog\.com/);
+  assert.match(mismatched.hostMismatchWarning ?? '', /https:\/\/eu\.i\.posthog\.com/);
 });
 
 test('buildPostHogMonitoringArgs populates trace, session, route, reasoning mode, failover, and enforces privacyMode', () => {

@@ -20,9 +20,17 @@ services:
       - key: POSTHOG_API_KEY
         sync: false
       - key: POSTHOG_HOST
-        value: https://us.i.posthog.com
+        value: https://eu.i.posthog.com
       - key: POSTHOG_AI_PRIVACY_MODE
         value: "true"
+      - key: VITE_POSTHOG_KEY
+        sync: false
+      - key: VITE_POSTHOG_HOST
+        value: https://eu.i.posthog.com
+      - key: VITE_SENTRY_DSN
+        sync: false
+      - key: VITE_APP_VERSION
+        sync: false
       - key: SENTRY_DSN
         sync: false
       - key: SENTRY_ENVIRONMENT

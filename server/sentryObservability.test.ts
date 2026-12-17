@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type express from 'express';
+import { logStartupTelemetryWarnings } from '../server.ts';
 import { loadServerConfig } from './config.ts';
 import { createServerSentryRuntime, type ServerSentryModuleLike } from './sentryObservability.ts';
 
@@ -138,4 +139,47 @@ test('createServerSentryRuntime tolerates flush failures on shutdown', async () 
 
   assert.equal(runtime.enabled, true);
   await assert.doesNotReject(() => runtime.flush());
+});
+
+test('logStartupTelemetryWarnings warns in production when SENTRY_DSN is unset and on PostHog host mismatch', () => {
+  const prodWarnings: string[] = [];
+  const prodConfig = loadServerConfig({
+    NODE_ENV: 'production',
+    POSTHOG_HOST: 'https://us.i.posthog.com',
+    VITE_POSTHOG_HOST: 'https://eu.i.posthog.com',
+  });
+  const disabledSentry = createServerSentryRuntime({ dsn: prodConfig.sentryDsn });
+
+  const emitted = logStartupTelemetryWarnings(prodConfig, disabledSentry, (msg) => {
+    prodWarnings.push(msg);
+  });
+  assert.equal(emitted.length, 2);
+  assert.deepEqual(prodWarnings, emitted);
+  assert.match(prodWarnings[0], /PostHog host mismatch/i);
+  assert.match(prodWarnings[1], /SENTRY_DSN is unset in production/i);
+
+  // Development with unset SENTRY_DSN and aligned EU hosts emits zero warnings
+  const devWarnings: string[] = [];
+  const devConfig = loadServerConfig({
+    NODE_ENV: 'development',
+    POSTHOG_HOST: 'https://eu.i.posthog.com',
+    VITE_POSTHOG_HOST: 'https://eu.i.posthog.com',
+  });
+  logStartupTelemetryWarnings(devConfig, undefined, (msg) => {
+    devWarnings.push(msg);
+  });
+  assert.deepEqual(devWarnings, []);
+
+  // Production with SENTRY_DSN configured emits zero warnings
+  const configuredWarnings: string[] = [];
+  const configuredProd = loadServerConfig({
+    NODE_ENV: 'production',
+    POSTHOG_HOST: 'https://eu.i.posthog.com',
+    VITE_POSTHOG_HOST: 'https://eu.i.posthog.com',
+    SENTRY_DSN: 'https://key@o1.ingest.de.sentry.io/2',
+  });
+  logStartupTelemetryWarnings(configuredProd, { enabled: true }, (msg) => {
+    configuredWarnings.push(msg);
+  });
+  assert.deepEqual(configuredWarnings, []);
 });

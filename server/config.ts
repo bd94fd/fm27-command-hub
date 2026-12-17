@@ -19,6 +19,7 @@ export interface ServerConfig {
   trustProxy: TrustProxySetting;
   posthogApiKey?: string | null;
   posthogHost?: string;
+  posthogHostMismatchWarning?: string | null;
   posthogAiPrivacyMode?: boolean;
   sentryDsn?: string | null;
   sentryEnvironment?: string;
@@ -28,7 +29,7 @@ export interface ServerConfig {
 
 export const FALLBACK_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const PREFERRED_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'] as const;
-export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
+export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 export const DEFAULT_AI_TIMEOUT_MS = 45_000;
 export const DEEP_AI_TIMEOUT_MS = 60_000;
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -78,6 +79,55 @@ export function parseTrustProxy(rawValue: string | undefined): TrustProxySetting
   return trimmed;
 }
 
+export interface ResolvedServerPostHogConfig {
+  apiKey: string | null;
+  host: string;
+  hostOrigin: string | null;
+  hostMismatchWarning: string | null;
+}
+
+export function normalizePostHogHost(rawValue: string | null | undefined): string | null {
+  if (typeof rawValue !== 'string') return null;
+  const trimmed = rawValue.trim().replace(/\/+$/, '');
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function resolvePostHogHostOrigin(host: string | null | undefined): string | null {
+  const normalized = normalizePostHogHost(host);
+  if (!normalized) return null;
+  try {
+    return new URL(normalized).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveServerPostHogConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedServerPostHogConfig {
+  const apiKey = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim() || null;
+  const serverHost = normalizePostHogHost(env.POSTHOG_HOST);
+  const clientHost = normalizePostHogHost(env.VITE_POSTHOG_HOST);
+  const host = serverHost ?? clientHost ?? DEFAULT_POSTHOG_HOST;
+  const hostOrigin = resolvePostHogHostOrigin(host);
+
+  let hostMismatchWarning: string | null = null;
+  if (serverHost && clientHost) {
+    const serverComparable = (resolvePostHogHostOrigin(serverHost) ?? serverHost).toLowerCase();
+    const clientComparable = (resolvePostHogHostOrigin(clientHost) ?? clientHost).toLowerCase();
+    if (serverComparable !== clientComparable) {
+      hostMismatchWarning = `PostHog host mismatch: POSTHOG_HOST (${serverHost}) differs from VITE_POSTHOG_HOST (${clientHost}); using ${host}.`;
+    }
+  }
+
+  return {
+    apiKey,
+    host,
+    hostOrigin,
+    hostMismatchWarning,
+  };
+}
+
 /**
  * Loads strictly server-side configuration.
  * Never falls back to VITE_GEMINI_API_KEY or any client-exposed secret env var.
@@ -97,8 +147,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const rawModelOverride = (env.GEMINI_MODEL || '').trim();
   const rawFastModelOverride = (env.GEMINI_FAST_MODEL || '').trim();
   const rawHubToken = (env.HUB_ACCESS_TOKEN || '').trim();
-  const rawPosthogKey = (env.POSTHOG_API_KEY || env.VITE_POSTHOG_KEY || '').trim();
-  const rawPosthogHost = (env.POSTHOG_HOST || env.VITE_POSTHOG_HOST || '').trim();
+  const posthog = resolveServerPostHogConfig(env);
   // Privacy hardening: always redact prompt/completion content for Gemini AI Observability.
   const posthogAiPrivacyMode = true;
   const rawSentryDsn = (env.SENTRY_DSN || '').trim();
@@ -129,8 +178,9 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS,
     rateLimitMaxRequests: Number(env.RATE_LIMIT_MAX_REQUESTS) || DEFAULT_RATE_LIMIT_MAX_REQUESTS,
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
-    posthogApiKey: rawPosthogKey || null,
-    posthogHost: rawPosthogHost || DEFAULT_POSTHOG_HOST,
+    posthogApiKey: posthog.apiKey,
+    posthogHost: posthog.host,
+    posthogHostMismatchWarning: posthog.hostMismatchWarning,
     posthogAiPrivacyMode,
     sentryDsn: rawSentryDsn || null,
     sentryEnvironment: rawSentryEnvironment,
