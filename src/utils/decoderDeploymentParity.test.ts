@@ -45,14 +45,13 @@ function extractWorkboxGlobIgnores(viteConfigSource: string): Set<string> {
   return new Set([...blockMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]));
 }
 
-function extractRuntimeAssetsPattern(viteConfigSource: string): RegExp | null {
-  const blockMatch = viteConfigSource.match(
-    /urlPattern:\s*\n?\s*\/([^\n]+)\/([gimsuy]*),[\s\S]{0,220}?cacheName:\s*'fm-runtime-assets'/,
-  );
-  if (!blockMatch) {
-    return null;
-  }
-  return new RegExp(blockMatch[1], blockMatch[2]);
+function extractRuntimeAssetsPatterns(viteConfigSource: string): RegExp[] {
+  const matches = [
+    ...viteConfigSource.matchAll(
+      /urlPattern:\s*\n?\s*\/([^\n]+)\/([gimsuy]*),[\s\S]{0,220}?cacheName:\s*'fm-runtime-assets'/g,
+    ),
+  ];
+  return matches.map((blockMatch) => new RegExp(blockMatch[1], blockMatch[2]));
 }
 
 function extractCompactDistPythonTargets(viteConfigSource: string): Set<string> {
@@ -86,13 +85,13 @@ function auditDecoderDeploymentParity(inputs: {
 
   const noCacheStaticFiles = extractNoCacheStaticFiles(inputs.serverSource);
   const globIgnores = extractWorkboxGlobIgnores(inputs.viteConfigSource);
-  const runtimeAssetsPattern = extractRuntimeAssetsPattern(inputs.viteConfigSource);
+  const runtimeAssetsPatterns = extractRuntimeAssetsPatterns(inputs.viteConfigSource);
   const compactPythonTargets = extractCompactDistPythonTargets(inputs.viteConfigSource);
 
   if (!spaRewriteRegex) {
     errors.push('vercel.json: missing SPA catch-all rewrite targeting /index.html');
   }
-  if (!runtimeAssetsPattern) {
+  if (runtimeAssetsPatterns.length === 0) {
     errors.push('vite.config.ts: missing fm-runtime-assets runtimeCaching urlPattern');
   }
 
@@ -124,7 +123,10 @@ function auditDecoderDeploymentParity(inputs: {
       errors.push(`vite.config.ts: Workbox globIgnores is missing **/${asset}`);
     }
 
-    if (runtimeAssetsPattern && !runtimeAssetsPattern.test(`/${asset}?v=63`)) {
+    if (
+      runtimeAssetsPatterns.length > 0 &&
+      !runtimeAssetsPatterns.some((pattern) => pattern.test(`/${asset}?v=65`))
+    ) {
       errors.push(
         `vite.config.ts: fm-runtime-assets runtimeCaching pattern does not match /${asset}`,
       );
