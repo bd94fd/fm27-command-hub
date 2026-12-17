@@ -288,6 +288,7 @@ export interface InteractivePitchBuilderProps {
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenShareTactics?: () => void;
+  onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
 }
 
 const PRESET_KEYS: FormationPresetKey[] = [
@@ -365,6 +366,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   onSelectPlayer,
   onAskAnalyst,
   onOpenShareTactics,
+  onOpenFullShortlistForSlot,
 }) => {
   const { currencySymbol } = useCurrency();
   const [sharpnessFilter, setSharpnessFilter] = useState(false);
@@ -2618,6 +2620,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             }}
             onSelectPlayer={onSelectPlayer}
             onAskAnalyst={onAskAnalyst}
+            onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
           />
 
           {/* Swipeable 2-Row Matchday Bench Rail */}

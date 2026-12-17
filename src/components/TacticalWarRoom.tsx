@@ -126,6 +126,7 @@ interface TacticalWarRoomProps {
   onAskAnalyst?: (prompt: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
+  onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
   snapshotResetNonce?: number;
 }
 
@@ -174,6 +175,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onAskAnalyst,
   onSelectPlayer,
   onOpenKnowledgeBase,
+  onOpenFullShortlistForSlot,
   snapshotResetNonce = 0,
 }) => {
   const [subTab, setSubTab] = useState<TacticsSubTab>(initialSubTab);
@@ -791,6 +793,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     onSelectPlayer={onSelectPlayer}
                     onAskAnalyst={onAskAnalyst}
                     onOpenShareTactics={onOpenShareTactics}
+                    onOpenFullShortlistForSlot={onOpenFullShortlistForSlot}
                   />
                 </div>
               </div>

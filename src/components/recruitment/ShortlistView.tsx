@@ -58,6 +58,7 @@ import {
   type ShortlistAdvancedFilters,
   type ShortlistFilterKey,
   type ShortlistNumericRangeFilters,
+  type ShortlistPreferredFootFilter,
   type ShortlistRelaxAction,
 } from '../../utils/shortlistFilterEngine';
 import {
@@ -300,11 +301,18 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const [numericRanges, setNumericRanges] = useState<ShortlistNumericRangeFilters>(
     EMPTY_SHORTLIST_NUMERIC_RANGES,
   );
-  const [ipRoleFilter, setIpRoleFilter] = useState<string>('ALL');
-  const [oopRoleFilter, setOopRoleFilter] = useState<string>('ALL');
+  const [preferredFootFilter, setPreferredFootFilter] =
+    useState<ShortlistPreferredFootFilter>('ALL');
+  const [nationalityFilter, setNationalityFilter] = useState<string>('');
+  const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
+  const [ipRoleFilter, setIpRoleFilter] = useState<string>(drilldown?.ipRole || 'ALL');
+  const [oopRoleFilter, setOopRoleFilter] = useState<string>(drilldown?.oopRole || 'ALL');
   const [roleMatchMode, setRoleMatchMode] = useState<RoleMatchMode>('fit');
   const [roleFitMinPct, setRoleFitMinPct] = useState<number>(75);
   const [attributeRules, setAttributeRules] = useState<AttributeFilterRule[]>([]);
+  const [activeDrilldownSlotLabel, setActiveDrilldownSlotLabel] = useState<string | null>(
+    drilldown?.slotLabel ?? null,
+  );
   const [presets, setPresets] = useState<ShortlistFilterPreset[]>(() =>
     loadShortlistFilterPresets(),
   );
@@ -390,13 +398,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   const advancedFilters = useMemo<ShortlistAdvancedFilters>(
     () => ({
       ranges: numericRanges,
+      preferredFoot: preferredFootFilter,
+      nationality: nationalityFilter,
+      hasReleaseClause: hasReleaseClauseOnly,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
       roleFitMinPct,
       attributeRules,
     }),
-    [numericRanges, ipRoleFilter, oopRoleFilter, roleMatchMode, roleFitMinPct, attributeRules],
+    [
+      numericRanges,
+      preferredFootFilter,
+      nationalityFilter,
+      hasReleaseClauseOnly,
+      ipRoleFilter,
+      oopRoleFilter,
+      roleMatchMode,
+      roleFitMinPct,
+      attributeRules,
+    ],
   );
 
   const activeAdvancedFilterCount = useMemo(
@@ -415,11 +436,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setPosFilter('ALL');
     setSearch('');
     setNumericRanges(EMPTY_SHORTLIST_NUMERIC_RANGES);
+    setPreferredFootFilter('ALL');
+    setNationalityFilter('');
+    setHasReleaseClauseOnly(false);
     setIpRoleFilter('ALL');
     setOopRoleFilter('ALL');
     setRoleMatchMode('fit');
     setRoleFitMinPct(75);
     setAttributeRules([]);
+    setActiveDrilldownSlotLabel(null);
     setActivePresetId(null);
   };
 
@@ -434,12 +459,24 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         min: preset.ranges.expiryMonths?.min ?? null,
         max: preset.ranges.expiryMonths?.max ?? null,
       },
+      heightCm: {
+        min: preset.ranges.heightCm?.min ?? null,
+        max: preset.ranges.heightCm?.max ?? null,
+      },
+      releaseClause: {
+        min: preset.ranges.releaseClause?.min ?? null,
+        max: preset.ranges.releaseClause?.max ?? null,
+      },
     });
+    setPreferredFootFilter(preset.preferredFoot ?? 'ALL');
+    setNationalityFilter(preset.nationality ?? '');
+    setHasReleaseClauseOnly(preset.hasReleaseClause === true);
     setIpRoleFilter(preset.ipRole);
     setOopRoleFilter(preset.oopRole);
     setRoleMatchMode(preset.roleMatchMode);
     setRoleFitMinPct(preset.roleFitMinPct);
     setAttributeRules(preset.attributeRules.map((rule) => ({ ...rule })));
+    setActiveDrilldownSlotLabel(null);
     setActivePresetId(preset.id);
     feedback.info(`Applied filter preset "${preset.name}"`);
   };
@@ -450,6 +487,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       tierFilter,
       posFilter,
       ranges: numericRanges,
+      preferredFoot: preferredFootFilter,
+      nationality: nationalityFilter,
+      hasReleaseClause: hasReleaseClauseOnly,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
@@ -493,6 +533,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         wage: { ...entry.ranges.wage },
         fee: { ...entry.ranges.fee },
         expiryMonths: { ...entry.ranges.expiryMonths },
+        heightCm: { ...entry.ranges.heightCm },
+        releaseClause: { ...entry.ranges.releaseClause },
       },
       attributeRules: entry.attributeRules.map((rule) => ({ ...rule })),
     }));
@@ -751,10 +793,28 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   useEffect(() => {
     if (!drilldown || drilldown.requestId === 0) return;
+    setActiveListId(IN_GAME_SHORTLIST_ID);
     setTierFilter(drilldown.tier);
     setPosFilter(drilldown.position);
     setSearch('');
-  }, [drilldown?.requestId, drilldown?.tier, drilldown?.position]);
+    if (drilldown.ipRole || drilldown.oopRole) {
+      setIpRoleFilter(drilldown.ipRole || 'ALL');
+      setOopRoleFilter(drilldown.oopRole || 'ALL');
+      setRoleMatchMode('fit');
+    } else {
+      setIpRoleFilter('ALL');
+      setOopRoleFilter('ALL');
+    }
+    setActiveDrilldownSlotLabel(drilldown.slotLabel ?? null);
+    setActivePresetId(null);
+  }, [
+    drilldown?.requestId,
+    drilldown?.tier,
+    drilldown?.position,
+    drilldown?.ipRole,
+    drilldown?.oopRole,
+    drilldown?.slotLabel,
+  ]);
 
   const hiddenInGameCount = useMemo(() => {
     let count = 0;
@@ -849,6 +909,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       setActivePresetId(null);
     } else if (action.kind === 'clear_oop_role') {
       setOopRoleFilter('ALL');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_preferred_foot') {
+      setPreferredFootFilter('ALL');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_nationality') {
+      setNationalityFilter('');
+      setActivePresetId(null);
+    } else if (action.kind === 'clear_has_release_clause') {
+      setHasReleaseClauseOnly(false);
       setActivePresetId(null);
     } else if (action.kind === 'clear_attribute_rule') {
       setAttributeRules((prev) => prev.filter((rule) => rule.id !== action.ruleId));
@@ -1335,6 +1404,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     setNumericRanges(updater);
                     setActivePresetId(null);
                   }}
+                  preferredFoot={preferredFootFilter}
+                  setPreferredFoot={(updater) => {
+                    setPreferredFootFilter(updater);
+                    setActivePresetId(null);
+                  }}
+                  nationalityFilter={nationalityFilter}
+                  setNationalityFilter={(updater) => {
+                    setNationalityFilter(updater);
+                    setActivePresetId(null);
+                  }}
+                  hasReleaseClauseOnly={hasReleaseClauseOnly}
+                  setHasReleaseClauseOnly={(updater) => {
+                    setHasReleaseClauseOnly(updater);
+                    setActivePresetId(null);
+                  }}
                   ipRoleFilter={ipRoleFilter}
                   setIpRoleFilter={(updater) => {
                     setIpRoleFilter(updater);
@@ -1791,6 +1875,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     setNumericRanges(updater);
                     setActivePresetId(null);
                   }}
+                  preferredFoot={preferredFootFilter}
+                  setPreferredFoot={(updater) => {
+                    setPreferredFootFilter(updater);
+                    setActivePresetId(null);
+                  }}
+                  nationalityFilter={nationalityFilter}
+                  setNationalityFilter={(updater) => {
+                    setNationalityFilter(updater);
+                    setActivePresetId(null);
+                  }}
+                  hasReleaseClauseOnly={hasReleaseClauseOnly}
+                  setHasReleaseClauseOnly={(updater) => {
+                    setHasReleaseClauseOnly(updater);
+                    setActivePresetId(null);
+                  }}
                   ipRoleFilter={ipRoleFilter}
                   setIpRoleFilter={(updater) => {
                     setIpRoleFilter(updater);
@@ -1825,6 +1924,23 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   hasAnyActiveFilter={hasAnyActiveFilter}
                   onResetFilters={handleResetAllFilters}
                 />
+              )}
+              {activeDrilldownSlotLabel && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
+                  <span>
+                    Filtered for tactic slot <strong>{activeDrilldownSlotLabel}</strong>
+                    {ipRoleFilter !== 'ALL' || oopRoleFilter !== 'ALL'
+                      ? ` (${[ipRoleFilter !== 'ALL' ? ipRoleFilter : null, oopRoleFilter !== 'ALL' ? oopRoleFilter : null].filter(Boolean).join(' / ')})`
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="target-min inline-flex items-center gap-1 rounded-md border border-sky-500/40 px-3 py-1 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
+                  >
+                    Clear Slot Filter
+                  </button>
+                </div>
               )}
             </div>
           )}

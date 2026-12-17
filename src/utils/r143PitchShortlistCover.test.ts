@@ -7,6 +7,7 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { SolvedSlot } from './bestXiSolver';
 import { findShortlistCoverTargets } from './pitchLensHelpers';
 import { PitchPositionCoverSheet } from '../components/pitch/PitchPositionCoverSheet';
+import { mapSolvedSlotToBucketCode } from '../components/recruitment/recruitmentTypes';
 import type { ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 
 function makeStarter(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
@@ -262,4 +263,51 @@ test('R234: findShortlistCoverTargets threads currencySymbol while preserving ex
   assert.equal(quoted.dealLabel, 'Permanent · $250K');
   assert.ok(demanded);
   assert.equal(demanded.wageLabel, '€1.20K/wk (Est.)');
+});
+
+test('R369: mapSolvedSlotToBucketCode maps tactical slots cleanly and PitchPositionCoverSheet renders Open Full Shortlist drill-down action with zero raw CA/PA', () => {
+  assert.equal(mapSolvedSlotToBucketCode({ positionGroup: 'Goalkeeper', flank: 'C' }), 'GK');
+  assert.equal(mapSolvedSlotToBucketCode({ positionGroup: 'Centre-Back', flank: 'C' }), 'CB');
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Full-Back / Wing-Back', flank: 'L' }),
+    'LB',
+  );
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Full-Back / Wing-Back', flank: 'R' }),
+    'RB',
+  );
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Defensive Midfielder', flank: 'C' }),
+    'DM',
+  );
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Central Midfielder', flank: 'C' }),
+    'CM',
+  );
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Attacking Midfielder', flank: 'C' }),
+    'AM',
+  );
+  assert.equal(
+    mapSolvedSlotToBucketCode({ positionGroup: 'Wide Midfielder / Winger', flank: 'L' }),
+    'W',
+  );
+  assert.equal(mapSolvedSlotToBucketCode({ positionGroup: 'Striker', flank: 'C' }), 'ST');
+
+  const starter = makeStarter();
+  const slot = makeSlot(starter);
+  const html = renderToStaticMarkup(
+    React.createElement(PitchPositionCoverSheet, {
+      isOpen: true,
+      onClose: () => {},
+      slot,
+      candidates: [],
+      shortlistCandidates: [],
+      onOpenFullShortlistForSlot: () => {},
+    }),
+  );
+
+  assert.match(html, /Open Full Shortlist for ST/);
+  assert.match(html, /Channel Forward \/ Central Outlet Centre Forward/);
+  assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
 });

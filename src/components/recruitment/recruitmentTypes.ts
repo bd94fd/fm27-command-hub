@@ -1,4 +1,4 @@
-import type { SquadTransferAuditSummary } from '../../utils/transferAudit';
+import type { PositionBucketCode, SquadTransferAuditSummary } from '../../utils/transferAudit';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { TargetVsStarterComparison } from '../../utils/recruitmentHelpers';
@@ -7,7 +7,40 @@ import type { ShortlistFilterKey } from '../../utils/shortlistFilterEngine';
 export interface ShortlistDrilldownState {
   tier: ShortlistFilterKey;
   position: string;
+  ipRole?: string;
+  oopRole?: string;
+  slotLabel?: string;
   requestId: number;
+}
+
+/**
+ * Purely maps a solved tactical pitch slot (positionGroup + flank) to the
+ * recruitment shortlist position bucket code with zero runtime dependencies.
+ */
+export function mapSolvedSlotToBucketCode(slot: {
+  positionGroup: string;
+  flank: 'L' | 'C' | 'R';
+}): PositionBucketCode {
+  switch (slot.positionGroup) {
+    case 'Goalkeeper':
+      return 'GK';
+    case 'Centre-Back':
+      return 'CB';
+    case 'Full-Back / Wing-Back':
+      return slot.flank === 'L' ? 'LB' : 'RB';
+    case 'Defensive Midfielder':
+      return 'DM';
+    case 'Central Midfielder':
+      return 'CM';
+    case 'Attacking Midfielder':
+      return 'AM';
+    case 'Wide Midfielder / Winger':
+      return 'W';
+    case 'Striker':
+      return 'ST';
+    default:
+      return 'CM';
+  }
 }
 
 export type SquadAudit = SquadTransferAuditSummary;

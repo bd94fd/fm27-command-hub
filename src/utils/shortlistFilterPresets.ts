@@ -19,7 +19,11 @@ import type {
   PlayerAttributeFilterKey,
   RoleMatchMode,
 } from './playerFilterPredicates';
-import type { ShortlistFilterKey, ShortlistNumericRangeFilters } from './shortlistFilterEngine';
+import type {
+  ShortlistFilterKey,
+  ShortlistNumericRangeFilters,
+  ShortlistPreferredFootFilter,
+} from './shortlistFilterEngine';
 
 export const SHORTLIST_FILTER_PRESETS_STORAGE_KEY = 'fm27_shortlist_filter_presets_v1';
 
@@ -29,6 +33,9 @@ export interface ShortlistFilterPreset {
   tierFilter?: ShortlistFilterKey;
   posFilter?: string;
   ranges: ShortlistNumericRangeFilters;
+  preferredFoot?: ShortlistPreferredFootFilter;
+  nationality?: string;
+  hasReleaseClause?: boolean;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -42,6 +49,9 @@ export interface CreateShortlistFilterPresetInput {
   tierFilter?: ShortlistFilterKey;
   posFilter?: string;
   ranges: ShortlistNumericRangeFilters;
+  preferredFoot?: ShortlistPreferredFootFilter;
+  nationality?: string;
+  hasReleaseClause?: boolean;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -69,7 +79,18 @@ function sanitizeRanges(raw: unknown): ShortlistNumericRangeFilters {
     wage: sanitizeRange(rec.wage),
     fee: sanitizeRange(rec.fee),
     expiryMonths: sanitizeRange(rec.expiryMonths),
+    heightCm: sanitizeRange(rec.heightCm),
+    releaseClause: sanitizeRange(rec.releaseClause),
   };
+}
+
+function sanitizePreferredFoot(raw: unknown): ShortlistPreferredFootFilter {
+  if (raw === 'Left' || raw === 'Right' || raw === 'Either') return raw;
+  return 'ALL';
+}
+
+function sanitizeNationality(raw: unknown): string {
+  return typeof raw === 'string' ? raw.trim().slice(0, 60) : '';
 }
 
 function sanitizeAttributeRules(raw: unknown): AttributeFilterRule[] {
@@ -107,6 +128,9 @@ function sanitizePreset(raw: unknown): ShortlistFilterPreset | null {
       typeof rec.tierFilter === 'string' ? (rec.tierFilter as ShortlistFilterKey) : undefined,
     posFilter: typeof rec.posFilter === 'string' ? rec.posFilter : undefined,
     ranges: sanitizeRanges(rec.ranges),
+    preferredFoot: sanitizePreferredFoot(rec.preferredFoot),
+    nationality: sanitizeNationality(rec.nationality),
+    hasReleaseClause: rec.hasReleaseClause === true,
     ipRole: typeof rec.ipRole === 'string' && rec.ipRole.trim() ? rec.ipRole : 'ALL',
     oopRole: typeof rec.oopRole === 'string' && rec.oopRole.trim() ? rec.oopRole : 'ALL',
     roleMatchMode,
@@ -155,6 +179,9 @@ export function createShortlistFilterPreset(
     tierFilter: input.tierFilter,
     posFilter: input.posFilter,
     ranges: sanitizeRanges(input.ranges),
+    preferredFoot: sanitizePreferredFoot(input.preferredFoot),
+    nationality: sanitizeNationality(input.nationality),
+    hasReleaseClause: input.hasReleaseClause === true,
     ipRole: input.ipRole || 'ALL',
     oopRole: input.oopRole || 'ALL',
     roleMatchMode: input.roleMatchMode,

@@ -8,7 +8,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import type { RecruitmentTarget } from '../types/fmSave';
+import type { ContractDetails, RecruitmentTarget } from '../types/fmSave';
 import { isScoutTargetTracked } from '../services/fmStorage';
 import { computeTouchlineAttributeFit } from './dualPhaseRoleEngine';
 import {
@@ -73,11 +73,15 @@ export type ShortlistFilterKey =
   | 'LOAN'
   | 'PINNED';
 
+export type ShortlistPreferredFootFilter = 'ALL' | 'Left' | 'Right' | 'Either';
+
 export interface ShortlistNumericRangeFilters {
   age?: NumericRangeFilter;
   wage?: NumericRangeFilter;
   fee?: NumericRangeFilter;
   expiryMonths?: NumericRangeFilter;
+  heightCm?: NumericRangeFilter;
+  releaseClause?: NumericRangeFilter;
 }
 
 export interface ShortlistAdvancedFilters {
@@ -87,6 +91,9 @@ export interface ShortlistAdvancedFilters {
   roleMatchMode: RoleMatchMode;
   roleFitMinPct: number;
   attributeRules: AttributeFilterRule[];
+  preferredFoot?: ShortlistPreferredFootFilter;
+  nationality?: string;
+  hasReleaseClause?: boolean;
 }
 
 export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
@@ -94,6 +101,8 @@ export const EMPTY_SHORTLIST_NUMERIC_RANGES: ShortlistNumericRangeFilters = {
   wage: { min: null, max: null },
   fee: { min: null, max: null },
   expiryMonths: { min: null, max: null },
+  heightCm: { min: null, max: null },
+  releaseClause: { min: null, max: null },
 };
 
 export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
@@ -103,6 +112,9 @@ export const EMPTY_SHORTLIST_ADVANCED_FILTERS: ShortlistAdvancedFilters = {
   roleMatchMode: 'fit',
   roleFitMinPct: 75,
   attributeRules: [],
+  preferredFoot: 'ALL',
+  nationality: '',
+  hasReleaseClause: false,
 };
 
 export type ShortlistRelaxAction =
@@ -112,6 +124,9 @@ export type ShortlistRelaxAction =
   | { kind: 'clear_range'; field: keyof ShortlistNumericRangeFilters; label: string }
   | { kind: 'clear_ip_role'; label: string }
   | { kind: 'clear_oop_role'; label: string }
+  | { kind: 'clear_preferred_foot'; label: string }
+  | { kind: 'clear_nationality'; label: string }
+  | { kind: 'clear_has_release_clause'; label: string }
   | { kind: 'clear_attribute_rule'; ruleId: string; label: string };
 
 export interface ShortlistNearMiss {
@@ -201,6 +216,68 @@ export function readShortlistExpiryMonths(item: ShortlistTargetAdvice): number |
   return isFiniteFilterNumber(months) && months > 0 ? months : null;
 }
 
+export function readShortlistPreferredFoot(
+  item: ShortlistTargetAdvice,
+): 'Left' | 'Right' | 'Either' | null {
+  const foot = item.target.preferredFoot;
+  if (foot === 'Left' || foot === 'Right' || foot === 'Either') return foot;
+  return null;
+}
+
+export function readShortlistHeightCm(item: ShortlistTargetAdvice): number | null {
+  const height = item.target.heightCm;
+  return isFiniteFilterNumber(height) && height > 0 ? height : null;
+}
+
+export function readShortlistNationality(item: ShortlistTargetAdvice): string | null {
+  const raw = typeof item.target.nationality === 'string' ? item.target.nationality.trim() : '';
+  return raw.length > 0 ? raw : null;
+}
+
+export function readMinReleaseClause(contractDetails?: ContractDetails | null): number | null {
+  const clauses = (contractDetails?.releaseClauses || [])
+    .filter(
+      (rc) =>
+        isFiniteFilterNumber(rc.amount) &&
+        rc.amount > 0 &&
+        /minimum|release|relegation/i.test(rc.type || ''),
+    )
+    .map((rc) => rc.amount)
+    .sort((a, b) => a - b);
+  return clauses.length > 0 ? clauses[0] : null;
+}
+
+export function readShortlistReleaseClause(item: ShortlistTargetAdvice): number | null {
+  return readMinReleaseClause(item.target.contractDetails);
+}
+
+function normalizePreferredFootFilter(
+  foot?: ShortlistPreferredFootFilter,
+): ShortlistPreferredFootFilter {
+  if (foot === 'Left' || foot === 'Right' || foot === 'Either') return foot;
+  return 'ALL';
+}
+
+function matchesPreferredFoot(
+  actual: 'Left' | 'Right' | 'Either' | null,
+  filter?: ShortlistPreferredFootFilter,
+): boolean {
+  const normalized = normalizePreferredFootFilter(filter);
+  if (normalized === 'ALL') return true;
+  if (actual === null) return false;
+  return actual === normalized;
+}
+
+function normalizeNationalityFilter(nationality?: string): string {
+  return typeof nationality === 'string' ? nationality.trim().toLowerCase() : '';
+}
+
+function matchesNationalityFilter(actual: string | null, normalizedFilter: string): boolean {
+  if (!normalizedFilter) return true;
+  if (!actual) return false;
+  return actual.toLowerCase().includes(normalizedFilter);
+}
+
 /**
  * Reads an attribute value from a shortlisted target without inventing defaults.
  * Imported scouting views omit missing attributes cleanly (returning null) instead
@@ -233,6 +310,11 @@ export function countActiveShortlistAdvancedFilters(filters?: ShortlistAdvancedF
   if (hasActiveNumericRange(filters.ranges.wage)) count += 1;
   if (hasActiveNumericRange(filters.ranges.fee)) count += 1;
   if (hasActiveNumericRange(filters.ranges.expiryMonths)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.heightCm)) count += 1;
+  if (hasActiveNumericRange(filters.ranges.releaseClause)) count += 1;
+  if (normalizePreferredFootFilter(filters.preferredFoot) !== 'ALL') count += 1;
+  if (normalizeNationalityFilter(filters.nationality).length > 0) count += 1;
+  if (filters.hasReleaseClause === true) count += 1;
   if (filters.ipRole && filters.ipRole !== 'ALL') count += 1;
   if (filters.oopRole && filters.oopRole !== 'ALL') count += 1;
   for (const rule of filters.attributeRules) {
@@ -336,6 +418,32 @@ export function matchesShortlistAdvancedFilters(
   ) {
     return false;
   }
+  if (
+    hasActiveNumericRange(ranges.heightCm) &&
+    !matchesNumericRange(readShortlistHeightCm(item), ranges.heightCm)
+  ) {
+    return false;
+  }
+  const activeReleaseClauseRange = hasActiveNumericRange(ranges.releaseClause);
+  if (filters.hasReleaseClause === true || activeReleaseClauseRange) {
+    const clause = readShortlistReleaseClause(item);
+    if (filters.hasReleaseClause === true && clause === null) {
+      return false;
+    }
+    if (activeReleaseClauseRange && !matchesNumericRange(clause, ranges.releaseClause)) {
+      return false;
+    }
+  }
+  if (!matchesPreferredFoot(readShortlistPreferredFoot(item), filters.preferredFoot)) {
+    return false;
+  }
+  const activeNationality = normalizeNationalityFilter(filters.nationality);
+  if (
+    activeNationality &&
+    !matchesNationalityFilter(readShortlistNationality(item), activeNationality)
+  ) {
+    return false;
+  }
 
   const activeIp = filters.ipRole && filters.ipRole !== 'ALL' ? filters.ipRole.trim() : '';
   const activeOop = filters.oopRole && filters.oopRole !== 'ALL' ? filters.oopRole.trim() : '';
@@ -436,6 +544,41 @@ export function matchesCustomPlayerFilters(
     !matchesNumericRange(expiryMonths, ranges.expiryMonths)
   ) {
     return false;
+  }
+
+  const heightCm =
+    isFiniteFilterNumber(player.heightCm) && player.heightCm > 0 ? player.heightCm : null;
+  if (hasActiveNumericRange(ranges.heightCm) && !matchesNumericRange(heightCm, ranges.heightCm)) {
+    return false;
+  }
+
+  const activeReleaseClauseRange = hasActiveNumericRange(ranges.releaseClause);
+  if (advancedFilters.hasReleaseClause === true || activeReleaseClauseRange) {
+    const clause = readMinReleaseClause(player.contractDetails);
+    if (advancedFilters.hasReleaseClause === true && clause === null) {
+      return false;
+    }
+    if (activeReleaseClauseRange && !matchesNumericRange(clause, ranges.releaseClause)) {
+      return false;
+    }
+  }
+
+  const playerFoot =
+    player.preferredFoot === 'Left' ||
+    player.preferredFoot === 'Right' ||
+    player.preferredFoot === 'Either'
+      ? player.preferredFoot
+      : null;
+  if (!matchesPreferredFoot(playerFoot, advancedFilters.preferredFoot)) {
+    return false;
+  }
+
+  const activeNationality = normalizeNationalityFilter(advancedFilters.nationality);
+  if (activeNationality) {
+    const playerNation = typeof player.nation === 'string' ? player.nation.trim() : '';
+    if (!matchesNationalityFilter(playerNation || null, activeNationality)) {
+      return false;
+    }
   }
 
   const activeIp =
@@ -558,7 +701,7 @@ export function normalizeShortlistSearchQuery(search: string): string {
 }
 
 export function buildShortlistSearchHaystack(item: ShortlistTargetAdvice): string {
-  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
+  return `${item.target.name} ${item.target.primaryPosition} ${item.target.currentClub || ''} ${item.target.nationality || ''} ${item.character.personalityLabel} ${item.headline}`.toLowerCase();
 }
 
 export function matchesShortlistTierFilter(
@@ -785,6 +928,11 @@ export function findShortlistNearMisses(
   const roleFitMinPct = isFiniteFilterNumber(advancedFilters?.roleFitMinPct)
     ? advancedFilters!.roleFitMinPct
     : 75;
+  const activePreferredFoot = normalizePreferredFootFilter(advancedFilters?.preferredFoot);
+  const trimmedNationality =
+    typeof advancedFilters?.nationality === 'string' ? advancedFilters.nationality.trim() : '';
+  const activeNationality = trimmedNationality.toLowerCase();
+  const requireReleaseClause = advancedFilters?.hasReleaseClause === true;
   const activeAttributeRules = (advancedFilters?.attributeRules ?? []).filter((rule) =>
     hasActiveNumericRange(rule),
   );
@@ -911,6 +1059,68 @@ export function findShortlistNearMisses(
           relaxAction = { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry' };
           proximityBonus += computeRangeProximityBonus(months, ranges.expiryMonths!, 6);
         }
+      }
+      if (hasActiveNumericRange(ranges.heightCm)) {
+        const height = readShortlistHeightCm(item);
+        if (!matchesNumericRange(height, ranges.heightCm)) {
+          missedReasons.push(
+            describeRangeMiss('Height', height, ranges.heightCm!, (v) => `${v}cm`),
+          );
+          relaxAction = { kind: 'clear_range', field: 'heightCm', label: 'Clear Height' };
+          proximityBonus += computeRangeProximityBonus(height, ranges.heightCm!, 5);
+        }
+      }
+      if (hasActiveNumericRange(ranges.releaseClause)) {
+        const clause = readShortlistReleaseClause(item);
+        if (!matchesNumericRange(clause, ranges.releaseClause)) {
+          missedReasons.push(
+            describeRangeMiss('Release Clause', clause, ranges.releaseClause!, (v) =>
+              formatClubMoney(v, currencySymbol),
+            ),
+          );
+          relaxAction = {
+            kind: 'clear_range',
+            field: 'releaseClause',
+            label: 'Clear Release Clause',
+          };
+          const clauseNear = isFiniteFilterNumber(ranges.releaseClause?.max)
+            ? Math.max(250_000, Math.round(ranges.releaseClause!.max! * 0.25))
+            : 1_000_000;
+          proximityBonus += computeRangeProximityBonus(clause, ranges.releaseClause!, clauseNear);
+        }
+      }
+    }
+
+    if (activePreferredFoot !== 'ALL') {
+      const foot = readShortlistPreferredFoot(item);
+      if (!matchesPreferredFoot(foot, activePreferredFoot)) {
+        missedReasons.push(
+          foot === null
+            ? `Preferred Foot: unset (filter: ${activePreferredFoot})`
+            : `Preferred Foot: ${foot} (filter: ${activePreferredFoot})`,
+        );
+        relaxAction = { kind: 'clear_preferred_foot', label: 'Clear Foot' };
+        if (foot === 'Either') proximityBonus += 18;
+      }
+    }
+
+    if (activeNationality) {
+      const nation = readShortlistNationality(item);
+      if (!matchesNationalityFilter(nation, activeNationality)) {
+        missedReasons.push(
+          nation === null
+            ? `Nationality: unset (filter: "${trimmedNationality}")`
+            : `Nationality: ${nation} (filter: "${trimmedNationality}")`,
+        );
+        relaxAction = { kind: 'clear_nationality', label: 'Clear Nationality' };
+      }
+    }
+
+    if (requireReleaseClause) {
+      const clause = readShortlistReleaseClause(item);
+      if (clause === null) {
+        missedReasons.push('Release Clause: none recorded');
+        relaxAction = { kind: 'clear_has_release_clause', label: 'Clear Clause Filter' };
       }
     }
 
