@@ -139,12 +139,11 @@ test('R185: AutoSyncWorkspace renders desktop Hub sub-tabs, lazy-loads baseline 
   const onboarding = readSrc('src/components/analyst/HubOnboardingCard.tsx');
   const composer = readSrc('src/components/analyst/AnalystComposer.tsx');
 
-  // Desktop Hub sub-tab bar wired to filtered HUB_PANELS via useRovingTablist with proper ARIA tablist/tab/tabpanel semantics
+  // Desktop Hub sub-tab bar wired to filtered HUB_PANELS via WorkspaceViewShell + MobileSubTabBar with proper ARIA tablist/tab/tabpanel semantics
   assert.match(workspace, /visibleHubPanels\.map/);
-  assert.match(workspace, /useRovingTablist<HubPanel>\(/);
-  assert.match(workspace, /hubTablist\.getTablistProps\(\)/);
-  assert.match(workspace, /hubTablist\.getTabProps\(/);
-  assert.match(workspace, /hubTablist\.getPanelProps\(/);
+  assert.match(workspace, /<WorkspaceViewShell\b/);
+  assert.match(workspace, /<MobileSubTabBar[\s\S]*?idPrefix="hub"[\s\S]*?ariaLabel="Hub sections"/);
+  assert.match(workspace, /getTabPanelProps\('hub',/);
   assert.match(workspace, /analyst:\s*'Analyst'/);
   assert.match(workspace, /finances:\s*'Finances'/);
   assert.match(workspace, /journey:\s*'Journey'/);

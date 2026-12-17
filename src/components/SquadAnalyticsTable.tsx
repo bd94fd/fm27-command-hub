@@ -685,6 +685,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         idPrefix="squad-views"
         ariaLabel="Squad views"
         layout="wrap"
+        className="desktop-shell:shrink-0"
         activeId={viewMode}
         onChange={setViewMode}
         items={[
