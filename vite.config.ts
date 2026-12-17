@@ -373,7 +373,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|fm27AttributeRegistry|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -457,7 +457,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary|listboxKeyboard)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:useModalDialog|usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection)\.ts|utils[\\/](?:fm27AttributeRegistry|mobileChartHelpers|focusTrap|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|squadPoolSummary|listboxKeyboard)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

@@ -2,9 +2,10 @@ import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ScatterMetricFormatKind } from '../components/charts/chartScaleHelpers';
 import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
+import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
 import { parseScoreGoals } from './matchScopeHelpers';
 
-export type PlayerAttributeKey = keyof PlayerRecord['attributes'];
+export type { PlayerAttributeKey };
 
 export type ChartViewMode = 'chart' | 'list';
 
@@ -51,81 +52,84 @@ export interface ScatterMetricGroupDefinition {
   metrics: readonly ScatterMetricDefinition[];
 }
 
-const TECHNICAL_ATTR_ENTRIES: readonly (readonly [PlayerAttributeKey, string])[] = [
-  ['corners', 'Corners'],
-  ['crossing', 'Crossing'],
-  ['dribbling', 'Dribbling'],
-  ['finishing', 'Finishing'],
-  ['firstTouch', 'First Touch'],
-  ['freeKicks', 'Free Kick Taking'],
-  ['heading', 'Heading'],
-  ['longShots', 'Long Shots'],
-  ['longThrows', 'Long Throws'],
-  ['marking', 'Marking'],
-  ['passing', 'Passing'],
-  ['penalties', 'Penalty Taking'],
-  ['tackling', 'Tackling'],
-  ['technique', 'Technique'],
+const TECHNICAL_ATTR_KEYS: readonly PlayerAttributeKey[] = [
+  'corners',
+  'crossing',
+  'dribbling',
+  'finishing',
+  'firstTouch',
+  'freeKicks',
+  'heading',
+  'longShots',
+  'longThrows',
+  'marking',
+  'passing',
+  'penalties',
+  'tackling',
+  'technique',
 ];
 
-const MENTAL_ATTR_ENTRIES: readonly (readonly [PlayerAttributeKey, string])[] = [
-  ['aggression', 'Aggression'],
-  ['anticipation', 'Anticipation'],
-  ['bravery', 'Bravery'],
-  ['composure', 'Composure'],
-  ['concentration', 'Concentration'],
-  ['decisions', 'Decisions'],
-  ['determination', 'Determination'],
-  ['flair', 'Flair'],
-  ['leadership', 'Leadership'],
-  ['offTheBall', 'Off the Ball'],
-  ['positioning', 'Positioning'],
-  ['teamwork', 'Teamwork'],
-  ['vision', 'Vision'],
-  ['workRate', 'Work Rate'],
+const MENTAL_ATTR_KEYS: readonly PlayerAttributeKey[] = [
+  'aggression',
+  'anticipation',
+  'bravery',
+  'composure',
+  'concentration',
+  'decisions',
+  'determination',
+  'flair',
+  'leadership',
+  'offTheBall',
+  'positioning',
+  'teamwork',
+  'vision',
+  'workRate',
 ];
 
-const PHYSICAL_ATTR_ENTRIES: readonly (readonly [PlayerAttributeKey, string])[] = [
-  ['acceleration', 'Acceleration'],
-  ['agility', 'Agility'],
-  ['balance', 'Balance'],
-  ['jumpingReach', 'Jumping Reach'],
-  ['naturalFitness', 'Natural Fitness'],
-  ['pace', 'Pace'],
-  ['stamina', 'Stamina'],
-  ['strength', 'Strength'],
+const PHYSICAL_ATTR_KEYS: readonly PlayerAttributeKey[] = [
+  'acceleration',
+  'agility',
+  'balance',
+  'jumpingReach',
+  'naturalFitness',
+  'pace',
+  'stamina',
+  'strength',
 ];
 
-const GOALKEEPING_ATTR_ENTRIES: readonly (readonly [PlayerAttributeKey, string])[] = [
-  ['aerialReach', 'Aerial Reach'],
-  ['commandOfArea', 'Command of Area'],
-  ['communication', 'Communication'],
-  ['eccentricity', 'Eccentricity'],
-  ['handling', 'Handling'],
-  ['kicking', 'Kicking'],
-  ['oneOnOnes', 'One on Ones'],
-  ['punching', 'Punching'],
-  ['reflexes', 'Reflexes'],
-  ['rushingOut', 'Rushing Out'],
-  ['throwing', 'Throwing'],
+const GOALKEEPING_ATTR_KEYS: readonly PlayerAttributeKey[] = [
+  'aerialReach',
+  'commandOfArea',
+  'communication',
+  'eccentricity',
+  'handling',
+  'kicking',
+  'oneOnOnes',
+  'punching',
+  'reflexes',
+  'rushingOut',
+  'throwing',
 ];
 
 function buildAttributeMetrics(
-  entries: readonly (readonly [PlayerAttributeKey, string])[],
+  keys: readonly PlayerAttributeKey[],
   group: ScatterMetricGroupId,
   groupLabel: string,
 ): ScatterMetricDefinition[] {
-  return entries.map(([key, label]) => ({
-    id: key,
-    label,
-    shortLabel: label,
-    group,
-    groupLabel,
-    formatKind: 'attribute',
-    higherIsBetter: true,
-    supportsTargets: true,
-    attributeKey: key,
-  }));
+  return keys.map((key) => {
+    const label = FM27_ATTRIBUTE_LABELS[key];
+    return {
+      id: key,
+      label,
+      shortLabel: label,
+      group,
+      groupLabel,
+      formatKind: 'attribute',
+      higherIsBetter: true,
+      supportsTargets: true,
+      attributeKey: key,
+    };
+  });
 }
 
 const PER90_SCATTER_METRICS: readonly ScatterMetricDefinition[] = [
@@ -280,22 +284,22 @@ export const SCATTER_METRIC_GROUPS: readonly ScatterMetricGroupDefinition[] = [
   {
     id: 'technical',
     label: 'Technical Attributes',
-    metrics: buildAttributeMetrics(TECHNICAL_ATTR_ENTRIES, 'technical', 'Technical'),
+    metrics: buildAttributeMetrics(TECHNICAL_ATTR_KEYS, 'technical', 'Technical'),
   },
   {
     id: 'mental',
     label: 'Mental Attributes',
-    metrics: buildAttributeMetrics(MENTAL_ATTR_ENTRIES, 'mental', 'Mental'),
+    metrics: buildAttributeMetrics(MENTAL_ATTR_KEYS, 'mental', 'Mental'),
   },
   {
     id: 'physical',
     label: 'Physical Attributes',
-    metrics: buildAttributeMetrics(PHYSICAL_ATTR_ENTRIES, 'physical', 'Physical'),
+    metrics: buildAttributeMetrics(PHYSICAL_ATTR_KEYS, 'physical', 'Physical'),
   },
   {
     id: 'goalkeeping',
     label: 'Goalkeeping Attributes',
-    metrics: buildAttributeMetrics(GOALKEEPING_ATTR_ENTRIES, 'goalkeeping', 'Goalkeeping'),
+    metrics: buildAttributeMetrics(GOALKEEPING_ATTR_KEYS, 'goalkeeping', 'Goalkeeping'),
   },
 ];
 

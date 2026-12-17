@@ -253,6 +253,9 @@ test('KVV Zelzate Fix #4: Progression diff humanizes attribute names, filters GK
   assert.equal(formatAttributeLabel('aerialReach'), 'Aerial Reach');
   assert.equal(formatAttributeLabel('offTheBall'), 'Off the Ball');
   assert.equal(formatAttributeLabel('oneOnOnes'), 'One on Ones');
+  assert.equal(formatAttributeLabel('freeKicks'), 'Free Kick Taking');
+  assert.equal(formatAttributeLabel('penalties'), 'Penalty Taking');
+  assert.equal(formatAttributeLabel('customAttributeKey'), 'Custom Attribute Key');
 
   assert.equal(isAttributeRelevantForPosition('aerialReach', 'ST (C)'), false);
   assert.equal(isAttributeRelevantForPosition('reflexes', 'D (C)'), false);

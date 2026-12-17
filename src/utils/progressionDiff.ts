@@ -7,6 +7,7 @@ import { PlayerRecord } from '../types/fm27';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
+import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 
 export { isGoalkeeperPosition };
@@ -15,63 +16,6 @@ export type { StorageLike };
 
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
-
-/**
- * Clean human-readable labels for all FM27 camelCase player attributes.
- */
-const ATTRIBUTE_LABELS: Record<string, string> = {
-  // Physical
-  acceleration: 'Acceleration',
-  agility: 'Agility',
-  balance: 'Balance',
-  jumpingReach: 'Jumping Reach',
-  naturalFitness: 'Natural Fitness',
-  pace: 'Pace',
-  stamina: 'Stamina',
-  strength: 'Strength',
-  // Mental
-  aggression: 'Aggression',
-  anticipation: 'Anticipation',
-  bravery: 'Bravery',
-  composure: 'Composure',
-  concentration: 'Concentration',
-  decisions: 'Decisions',
-  determination: 'Determination',
-  flair: 'Flair',
-  leadership: 'Leadership',
-  offTheBall: 'Off the Ball',
-  positioning: 'Positioning',
-  teamwork: 'Teamwork',
-  vision: 'Vision',
-  workRate: 'Work Rate',
-  // Technical (Outfield)
-  corners: 'Corners',
-  crossing: 'Crossing',
-  dribbling: 'Dribbling',
-  finishing: 'Finishing',
-  firstTouch: 'First Touch',
-  freeKicks: 'Free Kicks',
-  heading: 'Heading',
-  longShots: 'Long Shots',
-  longThrows: 'Long Throws',
-  marking: 'Marking',
-  passing: 'Passing',
-  penalties: 'Penalties',
-  tackling: 'Tackling',
-  technique: 'Technique',
-  // Goalkeeping
-  aerialReach: 'Aerial Reach',
-  commandOfArea: 'Command of Area',
-  communication: 'Communication',
-  eccentricity: 'Eccentricity',
-  handling: 'Handling',
-  kicking: 'Kicking',
-  oneOnOnes: 'One on Ones',
-  punching: 'Punching',
-  reflexes: 'Reflexes',
-  rushingOut: 'Rushing Out',
-  throwing: 'Throwing',
-};
 
 const GK_ONLY_ATTRIBUTES = new Set([
   'aerialReach',
@@ -116,7 +60,7 @@ const UNIVERSAL_KEY_ATTRIBUTES = new Set([
 ]);
 
 export function formatAttributeLabel(attrKey: string): string {
-  if (ATTRIBUTE_LABELS[attrKey]) return ATTRIBUTE_LABELS[attrKey];
+  if (isCanonicalAttributeKey(attrKey)) return FM27_ATTRIBUTE_LABELS[attrKey];
   // Fallback humanizer for any future camelCase or snake_case attribute key
   return attrKey
     .replace(/_/g, ' ')

@@ -7,6 +7,7 @@
  */
 
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
+import { parseFmDate } from './fmDate';
 
 export type TrainingSlotCategory =
   'match' | 'tactics' | 'attacking' | 'defending' | 'physical' | 'set_pieces' | 'recovery' | 'rest';
@@ -101,27 +102,15 @@ export interface DynamicTrainingInputRow {
 function parseTrainingRowDate(rawDate: string): Date | null {
   if (!rawDate) return null;
   // Prefer the last UK DD/MM/YYYY date in range labels like "Now (15/09/2027) → 18/09/2027" or "Before 22/09/2027"
-  const dmyMatches = Array.from(rawDate.matchAll(/(\d{1,2})\/(\d{1,2})\/(20\d{2})/g));
+  const dmyMatches = Array.from(rawDate.matchAll(/\b\d{1,2}[/-]\d{1,2}[/-]\d{4}\b/g));
   if (dmyMatches.length > 0) {
-    const match = dmyMatches[dmyMatches.length - 1];
-    const day = Number(match[1]);
-    const month = Number(match[2]);
-    const year = Number(match[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
+    return parseFmDate(dmyMatches[dmyMatches.length - 1][0], { allowBareYear: false });
   }
-  const isoMatch = rawDate.match(/(20\d{2})-(\d{1,2})-(\d{1,2})/);
+  const isoMatch = rawDate.match(/\b\d{4}-\d{1,2}-\d{1,2}\b/);
   if (isoMatch) {
-    const year = Number(isoMatch[1]);
-    const month = Number(isoMatch[2]);
-    const day = Number(isoMatch[3]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return new Date(Date.UTC(year, month - 1, day));
-    }
+    return parseFmDate(isoMatch[0], { allowBareYear: false });
   }
-  const parsed = Date.parse(rawDate);
-  return Number.isNaN(parsed) ? null : new Date(parsed);
+  return parseFmDate(rawDate, { allowBareYear: false });
 }
 
 /**

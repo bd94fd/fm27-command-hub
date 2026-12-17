@@ -81,6 +81,30 @@ describe('trainingPlanner', () => {
     assert.equal(ukAligned[1].dayShort, 'Tue');
     assert.equal(ukAligned[1].dateLabel, '16/02/2027');
     assert.ok(ukAligned[1].slots.some((s) => s.label === 'Quickness'));
+
+    const rangeAndInvalid = buildWeeklyPlannerFromDynamicSchedule([
+      {
+        week: 'W2',
+        date: 'Now (15/09/2027) -> 18/09/2027', // Saturday
+        fixtureContext: 'Matchday',
+        slot1: 'Matchday',
+        slot2: 'Rest',
+        slot3: 'Rest',
+        directive: 'Game day',
+      },
+      {
+        week: 'W2',
+        date: '31/02/2027', // impossible date must not roll over to Wed 3 Mar 2027
+        fixtureContext: 'Invalid',
+        slot1: 'Quickness',
+        slot2: 'Rest',
+        slot3: 'Rest',
+        directive: 'Fallback only',
+      },
+    ]);
+    assert.equal(rangeAndInvalid[5].dayShort, 'Sat');
+    assert.equal(rangeAndInvalid[5].dateLabel, 'Now (15/09/2027) -> 18/09/2027');
+    assert.notEqual(rangeAndInvalid[2].dateLabel, '31/02/2027');
   });
 
   it('parses real SemHiel2003/fm27-trainer v0.2.8 weeks[] JSON and 8-column EN/NL CSV formats', () => {
