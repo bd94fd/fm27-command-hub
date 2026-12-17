@@ -537,7 +537,7 @@ export function AppMainContent(props: AppMainContentProps) {
       >
         {shouldMountSync && (
           <div className={activeTab === 'sync' ? '' : 'hidden'}>
-            <AppErrorBoundary scopeLabel="Hub & AI Analyst">
+            <AppErrorBoundary scopeLabel="Hub & AI Analyst" headingLevel={1}>
               <Suspense fallback={<TabWorkspaceSkeleton variant="sync" label="Hub & AI Analyst" />}>
                 <AutoSyncWorkspace
                   isActive={activeTab === 'sync'}
@@ -594,7 +594,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'tactics' && (
-          <AppErrorBoundary scopeLabel="Tactical War Room">
+          <AppErrorBoundary scopeLabel="Tactical War Room" headingLevel={1}>
             <Suspense
               fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}
             >
@@ -642,7 +642,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'squad' && (
-          <AppErrorBoundary scopeLabel="Squad Analytics">
+          <AppErrorBoundary scopeLabel="Squad Analytics" headingLevel={1}>
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
                 onRequestImport={() => onSelectTab('sync')}
@@ -682,7 +682,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'recruitment' && (
-          <AppErrorBoundary scopeLabel="Transfers & Recruitment Audit">
+          <AppErrorBoundary scopeLabel="Transfers & Recruitment Audit" headingLevel={1}>
             <Suspense
               fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}
             >
@@ -746,7 +746,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'staff' && (
-          <AppErrorBoundary scopeLabel="Staff Directory">
+          <AppErrorBoundary scopeLabel="Staff Directory" headingLevel={1}>
             <MobileSectionBanner title="Backroom Staff" headingLevel={2} onBack={onOpenHome} />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
@@ -766,7 +766,7 @@ export function AppMainContent(props: AppMainContentProps) {
         )}
 
         {activeTab === 'matches' && (
-          <AppErrorBoundary scopeLabel="Match Log Archive">
+          <AppErrorBoundary scopeLabel="Match Log Archive" headingLevel={1}>
             <Suspense
               fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}
             >

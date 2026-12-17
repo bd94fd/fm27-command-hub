@@ -137,4 +137,34 @@ describe('TacticalWarRoom interactive component tests', () => {
       { timeout: 3000 },
     );
   });
+
+  test('renders Set Pieces sub-tab with h1 landmark when hydratedFmSave has no decodedPayload', async () => {
+    const squad = makeComponentSquad();
+    const seededSaveWithoutDecodedPayload = {
+      fastSync: false,
+      decodedPayload: undefined,
+    } as unknown as React.ComponentProps<typeof TacticalWarRoom>['hydratedFmSave'];
+
+    render(
+      <TacticalWarRoom
+        players={squad}
+        saveDate="14/03/2027"
+        nextFixture="vs Lommel SK (H)"
+        clubName="KVV Zelzate"
+        hydratedFmSave={seededSaveWithoutDecodedPayload}
+        initialSubTab="setpieces"
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    assert.equal(heading.textContent, 'Tactics: Set Pieces');
+
+    await waitFor(
+      () => {
+        assert.ok(screen.getAllByText(/Top Aerial Threats|Corner|Free Kick/i).length > 0);
+      },
+      { timeout: 3000 },
+    );
+    assert.equal(screen.queryByRole('alert'), null);
+  });
 });

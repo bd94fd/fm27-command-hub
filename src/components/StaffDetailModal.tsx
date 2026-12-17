@@ -18,6 +18,7 @@ import {
 } from '../utils/squadViewHelpers';
 import { formatStaffScoutingKnowledgeSummary } from '../utils/clubGovernanceAndTactics';
 import { useCurrency } from '../context/CurrencyContext';
+import { SectionHeading } from './ui/SectionHeading';
 
 interface StaffDetailModalProps {
   staff: StaffRecord | null;
@@ -164,9 +165,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Coaching Attributes */}
         <div className="space-y-1.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             Coaching
-          </h4>
+          </SectionHeading>
           {COACHING_KEYS.map((key) => (
             <div
               key={key}
@@ -182,9 +183,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
         {/* Mental, Scouting & Medical */}
         <div className="space-y-1.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             Mental, Scouting &amp; Medical
-          </h4>
+          </SectionHeading>
           {MENTAL_SCOUTING_KEYS.map((key) => (
             <div
               key={key}
@@ -200,9 +201,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
         {/* Calculated FM27 Star Ratings */}
         <div className="space-y-2">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             FM27 Specialty Star Ratings
-          </h4>
+          </SectionHeading>
           {allRatings.map((r) => (
             <div
               key={r.key}
@@ -227,9 +228,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
       {staff.jobRatings && (
         <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
             FM27 Preferred Jobs
-          </h4>
+          </SectionHeading>
           <p className="text-xs text-slate-400 mb-2">{PREFERRED_JOB_AFFINITY_CAPTION}</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">
             {PREFERRED_JOB_LABELS.map(([key, label]) => {
@@ -259,9 +260,9 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
         if (!knowledgeSummary || !staff.scoutingKnowledge?.length) return null;
         return (
           <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+            <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
               Scouting Knowledge
-            </h4>
+            </SectionHeading>
             <p className="sr-only">{knowledgeSummary}</p>
             <div className="flex flex-wrap gap-1.5">
               {staff.scoutingKnowledge.slice(0, 5).map((entry) => (

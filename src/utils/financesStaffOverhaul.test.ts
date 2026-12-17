@@ -329,3 +329,35 @@ test('StaffDetailModal renders Preferred Job Affinity wording above the six job 
     assert.ok(html.includes(label), `detail modal is missing ${label}`);
   }
 });
+
+test('R326: StaffDetailModal uses sequential h2 to h3 eyebrow headings with no skipped h4 elements', () => {
+  const scout: StaffRecord = {
+    ...makeRosterStaff('s3', 'Elena Scout', 'Chief Scout', 650, '30/06/2030', {
+      judging_player_ability: 18,
+      judging_player_potential: 18,
+      adaptability: 16,
+    }),
+    jobRatings: {
+      fitness_coach: 2,
+      goalkeeping_coach: 1,
+      set_piece_coach: 2,
+      loan_manager: 4,
+      physio: 1,
+      sports_scientist: 2,
+    },
+    scoutingKnowledge: [{ nation: 'Belgium', nationId: 757, knowledgePct: 100 }],
+  };
+
+  const html = renderToStaticMarkup(
+    React.createElement(StaffDetailModal, { staff: scout, onClose: () => {} }),
+  );
+
+  assert.match(html, /<h2[^>]*>Elena Scout<\/h2>/);
+  const h3Matches = html.match(/<h3 class="heading-eyebrow[^"]*"[^>]*>/g) ?? [];
+  assert.equal(
+    h3Matches.length,
+    5,
+    `Expected all 5 StaffDetailModal section headings to render as <h3 class="heading-eyebrow ...">, found ${h3Matches.length}`,
+  );
+  assert.doesNotMatch(html, /<h4\b/, 'StaffDetailModal must not skip from h2 to h4');
+});

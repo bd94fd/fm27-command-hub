@@ -25,7 +25,7 @@ function RootEntry() {
   }, []);
 
   return (
-    <AppErrorBoundary scopeLabel="FM27 Command Hub Shell">
+    <AppErrorBoundary scopeLabel="FM27 Command Hub Shell" headingLevel={1}>
       <App onEnterHub={handleEnterHub} />
       {hubEntered && <SpeedInsights />}
     </AppErrorBoundary>

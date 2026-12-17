@@ -213,3 +213,47 @@ test('R243: writePersonalPlaybookStore emits update event and AutoSyncWorkspace 
   assert.match(autoSyncSrc, /subscribePersonalPlaybookUpdates/);
   assert.match(autoSyncSrc, /activePlaybookName/);
 });
+
+test('R326: AppErrorBoundary renders h1 when headingLevel={1}, h2 by default, and top-level boundaries opt into headingLevel={1}', () => {
+  const defaultBoundary = new AppErrorBoundary({
+    children: null,
+    scopeLabel: 'Nested Panel',
+  });
+  defaultBoundary.state = {
+    hasError: true,
+    errorMessage: 'Panel boom',
+    lastReport: null,
+    copyState: 'idle',
+    retryCount: 0,
+    confirmResetPending: false,
+    isResetting: false,
+    showTechnicalDetails: false,
+  };
+  const defaultHtml = renderToStaticMarkup(defaultBoundary.render() as React.ReactElement);
+  assert.match(defaultHtml, /<h2 class="heading-section text-white">/);
+  assert.doesNotMatch(defaultHtml, /<h1\b/);
+
+  const topLevelBoundary = new AppErrorBoundary({
+    children: null,
+    scopeLabel: 'Tactical War Room',
+    headingLevel: 1,
+  });
+  topLevelBoundary.state = { ...defaultBoundary.state };
+  const topLevelHtml = renderToStaticMarkup(topLevelBoundary.render() as React.ReactElement);
+  assert.match(topLevelHtml, /<h1 class="heading-page text-white">/);
+  assert.doesNotMatch(topLevelHtml, /<h2\b/);
+
+  const mainSrc = readSrc('src/main.tsx');
+  assert.match(mainSrc, /<AppErrorBoundary[^>]*headingLevel=\{1\}/);
+
+  const mainContentSrc = readSrc('src/components/shell/AppMainContent.tsx');
+  const topLevelMatches = mainContentSrc.match(/<AppErrorBoundary[^>]*headingLevel=\{1\}/g) ?? [];
+  assert.equal(
+    topLevelMatches.length,
+    6,
+    `Expected all 6 top-level tab AppErrorBoundary wrappers to pass headingLevel={1}, found ${topLevelMatches.length}`,
+  );
+
+  const lazyBoundarySrc = readSrc('src/components/LazyBoundary.tsx');
+  assert.doesNotMatch(lazyBoundarySrc, /headingLevel=\{1\}/);
+});
