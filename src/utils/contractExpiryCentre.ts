@@ -67,6 +67,23 @@ const STAFF_DEPARTMENT_LABEL: Record<string, string> = {
   board: 'Board',
 };
 
+/** Staff cannot be sold for a transfer fee in Football Manager; only Renew and Release apply. */
+export function isContractDecisionAllowed(
+  kind: ContractCentreRow['kind'],
+  decision: ContractDecision,
+): boolean {
+  return !(kind === 'staff' && decision === 'sell');
+}
+
+/** Resolves a stored decision for a row kind, dropping invalid combinations such as staff `sell`. */
+export function sanitizeContractDecision(
+  kind: ContractCentreRow['kind'],
+  decision: ContractDecision | null | undefined,
+): ContractDecision | null {
+  if (!decision) return null;
+  return isContractDecisionAllowed(kind, decision) ? decision : null;
+}
+
 /** Reuses the Transfer Audit verdict instead of forming a second opinion. */
 export function suggestedDecisionForVerdict(verdict: string): ContractDecision | null {
   switch (verdict) {
@@ -142,7 +159,7 @@ export function buildContractExpiryCentre(input: {
       marketValueCapped: player.marketValueCapped === true,
       recommendation: advice.recommendedMove,
       suggestedDecision: suggestedDecisionForVerdict(advice.verdict),
-      decision: decisions[key] ?? null,
+      decision: sanitizeContractDecision('player', decisions[key]),
     });
   }
 
@@ -171,7 +188,7 @@ export function buildContractExpiryCentre(input: {
           ? 'Contract has already run out in this save.'
           : `Contract runs out in about ${Math.max(1, monthsLeft)} months.`,
       suggestedDecision: null,
-      decision: decisions[key] ?? null,
+      decision: sanitizeContractDecision('staff', decisions[key]),
     });
   }
 

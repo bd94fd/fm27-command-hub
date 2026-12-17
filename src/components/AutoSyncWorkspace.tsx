@@ -1,11 +1,7 @@
 import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
-import {
-  useFmFileIngest,
-  type FailedFmImportState,
-  type StructuredExportDestination,
-} from '../hooks/useFmFileIngest';
+import { useFmFileIngest, type FailedFmImportState } from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
@@ -101,7 +97,7 @@ import type {
 } from '../utils/tacticalAnalystContext';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
 import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmSave';
 import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { countSquadPool, describeSquadPool } from '../utils/squadPoolSummary';
@@ -242,6 +238,8 @@ interface AutoSyncWorkspaceProps {
   hydratedFmSave?: HydratedSaveState | null;
   activeShape?: FormationPresetKey;
   customSlots?: PersistedCustomSlot[];
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
   applyToAnalystOnly?: boolean;
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
@@ -348,6 +346,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   hydratedFmSave = null,
   activeShape = '4-3-3 DM Wide',
   customSlots = [],
+  customTacticPresets = [],
+  activeTacticPresetId = 'home',
   applyToAnalystOnly = false,
   liveGovernance = null,
   liveLastMatchTactic = null,
@@ -630,6 +630,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             latestJourneyReport,
             activeShape,
             customSlots,
+            customTacticPresets,
+            activeTacticPresetId,
             applyToAnalystOnly,
             liveGovernance,
             liveLastMatchTactic,
@@ -671,6 +673,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     latestJourneyReport,
     activeShape,
     customSlots,
+    customTacticPresets,
+    activeTacticPresetId,
     applyToAnalystOnly,
     liveGovernance,
     liveLastMatchTactic,
@@ -802,6 +806,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const dispatchToAnalyst = useAnalystDispatch({
     activeShape,
+    activeTacticPresetId,
     analystAbortRef,
     applyToAnalystOnly,
     balance,
@@ -809,6 +814,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     clubName,
     currentSaveDate,
     customSlots,
+    customTacticPresets,
     hydratedFmSave,
     latestJourneyReport,
     leagueStandingSub,
@@ -837,14 +843,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     wageSpend,
   });
 
-  const [exportDestination, setExportDestination] =
-    useState<StructuredExportDestination>('managed_squad');
-
   const processIncomingFiles = useFmFileIngest({
     cancelDecodeRef,
     decodeTarget,
     dispatchToAnalyst,
-    exportDestination,
     fastSync,
     getLatestJourneyReportAsync,
     importScope,
@@ -2117,41 +2119,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
         {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
         <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
-          {onImportScoutingTargets && (
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="font-medium">HTML/CSV/RTF view import destination:</span>
-              <div
-                className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-900/70 p-0.5"
-                role="group"
-                aria-label="Structured export destination"
-              >
-                <button
-                  type="button"
-                  onClick={() => setExportDestination('managed_squad')}
-                  aria-pressed={exportDestination === 'managed_squad'}
-                  className={`px-2 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                    exportDestination === 'managed_squad'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  Managed Squad
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExportDestination('recruitment_shortlist')}
-                  aria-pressed={exportDestination === 'recruitment_shortlist'}
-                  className={`px-2 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                    exportDestination === 'recruitment_shortlist'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  Recruitment Shortlist
-                </button>
-              </div>
-            </div>
-          )}
           <AnalystComposer
             messageInput={messageInput}
             onMessageInputChange={setMessageInput}

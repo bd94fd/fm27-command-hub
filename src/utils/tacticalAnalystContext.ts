@@ -35,6 +35,7 @@ import {
 } from './bestXiSolver';
 import { buildAiResearchContextBlock } from './fmfShortlistExporter';
 import type { DeepJourneyReport } from '../services/saveCache';
+import type { CustomTacticPreset } from '../services/fmStorage';
 import { filterMeaningfulInstructions, resolveSquadPlannerSlotMeta } from './squadPlannerHelper';
 import {
   buildTacticOverrideKey,
@@ -216,6 +217,8 @@ export interface LiveAnalystStateInput {
   recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
   activeShape?: FormationPresetKey;
   customSlots?: CustomSlotOverride[];
+  customTacticPresets?: CustomTacticPreset[];
+  activeTacticPresetId?: string;
   applyToAnalystOnly?: boolean;
   activeLineupOverride?: ActiveLineupOverride | null;
   // Live recomputed governance / last-match tactic (Calibration Lab overrides) take
@@ -1016,15 +1019,42 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     };
   });
 
+  const activeCustomPreset =
+    state.customTacticPresets && state.customTacticPresets.length > 0
+      ? (state.customTacticPresets.find((preset) => preset.id === state.activeTacticPresetId) ??
+        state.customTacticPresets[0])
+      : null;
+  const activePresetSummaryLine = (() => {
+    if (!activeCustomPreset) return '';
+    const presetMentality = activeCustomPreset.mentality || 'Balanced';
+    const presetTi = activeCustomPreset.teamInstructions;
+    const ipList = filterMeaningfulInstructions(presetTi?.inPossession);
+    const trList = filterMeaningfulInstructions(presetTi?.inTransition);
+    const oopList = filterMeaningfulInstructions(presetTi?.outOfPossession);
+    const hasCustomInstructions =
+      ipList.length > 0 ||
+      trList.length > 0 ||
+      oopList.length > 0 ||
+      Boolean(activeCustomPreset.mentality);
+    if (!hasCustomInstructions && !state.applyToAnalystOnly) return '';
+    const sandboxSuffix = state.applyToAnalystOnly ? ' · Sandbox Draft' : '';
+    return `Active Pitch XI Preset (${activeCustomPreset.name}${sandboxSuffix}): Mentality ${presetMentality} | IP[${ipList.join(', ') || 'Default'}] | Trans[${trList.join(', ') || 'Default'}] | OOP[${oopList.join(', ') || 'Default'}]`;
+  })();
+
   if (state.activeLineupOverride && state.activeLineupOverride.slots.length > 0) {
     const ov = state.activeLineupOverride;
     const ovCompact = ov.slots
       .map((s) => `${s.slotId}:${s.playerName}(${s.ipRole}/${s.oopRole},C${s.condition ?? '?'}%)`)
       .join(' | ');
+    const ovLines = [
+      `=== ACTIVE PITCH BUILDER LINEUP OVERRIDE (${ov.shape}${ov.applyToAnalystOnly ? ' · Analyst-Only' : ''}) ===`,
+      ...(activePresetSummaryLine ? [activePresetSummaryLine] : []),
+      ovCompact,
+    ];
     blocks.push({
       id: 'war_room_xi',
       tier: 'P0',
-      fullText: `=== ACTIVE PITCH BUILDER LINEUP OVERRIDE (${ov.shape}${ov.applyToAnalystOnly ? ' · Analyst-Only' : ''}) ===\n${ovCompact}`,
+      fullText: ovLines.join('\n'),
     });
   } else if (effectiveWarRoomXi.length > 0) {
     const cbNames = effectiveWarRoomXi
@@ -1041,10 +1071,16 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       activeShape === '4-3-3 DM Wide'
         ? '=== WAR ROOM COMPUTED DUAL-PHASE 4-3-3 STARTING XI ==='
         : `=== WAR ROOM COMPUTED ${activeShape} STARTING XI ===`;
+    const xiLines = [
+      header,
+      `AvgFit:${warRoomSolved.averageFitPct}% | CB Lock: ${cbNames || MISSING_VALUE}`,
+      ...(activePresetSummaryLine ? [activePresetSummaryLine] : []),
+      xiCompact,
+    ];
     blocks.push({
       id: 'war_room_xi',
       tier: 'P0',
-      fullText: `${header}\nAvgFit:${warRoomSolved.averageFitPct}% | CB Lock: ${cbNames || MISSING_VALUE}\n${xiCompact}`,
+      fullText: xiLines.join('\n'),
     });
   }
 

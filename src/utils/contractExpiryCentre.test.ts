@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildContractExpiryCentre,
+  isContractDecisionAllowed,
+  sanitizeContractDecision,
   suggestedDecisionForVerdict,
   CONTRACT_CENTRE_PLAYER_WINDOW_MONTHS,
 } from './contractExpiryCentre';
@@ -219,4 +221,58 @@ test('an empty save produces an empty centre rather than a placeholder row', () 
   assert.equal(summary.rows.length, 0);
   assert.equal(summary.weeklyWageAtRisk, 0);
   assert.equal(summary.undecidedCount, 0);
+});
+
+test('R331: rejects sell decisions for staff rows and excludes them from sold totals', () => {
+  assert.equal(isContractDecisionAllowed('player', 'renew'), true);
+  assert.equal(isContractDecisionAllowed('player', 'sell'), true);
+  assert.equal(isContractDecisionAllowed('player', 'release'), true);
+  assert.equal(isContractDecisionAllowed('staff', 'renew'), true);
+  assert.equal(isContractDecisionAllowed('staff', 'sell'), false);
+  assert.equal(isContractDecisionAllowed('staff', 'release'), true);
+
+  assert.equal(sanitizeContractDecision('staff', 'sell'), null);
+  assert.equal(sanitizeContractDecision('staff', 'renew'), 'renew');
+  assert.equal(sanitizeContractDecision('staff', 'release'), 'release');
+  assert.equal(sanitizeContractDecision('staff', undefined), null);
+  assert.equal(sanitizeContractDecision('player', 'sell'), 'sell');
+
+  const summary = buildContractExpiryCentre({
+    players: [
+      advice({
+        monthsLeft: 4,
+        verdict: 'Sell / Transfer List',
+        player: { id: 'p1', name: 'Sellable Striker', wagePw: 3000, marketValue: 500_000 },
+      }),
+    ],
+    staff: [
+      staff({ id: 's1', name: 'Head Coach', role: 'Coach', wagePw: 1200, expires: '30/08/2026' }),
+      staff({ id: 's2', name: 'Lead Physio', role: 'Physio', wagePw: 800, expires: '30/09/2026' }),
+      staff({ id: 's3', name: 'Chief Scout', role: 'Scout', wagePw: 600, expires: '30/10/2026' }),
+    ],
+    saveDate: '01/07/2026',
+    decisions: {
+      'player:p1': 'sell',
+      'staff:s1': 'sell',
+      'staff:s2': 'renew',
+      'staff:s3': 'release',
+    },
+  });
+
+  const coachRow = summary.rows.find((row) => row.key === 'staff:s1');
+  const physioRow = summary.rows.find((row) => row.key === 'staff:s2');
+  const scoutRow = summary.rows.find((row) => row.key === 'staff:s3');
+  assert.equal(coachRow?.decision, null);
+  assert.equal(physioRow?.decision, 'renew');
+  assert.equal(scoutRow?.decision, 'release');
+
+  assert.equal(summary.soldCount, 1);
+  assert.equal(summary.soldWeeklyWage, 3000);
+  assert.equal(summary.soldValue, 500_000);
+  assert.equal(summary.renewedCount, 1);
+  assert.equal(summary.renewedWeeklyWage, 800);
+  assert.equal(summary.releasedCount, 1);
+  assert.equal(summary.releasedWeeklyWage, 600);
+  assert.equal(summary.undecidedCount, 1);
+  assert.equal(summary.undecidedWeeklyWage, 1200);
 });

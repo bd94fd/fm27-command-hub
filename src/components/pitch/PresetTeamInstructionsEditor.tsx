@@ -21,10 +21,12 @@ export interface PresetTeamInstructionsEditorProps {
   presetName: string;
   mentality?: string;
   teamInstructions?: PresetTeamInstructions;
+  readOnly?: boolean;
   canLoadFromSave: boolean;
   saveTacticLabel?: string;
   onChangeMentality: (mentality: string) => void;
   onChangeTeamInstructions: (instructions: PresetTeamInstructions) => void;
+  onCopyToPreset?: () => void;
   onLoadFromSave?: () => void;
   onResetDefaults: () => void;
 }
@@ -61,10 +63,12 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
   presetName,
   mentality,
   teamInstructions,
+  readOnly = false,
   canLoadFromSave,
   saveTacticLabel,
   onChangeMentality,
   onChangeTeamInstructions,
+  onCopyToPreset,
   onLoadFromSave,
   onResetDefaults,
 }) => {
@@ -83,77 +87,102 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
   const hasCustomizations = totalActiveCount > 0 || activeMentality !== DEFAULT_PRESET_MENTALITY;
 
   const handleToggle = (phase: InstructionPhase, label: string) => {
+    if (readOnly) return;
     onChangeTeamInstructions(toggleTeamInstruction(currentInstructions, phase, label));
   };
 
   return (
     <section
       aria-label="Team Instructions Editor"
+      data-testid="team-instructions-editor"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 space-y-4"
     >
-      {/* Header Row: Title + Mentality Selector + Load from Save / Reset */}
+      {/* Header Row: Title + Mentality Selector/Pill + Copy to Preset / Load from Save / Reset */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <div className="flex items-center gap-1.5">
             <SlidersHorizontal className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
             <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-slate-100">
-              Team Instructions
+              {readOnly ? 'Team Instructions · Save Tactic (Read-Only)' : 'Team Instructions'}
             </SectionHeading>
-            <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
-              · {presetName}
-            </span>
+            {!readOnly && (
+              <span className="type-meta font-mono text-slate-500 dark:text-slate-400">
+                · {presetName}
+              </span>
+            )}
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1">
-            <label
-              htmlFor={mentalitySelectId}
-              className="type-meta font-medium text-slate-600 dark:text-slate-400"
+          {readOnly ? (
+            <span
+              data-testid="save-mode-mentality-pill"
+              className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
             >
-              Mentality
-            </label>
-            <select
-              id={mentalitySelectId}
-              value={activeMentality}
-              onChange={(e) => onChangeMentality(e.target.value)}
-              className="bg-transparent border-0 p-0 pr-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 focus:outline-none focus:ring-0 cursor-pointer min-h-[30px]"
-            >
-              {FM27_MENTALITY_OPTIONS.map((opt) => (
-                <option
-                  key={opt}
-                  value={opt}
-                  className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
+              Mentality: {activeMentality}
+            </span>
+          ) : (
+            <div className="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1">
+              <label
+                htmlFor={mentalitySelectId}
+                className="type-meta font-medium text-slate-600 dark:text-slate-400"
+              >
+                Mentality
+              </label>
+              <select
+                id={mentalitySelectId}
+                value={activeMentality}
+                onChange={(e) => onChangeMentality(e.target.value)}
+                className="bg-transparent border-0 p-0 pr-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 focus:outline-none focus:ring-0 cursor-pointer min-h-[30px]"
+              >
+                {FM27_MENTALITY_OPTIONS.map((opt) => (
+                  <option
+                    key={opt}
+                    value={opt}
+                    className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                  >
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={!canLoadFromSave}
-            onClick={onLoadFromSave}
-            title={
-              canLoadFromSave
-                ? `Copy mentality & instructions from ${saveTacticLabel || 'active save tactic'}`
-                : 'Import a .fm save to load decoded team instructions'
-            }
-            className="min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            Load from Save
-          </button>
+          {readOnly ? (
+            <button
+              type="button"
+              onClick={onCopyToPreset ?? onLoadFromSave}
+              className="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-slate-950 text-xs font-bold transition-colors cursor-pointer"
+            >
+              Copy to Preset to Edit
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={!canLoadFromSave}
+                onClick={onLoadFromSave}
+                title={
+                  canLoadFromSave
+                    ? `Copy mentality & instructions from ${saveTacticLabel || 'active save tactic'}`
+                    : 'Import a .fm save to load decoded team instructions'
+                }
+                className="min-h-[36px] px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                Load from Save
+              </button>
 
-          <button
-            type="button"
-            disabled={!hasCustomizations}
-            onClick={onResetDefaults}
-            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Reset to Defaults</span>
-          </button>
+              <button
+                type="button"
+                disabled={!hasCustomizations}
+                onClick={onResetDefaults}
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Reset to Defaults</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -203,9 +232,12 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
                       <button
                         key={label}
                         type="button"
+                        disabled={readOnly}
                         aria-pressed={isActive}
                         onClick={() => handleToggle(phase, label)}
-                        className={`min-h-[36px] px-3 py-1 rounded-md border text-xs transition-colors cursor-pointer text-left ${
+                        className={`min-h-[36px] px-3 py-1 rounded-md border text-xs transition-colors text-left ${
+                          readOnly ? 'cursor-default' : 'cursor-pointer'
+                        } ${
                           isActive
                             ? activeChipCls
                             : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600'
@@ -230,9 +262,12 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
                             <button
                               key={label}
                               type="button"
+                              disabled={readOnly}
                               aria-pressed={isActive}
                               onClick={() => handleToggle(phase, label)}
-                              className={`min-h-[36px] px-3 py-1 rounded-md border text-xs transition-colors cursor-pointer text-left ${
+                              className={`min-h-[36px] px-3 py-1 rounded-md border text-xs transition-colors text-left ${
+                                readOnly ? 'cursor-default' : 'cursor-pointer'
+                              } ${
                                 isActive
                                   ? activeChipCls
                                   : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-600'

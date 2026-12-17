@@ -41,7 +41,7 @@ import {
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import { MISSING_VALUE } from '../utils/displayValue';
 import { getActivePlaybook } from '../utils/personalPlaybook';
-import type { PersistedCustomSlot } from '../services/fmStorage';
+import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
 import {
   buildCompactFmImportDeltaContext,
   formatAnalystModeLabel,
@@ -82,6 +82,7 @@ export interface AnalystDispatchParams {
 
 export interface AnalystDispatchOptions {
   activeShape?: FormationPresetKey;
+  activeTacticPresetId?: string;
   analystAbortRef: React.MutableRefObject<AbortController | null>;
   applyToAnalystOnly?: boolean;
   balance?: string;
@@ -89,6 +90,7 @@ export interface AnalystDispatchOptions {
   clubName?: string;
   currentSaveDate: string;
   customSlots?: PersistedCustomSlot[];
+  customTacticPresets?: CustomTacticPreset[];
   hydratedFmSave?: HydratedSaveState | null;
   latestJourneyReport?: DeepJourneyReport | null;
   leagueStandingSub?: string;
@@ -135,6 +137,7 @@ export type AnalystDispatch = (params: AnalystDispatchParams) => Promise<Analyst
 export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDispatch {
   const {
     activeShape,
+    activeTacticPresetId,
     analystAbortRef,
     applyToAnalystOnly,
     balance,
@@ -142,6 +145,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     clubName,
     currentSaveDate,
     customSlots,
+    customTacticPresets,
     hydratedFmSave = null,
     latestJourneyReport,
     leagueStandingSub,
@@ -378,6 +382,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         userQuery: finalPrompt,
         activeShape,
         customSlots,
+        customTacticPresets,
+        activeTacticPresetId,
+        applyToAnalystOnly,
         fallbackReason,
       });
       const offlineTurn: ChatTurnPayload = {
@@ -423,6 +430,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         recentHistory: historyForApi,
         activeShape,
         customSlots,
+        customTacticPresets,
+        activeTacticPresetId,
         applyToAnalystOnly,
         liveGovernance,
         liveLastMatchTactic,
