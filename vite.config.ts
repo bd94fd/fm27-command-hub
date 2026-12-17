@@ -369,6 +369,20 @@ for arg in sys.argv[1:]:
                 },
               },
               {
+                debugName: 'shared-lazy-store-schemas',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:utils[\\/](?:personalPlaybookSchema|shortlistAgentQuotesSchema|clubDnaWeightsSchema|progressionArchiveSchema|matchdayCompanionState|analystCitations)|services[\\/](?:chatStorage|transferPlan|contractPlan))\.ts$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-store-schemas';
+                  }
+                  return null;
+                },
+              },
+              {
                 debugName: 'shared-lazy-core-utils',
                 includeDependenciesRecursively: false,
                 name(moduleId) {

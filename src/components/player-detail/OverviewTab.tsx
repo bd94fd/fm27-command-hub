@@ -177,7 +177,7 @@ export function OverviewTab({
                       onClose();
                       onOpenShortlistTarget(up.target);
                     }}
-                    className="min-h-[36px] shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 type-meta font-semibold text-emerald-200 transition cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 type-meta font-semibold text-emerald-200 transition cursor-pointer"
                   >
                     Open Profile →
                   </button>

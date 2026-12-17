@@ -126,7 +126,7 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
               type="button"
               onClick={() => setShowEdgeDetails((prev) => !prev)}
               aria-expanded={showEdgeDetails}
-              className="min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-2xs font-semibold text-slate-300 hover:text-white cursor-pointer"
             >
               Why
               {showEdgeDetails ? (

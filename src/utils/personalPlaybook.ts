@@ -12,37 +12,30 @@
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { publishCrossTabUpdate, subscribeCrossTabStore } from '../services/crossTabSync';
 import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
+import {
+  BUILT_IN_PLAYBOOK_IDS,
+  DEFAULT_PLAYBOOK_ID,
+  MAX_CUSTOM_PLAYBOOKS,
+  MAX_PLAYBOOK_NON_NEGOTIABLES,
+  MAX_PLAYBOOK_RULES,
+  normalizePersonalPlaybookStore,
+  PERSONAL_PLAYBOOK_STORAGE_KEY,
+  type PersonalPlaybook,
+  type PersonalPlaybookRule,
+  type PersonalPlaybookStore,
+} from './personalPlaybookSchema';
 
-export const PERSONAL_PLAYBOOK_STORAGE_KEY = 'fm27_personal_playbook_v1';
-export const DEFAULT_PLAYBOOK_ID = 'bobby-playbook-v2';
-
-export interface PersonalPlaybookRule {
-  id: string;
-  section?: string;
-  tag: string;
-  title: string;
-  summary: string;
-  inGameSetting?: string;
-}
-
-export interface PersonalPlaybook {
-  id: string;
-  name: string;
-  subtitle: string;
-  source: 'template' | 'custom';
-  preferredShape: string;
-  playingStyle: string;
-  clubAims: string;
-  recruitmentPhilosophy: string;
-  nonNegotiables: string[];
-  rules: PersonalPlaybookRule[];
-  updatedAt: string;
-}
-
-export interface PersonalPlaybookStore {
-  activePlaybookId: string;
-  customPlaybooks: PersonalPlaybook[];
-}
+export {
+  BUILT_IN_PLAYBOOK_IDS,
+  DEFAULT_PLAYBOOK_ID,
+  MAX_CUSTOM_PLAYBOOKS,
+  MAX_PLAYBOOK_NON_NEGOTIABLES,
+  MAX_PLAYBOOK_RULES,
+  PERSONAL_PLAYBOOK_STORAGE_KEY,
+  type PersonalPlaybook,
+  type PersonalPlaybookRule,
+  type PersonalPlaybookStore,
+};
 
 export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   {
@@ -191,66 +184,6 @@ export const BUILT_IN_PLAYBOOK_TEMPLATES: readonly PersonalPlaybook[] = [
   },
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readCleanString(value: unknown, fallback = '', maxLen = 400): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
-}
-
-function parsePlaybookRule(raw: unknown, idx: number): PersonalPlaybookRule | null {
-  if (!isRecord(raw)) return null;
-  const title = readCleanString(raw.title, '', 120);
-  const summary = readCleanString(raw.summary, '', 400);
-  if (!title && !summary) return null;
-  return {
-    id: readCleanString(raw.id, `rule-${idx + 1}`, 60),
-    section: readCleanString(raw.section, '', 100) || undefined,
-    tag: readCleanString(raw.tag, 'CUSTOM RULE', 32),
-    title: title || 'Custom Rule',
-    summary: summary || title,
-    inGameSetting: readCleanString(raw.inGameSetting, '', 260) || undefined,
-  };
-}
-
-function parseCustomPlaybook(raw: unknown): PersonalPlaybook | null {
-  if (!isRecord(raw)) return null;
-  const id = readCleanString(raw.id, '', 64);
-  const name = readCleanString(raw.name, '', 80);
-  if (!id || !name) return null;
-
-  const nonNegotiables = Array.isArray(raw.nonNegotiables)
-    ? raw.nonNegotiables
-        .map((item) => readCleanString(item, '', 180))
-        .filter(Boolean)
-        .slice(0, 8)
-    : [];
-
-  const rules = Array.isArray(raw.rules)
-    ? raw.rules
-        .map((r, i) => parsePlaybookRule(r, i))
-        .filter((r): r is PersonalPlaybookRule => r !== null)
-        .slice(0, 12)
-    : [];
-
-  return {
-    id,
-    name,
-    subtitle: readCleanString(raw.subtitle, 'Custom manager playbook', 200),
-    source: 'custom',
-    preferredShape: readCleanString(raw.preferredShape, '4-3-3 DM Wide', 48),
-    playingStyle: readCleanString(raw.playingStyle, '', 360),
-    clubAims: readCleanString(raw.clubAims, '', 360),
-    recruitmentPhilosophy: readCleanString(raw.recruitmentPhilosophy, '', 360),
-    nonNegotiables,
-    rules,
-    updatedAt: readCleanString(raw.updatedAt, new Date().toISOString().slice(0, 10), 24),
-  };
-}
-
 export function readPersonalPlaybookStore(
   storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
 ): PersonalPlaybookStore {
@@ -262,24 +195,7 @@ export function readPersonalPlaybookStore(
   try {
     const raw = storage.getItem(PERSONAL_PLAYBOOK_STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return fallback;
-
-    const customPlaybooks = Array.isArray(parsed.customPlaybooks)
-      ? parsed.customPlaybooks
-          .map(parseCustomPlaybook)
-          .filter((p): p is PersonalPlaybook => p !== null)
-          .slice(0, 12)
-      : [];
-
-    const validIds = new Set<string>([
-      ...BUILT_IN_PLAYBOOK_TEMPLATES.map((t) => t.id),
-      ...customPlaybooks.map((c) => c.id),
-    ]);
-    const requestedId = readCleanString(parsed.activePlaybookId, DEFAULT_PLAYBOOK_ID, 64);
-    const activePlaybookId = validIds.has(requestedId) ? requestedId : DEFAULT_PLAYBOOK_ID;
-
-    return { activePlaybookId, customPlaybooks };
+    return normalizePersonalPlaybookStore(JSON.parse(raw));
   } catch {
     return fallback;
   }

@@ -14,7 +14,6 @@ from __future__ import annotations
 from collections import Counter
 from datetime import date, time as dt_time
 import gc
-import inspect
 import re
 import struct
 import time
@@ -453,19 +452,6 @@ def extract_club_players_fast(
             contract_layout = find_layout(
                 ContractLayout, GAME_DB_SECTION, game_db_schema, save_info.build
             ).layout
-            player_decoder_kwargs: dict[str, Any] = {}
-            try:
-                decoder_params = inspect.signature(build_player_decoder).parameters
-                if "has_individual_training" in decoder_params:
-                    player_decoder_kwargs["has_individual_training"] = (
-                        save_info.game == "FM27" and game_db_schema == 4000
-                    )
-                if "has_verified_training_intensity" in decoder_params:
-                    player_decoder_kwargs["has_verified_training_intensity"] = (
-                        has_verified_training_intensity(save_info.build)
-                    )
-            except (TypeError, ValueError):
-                pass
             decoder = build_player_decoder(
                 layout,
                 club_index,
@@ -474,7 +460,8 @@ def extract_club_players_fast(
                 person_layout,
                 contract_layout,
                 save_info.file_name,
-                **player_decoder_kwargs,
+                has_individual_training=save_info.game == "FM27" and game_db_schema == 4000,
+                has_verified_training_intensity=has_verified_training_intensity(save_info.build),
             )
 
             susp_layout = find_layout(
@@ -788,14 +775,8 @@ def extract_club_finances_fast(
                 return None
             layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
             month_label_clock = resolve_finance_month_label_clock(save, clock)
-            fin_kwargs: dict[str, Any] = {}
-            try:
-                if "month_label_clock" in inspect.signature(read_club_finances).parameters:
-                    fin_kwargs["month_label_clock"] = month_label_clock
-            except (TypeError, ValueError):
-                pass
             months, sponsorships, _stats = read_club_finances(
-                game_db, ci, (our_span,), clock, layouts, True, **fin_kwargs
+                game_db, ci, (our_span,), clock, layouts, True, month_label_clock=month_label_clock
             )
             state["prefetched_sponsorships"] = list(sponsorships)
             return list(months)
@@ -1282,14 +1263,6 @@ def extract_club_facilities_fast(
             )
             fin_layouts = find_finance_layouts(game_db_schema, save_info.build).for_clubs(ci)
             fac_layout = find_facility_layout(game_db_schema, save_info.build)
-            fac_kwargs: dict[str, Any] = {}
-            try:
-                if "read_fm27_grades" in inspect.signature(read_club_facilities).parameters:
-                    fac_kwargs["read_fm27_grades"] = should_read_fm27_grades(
-                        game_db_schema, save_info.build
-                    )
-            except (TypeError, ValueError):
-                pass
             rows, _stats = read_club_facilities(
                 game_db,
                 _MiniClubs(our_club, ci),
@@ -1297,7 +1270,7 @@ def extract_club_facilities_fast(
                 fin_layouts,
                 fac_layout,
                 True,
-                **fac_kwargs,  # type: ignore[arg-type]
+                read_fm27_grades=should_read_fm27_grades(game_db_schema, save_info.build),
             )
             facilities: dict[str, Any] = {}
             if rows:
@@ -1527,7 +1500,6 @@ def extract_club_season_stats_fast(
         wanted_keys = {int(pidx) + 1 for pidx in pindex_map}
         body, records = reader_fn(container_index, layout, wanted_keys)
         outfield_reader, goalkeeper_reader = _line_readers(layout)
-        decode_params = len(inspect.signature(_decode).parameters)
         slot_kinds = tuple(SeasonStatsKind(kind) for kind in layout.slot_kinds)
         rating_scale = layout.rating_scale
         team_to_club, club_by_uid = club_refs
@@ -1550,13 +1522,10 @@ def extract_club_season_stats_fast(
                     if line is None:
                         continue
                     kind = slot_kinds[slot]
-                    if decode_params == 3:
-                        values = line_reader.struct_object.unpack_from(
-                            body, line + line_reader.start_offset
-                        )
-                        decoded = _decode(values, line_reader, rating_scale)
-                    else:
-                        decoded = _decode(body, line, line_reader, rating_scale)
+                    values = line_reader.struct_object.unpack_from(
+                        body, line + line_reader.start_offset
+                    )
+                    decoded = _decode(values, line_reader, rating_scale)
                     minutes_since_goal = decoded.pop(_MINUTES_SINCE_GOAL_POSITION)
                     if kind is not SeasonStatsKind.OVERALL or not decoded[_GOALS_POSITION]:
                         minutes_since_goal = None
