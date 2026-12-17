@@ -128,9 +128,9 @@ test('MobilePlayerCard keeps WCAG contrast and includes visible VS text in aria-
   assert.match(src, /aria-label=\{`VS — Compare \$\{p\.name\}`\}/);
 });
 
-test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch viewports and avoids outer truncate clipping', () => {
+test('R151/R325: MetricInfoPopover trigger meets 44px minimum touch size on touch viewports and Durability uses the header badge slot', () => {
   const popover = read('src/components/MetricInfoPopover.tsx');
-  assert.match(popover, /min-h-\[36px\]\s+min-w-\[36px\]/);
+  assert.match(popover, /min-h-\[44px\]\s+min-w-\[44px\]/);
   assert.doesNotMatch(popover, /sm:min-h-\[2\dpx\]/);
   assert.doesNotMatch(popover, /sm:min-w-\[2\dpx\]/);
 
@@ -141,7 +141,7 @@ test('R151: MetricInfoPopover trigger meets 36px minimum touch size on touch vie
   );
   assert.match(
     strip,
-    /className="[^"]*min-w-0[^"]*">\s*<span className="truncate">Durability<\/span>\s*<MetricInfoPopover metricId="durability" \/>/,
+    /label="Durability"\s+badge=\{<MetricInfoPopover metricId="durability" \/>\}/,
   );
 });
 
@@ -187,7 +187,10 @@ test('WCAG 2.2: CommandPaletteModal exposes combobox/listbox/option semantics an
   const palette = read('src/components/CommandPaletteModal.tsx');
   assert.match(palette, /role="combobox"/);
   assert.match(palette, /aria-expanded=\{filteredItems\.length > 0\}/);
-  assert.match(palette, /aria-controls="command-palette-listbox"/);
+  assert.match(
+    palette,
+    /aria-controls=\{filteredItems\.length > 0 \? 'command-palette-listbox' : undefined\}/,
+  );
   assert.match(palette, /aria-autocomplete="list"/);
   assert.match(palette, /aria-activedescendant=\{activeOptionId\}/);
   assert.match(palette, /id="command-palette-listbox"/);
@@ -500,6 +503,30 @@ test('R232 WCAG 2.2: RollingXgTrendChart and OutputPercentilePizzaChart keep SVG
   assert.match(pizza, /aria-atomic="true"/);
 });
 
+test('R317 WCAG 2.2: PlayerRadarAndPizzaCharts and MultiPlayerComparisonChart keep SVG images non-interactive with ChartPointInspector controls and live readouts', () => {
+  const inspector = read('src/components/charts/ChartPointInspector.tsx');
+  assert.match(inspector, /aria-pressed=\{isPinned\}/);
+  assert.match(inspector, /resolveRovingTabIndex/);
+  assert.match(inspector, /event\.key === 'Escape'/);
+
+  for (const file of [
+    'src/components/charts/PlayerRadarAndPizzaCharts.tsx',
+    'src/components/charts/MultiPlayerComparisonChart.tsx',
+  ]) {
+    const src = read(file);
+    const svgBlocks = src.match(/<svg[\s\S]*?<\/svg>/g) ?? [];
+    assert.ok(svgBlocks.length >= 1, `Expected SVG block(s) in ${file}`);
+    for (const svg of svgBlocks) {
+      assert.match(svg, /role="img"/, `Expected role="img" on SVG in ${file}`);
+      assert.doesNotMatch(svg, /role="button"/, `No role="button" inside SVG in ${file}`);
+      assert.doesNotMatch(svg, /tabIndex=/, `No tabIndex inside SVG in ${file}`);
+    }
+    assert.match(src, /<ChartPointInspector\b/, `Expected ChartPointInspector in ${file}`);
+    assert.match(src, /aria-live="polite"/, `Expected aria-live="polite" in ${file}`);
+    assert.match(src, /aria-atomic="true"/, `Expected aria-atomic="true" in ${file}`);
+  }
+});
+
 test('R235 unified heading scale: type-section-title and type-card-title are removed and SectionHeading enforces monotonic scales', async () => {
   const css = read('src/index.css');
   assert.doesNotMatch(css, /@utility\s+type-section-title\b/);
@@ -758,4 +785,44 @@ test('R237 light-mode contrast: six migrated views avoid KpiTile text-white over
     read('src/components/squad/SquadProgressionView.tsx'),
     /STATUS_TONE_CLASSES\.warning\.badge/,
   );
+});
+
+test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and AnalystComposer enforce shared menu/listbox ARIA and keyboard contracts', () => {
+  const switcher = read('src/components/DetailEntitySwitcherBar.tsx');
+  assert.match(switcher, /usePopoverDialog\(\{/);
+  assert.match(switcher, /roleMode:\s*'listbox'/);
+  assert.match(switcher, /getOptionTabIndex\(/);
+  assert.match(switcher, /role="status"/);
+  // Search input must appear before role="listbox" (never nested inside it)
+  const searchIdx = switcher.indexOf('type="text"');
+  const listboxIdx = switcher.indexOf('role="listbox"');
+  assert.ok(
+    searchIdx > 0 && listboxIdx > searchIdx,
+    'Search input must be a sibling above role="listbox"',
+  );
+
+  const palette = read('src/components/CommandPaletteModal.tsx');
+  assert.match(palette, /getNextListboxIndex\(/);
+  assert.match(palette, /role="status"/);
+  assert.match(
+    palette,
+    /aria-controls=\{filteredItems\.length > 0 \? 'command-palette-listbox' : undefined\}/,
+  );
+  // Empty-state status block must be outside role="listbox"
+  const paletteStatusIdx = palette.indexOf('role="status"');
+  const paletteListboxIdx = palette.indexOf('role="listbox"');
+  assert.ok(
+    paletteStatusIdx > 0 && paletteListboxIdx > paletteStatusIdx,
+    'Empty-state role="status" must render outside role="listbox"',
+  );
+
+  const header = read('src/components/shell/AppHeader.tsx');
+  assert.match(header, /import\('\.\.\/\.\.\/hooks\/usePopoverDialog'\)/);
+  assert.match(header, /roleMode:\s*'menu'/);
+
+  const composer = read('src/components/analyst/AnalystComposer.tsx');
+  assert.match(composer, /usePopoverDialog\(\{/);
+  assert.match(composer, /roleMode:\s*'menu'/);
+  assert.match(composer, /ref=\{attachMenuRef\}/);
+  assert.match(composer, /tabIndex=\{-1\}/);
 });

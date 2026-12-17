@@ -193,4 +193,82 @@ describe('PlayerDetailModal interactive component tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close player modal' }));
     assert.equal(closeCalls, 1);
   });
+
+  test('R325: renders compact two-row mobile header, 5-column tab strip, Durability badge in sublabel, KpiTile title tooltips, and 44px mobile controls', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+
+    const squad = makeComponentSquad();
+    const defender = squad.find((p) => p.position.includes('D')) ?? squad[0];
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={defender}
+        squadPlayers={squad}
+        shortlists={[]}
+        isManagedClubPlayer
+        onSelectPlayer={() => {}}
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    // 5-column equal-width mobile tab strip with 44px tab buttons
+    const tablist = screen.getByRole('tablist', { name: 'Player profile sections' });
+    assert.ok(
+      tablist.className.includes('grid-cols-5'),
+      'Expected mobile tab strip to use grid-cols-5',
+    );
+    const tabs = screen.getAllByRole('tab');
+    assert.equal(tabs.length, 5);
+    for (const tab of tabs) {
+      assert.ok(
+        tab.className.includes('min-h-[44px]'),
+        'Expected each tab to enforce min-h-[44px]',
+      );
+    }
+
+    // KpiTile exposes native title attribute on plain string labels including Durability
+    const durabilityLabel = screen.getByTitle('Durability');
+    assert.equal(durabilityLabel.textContent, 'Durability');
+    assert.ok(screen.getByTitle('Season Rating'));
+    assert.ok(screen.getByTitle('Club DNA Fit'));
+    assert.ok(screen.getByTitle('Dual-Phase Fit'));
+
+    // MetricInfoPopover triggers enforce 44x44px touch targets on mobile
+    for (const label of [
+      'Explain Club DNA Fit %',
+      'Explain Role Fit % vs Star Rating',
+      'Explain Durability',
+    ]) {
+      const btns = screen.getAllByRole('button', { name: label });
+      assert.ok(btns.length >= 1, `Expected at least one ${label} button`);
+      for (const btn of btns) {
+        assert.ok(
+          btn.className.includes('min-h-[44px]') && btn.className.includes('min-w-[44px]'),
+          `Expected ${label} to enforce min-h-[44px] min-w-[44px]`,
+        );
+      }
+    }
+
+    // Durability tier badge sits beside Stamina / Nat Fit in the sublabel row
+    const staminaSublabel = screen.getByTitle('Stamina / Nat Fit');
+    assert.ok(staminaSublabel.parentElement);
+    assert.match(
+      staminaSublabel.parentElement.textContent ?? '',
+      /Stamina \/ Nat Fit.*(?:Ironman|Reliable|Manage Load|Fragile|Unrated)/,
+    );
+
+    // MetaRatingBadge trigger enforces 44px height on mobile
+    const metaBtn = screen.getByRole('button', { name: /Meta \d+\.\d+/i });
+    assert.ok(
+      metaBtn.className.includes('min-h-[44px]'),
+      'Expected MetaRatingBadge mobile trigger to enforce min-h-[44px]',
+    );
+
+    // Overflow "+N more" trigger remains accessible with 44px target
+    const moreBtn = screen.getByRole('button', { name: /Show \d+ more status/i });
+    assert.ok(moreBtn.className.includes('min-h-[44px]'));
+  });
 });

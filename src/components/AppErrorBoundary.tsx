@@ -14,7 +14,7 @@ import {
   useState,
 } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
-import { CONFIRM_WINDOW_MS, clearAllBrowserStorage } from '../hooks/useClearAllData';
+import { clearAllBrowserStorage } from '../hooks/useClearAllData';
 import {
   buildErrorReport,
   copyErrorReport,
@@ -331,7 +331,7 @@ const IDLE_ERROR_STATE: Omit<AppErrorBoundaryState, 'retryCount'> = {
 };
 
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
-  private confirmResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private escapeListenerAttached = false;
 
   public override state: AppErrorBoundaryState = {
     ...IDLE_ERROR_STATE,
@@ -346,15 +346,38 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     };
   }
 
-  public override componentWillUnmount(): void {
-    this.clearConfirmResetTimer();
+  public override componentDidUpdate(
+    _prevProps: AppErrorBoundaryProps,
+    prevState: AppErrorBoundaryState,
+  ): void {
+    if (this.state.confirmResetPending && !prevState.confirmResetPending) {
+      this.attachEscapeListener();
+    } else if (!this.state.confirmResetPending && prevState.confirmResetPending) {
+      this.detachEscapeListener();
+    }
   }
 
-  private clearConfirmResetTimer(): void {
-    if (this.confirmResetTimer !== null) {
-      clearTimeout(this.confirmResetTimer);
-      this.confirmResetTimer = null;
-    }
+  public override componentWillUnmount(): void {
+    this.detachEscapeListener();
+  }
+
+  private handleConfirmEscape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || !this.state.confirmResetPending) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.handleCancelReset();
+  };
+
+  private attachEscapeListener(): void {
+    if (this.escapeListenerAttached || typeof window === 'undefined') return;
+    window.addEventListener('keydown', this.handleConfirmEscape, true);
+    this.escapeListenerAttached = true;
+  }
+
+  private detachEscapeListener(): void {
+    if (!this.escapeListenerAttached || typeof window === 'undefined') return;
+    window.removeEventListener('keydown', this.handleConfirmEscape, true);
+    this.escapeListenerAttached = false;
   }
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
@@ -388,7 +411,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   private handleRetry = (): void => {
-    this.clearConfirmResetTimer();
+    this.detachEscapeListener();
     this.setState((prev) => ({
       ...IDLE_ERROR_STATE,
       retryCount: prev.retryCount + 1,
@@ -399,7 +422,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   private handleClose = (): void => {
-    this.clearConfirmResetTimer();
+    this.detachEscapeListener();
     this.setState(IDLE_ERROR_STATE);
     this.props.onClose?.();
   };
@@ -417,7 +440,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   };
 
   private handleCancelReset = (): void => {
-    this.clearConfirmResetTimer();
+    this.detachEscapeListener();
     this.setState({ confirmResetPending: false });
   };
 
@@ -425,16 +448,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     if (this.state.isResetting) return;
 
     if (!this.state.confirmResetPending) {
-      this.clearConfirmResetTimer();
       this.setState({ confirmResetPending: true });
-      this.confirmResetTimer = setTimeout(() => {
-        this.confirmResetTimer = null;
-        this.setState({ confirmResetPending: false });
-      }, CONFIRM_WINDOW_MS);
       return;
     }
 
-    this.clearConfirmResetTimer();
+    this.detachEscapeListener();
     this.setState({ confirmResetPending: false, isResetting: true });
     try {
       await clearAllBrowserStorage({
@@ -560,6 +578,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               Cancel
             </button>
           )}
+        </div>
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {this.state.confirmResetPending
+            ? 'Confirm resetting local cache. Activate Tap Again to Confirm Reset, or press Escape or Cancel.'
+            : ''}
         </div>
       </div>
     );

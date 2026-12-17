@@ -17,6 +17,14 @@ import {
   trapTabKey,
   type TabKeyEvent,
 } from '../utils/focusTrap';
+import {
+  getNavigableRoleItems,
+  handleVerticalNavKeyDown,
+  isNavigableItemDisabled,
+  syncRovingTabIndex,
+  type NavigableItemLike,
+  type VerticalNavRoleMode,
+} from '../utils/listboxKeyboard';
 import { isTopModalLayer, pushModalLayer, removeModalLayer } from './useModalDialog';
 
 export interface PopoverElementLike {
@@ -75,6 +83,8 @@ export interface AttachPopoverFocusOptions {
   /** Whether Tab and focusin should be trapped inside the popover panel (defaults to `isNarrow`). */
   trapFocus?: boolean;
   autoFocus?: boolean;
+  /** Optional ARIA role mode enabling vertical Arrow/Home/End navigation and roving tabIndex. */
+  roleMode?: VerticalNavRoleMode;
   getPanel: () => PopoverElementLike | null;
   getTrigger: () => PopoverElementLike | null;
   onClose: () => void;
@@ -86,9 +96,31 @@ export interface AttachPopoverFocusOptions {
 /**
  * Moves focus to the first focusable descendant inside the popover panel,
  * falling back to the panel element itself (which must carry `tabIndex={-1}`).
+ * When `roleMode` is specified, synchronizes roving `tabIndex` across role items
+ * and focuses the first enabled `menuitem` (for `'menu'`) or the first focusable
+ * control such as a search input / active `option` (for `'listbox'`).
  */
-export function focusPopoverPanel(panel: PopoverElementLike | null): boolean {
+export function focusPopoverPanel(
+  panel: PopoverElementLike | null,
+  roleMode?: VerticalNavRoleMode,
+): boolean {
   if (!panel) return false;
+  if (roleMode === 'menu') {
+    const items = getNavigableRoleItems(panel, 'menu');
+    const firstEnabledIndex = syncRovingTabIndex(items, 0);
+    if (firstEnabledIndex !== -1) {
+      items[firstEnabledIndex].focus();
+      return true;
+    }
+  } else if (roleMode === 'listbox') {
+    const items = getNavigableRoleItems(panel, 'listbox');
+    if (items.length > 0) {
+      const selectedIndex = items.findIndex(
+        (item) => !isNavigableItemDisabled(item) && item.getAttribute?.('aria-selected') === 'true',
+      );
+      syncRovingTabIndex(items, selectedIndex >= 0 ? selectedIndex : 0);
+    }
+  }
   const focusable = getFocusableElements(panel);
   const target = focusable[0] ?? panel;
   target.focus();
@@ -104,6 +136,7 @@ export function attachPopoverFocusManagement({
   isNarrow,
   trapFocus = isNarrow,
   autoFocus = true,
+  roleMode,
   getPanel,
   getTrigger,
   onClose,
@@ -125,7 +158,7 @@ export function attachPopoverFocusManagement({
 
   const focusInitial = () => {
     const panel = getPanel();
-    if (focusPopoverPanel(panel)) {
+    if (focusPopoverPanel(panel, roleMode)) {
       panelHadFocus = true;
     }
   };
@@ -150,6 +183,17 @@ export function attachPopoverFocusManagement({
       event.preventDefault();
       event.stopPropagation();
       onClose();
+      return;
+    }
+    if (
+      roleMode &&
+      handleVerticalNavKeyDown({
+        event,
+        container: getPanel(),
+        roleMode,
+        activeElement: doc.activeElement,
+      })
+    ) {
       return;
     }
     if (trapFocus && event.key === 'Tab') {
@@ -178,6 +222,13 @@ export function attachPopoverFocusManagement({
     if (!panel || !target) return;
     if (panel.contains(target)) {
       panelHadFocus = true;
+      if (roleMode) {
+        const items = getNavigableRoleItems(panel, roleMode);
+        const focusedIndex = items.indexOf(target as unknown as NavigableItemLike);
+        if (focusedIndex !== -1 && !isNavigableItemDisabled(items[focusedIndex])) {
+          syncRovingTabIndex(items, focusedIndex);
+        }
+      }
       return;
     }
     if (trapFocus && target !== doc.body) {
@@ -227,6 +278,8 @@ export interface UsePopoverDialogOptions {
   isNarrow: boolean;
   /** Whether opening should move focus into the panel immediately (default true). */
   autoFocus?: boolean;
+  /** Optional ARIA role mode enabling vertical Arrow/Home/End navigation and roving tabIndex. */
+  roleMode?: VerticalNavRoleMode;
   onClose: () => void;
   triggerRef: React.RefObject<HTMLElement | null>;
   panelRef: React.RefObject<HTMLElement | null>;
@@ -241,6 +294,7 @@ export function usePopoverDialog({
   isOpen,
   isNarrow,
   autoFocus = true,
+  roleMode,
   onClose,
   triggerRef,
   panelRef,
@@ -255,10 +309,11 @@ export function usePopoverDialog({
     return attachPopoverFocusManagement({
       isNarrow,
       autoFocus,
+      roleMode,
       getPanel: () => panelRef.current,
       getTrigger: () => triggerRef.current,
       onClose: () => onCloseRef.current(),
       shouldRestoreOnCleanup: () => !isOpenRef.current,
     });
-  }, [isOpen, isNarrow, autoFocus, triggerRef, panelRef]);
+  }, [isOpen, isNarrow, autoFocus, roleMode, triggerRef, panelRef]);
 }

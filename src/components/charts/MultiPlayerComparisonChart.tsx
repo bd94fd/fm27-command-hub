@@ -9,6 +9,7 @@ import {
   resolveTouchTooltipSelection,
 } from '../../utils/mobileChartHelpers';
 import { MISSING_VALUE } from '../../utils/formatting';
+import { ChartPointInspector } from './ChartPointInspector';
 
 export interface MultiPlayerComparisonChartProps {
   dataset: MultiPlayerComparisonDataset;
@@ -213,22 +214,37 @@ export const MultiPlayerComparisonChart: React.FC<MultiPlayerComparisonChartProp
             })}
           </svg>
 
-          {activeAxis ? (
-            <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-white">{activeAxis.label}</span>
-              <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
-                {players.map((p, idx) => (
-                  <span key={p.id} style={{ color: colors[idx] }}>
-                    {p.name.split(' ').slice(-1)[0]}: {activeAxis.values[idx] ?? MISSING_VALUE}
-                  </span>
-                ))}
+          <div aria-live="polite" aria-atomic="true" className="w-full">
+            {activeAxis ? (
+              <div className="w-full rounded-lg border border-emerald-500/30 bg-slate-950/85 px-3 py-2 text-micro flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-white">{activeAxis.label}</span>
+                <div className="flex flex-wrap items-center gap-2 font-mono tabular-nums">
+                  {players.map((p, idx) => (
+                    <span key={p.id} style={{ color: colors[idx] }}>
+                      {p.name.split(' ').slice(-1)[0]}: {activeAxis.values[idx] ?? MISSING_VALUE}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="text-2xs text-slate-500">
-              Tap any axis label to inspect exact scores side-by-side
-            </div>
-          )}
+            ) : (
+              <div className="text-2xs text-slate-500 text-center">
+                Select any axis label or button below to inspect exact scores side-by-side
+              </div>
+            )}
+          </div>
+
+          <ChartPointInspector
+            mode="discrete"
+            groupLabel="Inspect comparison radar axes"
+            items={radarAxes.map((ax) => ({
+              id: ax.key,
+              label: ax.label,
+            }))}
+            pinnedId={pinnedAxisKey}
+            activeId={activeAxisKey}
+            onPinChange={setPinnedAxisKey}
+            onHoverChange={setHoveredAxisKey}
+          />
         </div>
       )}
 

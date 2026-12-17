@@ -7,12 +7,14 @@
  * closing the sheet or losing their active tab (e.g. Contract or Attributes).
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search } from 'lucide-react';
+import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import {
   filterSwitchableEntities,
   resolveEntitySwitchNeighbors,
 } from '../utils/detailEntitySwitcher';
+import { getOptionTabIndex } from '../utils/listboxKeyboard';
 
 export interface SwitcherOption {
   id: string;
@@ -38,12 +40,25 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const popoverId = useId();
 
   // Close picker and clear search whenever the selected entity changes.
   useEffect(() => {
     setPickerOpen(false);
     setQuery('');
   }, [currentId]);
+
+  usePopoverDialog({
+    isOpen: pickerOpen,
+    isNarrow: false,
+    autoFocus: true,
+    roleMode: 'listbox',
+    onClose: () => setPickerOpen(false),
+    triggerRef,
+    panelRef,
+  });
 
   const neighbors = useMemo(
     () => resolveEntitySwitchNeighbors(items, currentId),
@@ -60,6 +75,8 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
   }
 
   const currentItem = items[neighbors.index];
+  const selectedFilteredIndex = filtered.findIndex((item) => item.id === currentId);
+  const initialActiveIndex = selectedFilteredIndex >= 0 ? selectedFilteredIndex : 0;
 
   return (
     <div className="space-y-1.5" data-swipe-ignore="true">
@@ -76,8 +93,10 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
         </button>
 
         <button
+          ref={triggerRef}
           type="button"
           aria-expanded={pickerOpen}
+          aria-controls={pickerOpen ? popoverId : undefined}
           onClick={() => setPickerOpen((prev) => !prev)}
           className="flex-1 min-w-0 min-h-[44px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
         >
@@ -120,9 +139,10 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
 
       {pickerOpen && (
         <div
-          role="listbox"
-          aria-label={`Choose ${entityLabel}`}
-          className="rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 shadow-lg"
+          ref={panelRef}
+          id={popoverId}
+          tabIndex={-1}
+          className="rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 shadow-lg focus:outline-none"
         >
           {items.length > 6 && (
             <div className="relative">
@@ -138,13 +158,21 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
             </div>
           )}
 
-          <div className="max-h-52 overflow-y-auto overscroll-contain divide-y divide-slate-800/80">
-            {filtered.length === 0 ? (
-              <div className="px-2.5 py-3 text-xs text-slate-400 text-center">
-                No matching {entityLabel} found.
-              </div>
-            ) : (
-              filtered.map((item) => {
+          {filtered.length === 0 ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="px-2.5 py-3 text-xs text-slate-400 text-center"
+            >
+              No matching {entityLabel} found.
+            </div>
+          ) : (
+            <div
+              role="listbox"
+              aria-label={`Choose ${entityLabel}`}
+              className="max-h-52 overflow-y-auto overscroll-contain divide-y divide-slate-800/80"
+            >
+              {filtered.map((item, idx) => {
                 const isSelected = item.id === currentId;
                 return (
                   <button
@@ -152,6 +180,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
                     type="button"
                     role="option"
                     aria-selected={isSelected}
+                    tabIndex={getOptionTabIndex(idx, initialActiveIndex)}
                     onClick={() => {
                       onSelectId(item.id);
                       setPickerOpen(false);
@@ -175,9 +204,9 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
                     )}
                   </button>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

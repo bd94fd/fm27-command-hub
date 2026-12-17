@@ -186,6 +186,94 @@ export function parseAnalystMarkdownBlocks(markdown?: string | null): AnalystMar
   return blocks;
 }
 
+export interface AnalystBulletListItem {
+  text: string;
+  depth: number;
+  children: AnalystBulletListItem[];
+}
+
+export interface AnalystNumberedListItem {
+  index: string;
+  text: string;
+}
+
+export type AnalystMarkdownRenderGroup =
+  | Exclude<AnalystMarkdownBlock, { type: 'bullet' } | { type: 'numbered' }>
+  | { type: 'bullet-list'; items: AnalystBulletListItem[] }
+  | { type: 'numbered-list'; start: number; items: AnalystNumberedListItem[] };
+
+function buildBulletTree(
+  rawBullets: Array<{ text: string; depth: number }>,
+): AnalystBulletListItem[] {
+  const roots: AnalystBulletListItem[] = [];
+  const stack: AnalystBulletListItem[] = [];
+
+  for (const bullet of rawBullets) {
+    const node: AnalystBulletListItem = {
+      text: bullet.text,
+      depth: bullet.depth,
+      children: [],
+    };
+    while (stack.length > 0 && stack[stack.length - 1].depth >= bullet.depth) {
+      stack.pop();
+    }
+    if (stack.length === 0) {
+      roots.push(node);
+    } else {
+      stack[stack.length - 1].children.push(node);
+    }
+    stack.push(node);
+  }
+
+  return roots;
+}
+
+/**
+ * Groups consecutive `bullet` and `numbered` blocks into semantic list groups
+ * so UI renderers emit valid `<ul>`, `<ol>`, and `<li>` structures (WCAG 1.3.1 / G115).
+ */
+export function groupAnalystMarkdownBlocks(
+  blocks: AnalystMarkdownBlock[],
+): AnalystMarkdownRenderGroup[] {
+  const groups: AnalystMarkdownRenderGroup[] = [];
+  let i = 0;
+
+  while (i < blocks.length) {
+    const block = blocks[i];
+    if (block.type === 'bullet') {
+      const run: Array<{ text: string; depth: number }> = [];
+      while (i < blocks.length && blocks[i].type === 'bullet') {
+        const b = blocks[i] as Extract<AnalystMarkdownBlock, { type: 'bullet' }>;
+        run.push({ text: b.text, depth: b.depth });
+        i += 1;
+      }
+      groups.push({ type: 'bullet-list', items: buildBulletTree(run) });
+      continue;
+    }
+
+    if (block.type === 'numbered') {
+      const items: AnalystNumberedListItem[] = [];
+      while (i < blocks.length && blocks[i].type === 'numbered') {
+        const n = blocks[i] as Extract<AnalystMarkdownBlock, { type: 'numbered' }>;
+        items.push({ index: n.index, text: n.text });
+        i += 1;
+      }
+      const parsedStart = Number.parseInt(items[0]?.index ?? '1', 10);
+      groups.push({
+        type: 'numbered-list',
+        start: Number.isFinite(parsedStart) && parsedStart > 0 ? parsedStart : 1,
+        items,
+      });
+      continue;
+    }
+
+    groups.push(block);
+    i += 1;
+  }
+
+  return groups;
+}
+
 /**
  * Splits a single line of Analyst prose into bold, italic, code, and plain
  * text runs so raw `*asterisks*` and `` `backticks` `` never leak onto screen.

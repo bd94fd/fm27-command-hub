@@ -102,7 +102,8 @@ test('Clear Chat requires a confirmation step instead of wiping history immediat
   assert.match(src, /onClick=\{disarmClearChat\}/);
   assert.ok(src.includes('Confirm Clear'));
   assert.ok(src.includes('Cancel'));
-  assert.match(src, /\}, 5000\);/);
+  assert.match(src, /useInlineConfirm\(/);
+  assert.doesNotMatch(src, /\}, 5000\);/);
   assert.doesNotMatch(
     src,
     /onClick=\{\(\) => \{\s*clearClubChatHistory\(chatClubKey\);/,

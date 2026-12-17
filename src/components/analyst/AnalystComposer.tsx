@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import { getStatusTextClass } from '../../design/statusTokens';
+import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
 
 export interface ComposerKeyDownGuardInput {
@@ -67,7 +68,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const attachContainerRef = useRef<HTMLDivElement | null>(null);
+  const attachMenuRef = useRef<HTMLDivElement | null>(null);
   const attachTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [showSyncOptions, setShowSyncOptions] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
@@ -79,37 +80,15 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
     el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 128)}px`;
   }, [messageInput]);
 
-  useEffect(() => {
-    if (!attachMenuOpen) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setAttachMenuOpen(false);
-        attachTriggerRef.current?.focus();
-      }
-    };
-
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      const target = event.target;
-      if (
-        attachContainerRef.current &&
-        target instanceof Node &&
-        !attachContainerRef.current.contains(target)
-      ) {
-        setAttachMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-    };
-  }, [attachMenuOpen]);
+  usePopoverDialog({
+    isOpen: attachMenuOpen,
+    isNarrow: false,
+    autoFocus: true,
+    roleMode: 'menu',
+    onClose: () => setAttachMenuOpen(false),
+    triggerRef: attachTriggerRef,
+    panelRef: attachMenuRef,
+  });
 
   const handleImportClick = () => {
     if (decodeTarget === 'local') {
@@ -161,7 +140,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
         />
 
         {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / View / Image + Paste */}
-        <div ref={attachContainerRef} className="relative sm:hidden shrink-0">
+        <div className="relative sm:hidden shrink-0">
           <button
             ref={attachTriggerRef}
             type="button"
@@ -189,10 +168,12 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 
           {attachMenuOpen && (
             <div
+              ref={attachMenuRef}
               id="analyst-composer-attach-menu"
               role="menu"
               aria-label="Attach or paste"
-              className="absolute left-0 bottom-full mb-2 z-50 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-black/20 dark:shadow-black/60 p-1.5 space-y-1"
+              tabIndex={-1}
+              className="absolute left-0 bottom-full mb-2 z-50 w-52 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-black/20 dark:shadow-black/60 p-1.5 space-y-1 focus:outline-none"
             >
               <button
                 type="button"

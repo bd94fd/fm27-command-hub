@@ -25,6 +25,12 @@ export interface InlineMetricStripProps {
   className?: string;
 }
 
+function hasSublabel(sublabel: React.ReactNode): boolean {
+  return (
+    sublabel !== undefined && sublabel !== null && typeof sublabel !== 'boolean' && sublabel !== ''
+  );
+}
+
 export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
   items,
   layout = 'horizontal',
@@ -49,14 +55,14 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
             >
               {item.value}
             </dd>
-            {item.sublabel !== undefined && item.sublabel !== null && (
-              <div
+            {hasSublabel(item.sublabel) && (
+              <dd
                 className={`mt-0.5 type-meta leading-snug break-words ${
                   item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {item.sublabel}
-              </div>
+              </dd>
             )}
           </div>
         ))}
@@ -79,14 +85,14 @@ export const InlineMetricStrip: React.FC<InlineMetricStripProps> = ({
           >
             {item.value}
           </dd>
-          {item.sublabel !== undefined && item.sublabel !== null && (
-            <div
+          {hasSublabel(item.sublabel) && (
+            <dd
               className={`mt-0.5 type-meta leading-snug truncate ${
                 item.sublabelClassName ?? 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {item.sublabel}
-            </div>
+            </dd>
           )}
         </div>
       ))}
