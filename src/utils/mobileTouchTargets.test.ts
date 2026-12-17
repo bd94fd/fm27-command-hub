@@ -237,10 +237,19 @@ test('R247: portrait touch floors and KnowledgeBasePanel safe-area insets are en
     3,
     'Expected all three KnowledgeBasePanel drawer tabs to be 44px on mobile and 36px on desktop-shell',
   );
-  const kbPillTargets =
+  const kbMechanicsChips =
+    knowledgeBaseSource.match(
+      /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[24px\] desktop-shell:min-w-\[24px\] inline-flex items-center justify-center/g,
+    ) ?? [];
+  assert.equal(
+    kbMechanicsChips.length,
+    3,
+    `Expected 44px mobile / 24px desktop-shell targets on KnowledgeBasePanel category, tier, and status chips, found ${kbMechanicsChips.length}`,
+  );
+  const kbRolePillTargets =
     knowledgeBaseSource.match(/target-min inline-flex items-center justify-center/g) ?? [];
   assert.ok(
-    kbPillTargets.length >= 4,
-    `Expected target-min on KnowledgeBasePanel category, tier, role phase, and position pills, found ${kbPillTargets.length}`,
+    kbRolePillTargets.length >= 2,
+    `Expected target-min on KnowledgeBasePanel role phase and position pills, found ${kbRolePillTargets.length}`,
   );
 });

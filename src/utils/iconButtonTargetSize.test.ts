@@ -91,13 +91,22 @@ test('all six affected components adopt IconButton or target-min with accessible
     knowledgeBaseSource,
     /target-min inline-flex items-center justify-center rounded-md/,
   );
-  const kbTargetMins =
+  const kbMechanicsRoundedLg =
+    knowledgeBaseSource.match(
+      /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[24px\] desktop-shell:min-w-\[24px\] inline-flex items-center justify-center rounded-lg/g,
+    ) ?? [];
+  assert.equal(
+    kbMechanicsRoundedLg.length,
+    2,
+    'Expected 44px mobile / 24px desktop-shell targets on KnowledgeBasePanel category and verification tier pills',
+  );
+  const kbRoleTargetMins =
     knowledgeBaseSource.match(/target-min inline-flex items-center justify-center rounded-lg/g) ??
     [];
   assert.equal(
-    kbTargetMins.length,
-    3,
-    'Expected target-min on KnowledgeBasePanel category, verification tier, and role phase pills',
+    kbRoleTargetMins.length,
+    1,
+    'Expected target-min on KnowledgeBasePanel role phase pills',
   );
 });
 
