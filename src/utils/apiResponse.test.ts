@@ -361,3 +361,27 @@ test('R332: formatAiErrorMessage intercepts JS runtime errors and returns plain-
     /You appear to be offline/i,
   );
 });
+
+test('R389: formatAiErrorMessage and formatOfflineFallbackReason map HTTP 401 to plain authentication copy without HUB_ACCESS_TOKEN', () => {
+  const unauthErr = new ApiResponseError('HTTP 401: Missing HUB_ACCESS_TOKEN', {
+    status: 401,
+    kind: 'http',
+    retryable: false,
+    reason: 'Missing HUB_ACCESS_TOKEN',
+  });
+
+  for (const surface of ['analyst', 'match-debrief', 'journey'] as const) {
+    const msg = formatAiErrorMessage(unauthErr, { surface });
+    assert.match(msg, /access token/i);
+    assert.doesNotMatch(msg, /HUB_ACCESS_TOKEN|\b401\b/);
+  }
+
+  const raw401 = new Error('HTTP 401 Unauthorized');
+  const rawMsg = formatAiErrorMessage(raw401, { surface: 'analyst' });
+  assert.match(rawMsg, /access token/i);
+  assert.doesNotMatch(rawMsg, /HUB_ACCESS_TOKEN|\b401\b/);
+
+  const fallbackReason = formatOfflineFallbackReason(unauthErr, { isOffline: false });
+  assert.match(fallbackReason, /access token/i);
+  assert.doesNotMatch(fallbackReason, /HUB_ACCESS_TOKEN|\b401\b/);
+});

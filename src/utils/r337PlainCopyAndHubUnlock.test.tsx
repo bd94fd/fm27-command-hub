@@ -16,6 +16,8 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { HubAccessModal } from '../components/HubAccessModal';
+import { AppHeader } from '../components/shell/AppHeader';
+import { MobileMoreSheet } from '../components/MobileMoreSheet';
 import { resetModalStackForTests } from '../hooks/useModalDialog';
 
 const ROOT = process.cwd();
@@ -119,6 +121,107 @@ describe('R337: HubAccessModal accessibility and unlock workflow', () => {
     assert.equal(cancelCount, 2);
     assert.equal(screen.queryByRole('dialog'), null);
     assert.equal(document.activeElement, trigger);
+  });
+
+  test('R389: renders inline rejected-token alert when rejectedPreviousToken is true without exposing HUB_ACCESS_TOKEN', () => {
+    render(
+      <HubAccessModal
+        isOpen={true}
+        rejectedPreviousToken={true}
+        onSubmit={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const alert = screen.getByRole('alert');
+    assert.match(alert.textContent ?? '', /not accepted/i);
+    assert.doesNotMatch(alert.textContent ?? '', /HUB_ACCESS_TOKEN|401/);
+  });
+
+  test('R389: desktop AppHeader overflow menu, Privacy popover, and MobileMoreSheet expose Reset Access Token', () => {
+    let resetCalls = 0;
+
+    render(
+      <AppHeader
+        clubName="Arsenal FC"
+        activeTab="sync"
+        mobileHomeOpen={false}
+        hubPanel="analyst"
+        squadCount={25}
+        matchCount={12}
+        staffCount={10}
+        hasData={true}
+        isMenuOpen={false}
+        backgroundSync={null}
+        confirmResetPending={false}
+        quickFmInputRef={{ current: null }}
+        backupInputRef={{ current: null }}
+        onSelectTab={() => {}}
+        onOpenHome={() => {}}
+        onOpenMobileSection={() => {}}
+        onToggleMenu={() => {}}
+        onQuickSync={() => {}}
+        onQuickFmPicked={() => {}}
+        onImportBackup={() => {}}
+        onOpenSearch={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+        onExportBackup={() => {}}
+        onResetMemory={() => {}}
+        onResetHubAccessToken={() => {
+          resetCalls += 1;
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reset Access Token' }));
+    assert.equal(resetCalls, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy & usage signals' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Access Token' }));
+    assert.equal(resetCalls, 2);
+
+    render(
+      <MobileMoreSheet
+        isOpen={true}
+        onClose={() => {}}
+        activeTab="sync"
+        onSelectSecondaryTab={() => {}}
+        onOpenMobileSection={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        clubName="Arsenal FC"
+        saveDate="14/03/2027"
+        playersCount={25}
+        matchesCount={12}
+        staffCount={10}
+        hasLoadedSave={true}
+        hasBackupableData={true}
+        isOnline={true}
+        isRestoredFromMemory={false}
+        isInstalled={false}
+        canPromptInstall={false}
+        isIosSafari={false}
+        updateAvailable={false}
+        usageSignalsEnabled={true}
+        onToggleUsageSignals={() => {}}
+        onPromptInstall={() => {}}
+        onApplyUpdate={() => {}}
+        onCheckForUpdate={() => {}}
+        onExportBackup={() => {}}
+        onOpenShare={() => {}}
+        onRequestRestore={() => {}}
+        confirmResetPending={false}
+        onResetMemory={() => {}}
+        onResetHubAccessToken={() => {
+          resetCalls += 1;
+        }}
+      />,
+    );
+
+    const mobileResetBtn = screen.getByRole('button', { name: /Reset Access Token/i });
+    fireEvent.click(mobileResetBtn);
+    assert.equal(resetCalls, 3);
   });
 });
 

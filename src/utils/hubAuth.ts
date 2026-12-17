@@ -9,7 +9,13 @@
 
 export const HUB_TOKEN_STORAGE_KEY = 'fm27_hub_access_token_v1';
 
-export type HubTokenRequester = () => Promise<string | null> | string | null;
+export interface HubTokenPromptContext {
+  rejectedPreviousToken: boolean;
+}
+
+export type HubTokenRequester = (
+  context?: HubTokenPromptContext,
+) => Promise<string | null> | string | null;
 
 export interface HubAuthOptions {
   fetchImpl?: typeof fetch;
@@ -21,7 +27,7 @@ export interface HubAuthOptions {
 
 let registeredTokenRequester: HubTokenRequester | null = null;
 let activePromptPromise: Promise<string | null> | null = null;
-let promptedThisPageLoad = false;
+let lastSubmissionRejected = false;
 
 export function registerHubTokenRequester(requester: HubTokenRequester | null): () => void {
   registeredTokenRequester = requester;
@@ -43,6 +49,7 @@ export function readStoredHubToken(): string | null {
 }
 
 export function storeHubToken(token: string | null): void {
+  lastSubmissionRejected = false;
   if (typeof localStorage === 'undefined') return;
   try {
     if (token && token.trim()) {
@@ -70,13 +77,15 @@ function bodyIsReplayable(body: BodyInit | null | undefined): boolean {
   return !(typeof ReadableStream !== 'undefined' && body instanceof ReadableStream);
 }
 
-async function requestTokenOnce(requester: HubTokenRequester): Promise<string | null> {
+async function requestTokenOnce(
+  requester: HubTokenRequester,
+  context: HubTokenPromptContext,
+): Promise<string | null> {
   if (activePromptPromise) {
     return activePromptPromise;
   }
-  promptedThisPageLoad = true;
   const promptPromise = Promise.resolve()
-    .then(() => requester())
+    .then(() => requester(context))
     .then((answer) => normalizeToken(answer))
     .catch(() => null);
   activePromptPromise = promptPromise;
@@ -98,27 +107,45 @@ export async function hubAuthFetch(
   const allowPrompt = options.promptOnUnauthorized !== false;
   const token = readStoredHubToken();
   const response = await fetchImpl(input, withAuthHeader(init, token));
-  if (response.status !== 401 || !allowPrompt) return response;
+  if (response.status !== 401) return response;
+
+  const hadStoredToken = Boolean(token);
+  if (token && readStoredHubToken() === token) {
+    storeHubToken(null);
+  }
+
+  if (!allowPrompt) return response;
   if (!bodyIsReplayable(init.body)) return response;
 
   let answered: string | null = null;
   if (activePromptPromise) {
     answered = await activePromptPromise;
   } else {
-    if (promptedThisPageLoad) return response;
     const requester = options.promptForToken ?? registeredTokenRequester;
     if (!requester) return response;
-    answered = await requestTokenOnce(requester);
+    const rejectedPreviousToken = hadStoredToken || lastSubmissionRejected;
+    answered = await requestTokenOnce(requester, { rejectedPreviousToken });
   }
 
-  if (!answered) return response;
+  if (!answered) {
+    lastSubmissionRejected = false;
+    return response;
+  }
+
+  const retryResponse = await fetchImpl(input, withAuthHeader(init, answered));
+  if (retryResponse.status === 401) {
+    storeHubToken(null);
+    lastSubmissionRejected = true;
+    return retryResponse;
+  }
+
   storeHubToken(answered);
-  return fetchImpl(input, withAuthHeader(init, answered));
+  return retryResponse;
 }
 
-/** Test seam: forget that a prompt already happened on this page load. */
+/** Test seam: reset in-flight prompt state and registered requester. */
 export function resetHubAuthPromptStateForTests(): void {
-  promptedThisPageLoad = false;
   activePromptPromise = null;
   registeredTokenRequester = null;
+  lastSubmissionRejected = false;
 }

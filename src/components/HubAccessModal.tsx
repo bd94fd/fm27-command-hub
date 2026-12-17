@@ -11,11 +11,17 @@ import { SectionHeading } from './ui/SectionHeading';
 
 export interface HubAccessModalProps {
   isOpen: boolean;
+  rejectedPreviousToken?: boolean;
   onSubmit: (token: string) => void;
   onCancel: () => void;
 }
 
-export const HubAccessModal: React.FC<HubAccessModalProps> = ({ isOpen, onSubmit, onCancel }) => {
+export const HubAccessModal: React.FC<HubAccessModalProps> = ({
+  isOpen,
+  rejectedPreviousToken = false,
+  onSubmit,
+  onCancel,
+}) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -111,6 +117,15 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({ isOpen, onSubmit
             This Hub requires an access token to run AI and save tools. Paste the token from your
             Hub host. It stays on this device only.
           </p>
+
+          {rejectedPreviousToken && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-200 leading-relaxed"
+            >
+              That access token was not accepted. Check the token from your Hub host and try again.
+            </div>
+          )}
 
           <div>
             <label

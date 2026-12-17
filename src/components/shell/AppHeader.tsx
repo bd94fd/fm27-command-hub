@@ -74,6 +74,7 @@ interface AppHeaderProps {
   onPromptInstall?: () => void;
   onResetMemory: () => void;
   onCancelResetMemory?: (options?: { restoreFocus?: boolean; silent?: boolean }) => void;
+  onResetHubAccessToken?: () => void;
   onExitDemoMode?: () => void;
 }
 
@@ -121,6 +122,7 @@ export function AppHeader({
   onPromptInstall,
   onResetMemory,
   onCancelResetMemory,
+  onResetHubAccessToken,
   onExitDemoMode,
 }: AppHeaderProps) {
   const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
@@ -609,6 +611,34 @@ export function AppHeader({
                       </button>
                     )}
 
+                    {onResetHubAccessToken && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOverflowOpen(false);
+                          onResetHubAccessToken();
+                        }}
+                        title="Clear the saved Hub access token on this device"
+                        className="w-full flex items-center gap-2 px-3 py-2 min-h-[36px] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        <span>Reset Access Token</span>
+                      </button>
+                    )}
+
                     <div
                       role="separator"
                       className="my-1 border-t border-slate-200 dark:border-slate-700/70"
@@ -816,6 +846,39 @@ export function AppHeader({
                     <p className="mt-3 text-xs leading-snug text-slate-500 dark:text-slate-400">
                       {PRIVACY_COPY.browserOptOutPassiveNote}
                     </p>
+                  )}
+
+                  {onResetHubAccessToken && (
+                    <>
+                      <div
+                        role="separator"
+                        className="my-3 border-t border-slate-200 dark:border-slate-800"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPrivacyOpen(false);
+                          onResetHubAccessToken();
+                        }}
+                        title="Clear the saved Hub access token on this device"
+                        className="w-full min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                        <span>Reset Access Token</span>
+                      </button>
+                    </>
                   )}
                 </div>
               )}

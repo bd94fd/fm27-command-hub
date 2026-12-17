@@ -218,7 +218,7 @@ test('R337: concurrent 401 requests coalesce into one registered async modal ses
   });
 });
 
-test('R337: cancelling the registered prompt resolves coalesced 401s without prompting again on the same page load', async () => {
+test('R389: cancelling the registered prompt resolves coalesced 401s cleanly and allows a subsequent user-triggered call to prompt again', async () => {
   await withStorage(async () => {
     resetHubAuthPromptStateForTests();
     let promptCalls = 0;
@@ -231,7 +231,10 @@ test('R337: cancelling the registered prompt resolves coalesced 401s without pro
         }),
     );
 
-    const fetchImpl = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      const token = new Headers(init.headers).get('x-hub-access-token') ?? '';
+      return new Response('{}', { status: token === 'later-secret' ? 200 : 401 });
+    }) as typeof fetch;
 
     try {
       const first = hubAuthFetch(
@@ -252,19 +255,107 @@ test('R337: cancelling the registered prompt resolves coalesced 401s without pro
       const [resA, resB] = await Promise.all([first, second]);
       assert.equal(resA.status, 401);
       assert.equal(resB.status, 401);
+      assert.equal(readStoredHubToken(), null);
 
-      const third = await hubAuthFetch(
+      const thirdPromise = hubAuthFetch(
         '/api/fm27/match-debrief',
         { method: 'POST', body: '{}' },
         { fetchImpl },
       );
-      assert.equal(third.status, 401);
-      assert.equal(promptCalls, 1);
-      assert.equal(readStoredHubToken(), null);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(promptCalls, 2);
+      (resolvePrompt as ((token: string | null) => void) | null)?.('later-secret');
+
+      const third = await thirdPromise;
+      assert.equal(third.status, 200);
+      assert.equal(readStoredHubToken(), 'later-secret');
     } finally {
       unregister();
       resetHubAuthPromptStateForTests();
     }
+  });
+});
+
+test('R389: mistyped token is not persisted on 401, limits to one retry per submission, and valid follow-up token saves and unlocks', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    const contexts: Array<{ rejectedPreviousToken: boolean } | undefined> = [];
+    const answers = ['wrong-token', 'valid-token'];
+    let fetchCalls = 0;
+
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      fetchCalls += 1;
+      const token = new Headers(init.headers).get('x-hub-access-token') ?? '';
+      return new Response('{}', { status: token === 'valid-token' ? 200 : 401 });
+    }) as typeof fetch;
+
+    const promptForToken = (ctx?: { rejectedPreviousToken: boolean }) => {
+      contexts.push(ctx);
+      return answers.shift() ?? null;
+    };
+
+    const firstRes = await hubAuthFetch(
+      '/api/fm27/tactical-chat',
+      { method: 'POST', body: '{}' },
+      { fetchImpl, promptForToken },
+    );
+    assert.equal(firstRes.status, 401);
+    assert.equal(fetchCalls, 2); // initial 401 + 1 retry only
+    assert.equal(readStoredHubToken(), null);
+    assert.deepEqual(contexts, [{ rejectedPreviousToken: false }]);
+
+    const secondRes = await hubAuthFetch(
+      '/api/fm27/tactical-chat',
+      { method: 'POST', body: '{}' },
+      { fetchImpl, promptForToken },
+    );
+    assert.equal(secondRes.status, 200);
+    assert.equal(fetchCalls, 4); // initial 401 + 1 retry with valid token
+    assert.equal(readStoredHubToken(), 'valid-token');
+    assert.deepEqual(contexts, [{ rejectedPreviousToken: false }, { rejectedPreviousToken: true }]);
+
+    const thirdRes = await hubAuthFetch(
+      '/api/fm27/match-debrief',
+      { method: 'POST', body: '{}' },
+      { fetchImpl, promptForToken },
+    );
+    assert.equal(thirdRes.status, 200);
+    assert.equal(fetchCalls, 5); // unlocked immediately without prompting
+    assert.equal(contexts.length, 2);
+  });
+});
+
+test('R389: stale stored token is cleared on 401 and opens prompt with rejectedPreviousToken notice', async () => {
+  await withStorage(async () => {
+    resetHubAuthPromptStateForTests();
+    storeHubToken('rotated-old-token');
+    assert.equal(readStoredHubToken(), 'rotated-old-token');
+
+    let observedContext: { rejectedPreviousToken: boolean } | undefined;
+    let storedTokenWhenPromptOpened: string | null = 'sentinel';
+
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      const token = new Headers(init.headers).get('x-hub-access-token') ?? '';
+      return new Response('{}', { status: token === 'fresh-token' ? 200 : 401 });
+    }) as typeof fetch;
+
+    const response = await hubAuthFetch(
+      '/api/fm27/tactical-chat',
+      { method: 'POST', body: '{}' },
+      {
+        fetchImpl,
+        promptForToken: (ctx) => {
+          observedContext = ctx;
+          storedTokenWhenPromptOpened = readStoredHubToken();
+          return 'fresh-token';
+        },
+      },
+    );
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(observedContext, { rejectedPreviousToken: true });
+    assert.equal(storedTokenWhenPromptOpened, null);
+    assert.equal(readStoredHubToken(), 'fresh-token');
   });
 });
 

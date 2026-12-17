@@ -47,6 +47,7 @@ export type FmSaveErrorCode =
   | 'out_of_memory'
   | 'memfs_limit'
   | 'worker_init_failed'
+  | 'server_unauthorized'
   | 'server_timeout'
   | 'server_unreachable'
   | 'unknown_error';
@@ -193,6 +194,8 @@ export const SAVE_IMPORT_ERROR_COPY: Record<FmSaveErrorCode, string> = {
     'This save is too large to read from a temporary buffer. Pick the .fm file again from the file picker so it can be read directly.',
   worker_init_failed:
     'Could not start the local save reader on your device. Check your connection and try again.',
+  server_unauthorized:
+    'A valid Hub access token is required to use the server save reader. Try again to enter your token, or decode the save privately on this device.',
   server_timeout:
     'The server save reader took too long to respond. Try again or decode it privately on this device.',
   server_unreachable:
@@ -400,6 +403,13 @@ export function resolveSaveImportErrorCopy(
   }
   if (/MemoryError|out of memory|abort\(|\bHTTP\s*507\b/i.test(trimmed)) {
     return fromCode('out_of_memory');
+  }
+  if (
+    /\bHTTP\s*401\b|\bunauthorized\b|access\s+token\s+(?:required|invalid|rejected|missing)/i.test(
+      trimmed,
+    )
+  ) {
+    return fromCode('server_unauthorized');
   }
   if (
     /\bHTTP\s*(?:408|504)\b|\b(?:timed?\s*out|timeout|ETIMEDOUT|ERR_CONNECTION_TIMED_OUT)\b|took too long/i.test(
