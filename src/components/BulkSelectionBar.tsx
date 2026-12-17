@@ -6,10 +6,11 @@
  * Coordinates vertical offset with SelectionCompareDock so the two docks never overlap.
  */
 
-import React, { useCallback, useEffect, useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Download, GitCompare, ListPlus, Plus, Star, Trash2 } from 'lucide-react';
 import type { ShortlistRecord } from '../types/fm27';
 import { useCompareTray } from '../context/CompareTrayContext';
+import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
 export interface BulkSelectionBarOffset {
@@ -81,9 +82,17 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   const hasCompareDock = useSafeCompareDockVisible(hasCompareDockProp);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newListName, setNewListName] = useState('');
+  const barRef = useRef<HTMLDivElement | null>(null);
   const dialogId = useId();
   const canAssignShortlist = Boolean(onAddToShortlist || onCreateShortlistAndAdd);
   const closePicker = useCallback(() => setPickerOpen(false), []);
+
+  useBottomOverlayOffset(
+    'bulk-selection-bar',
+    barRef,
+    selectedCount > 0,
+    `${hasCompareDock}:${selectedCount}`,
+  );
 
   useEffect(() => {
     if (selectedCount <= 0) {
@@ -112,6 +121,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
   return (
     <>
       <div
+        ref={barRef}
         role="region"
         aria-label="Bulk selection actions"
         data-testid="bulk-selection-bar"

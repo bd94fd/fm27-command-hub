@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollableTableRegion } from './ScrollableTableRegion';
 
 export interface DataTableColumn<T> {
@@ -67,11 +67,36 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const padClass = dense ? 'px-2.5 py-1.5' : 'px-3 py-2.5';
   const headPadClass = dense ? 'px-2.5 py-2' : 'px-3 py-2.5';
+  const theadRef = useRef<HTMLTableSectionElement | null>(null);
+  const [measuredTheadHeight, setMeasuredTheadHeight] = useState<number>(0);
+
+  useEffect(() => {
+    const theadEl = theadRef.current;
+    if (!theadEl) return;
+    const measure = () => {
+      const nextHeight = Math.ceil(theadEl.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setMeasuredTheadHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(theadEl);
+    return () => observer.disconnect();
+  }, [columns.length, dense]);
+
+  const hasScrollPaddingTop = /\bscroll-pt-/.test(containerClassName);
+  const resolvedContainerClassName = hasScrollPaddingTop
+    ? containerClassName
+    : `${containerClassName} ${dense ? 'scroll-pt-10' : 'scroll-pt-12'}`.trim();
+  const scrollPaddingStyle: React.CSSProperties | undefined =
+    measuredTheadHeight > 0 ? { scrollPaddingTop: `${measuredTheadHeight + 4}px` } : undefined;
 
   const tableEl = (
     <table className={tableClassName}>
       {caption && <caption className="sr-only">{caption}</caption>}
-      <thead className={theadClassName}>
+      <thead ref={theadRef} className={theadClassName}>
         <tr>
           {columns.map((col) => {
             const isRight = col.align === 'right';
@@ -139,14 +164,23 @@ export function DataTable<T>({
 
   if (bare) {
     return (
-      <div ref={scrollContainerRef} onScroll={onScroll} className={containerClassName}>
+      <div
+        ref={scrollContainerRef}
+        onScroll={onScroll}
+        className={resolvedContainerClassName}
+        style={scrollPaddingStyle}
+      >
         {tableEl}
       </div>
     );
   }
 
   return (
-    <ScrollableTableRegion label={label} className={containerClassName}>
+    <ScrollableTableRegion
+      label={label}
+      className={resolvedContainerClassName}
+      style={scrollPaddingStyle}
+    >
       {tableEl}
     </ScrollableTableRegion>
   );

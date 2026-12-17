@@ -405,6 +405,19 @@ export function CommandHubApp() {
     return () => observer.disconnect();
   }, [headerHidden]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const offsetValue = headerHidden
+      ? '0px'
+      : measuredHeaderHeight !== null
+        ? `${measuredHeaderHeight}px`
+        : 'calc(7.25rem + env(safe-area-inset-top, 0px))';
+    root.style.setProperty('--app-header-offset', offsetValue);
+    return () => {
+      root.style.removeProperty('--app-header-offset');
+    };
+  }, [headerHidden, measuredHeaderHeight]);
+
   const handleSwipeMainSection = useCallback(
     (direction: SwipeDirection) => {
       const nextId = stepMobileSection(activeMobileSectionId, direction);

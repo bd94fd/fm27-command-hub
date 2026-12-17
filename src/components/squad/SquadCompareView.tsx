@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { useSubHeaderOffset } from '../../hooks/useViewportScrollOffset';
 import type { PlayerRecord } from '../../types/fm27';
 import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart';
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
@@ -141,6 +142,14 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
         ? comparePlayerB?.id
         : comparePlayerC?.id;
 
+  const vsHeaderRef = useRef<HTMLDivElement | null>(null);
+  useSubHeaderOffset(
+    'squad-compare-vs-header',
+    vsHeaderRef,
+    players.length >= 2,
+    Boolean(comparePlayerC),
+  );
+
   return (
     <div className="mt-3 space-y-3.5">
       {players.length < 2 ? (
@@ -150,7 +159,10 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
       ) : (
         <>
           {/* Single Sticky VS Header (replaces stacked selects & duplicate snapshot cards) */}
-          <div className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm">
+          <div
+            ref={vsHeaderRef}
+            className="sticky top-[var(--app-header-offset,0px)] desktop-shell:top-16 z-20 transition-[top] duration-200 rounded-xl border border-slate-800 bg-slate-900 p-2.5 sm:p-3 space-y-2 shadow-sm"
+          >
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2">
               {/* Player A Chip */}
               <button

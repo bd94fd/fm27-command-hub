@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { GitCompare, Sparkles, X } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import {
@@ -16,6 +16,7 @@ import { MultiPlayerComparisonChart } from '../charts/MultiPlayerComparisonChart
 import { HeadToHeadPanel } from '../HeadToHeadPanel';
 import { MobileSheetFrame } from '../MobileSheetFrame';
 import { useRovingTablist } from '../../hooks/useRovingTablist';
+import { useBottomOverlayOffset } from '../../hooks/useViewportScrollOffset';
 
 type TraySheetMode = 'h2h' | ComparisonChartMode;
 
@@ -76,6 +77,21 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
   const [sheetMode, setSheetMode] = useState<TraySheetMode>('h2h');
   const [pairKey, setPairKey] = useState<'01' | '02' | '12'>('01');
+  const mobileDockRef = useRef<HTMLElement | null>(null);
+  const desktopDockRef = useRef<HTMLDivElement | null>(null);
+
+  useBottomOverlayOffset(
+    'selection-compare-dock-mobile',
+    mobileDockRef,
+    compareTrayTargets.length > 0,
+    compareTrayTargets.length,
+  );
+  useBottomOverlayOffset(
+    'selection-compare-dock-desktop',
+    desktopDockRef,
+    compareTrayTargets.length > 0,
+    compareTrayTargets.length,
+  );
 
   const effectiveEntries = useMemo(() => {
     if (compareTrayTargets.length === 1) {
@@ -134,6 +150,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         <>
           {/* Compact mobile floating compare dock (< 768px) */}
           <aside
+            ref={mobileDockRef}
             aria-label="Player comparison dock"
             style={{
               bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
@@ -171,7 +188,10 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
 
           {/* Desktop floating compare dock (>= 768px) */}
           <div className="hidden md:block">
-            <div className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div
+              ref={desktopDockRef}
+              className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+            >
               <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                 <span className="type-label font-bold uppercase tracking-wider text-emerald-300">
                   Compare Tray ({compareTrayTargets.length}/3)

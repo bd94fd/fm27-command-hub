@@ -234,6 +234,13 @@
      role select, date pickers, checkboxes and scrollbars all came out white on iOS. */
   html {
     color-scheme: dark;
+    scroll-padding-top: calc(
+      max(var(--app-header-offset, 0px), env(safe-area-inset-top, 0px)) +
+        var(--sub-header-offset, 0px) + 0.75rem
+    );
+    scroll-padding-bottom: calc(
+      max(var(--bottom-dock-offset, 0px), env(safe-area-inset-bottom, 0px)) + 0.75rem
+    );
   }
 
   body {

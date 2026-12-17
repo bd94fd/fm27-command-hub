@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
+import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
 import { StatusBanner } from './StatusBanner';
 
 interface PwaStatusBannersProps {
@@ -49,6 +50,9 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   onPromptInstall,
   onDismissInstall,
 }) => {
+  const installBannerRef = useRef<HTMLDivElement | null>(null);
+  useBottomOverlayOffset('pwa-install-banner', installBannerRef, showInstallBanner);
+
   if (
     isOnline &&
     !showStorageWarning &&
@@ -220,7 +224,10 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
 
       {/* Android Native Install Prompt / iOS Safari 2-Step Tip — fixed overlay to prevent CLS */}
       {showInstallBanner && (
-        <div className="desktop-shell:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none">
+        <div
+          ref={installBannerRef}
+          className="desktop-shell:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none"
+        >
           <div
             role="region"
             aria-label="Install FM27 Command Hub"

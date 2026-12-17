@@ -33,6 +33,8 @@ export type ScrollableTableRegionProps = {
   labelledBy?: string;
   /** Additional utility classes for the scrollable container. */
   className?: string;
+  /** Optional inline styles (e.g. dynamic scroll-padding-top for sticky thead). */
+  style?: React.CSSProperties;
   /** Force keyboard focusability even when the table does not currently overflow. */
   alwaysFocusable?: boolean;
   children: React.ReactNode;
@@ -178,6 +180,7 @@ export const ScrollableTableRegion: React.FC<ScrollableTableRegionProps> = ({
   label,
   labelledBy,
   className = '',
+  style,
   alwaysFocusable = false,
   children,
 }) => {
@@ -212,6 +215,7 @@ export const ScrollableTableRegion: React.FC<ScrollableTableRegionProps> = ({
       ref={containerRef}
       data-scrollable-table-region="true"
       className={mergedClassName}
+      style={style}
       {...regionAttributes}
     >
       {children}
