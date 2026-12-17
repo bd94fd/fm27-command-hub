@@ -339,7 +339,45 @@ async function runProfile(client, profile, args, seedJson, bundleName, results) 
     );
     await captureScreenshot(client, args.screenshotDir, `e2e-${profile.name}-hub.png`);
 
+    if (profile.name === 'desktop') {
+      await client.evaluate(`(() => {
+        const ev = new Event('beforeinstallprompt', { cancelable: true });
+        ev.prompt = () => Promise.resolve();
+        ev.userChoice = Promise.resolve({ outcome: 'dismissed', platform: 'web' });
+        window.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      })()`);
+      await sleep(200);
+      const desktopInstallMenu = await client.evaluate(`(() => {
+        const trigger = document.querySelector('button[aria-label="More actions"]');
+        if (!trigger) return { hasTrigger: false, hasInstallItem: false };
+        trigger.click();
+        return { hasTrigger: true, hasInstallItem: false };
+      })()`);
+      let hasInstallMenuItem = false;
+      if (desktopInstallMenu?.hasTrigger) {
+        await sleep(200);
+        hasInstallMenuItem = Boolean(
+          await client.evaluate(`(() => {
+            const menu = document.getElementById('desktop-header-overflow-menu');
+            const items = menu ? [...menu.querySelectorAll('[role="menuitem"]')] : [];
+            const found = items.some((el) => /Install App/i.test(el.textContent || ''));
+            const trigger = document.querySelector('button[aria-label="More actions"]');
+            if (trigger) trigger.click();
+            return found;
+          })()`),
+        );
+        await sleep(150);
+      }
+      check(
+        'desktop header overflow menu exposes Install App after beforeinstallprompt',
+        hasInstallMenuItem,
+        hasInstallMenuItem ? 'Install App menuitem present' : 'Install App menuitem missing',
+      );
+    }
+
     // 3. Navigate all six top-level tabs
+    const desktopInstallBannerLeaks = [];
     for (const tab of TABS) {
       const opened = await clickTab(client.evaluate, sleep, tab.label);
       if (!opened) {
@@ -349,12 +387,22 @@ async function runProfile(client, profile, args, seedJson, bundleName, results) 
       const tabState = await client.evaluate(`(() => {
         const main = document.querySelector('main[data-active-tab]');
         const text = (main?.innerText || '').replace(/\\s+/g, ' ').trim();
+        const installBanner = document.querySelector('[aria-label="Install FM27 Command Hub"]');
+        const installBannerVisible = Boolean(
+          installBanner &&
+            installBanner.getClientRects().length > 0 &&
+            window.getComputedStyle(installBanner).display !== 'none',
+        );
         return {
           activeTab: main?.getAttribute('data-active-tab') || null,
           textLen: text.length,
           text,
+          installBannerVisible,
         };
       })()`);
+      if (profile.name === 'desktop' && tabState.installBannerVisible) {
+        desktopInstallBannerLeaks.push(tab.label);
+      }
       const boundary = await hasErrorBoundary(client);
       const expectedTabKey = TAB_TARGETS[tab.label].tab;
       const ok = Boolean(
@@ -369,6 +417,15 @@ async function runProfile(client, profile, args, seedJson, bundleName, results) 
         boundary
           ? 'AppErrorBoundary rendered'
           : `${tabState.activeTab} · ${tabState.textLen} chars`,
+      );
+    }
+    if (profile.name === 'desktop') {
+      check(
+        'desktop profile hides floating PWA install banner across populated tabs after beforeinstallprompt',
+        desktopInstallBannerLeaks.length === 0,
+        desktopInstallBannerLeaks.length === 0
+          ? 'hidden on all 6 tabs'
+          : `visible on: ${desktopInstallBannerLeaks.join(', ')}`,
       );
     }
 
