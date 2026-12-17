@@ -40,12 +40,22 @@ import {
 import { useCurrency } from '../../context/CurrencyContext';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { matchesPositionGroup, type PositionGroupFilter } from '../../utils/positionGroup';
+import {
+  DEFAULT_SCATTER_EXPLORER_STATE,
+  type ScatterExplorerState,
+} from '../squad/squadTableConfig';
+import {
+  FilteredEmptyState,
+  type FilteredEmptyStateBadge,
+} from '../recruitment/FilteredEmptyState';
 
 export interface InteractiveScatterExplorerProps {
   players: PlayerRecord[];
   recruitmentTargets?: RecruitmentTarget[];
   selectedPlayerId?: string | null;
   onSelectPlayer?: (player: PlayerRecord) => void;
+  scatterState?: ScatterExplorerState;
+  onChangeScatterState?: React.Dispatch<React.SetStateAction<ScatterExplorerState>>;
 }
 
 type ScatterPresetKey = ScatterExplorerPresetKey;
@@ -87,6 +97,8 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   recruitmentTargets = EMPTY_TARGETS,
   selectedPlayerId = null,
   onSelectPlayer,
+  scatterState,
+  onChangeScatterState,
 }) => {
   const { currencySymbol } = useCurrency();
   const isMobile = useCompactChartViewport();
@@ -95,13 +107,36 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   const xSelectId = useId();
   const ySelectId = useId();
 
-  const [xAxisId, setXAxisId] = useState<ScatterMetricId>('pace');
-  const [yAxisId, setYAxisId] = useState<ScatterMetricId>('stamina');
-  const [posGroup, setPosGroup] = useState<PositionGroupFilter>('ALL');
-  const [showTargetOverlay, setShowTargetOverlay] = useState<boolean>(false);
-  const [benchmarkMode, setBenchmarkMode] = useState<ScatterBenchmarkMode>('squad');
+  const [localScatterState, setLocalScatterState] = useState<ScatterExplorerState>(
+    DEFAULT_SCATTER_EXPLORER_STATE,
+  );
+  const effectiveScatterState = scatterState ?? localScatterState;
+  const updateScatterState = onChangeScatterState ?? setLocalScatterState;
+
+  const { xAxisId, yAxisId, posGroup, showTargetOverlay, benchmarkMode } = effectiveScatterState;
+
+  const setXAxisId = (next: ScatterMetricId) =>
+    updateScatterState((prev) => ({ ...prev, xAxisId: next }));
+  const setYAxisId = (next: ScatterMetricId) =>
+    updateScatterState((prev) => ({ ...prev, yAxisId: next }));
+  const setPosGroup = (next: PositionGroupFilter) =>
+    updateScatterState((prev) => ({ ...prev, posGroup: next }));
+  const setShowTargetOverlay = (next: boolean | ((prev: boolean) => boolean)) =>
+    updateScatterState((prev) => ({
+      ...prev,
+      showTargetOverlay: typeof next === 'function' ? next(prev.showTargetOverlay) : next,
+    }));
+  const setBenchmarkMode = (next: ScatterBenchmarkMode) =>
+    updateScatterState((prev) => ({ ...prev, benchmarkMode: next }));
+
   const [hoveredEntry, setHoveredEntry] = useState<ScatterPlotEntry | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<ScatterPlotEntry | null>(null);
+
+  const handleResetFilters = () => {
+    updateScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
+    setHoveredEntry(null);
+    setPinnedEntry(null);
+  };
 
   const xMetric = useMemo(() => getScatterMetricDefinition(xAxisId), [xAxisId]);
   const yMetric = useMemo(() => getScatterMetricDefinition(yAxisId), [yAxisId]);
@@ -130,27 +165,42 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
 
   const applyPreset = (key: ScatterPresetKey) => {
     if (key === 'ageValue') {
-      setXAxisId('age');
-      setYAxisId(dynamicScale.metric);
+      updateScatterState((prev) => ({
+        ...prev,
+        xAxisId: 'age',
+        yAxisId: dynamicScale.metric,
+      }));
       return;
     }
     if (key === 'attackOutput') {
-      setXAxisId('xGPer90');
-      setYAxisId('xAPer90');
+      updateScatterState((prev) => ({
+        ...prev,
+        xAxisId: 'xGPer90',
+        yAxisId: 'xAPer90',
+      }));
       return;
     }
     if (key === 'transitionEngine') {
-      setXAxisId('pace');
-      setYAxisId('stamina');
+      updateScatterState((prev) => ({
+        ...prev,
+        xAxisId: 'pace',
+        yAxisId: 'stamina',
+      }));
       return;
     }
-    setXAxisId('wagePw');
-    setYAxisId('rating');
+    updateScatterState((prev) => ({
+      ...prev,
+      xAxisId: 'wagePw',
+      yAxisId: 'rating',
+    }));
   };
 
   const handleSwapAxes = () => {
-    setXAxisId(yAxisId);
-    setYAxisId(xAxisId);
+    updateScatterState((prev) => ({
+      ...prev,
+      xAxisId: prev.yAxisId,
+      yAxisId: prev.xAxisId,
+    }));
   };
 
   const squadEntries = useMemo<Extract<ScatterPlotEntry, { kind: 'squad' }>[]>(() => {
@@ -357,6 +407,26 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
   };
 
   const hasAnyTargets = recruitmentTargets.length > 0;
+  const activeFilterBadges = useMemo<FilteredEmptyStateBadge[]>(() => {
+    const badges: FilteredEmptyStateBadge[] = [];
+    if (posGroup !== 'ALL') {
+      badges.push({ label: `Position: ${posGroup}`, tone: 'emerald' });
+    }
+    badges.push({ label: `X: ${xMetric.label}`, tone: 'sky' });
+    badges.push({ label: `Y: ${yMetric.label}`, tone: 'sky' });
+    if (showTargetOverlay) {
+      badges.push({ label: 'Shortlist Overlay On', tone: 'amber' });
+    }
+    if (benchmarkMode === 'starters') {
+      badges.push({ label: 'Benchmark: Starters', tone: 'slate' });
+    }
+    return badges;
+  }, [posGroup, xMetric.label, yMetric.label, showTargetOverlay, benchmarkMode]);
+
+  const emptyStateDescription =
+    posGroup !== 'ALL'
+      ? `No squad players${showTargetOverlay ? ' or shortlist targets' : ''} in ${posGroup} have values for ${xMetric.label} and ${yMetric.label}.`
+      : `No players have recorded values for both ${xMetric.label} and ${yMetric.label}.`;
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4 space-y-3 min-w-0">
@@ -561,34 +631,90 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
           {...getTabPanelProps(viewTogglePrefix, 'list')}
           className="space-y-1.5 max-h-[420px] overflow-y-auto pr-0.5"
         >
-          {rankedRows.map(({ rank, entry, xVal, yVal, quadrantLabel, quadrantTone }) => {
-            if (entry.kind === 'target') {
-              const target = entry.target;
-              const econ = formatTargetEconomics(target);
+          {allEntries.length === 0 ? (
+            <FilteredEmptyState
+              title="No players match the current scatter filters"
+              description={emptyStateDescription}
+              activeFilters={activeFilterBadges}
+              onReset={handleResetFilters}
+              resetLabel="Reset Filters"
+            />
+          ) : (
+            rankedRows.map(({ rank, entry, xVal, yVal, quadrantLabel, quadrantTone }) => {
+              if (entry.kind === 'target') {
+                const target = entry.target;
+                const econ = formatTargetEconomics(target);
+                return (
+                  <div
+                    key={entry.id}
+                    className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
+                        #{rank}
+                      </span>
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className="w-2 h-2 rotate-45 inline-block shrink-0"
+                            style={{ backgroundColor: '#a855f7' }}
+                          />
+                          <span className="text-xs font-semibold text-white truncate">
+                            {target.name}
+                          </span>
+                          <span className="font-mono type-meta text-sky-300 shrink-0">
+                            {target.primaryPosition}
+                          </span>
+                          <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200 shrink-0">
+                            Shortlist Target
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
+                              quadrantTone,
+                            )}`}
+                          >
+                            {quadrantLabel}
+                          </span>
+                          {econ && (
+                            <span className="type-meta font-mono text-slate-400 truncate">
+                              {econ}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <div className="type-meta font-bold text-white">
+                        {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
+                      </div>
+                      <div className="type-meta text-sky-300">
+                        {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              const p = entry.player;
               return (
-                <div
+                <button
                   key={entry.id}
-                  className="w-full min-h-[52px] text-left rounded-xl border border-sky-500/35 surface-recessed px-3 py-2 flex items-center justify-between gap-2"
+                  type="button"
+                  onClick={() => onSelectPlayer?.(p)}
+                  className="w-full min-h-[52px] text-left rounded-xl border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
                       #{rank}
                     </span>
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <span
-                          aria-hidden="true"
-                          className="w-2 h-2 rotate-45 inline-block shrink-0"
-                          style={{ backgroundColor: '#a855f7' }}
-                        />
-                        <span className="text-xs font-semibold text-white truncate">
-                          {target.name}
-                        </span>
-                        <span className="font-mono type-meta text-sky-300 shrink-0">
-                          {target.primaryPosition}
-                        </span>
-                        <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200 shrink-0">
-                          Shortlist Target
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-semibold text-white truncate">{p.name}</span>
+                        <span className="font-mono type-meta text-emerald-300 shrink-0">
+                          {p.position}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -599,11 +725,9 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                         >
                           {quadrantLabel}
                         </span>
-                        {econ && (
-                          <span className="type-meta font-mono text-slate-400 truncate">
-                            {econ}
-                          </span>
-                        )}
+                        <span className="type-meta font-mono text-amber-300">
+                          {p.ability.toFixed(1)}★
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -615,317 +739,288 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                       {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
                     </div>
                   </div>
-                </div>
+                </button>
               );
-            }
-
-            const p = entry.player;
-            return (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => onSelectPlayer?.(p)}
-                className="w-full min-h-[52px] text-left rounded-xl border border-slate-800 bg-slate-950/60 hover:border-emerald-500/40 px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-6 font-mono type-meta font-bold text-slate-500 shrink-0">
-                    #{rank}
-                  </span>
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-xs font-semibold text-white truncate">{p.name}</span>
-                      <span className="font-mono type-meta text-emerald-300 shrink-0">
-                        {p.position}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                          quadrantTone,
-                        )}`}
-                      >
-                        {quadrantLabel}
-                      </span>
-                      <span className="type-meta font-mono text-amber-300">
-                        {p.ability.toFixed(1)}★
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right font-mono tabular-nums shrink-0">
-                  <div className="type-meta font-bold text-white">
-                    {xMetric.shortLabel}: {formatAxisVal(xVal, 'x')}
-                  </div>
-                  <div className="type-meta text-sky-300">
-                    {yMetric.shortLabel}: {formatAxisVal(yVal, 'y')}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+            })
+          )}
         </div>
       ) : (
         <div {...getTabPanelProps(viewTogglePrefix, 'chart')} className="space-y-3">
-          <svg
-            viewBox={`0 0 ${width} ${height}`}
-            role="img"
-            aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
-            className="w-full h-auto rounded-lg bg-slate-950/60 border border-slate-800 select-none"
-          >
-            {/* Quadrant baseline crosshairs (own-squad / starters only) */}
-            <line
-              x1={mapX(effectiveMidX)}
-              y1={padT}
-              x2={mapX(effectiveMidX)}
-              y2={padT + plotH}
-              stroke="rgba(148, 163, 184, 0.3)"
-              strokeDasharray="3 3"
+          {allEntries.length === 0 ? (
+            <FilteredEmptyState
+              title="No players match the current scatter filters"
+              description={emptyStateDescription}
+              activeFilters={activeFilterBadges}
+              onReset={handleResetFilters}
+              resetLabel="Reset Filters"
             />
-            <line
-              x1={padL}
-              y1={mapY(effectiveMidY)}
-              x2={width - padR}
-              y2={mapY(effectiveMidY)}
-              stroke="rgba(148, 163, 184, 0.3)"
-              strokeDasharray="3 3"
-            />
-
-            {/* Quadrant corner labels */}
-            <text
-              x={bestCornerPos.x}
-              y={bestCornerPos.y}
-              textAnchor={bestCornerPos.textAnchor}
-              className={`fill-emerald-400/75 font-semibold ${box.labelFontClass}`}
-            >
-              {cornerLabels.bestLabel}
-            </text>
-            <text
-              x={worstCornerPos.x}
-              y={worstCornerPos.y}
-              textAnchor={worstCornerPos.textAnchor}
-              className={`fill-slate-500 font-semibold ${box.labelFontClass}`}
-            >
-              {cornerLabels.worstLabel}
-            </text>
-
-            {/* Axis ticks */}
-            {[0, 0.5, 1].map((f) => {
-              const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
-              const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
-              return (
-                <g key={f}>
-                  <text
-                    x={padL - 7}
-                    y={mapY(yv) + 3}
-                    textAnchor="end"
-                    className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
-                  >
-                    {formatAxisVal(yv, 'y')}
-                  </text>
-                  <text
-                    x={mapX(xv)}
-                    y={height - 10}
-                    textAnchor="middle"
-                    className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
-                  >
-                    {formatAxisVal(xv, 'x')}
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Squad player dots with touch hit targets */}
-            {squadEntries.map((entry) => {
-              const p = entry.player;
-              const x = mapX(entry.xVal);
-              const y = mapY(entry.yVal);
-              const isSel = p.id === selectedPlayerId || activeEntry?.id === entry.id;
-              const color =
-                p.status === 'Surplus'
-                  ? '#f43f5e'
-                  : p.age <= 21
-                    ? '#38bdf8'
-                    : p.status === 'Starter'
-                      ? '#10b981'
-                      : '#f59e0b';
-              return (
-                <g
-                  key={entry.id}
-                  onMouseEnter={() => setHoveredEntry(entry)}
-                  onMouseLeave={() =>
-                    setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                  }
-                  onClick={() => {
-                    if (pinnedEntry?.id === entry.id) {
-                      onSelectPlayer?.(p);
-                    } else {
-                      setPinnedEntry(entry);
-                    }
-                  }}
-                  className="cursor-pointer"
-                >
-                  <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={isSel ? box.selectedDotRadius : box.dotRadius}
-                    fill={color}
-                    fillOpacity={isSel ? 0.96 : 0.82}
-                    stroke={isSel ? '#ffffff' : '#0f172a'}
-                    strokeWidth={isSel ? 2 : 1}
-                  />
-                </g>
-              );
-            })}
-
-            {/* Shortlist target diamond markers */}
-            {targetEntries.map((entry) => {
-              const x = mapX(entry.xVal);
-              const y = mapY(entry.yVal);
-              const isSel = activeEntry?.id === entry.id;
-              const r = (isSel ? box.selectedDotRadius : box.dotRadius) + 1.2;
-              const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
-              return (
-                <g
-                  key={entry.id}
-                  onMouseEnter={() => setHoveredEntry(entry)}
-                  onMouseLeave={() =>
-                    setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
-                  }
-                  onClick={() => setPinnedEntry(entry)}
-                  className="cursor-pointer"
-                >
-                  <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
-                  <polygon
-                    points={points}
-                    fill="#a855f7"
-                    fillOpacity={isSel ? 0.98 : 0.9}
-                    stroke={isSel ? '#ffffff' : '#0f172a'}
-                    strokeWidth={isSel ? 2 : 1}
-                  />
-                </g>
-              );
-            })}
-          </svg>
-
-          {/* Compact Inline Legend */}
-          <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
-              Starter
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
-              Youth
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
-              Rotation
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-              Surplus
-            </span>
-            {showTargetOverlay && targetsSupportedOnAxes && (
-              <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
-                <span
-                  className="w-2.5 h-2.5 rotate-45 inline-block"
-                  style={{ backgroundColor: '#a855f7' }}
-                />
-                Shortlist Target
-              </span>
-            )}
-          </div>
-
-          {/* Docked tap-to-inspect strip with quadrant explanation */}
-          {activeEntry ? (
-            (() => {
-              const quad = classifyCustomScatterQuadrant(
-                xMetric,
-                yMetric,
-                activeEntry.xVal,
-                activeEntry.yVal,
-                effectiveMidX,
-                effectiveMidY,
-                activePreset,
-              );
-
-              if (activeEntry.kind === 'target') {
-                const target = activeEntry.target;
-                const econ = formatTargetEconomics(target);
-                return (
-                  <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
-                          style={{ backgroundColor: '#a855f7' }}
-                        />
-                        <span className="font-semibold text-white truncate">{target.name}</span>
-                        <span className="font-mono type-meta text-sky-300">
-                          ({target.primaryPosition})
-                        </span>
-                        <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200">
-                          Shortlist Target
-                        </span>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                            quad.tone,
-                          )}`}
-                        >
-                          {quad.label}
-                        </span>
-                      </div>
-                      <div className="type-meta font-mono text-slate-300 tabular-nums">
-                        {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} · {yMetric.label}:{' '}
-                        {formatAxisVal(activeEntry.yVal, 'y')}
-                        {econ ? ` · ${econ}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                );
-              }
-
-              const activePlayer = activeEntry.player;
-              return (
-                <div className="rounded-xl border border-emerald-500/35 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-white truncate">{activePlayer.name}</span>
-                      <span className="font-mono type-meta text-emerald-300">
-                        ({activePlayer.position})
-                      </span>
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
-                          quad.tone,
-                        )}`}
-                      >
-                        {quad.label}
-                      </span>
-                    </div>
-                    <div className="type-meta font-mono text-slate-300 tabular-nums">
-                      {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} · {yMetric.label}:{' '}
-                      {formatAxisVal(activeEntry.yVal, 'y')} · {activePlayer.ability.toFixed(1)}★
-                    </div>
-                  </div>
-                  {onSelectPlayer && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectPlayer(activePlayer)}
-                      className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      Open Profile →
-                    </button>
-                  )}
-                </div>
-              );
-            })()
           ) : (
-            <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-1.5 type-meta text-slate-400">
-              Tap any marker to inspect player or target details &amp; quadrant verdict, or switch
-              to Ranked List.
-            </div>
+            <>
+              <svg
+                viewBox={`0 0 ${width} ${height}`}
+                role="img"
+                aria-label={`Interactive scatter plot: ${xMetric.label} vs ${yMetric.label}`}
+                className="w-full h-auto rounded-lg bg-slate-950/60 border border-slate-800 select-none"
+              >
+                {/* Quadrant baseline crosshairs (own-squad / starters only) */}
+                <line
+                  x1={mapX(effectiveMidX)}
+                  y1={padT}
+                  x2={mapX(effectiveMidX)}
+                  y2={padT + plotH}
+                  stroke="rgba(148, 163, 184, 0.3)"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1={padL}
+                  y1={mapY(effectiveMidY)}
+                  x2={width - padR}
+                  y2={mapY(effectiveMidY)}
+                  stroke="rgba(148, 163, 184, 0.3)"
+                  strokeDasharray="3 3"
+                />
+
+                {/* Quadrant corner labels */}
+                <text
+                  x={bestCornerPos.x}
+                  y={bestCornerPos.y}
+                  textAnchor={bestCornerPos.textAnchor}
+                  className={`fill-emerald-400/75 font-semibold ${box.labelFontClass}`}
+                >
+                  {cornerLabels.bestLabel}
+                </text>
+                <text
+                  x={worstCornerPos.x}
+                  y={worstCornerPos.y}
+                  textAnchor={worstCornerPos.textAnchor}
+                  className={`fill-slate-500 font-semibold ${box.labelFontClass}`}
+                >
+                  {cornerLabels.worstLabel}
+                </text>
+
+                {/* Axis ticks */}
+                {[0, 0.5, 1].map((f) => {
+                  const yv = yBounds.min + (yBounds.max - yBounds.min) * f;
+                  const xv = xBounds.min + (xBounds.max - xBounds.min) * f;
+                  return (
+                    <g key={f}>
+                      <text
+                        x={padL - 7}
+                        y={mapY(yv) + 3}
+                        textAnchor="end"
+                        className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
+                      >
+                        {formatAxisVal(yv, 'y')}
+                      </text>
+                      <text
+                        x={mapX(xv)}
+                        y={height - 10}
+                        textAnchor="middle"
+                        className={`fill-slate-400 font-mono tabular-nums ${box.axisFontClass}`}
+                      >
+                        {formatAxisVal(xv, 'x')}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {/* Squad player dots with touch hit targets */}
+                {squadEntries.map((entry) => {
+                  const p = entry.player;
+                  const x = mapX(entry.xVal);
+                  const y = mapY(entry.yVal);
+                  const isSel = p.id === selectedPlayerId || activeEntry?.id === entry.id;
+                  const color =
+                    p.status === 'Surplus'
+                      ? '#f43f5e'
+                      : p.age <= 21
+                        ? '#38bdf8'
+                        : p.status === 'Starter'
+                          ? '#10b981'
+                          : '#f59e0b';
+                  return (
+                    <g
+                      key={entry.id}
+                      onMouseEnter={() => setHoveredEntry(entry)}
+                      onMouseLeave={() =>
+                        setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
+                      }
+                      onClick={() => {
+                        if (pinnedEntry?.id === entry.id) {
+                          onSelectPlayer?.(p);
+                        } else {
+                          setPinnedEntry(entry);
+                        }
+                      }}
+                      className="cursor-pointer"
+                    >
+                      <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={isSel ? box.selectedDotRadius : box.dotRadius}
+                        fill={color}
+                        fillOpacity={isSel ? 0.96 : 0.82}
+                        stroke={isSel ? '#ffffff' : '#0f172a'}
+                        strokeWidth={isSel ? 2 : 1}
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Shortlist target diamond markers */}
+                {targetEntries.map((entry) => {
+                  const x = mapX(entry.xVal);
+                  const y = mapY(entry.yVal);
+                  const isSel = activeEntry?.id === entry.id;
+                  const r = (isSel ? box.selectedDotRadius : box.dotRadius) + 1.2;
+                  const points = `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`;
+                  return (
+                    <g
+                      key={entry.id}
+                      onMouseEnter={() => setHoveredEntry(entry)}
+                      onMouseLeave={() =>
+                        setHoveredEntry((curr) => (curr?.id === entry.id ? null : curr))
+                      }
+                      onClick={() => setPinnedEntry(entry)}
+                      className="cursor-pointer"
+                    >
+                      <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
+                      <polygon
+                        points={points}
+                        fill="#a855f7"
+                        fillOpacity={isSel ? 0.98 : 0.9}
+                        stroke={isSel ? '#ffffff' : '#0f172a'}
+                        strokeWidth={isSel ? 2 : 1}
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {/* Compact Inline Legend */}
+              <div className="flex flex-wrap items-center justify-center gap-4 type-meta text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />
+                  Starter
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
+                  Youth
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
+                  Rotation
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
+                  Surplus
+                </span>
+                {showTargetOverlay && targetsSupportedOnAxes && (
+                  <span className="inline-flex items-center gap-1.5 text-sky-200 font-semibold">
+                    <span
+                      className="w-2.5 h-2.5 rotate-45 inline-block"
+                      style={{ backgroundColor: '#a855f7' }}
+                    />
+                    Shortlist Target
+                  </span>
+                )}
+              </div>
+
+              {/* Docked tap-to-inspect strip with quadrant explanation */}
+              {activeEntry ? (
+                (() => {
+                  const quad = classifyCustomScatterQuadrant(
+                    xMetric,
+                    yMetric,
+                    activeEntry.xVal,
+                    activeEntry.yVal,
+                    effectiveMidX,
+                    effectiveMidY,
+                    activePreset,
+                  );
+
+                  if (activeEntry.kind === 'target') {
+                    const target = activeEntry.target;
+                    const econ = formatTargetEconomics(target);
+                    return (
+                      <div className="rounded-xl border border-sky-500/45 surface-recessed px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="w-2.5 h-2.5 rotate-45 inline-block shrink-0"
+                              style={{ backgroundColor: '#a855f7' }}
+                            />
+                            <span className="font-semibold text-white truncate">{target.name}</span>
+                            <span className="font-mono type-meta text-sky-300">
+                              ({target.primaryPosition})
+                            </span>
+                            <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-200">
+                              Shortlist Target
+                            </span>
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
+                                quad.tone,
+                              )}`}
+                            >
+                              {quad.label}
+                            </span>
+                          </div>
+                          <div className="type-meta font-mono text-slate-300 tabular-nums">
+                            {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} ·{' '}
+                            {yMetric.label}: {formatAxisVal(activeEntry.yVal, 'y')}
+                            {econ ? ` · ${econ}` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const activePlayer = activeEntry.player;
+                  return (
+                    <div className="rounded-xl border border-emerald-500/35 bg-slate-950/85 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold text-white truncate">
+                            {activePlayer.name}
+                          </span>
+                          <span className="font-mono type-meta text-emerald-300">
+                            ({activePlayer.position})
+                          </span>
+                          <span
+                            className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${quadrantToneClass(
+                              quad.tone,
+                            )}`}
+                          >
+                            {quad.label}
+                          </span>
+                        </div>
+                        <div className="type-meta font-mono text-slate-300 tabular-nums">
+                          {xMetric.label}: {formatAxisVal(activeEntry.xVal, 'x')} · {yMetric.label}:{' '}
+                          {formatAxisVal(activeEntry.yVal, 'y')} · {activePlayer.ability.toFixed(1)}
+                          ★
+                        </div>
+                      </div>
+                      {onSelectPlayer && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(activePlayer)}
+                          className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
+                        >
+                          Open Profile →
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-1.5 type-meta text-slate-400">
+                  Tap any marker to inspect player or target details &amp; quadrant verdict, or
+                  switch to Ranked List.
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
