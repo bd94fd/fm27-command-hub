@@ -22,15 +22,22 @@ import {
   scorePlayerRoleFit,
 } from './playerFilterPredicates.ts';
 import {
+  buildShortlistSearchHaystack,
   computeShortlistRoleFitMaps,
   countActiveShortlistAdvancedFilters,
   EMPTY_SHORTLIST_ADVANCED_FILTERS,
   findShortlistNearMisses,
   matchesCustomPlayerFilters,
   matchesShortlistAdvancedFilters,
+  matchesShortlistSearch,
+  readShortlistHeightCm,
+  readShortlistNationality,
+  readShortlistPreferredFoot,
+  readShortlistReleaseClause,
   readShortlistTargetAttribute,
   type ShortlistAdvancedFilters,
 } from './shortlistFilterEngine.ts';
+import { normalizeCompanionStoresBackup } from '../services/companionStores.ts';
 import {
   createShortlistFilterPreset,
   deleteShortlistFilterPreset,
@@ -563,10 +570,368 @@ test('R305: ShortlistView renders Import Scouting View, Filters toggle, expanded
   assert.match(html, /In-Possession Role/);
   assert.match(html, /Out-of-Possession Role/);
   assert.match(html, /Add Attribute/);
+  assert.match(html, /Height \(cm\)/);
+  assert.match(html, /Release Clause/);
+  assert.match(html, /Preferred Foot/);
+  assert.match(html, /Nationality/);
+  assert.match(html, /Has Release Clause/);
 
   // Verify zero nested interactive elements (<button> inside <button>)
   const buttonOpenMatches = html.match(/<button\b/g)?.length ?? 0;
   const buttonCloseMatches = html.match(/<\/button>/g)?.length ?? 0;
   assert.equal(buttonOpenMatches, buttonCloseMatches);
   assert.equal(/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s.test(html), false);
+});
+
+test('R369: shortlistFilterEngine filters by preferredFoot, heightCm, nationality, releaseClause, hasReleaseClause, and nationality search while excluding unset fields only when active', () => {
+  const leftWingback = makeTarget({
+    uid: 301,
+    name: 'Matheus Cunha Silva',
+    primaryPosition: 'D/WB (L)',
+    nationality: 'Brazil',
+    preferredFoot: 'Left',
+    heightCm: 181,
+    contractDetails: {
+      promisedPlayingTime: '',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [
+        { type: 'Minimum Fee Release Clause', amount: 6_500_000 },
+        { type: 'Relegation Release Clause', amount: 4_000_000 },
+      ],
+    },
+  });
+  const tallRightCb = makeTarget({
+    uid: 302,
+    name: 'Lukas Lindner',
+    primaryPosition: 'D (C)',
+    nationality: 'Austria',
+    preferredFoot: 'Right',
+    heightCm: 194,
+    contractDetails: {
+      promisedPlayingTime: '',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: 18_000_000 }],
+    },
+  });
+  const eitherFootNoClause = makeTarget({
+    uid: 303,
+    name: 'Sander Bakker',
+    primaryPosition: 'D/WB (L)',
+    nationality: 'Netherlands',
+    preferredFoot: 'Either',
+    heightCm: 179,
+    contractDetails: null,
+  });
+  const sparseTarget = makeTarget({
+    uid: -304,
+    name: 'Unknown Scouted Target',
+    primaryPosition: 'D/WB (L)',
+    shortlistOrigin: 'scouting_view_import',
+    nationality: '',
+    preferredFoot: null,
+    heightCm: null,
+    contractDetails: null,
+  });
+
+  const summary = buildAdviceItems([leftWingback, tallRightCb, eitherFootNoClause, sparseTarget]);
+  const wbItem = summary.items.find((i) => i.target.uid === 301)!;
+  const cbItem = summary.items.find((i) => i.target.uid === 302)!;
+  const eitherItem = summary.items.find((i) => i.target.uid === 303)!;
+  const sparseItem = summary.items.find((i) => i.target.uid === -304)!;
+
+  // Pure field readers never invent defaults for missing fields
+  assert.equal(readShortlistPreferredFoot(wbItem), 'Left');
+  assert.equal(readShortlistPreferredFoot(sparseItem), null);
+  assert.equal(readShortlistHeightCm(wbItem), 181);
+  assert.equal(readShortlistHeightCm(sparseItem), null);
+  assert.equal(readShortlistNationality(wbItem), 'Brazil');
+  assert.equal(readShortlistNationality(sparseItem), null);
+  assert.equal(readShortlistReleaseClause(wbItem), 4_000_000);
+  assert.equal(readShortlistReleaseClause(eitherItem), null);
+  assert.equal(readShortlistReleaseClause(sparseItem), null);
+
+  // Nationality is included in buildShortlistSearchHaystack
+  assert.ok(buildShortlistSearchHaystack(wbItem).includes('brazil'));
+  assert.equal(matchesShortlistSearch(wbItem, 'Brazil'), true);
+  assert.equal(matchesShortlistSearch(cbItem, 'Austria'), true);
+  assert.equal(matchesShortlistSearch(sparseItem, 'Brazil'), false);
+
+  // When filters are inactive, sparse target with unset fields is NOT excluded
+  assert.equal(matchesShortlistAdvancedFilters(sparseItem, EMPTY_SHORTLIST_ADVANCED_FILTERS), true);
+  assert.equal(countActiveShortlistAdvancedFilters(EMPTY_SHORTLIST_ADVANCED_FILTERS), 0);
+
+  // Preferred Foot filter excludes unset and non-matching targets
+  const footFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    preferredFoot: 'Left',
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(footFilter), 1);
+  assert.deepEqual(
+    summary.items
+      .filter((i) => matchesShortlistAdvancedFilters(i, footFilter))
+      .map((i) => i.target.name),
+    ['Matheus Cunha Silva'],
+  );
+
+  // Height range filter excludes unset and out-of-range targets
+  const heightFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    ranges: {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS.ranges,
+      heightCm: { min: 185, max: 200 },
+    },
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(heightFilter), 1);
+  assert.deepEqual(
+    summary.items
+      .filter((i) => matchesShortlistAdvancedFilters(i, heightFilter))
+      .map((i) => i.target.name),
+    ['Lukas Lindner'],
+  );
+
+  // Nationality filter (case-insensitive substring) excludes unset targets
+  const nationFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    nationality: 'nether',
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(nationFilter), 1);
+  assert.deepEqual(
+    summary.items
+      .filter((i) => matchesShortlistAdvancedFilters(i, nationFilter))
+      .map((i) => i.target.name),
+    ['Sander Bakker'],
+  );
+
+  // Release clause toggle and range filters
+  const hasClauseFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    hasReleaseClause: true,
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(hasClauseFilter), 1);
+  assert.deepEqual(
+    summary.items
+      .filter((i) => matchesShortlistAdvancedFilters(i, hasClauseFilter))
+      .map((i) => i.target.name)
+      .sort(),
+    ['Lukas Lindner', 'Matheus Cunha Silva'],
+  );
+
+  const clauseMaxFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    ranges: {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS.ranges,
+      releaseClause: { min: null, max: 10_000_000 },
+    },
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(clauseMaxFilter), 1);
+  assert.deepEqual(
+    summary.items
+      .filter((i) => matchesShortlistAdvancedFilters(i, clauseMaxFilter))
+      .map((i) => i.target.name),
+    ['Matheus Cunha Silva'],
+  );
+
+  // Near misses surface Either-footed target when filtering for Left foot with clear_preferred_foot relax action
+  const nearMisses = findShortlistNearMisses({
+    allItems: [wbItem, eitherItem],
+    matchedItems: [wbItem],
+    tierFilter: 'ALL',
+    posFilter: 'ALL',
+    search: '',
+    trackedTargets: [],
+    advancedFilters: footFilter,
+    limit: 3,
+  });
+  assert.equal(nearMisses.length, 1);
+  assert.equal(nearMisses[0].item.target.name, 'Sander Bakker');
+  assert.equal(nearMisses[0].relaxAction?.kind, 'clear_preferred_foot');
+
+  // Custom squad player filtering respects foot, height, nationality, and release clause
+  const customLeftPlayer = makePlayer({
+    id: 'custom-lb',
+    position: 'D (L)',
+    nation: 'Portugal',
+    preferredFoot: 'Left',
+    heightCm: 180,
+    contractDetails: {
+      promisedPlayingTime: '',
+      optionalExtensionYears: 0,
+      bonuses: {},
+      loanWageContributionPct: null,
+      releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: 5_000_000 }],
+    },
+  });
+  const combinedFilter: ShortlistAdvancedFilters = {
+    ...EMPTY_SHORTLIST_ADVANCED_FILTERS,
+    ranges: {
+      ...EMPTY_SHORTLIST_ADVANCED_FILTERS.ranges,
+      heightCm: { min: 175, max: 185 },
+      releaseClause: { min: null, max: 8_000_000 },
+    },
+    preferredFoot: 'Left',
+    nationality: 'port',
+    hasReleaseClause: true,
+  };
+  assert.equal(countActiveShortlistAdvancedFilters(combinedFilter), 5);
+  assert.equal(
+    matchesCustomPlayerFilters(customLeftPlayer, {
+      posFilter: 'LB',
+      search: '',
+      advancedFilters: combinedFilter,
+    }),
+    true,
+  );
+  assert.equal(
+    matchesCustomPlayerFilters(
+      makePlayer({ id: 'custom-missing', position: 'D (L)', nation: '' }),
+      {
+        posFilter: 'LB',
+        search: '',
+        advancedFilters: combinedFilter,
+      },
+    ),
+    false,
+  );
+});
+
+test('R369: shortlistFilterPresets and companionStores migrate legacy presets cleanly and preserve new foot/height/nationality/clause fields', () => {
+  const storage = makeMemoryStorage();
+  // Legacy preset JSON without heightCm, releaseClause, preferredFoot, nationality, hasReleaseClause
+  storage.setItem(
+    SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+    JSON.stringify([
+      {
+        id: 'legacy-1',
+        name: 'Legacy U23',
+        tierFilter: 'ACTIONABLE',
+        posFilter: 'CM',
+        ranges: {
+          age: { min: 18, max: 23 },
+          wage: { min: null, max: 10_000 },
+          fee: { min: null, max: 5_000_000 },
+          expiryMonths: { min: null, max: 12 },
+        },
+        ipRole: 'Deep-Lying Playmaker',
+        oopRole: 'ALL',
+        roleMatchMode: 'fit',
+        roleFitMinPct: 75,
+        attributeRules: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]),
+  );
+
+  const migrated = loadShortlistFilterPresets(storage);
+  assert.equal(migrated.length, 1);
+  assert.equal(migrated[0].preferredFoot, 'ALL');
+  assert.equal(migrated[0].nationality, '');
+  assert.equal(migrated[0].hasReleaseClause, false);
+  assert.deepEqual(migrated[0].ranges.heightCm, { min: null, max: null });
+  assert.deepEqual(migrated[0].ranges.releaseClause, { min: null, max: null });
+
+  // Create and round-trip a preset with all new R369 fields
+  const created = createShortlistFilterPreset(migrated, {
+    name: 'Left-Footed Wingbacks <= 10M Clause',
+    posFilter: 'LB',
+    ranges: {
+      age: { min: null, max: 25 },
+      wage: { min: null, max: null },
+      fee: { min: null, max: null },
+      expiryMonths: { min: null, max: null },
+      heightCm: { min: 175, max: 190 },
+      releaseClause: { min: null, max: 10_000_000 },
+    },
+    preferredFoot: 'Left',
+    nationality: 'Brazil',
+    hasReleaseClause: true,
+    ipRole: 'Wing-Back',
+    oopRole: 'ALL',
+    roleMatchMode: 'fit',
+    roleFitMinPct: 75,
+    attributeRules: [],
+  });
+  saveShortlistFilterPresets(created.next, storage);
+  const reloaded = loadShortlistFilterPresets(storage);
+  assert.equal(reloaded.length, 2);
+  assert.equal(reloaded[1].preferredFoot, 'Left');
+  assert.equal(reloaded[1].nationality, 'Brazil');
+  assert.equal(reloaded[1].hasReleaseClause, true);
+  assert.deepEqual(reloaded[1].ranges.heightCm, { min: 175, max: 190 });
+  assert.deepEqual(reloaded[1].ranges.releaseClause, { min: null, max: 10_000_000 });
+
+  // companionStores v3 backup normalizer preserves new fields and defaults legacy entries
+  const normalizedBackup = normalizeCompanionStoresBackup({
+    shortlistFilterPresets: [
+      {
+        id: 'legacy-backup',
+        name: 'Legacy Backup Preset',
+        ranges: { age: { min: 17, max: 21 } },
+        ipRole: 'ALL',
+        oopRole: 'ALL',
+        roleMatchMode: 'fit',
+        roleFitMinPct: 75,
+        attributeRules: [],
+      },
+      reloaded[1],
+    ],
+  });
+  assert.equal(normalizedBackup.shortlistFilterPresets?.length, 2);
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[0].preferredFoot, 'ALL');
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[0].nationality, '');
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[0].hasReleaseClause, false);
+  assert.deepEqual(normalizedBackup.shortlistFilterPresets?.[0].ranges.heightCm, {
+    min: null,
+    max: null,
+  });
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[1].preferredFoot, 'Left');
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[1].nationality, 'Brazil');
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[1].hasReleaseClause, true);
+  assert.equal(normalizedBackup.shortlistFilterPresets?.[1].ranges.releaseClause?.max, 10_000_000);
+});
+
+test('R369: ShortlistView renders tactic-slot drilldown banner with IP/OOP roles and zero raw CA/PA', () => {
+  const summary = buildAdviceItems([
+    makeTarget({
+      uid: 401,
+      name: 'Diogo Costa Silva',
+      primaryPosition: 'D/WB (L)',
+      preferredFoot: 'Left',
+      heightCm: 180,
+      nationality: 'Portugal',
+    }),
+  ]);
+
+  const html = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(ShortlistView, {
+        shortlistAudit: summary,
+        trackedTargets: [],
+        initialFiltersOpen: true,
+        drilldown: {
+          tier: 'ALL',
+          position: 'LB',
+          ipRole: 'Wing-Back',
+          oopRole: 'Full-Back',
+          slotLabel: 'LB',
+          requestId: 1,
+        },
+        handleAskAnalystCompareShortlist: () => {},
+        handleOpenTargetCard: () => {},
+        setCompareTarget: () => {},
+        handleToggleTrack: () => {},
+        handleToggleCompareTray: () => {},
+        compareTrayTargets: [],
+      }),
+    }),
+  );
+
+  assert.match(html, /Filtered for tactic slot/);
+  assert.match(html, /Wing-Back \/ Full-Back/);
+  assert.match(html, /Clear Slot Filter/);
+  assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
 });

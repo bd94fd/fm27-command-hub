@@ -238,6 +238,8 @@ function normalizeShortlistRanges(raw: unknown): ShortlistNumericRangeFilters {
     wage: normalizeShortlistRange(rec.wage),
     fee: normalizeShortlistRange(rec.fee),
     expiryMonths: normalizeShortlistRange(rec.expiryMonths),
+    heightCm: normalizeShortlistRange(rec.heightCm),
+    releaseClause: normalizeShortlistRange(rec.releaseClause),
   };
 }
 
@@ -254,6 +256,14 @@ function normalizeShortlistFilterPresets(raw: unknown): ShortlistFilterPreset[] 
       typeof entry.roleFitMinPct === 'number' && Number.isFinite(entry.roleFitMinPct)
         ? Math.max(1, Math.min(100, Math.round(entry.roleFitMinPct)))
         : 75;
+    const preferredFoot =
+      entry.preferredFoot === 'Left' ||
+      entry.preferredFoot === 'Right' ||
+      entry.preferredFoot === 'Either'
+        ? entry.preferredFoot
+        : 'ALL';
+    const nationality = readCleanString(entry.nationality, '', 60);
+    const hasReleaseClause = entry.hasReleaseClause === true;
     const attributeRules: AttributeFilterRule[] = [];
     if (Array.isArray(entry.attributeRules)) {
       for (let i = 0; i < entry.attributeRules.length && attributeRules.length < 30; i += 1) {
@@ -280,6 +290,9 @@ function normalizeShortlistFilterPresets(raw: unknown): ShortlistFilterPreset[] 
           ? entry.posFilter.trim()
           : undefined,
       ranges: normalizeShortlistRanges(entry.ranges),
+      preferredFoot,
+      nationality,
+      hasReleaseClause,
       ipRole: readCleanString(entry.ipRole, 'ALL', 80),
       oopRole: readCleanString(entry.oopRole, 'ALL', 80),
       roleMatchMode,

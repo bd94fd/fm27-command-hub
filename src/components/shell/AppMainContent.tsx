@@ -7,8 +7,12 @@
  * everything down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
+import {
+  mapSolvedSlotToBucketCode,
+  type ShortlistDrilldownState,
+} from '../recruitment/recruitmentTypes';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { AppErrorBoundary } from '../AppErrorBoundary';
 import { TabWorkspaceSkeleton } from '../WorkspaceSkeletons';
@@ -18,7 +22,7 @@ import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
-import type { FormationPresetKey } from '../../utils/bestXiSolver';
+import type { FormationPresetKey, SolvedSlot } from '../../utils/bestXiSolver';
 import type {
   ClubGovernanceState,
   LastMatchTacticBlueprint,
@@ -327,6 +331,24 @@ export function AppMainContent(props: AppMainContentProps) {
   }
   const shouldMountSync = hasMountedSync || needsSyncMount;
   const gatedOpenCalibrationLab = developerDiagnosticsEnabled ? onOpenCalibrationLab : undefined;
+  const drilldownReqIdRef = useRef(0);
+  const [pendingShortlistDrilldown, setPendingShortlistDrilldown] =
+    useState<ShortlistDrilldownState | null>(null);
+  const handleOpenFullShortlistForSlot = useCallback(
+    (slot: SolvedSlot) => {
+      drilldownReqIdRef.current += 1;
+      setPendingShortlistDrilldown({
+        tier: 'ALL',
+        position: mapSolvedSlotToBucketCode(slot),
+        ipRole: slot.ipRole,
+        oopRole: slot.oopRole,
+        slotLabel: slot.label,
+        requestId: drilldownReqIdRef.current,
+      });
+      onSelectTab('recruitment');
+    },
+    [onSelectTab],
+  );
   const leagueRecordLabel =
     (hasManualMatches ? null : hydratedFmSave?.leagueRecordLabel) ||
     (summary.played > 0
@@ -674,6 +696,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onAskAnalyst={onAskAnalystPrompt}
                 onSelectPlayer={onSelectPlayer}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
+                onOpenFullShortlistForSlot={handleOpenFullShortlistForSlot}
                 snapshotResetNonce={snapshotResetNonce}
                 dictionaryVersion={dictionaryVersion}
                 developerDiagnosticsEnabled={developerDiagnosticsEnabled}
@@ -770,6 +793,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onRemoveFromShortlist={onRemoveFromShortlist}
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
+                externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>

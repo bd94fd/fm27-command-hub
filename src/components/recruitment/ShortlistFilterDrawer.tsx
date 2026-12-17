@@ -13,7 +13,10 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCurrency } from '../../context/CurrencyContext';
 import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilterPredicates';
-import type { ShortlistNumericRangeFilters } from '../../utils/shortlistFilterEngine';
+import type {
+  ShortlistNumericRangeFilters,
+  ShortlistPreferredFootFilter,
+} from '../../utils/shortlistFilterEngine';
 import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
 import {
   AttributeRuleBuilder,
@@ -26,6 +29,12 @@ export interface ShortlistFilterDrawerProps {
   filtersOpen: boolean;
   numericRanges: ShortlistNumericRangeFilters;
   setNumericRanges: Dispatch<SetStateAction<ShortlistNumericRangeFilters>>;
+  preferredFoot: ShortlistPreferredFootFilter;
+  setPreferredFoot: Dispatch<SetStateAction<ShortlistPreferredFootFilter>>;
+  nationalityFilter: string;
+  setNationalityFilter: Dispatch<SetStateAction<string>>;
+  hasReleaseClauseOnly: boolean;
+  setHasReleaseClauseOnly: Dispatch<SetStateAction<boolean>>;
   ipRoleFilter: string;
   setIpRoleFilter: Dispatch<SetStateAction<string>>;
   oopRoleFilter: string;
@@ -50,6 +59,12 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   filtersOpen,
   numericRanges,
   setNumericRanges,
+  preferredFoot,
+  setPreferredFoot,
+  nationalityFilter,
+  setNationalityFilter,
+  hasReleaseClauseOnly,
+  setHasReleaseClauseOnly,
   ipRoleFilter,
   setIpRoleFilter,
   oopRoleFilter,
@@ -119,6 +134,26 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
       step: 1,
       minPlaceholder: 'Min',
       maxPlaceholder: '12',
+    },
+    {
+      key: 'heightCm',
+      label: 'Height (cm)',
+      ariaBase: 'Height in centimetres',
+      inputMode: 'numeric',
+      min: 140,
+      max: 225,
+      step: 1,
+      minPlaceholder: '175',
+      maxPlaceholder: '205',
+    },
+    {
+      key: 'releaseClause',
+      label: 'Release Clause',
+      ariaBase: 'Minimum Release Clause',
+      inputMode: 'text',
+      minPlaceholder: 'Min',
+      maxPlaceholder: 'e.g. 15M',
+      compactMoney: true,
     },
   ];
 
@@ -300,6 +335,66 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
         onChangeBound={handleRangeChange}
         layout="grid"
       />
+
+      {/* 2b. Physical, Nationality & Clause Controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+            Preferred Foot
+          </span>
+          <select
+            aria-label="Preferred Foot"
+            value={preferredFoot}
+            onChange={(e) => setPreferredFoot(e.target.value as ShortlistPreferredFootFilter)}
+            className={`target-min w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+              preferredFoot !== 'ALL'
+                ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
+                : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+            }`}
+          >
+            <option value="ALL">Any Foot</option>
+            <option value="Left">Left</option>
+            <option value="Right">Right</option>
+            <option value="Either">Either</option>
+          </select>
+        </div>
+
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+            Nationality
+          </span>
+          <input
+            type="text"
+            aria-label="Nationality filter"
+            placeholder="e.g. England, Brazil"
+            value={nationalityFilter}
+            onChange={(e) => setNationalityFilter(e.target.value)}
+            className={`target-min w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+              nationalityFilter.trim().length > 0
+                ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500'
+            }`}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1 min-w-0 justify-end">
+          <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+            Clause Filter
+          </span>
+          <button
+            type="button"
+            aria-pressed={hasReleaseClauseOnly}
+            onClick={() => setHasReleaseClauseOnly((prev) => !prev)}
+            className={`target-min w-full inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
+              hasReleaseClauseOnly
+                ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+            }`}
+          >
+            {hasReleaseClauseOnly ? 'Has Release Clause Only' : 'Has Release Clause'}
+          </button>
+        </div>
+      </div>
 
       {/* 3. Dual-Phase Role Row */}
       <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80">

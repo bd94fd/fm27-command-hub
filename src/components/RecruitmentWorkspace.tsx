@@ -150,6 +150,7 @@ interface RecruitmentWorkspaceProps {
   onRemoveFromShortlist: (shortlistId: string, playerId: string) => void;
   onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
+  externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
 }
 
@@ -193,22 +194,34 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRemoveFromShortlist,
   onRemovePlayersFromShortlist,
   onSelectPlayer,
+  externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
 }) => {
   const { currencySymbol } = useCurrency();
   const [view, setView] = useState<AuditView>(() =>
-    coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
+    externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
+      ? 'shortlist'
+      : coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
   );
   useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, setView);
 
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'recruitmentView', view);
   }, [view]);
-  const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>({
-    tier: 'ALL',
-    position: 'ALL',
-    requestId: 0,
-  });
+  const [shortlistDrilldown, setShortlistDrilldown] = useState<ShortlistDrilldownState>(() =>
+    externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
+      ? externalShortlistDrilldown
+      : {
+          tier: 'ALL',
+          position: 'ALL',
+          requestId: 0,
+        },
+  );
+  useEffect(() => {
+    if (!externalShortlistDrilldown || externalShortlistDrilldown.requestId === 0) return;
+    setView('shortlist');
+    setShortlistDrilldown(externalShortlistDrilldown);
+  }, [externalShortlistDrilldown]);
   const [includeYouthInAudit, setIncludeYouthInAudit] = useState<boolean>(false);
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');

@@ -9,7 +9,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ArrowLeftRight, GitCompare, Shield, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, ExternalLink, GitCompare, Shield, UserPlus } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { SolvedSlot } from '../../utils/bestXiSolver';
@@ -33,6 +33,7 @@ export interface PitchPositionCoverSheetProps {
   onSwapIntoSlot?: (playerId: string) => void;
   onSelectPlayer?: (player: PlayerRecord) => void;
   onAskAnalyst?: (prompt: string) => void;
+  onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
 }
 
 export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = ({
@@ -45,6 +46,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
   onSwapIntoSlot,
   onSelectPlayer,
   onAskAnalyst,
+  onOpenFullShortlistForSlot,
 }) => {
   const [compareCandidate, setCompareCandidate] = useState<PlayerRecord | null>(null);
   const [compareShortlistTarget, setCompareShortlistTarget] = useState<RecruitmentTarget | null>(
@@ -129,7 +131,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
           </div>
         )}
 
-        {shortlistCandidates.length > 0 && (
+        {(shortlistCandidates.length > 0 || onOpenFullShortlistForSlot) && (
           <section
             aria-label={`Shortlist fits for ${slot.label}`}
             className="pt-3 border-t border-slate-800 space-y-2.5"
@@ -144,70 +146,89 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
               </span>
             </div>
 
-            <div className="space-y-2">
-              {shortlistCandidates.map((item) => {
-                const { target } = item;
-                const quoteBadgeTone: SemanticTone =
-                  item.quoteBadge?.tone === 'emerald'
-                    ? 'positive'
-                    : item.quoteBadge?.tone === 'amber'
-                      ? 'warning'
-                      : 'critical';
+            {shortlistCandidates.length > 0 && (
+              <div className="space-y-2">
+                {shortlistCandidates.map((item) => {
+                  const { target } = item;
+                  const quoteBadgeTone: SemanticTone =
+                    item.quoteBadge?.tone === 'emerald'
+                      ? 'positive'
+                      : item.quoteBadge?.tone === 'amber'
+                        ? 'warning'
+                        : 'critical';
 
-                return (
-                  <div
-                    key={target.uid}
-                    className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-xs font-bold text-white truncate">
-                            {target.name}
-                          </span>
-                          <span className="text-2xs font-mono text-slate-400">
-                            {target.primaryPosition}
-                            {target.age !== null ? ` · ${target.age}y` : ''}
-                          </span>
+                  return (
+                    <div
+                      key={target.uid}
+                      className="rounded-xl border border-slate-800 bg-slate-900 p-3 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-bold text-white truncate">
+                              {target.name}
+                            </span>
+                            <span className="text-2xs font-mono text-slate-400">
+                              {target.primaryPosition}
+                              {target.age !== null ? ` · ${target.age}y` : ''}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-2xs text-slate-400 truncate">
+                            {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
+                            {item.wageLabel}
+                          </div>
                         </div>
-                        <div className="mt-0.5 text-2xs text-slate-400 truncate">
-                          {target.currentClub || 'Free Agent'} · {item.dealLabel} · {item.wageLabel}
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <StatusBadge tone={item.isNaturalPosition ? 'positive' : 'info'}>
+                            {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
+                          </StatusBadge>
+                          {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
+                            <span className="text-2xs font-semibold text-emerald-400">
+                              +{item.fitDeltaVsStarter}% vs Starter
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <StatusBadge tone={item.isNaturalPosition ? 'positive' : 'info'}>
-                          {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
-                        </StatusBadge>
-                        {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
-                          <span className="text-2xs font-semibold text-emerald-400">
-                            +{item.fitDeltaVsStarter}% vs Starter
-                          </span>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          {item.quoteBadge && (
+                            <StatusBadge tone={quoteBadgeTone}>{item.quoteBadge.label}</StatusBadge>
+                          )}
+                        </div>
+                        {slot.player && (
+                          <button
+                            type="button"
+                            onClick={() => setCompareShortlistTarget(target)}
+                            aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                          >
+                            <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                            VS Starter
+                          </button>
                         )}
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        {item.quoteBadge && (
-                          <StatusBadge tone={quoteBadgeTone}>{item.quoteBadge.label}</StatusBadge>
-                        )}
-                      </div>
-                      {slot.player && (
-                        <button
-                          type="button"
-                          onClick={() => setCompareShortlistTarget(target)}
-                          aria-label={`VS Starter: compare ${target.name} with ${slot.player.name}`}
-                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 transition cursor-pointer"
-                        >
-                          <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                          VS Starter
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {onOpenFullShortlistForSlot && (
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFullShortlistForSlot(slot);
+                  }}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 px-3.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                >
+                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  Open Full Shortlist for {slot.label}
+                </button>
+              </div>
+            )}
           </section>
         )}
       </MobileSheetFrame>
