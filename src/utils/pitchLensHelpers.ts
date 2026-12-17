@@ -26,7 +26,7 @@ import type { RestDefenseSlotNode } from './restDefenseEngine';
 import { formatAgentQuoteBadge, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 
 export type PitchLensMode = 'roles' | 'status' | 'rest-defense' | 'form';
-export type PitchPhaseToggle = 'ip' | 'oop';
+export type PitchPhaseToggle = 'ip' | 'oop' | 'combined';
 
 export interface PitchTileLensBadge {
   text: string;
@@ -123,10 +123,14 @@ export function buildPitchTileLensBadge(
     const role = phase === 'oop' ? slot.oopRole : slot.ipRole;
     const fit = phase === 'oop' ? slot.oopFitPct : slot.ipFitPct;
     const code = abbreviatePitchRole(role);
+    const ariaLabel =
+      phase === 'combined'
+        ? `Combined IP ${slot.ipRole || 'unassigned'} / OOP ${slot.oopRole || 'unassigned'}`
+        : `${phase.toUpperCase()} role ${role || 'unassigned'}`;
     return {
       text: code,
       tone: player ? fitTone(fit) : 'slate',
-      ariaLabel: `${phase.toUpperCase()} role ${role || 'unassigned'}`,
+      ariaLabel,
     };
   }
 
