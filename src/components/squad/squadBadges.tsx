@@ -93,14 +93,16 @@ export function renderColumnValue(
         <span
           title={`Best DNA archetype: ${row.dnaArchetype}`}
           className={`font-mono font-bold tabular-nums ${
-            row.dnaFitPct >= 75
-              ? 'text-emerald-400'
-              : row.dnaFitPct >= 60
-                ? 'text-sky-400'
-                : 'text-slate-400'
+            row.dnaFitPct === null
+              ? 'text-slate-400'
+              : row.dnaFitPct >= 75
+                ? 'text-emerald-400'
+                : row.dnaFitPct >= 60
+                  ? 'text-sky-400'
+                  : 'text-slate-400'
           }`}
         >
-          {row.dnaFitPct}%
+          {row.dnaFitPct !== null ? `${row.dnaFitPct}%` : '--'}
         </span>
       );
     case 'availability':

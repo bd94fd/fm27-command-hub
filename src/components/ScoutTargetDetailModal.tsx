@@ -328,7 +328,8 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                 {shortlistAdvice ? ` · ${shortlistAdvice.headline}` : ''}
               </span>
               <span className="font-mono text-xs tabular-nums text-slate-200">
-                Club DNA {intel.dnaFitPct}% · Role Fit {displayRoleFit}%
+                Club DNA {intel.dnaFitPct !== null ? `${intel.dnaFitPct}%` : '--'} · Role Fit{' '}
+                {displayRoleFit}%
               </span>
             </div>
             <p className="text-xs text-slate-200 leading-relaxed">

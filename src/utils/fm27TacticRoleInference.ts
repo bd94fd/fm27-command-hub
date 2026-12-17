@@ -869,7 +869,7 @@ export function resolveSlotDualPhaseRoles(params: {
     alreadyUsed: string[],
   ): TacticRoleCandidate[] => {
     const scored = roleObjs.map((roleObj) => {
-      const fitPct = player ? scorePlayerForFm27Role(player, roleObj) : 65;
+      const fitPct = (player ? scorePlayerForFm27Role(player, roleObj) : null) ?? 65;
       const styleBonus = computeStyleMentalityAffinity(roleObj.name, phase, styleName, mentality);
       const shiftBonus = computeShiftAffinity(roleObj.name, phase, ipPos, oopPos);
       const settingBonus = computeSettingCountAffinity(roleObj.name, settingCount);

@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { PlayerRecord } from '../types/fm27';
 import {
   buildMentoringOptimizationPlan,
+  classifyTacticalUnit,
   evaluateGroupHealth,
   formatMentoringPlanChecklist,
   formatMentoringPlanForAnalyst,
@@ -69,6 +70,38 @@ test('scoreVisiblePersonality classifies Elite, Solid, Neutral, and Risk persona
   assert.equal(scoreVisiblePersonality('Casual', 12).tier, 'risk');
   assert.equal(scoreVisiblePersonality('Slack', 14).tier, 'risk');
   assert.equal(scoreVisiblePersonality('Balanced', 7).tier, 'risk');
+});
+
+test('R403: scoreVisiblePersonality treats determination=0 as neutral/unrated and prevents false bad-influence alerts', () => {
+  assert.equal(scoreVisiblePersonality('Balanced', 0).tier, 'neutral');
+  assert.equal(scoreVisiblePersonality('Balanced', Number.NaN).tier, 'neutral');
+  assert.equal(scoreVisiblePersonality('Balanced', -1).tier, 'neutral');
+  // Risky personalities still trigger risk even when determination is 0
+  assert.equal(scoreVisiblePersonality('Casual', 0).tier, 'risk');
+
+  const unencodedSenior = mkPlayer({
+    id: 'unencoded-senior',
+    name: 'Unencoded Senior',
+    position: 'DC',
+    age: 28,
+    personality: 'Balanced',
+    attributes: {
+      ...mkPlayer().attributes,
+      determination: 0,
+    },
+  });
+  const plan = buildMentoringOptimizationPlan([unencodedSenior], []);
+  assert.equal(plan.badInfluences.length, 0);
+});
+
+test('R403: classifyTacticalUnit assigns WB (L), WB (R), and WB (RL) to Defenders', () => {
+  assert.equal(classifyTacticalUnit('WB (L)'), 'Defenders');
+  assert.equal(classifyTacticalUnit('WB (R)'), 'Defenders');
+  assert.equal(classifyTacticalUnit('WB (RL)'), 'Defenders');
+  assert.equal(classifyTacticalUnit('D/WB (RL)'), 'Defenders');
+  assert.equal(classifyTacticalUnit('M (C)'), 'Midfielders');
+  assert.equal(classifyTacticalUnit('AM (RL)'), 'Attackers');
+  assert.equal(classifyTacticalUnit('GK'), 'Goalkeepers');
 });
 
 test('buildMentoringOptimizationPlan flags bad influences in active groups, builds unit groups, and identifies youth worth promoting', () => {

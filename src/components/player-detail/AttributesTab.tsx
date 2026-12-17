@@ -218,7 +218,8 @@ export function AttributesTab({
             const isAssigned = r.name === naturalDefaults.ipRole;
             return (
               <option key={`ip-${r.name}`} value={r.name}>
-                {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
+                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'})
+                {isAssigned ? ' · Assigned' : ''}
               </option>
             );
           })}
@@ -236,7 +237,8 @@ export function AttributesTab({
             const isAssigned = r.name === naturalDefaults.oopRole;
             return (
               <option key={`oop-${r.name}`} value={r.name}>
-                {r.name} ({pct}% Fit){isAssigned ? ' · Assigned' : ''}
+                {r.name} ({pct !== null ? `${pct}% Fit` : 'Unrated'})
+                {isAssigned ? ' · Assigned' : ''}
               </option>
             );
           })}

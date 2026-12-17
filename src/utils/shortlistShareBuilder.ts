@@ -78,7 +78,7 @@ function inferBestIpRoleForAttrs(
   let bestScore = -1;
   for (const role of IN_POSSESSION_ROLES) {
     const score = scorePlayerForFm27Role(pseudoPlayer, role);
-    if (score > bestScore) {
+    if (score !== null && score > bestScore) {
       bestScore = score;
       bestRole = role.name;
     }

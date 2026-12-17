@@ -525,12 +525,12 @@ export function scorePlayerForFm27Role(
     flank?: 'L' | 'C' | 'R';
     indexedPositionRatings?: ReadonlyMap<string, number> | null;
   },
-): number {
+): number | null {
   const spec = COMPILED_ROLE_ATTRIBUTES.get(role) ?? compileRoleAttributeSpec(role);
-  if (spec.primary.length === 0 && spec.secondary.length === 0) return 50;
+  if (spec.primary.length === 0 && spec.secondary.length === 0) return null;
 
-  let baseScore =
-    computeWeightedAttributeFit(spec, player.attributes, { missingFallback: 9 }) ?? 50;
+  let baseScore = computeWeightedAttributeFit(spec, player.attributes);
+  if (baseScore === null) return null;
   const isGkPlayer = parseFmPositionSet(player.position).has('GK');
   const effectivePosGroups = slotContext?.positionGroup
     ? [slotContext.positionGroup]
@@ -645,11 +645,14 @@ export function rankSquadForFm27Role(
         : doesPlayerMatchRolePositionGroups(player.position, player.secondaryPositions, roleGroups);
     if (!matchedPosition) continue;
 
+    const fitPct = scorePlayerForFm27Role(player, role, {
+      indexedPositionRatings: indexedRatings,
+    });
+    if (fitPct === null) continue;
+
     matched.push({
       player,
-      fitPct: scorePlayerForFm27Role(player, role, {
-        indexedPositionRatings: indexedRatings,
-      }),
+      fitPct,
       matchedPosition: true,
       isSurplus: entry ? entry.isSurplus : isSurplusPlayer(player),
     });
@@ -736,7 +739,7 @@ export function resolveNaturalDefaultRoles(player: PlayerRecord): {
     let bestScore = -1;
     for (const role of naturalPool) {
       const score = scorePlayerForFm27Role(player, role);
-      if (score > bestScore) {
+      if (score !== null && score > bestScore) {
         bestScore = score;
         bestName = role.name;
       }

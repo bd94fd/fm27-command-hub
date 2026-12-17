@@ -37,7 +37,7 @@ export interface CardIntelligenceSummary {
   inlineRationale: string;
   topStrength: string;
   primaryRisk: string;
-  dnaFitPct: number;
+  dnaFitPct: number | null;
   valueTag: string;
   promiseTag: string | null;
   tacticalFitNote: string;
@@ -227,7 +227,9 @@ export function evaluateSquadPlayerCard(
 
   const topStrength = bestSlice
     ? `${bestSlice.label} ${bestSlice.value}/20 (${bestSlice.percentile}th pct)`
-    : `Club DNA ${dna.overallDnaScore}%`;
+    : dna.overallDnaScore !== null
+      ? `Club DNA ${dna.overallDnaScore}%`
+      : 'Club DNA Unrated';
 
   const promiseAudit = options?.governance?.playerPromiseAudits.find(
     (pa) => pa.playerId === player.id || (player.uid && pa.playerUid === player.uid),
@@ -282,9 +284,13 @@ export function evaluateSquadPlayerCard(
       ? 'Wage not decoded'
       : player.wagePw <= 0
         ? 'Youth / Non-Contract'
-        : player.wagePw <= refWage * 0.75 && dna.overallDnaScore >= 58
+        : dna.overallDnaScore !== null &&
+            player.wagePw <= refWage * 0.75 &&
+            dna.overallDnaScore >= 58
           ? 'High Wage Value'
-          : player.wagePw >= refWage * 1.45 && dna.overallDnaScore < 62
+          : dna.overallDnaScore !== null &&
+              player.wagePw >= refWage * 1.45 &&
+              dna.overallDnaScore < 62
             ? 'Expensive Wage'
             : 'Fair Market Wage';
 
@@ -309,10 +315,13 @@ export function evaluateSquadPlayerCard(
   } else if (options?.transferVerdict === 'Renew Now') {
     verdictLabel = 'Priority Renewal';
     tone = 'amber';
-  } else if (dna.overallDnaScore >= 68 || player.status === 'Starter') {
+  } else if (
+    (dna.overallDnaScore !== null && dna.overallDnaScore >= 68) ||
+    player.status === 'Starter'
+  ) {
     verdictLabel = 'Core Starter';
     tone = 'emerald';
-  } else if (dna.overallDnaScore >= 56) {
+  } else if (dna.overallDnaScore !== null && dna.overallDnaScore >= 56) {
     verdictLabel = 'Rotation / Cover';
     tone = 'sky';
   } else if (player.age >= 29) {
@@ -329,7 +338,7 @@ export function evaluateSquadPlayerCard(
     ? `Last Tactic: ${tacticalSlot.inPossessionRole || player.ipRole} IP / ${tacticalSlot.outOfPossessionRole || player.oopRole} OOP`
     : `Best Fit: ${player.ipRole || 'Standard'} IP / ${player.oopRole || 'Standard'} OOP`;
 
-  const inlineRationale = `DNA ${dna.overallDnaScore}% · ${valueTag}${
+  const inlineRationale = `DNA ${dna.overallDnaScore !== null ? `${dna.overallDnaScore}%` : '--'} · ${valueTag}${
     promiseTag ? ` · ${promiseTag}` : ''
   }`;
 
@@ -428,7 +437,8 @@ export function evaluateScoutTargetCard(
         options?.divisionBenchmarks ?? null,
       ).overallDnaScore
     : null;
-  const starterDnaDelta = starterDna !== null ? dna.overallDnaScore - starterDna : null;
+  const starterDnaDelta =
+    starterDna !== null && dna.overallDnaScore !== null ? dna.overallDnaScore - starterDna : null;
 
   const isCriticalGap = depth.isGenuineGap;
   const isOverstocked = depth.count >= 4;
@@ -454,7 +464,10 @@ export function evaluateScoutTargetCard(
   let verdictLabel = 'Monitor / Depth';
   let tone: CardIntelligenceSummary['tone'] = 'slate';
 
-  if (isCriticalGap && (dna.overallDnaScore >= 58 || (starterDnaDelta ?? 0) >= 0)) {
+  if (
+    isCriticalGap &&
+    ((dna.overallDnaScore !== null && dna.overallDnaScore >= 58) || (starterDnaDelta ?? 0) >= 0)
+  ) {
     verdictLabel = 'Priority Signing';
     tone = 'emerald';
   } else if (starterDnaDelta !== null && starterDnaDelta >= 5) {
@@ -463,6 +476,7 @@ export function evaluateScoutTargetCard(
   } else if (
     target.age !== null &&
     target.age <= 22 &&
+    dna.overallDnaScore !== null &&
     dna.overallDnaScore >= 56 &&
     (target.isFreeAgent || target.contractExpiryMonths <= 6)
   ) {

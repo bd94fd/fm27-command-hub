@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import type { PlayerRecord } from '../types/fm27';
 import {
   inferFm27Roles,
   IP_ROLE_NAMES,
@@ -187,7 +188,10 @@ test('positional-familiarity gate excludes unnatural positions (AMC 20/20, MC 2/
   const amcScoreInMc = scorePlayerForFm27Role(amcOnlyPlayer, mcRole);
   const mcScoreInMc = scorePlayerForFm27Role(naturalMcPlayer, mcRole);
   assert.ok(
-    amcScoreInMc < 35 && mcScoreInMc > amcScoreInMc + 35,
+    amcScoreInMc !== null &&
+      mcScoreInMc !== null &&
+      amcScoreInMc < 35 &&
+      mcScoreInMc > amcScoreInMc + 35,
     `Expected unnatural MC (2/20) score (${amcScoreInMc}) to be heavily penalized vs natural MC (${mcScoreInMc})`,
   );
 
@@ -445,7 +449,7 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
     phase: 'In Possession' as const,
     priorities: {},
   };
-  assert.equal(scorePlayerForFm27Role(player, emptyRole), 50);
+  assert.equal(scorePlayerForFm27Role(player, emptyRole), null);
 
   const customRole = {
     positionGroup: 'Central Midfielder',
@@ -454,7 +458,7 @@ test('scorePlayerForFm27Role uses precompiled priorities with zero Object.entrie
     priorities: { passing: 'primary', unknown_attr_key: 'secondary' },
   };
   const customScore = scorePlayerForFm27Role(player, customRole);
-  assert.ok(customScore >= 1 && customScore <= 99);
+  assert.ok(customScore !== null && customScore >= 1 && customScore <= 99);
 });
 
 test('Line-Holding Keeper and Sweeper Keeper priorities align with Touchline shot-stopping and sweeping attributes', async () => {
@@ -529,6 +533,7 @@ test('Line-Holding Keeper and Sweeper Keeper priorities align with Touchline sho
 
   const matcherScore = scorePlayerForFm27Role(positioningOnlyGk, lineHoldingRole);
   const touchlineScore = scoreTouchlineRole(lineHoldingTouchline, positioningOnlyGk);
+  assert.ok(matcherScore !== null);
   assert.ok(touchlineScore !== null && touchlineScore.overall !== null);
   assert.ok(
     Math.abs(matcherScore - touchlineScore.overall) <= 15,
@@ -539,6 +544,7 @@ test('Line-Holding Keeper and Sweeper Keeper priorities align with Touchline sho
   // Verify Sweeper Keeper also aligns across engines
   const skMatcher = scorePlayerForFm27Role(positioningOnlyGk, sweeperRole);
   const skTouchline = scoreTouchlineRole(sweeperTouchline, positioningOnlyGk);
+  assert.ok(skMatcher !== null);
   assert.ok(skTouchline !== null && skTouchline.overall !== null);
   assert.ok(
     Math.abs(skMatcher - skTouchline.overall) <= 15,
@@ -705,6 +711,7 @@ test('R275: all 79 roles conform to single canonical schema and maintain cross-e
 
     const matcherScore = scorePlayerForFm27Role(player, role);
     const touchlineScore = scoreTouchlineRole(touchline, player);
+    assert.ok(matcherScore !== null, `Expected matcher score for ${role.name} (${role.phase})`);
     assert.ok(
       touchlineScore !== null && touchlineScore.overall !== null,
       `Expected eligible touchline score for ${role.name} (${role.phase})`,
@@ -957,7 +964,7 @@ test('R355: rankSquadForFm27Role and rankSquadForFm27Roles match baseline output
           matchedPosition,
         };
       })
-      .filter((c) => c.matchedPosition)
+      .filter((c): c is typeof c & { fitPct: number } => c.matchedPosition && c.fitPct !== null)
       .sort((a, b) => {
         const aSurplus = isSurplus(a.player);
         const bSurplus = isSurplus(b.player);
@@ -1164,7 +1171,10 @@ test('R393: multi-position roles include natural AMC and DM players across scori
     positionGroup: 'Central Midfielder',
   });
   assert.ok(
-    amcApUnscoped >= 70 && amcApForcedMcSlot < 35,
+    amcApUnscoped !== null &&
+      amcApForcedMcSlot !== null &&
+      amcApUnscoped >= 70 &&
+      amcApForcedMcSlot < 35,
     `Expected unscoped AMC Advanced Playmaker (${amcApUnscoped}) >> MC-slot override (${amcApForcedMcSlot})`,
   );
 });
@@ -1397,7 +1407,7 @@ test('R401: scorePlayerForFm27Role evaluates goalkeeper status via canonical par
   const gkInCbRole = scorePlayerForFm27Role(basePlayer, cbRole);
   assert.equal(gkInGkRole, plainGkInGkRole);
   assert.ok(
-    gkInGkRole > gkInCbRole + 30 && gkInCbRole < 30,
+    gkInGkRole !== null && gkInCbRole !== null && gkInGkRole > gkInCbRole + 30 && gkInCbRole < 30,
     `Expected GK (C) to score much higher as GK (${gkInGkRole}) than CB (${gkInCbRole})`,
   );
 
@@ -1406,7 +1416,51 @@ test('R401: scorePlayerForFm27Role evaluates goalkeeper status via canonical par
   const nonGkInCbRole = scorePlayerForFm27Role(nonGkWithSubstring, cbRole);
   const nonGkInGkRole = scorePlayerForFm27Role(nonGkWithSubstring, gkRole);
   assert.ok(
-    nonGkInCbRole > nonGkInGkRole + 30 && nonGkInGkRole < 30,
+    nonGkInCbRole !== null &&
+      nonGkInGkRole !== null &&
+      nonGkInCbRole > nonGkInGkRole + 30 &&
+      nonGkInGkRole < 30,
     `Expected D (C) / GKP to score as CB (${nonGkInCbRole}) and be penalized as GK (${nonGkInGkRole})`,
   );
+});
+
+test('R403: scorePlayerForFm27Role returns null for unencoded players instead of fabricating 50% from missingFallback 9', async () => {
+  const { IN_POSSESSION_ROLES, scorePlayerForFm27Role } = await import('./fm27RoleMatcher');
+  const mcRole = IN_POSSESSION_ROLES.find((r) => r.positionGroup === 'Central Midfielder');
+  assert.ok(mcRole);
+
+  const unencoded = {
+    id: 'unencoded-mc',
+    number: 0,
+    name: 'Unencoded Midfielder',
+    position: 'MC',
+    apps: '0 (0)',
+    minutes: 0,
+    rating: null,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 0,
+    hdrPct: 0,
+    intPer90: 0,
+    tckPct: 0,
+    personality: 'Balanced',
+    age: 22,
+    ability: 2.5,
+    potential: 3.0,
+    expires: '--',
+    nation: 'ENG',
+    wagePw: 0,
+    status: 'Rotation' as const,
+    attributes: {} as PlayerRecord['attributes'],
+    ipRole: '',
+    oopRole: '',
+    notes: '',
+  };
+
+  assert.equal(scorePlayerForFm27Role(unencoded, mcRole), null);
 });

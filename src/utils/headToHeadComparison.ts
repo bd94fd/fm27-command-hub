@@ -80,7 +80,6 @@ function isFiniteNum(v: unknown): v is number {
 
 function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
   const attrs = extractComparisonAttributes(target);
-  const read = (k: string): number => (isFiniteNum(attrs[k]) ? attrs[k] : 10);
   return {
     id: String(target.uid ?? target.name),
     uid: target.uid,
@@ -110,18 +109,18 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
     wagePw: resolveComparisonWagePw(target) ?? 0,
     status: 'Rotation',
     attributes: {
-      pace: read('pace'),
-      acceleration: read('acceleration'),
-      stamina: read('stamina'),
-      jumpingReach: read('jumpingReach'),
-      determination: read('determination'),
-      passing: read('passing'),
-      finishing: read('finishing'),
-      tackling: read('tackling'),
-      firstTouch: read('firstTouch'),
-      decisions: read('decisions'),
-      workRate: read('workRate'),
-      offTheBall: read('offTheBall'),
+      pace: attrs.pace,
+      acceleration: attrs.acceleration,
+      stamina: attrs.stamina,
+      jumpingReach: attrs.jumpingReach,
+      determination: attrs.determination,
+      passing: attrs.passing,
+      finishing: attrs.finishing,
+      tackling: attrs.tackling,
+      firstTouch: attrs.firstTouch,
+      decisions: attrs.decisions,
+      workRate: attrs.workRate,
+      offTheBall: attrs.offTheBall,
       heading: attrs.heading,
       crossing: attrs.crossing,
       dribbling: attrs.dribbling,
@@ -138,7 +137,7 @@ function toRoleAdapter(target: RecruitmentTarget): PlayerRecord {
       reflexes: attrs.reflexes,
       handling: attrs.handling,
       aerialReach: attrs.aerialReach,
-    },
+    } as PlayerRecord['attributes'],
     ipRole: '',
     oopRole: '',
     notes: '',
@@ -222,11 +221,20 @@ function buildRow(params: {
     else if (diff <= -minDelta) edge = 'right';
   }
 
-  const maxAbs = Math.max(
-    0.01,
-    leftVal !== null ? Math.abs(leftVal) : 0,
-    rightVal !== null ? Math.abs(rightVal) : 0,
-  );
+  const hasNegative = (leftVal !== null && leftVal < 0) || (rightVal !== null && rightVal < 0);
+
+  const scaleBarPct = (val: number | null): number => {
+    if (val === null) return 0;
+    if (hasNegative) {
+      const minBound = Math.min(0, leftVal ?? 0, rightVal ?? 0);
+      const maxBound = Math.max(0, leftVal ?? 0, rightVal ?? 0);
+      const span = Math.max(0.01, maxBound - minBound);
+      const normalized = (val - minBound) / span;
+      return Math.max(8, Math.min(100, Math.round(8 + normalized * 92)));
+    }
+    const maxPos = Math.max(0.01, leftVal ?? 0, rightVal ?? 0);
+    return Math.max(8, Math.min(100, Math.round((val / maxPos) * 100)));
+  };
 
   return {
     key,
@@ -238,14 +246,8 @@ function buildRow(params: {
     rightFormatted: rightVal !== null ? format(rightVal) : '--',
     lowerIsBetter,
     edge,
-    leftBarPct:
-      leftVal !== null
-        ? Math.max(8, Math.min(100, Math.round((Math.abs(leftVal) / maxAbs) * 100)))
-        : 0,
-    rightBarPct:
-      rightVal !== null
-        ? Math.max(8, Math.min(100, Math.round((Math.abs(rightVal) / maxAbs) * 100)))
-        : 0,
+    leftBarPct: scaleBarPct(leftVal),
+    rightBarPct: scaleBarPct(rightVal),
   };
 }
 
