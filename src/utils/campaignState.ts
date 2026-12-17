@@ -8,11 +8,13 @@ import {
   createDefaultTacticPresets,
   MAX_CUSTOM_TACTIC_PRESETS,
   normalizeCustomTacticPresets,
+  normalizePresetTeamInstructions,
   resolveActiveTacticPresetId,
   type CustomTacticPreset,
   type PersistedCustomSlot,
   type PersistedCustomSlotsByShape,
   type PersistedImportedTrainingSchedule,
+  type PresetTeamInstructions,
   type FmHubPersistedState,
 } from '../services/fmStorage';
 import type {
@@ -76,8 +78,20 @@ export function setCustomSlotsForShape(
   return next;
 }
 
+function clonePresetTeamInstructions(
+  instructions?: PresetTeamInstructions,
+): PresetTeamInstructions | undefined {
+  if (!instructions) return undefined;
+  return {
+    inPossession: [...instructions.inPossession],
+    inTransition: [...instructions.inTransition],
+    outOfPossession: [...instructions.outOfPossession],
+  };
+}
+
 /**
- * Updates the active preset in `presets` with the latest `shape` and `slots`.
+ * Updates the active preset in `presets` with the latest `shape` and `slots`,
+ * preserving any custom `mentality` and `teamInstructions`.
  */
 export function syncActiveTacticPreset(
   presets: ReadonlyArray<CustomTacticPreset>,
@@ -93,9 +107,52 @@ export function syncActiveTacticPreset(
           ...preset,
           shape,
           slots: slots.map((slot) => ({ ...slot })),
+          ...(preset.teamInstructions
+            ? { teamInstructions: clonePresetTeamInstructions(preset.teamInstructions) }
+            : {}),
         }
       : preset,
   );
+}
+
+/**
+ * Updates `mentality` and/or `teamInstructions` on a single tactic preset.
+ * Passing `undefined` for either field clears it back to defaults.
+ */
+export function updateTacticPresetInstructions(
+  presets: ReadonlyArray<CustomTacticPreset>,
+  presetId: string,
+  update: {
+    mentality?: string | undefined;
+    teamInstructions?: PresetTeamInstructions | undefined;
+  },
+): CustomTacticPreset[] {
+  const hasMentality = Object.prototype.hasOwnProperty.call(update, 'mentality');
+  const hasInstructions = Object.prototype.hasOwnProperty.call(update, 'teamInstructions');
+  return presets.map((preset) => {
+    if (preset.id !== presetId) return preset;
+    const next: CustomTacticPreset = {
+      id: preset.id,
+      name: preset.name,
+      shape: preset.shape,
+      slots: preset.slots.map((slot) => ({ ...slot })),
+    };
+    const rawMentality = hasMentality ? update.mentality : preset.mentality;
+    const cleanedMentality =
+      typeof rawMentality === 'string' && rawMentality.trim().length > 0
+        ? rawMentality.trim().slice(0, 32)
+        : undefined;
+    if (cleanedMentality !== undefined) {
+      next.mentality = cleanedMentality;
+    }
+    const rawInstructions = hasInstructions ? update.teamInstructions : preset.teamInstructions;
+    const cleanedInstructions =
+      rawInstructions !== undefined ? normalizePresetTeamInstructions(rawInstructions) : undefined;
+    if (cleanedInstructions !== undefined) {
+      next.teamInstructions = cleanedInstructions;
+    }
+    return next;
+  });
 }
 
 /**
@@ -199,6 +256,10 @@ export function duplicateTacticPreset(
     name: rawName || `Preset ${presets.length + 1}`,
     shape: source.shape,
     slots: source.slots.map((slot) => ({ ...slot })),
+    ...(source.mentality !== undefined ? { mentality: source.mentality } : {}),
+    ...(source.teamInstructions !== undefined
+      ? { teamInstructions: clonePresetTeamInstructions(source.teamInstructions) }
+      : {}),
   };
   return {
     presets: [...presets, created],

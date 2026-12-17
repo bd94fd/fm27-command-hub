@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   MessageSquare,
@@ -24,6 +25,10 @@ import {
   saveTacticRoleOverride,
   TacticRoleResolutionSource,
 } from '../utils/fm27TacticRoleInference';
+import {
+  evaluateTacticalSynergy,
+  normalizeBlueprintStartersToSynergySlots,
+} from '../utils/tacticalSynergyEngine';
 
 interface LastMatchTacticBlueprintCardProps {
   decodedPayload?: DecodedFmSavePayload | null;
@@ -132,6 +137,13 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const ti = blueprint.teamInstructions;
   const totalTeamInstr =
     ti.inPossession.length + ti.inTransition.length + ti.outOfPossession.length;
+
+  const synergySummary = evaluateTacticalSynergy({
+    slots: normalizeBlueprintStartersToSynergySlots(blueprint.starters),
+    mentality: blueprint.mentality,
+    teamInstructions: ti,
+    shape: blueprint.inPossessionFormation,
+  });
 
   const effTone =
     blueprint.tacticalEffectivenessScore >= 75
@@ -337,6 +349,85 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               <p className="type-body text-slate-500">Standard mid-block pressing defaults</p>
             )}
           </div>
+        </div>
+
+        {/* Pre-Match Diagnostics Summary Strip */}
+        <div className="surface-recessed rounded-lg p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+              {synergySummary.alerts.length === 0 ? (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              )}
+              Pre-Match Diagnostics:{' '}
+              <span
+                className={
+                  synergySummary.alerts.length === 0
+                    ? 'text-emerald-300'
+                    : synergySummary.summary.contradictionCount > 0
+                      ? 'text-rose-300'
+                      : 'text-amber-300'
+                }
+              >
+                {synergySummary.summary.verdict}
+              </span>
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5 type-meta font-mono">
+              {synergySummary.channels.map((ch) => {
+                const worst =
+                  ch.penetration === 'Risk' || ch.solidity === 'Risk' || ch.support === 'Risk'
+                    ? 'Risk'
+                    : ch.penetration === 'Watch' ||
+                        ch.solidity === 'Watch' ||
+                        ch.support === 'Watch'
+                      ? 'Watch'
+                      : 'Healthy';
+                const badgeCls =
+                  worst === 'Healthy'
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                    : worst === 'Watch'
+                      ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                      : 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+                return (
+                  <span key={ch.channel} className={`px-2 py-0.5 rounded-md border ${badgeCls}`}>
+                    {ch.channel}: {worst}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+          {synergySummary.alerts.length > 0 ? (
+            <ul className="space-y-1 text-xs">
+              {synergySummary.alerts.slice(0, 3).map((alert) => (
+                <li key={alert.id} className="flex flex-wrap items-baseline gap-1.5 text-slate-300">
+                  <span
+                    className={`font-semibold ${
+                      alert.kind === 'contradiction' ? 'text-rose-300' : 'text-amber-300'
+                    }`}
+                  >
+                    [{alert.scope}] {alert.title}:
+                  </span>
+                  <span className="type-meta text-slate-400">{alert.recommendation}</span>
+                </li>
+              ))}
+              {synergySummary.alerts.length > 3 && (
+                <li className="type-meta text-slate-400">
+                  +{synergySummary.alerts.length - 3} more diagnostic alert
+                  {synergySummary.alerts.length - 3 === 1 ? '' : 's'} — open Pitch XI to inspect and
+                  tune preset instructions.
+                </li>
+              )}
+            </ul>
+          ) : (
+            <p className="type-meta text-slate-400">
+              No instruction contradictions or flank partnership clashes detected in this save
+              tactic.
+            </p>
+          )}
         </div>
       </div>
 

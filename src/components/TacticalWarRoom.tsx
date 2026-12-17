@@ -36,6 +36,7 @@ import {
   type CustomTacticPreset,
   type PersistedCustomSlot,
   type PersistedCustomSlotsByShape,
+  type PresetTeamInstructions,
 } from '../services/fmStorage';
 import { resolveActiveSavedTacticIndex } from '../utils/pitchTacticHelpers';
 import { setCustomSlotsForShape } from '../utils/campaignState';
@@ -101,6 +102,10 @@ interface TacticalWarRoomProps {
   onSelectTacticPreset?: (presetId: string) => void;
   onRenameTacticPreset?: (presetId: string, nextName: string) => void;
   onDuplicateTacticPreset?: (sourcePresetId: string) => void;
+  onUpdateTacticPresetInstructions?: (
+    presetId: string,
+    update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+  ) => void;
   applyToAnalystOnly?: boolean;
   initialSubTab?: TacticsSubTab;
   onSubTabChange?: (tab: TacticsSubTab) => void;
@@ -143,6 +148,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
   onSelectTacticPreset,
   onRenameTacticPreset,
   onDuplicateTacticPreset,
+  onUpdateTacticPresetInstructions,
   applyToAnalystOnly: controlledApplyOnly,
   initialSubTab = 'pitch',
   onSubTabChange,
@@ -727,6 +733,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                     onSelectTacticPreset={onSelectTacticPreset}
                     onRenameTacticPreset={onRenameTacticPreset}
                     onDuplicateTacticPreset={onDuplicateTacticPreset}
+                    onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                     applyToAnalystOnly={applyToAnalystOnly}
                     onChangeShape={handleShapeChange}
                     onChangeCustomSlots={handleCustomSlotsChange}

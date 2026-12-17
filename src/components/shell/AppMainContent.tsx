@@ -36,6 +36,7 @@ import type {
   PersistedCustomSlot,
   PersistedCustomSlotsByShape,
   PersistedImportedTrainingSchedule,
+  PresetTeamInstructions,
 } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
@@ -194,6 +195,10 @@ export interface AppMainContentProps {
   onSelectTacticPreset?: (presetId: string) => void;
   onRenameTacticPreset?: (presetId: string, name: string) => void;
   onDuplicateTacticPreset?: (presetId: string) => void;
+  onUpdateTacticPresetInstructions?: (
+    presetId: string,
+    update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+  ) => void;
   onOpenShareTactics?: () => void;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
@@ -292,6 +297,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onSelectTacticPreset,
     onRenameTacticPreset,
     onDuplicateTacticPreset,
+    onUpdateTacticPresetInstructions,
     onOpenShareTactics,
     onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
@@ -562,6 +568,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onSelectTacticPreset={onSelectTacticPreset}
                 onRenameTacticPreset={onRenameTacticPreset}
                 onDuplicateTacticPreset={onDuplicateTacticPreset}
+                onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                 onOpenShareTactics={onOpenShareTactics}
                 applyToAnalystOnly={applyToAnalystOnly}
                 initialSubTab={tacticsSubTab}
