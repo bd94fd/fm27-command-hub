@@ -21,6 +21,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
   const rawInspectorPanelId = `${panelIdPrefix}-raw-inspector`;
   const readerNotesPanelId = `${panelIdPrefix}-reader-notes`;
   const { decodedPayload: d } = hydrated;
+  if (!d) return null;
 
   const topPlayers = [...hydrated.updatedSquad]
     .sort(

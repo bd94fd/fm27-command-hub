@@ -369,7 +369,7 @@ export interface HydratedSaveState {
   fastSync: boolean;
   stepTimingsMs: Record<string, number>;
   analystPromptContext: string;
-  decodedPayload: DecodedFmSavePayload;
+  decodedPayload?: DecodedFmSavePayload;
 }
 
 /**

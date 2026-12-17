@@ -107,7 +107,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         players={players}
         staff={hydrated.updatedStaff}
         currentSaveDate={hydrated.saveDateLabel}
-        clubName={hydrated.decodedPayload.meta.clubName}
+        clubName={hydrated.decodedPayload?.meta.clubName}
         hydratedFmSave={hydrated}
         panel="analyst"
         developerDiagnosticsEnabled
@@ -160,7 +160,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         players={players}
         staff={hydrated.updatedStaff}
         currentSaveDate={hydrated.saveDateLabel}
-        clubName={hydrated.decodedPayload.meta.clubName}
+        clubName={hydrated.decodedPayload?.meta.clubName}
         hydratedFmSave={hydrated}
         panel="analyst"
         developerDiagnosticsEnabled={false}
@@ -230,7 +230,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         players={players}
         staff={hydrated.updatedStaff}
         currentSaveDate={hydrated.saveDateLabel}
-        clubName={hydrated.decodedPayload.meta.clubName}
+        clubName={hydrated.decodedPayload?.meta.clubName}
         hydratedFmSave={hydrated}
         panel="analyst"
         developerDiagnosticsEnabled

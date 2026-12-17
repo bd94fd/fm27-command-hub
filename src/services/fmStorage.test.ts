@@ -1329,3 +1329,83 @@ test('fmStorage preserves preset mentality and teamInstructions across reload an
     });
   }
 });
+
+test('R332: migratePersistedState and loadPersistedFmState normalize partial saves (missing xG, numeric shots, undefined decodedPayload)', () => {
+  storageMap.clear();
+
+  const partialPlayer = { ...samplePlayer } as Record<string, unknown>;
+  delete partialPlayer.xG;
+
+  const nanXgPlayer = { ...samplePlayer, id: 'p2', name: 'NaN xG Player', xG: Number.NaN };
+
+  const partialMatch = {
+    ...sampleMatch,
+    id: 'm-partial',
+    shotsFor: 14,
+    shotsAgainst: 0,
+  } as Record<string, unknown>;
+  delete partialMatch.xGFor;
+  delete partialMatch.xGAgainst;
+
+  const zeroXgMatch = {
+    ...sampleMatch,
+    id: 'm-zero-xg',
+    xGFor: 0,
+    xGAgainst: 0.45,
+    shotsFor: '11 (4)',
+    shotsAgainst: '6 (2)',
+  };
+
+  const rawPersisted = {
+    version: 1,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    lastSyncedAt: '2026-12-15T10:00:00.000Z',
+    saveDate: '15/12/2026',
+    nextFixture: 'vs Lommel SK',
+    leagueStandingSub: '3rd',
+    wageSpend: '£12k/wk',
+    balance: '£400K',
+    players: [partialPlayer, nanXgPlayer, samplePlayer],
+    matches: [partialMatch, zeroXgMatch],
+    hydratedFmSave: {
+      saveDateLabel: '15/12/2026',
+      updatedSquad: [partialPlayer],
+      updatedMatches: [partialMatch],
+      decodedPayload: undefined,
+    },
+    activeShape: '4-3-3 DM Wide',
+    customSlots: [],
+  };
+
+  const migrated = migratePersistedState(rawPersisted);
+  assert.ok(migrated);
+  assert.equal(migrated.players[0].xG, 0);
+  assert.equal(migrated.players[1].xG, 0);
+  assert.equal(migrated.players[2].xG, samplePlayer.xG);
+
+  assert.equal(migrated.matches[0].xGFor, null);
+  assert.equal(migrated.matches[0].xGAgainst, null);
+  assert.equal(migrated.matches[0].shotsFor, '14');
+  assert.equal(migrated.matches[0].shotsAgainst, '0');
+
+  assert.equal(migrated.matches[1].xGFor, 0);
+  assert.equal(migrated.matches[1].xGAgainst, 0.45);
+  assert.equal(migrated.matches[1].shotsFor, '11 (4)');
+  assert.equal(migrated.matches[1].shotsAgainst, '6 (2)');
+
+  assert.equal(migrated.hydratedFmSave?.decodedPayload, undefined);
+  assert.equal(migrated.hydratedFmSave?.updatedSquad[0].xG, 0);
+  assert.equal(migrated.hydratedFmSave?.updatedMatches[0].xGFor, null);
+  assert.equal(migrated.hydratedFmSave?.updatedMatches[0].shotsFor, '14');
+
+  // Verify localStorage load path applies the same normalization
+  storageMap.set(FM27_STORAGE_KEY, JSON.stringify(rawPersisted));
+  const loaded = loadPersistedFmState();
+  assert.ok(loaded);
+  assert.equal(loaded.players[0].xG, 0);
+  assert.equal(loaded.matches[0].xGFor, null);
+  assert.equal(loaded.matches[0].xGAgainst, null);
+  assert.equal(loaded.matches[0].shotsFor, '14');
+  assert.equal(loaded.matches[0].shotsAgainst, '0');
+  assert.equal(loaded.hydratedFmSave?.decodedPayload, undefined);
+});

@@ -76,8 +76,11 @@ export interface ThreeTierSquadDepthSummary {
   headline: string;
 }
 
-function parseShotCount(raw: string | null | undefined): number | null {
-  if (!raw) return null;
+function parseShotCount(raw: string | number | null | undefined): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw !== 'string' || !raw) return null;
   const match = raw.match(/\d+/);
   if (!match) return null;
   const parsed = Number.parseInt(match[0], 10);

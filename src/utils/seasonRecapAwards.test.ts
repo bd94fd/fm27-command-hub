@@ -179,3 +179,24 @@ test('buildSeasonRecapReport returns clean empty state when no competitive match
   assert.equal(empty.awards.length, 0);
   assert.match(formatSeasonRecapForAnalyst(empty), /No competitive matches logged yet/);
 });
+
+test('R332: buildSeasonRecapReport handles statement result matches with undefined xGFor and xGAgainst without throwing', () => {
+  const matchWithoutXg = mkMatch({
+    result: 'W',
+    score: '3-0',
+    opponent: 'KVK Tienen',
+  }) as unknown as Record<string, unknown>;
+  delete matchWithoutXg.xGFor;
+  delete matchWithoutXg.xGAgainst;
+
+  const report = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '15/10/2026',
+    players: [mkPlayer()],
+    matches: [matchWithoutXg as unknown as MatchLogEntry],
+  });
+
+  const biggestWin = report.awards.find((a) => a.id === 'biggest_win');
+  assert.ok(biggestWin);
+  assert.equal(biggestWin.rationale, 'Largest competitive winning margin of the campaign.');
+});
