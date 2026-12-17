@@ -9,6 +9,7 @@ import {
   evaluatePhysicalVerdict,
   evaluateSeasonProduction,
   evaluateSquadDepth,
+  getPrimaryPositionCode,
   getRealShirtNumber,
   rankRolesForPlayer,
 } from './playerCardAnalysis';
@@ -383,4 +384,37 @@ test('R258: evaluateSquadDepth ranks non-squad scout targets by hypothetical ins
   const backupTarget = makePlayer({ id: 'target-3', position: 'ST', ability: 1.5, potential: 2.0 });
   const backupDepth = evaluateSquadDepth(backupTarget, squad);
   assert.equal(backupDepth?.rank, 4);
+});
+
+test('R419: getPrimaryPositionCode parses FM position strings cleanly without unclosed parentheses', () => {
+  const cases: Array<[string, string]> = [
+    ['GK', 'GK'],
+    ['D (C)', 'DC'],
+    ['D (L)', 'DL'],
+    ['D (R)', 'DR'],
+    ['WB (L)', 'WBL'],
+    ['WB (R)', 'WBR'],
+    ['DM', 'DM'],
+    ['DM (C)', 'DM'],
+    ['M (RL)', 'M'],
+    ['M (C)', 'MC'],
+    ['AM (R)', 'AMR'],
+    ['AM (L)', 'AML'],
+    ['AM (C)', 'AMC'],
+    ['AM (RLC)', 'AM'],
+    ['ST (C)', 'ST'],
+    ['STC', 'ST'],
+    ['AM (R), ST (C)', 'AMR'],
+    ['D/WB (L)', 'DL'],
+    ['M/AM (RLC)', 'M'],
+    ['AM (', 'AM'],
+    ['', 'PL'],
+    ['   ', 'PL'],
+  ];
+
+  for (const [input, expected] of cases) {
+    const result = getPrimaryPositionCode(input);
+    assert.equal(result, expected, `Expected "${input}" -> "${expected}", got "${result}"`);
+    assert.ok(!result.includes('(') && !result.includes(')'), `Unclosed paren in "${result}"`);
+  }
 });

@@ -34,19 +34,21 @@ export interface OverviewTabProps {
 const RoleFitExplainability = ({ fit }: { fit: RankedRoleFit }) => (
   <div className="space-y-2 rounded-lg surface-elevated p-3">
     <div className="type-label text-slate-400">Why this score</div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1">
-      {fit.attributeWeights.map((attr) => (
-        <div key={attr.key} className="flex items-center justify-between gap-2 type-meta min-w-0">
-          <span className="text-slate-300 truncate">
-            {attr.label}
-            {attr.missing ? ' (missing)' : ''}
-          </span>
-          <span className="font-mono text-slate-400 shrink-0 tabular-nums">
-            {attr.value !== null ? `${attr.value}/20` : MISSING_VALUE} · ×{attr.weight} ·{' '}
-            {attr.weightSharePct}%
-          </span>
-        </div>
-      ))}
+    <div className="grid grid-cols-1 gap-y-1">
+      {fit.attributeWeights.map((attr) => {
+        const labelText = `${attr.label}${attr.missing ? ' (missing)' : ''}`;
+        return (
+          <div key={attr.key} className="flex items-center justify-between gap-2 type-meta min-w-0">
+            <span className="text-slate-300 truncate" title={labelText}>
+              {labelText}
+            </span>
+            <span className="font-mono text-slate-400 shrink-0 tabular-nums">
+              {attr.value !== null ? `${attr.value}/20` : MISSING_VALUE} · ×{attr.weight} ·{' '}
+              {attr.weightSharePct}%
+            </span>
+          </div>
+        );
+      })}
     </div>
     <div className="flex flex-wrap gap-1">
       {fit.keyThresholds.map((threshold) => (

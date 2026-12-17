@@ -552,11 +552,11 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     const dualText = `IP ${bestIpRoleName ?? MISSING_VALUE} · OOP ${bestOopRoleName ?? MISSING_VALUE}`;
     headerPills.push({
       id: 'dual-phase',
-      label: dualText,
+      label: 'Dual-Phase',
       ariaLabel: `Dual-phase roles: ${dualText}`,
-      title: 'FM27 Dual-Phase Best Roles (In-Possession / Out-of-Possession)',
+      title: `FM27 Dual-Phase Best Roles: ${dualText}`,
       tone: 'neutral',
-      priority: STATUS_PRIORITY.secondaryMeta + 2,
+      priority: STATUS_PRIORITY.secondaryMeta + 10,
       detailLabel: 'Dual-Phase Roles',
       detailValue: dualText,
     });
@@ -607,6 +607,24 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   }
 
   const metaEval = evaluatePlayerMetaScore(player);
+  const switcherProps =
+    onSelectPlayer && squadPlayers.length > 1
+      ? {
+          entityLabel: 'player' as const,
+          items: squadPlayers.map((p) => ({
+            id: p.id,
+            name: p.name,
+            subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw, currencySymbol)} · exp ${formatContractExpiry(p.expires)}`,
+            badge: formatStarRating(p.ability),
+          })),
+          currentId: player.id,
+          contextHint: DETAIL_TAB_LABELS[activeTab],
+          onSelectId: (id: string) => {
+            const next = squadPlayers.find((p) => p.id === id);
+            if (next) onSelectPlayer(next);
+          },
+        }
+      : null;
 
   return (
     <MobileSheetFrame
@@ -618,82 +636,61 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       bodyClassName="p-4 sm:p-5 space-y-4"
       hideMobileDoneFooter
       header={
-        <div className="space-y-1.5 sm:space-y-2 short-viewport:space-y-1 min-w-0">
-          {onSelectPlayer && squadPlayers.length > 1 && (
-            <DetailEntitySwitcherBar
-              entityLabel="player"
-              items={squadPlayers.map((p) => ({
-                id: p.id,
-                name: p.name,
-                subtitle: `${p.position} · ${formatWeeklyWage(p.wagePw, currencySymbol)} · exp ${formatContractExpiry(p.expires)}`,
-                badge: formatStarRating(p.ability),
-              }))}
-              currentId={player.id}
-              contextHint={DETAIL_TAB_LABELS[activeTab]}
-              onSelectId={(id) => {
-                const next = squadPlayers.find((p) => p.id === id);
-                if (next) onSelectPlayer(next);
-              }}
-            />
+        <div className="space-y-1.5 sm:space-y-0 short-viewport:space-y-1 min-w-0">
+          {switcherProps && (
+            <div className="sm:hidden short-viewport:block">
+              <DetailEntitySwitcherBar {...switcherProps} />
+            </div>
           )}
-          <div className="flex items-start short-viewport:items-center gap-2 sm:gap-3 short-viewport:gap-2 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 short-viewport:gap-2 min-w-0">
             <div
-              className="flex h-9 w-9 sm:h-11 sm:w-11 short-viewport:h-8 short-viewport:w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm short-viewport:text-xs font-mono"
+              className="flex h-9 w-9 sm:h-10 sm:w-10 short-viewport:h-8 short-viewport:w-8 shrink-0 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm short-viewport:text-xs font-mono"
               title={realNumber ? `Squad Number #${realNumber}` : `Primary Position: ${posCode}`}
             >
               {realNumber ? `#${realNumber}` : posCode}
             </div>
-            <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 min-w-0">
-                <h2
-                  className={
-                    onSelectPlayer && squadPlayers.length > 1
-                      ? 'sr-only sm:not-sr-only short-viewport:sr-only text-base sm:text-lg font-bold text-white leading-tight break-words'
-                      : 'text-base sm:text-lg font-bold text-white leading-tight break-words'
-                  }
-                >
-                  {player.name}
-                </h2>
-                <StatusPillOverflow
-                  pills={headerPills}
-                  maxVisible={STATUS_PILL_CAPS.modalHeader}
-                  mobileMaxVisible={2}
-                  mobileTwoRow
-                  popoverAriaLabel="Additional player status"
-                  size="sm"
-                  leadingSlot={
-                    <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200 whitespace-nowrap shrink-0">
-                      {player.position}
-                    </span>
-                  }
-                  trailingSlot={
-                    metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null
-                  }
-                />
-              </div>
+            <div className="min-w-0 flex-1">
+              <h2
+                className={
+                  switcherProps
+                    ? 'sr-only sm:not-sr-only short-viewport:sr-only text-base sm:text-lg font-bold text-white leading-tight truncate'
+                    : 'text-base sm:text-lg font-bold text-white leading-tight truncate'
+                }
+              >
+                {player.name}
+              </h2>
+              <p className="type-meta sm:text-xs text-slate-400 leading-snug truncate">
+                Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
+                {formatFootLabel(player)}
+                {player.heightCm ? (
+                  <span className="hidden sm:inline short-viewport:hidden">
+                    {' '}
+                    · {player.heightCm} cm
+                  </span>
+                ) : null}
+                {player.personality ? (
+                  <span className="hidden sm:inline short-viewport:hidden">
+                    {' '}
+                    · {player.personality}
+                  </span>
+                ) : null}{' '}
+                · {formatWeeklyWage(player.wagePw, currencySymbol)}
+                <span className="hidden sm:inline short-viewport:hidden">
+                  {' '}
+                  (exp {formatContractExpiry(player.expires)})
+                </span>
+                {player.marketValueCapped || player.marketValueState === 'capped'
+                  ? ` · ${formatCappedMarketValueLabel(currencySymbol, 'short')}`
+                  : typeof player.marketValue === 'number' && player.marketValue > 0
+                    ? ` · ${formatCompactMoney(player.marketValue, currencySymbol)}`
+                    : ''}
+              </p>
             </div>
           </div>
-          <p className="type-meta sm:text-xs text-slate-400 leading-snug truncate sm:whitespace-normal">
-            Age {formatAge(player.age)} · {formatNation(player.nation)} · {formatFootLabel(player)}
-            {player.heightCm ? (
-              <span className="hidden sm:inline short-viewport:hidden">
-                {' '}
-                · {player.heightCm} cm
-              </span>
-            ) : null}
-            <span className="hidden sm:inline short-viewport:hidden"> · {player.personality}</span>{' '}
-            · {formatWeeklyWage(player.wagePw, currencySymbol)}
-            <span className="hidden sm:inline short-viewport:hidden">
-              {' '}
-              (exp {formatContractExpiry(player.expires)})
-            </span>
-            {player.marketValueCapped || player.marketValueState === 'capped'
-              ? ` · ${formatCappedMarketValueLabel(currencySymbol, 'short')}`
-              : typeof player.marketValue === 'number' && player.marketValue > 0
-                ? ` · ${formatCompactMoney(player.marketValue, currencySymbol)}`
-                : ''}
-          </p>
-
+        </div>
+      }
+      headerActions={
+        <div className="hidden sm:flex short-viewport:hidden items-center gap-2 shrink-0">
           <div className="hidden sm:block short-viewport:hidden">
             <PlayerQuickActionBar
               player={player}
@@ -710,7 +707,25 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               onShortlistAdd={handleShortlistAdd}
             />
           </div>
+          {switcherProps && <DetailEntitySwitcherBar compact {...switcherProps} />}
         </div>
+      }
+      headerBottom={
+        <StatusPillOverflow
+          pills={headerPills}
+          maxVisible={STATUS_PILL_CAPS.modalHeader}
+          mobileMaxVisible={2}
+          mobileTwoRow
+          desktopSingleRow
+          popoverAriaLabel="Additional player status"
+          size="sm"
+          leadingSlot={
+            <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200 whitespace-nowrap shrink-0">
+              {player.position}
+            </span>
+          }
+          trailingSlot={metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null}
+        />
       }
       subHeader={
         <div className="relative border-b border-slate-800 bg-slate-950/60">
@@ -739,7 +754,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <button
                   key={t.id}
                   {...detailTablist.getTabProps(t.id, index)}
-                  className={`min-h-[44px] w-full sm:w-auto min-w-0 inline-flex sm:shrink-0 sm:snap-start items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap border-b-2 px-0.5 sm:px-3 py-2 text-xs font-medium transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto min-w-0 inline-flex sm:shrink-0 sm:snap-start items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap border-b-2 px-0.5 sm:px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                     activeTab === t.id
                       ? 'border-emerald-400 text-emerald-300'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
