@@ -251,4 +251,137 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     });
     await harness.flushMicrotasks(10);
   });
+
+  test('R334: omits pinned Hub export destination toggle and always routes structured views to managed squad', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const mergedBatches: ParsedPlayerDelta[][] = [];
+    const shortlistImports: unknown[] = [];
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        onAddMatch={() => {}}
+        onBulkMergePlayers={(parsedPlayers) => {
+          mergedBatches.push(parsedPlayers);
+          return {
+            updatedSquad: [],
+            matchedCount: parsedPlayers.length,
+            changedPlayers: parsedPlayers.map((p) => ({ name: p.name, changes: ['imported'] })),
+          };
+        }}
+        onImportScoutingTargets={(targets) => {
+          shortlistImports.push(targets);
+        }}
+      />,
+    );
+
+    assert.equal(screen.queryByText(/HTML\/CSV\/RTF view import destination/i), null);
+    assert.equal(screen.queryByRole('group', { name: 'Structured export destination' }), null);
+    assert.equal(screen.queryByRole('button', { name: 'Recruitment Shortlist' }), null);
+
+    const fileInput = screen.getByLabelText('Import .fm save file or squad view export');
+    const csvContent = [
+      'Name,Position,Age,Wage,Pac,Acc,Fin,Pas',
+      'Sam Peeters,ST (C),22,£1.2K p/w,16,15,15,13',
+    ].join('\n');
+    const csvFile = new harness.window.File([csvContent], 'squad-view.csv', {
+      type: 'text/csv',
+    });
+
+    fireEvent.change(fileInput, { target: { files: [csvFile] } });
+
+    await waitFor(() => {
+      assert.equal(mergedBatches.length, 1);
+    });
+    assert.equal(mergedBatches[0][0].name, 'Sam Peeters');
+    assert.equal(shortlistImports.length, 0);
+  });
+
+  test('R334: ArrowLeft, Home, and End wrap across visible Hub tabs and turning diagnostics off returns from Data & Save to Analyst', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled={false}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const analystTab = screen.getByRole('tab', { name: 'Analyst' });
+    const journeyTab = screen.getByRole('tab', { name: 'Journey' });
+
+    // ArrowLeft from Analyst wraps directly to Journey (skipping hidden Data & Save)
+    fireEvent.keyDown(analystTab, { key: 'ArrowLeft' });
+    await waitFor(() => {
+      assert.equal(journeyTab.getAttribute('aria-selected'), 'true');
+    });
+
+    // Home jumps to Analyst; End jumps to Journey
+    fireEvent.keyDown(journeyTab, { key: 'Home' });
+    await waitFor(() => {
+      assert.equal(analystTab.getAttribute('aria-selected'), 'true');
+    });
+    fireEvent.keyDown(analystTab, { key: 'End' });
+    await waitFor(() => {
+      assert.equal(journeyTab.getAttribute('aria-selected'), 'true');
+    });
+
+    // Enable Developer Mode, switch to Data & Save, then disable Developer Mode -> returns to Analyst
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const qualityTab = harness.document.getElementById('hub-tab-quality');
+    assert.ok(qualityTab);
+    fireEvent.click(qualityTab);
+    await waitFor(() => {
+      assert.ok(harness.document.getElementById('hub-panel-quality'));
+    });
+
+    rerender(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        developerDiagnosticsEnabled={false}
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.equal(harness.document.getElementById('hub-tab-quality'), null);
+      assert.equal(harness.document.getElementById('hub-panel-quality'), null);
+      assert.equal(
+        screen.getByRole('tab', { name: 'Analyst' }).getAttribute('aria-selected'),
+        'true',
+      );
+      assert.ok(harness.document.getElementById('hub-panel-analyst'));
+    });
+    await harness.flushMicrotasks(10);
+  });
 });
