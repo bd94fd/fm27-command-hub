@@ -90,6 +90,18 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   assert.match(docsSrc, /disable_session_recording: true/);
   assert.match(docsSrc, /isUsageSignalsEnabled\(\)/);
   assert.match(docsSrc, /Privacy\*\* button in the top header/);
+  assert.match(docsSrc, /GatedSpeedInsights\.tsx/);
+  assert.match(docsSrc, /AI Analyst/);
+  assert.match(docsSrc, /Server\s+Decode/);
+
+  // R383: "Never sent" is explicitly scoped to usage signals and error reports,
+  // and distinguishes user-initiated AI Analyst and Server Decode features.
+  assert.match(PRIVACY_COPY.neverSentSummary, /usage signals or error reports/i);
+  assert.match(PRIVACY_COPY.neverSentSummary, /AI Analyst/);
+  assert.match(PRIVACY_COPY.neverSentSummary, /Server Decode/);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /AI Analyst/);
+  assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Server Decode/);
+  assert.match(PRIVACY_COPY.commandPaletteOffSubtitle, /error reports/i);
 });
 
 test('R231: MobileMoreSheet surfaces Usage signals status and switch visibly even while storage details are collapsed', () => {

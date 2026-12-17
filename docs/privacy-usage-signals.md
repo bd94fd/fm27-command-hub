@@ -22,7 +22,10 @@ sent when one of the listed actions is used. The `save_import` event says only
 whether the save was decoded on the phone or by the server; it does not carry a
 file name, club, date, player or save payload.
 
-## What is never sent
+## What is never sent (background usage signals & error reports)
+
+The following are never sent by background usage signals, page speed metrics, or
+automatic error reports:
 
 - No club, player, staff, contract, wage, transfer or match values.
 - No `.fm` file, decoded payload, save fingerprint or file name.
@@ -34,7 +37,11 @@ file name, club, date, player or save payload.
 - No session recordings, heatmaps, DOM autocapture, person profiles, or
   advertising scripts.
 
-## Optional cookieless PostHog and Sentry (when configured)
+Explicit user-initiated features are separate: **AI Analyst** sends your prompt
+and compact tactical summary only when you ask a question, and optional **Server
+Decode** uploads your `.fm` file only when you choose server decoding.
+
+## Optional cookieless PostHog, Sentry, and Speed Insights
 
 Builds that configure `VITE_POSTHOG_KEY` or `VITE_SENTRY_DSN` dynamically load
 optional third-party telemetry in `src/utils/telemetry.ts` only while
@@ -50,14 +57,27 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
 - **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
   gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
   DNT/GPC is active, Sentry is never loaded or initialized.
+- **Vercel Speed Insights (`@vercel/speed-insights/react`):** dynamically
+  imported and mounted by `src/components/GatedSpeedInsights.tsx` only after
+  full Hub entry (`hubEntered`) and while `isUsageSignalsEnabled()` is `true`.
+  Subscribing to `subscribeUsageSignalsPreference()` unmounts `SpeedInsights`
+  immediately when Usage signals are turned off.
 
-Unconfigured builds (when both `VITE_*` variables are unset) perform zero
-third-party imports and zero network requests.
+Unconfigured builds (when `VITE_*` variables are unset) and opted-out or
+`?share=` read-only sessions perform zero third-party telemetry imports and zero
+background network requests.
 
-The existing first-party error report is separate. It is redacted before it
-leaves the browser and again on the server; it adds the current section name
-(for example `matches`) so an error can be placed on a screen without
-collecting the screen's data. See `docs/security-review.md`.
+The first-party error report (`POST /api/fm27/client-error`) follows the same
+unified privacy gate. `sendErrorReport()` in `src/utils/errorReport.ts` checks
+for inactive `?share=` share-link mode and `isUsageSignalsEnabled()` (including
+browser DNT/GPC) before posting, and `installDeferredGlobalErrorReporting()` in
+`src/main.tsx` is deferred into `activateHubRuntime()` so `?share=` read-only
+views never register outbound global error listeners. When outbound reporting is
+off, local `rememberLastErrorReport()` and manual `copyErrorReport()` remain
+available so users can still copy redacted diagnostics. Reports are redacted
+before they leave the browser and again on the server; they add the current
+section name (for example `matches`) so an error can be placed on a screen
+without collecting the screen's data. See `docs/security-review.md`.
 
 ## How it is sent
 
@@ -112,11 +132,12 @@ The user can also turn them off on the device:
 - mobile: **More** sheet → **Privacy** row → **Usage signals** switch.
 
 The choice is stored in `localStorage` under `fm27_usage_signals_v1`. Turning it
-off clears anything already queued, calls `posthog.opt_out_capturing()` when
-PostHog is active, halts optional Sentry and PostHog initialization, and sends
-nothing further. Because the preference is local, it is per browser profile and
-survives a reload. Clearing site data turns the signal back on unless the
-browser also sends a privacy signal.
+off clears anything already queued, unmounts `SpeedInsights` immediately, calls
+`posthog.opt_out_capturing()` when PostHog is active, halts optional Sentry and
+PostHog initialization, suppresses automatic `POST /api/fm27/client-error`
+reports, and sends nothing further. Because the preference is local, it is per
+browser profile and survives a reload. Clearing site data turns the signal back
+on unless the browser also sends a privacy signal.
 
 ## Files and tests
 
@@ -139,7 +160,15 @@ browser also sends a privacy signal.
 - `src/components/MobileMoreSheet.tsx` — visible mobile Privacy status and
   on/off switch.
 - `src/components/CommandPaletteModal.tsx` — Command Palette switch.
-- `src/utils/errorReport.ts` — adds the current section to an error report.
+- `src/components/GatedSpeedInsights.tsx` — dynamically loads and mounts Vercel
+  Speed Insights only when `hubEntered` and `isUsageSignalsEnabled()` are both
+  true, unmounting immediately on opt-out.
+- `src/components/GatedSpeedInsights.test.tsx` — SpeedInsights dynamic import,
+  opt-out, DNT/GPC, and live unmount tests.
+- `src/utils/errorReport.ts` — adds the current section to an error report and
+  gates outbound `sendErrorReport()` on `isUsageSignalsEnabled()` and inactive
+  share-link mode while keeping local `rememberLastErrorReport()` and
+  `copyErrorReport()` functional.
 
 The unit tests are in the normal suite, so `npm test` and
 `npm run test:coverage` cover them.

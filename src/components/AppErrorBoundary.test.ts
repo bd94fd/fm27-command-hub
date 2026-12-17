@@ -144,7 +144,23 @@ describe('AppErrorBoundary Sentry capture', () => {
     assert.match(stack, /PitchBuilder/);
   });
 
-  test('componentDidCatch skips Sentry when usage signals are disabled and never throws if Sentry fails', async () => {
+  test('componentDidCatch skips Sentry and client-error POST when usage signals are disabled or in ?share= mode and never throws if Sentry fails', async () => {
+    const fetchUrls: string[] = [];
+    const mockLocation = { pathname: '/squad', search: '' };
+    const storage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        localStorage: storage,
+        location: mockLocation,
+        fetch: async (url: string) => {
+          fetchUrls.push(String(url));
+          return new Response('{}', { status: 200 });
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
     const sentryCalls: unknown[] = [];
     await initTelemetry(
       { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
@@ -165,19 +181,32 @@ describe('AppErrorBoundary Sentry capture', () => {
     });
     boundary.setState = (() => {}) as typeof boundary.setState;
 
-    // Opted out -> no Sentry call
+    // Opted out -> no Sentry call and no /api/fm27/client-error POST, local report still remembered
     setUsageSignalsEnabled(false);
     boundary.componentDidCatch(new Error('opted out crash'), { componentStack: '\n  at Squad' });
     await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(sentryCalls.length, 0);
+    assert.equal(fetchUrls.length, 0);
+    assert.equal(getLastErrorReport()?.scope, 'Squad Analytics');
 
-    // Opted in and Sentry throws -> boundary does not throw
+    // Share-link mode -> no /api/fm27/client-error POST even when usage signals are on
+    clearLastErrorReport();
     setUsageSignalsEnabled(true);
+    mockLocation.search = '?share=token123';
+    boundary.componentDidCatch(new Error('share link crash'), { componentStack: '\n  at Share' });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(fetchUrls.length, 0);
+    assert.equal(getLastErrorReport()?.scope, 'Squad Analytics');
+
+    // Opted in and normal Hub session, Sentry throws -> boundary does not throw and posts once
+    mockLocation.search = '';
     assert.doesNotThrow(() =>
       boundary.componentDidCatch(new Error('throwing sentry'), { componentStack: '\n  at Squad' }),
     );
     await new Promise((resolve) => setTimeout(resolve, 25));
-    assert.equal(sentryCalls.length, 1);
+    assert.equal(sentryCalls.length, 2);
+    assert.equal(fetchUrls.length, 1);
+    assert.match(fetchUrls[0], /\/api\/fm27\/client-error$/);
   });
 
   test('R359: AppErrorBoundary keeps a minimal inline fallback when the lazy recovery chunk cannot load', async () => {

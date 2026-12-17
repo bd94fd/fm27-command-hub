@@ -6,20 +6,30 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SharedReportView } from '../components/SharedReportView.tsx';
 import { buildShareSummary, decodeShareSummary, encodeShareSummary } from './shareSummary.ts';
 
-test('R242: main.tsx defers usage signals, client telemetry, and SpeedInsights while ?share= is active', () => {
+test('R242 / R383: main.tsx defers usage signals, global error reporting, client telemetry, and GatedSpeedInsights while ?share= is active', () => {
   const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
 
+  assert.doesNotMatch(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
   assert.match(mainSource, /parseShareToken\(window\.location\.search\)/);
   assert.match(mainSource, /if\s*\(!initialShareActive\)\s*\{\s*activateHubRuntime\(\);\s*\}/);
-  assert.match(mainSource, /\{hubEntered && <SpeedInsights \/>\}/);
+  assert.match(mainSource, /\{hubEntered && <GatedSpeedInsights \/>\}/);
   assert.match(mainSource, /function activateHubRuntime\(\): void/);
   assert.match(mainSource, /installUsageSignalLifecycle\(\);/);
   assert.match(mainSource, /scheduleDeferredClientTelemetry\(\);/);
 
-  // installUsageSignalLifecycle must NOT run unconditionally at top-level before checking initialShareActive
+  // installDeferredGlobalErrorReporting, installUsageSignalLifecycle, and scheduleDeferredClientTelemetry
+  // must NOT run unconditionally at top-level before checking initialShareActive
   const topLevelBeforeRoot = mainSource.slice(0, mainSource.indexOf('function RootEntry'));
   assert.doesNotMatch(topLevelBeforeRoot, /installUsageSignalLifecycle\(\)/);
   assert.doesNotMatch(topLevelBeforeRoot, /scheduleDeferredClientTelemetry\(\)/);
+  assert.doesNotMatch(
+    topLevelBeforeRoot.replace(/function installDeferredGlobalErrorReporting\(\): void/, ''),
+    /installDeferredGlobalErrorReporting\(\)/,
+  );
+
+  // installDeferredGlobalErrorReporting must run inside activateHubRuntime()
+  const activateBlock = mainSource.slice(mainSource.indexOf('function activateHubRuntime(): void'));
+  assert.match(activateBlock, /installDeferredGlobalErrorReporting\(\);/);
 });
 
 test('R242: App.tsx short-circuits ?share= at the root gate before mounting CommandHubApp', () => {
