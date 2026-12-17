@@ -92,7 +92,7 @@ test('analyzePlayerCard generates plain-English verdict, strengths, watchpoints,
   assert.ok(result.scoutingVerdict.includes('3.5★'));
   assert.ok(result.strengths.some((s) => s.label === 'Acceleration' && s.value === 16));
   assert.ok(result.strengths.some((s) => s.label === 'Pace' && s.value === 15));
-  assert.ok(result.watchpoints.some((w) => w.label === 'Stamina' || w.label === 'Off The Ball'));
+  assert.ok(result.watchpoints.some((w) => w.label === 'Stamina' || w.label === 'Off the Ball'));
   assert.equal(result.physical.durability.tier, 'Fragile');
   assert.ok(result.physical.durability.headline.includes('60'));
   assert.ok(
