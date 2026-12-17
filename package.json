@@ -22,6 +22,7 @@
     "licenses:check": "node scripts/check-licenses.mjs",
     "budget:check": "node --import tsx scripts/check-bundle-budget.mjs",
     "check:formatting": "node scripts/check-formatting-contract.mjs",
+    "check:peer-deps": "node scripts/check-peer-deps-contract.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:quiet": "node scripts/run-tests.mjs --quiet",
     "test:coverage": "node scripts/run-tests.mjs --coverage",

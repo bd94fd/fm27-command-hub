@@ -50,7 +50,7 @@ A production-ready Football Manager 27 web application unifying:
 cp .env.example .env
 # Set GEMINI_API_KEY in .env
 
-npm install --legacy-peer-deps
+npm install
 npm run dev
 ```
 

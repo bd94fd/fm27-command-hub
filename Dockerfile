@@ -7,14 +7,14 @@ FROM node:26-slim AS prod-deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
+RUN npm ci --omit=dev
 
 # Stage 2: Build Frontend Bundle
 FROM node:26-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 COPY . .
 ARG VITE_POSTHOG_KEY
