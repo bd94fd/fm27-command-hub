@@ -13,6 +13,7 @@ import {
   resolveComparisonWagePw,
 } from './comparisonPlayerNormalizer';
 import { readPlayerAttribute, readValidAttribute } from './attributeValidity';
+import { type CanonicalFmPositionCode, parseFmPositions } from './fmPositionParser';
 
 export type ComparisonChartMode = 'radar' | 'pizza' | 'bars';
 
@@ -166,18 +167,22 @@ const GK_BAR_SPECS: AxisSpec[] = [
   { key: 'decisions', label: 'Decisions', category: 'Mental' },
 ];
 
+const ATTACKER_PIZZA_CODES = new Set<CanonicalFmPositionCode>(['ST', 'AML', 'AMC', 'AMR']);
+const DEFENDER_PIZZA_CODES = new Set<CanonicalFmPositionCode>([
+  'DC',
+  'DL',
+  'DR',
+  'WBL',
+  'WBR',
+  'DM',
+]);
+
 function getPizzaSpecsForPosition(position: string): AxisSpec[] {
-  const pos = (position || '').toUpperCase();
-  if (pos.includes('GK')) {
+  const codes = parseFmPositions(position);
+  if (codes.includes('GK')) {
     return GK_BAR_SPECS;
   }
-  if (
-    pos.includes('ST') ||
-    pos.includes('CF') ||
-    pos.includes('AM') ||
-    pos.includes('LW') ||
-    pos.includes('RW')
-  ) {
+  if (codes.some((code) => ATTACKER_PIZZA_CODES.has(code))) {
     return [
       { key: 'finishing', label: 'Finishing', category: 'Attacking' },
       { key: 'offTheBall', label: 'Off Ball', category: 'Attacking' },
@@ -189,14 +194,7 @@ function getPizzaSpecsForPosition(position: string): AxisSpec[] {
       { key: 'workRate', label: 'Work Rate', category: 'Mental' },
     ];
   }
-  if (
-    pos.includes('DC') ||
-    pos.includes('CB') ||
-    pos.includes('DL') ||
-    pos.includes('DR') ||
-    pos.includes('WB') ||
-    pos.includes('DM')
-  ) {
+  if (codes.some((code) => DEFENDER_PIZZA_CODES.has(code))) {
     return [
       { key: 'tackling', label: 'Tackling', category: 'Defending' },
       { key: 'marking', label: 'Marking', category: 'Defending' },
@@ -264,7 +262,7 @@ export function buildMultiPlayerComparison(
     .slice(0, 3)
     .map((item) => ('subtitle' in item ? item : normalizePlayerForComparison(item)));
   const isGk =
-    players.length > 0 && players.every((p) => (p.position || '').toUpperCase().includes('GK'));
+    players.length > 0 && players.every((p) => parseFmPositions(p.position).includes('GK'));
 
   const primaryPos = players[0]?.position || 'MC';
   const radarSpecs = isGk ? GK_RADAR_SPECS : OUTFIELD_RADAR_SPECS;

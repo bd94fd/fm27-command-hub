@@ -322,3 +322,102 @@ test('R260: buildMultiPlayerComparison emits null for missing/0 attributes and c
   assert.deepEqual(paceAxis.buckets, [null, null]);
   assert.equal(paceAxis.leaderIndex, null);
 });
+
+test('R401: buildMultiPlayerComparison selects defender, attacker, midfielder, and GK pizza profiles via fmPositionParser', () => {
+  const defenderLabels = [
+    'Tackling',
+    'Marking',
+    'Positioning',
+    'Jumping',
+    'Pace',
+    'Stamina',
+    'Passing',
+    'Decisions',
+  ];
+  const attackerLabels = [
+    'Finishing',
+    'Off Ball',
+    '1st Touch',
+    'Passing',
+    'Pace',
+    'Accel.',
+    'Decisions',
+    'Work Rate',
+  ];
+  const midfielderLabels = [
+    'Passing',
+    '1st Touch',
+    'Vision',
+    'Decisions',
+    'Work Rate',
+    'Stamina',
+    'Pace',
+    'Tackling',
+  ];
+  const gkLabels = [
+    'Reflexes',
+    'Handling',
+    '1v1s',
+    'Aerial',
+    'Command',
+    'Kicking',
+    'Positioning',
+    'Decisions',
+  ];
+
+  // Standard parenthesized, multi-flank, slash-compound, and compact defenders
+  for (const pos of [
+    'D (C)',
+    'D (L)',
+    'D (R)',
+    'D (LC)',
+    'D (RC)',
+    'D (RLC)',
+    'D/WB (RL)',
+    'LB',
+    'RB',
+    'DM',
+  ]) {
+    const dataset = buildMultiPlayerComparison([
+      makeTarget(1, `Def ${pos}`, pos, 13, 12),
+      makeTarget(2, 'Partner', 'D (LC)', 12, 11),
+    ]);
+    assert.equal(dataset.isGk, false);
+    assert.deepEqual(
+      dataset.pizzaSlices.map((s) => s.label),
+      defenderLabels,
+      `Expected defender pizza slices for ${pos}`,
+    );
+  }
+
+  // Attackers including multi-flank and slash-compound AM strings
+  for (const pos of ['ST (C)', 'AM (RLC)', 'M/AM (RLC)', 'M/AM (C)']) {
+    const dataset = buildMultiPlayerComparison([makeTarget(10, `Att ${pos}`, pos, 15, 14)]);
+    assert.deepEqual(
+      dataset.pizzaSlices.map((s) => s.label),
+      attackerLabels,
+      `Expected attacker pizza slices for ${pos}`,
+    );
+  }
+
+  // Central and wide midfielders
+  for (const pos of ['M (C)', 'M (L)', 'M (R)', 'M (LC)']) {
+    const dataset = buildMultiPlayerComparison([makeTarget(20, `Mid ${pos}`, pos, 14, 15)]);
+    assert.deepEqual(
+      dataset.pizzaSlices.map((s) => s.label),
+      midfielderLabels,
+      `Expected midfielder pizza slices for ${pos}`,
+    );
+  }
+
+  // Goalkeeper canonical parsing
+  const gkDataset = buildMultiPlayerComparison([
+    { ...makeKeeper('gk-c'), position: 'GK (C)' },
+    makeKeeper('gk-plain'),
+  ]);
+  assert.equal(gkDataset.isGk, true);
+  assert.deepEqual(
+    gkDataset.pizzaSlices.map((s) => s.label),
+    gkLabels,
+  );
+});
