@@ -14,7 +14,7 @@ import {
   UNDO_DURATION_MS,
   type FeedbackMessage,
 } from './feedbackBus';
-import { runClearAllData } from '../hooks/useClearAllData';
+import { runClearAllData } from '../hooks/clearAllDataRuntime';
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
@@ -110,7 +110,7 @@ test('the toast anchors below --app-header-offset on mobile with a 44px dismiss 
   assert.match(toast, /aria-label="Dismiss message"/);
   assert.match(toast, /motion-safe:animate-feedback-in/);
 
-  const app = read('src/App.tsx');
+  const app = read('src/CommandHubApp.tsx');
   assert.match(app, /new ResizeObserver\(measure\)/);
   assert.match(app, /headerRef=\{headerRef\}/);
   assert.match(app, /'--app-header-offset':\s*headerHidden\s*\?\s*'0px'/);
@@ -156,7 +156,7 @@ test('removing a chosen save file or screenshot can be undone', () => {
 });
 
 test('failures are reported as errors, not successes', () => {
-  const app = read('src/App.tsx');
+  const app = read('src/CommandHubApp.tsx');
   assert.match(app, /tone: 'error'/);
   assert.doesNotMatch(app, /showGlobalToast\('Invalid FM27 backup file format\.'\)/);
   assert.match(
@@ -202,7 +202,7 @@ test('RecruitmentWorkspace delegates controlled shortlist toasts to feedbackBus 
 });
 
 test('AppHeader exposes disabled and aria-busy states with Loader2 spinners for Backup and Reset', () => {
-  const app = read('src/App.tsx');
+  const app = read('src/CommandHubApp.tsx');
   assert.match(app, /isExportingBackup=\{isExporting\}/);
   assert.match(app, /isClearingMemory=\{isClearing\}/);
 
@@ -317,7 +317,7 @@ test('runClearAllData clears caches on success and always resumes autosave even 
 });
 
 test('autosave persistence failure clears memory badge, shows dismissible storage warning banner with Export Backup, and recovers on save', () => {
-  const app = read('src/App.tsx');
+  const app = read('src/CommandHubApp.tsx');
   assert.match(
     app,
     /onPersisted:\s*\(\)\s*=>\s*\{[\s\S]{0,120}setIsRestoredFromMemory\(true\)[\s\S]{0,120}setStorageWarningOpen\(false\)/,
@@ -354,7 +354,7 @@ test('autosave persistence failure clears memory badge, shows dismissible storag
 });
 
 test('backup transfer, shortlist undo, and data reset hooks enforce error guardrails', () => {
-  const backup = read('src/hooks/useBackupTransfer.ts');
+  const backup = read('src/hooks/backupTransferRuntime.ts');
   assert.match(backup, /reader\.onerror\s*=/);
   assert.match(backup, /if \(!text\.trim\(\)\)/);
   assert.match(backup, /tone: 'error'/);
@@ -363,7 +363,7 @@ test('backup transfer, shortlist undo, and data reset hooks enforce error guardr
   assert.match(recruitment, /saveTrackedScoutTargets/);
   assert.match(recruitment, /undoShortlistRemoval\(previous, setTrackedTargets\)/);
 
-  const clearAll = read('src/hooks/useClearAllData.ts');
+  const clearAll = read('src/hooks/clearAllDataRuntime.ts');
   assert.match(
     clearAll,
     /try\s*\{[\s\S]*?\}\s*catch[\s\S]*?finally\s*\{[\s\S]*?scheduleResume\(resumeAutosave\)/,

@@ -275,7 +275,7 @@ for arg in sys.argv[1:]:
       rolldownOptions: {
         output: {
           codeSplitting: {
-            minSize: 4096,
+            minSize: 8192,
             groups: [
               {
                 debugName: 'fm27-roles-and-lucide-lazy',
@@ -284,106 +284,50 @@ for arg in sys.argv[1:]:
                   if (/[\\/]src[\\/]data[\\/]fm27Roles\.json$/.test(moduleId)) {
                     return 'fm27-roles-data';
                   }
-                  const match = moduleId.match(
-                    /[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]([^/\\]+)\.m?js$/,
-                  );
-                  if (!match) {
-                    return null;
-                  }
-                  const lazyOnlyIcons = new Set([
-                    'activity',
-                    'arrow-down',
-                    'arrow-down-left',
-                    'arrow-down-right',
-                    'arrow-left-right',
-                    'arrow-right',
-                    'arrow-up',
-                    'arrow-up-right',
-                    'award',
-                    'bookmark',
-                    'bookmark-check',
-                    'bookmark-plus',
-                    'briefcase',
-                    'calculator',
-                    'calendar-clock',
-                    'chart-column',
-                    'chart-no-axes-column',
-                    'chevron-down',
-                    'chevron-left',
-                    'chevron-up',
-                    'circle-exclamation-point',
-                    'circle-question-mark',
-                    'clipboard-list',
-                    'clipboard-paste',
-                    'clipboard-plus',
-                    'clock',
-                    'clock-3',
-                    'columns-3',
-                    'command',
-                    'compass',
-                    'copy',
-                    'crosshair',
-                    'database',
-                    'ellipsis',
-                    'eye',
-                    'file-code-corner',
-                    'file-pen-line',
-                    'file-text',
-                    'flag',
-                    'folder-open',
-                    'funnel',
-                    'funnel-x',
-                    'git-branch',
-                    'git-compare',
-                    'house',
-                    'image',
-                    'layers',
-                    'layout-dashboard',
-                    'layout-list',
-                    'link-horizontal',
-                    'list-ordered',
-                    'list-plus',
-                    'lock',
-                    'message-square-quote',
-                    'network',
-                    'pause',
-                    'pen-line',
-                    'pencil',
-                    'play',
-                    'plus',
-                    'printer',
-                    'rotate-ccw-clock',
-                    'send',
-                    'share',
-                    'shield',
-                    'shield-check',
-                    'shield-exclamation-point',
-                    'sliders-horizontal',
-                    'sliders-vertical',
-                    'smartphone',
-                    'square',
-                    'square-check-big',
-                    'star',
-                    'sun',
-                    'table-2',
-                    'target',
-                    'timer',
-                    'trending-down',
-                    'trending-up',
-                    'user',
-                    'user-check',
-                    'user-minus',
-                    'user-plus',
-                    'user-round',
-                    'users',
-                    'wallet',
-                    'wifi',
-                    'wifi-off',
-                    'wrench',
-                    'zap',
-                  ]);
-                  if (lazyOnlyIcons.has(match[1])) {
+                  if (/[\\/]node_modules[\\/]lucide-react[\\/]dist[\\/]esm[\\/]/.test(moduleId)) {
                     return 'lucide-lazy-icons';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'hub-shared-core',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext)\.tsx|components[\\/]ui[\\/]SectionHeading\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|feedbackBus|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'hub-shared-core';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'hub-shared-storage',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|errorRedaction|developerDiagnostics|campaignState|competitiveSummary)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'hub-shared-storage';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'lazy-error-recovery',
+                includeDependenciesRecursively: false,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/](?:components[\\/]AppErrorBoundaryFallback\.tsx|hooks[\\/]clearAllDataRuntime\.ts|utils[\\/](?:errorReport|sentryScrubber)\.ts)$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'lazy-error-recovery';
                   }
                   return null;
                 },
@@ -407,7 +351,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates)\.ts|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:attributeValidity|fmPositionParser|fm27AccuracyCheck|roleAttributeFit|goalkeeperHelpers|metaScoreEngine|rollingXgTrend|pressingAndPositionInsights|tacticalPlayAndDepth|mentoringOptimizer|trainingPlanner|squadPlannerHelper|fm27RoleMatcher|dualPhaseRoleEngine|jobVacancies|personalPlaybook|playerFilterPredicates|contractExpiryHelper|fmDate|nextMatchBriefing)\.ts|components[\\/]filters[\\/]PlayerFilterControls\.tsx|data[\\/](?:fm27KnowledgeBase|matchAndTacticsData|fm27GuidanceRegistry)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -421,7 +365,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:staffRatings|staffOrgChart|staffActionPlan|staffStandardRoles|clubFinances|financeScenarios|projectedWageRoom|listSortHelpers)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -435,7 +379,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget)\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -449,7 +393,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:fm27NativeBinaryDecoder|fm27BinaryDictionary|fm27TacticRoleInference|clubGovernanceAndTactics|pitchTacticHelpers|mobilePitchLayout|restDefenseEngine)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -463,7 +407,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -527,25 +471,11 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'shared-lazy-player-filters',
-                includeDependenciesRecursively: false,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]components[\\/]filters[\\/]PlayerFilterControls\.tsx$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'shared-lazy-player-filters';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'shared-lazy-compare',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]mobile[\\/]QuickCompareSheet\.tsx|components[\\/]charts[\\/]MultiPlayerComparisonChart\.tsx|components[\\/]recruitment[\\/]SelectionCompareDock\.tsx|utils[\\/]playerComparisonEngine\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/]playerComparisonEngine\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -559,7 +489,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView)\.tsx|components[\\/]MentoringOptimizerCard\.tsx|components[\\/]charts[\\/](?:WageValueAndPulseCharts|PlayerRadarAndPizzaCharts)\.tsx|utils[\\/]mobileAnalyticsSelectors\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]squad[\\/](?:SquadCompareView|SquadProgressionView|SquadTrainingView)\.tsx|components[\\/]MentoringOptimizerCard\.tsx|components[\\/]charts[\\/](?:WageValueAndPulseCharts|PlayerRadarAndPizzaCharts|MatchXgMomentumChart|RollingXgTrendChart)\.tsx|utils[\\/]mobileAnalyticsSelectors\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -611,25 +541,11 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-match-charts',
-                includeDependenciesRecursively: false,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]components[\\/]charts[\\/](?:MatchXgMomentumChart|RollingXgTrendChart)\.tsx$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'lazy-match-charts';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'lazy-analyst-panels',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/]analystMarkdown\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/]analyst[\\/](?:AnalystChatFeed|AnalystLevelPicker|NextMatchBriefingCard)\.tsx|utils[\\/](?:analystMarkdown|analystPayload|tacticalAnalystContext|shortlistAnalystContext|knowledgeGrounding)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -639,25 +555,11 @@ for arg in sys.argv[1:]:
                 },
               },
               {
-                debugName: 'lazy-analyst-payload',
-                includeDependenciesRecursively: false,
-                name(moduleId) {
-                  if (
-                    /[\\/]src[\\/]utils[\\/](?:analystPayload|tacticalAnalystContext)\.ts$/.test(
-                      moduleId,
-                    )
-                  ) {
-                    return 'lazy-analyst-payload';
-                  }
-                  return null;
-                },
-              },
-              {
                 debugName: 'lazy-backup-transfer',
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmBackup\.ts|utils[\\/]companionStores\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmBackup|companionStores)\.ts|hooks[\\/]backupTransferRuntime\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -671,7 +573,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]components[\\/](?:FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel)\.tsx$/.test(
+                    /[\\/]src[\\/]components[\\/](?:FmUploadProgressCard|SeasonRecapAwardsCard|ClubGovernanceBanner|LiveFmSaveProofCard|SaveCompatibilityPanel|SaveSnapshotDiffPanel|HubFinancesPanel|DataQualityPanel|HubAccessModal|PwaStatusBanners|shell[\\/]DemoModeBanner)\.tsx$/.test(
                       moduleId,
                     )
                   ) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runClearAllData } from './useClearAllData.ts';
+import { runClearAllData } from './clearAllDataRuntime.ts';
 import { COMPANION_STORE_REGISTRY } from '../services/companionStores.ts';
 import { FM27_STORAGE_KEY, FM27_TRACKED_TARGETS_KEY } from '../services/fmStorage.ts';
 import {

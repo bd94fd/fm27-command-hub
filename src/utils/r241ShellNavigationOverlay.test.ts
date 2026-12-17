@@ -151,7 +151,7 @@ test('R241: useOverlayState includes showShareModal in anyOverlayOpen so mobile 
   const overlayHookSrc = readSrc('src/hooks/useOverlayState.ts');
   assert.match(overlayHookSrc, /isAnyOverlayOpen\(\{[\s\S]*showShareModal[\s\S]*\}\)/);
 
-  const appSrc = readSrc('src/App.tsx');
+  const appSrc = readSrc('src/CommandHubApp.tsx');
   assert.match(appSrc, /useAutoHideMobileHeader\(\{[\s\S]*isOverlayOpen:\s*anyOverlayOpen/);
   assert.match(appSrc, /useMobilePageSwipe\(\{[\s\S]*enabled:\s*!anyOverlayOpen/);
 });

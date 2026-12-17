@@ -1,0 +1,1270 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { lazy, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  emitFeedback,
+  emitStorageQuotaWarning,
+  feedback,
+  subscribeFeedback,
+  type FeedbackMessage,
+  type FeedbackTone,
+} from './utils/feedbackBus';
+import {
+  removeMatchFromList,
+  restoreMatchAtIndex,
+  updateMatchInList,
+} from './utils/matchScopeHelpers';
+import { CompareTrayProvider } from './context/CompareTrayContext';
+import { CurrencyProvider } from './context/CurrencyContext';
+import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
+import { EMPTY_CLUB_META } from './data/squadData';
+import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
+import { MatchLogEntry } from './types/fm27';
+import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
+import { useMobileKeyboard } from './hooks/useMobileKeyboard';
+import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
+import { useAutoHideMobileHeader, useMobilePageSwipe } from './hooks/useMobileSwipeNav';
+import {
+  MOBILE_SECTION_DESTINATIONS,
+  resolveActiveMobileSectionId,
+  stepMobileSection,
+  type SwipeDirection,
+} from './utils/mobileSwipeNav';
+import type { HubPanel, TacticsPanel } from './utils/navigationUrl';
+import { useOverlayState } from './hooks/useOverlayState';
+import { useAnalystHandoff } from './hooks/useAnalystHandoff';
+import { useCampaignSummaries } from './hooks/useCampaignSummaries';
+import { useLiveGovernance } from './hooks/useLiveGovernance';
+import { useClearAllData } from './hooks/useClearAllData';
+import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
+import { useFmSaveImport } from './hooks/useFmSaveImport';
+import { useCampaignState } from './hooks/useCampaignState';
+import { useRecruitmentState } from './hooks/useRecruitmentState';
+import { getBackupImportErrorMessage, useBackupTransfer } from './hooks/useBackupTransfer';
+import { useSquadDeltaUpdates } from './hooks/useSquadDeltaUpdates';
+import type { CalibrationLabTab } from './components/Fm27BinaryCalibrationLab';
+import {
+  isUsageSignalsEnabled,
+  setUsageSignalsEnabled as writeUsageSignalsEnabled,
+  subscribeUsageSignalsPreference,
+  trackFeatureOpen,
+  trackSectionView,
+} from './utils/usageSignals';
+import { captureEvent } from './utils/telemetry';
+import {
+  isDeveloperDiagnosticsEnabled,
+  setDeveloperDiagnosticsEnabled as writeDeveloperDiagnosticsEnabled,
+  subscribeDeveloperDiagnosticsPreference,
+} from './utils/developerDiagnostics';
+import type { UsageSection } from './types/usageSignals';
+import {
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+  FmHubPersistedState,
+  loadImportedScoutingTargets,
+  saveImportedScoutingTargets,
+} from './services/fmStorage';
+import type { StorageWriteResult } from './utils/browserStorage';
+import type { RecruitmentTarget } from './types/fmSave';
+import type { DeepJourneyReport } from './services/saveCache';
+import type { BackgroundSyncStatus } from './components/shell/backgroundSync';
+import { AppHeader } from './components/shell/AppHeader';
+import { AppMainContent } from './components/shell/AppMainContent';
+import { AppOverlays } from './components/shell/AppOverlays';
+import { LazyBoundary } from './components/LazyBoundary';
+import { registerHubTokenRequester } from './utils/hubAuth';
+
+const PwaStatusBanners = lazy(() =>
+  import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
+);
+
+const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
+  sync: 'hub',
+  squad: 'squad',
+  tactics: 'tactics',
+  recruitment: 'transfers',
+  matches: 'matches',
+  staff: 'staff',
+  setpieces: 'setpieces',
+};
+
+export function CommandHubApp() {
+  const [developerDiagnosticsEnabled, setDeveloperDiagnosticsEnabledState] = useState<boolean>(() =>
+    isDeveloperDiagnosticsEnabled(),
+  );
+  const overlaysOpenRef = useRef(false);
+  const nav = useAppNavigation(() => overlaysOpenRef.current, developerDiagnosticsEnabled);
+  const {
+    activeTab,
+    hubPanel,
+    tacticsSubTab,
+    mobileHomeOpen,
+    setMobileHomeOpen,
+    openMobileHome,
+    recentViews,
+    setActiveTab,
+    selectTab,
+    changeHubPanel,
+    changeTacticsSubTab,
+    openRecentView,
+    scrollToTop,
+  } = nav;
+  const {
+    showMoreSheet,
+    setShowMoreSheet,
+    showShareModal,
+    setShowShareModal,
+    shareModalInitialKind,
+    openShareModal,
+    showKnowledgeBase,
+    setShowKnowledgeBase,
+    knowledgeBaseQuery,
+    openKnowledgeBase,
+    showCommandPalette,
+    setShowCommandPalette,
+    calibrationLabOpen,
+    setCalibrationLabOpen,
+    calibrationLabTab,
+    openCalibrationLab,
+    selectedPlayer,
+    setSelectedPlayer,
+    selectedStaff,
+    setSelectedStaff,
+    anyOverlayOpen: anyManagedOverlayOpen,
+    closeAll,
+  } = useOverlayState();
+  const [showHubAccessModal, setShowHubAccessModal] = useState<boolean>(false);
+  const hubAuthPromptResolverRef = useRef<((token: string | null) => void) | null>(null);
+  const anyOverlayOpen = anyManagedOverlayOpen || showHubAccessModal;
+  overlaysOpenRef.current = anyOverlayOpen;
+  const campaignOwner = useCampaignState();
+  const {
+    campaign,
+    snapshot: snapshotToPersist,
+    sandboxDraftChangeCount,
+    commitSandboxDraft,
+    discardSandboxDraft,
+    restoreSnapshot,
+    restoreBackup,
+    enterDemoMode,
+    exitDemoMode,
+    clearCampaign,
+    setPlayers,
+    setMatches,
+    setStaff,
+    setRecruitmentCases,
+    setShortlists,
+    setTrackedTargets,
+    setSaveDate,
+    setNextFixture,
+    setLeagueStandingSub,
+    setWageSpend,
+    setBalance,
+    setClubName,
+    setHydratedFmSave,
+    setActiveShape,
+    setCustomSlots,
+    selectTacticPreset,
+    renameTacticPreset,
+    duplicateTacticPreset,
+    updateTacticPresetInstructions,
+    setImportedTrainingSchedule,
+    setApplyToAnalystOnly,
+  } = campaignOwner;
+  const {
+    players,
+    matches,
+    staff,
+    recruitmentCases,
+    shortlists,
+    trackedTargets,
+    saveDate,
+    nextFixture,
+    leagueStandingSub,
+    wageSpend,
+    balance,
+    clubName: importedClubName,
+    hydratedFmSave,
+    activeShape,
+    customSlots,
+    customSlotsByShape,
+    customTacticPresets,
+    activeTacticPresetId,
+    importedTrainingSchedule,
+    applyToAnalystOnly,
+    isDemoMode,
+  } = campaign;
+  const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
+  const loadingSampleClubRef = useRef<boolean>(false);
+  const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
+  const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
+    loadImportedScoutingTargets(),
+  );
+  const importedScoutingTargetsRef = useRef<RecruitmentTarget[]>(importedScoutingTargets);
+  importedScoutingTargetsRef.current = importedScoutingTargets;
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+    void import('./services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (cancelled) return;
+      unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
+        const next = loadImportedScoutingTargets();
+        importedScoutingTargetsRef.current = next;
+        setImportedScoutingTargets(next);
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, []);
+  const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
+  const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
+  const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
+  const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);
+  const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
+    isUsageSignalsEnabled(),
+  );
+  const [dictionaryVersion, setDictionaryVersion] = useState<number>(0);
+  const [feedbackMessage, setFeedbackMessage] = useState<FeedbackMessage | null>(null);
+  const { isKeyboardOpen } = useMobileKeyboard();
+
+  const { liveGovernance, liveLastMatchTactic } = useLiveGovernance({
+    hydratedFmSave,
+    players,
+    dictionaryVersion,
+  });
+
+  const [backgroundSyncStatus, setBackgroundSyncStatus] = useState<BackgroundSyncStatus | null>(
+    null,
+  );
+  const [workspaceBusy, setWorkspaceBusy] = useState<boolean>(false);
+  const [quickPickedFmFile, setQuickPickedFmFile] = useState<File | null>(null);
+  const pwa = usePwaLifecycle({
+    isBusy: workspaceBusy || Boolean(backgroundSyncStatus),
+  });
+  const [showMobileDetails, setShowMobileDetails] = useState<boolean>(false);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showGlobalToast = useCallback((msg: string, tone: FeedbackTone = 'success') => {
+    emitFeedback({ text: msg, tone });
+  }, []);
+
+  const journeyPromiseRef = useRef<Promise<DeepJourneyReport | null> | null>(null);
+  const {
+    pendingPrompt: pendingAnalystPrompt,
+    setPendingPrompt: setPendingAnalystPrompt,
+    clearPrompt: handleClearPendingPrompt,
+    latestJourneyReport,
+    setLatestJourneyReport,
+    getLatestJourneyReportAsync,
+    clearJourneyReport,
+  } = useAnalystHandoff({ latestJourneyPromiseRef: journeyPromiseRef });
+
+  // Everything that reports progress posts to the feedback bus, so a toast can be
+  // raised from a deep component without threading a callback through every layer.
+  useEffect(() => subscribeFeedback(setFeedbackMessage), []);
+
+  useEffect(() => {
+    const unregister = registerHubTokenRequester(
+      () =>
+        new Promise<string | null>((resolve) => {
+          hubAuthPromptResolverRef.current = resolve;
+          setShowHubAccessModal(true);
+        }),
+    );
+    return () => {
+      unregister();
+      const pending = hubAuthPromptResolverRef.current;
+      if (pending) {
+        hubAuthPromptResolverRef.current = null;
+        pending(null);
+      }
+    };
+  }, []);
+
+  const handleSubmitHubAccessToken = useCallback((token: string) => {
+    setShowHubAccessModal(false);
+    const resolve = hubAuthPromptResolverRef.current;
+    hubAuthPromptResolverRef.current = null;
+    resolve?.(token);
+  }, []);
+
+  const handleCancelHubAccessModal = useCallback(() => {
+    setShowHubAccessModal(false);
+    const resolve = hubAuthPromptResolverRef.current;
+    hubAuthPromptResolverRef.current = null;
+    resolve?.(null);
+  }, []);
+
+  useEffect(() => {
+    trackSectionView(USAGE_SECTION_BY_TAB[activeTab]);
+  }, [activeTab]);
+
+  useEffect(() => {
+    return subscribeUsageSignalsPreference(() => {
+      setUsageSignalsEnabledState(isUsageSignalsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeDeveloperDiagnosticsPreference(() => {
+      setDeveloperDiagnosticsEnabledState(isDeveloperDiagnosticsEnabled());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!developerDiagnosticsEnabled && calibrationLabOpen) {
+      setCalibrationLabOpen(false);
+    }
+  }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
+
+  useEffect(() => {
+    if (selectedPlayer) trackFeatureOpen('player_detail_open');
+  }, [selectedPlayer?.id]);
+
+  useEffect(() => {
+    if (selectedStaff) trackFeatureOpen('staff_detail_open');
+  }, [selectedStaff?.id]);
+
+  // Handle Android home-screen shortcut URLs (?tab=tactics, ?tab=squad, ?action=sync).
+  // The active tab is seeded from the launch URL above, so this only handles the toast.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.search) return;
+    const launch = parsePwaLaunchParams(window.location.search);
+    if (launch.shouldPromptSync) {
+      showGlobalToast('Ready to sync — tap Import .fm to pick your save file.');
+    }
+  }, [showGlobalToast]);
+
+  // Switch straight to Hub when a .fm save is opened via PWA file_handlers
+  useEffect(() => {
+    if (pwa.launchedFmFile) {
+      setMobileHomeOpen(false);
+      setActiveTab('sync');
+    }
+  }, [pwa.launchedFmFile, setActiveTab, setMobileHomeOpen]);
+
+  const handleScrollToTop = scrollToTop;
+  const handleOpenRecentView = openRecentView;
+
+  const handleHubPanelChange = changeHubPanel;
+  const handleTacticsSubTabChange = changeTacticsSubTab;
+
+  // Choosing a section closes the quick-switcher drawer and exits mobile Club Home.
+  const handleSelectTab = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
+    setShowMoreSheet(false);
+    selectTab(tab, panel);
+  };
+
+  const handleOpenMobileHome = () => {
+    setShowMoreSheet(false);
+    openMobileHome();
+  };
+
+  const handleOpenMobileSection = (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
+    setShowMoreSheet(false);
+    selectTab(tab, panel);
+  };
+
+  const mainContentRef = useRef<HTMLElement | null>(null);
+  const [swipeTransition, setSwipeTransition] = useState<{
+    direction: SwipeDirection;
+    nonce: number;
+  } | null>(null);
+
+  const activeMobileSectionId = resolveActiveMobileSectionId(mobileHomeOpen, activeTab, hubPanel);
+
+  const { headerHidden, revealHeader } = useAutoHideMobileHeader({
+    isOverlayOpen: anyOverlayOpen,
+    isKeyboardOpen,
+    resetKey: `${activeMobileSectionId}:${tacticsSubTab}`,
+  });
+
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [measuredHeaderHeight, setMeasuredHeaderHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (headerHidden) return;
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+    const measure = () => {
+      const nextHeight = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (nextHeight > 0) {
+        setMeasuredHeaderHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, [headerHidden]);
+
+  const handleSwipeMainSection = useCallback(
+    (direction: SwipeDirection) => {
+      const nextId = stepMobileSection(activeMobileSectionId, direction);
+      if (!nextId) return;
+      const dest = MOBILE_SECTION_DESTINATIONS[nextId];
+      setSwipeTransition((prev) => ({
+        direction,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      revealHeader();
+      if (dest.isHome) {
+        setShowMoreSheet(false);
+        openMobileHome();
+      } else if (dest.tab) {
+        setShowMoreSheet(false);
+        selectTab(dest.tab, dest.hubPanel);
+      }
+    },
+    [activeMobileSectionId, openMobileHome, revealHeader, selectTab, setShowMoreSheet],
+  );
+
+  useMobilePageSwipe({
+    enabled: !anyOverlayOpen,
+    containerRef: mainContentRef,
+    onSwipeMainSection: handleSwipeMainSection,
+  });
+
+  const handleAskAnalystPrompt = (prompt: string) => {
+    trackFeatureOpen('analyst_prompt');
+    setPendingAnalystPrompt(prompt);
+    handleOpenMobileSection('sync', 'analyst');
+  };
+
+  const handleSetShareOpen = useCallback(
+    (open: boolean) => {
+      if (open) {
+        trackFeatureOpen('share_open');
+        openShareModal('squad');
+      } else {
+        setShowShareModal(false);
+      }
+    },
+    [openShareModal, setShowShareModal],
+  );
+
+  const handleOpenShareTactics = useCallback(() => {
+    trackFeatureOpen('share_open');
+    openShareModal('tactics');
+  }, [openShareModal]);
+
+  const activeTacticPreset = useMemo(
+    () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId),
+    [customTacticPresets, activeTacticPresetId],
+  );
+  const activeTacticPresetName = activeTacticPreset?.name;
+
+  const handleSetKnowledgeBaseOpen = useCallback(
+    (open: boolean) => {
+      if (open) {
+        trackFeatureOpen('knowledge_base_open');
+        openKnowledgeBase('');
+      } else {
+        setShowKnowledgeBase(false);
+      }
+    },
+    [openKnowledgeBase, setShowKnowledgeBase],
+  );
+
+  const handleOpenKnowledgeBase = useCallback(
+    (topicQuery?: string) => {
+      trackFeatureOpen('knowledge_base_open');
+      openKnowledgeBase(topicQuery ?? '');
+    },
+    [openKnowledgeBase],
+  );
+
+  const handleSetCommandPaletteOpen = useCallback(
+    (open: boolean) => {
+      setShowCommandPalette(open);
+    },
+    [setShowCommandPalette],
+  );
+
+  const handleOpenCalibrationLab = useCallback(
+    (tab?: CalibrationLabTab) => {
+      if (!developerDiagnosticsEnabled) return;
+      trackFeatureOpen('calibration_open');
+      openCalibrationLab(tab);
+    },
+    [developerDiagnosticsEnabled, openCalibrationLab],
+  );
+
+  const handleToggleDeveloperDiagnostics = useCallback(() => {
+    const next = !developerDiagnosticsEnabled;
+    writeDeveloperDiagnosticsEnabled(next);
+    setDeveloperDiagnosticsEnabledState(next);
+    if (!next && calibrationLabOpen) {
+      setCalibrationLabOpen(false);
+    }
+  }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
+
+  const handleToggleUsageSignals = useCallback(() => {
+    writeUsageSignalsEnabled(!isUsageSignalsEnabled());
+    const nowEnabled = isUsageSignalsEnabled();
+    setUsageSignalsEnabledState(nowEnabled);
+    if (nowEnabled) {
+      trackSectionView(USAGE_SECTION_BY_TAB[activeTab], { force: true });
+    }
+  }, [activeTab]);
+
+  const applyPersistedSnapshot = useCallback(
+    (saved: FmHubPersistedState) => {
+      restoreSnapshot(saved);
+      setIsRestoredFromMemory(true);
+    },
+    [restoreSnapshot],
+  );
+
+  const persistence = useSavePersistence({
+    snapshot: snapshotToPersist,
+    isDemoMode,
+    onRestore: applyPersistedSnapshot,
+    onJourneyReport: setLatestJourneyReport,
+    onPersisted: () => {
+      setIsRestoredFromMemory(true);
+      setStorageWarningOpen(false);
+    },
+    onPersistFailed: (reason) => {
+      setIsRestoredFromMemory(false);
+      setStorageWarningOpen(true);
+      emitFeedback({ text: reason, tone: 'error' });
+    },
+    onConflict: (conflict) => {
+      setCrossTabConflict(conflict);
+    },
+    onExternalSync: () => {
+      emitFeedback({ text: 'Campaign updated from another tab.', tone: 'info' });
+    },
+  });
+
+  const handleLoadLatestTabState = useCallback(() => {
+    void persistence.loadLatestFromStorage().then((loaded) => {
+      if (loaded) {
+        emitFeedback({ text: 'Loaded latest changes from your other tab.', tone: 'info' });
+      }
+    });
+  }, [persistence]);
+
+  const handleKeepLocalTabState = useCallback(() => {
+    void persistence.forceKeepLocal().then((saved) => {
+      if (saved) {
+        emitFeedback({ text: 'Kept local edits as the latest saved version.', tone: 'success' });
+      }
+    });
+  }, [persistence]);
+
+  const handleTrySampleClub = useCallback(async () => {
+    if (loadingSampleClubRef.current) return;
+    loadingSampleClubRef.current = true;
+    setIsLoadingSampleClub(true);
+    try {
+      persistence.cancelPendingRestore();
+      const { loadSampleClubFixture, campaignFromSampleClub } =
+        await import('./data/sampleClubFixture');
+      const fixture = await loadSampleClubFixture();
+      enterDemoMode(campaignFromSampleClub(fixture));
+      setIsRestoredFromMemory(false);
+      setStorageWarningOpen(false);
+      setCrossTabConflict(null);
+      showGlobalToast(
+        `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
+      );
+    } catch (err) {
+      console.warn('Failed to load sample club fixture:', err);
+      emitFeedback({
+        text: 'Could not load the sample club right now. Please try again.',
+        tone: 'error',
+      });
+    } finally {
+      loadingSampleClubRef.current = false;
+      setIsLoadingSampleClub(false);
+    }
+  }, [enterDemoMode, persistence, showGlobalToast]);
+
+  const handleExitDemoForRealImport = useCallback(() => {
+    exitDemoMode();
+    clearJourneyReport();
+    setSelectedPlayer(null);
+    setSelectedStaff(null);
+    setSnapshotResetNonce((nonce) => nonce + 1);
+    persistence.resumeAutosave();
+  }, [clearJourneyReport, exitDemoMode, persistence, setSelectedPlayer, setSelectedStaff]);
+
+  const handleExitDemoMode = useCallback(() => {
+    handleExitDemoForRealImport();
+    setIsRestoredFromMemory(false);
+    setStorageWarningOpen(false);
+    showGlobalToast('Exited Demo Mode — workspace reset to clean state.');
+  }, [handleExitDemoForRealImport, showGlobalToast]);
+
+  const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
+    players,
+    staff,
+    matches,
+    saveDate,
+    nextFixture,
+    leagueStandingSub,
+    wageSpend,
+    balance,
+    hydratedFmSave,
+    isDemoMode,
+    onExitDemoForRealImport: handleExitDemoForRealImport,
+    setPlayers,
+    setStaff,
+    setMatches,
+    setSaveDate,
+    setNextFixture,
+    setLeagueStandingSub,
+    setWageSpend,
+    setBalance,
+    setHydratedFmSave,
+    setSnapshotResetNonce,
+    setLatestJourneyReport,
+    setBackgroundSyncStatus,
+    showGlobalToast,
+    pauseAutosave: persistence.pauseAutosave,
+    resumeAutosave: persistence.resumeAutosave,
+    journeyPromiseRef,
+  });
+
+  const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
+    useCampaignSummaries({
+      players,
+      matches,
+      saveDate,
+      hydratedFmSave,
+      importedClubName,
+    });
+
+  const handleApplyExportMetadata = useCallback(
+    (meta: {
+      clubName: string | null;
+      detectedDate: string | null;
+      weeklyWageTotal: number | null;
+    }) => {
+      if (meta.clubName) {
+        setClubName(meta.clubName);
+      } else if (!hydratedFmSave) {
+        setClubName((prev) => prev || 'Imported Squad');
+      }
+      const trimmedDetectedDate =
+        typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
+          ? meta.detectedDate.trim()
+          : null;
+      if (trimmedDetectedDate) {
+        setSaveDate(trimmedDetectedDate);
+      } else {
+        setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
+      }
+      if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
+        setWageSpend(formatWeeklyWage(meta.weeklyWageTotal));
+      }
+    },
+    [hydratedFmSave, setClubName, setSaveDate, setWageSpend],
+  );
+
+  const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
+    useClearAllData({
+      pauseAutosave: persistence.pauseAutosave,
+      cancelPendingRestore: persistence.cancelPendingRestore,
+      resumeAutosave: persistence.resumeAutosave,
+      onCleared: () => {
+        captureEvent('all_data_cleared');
+        clearCampaign();
+        importedScoutingTargetsRef.current = [];
+        setImportedScoutingTargets([]);
+        clearJourneyReport();
+        setIsRestoredFromMemory(false);
+        setStorageWarningOpen(false);
+        persistence.syncKnownRevision(0);
+        setSelectedPlayer(null);
+        setSelectedStaff(null);
+      },
+      onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
+      showToast: showGlobalToast,
+    });
+
+  const {
+    isExporting,
+    isImporting,
+    pendingRestore,
+    exportBackup,
+    importBackup,
+    confirmPendingRestore,
+    cancelPendingRestore,
+  } = useBackupTransfer({
+    snapshot: snapshotToPersist,
+    clubName,
+    trackedTargetsCount: trackedTargets.length,
+    pauseAutosave: persistence.pauseAutosave,
+    cancelPendingRestore: persistence.cancelPendingRestore,
+    resumeAutosave: persistence.resumeAutosave,
+    onExported: () => {
+      captureEvent('campaign_backup_exported');
+      showGlobalToast('Campaign backup exported');
+    },
+    onImport: (result) => {
+      if (!result.ok || !result.persisted) {
+        setStorageWarningOpen(true);
+        emitFeedback({
+          text: getBackupImportErrorMessage(result.error ?? 'storage_write_failed'),
+          tone: 'error',
+        });
+        return;
+      }
+
+      captureEvent('campaign_backup_restored', {
+        player_count: result.state.players.length,
+      });
+      closeAll();
+      restoreBackup(result.state, result.trackedScoutTargets);
+      const restoredScoutingTargets = result.companionStores?.importedScoutingTargets ?? [];
+      importedScoutingTargetsRef.current = restoredScoutingTargets;
+      setImportedScoutingTargets(restoredScoutingTargets);
+      setSnapshotResetNonce((nonce) => nonce + 1);
+      clearJourneyReport();
+
+      if (result.saveHistory.length >= 2) {
+        const restoredHistory = result.saveHistory;
+        const restoredMatches = result.state.matches;
+        void Promise.all([
+          import('./utils/saveJourneyTimeline'),
+          import('./services/saveCache'),
+        ]).then(([{ selectJourneyPair }, { buildDeepJourneyReport }]) => {
+          const pair = selectJourneyPair(restoredHistory);
+          if (!pair) return;
+          const report = buildDeepJourneyReport(
+            pair.previous,
+            pair.latest,
+            pair.sameClub,
+            restoredMatches,
+          );
+          if (report) {
+            setLatestJourneyReport(report);
+          }
+        });
+      }
+
+      setIsRestoredFromMemory(true);
+      setStorageWarningOpen(false);
+      persistence.syncKnownRevision();
+      showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
+    },
+    onImportFailed: (reason) => {
+      if (reason === 'storage_write_failed') {
+        setStorageWarningOpen(true);
+      }
+      emitFeedback({ text: getBackupImportErrorMessage(reason), tone: 'error' });
+    },
+  });
+  overlaysOpenRef.current = anyOverlayOpen || Boolean(pendingRestore);
+  const handleExportBackup = useCallback(() => {
+    trackFeatureOpen('backup_export');
+    exportBackup();
+  }, [exportBackup]);
+
+  const handleImportBackup = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (event.target.files?.[0]) trackFeatureOpen('backup_restore');
+      importBackup(event);
+    },
+    [importBackup],
+  );
+
+  const handleAddMatch = (newMatch: MatchLogEntry) => {
+    captureEvent('match_logged', { source: newMatch.source ?? 'MANUAL' });
+    setMatches((prev) => [newMatch, ...prev]);
+    if (newMatch.date) {
+      setSaveDate(newMatch.date);
+    }
+  };
+
+  const handleUpdateMatch = (updatedMatch: MatchLogEntry) => {
+    setMatches((prev) => updateMatchInList(prev, updatedMatch));
+    feedback.success(`Updated match vs ${updatedMatch.opponent}`);
+  };
+
+  const handleDeleteMatch = (matchId: string) => {
+    const { next, removed, index } = removeMatchFromList(matches, matchId);
+    if (!removed) return;
+    setMatches(next);
+    feedback.undo(`Deleted match vs ${removed.opponent}`, () => {
+      setMatches((prev) => restoreMatchAtIndex(prev, removed, index));
+    });
+  };
+
+  const handleBackgroundSyncStatusChange = useCallback(
+    (
+      status: {
+        label: string;
+        clubCoreReady: boolean;
+        progressPct?: number;
+        paused?: boolean;
+      } | null,
+    ) => {
+      setBackgroundSyncStatus(status);
+    },
+    [],
+  );
+
+  const handleQuickFmFilePicked = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const picked = e.target.files?.[0] ?? null;
+      e.target.value = '';
+      if (!picked) return;
+      setMobileHomeOpen(false);
+      selectTab('sync');
+      setQuickPickedFmFile(picked);
+    },
+    [selectTab, setMobileHomeOpen],
+  );
+
+  const handleMobileQuickSyncClick = useCallback(() => {
+    if (backgroundSyncStatus) {
+      setMobileHomeOpen(false);
+      selectTab('sync');
+      return;
+    }
+    captureEvent('import_started', { entry_point: 'quick_sync' });
+    quickFmFileInputRef.current?.click();
+  }, [backgroundSyncStatus, selectTab, setMobileHomeOpen]);
+
+  const handleApplyDecodedFmSave = applyDecodedSave;
+
+  const recruitment = useRecruitmentState({
+    recruitmentCases,
+    setRecruitmentCases,
+    shortlists,
+    setShortlists,
+    trackedTargets,
+    setTrackedTargets,
+    hydratedFmSave,
+    onSelectTab: handleSelectTab,
+    onSelectPlayer: setSelectedPlayer,
+  });
+  const handleAddRecruitmentCase = recruitment.addCase;
+  const handleTrackPlayerInRecruitment = recruitment.trackPlayer;
+  const handleUpdateRecruitmentCase = recruitment.updateCase;
+  const handleDeleteRecruitmentCase = recruitment.deleteCase;
+  const handleCreateShortlist = recruitment.createShortlist;
+  const handleDeleteShortlist = recruitment.deleteShortlist;
+  const handleAddPlayerToShortlist = recruitment.addPlayerToShortlist;
+  const handleAddPlayersToShortlist = recruitment.addPlayersToShortlist;
+  const handleRemovePlayerFromShortlist = recruitment.removePlayerFromShortlist;
+  const handleRemovePlayersFromShortlist = recruitment.removePlayersFromShortlist;
+  const handleToggleTrackTarget = recruitment.toggleTrackTarget;
+  const handleSetTargetsTrackedBulk = recruitment.setTargetsTrackedBulk;
+  const handleToggleTrackPlayerFromModal = recruitment.toggleTrackPlayerFromModal;
+
+  const handleImportScoutingTargets = useCallback(
+    (
+      incoming: RecruitmentTarget[],
+      _meta: { fileName: string; parsedCount: number },
+    ): StorageWriteResult => {
+      if (incoming.length === 0) {
+        return { ok: true, quotaExceeded: false, unavailable: false };
+      }
+      const prev = importedScoutingTargetsRef.current;
+      const byName = new Map<string, number>();
+      const merged = prev.map((target, index) => {
+        byName.set(target.name.trim().toLowerCase(), index);
+        return target;
+      });
+      for (const next of incoming) {
+        const key = next.name.trim().toLowerCase();
+        if (!key) continue;
+        const existingIdx = byName.get(key);
+        if (existingIdx === undefined) {
+          byName.set(key, merged.length);
+          merged.push(next);
+        } else {
+          const current = merged[existingIdx];
+          merged[existingIdx] = {
+            ...current,
+            age: next.age !== null ? next.age : current.age,
+            nationality: next.nationality || current.nationality,
+            primaryPosition:
+              next.primaryPosition && next.primaryPosition !== 'UTL'
+                ? next.primaryPosition
+                : current.primaryPosition,
+            secondaryPositions:
+              next.secondaryPositions && next.secondaryPositions.length > 0
+                ? next.secondaryPositions
+                : current.secondaryPositions,
+            currentClub: next.currentClub ?? current.currentClub,
+            personality: next.personality ?? current.personality,
+            currentWagePw:
+              next.currentWagePw !== null && next.currentWagePw !== undefined
+                ? next.currentWagePw
+                : current.currentWagePw,
+            transferValue:
+              next.transferValue !== null && next.transferValue !== undefined
+                ? next.transferValue
+                : current.transferValue,
+            transferValueState:
+              next.transferValue !== null && next.transferValue !== undefined
+                ? next.transferValueState
+                : current.transferValueState,
+            isFreeAgent: next.isFreeAgent || current.isFreeAgent,
+            contractExpiryMonths:
+              next.contractExpiryMonths > 0
+                ? next.contractExpiryMonths
+                : current.contractExpiryMonths,
+            expires: next.expires ?? current.expires,
+            demandedWageEur:
+              next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
+            attributes: {
+              ...current.attributes,
+              ...next.attributes,
+            },
+          };
+        }
+      }
+      const writeResult = saveImportedScoutingTargets(merged);
+      importedScoutingTargetsRef.current = merged;
+      setImportedScoutingTargets(merged);
+      if (!writeResult.ok) {
+        emitStorageQuotaWarning({
+          storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+          featureLabel: 'Imported scouting targets',
+          quotaExceeded: writeResult.quotaExceeded,
+        });
+      }
+      return writeResult;
+    },
+    [],
+  );
+
+  const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
+    players,
+    setPlayers,
+    isDemoMode,
+    onExitDemoForRealImport: handleExitDemoForRealImport,
+  });
+  const handleBulkMergePlayers = bulkMergePlayers;
+  const handleApplyPlayerUpdates = applyPlayerUpdates;
+
+  const currencySymbol = useMemo(
+    () =>
+      resolveCurrencySymbol(
+        balance,
+        wageSpend,
+        hydratedFmSave?.balanceLabel,
+        hydratedFmSave?.wageComplianceLabel,
+      ),
+    [balance, wageSpend, hydratedFmSave?.balanceLabel, hydratedFmSave?.wageComplianceLabel],
+  );
+
+  return (
+    <CurrencyProvider currencySymbol={currencySymbol}>
+      <CompareTrayProvider>
+        <div
+          className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col"
+          style={
+            {
+              '--app-header-offset': headerHidden
+                ? '0px'
+                : measuredHeaderHeight !== null
+                  ? `${measuredHeaderHeight}px`
+                  : 'calc(7.25rem + env(safe-area-inset-top, 0px))',
+            } as React.CSSProperties & { '--app-header-offset': string }
+          }
+        >
+          <AppHeader
+            clubName={clubName}
+            activeTab={activeTab}
+            mobileHomeOpen={mobileHomeOpen}
+            hubPanel={hubPanel}
+            headerHidden={headerHidden}
+            headerRef={headerRef}
+            squadCount={players.length}
+            matchCount={matches.length}
+            staffCount={staff.length}
+            hasData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+            isDemoMode={isDemoMode}
+            isMenuOpen={showMoreSheet}
+            backgroundSync={backgroundSyncStatus}
+            confirmResetPending={confirmResetPending}
+            resetStatusMessage={resetStatusMessage}
+            isExportingBackup={isExporting}
+            isImportingBackup={isImporting}
+            isClearingMemory={isClearing}
+            usageSignalsEnabled={usageSignalsEnabled}
+            quickFmInputRef={quickFmFileInputRef}
+            backupInputRef={backupFileInputRef}
+            onSelectTab={handleSelectTab}
+            onOpenHome={handleOpenMobileHome}
+            onOpenMobileSection={handleOpenMobileSection}
+            onRevealHeader={revealHeader}
+            onToggleMenu={() => setShowMoreSheet((prev) => !prev)}
+            onToggleUsageSignals={handleToggleUsageSignals}
+            onQuickSync={handleMobileQuickSyncClick}
+            onQuickFmPicked={handleQuickFmFilePicked}
+            onImportBackup={handleImportBackup}
+            onOpenSearch={() => handleSetCommandPaletteOpen(true)}
+            onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
+            onOpenShare={() => handleSetShareOpen(true)}
+            onExportBackup={handleExportBackup}
+            onResetMemory={requestClear}
+            onCancelResetMemory={cancelClear}
+            onExitDemoMode={handleExitDemoMode}
+          />
+
+          {/* PWA Status Banners: Cross-Tab Conflict, Storage Warning, Offline Notice, Safe Update Prompt, Android/iOS Install */}
+          {(!pwa.isOnline ||
+            storageWarningOpen ||
+            Boolean(crossTabConflict) ||
+            pwa.showUpdateBanner ||
+            pwa.showInstallBanner) && (
+            <LazyBoundary
+              scopeLabel="Status banners"
+              fallback={<div className="h-12" aria-hidden="true" />}
+            >
+              <PwaStatusBanners
+                isOnline={pwa.isOnline}
+                clubName={clubName}
+                saveDate={saveDate}
+                hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+                showStorageWarning={storageWarningOpen}
+                onExportBackup={handleExportBackup}
+                onDismissStorageWarning={() => setStorageWarningOpen(false)}
+                showCrossTabConflict={Boolean(crossTabConflict)}
+                onLoadLatestTabState={handleLoadLatestTabState}
+                onKeepLocalTabState={handleKeepLocalTabState}
+                showUpdateBanner={pwa.showUpdateBanner}
+                onApplyUpdate={pwa.applyUpdate}
+                onDismissUpdate={pwa.dismissUpdateBanner}
+                showInstallBanner={pwa.showInstallBanner}
+                canPromptInstall={pwa.canPromptInstall}
+                isIosSafari={pwa.isIosSafari}
+                onPromptInstall={() => {
+                  void pwa.promptInstall().then((outcome) => {
+                    if (outcome === 'accepted') {
+                      showGlobalToast('FM27 Hub installed to your home screen.');
+                    }
+                  });
+                }}
+                onDismissInstall={pwa.dismissInstallBanner}
+              />
+            </LazyBoundary>
+          )}
+
+          {/* Main Content Container (tab-free on mobile: Club Home tile hub + full-screen inner views) */}
+          <AppMainContent
+            mainRef={mainContentRef}
+            swipeTransition={swipeTransition}
+            activeTab={activeTab}
+            mobileHomeOpen={mobileHomeOpen}
+            isKeyboardOpen={isKeyboardOpen}
+            backgroundSyncStatus={backgroundSyncStatus}
+            hydratedFmSave={hydratedFmSave}
+            liveGovernance={liveGovernance}
+            liveLastMatchTactic={liveLastMatchTactic}
+            clubName={clubName}
+            managerName={managerName}
+            saveDate={saveDate}
+            nextFixture={nextFixture}
+            leagueStandingSub={leagueStandingSub}
+            balance={balance}
+            wageSpend={wageSpend}
+            playerBasicWeekly={playerBasicWeekly}
+            summary={summary}
+            hasManualMatches={hasManualMatches}
+            manualMatchCount={manualMatchCount}
+            isRestoredFromMemory={isRestoredFromMemory}
+            isDemoMode={isDemoMode}
+            isLoadingSampleClub={isLoadingSampleClub}
+            showMobileDetails={showMobileDetails}
+            players={players}
+            staff={staff}
+            matches={matches}
+            recruitmentCases={recruitmentCases}
+            shortlists={shortlists}
+            trackedTargets={trackedTargets}
+            importedScoutingTargets={importedScoutingTargets}
+            activeShape={activeShape}
+            customSlots={customSlots}
+            customSlotsByShape={customSlotsByShape}
+            customTacticPresets={customTacticPresets}
+            activeTacticPresetId={activeTacticPresetId}
+            selectedSavedTacticIndex={selectedSavedTacticIndex}
+            importedTrainingSchedule={importedTrainingSchedule}
+            applyToAnalystOnly={applyToAnalystOnly}
+            sandboxDraftChangeCount={sandboxDraftChangeCount}
+            tacticsSubTab={tacticsSubTab}
+            dictionaryVersion={dictionaryVersion}
+            hubPanel={hubPanel}
+            latestJourneyReport={latestJourneyReport}
+            snapshotResetNonce={snapshotResetNonce}
+            pendingAnalystPrompt={pendingAnalystPrompt}
+            externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
+            getLatestJourneyReportAsync={getLatestJourneyReportAsync}
+            onSelectTab={handleSelectTab}
+            onOpenHome={handleOpenMobileHome}
+            onOpenMobileSection={handleOpenMobileSection}
+            onQuickSync={handleMobileQuickSyncClick}
+            onTrySampleClub={() => {
+              void handleTrySampleClub();
+            }}
+            onExitDemoMode={handleExitDemoMode}
+            onOpenKnowledgeBase={handleOpenKnowledgeBase}
+            onOpenShare={() => handleSetShareOpen(true)}
+            onPanelChange={handleHubPanelChange}
+            onJourneyReportChange={setLatestJourneyReport}
+            onUpdateSaveDate={setSaveDate}
+            onApplyExportMetadata={handleApplyExportMetadata}
+            onClearPendingPrompt={handleClearPendingPrompt}
+            onClearExternalFmFile={() => {
+              if (quickPickedFmFile) {
+                setQuickPickedFmFile(null);
+              } else {
+                pwa.clearLaunchedFmFile();
+              }
+            }}
+            onToggleMobileDetails={() => setShowMobileDetails((v) => !v)}
+            onSelectPlayer={setSelectedPlayer}
+            onSelectStaff={setSelectedStaff}
+            onBusyStateChange={setWorkspaceBusy}
+            onAddMatch={handleAddMatch}
+            onUpdateMatch={handleUpdateMatch}
+            onDeleteMatch={handleDeleteMatch}
+            onApplyPlayerUpdates={handleApplyPlayerUpdates}
+            onBulkMergePlayers={handleBulkMergePlayers}
+            onApplyDecodedFmSave={handleApplyDecodedFmSave}
+            onRollbackInterimSave={rollbackInterimSave}
+            onBackgroundSyncStatusChange={handleBackgroundSyncStatusChange}
+            onChangeShape={setActiveShape}
+            onChangeCustomSlots={setCustomSlots}
+            onSelectSavedTacticIndex={setSelectedSavedTacticIndex}
+            onSelectTacticPreset={selectTacticPreset}
+            onRenameTacticPreset={renameTacticPreset}
+            onDuplicateTacticPreset={duplicateTacticPreset}
+            onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
+            onOpenShareTactics={handleOpenShareTactics}
+            onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
+            onChangeApplyToAnalystOnly={setApplyToAnalystOnly}
+            onCommitSandboxDraft={commitSandboxDraft}
+            onDiscardSandboxDraft={discardSandboxDraft}
+            onSubTabChange={handleTacticsSubTabChange}
+            onAskAnalystPrompt={handleAskAnalystPrompt}
+            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+            onOpenCalibrationLab={handleOpenCalibrationLab}
+            onToggleTrackTarget={handleToggleTrackTarget}
+            onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
+            onImportScoutingTargets={handleImportScoutingTargets}
+            onAddCase={handleAddRecruitmentCase}
+            onUpdateCase={handleUpdateRecruitmentCase}
+            onDeleteCase={handleDeleteRecruitmentCase}
+            onCreateShortlist={handleCreateShortlist}
+            onDeleteShortlist={handleDeleteShortlist}
+            onAddToShortlist={handleAddPlayerToShortlist}
+            onAddPlayersToShortlist={handleAddPlayersToShortlist}
+            onRemoveFromShortlist={handleRemovePlayerFromShortlist}
+            onRemovePlayersFromShortlist={handleRemovePlayersFromShortlist}
+          />
+
+          <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
+            <span>
+              FM27 Command Hub · Football Manager 27 ({VERIFIED_FM27_PATCH_LABEL} Verified Knowledge
+              Base)
+            </span>
+            <span>Dual-Phase IP/OOP Tactics · Live .fm Save Analytics</span>
+          </footer>
+
+          <AppOverlays
+            activeTab={activeTab}
+            mobileHomeOpen={mobileHomeOpen}
+            hubPanel={hubPanel}
+            isKeyboardOpen={isKeyboardOpen}
+            showMoreSheet={showMoreSheet}
+            showShareModal={showShareModal}
+            shareModalInitialKind={shareModalInitialKind}
+            showKnowledgeBase={showKnowledgeBase}
+            knowledgeBaseQuery={knowledgeBaseQuery}
+            showCommandPalette={showCommandPalette}
+            calibrationLabOpen={calibrationLabOpen}
+            calibrationLabTab={calibrationLabTab}
+            selectedPlayer={selectedPlayer}
+            selectedStaff={selectedStaff}
+            feedbackMessage={feedbackMessage}
+            confirmResetPending={confirmResetPending}
+            resetStatusMessage={resetStatusMessage}
+            onCancelResetMemory={cancelClear}
+            isRestoredFromMemory={isRestoredFromMemory}
+            backgroundSyncStatus={backgroundSyncStatus}
+            pwa={pwa}
+            hydratedFmSave={hydratedFmSave}
+            liveGovernance={liveGovernance}
+            liveLastMatchTactic={liveLastMatchTactic}
+            players={players}
+            staff={staff}
+            matches={matches}
+            shortlists={shortlists}
+            trackedTargets={trackedTargets}
+            clubName={clubName}
+            saveDate={saveDate}
+            balanceLabel={balance}
+            wageSpendLabel={wageSpend}
+            activeShape={activeShape}
+            customSlots={customSlots}
+            activePresetName={activeTacticPresetName}
+            activePresetMentality={activeTacticPreset?.mentality}
+            activePresetTeamInstructions={activeTacticPreset?.teamInstructions}
+            selectedSavedTacticIndex={selectedSavedTacticIndex}
+            recentViews={recentViews}
+            hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
+            hasBackupableData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+            usageSignalsEnabled={usageSignalsEnabled}
+            onToggleUsageSignals={handleToggleUsageSignals}
+            developerDiagnosticsEnabled={developerDiagnosticsEnabled}
+            onToggleDeveloperDiagnostics={handleToggleDeveloperDiagnostics}
+            onSetMoreOpen={setShowMoreSheet}
+            onSetShareOpen={handleSetShareOpen}
+            onSetKnowledgeBaseOpen={handleSetKnowledgeBaseOpen}
+            onSetCommandPaletteOpen={handleSetCommandPaletteOpen}
+            onSetCalibrationLabOpen={setCalibrationLabOpen}
+            onSetSelectedPlayer={setSelectedPlayer}
+            onSetSelectedStaff={setSelectedStaff}
+            onSelectTab={handleSelectTab}
+            onOpenMobileHome={handleOpenMobileHome}
+            onOpenMobileSection={handleOpenMobileSection}
+            onScrollToTop={handleScrollToTop}
+            onExportBackup={handleExportBackup}
+            onRequestRestore={() => backupFileInputRef.current?.click()}
+            isExportingBackup={isExporting}
+            isImportingBackup={isImporting}
+            pendingBackupRestore={pendingRestore}
+            onConfirmBackupRestore={() => {
+              void confirmPendingRestore();
+            }}
+            onCancelBackupRestore={cancelPendingRestore}
+            showHubAccessModal={showHubAccessModal}
+            onSubmitHubAccessToken={handleSubmitHubAccessToken}
+            onCancelHubAccessModal={handleCancelHubAccessModal}
+            onClearMemory={requestClear}
+            onDismissToast={(id) =>
+              setFeedbackMessage((prev) => (prev && prev.id === id ? null : prev))
+            }
+            onToast={showGlobalToast}
+            onTrackPlayer={handleTrackPlayerInRecruitment}
+            onToggleTrack={handleToggleTrackPlayerFromModal}
+            onAddToShortlist={handleAddPlayerToShortlist}
+            onOpenRecentView={handleOpenRecentView}
+            onChangeShape={setActiveShape}
+            onDictionaryChanged={() => setDictionaryVersion((v) => v + 1)}
+          />
+        </div>
+      </CompareTrayProvider>
+    </CurrencyProvider>
+  );
+}
+
+export default CommandHubApp;

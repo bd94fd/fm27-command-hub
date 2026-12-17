@@ -16,7 +16,7 @@ const playerDetailSource = readFileSync(
   new URL('../components/PlayerDetailModal.tsx', import.meta.url),
   'utf8',
 );
-const appSource = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../CommandHubApp.tsx', import.meta.url), 'utf8');
 const useAppNavSource = readFileSync(
   new URL('../hooks/useAppNavigation.ts', import.meta.url),
   'utf8',

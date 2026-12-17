@@ -169,7 +169,7 @@ test('R185: AutoSyncWorkspace renders desktop Hub sub-tabs, lazy-loads baseline 
 });
 
 test('R180: user-facing copy replaces internal decoder and QA jargon across shell, proof, governance, sync, and reset flows', () => {
-  const clearAll = readSrc('src/hooks/useClearAllData.ts');
+  const clearAll = readSrc('src/hooks/clearAllDataRuntime.ts');
   const baseline = readSrc('src/components/shell/ClubBaselineStrip.tsx');
   const proofCard = readSrc('src/components/LiveFmSaveProofCard.tsx');
   const governance = readSrc('src/components/ClubGovernanceBanner.tsx');

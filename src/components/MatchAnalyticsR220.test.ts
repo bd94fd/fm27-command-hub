@@ -166,7 +166,7 @@ test('R220: MatchLogArchive renders Venue and Formation filter pills and breakdo
 });
 
 test('R220: App.tsx wires handleUpdateMatch with feedback.success and handleDeleteMatch with 10s feedback.undo', () => {
-  const app = read('src/App.tsx');
+  const app = read('src/CommandHubApp.tsx');
   const mainContent = read('src/components/shell/AppMainContent.tsx');
 
   assert.match(app, /const handleUpdateMatch = \(updatedMatch: MatchLogEntry\)/);

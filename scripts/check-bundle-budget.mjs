@@ -132,6 +132,124 @@ if (fs.existsSync(assetsDir)) {
   const indexChunk = assetJsNames.find((name) => name.startsWith('index-'));
   const entryClosure = new Set(indexChunk ? getClosure(indexChunk) : []);
 
+  // R359: Guard the thin root entry closure so Hub shell, storage, icons, and error recovery stay lazy.
+  const ROOT_ENTRY_MAX_BYTES = 115 * 1024;
+  const ROOT_ENTRY_FORBIDDEN = [
+    /^CommandHubApp-/,
+    /^hub-shared-core-/,
+    /^hub-shared-storage-/,
+    /^lucide-lazy-icons-/,
+    /^MobileClubHome-/,
+    /^lazy-error-recovery-/,
+    /^lazy-backup-transfer-/,
+    /^SharedReportView-/,
+    /^shared-lazy-/,
+  ];
+  const entryClosureList = [...entryClosure];
+  const entryClosureGzip = entryClosureList.reduce(
+    (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+    0,
+  );
+  console.log(
+    `${'root entry transitive closure'.padEnd(38)} ${format(entryClosureGzip, 'bytes').padStart(10)} (${entryClosureList.length} ch) / ${format(ROOT_ENTRY_MAX_BYTES, 'bytes')}`,
+  );
+  if (entryClosureGzip > ROOT_ENTRY_MAX_BYTES) {
+    violations.push(
+      `root entry transitive closure ${format(entryClosureGzip, 'bytes')} exceeds budget ${format(ROOT_ENTRY_MAX_BYTES, 'bytes')}`,
+    );
+  }
+  const leakedInEntry = entryClosureList.filter((name) =>
+    ROOT_ENTRY_FORBIDDEN.some((re) => re.test(name)),
+  );
+  if (leakedInEntry.length > 0) {
+    violations.push(
+      `root entry transitive closure leaked lazy chunks: ${leakedInEntry.join(', ')}`,
+    );
+  }
+
+  // R359: Guard the lazy Hub shell boot closure (CommandHubApp) and keep rare/mobile-only modules out.
+  const commandHubChunk = assetJsNames.find((name) => name.startsWith('CommandHubApp-'));
+  if (!commandHubChunk) {
+    violations.push('expected standalone lazy chunk matching CommandHubApp-*.js in dist/assets');
+  }
+  const hubBootClosure = new Set(
+    commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
+  );
+  if (commandHubChunk) {
+    const HUB_BOOT_MAX_BYTES = 155 * 1024;
+    const HUB_BOOT_FORBIDDEN = [
+      /^MobileClubHome-/,
+      /^SharedReportView-/,
+      /^lazy-error-recovery-/,
+      /^lazy-backup-transfer-/,
+      /^fmSaveImportRuntime-/,
+      /^shared-lazy-save-runtime-/,
+      /^shared-lazy-ui-/,
+      /^offlineBriefingEngine-/,
+    ];
+    const hubBootList = [...hubBootClosure];
+    const hubBootTotalGzip = hubBootList.reduce(
+      (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+      0,
+    );
+    const hubBootInc = hubBootList.filter((name) => !entryClosure.has(name));
+    const hubBootIncGzip = hubBootInc.reduce(
+      (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+      0,
+    );
+    console.log(
+      `${'hub boot: CommandHubApp'.padEnd(38)} ${format(hubBootIncGzip, 'bytes').padStart(10)} inc (${hubBootInc.length} ch) · ${format(hubBootTotalGzip, 'bytes')} total (${hubBootList.length} ch) / ${format(HUB_BOOT_MAX_BYTES, 'bytes')} total`,
+    );
+    if (hubBootTotalGzip > HUB_BOOT_MAX_BYTES) {
+      violations.push(
+        `hub boot closure ${format(hubBootTotalGzip, 'bytes')} exceeds budget ${format(HUB_BOOT_MAX_BYTES, 'bytes')}`,
+      );
+    }
+    const leakedInHub = hubBootList.filter((name) =>
+      HUB_BOOT_FORBIDDEN.some((re) => re.test(name)),
+    );
+    if (leakedInHub.length > 0) {
+      violations.push(`hub boot closure leaked deferred chunks: ${leakedInHub.join(', ')}`);
+    }
+  }
+
+  // R359: Guard SharedReportView so share links never pull CommandHubApp or Hub storage.
+  const sharedReportChunk = assetJsNames.find((name) => name.startsWith('SharedReportView-'));
+  if (!sharedReportChunk) {
+    violations.push('expected standalone lazy chunk matching SharedReportView-*.js in dist/assets');
+  } else {
+    const shareClosure = getClosure(sharedReportChunk);
+    const shareTotalGzip = shareClosure.reduce(
+      (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+      0,
+    );
+    const shareInc = shareClosure.filter((name) => !entryClosure.has(name));
+    const shareIncGzip = shareInc.reduce(
+      (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
+      0,
+    );
+    console.log(
+      `${'share-view: SharedReportView'.padEnd(38)} ${format(shareIncGzip, 'bytes').padStart(10)} inc (${shareInc.length} ch) · ${format(shareTotalGzip, 'bytes')} total (${shareClosure.length} ch)`,
+    );
+    const SHARE_FORBIDDEN = [
+      /^CommandHubApp-/,
+      /^hub-shared-storage-/,
+      /^MobileClubHome-/,
+      /^lazy-error-recovery-/,
+      /^lazy-backup-transfer-/,
+      /^shared-lazy-save-runtime-/,
+      /^offlineBriefingEngine-/,
+    ];
+    const leakedInShare = shareClosure.filter((name) =>
+      SHARE_FORBIDDEN.some((re) => re.test(name)),
+    );
+    if (leakedInShare.length > 0) {
+      violations.push(
+        `share-view: SharedReportView transitive closure leaked Hub chunks: ${leakedInShare.join(', ')}`,
+      );
+    }
+  }
+
   for (const retiredPrefix of ['shared-lazy-analysis-engines-', 'shared-lazy-sheets-']) {
     const retired = assetJsNames.find((name) => name.startsWith(retiredPrefix));
     if (retired) {
@@ -350,7 +468,7 @@ if (fs.existsSync(assetsDir)) {
     }
     const closure = getClosure(chunk);
     const totalGzip = closure.reduce((sum, name) => sum + gzipBytes(path.join(assetsDir, name)), 0);
-    const incremental = closure.filter((name) => !entryClosure.has(name));
+    const incremental = closure.filter((name) => !hubBootClosure.has(name));
     const incGzip = incremental.reduce(
       (sum, name) => sum + gzipBytes(path.join(assetsDir, name)),
       0,

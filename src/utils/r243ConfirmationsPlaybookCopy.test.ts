@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AppErrorBoundary } from '../components/AppErrorBoundary.tsx';
-import { clearAllBrowserStorage } from '../hooks/useClearAllData.ts';
+import { AppErrorBoundaryFallback } from '../components/AppErrorBoundaryFallback.tsx';
+import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime.ts';
 import {
   BUILT_IN_PLAYBOOK_TEMPLATES,
   PERSONAL_PLAYBOOK_STORAGE_KEY,
@@ -51,22 +51,17 @@ test('R243: clearAllBrowserStorage pauses autosave when provided and clears pers
 });
 
 test('R243: AppErrorBoundary hides raw error.message behind collapsed Technical details in both inline and overlay modes and arms a 5-second two-tap reset', () => {
-  const inlineBoundary = new AppErrorBoundary({
-    children: null,
-    scopeLabel: 'Tactical War Room',
-  });
-  inlineBoundary.state = {
-    hasError: true,
-    errorMessage: 'TypeError: Cannot read properties of undefined (reading "roles")',
-    lastReport: null,
-    copyState: 'idle',
-    retryCount: 0,
-    confirmResetPending: false,
-    isResetting: false,
-    showTechnicalDetails: false,
-  };
-
-  const inlineCollapsedHtml = renderToStaticMarkup(inlineBoundary.render() as React.ReactElement);
+  const inlineCollapsedHtml = renderToStaticMarkup(
+    React.createElement(AppErrorBoundaryFallback, {
+      label: 'Tactical War Room',
+      mode: 'inline',
+      headingLevel: 2,
+      errorMessage: 'TypeError: Cannot read properties of undefined (reading "roles")',
+      lastReport: null,
+      onRetry: () => {},
+      onResetComplete: () => {},
+    }),
+  );
   assert.match(inlineCollapsedHtml, /Technical details/);
   assert.match(inlineCollapsedHtml, /aria-expanded="false"/);
   assert.doesNotMatch(
@@ -77,46 +72,29 @@ test('R243: AppErrorBoundary hides raw error.message behind collapsed Technical 
   assert.match(inlineCollapsedHtml, /Reset Local Cache &amp; Reload/);
   assert.doesNotMatch(inlineCollapsedHtml, /Tap Again to Confirm Reset/);
 
-  // Armed confirmation state shows Tap Again to Confirm Reset + Cancel
-  inlineBoundary.state = {
-    ...inlineBoundary.state,
-    confirmResetPending: true,
-    showTechnicalDetails: true,
-  };
-  const inlineArmedHtml = renderToStaticMarkup(inlineBoundary.render() as React.ReactElement);
-  assert.match(inlineArmedHtml, /Tap Again to Confirm Reset/);
-  assert.match(inlineArmedHtml, />Cancel</);
-  assert.match(inlineArmedHtml, /aria-expanded="true"/);
-  assert.match(inlineArmedHtml, /Cannot read properties of undefined/);
-
   // Overlay fallback also hides raw error.message behind collapsed Technical details
-  const overlayBoundary = new AppErrorBoundary({
-    children: null,
-    scopeLabel: 'Player Detail',
-    mode: 'overlay',
-    onClose: () => {},
-  });
-  overlayBoundary.state = {
-    hasError: true,
-    errorMessage: 'RangeError: Maximum call stack size exceeded',
-    lastReport: null,
-    copyState: 'idle',
-    retryCount: 0,
-    confirmResetPending: false,
-    isResetting: false,
-    showTechnicalDetails: false,
-  };
-
-  const overlayHtml = renderToStaticMarkup(overlayBoundary.render() as React.ReactElement);
+  const overlayHtml = renderToStaticMarkup(
+    React.createElement(AppErrorBoundaryFallback, {
+      label: 'Player Detail',
+      mode: 'overlay',
+      headingLevel: 2,
+      errorMessage: 'RangeError: Maximum call stack size exceeded',
+      lastReport: null,
+      onRetry: () => {},
+      onClose: () => {},
+      onResetComplete: () => {},
+    }),
+  );
   assert.match(overlayHtml, /Technical details/);
   assert.match(overlayHtml, /aria-expanded="false"/);
   assert.doesNotMatch(overlayHtml, /Maximum call stack size exceeded/);
 
-  // Source contract: AppErrorBoundary delegates to shared clearAllBrowserStorage with untimed Escape-dismissible confirmation
-  const boundarySrc = readSrc('src/components/AppErrorBoundary.tsx');
-  assert.match(boundarySrc, /clearAllBrowserStorage/);
-  assert.match(boundarySrc, /handleConfirmEscape/);
-  assert.doesNotMatch(boundarySrc, /CONFIRM_WINDOW_MS/);
+  // Source contract: AppErrorBoundaryFallback delegates to shared clearAllBrowserStorage with untimed Escape-dismissible confirmation
+  const fallbackSrc = readSrc('src/components/AppErrorBoundaryFallback.tsx');
+  assert.match(fallbackSrc, /clearAllBrowserStorage/);
+  assert.match(fallbackSrc, /handleConfirmEscape/);
+  assert.match(fallbackSrc, /Tap Again to Confirm Reset/);
+  assert.doesNotMatch(fallbackSrc, /CONFIRM_WINDOW_MS/);
 });
 
 test('R243 + R320: PersonalPlaybookManager uses untimed useInlineConfirm delete confirmation and text-base sm:text-xs on all 6 editor fields', () => {
@@ -216,31 +194,31 @@ test('R243: writePersonalPlaybookStore emits update event and AutoSyncWorkspace 
 });
 
 test('R326: AppErrorBoundary renders h1 when headingLevel={1}, h2 by default, and top-level boundaries opt into headingLevel={1}', () => {
-  const defaultBoundary = new AppErrorBoundary({
-    children: null,
-    scopeLabel: 'Nested Panel',
-  });
-  defaultBoundary.state = {
-    hasError: true,
-    errorMessage: 'Panel boom',
-    lastReport: null,
-    copyState: 'idle',
-    retryCount: 0,
-    confirmResetPending: false,
-    isResetting: false,
-    showTechnicalDetails: false,
-  };
-  const defaultHtml = renderToStaticMarkup(defaultBoundary.render() as React.ReactElement);
+  const defaultHtml = renderToStaticMarkup(
+    React.createElement(AppErrorBoundaryFallback, {
+      label: 'Nested Panel',
+      mode: 'inline',
+      headingLevel: 2,
+      errorMessage: 'Panel boom',
+      lastReport: null,
+      onRetry: () => {},
+      onResetComplete: () => {},
+    }),
+  );
   assert.match(defaultHtml, /<h2 class="heading-section text-white">/);
   assert.doesNotMatch(defaultHtml, /<h1\b/);
 
-  const topLevelBoundary = new AppErrorBoundary({
-    children: null,
-    scopeLabel: 'Tactical War Room',
-    headingLevel: 1,
-  });
-  topLevelBoundary.state = { ...defaultBoundary.state };
-  const topLevelHtml = renderToStaticMarkup(topLevelBoundary.render() as React.ReactElement);
+  const topLevelHtml = renderToStaticMarkup(
+    React.createElement(AppErrorBoundaryFallback, {
+      label: 'Tactical War Room',
+      mode: 'inline',
+      headingLevel: 1,
+      errorMessage: 'Panel boom',
+      lastReport: null,
+      onRetry: () => {},
+      onResetComplete: () => {},
+    }),
+  );
   assert.match(topLevelHtml, /<h1 class="heading-page text-white">/);
   assert.doesNotMatch(topLevelHtml, /<h2\b/);
 

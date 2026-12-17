@@ -103,7 +103,7 @@ function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarg
 }
 
 test('R173: useClearAllData dynamically imports chatStorage off the initial shell', () => {
-  const src = readFileSync(new URL('../hooks/useClearAllData.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../hooks/clearAllDataRuntime.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /^import\s+\{[^}]*clearAllChatHistory/m);
   assert.match(src, /import\('\.\.\/services\/chatStorage'\)/);
 });

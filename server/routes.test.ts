@@ -632,8 +632,12 @@ describe('server routes & JSON 404', () => {
       path.resolve(process.cwd(), 'src/components/AppErrorBoundary.tsx'),
       'utf8',
     );
+    const errorBoundaryFallbackSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/AppErrorBoundaryFallback.tsx'),
+      'utf8',
+    );
     assert.match(errorBoundarySrc, /getDerivedStateFromError/);
-    assert.match(errorBoundarySrc, /Reset Local Cache/);
+    assert.match(errorBoundaryFallbackSrc, /Reset Local Cache/);
 
     const guardSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'server/middleware/securityGuard.ts'),

@@ -1,19 +1,57 @@
 import { useCallback, useState } from 'react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
+import App, { preloadCommandHubApp } from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import { parseShareToken } from './hooks/useShareSummary.ts';
-import { installGlobalErrorReporting } from './utils/errorReport.ts';
-import { initClientTelemetry, installUsageSignalTelemetryBridge } from './utils/telemetry.ts';
-import { installUsageSignalLifecycle } from './utils/usageSignals.ts';
 import './index.css';
 
-installGlobalErrorReporting();
+function installDeferredGlobalErrorReporting(): void {
+  if (typeof window === 'undefined') return;
+
+  let installed = false;
+  const forwardOnce = (scope: string, error: unknown) => {
+    void import('./utils/errorReport.ts').then(
+      ({
+        buildErrorReport,
+        installGlobalErrorReporting,
+        rememberLastErrorReport,
+        sendErrorReport,
+      }) => {
+        if (!installed) {
+          installed = true;
+          window.removeEventListener('error', onError);
+          window.removeEventListener('unhandledrejection', onUnhandledRejection);
+          installGlobalErrorReporting();
+        }
+        const report = buildErrorReport({ error, scope });
+        rememberLastErrorReport(report);
+        console.warn(`[FM27 ${scope}]`, report.error.message);
+        void sendErrorReport(report);
+      },
+    );
+  };
+
+  const onError = (event: ErrorEvent) => {
+    forwardOnce('window.error', event.error ?? event.message);
+  };
+  const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+    forwardOnce('unhandledrejection', event.reason);
+  };
+
+  window.addEventListener('error', onError);
+  window.addEventListener('unhandledrejection', onUnhandledRejection);
+}
+
+installDeferredGlobalErrorReporting();
 
 const initialShareActive = Boolean(
   typeof window !== 'undefined' && parseShareToken(window.location.search),
 );
+
+if (!initialShareActive) {
+  void preloadCommandHubApp();
+}
 
 let hubRuntimeActivated = false;
 
@@ -36,7 +74,7 @@ createRoot(document.getElementById('root')!).render(<RootEntry />);
 
 function scheduleDeferredClientTelemetry(): void {
   const startTelemetry = () => {
-    void initClientTelemetry();
+    void import('./utils/telemetry.ts').then(({ initClientTelemetry }) => initClientTelemetry());
   };
   const scheduleIdle = () => {
     if (typeof window.requestIdleCallback === 'function') {
@@ -57,9 +95,14 @@ function scheduleDeferredClientTelemetry(): void {
 function activateHubRuntime(): void {
   if (hubRuntimeActivated) return;
   hubRuntimeActivated = true;
-  installUsageSignalLifecycle();
-  installUsageSignalTelemetryBridge();
-  scheduleDeferredClientTelemetry();
+  void preloadCommandHubApp();
+  void Promise.all([import('./utils/usageSignals.ts'), import('./utils/telemetry.ts')]).then(
+    ([{ installUsageSignalLifecycle }, { installUsageSignalTelemetryBridge }]) => {
+      installUsageSignalLifecycle();
+      installUsageSignalTelemetryBridge();
+      scheduleDeferredClientTelemetry();
+    },
+  );
 }
 
 if (!initialShareActive) {

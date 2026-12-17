@@ -11,7 +11,7 @@ const readSrc = (relPath: string) => fs.readFileSync(path.join(ROOT, relPath), '
 test('MobileSheetFrame and App both register history layers', () => {
   const frame = readSrc('src/components/MobileSheetFrame.tsx');
   const overlays = readSrc('src/hooks/useOverlayState.ts');
-  const app = readSrc('src/App.tsx');
+  const app = readSrc('src/CommandHubApp.tsx');
   const nav = readSrc('src/hooks/useAppNavigation.ts');
   const hook = readSrc('src/hooks/useHistoryNavigation.ts');
 
@@ -30,7 +30,7 @@ test('MobileSheetFrame and App both register history layers', () => {
 });
 
 test('a panel change reaches history through the navigation hook, not through the component', () => {
-  const app = readSrc('src/App.tsx');
+  const app = readSrc('src/CommandHubApp.tsx');
   const nav = readSrc('src/hooks/useAppNavigation.ts');
   const hub = readSrc('src/components/AutoSyncWorkspace.tsx');
   const tactics = readSrc('src/components/TacticalWarRoom.tsx');

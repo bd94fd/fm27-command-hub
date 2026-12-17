@@ -176,6 +176,12 @@ function createComponentHarness<P, R>(
         useTransition(): [boolean, (cb: () => void) => void] {
           return [false, (cb) => cb()];
         },
+        useSyncExternalStore<T>(
+          _subscribe: (onStoreChange: () => void) => () => void,
+          getSnapshot: () => T,
+        ): T {
+          return getSnapshot();
+        },
       };
 
       const prevDispatcher = internals.H;

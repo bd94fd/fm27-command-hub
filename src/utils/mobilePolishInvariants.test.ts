@@ -172,12 +172,13 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
   }
 
   const boundarySrc = readSrc('src/components/AppErrorBoundary.tsx');
+  const boundaryFallbackSrc = readSrc('src/components/AppErrorBoundaryFallback.tsx');
   assert.match(boundarySrc, /mode\?:\s*'inline'\s*\|\s*'overlay'/);
   assert.match(boundarySrc, /onClose\?:\s*\(\)\s*=>\s*void/);
   assert.match(boundarySrc, /role="dialog"/);
   assert.match(boundarySrc, /aria-modal="true"/);
-  assert.match(boundarySrc, /e\.key\s*===\s*'Escape'/);
-  assert.match(boundarySrc, /min-h-\[44px\]/);
+  assert.match(boundaryFallbackSrc, /e\.key\s*===\s*'Escape'/);
+  assert.match(boundaryFallbackSrc, /min-h-\[44px\]/);
 });
 
 test('ChartRankedListToggle and PitchInspectStrip enforce >= 44px mobile hitboxes', () => {
