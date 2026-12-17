@@ -135,7 +135,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
 
       {/* Calibrated Set-Piece Routines Built from Imported Squad */}
       {activeRoutine && (
-        <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="p-4 sm:p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
@@ -148,21 +148,31 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
-              {routines.map((routine) => (
-                <button
-                  key={routine.id}
-                  type="button"
-                  onClick={() => setActiveRoutineId(routine.id)}
-                  className={`target-min inline-flex items-center justify-center px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    activeRoutine.id === routine.id
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {routine.name.split('—')[1]?.trim() || routine.name}
-                </button>
-              ))}
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+              {routines.map((routine) => {
+                const isActive = activeRoutine.id === routine.id;
+                return (
+                  <button
+                    key={routine.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveRoutineId(routine.id)}
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-2 px-3 py-1.5 text-left sm:text-center text-xs font-medium rounded-md transition-colors sm:whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs font-semibold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <span>{routine.name.split('—')[1]?.trim() || routine.name}</span>
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="sm:hidden w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0"
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -201,47 +211,73 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               </div>
             </div>
 
-            <DataTable
-              label="Set-piece assignments"
-              containerClassName="lg:col-span-8 overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
-              rows={activeRoutine.assignments}
-              getRowKey={(a) => a.code}
-              rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
-              columns={[
-                {
-                  id: 'slot',
-                  header: 'Slot',
-                  align: 'left',
-                  numeric: true,
-                  cellClassName:
-                    'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
-                  render: (a) => a.code,
-                },
-                {
-                  id: 'bucket',
-                  header: 'Role Group',
-                  align: 'left',
-                  cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
-                  render: (a) => a.role,
-                },
-                {
-                  id: 'specialist',
-                  header: 'Assigned Specialist',
-                  align: 'left',
-                  cellClassName:
-                    'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
-                  render: (a) => a.player,
-                },
-                {
-                  id: 'instruction',
-                  header: 'Exact FM27 Instruction',
-                  align: 'left',
-                  numeric: true,
-                  cellClassName: 'text-slate-700 dark:text-slate-300',
-                  render: (a) => a.instruction,
-                },
-              ]}
-            />
+            <div className="md:hidden space-y-2.5" role="region" aria-label="Set-piece assignments">
+              {activeRoutine.assignments.map((a) => (
+                <article
+                  key={a.code}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      {a.code}
+                    </span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400 text-right">
+                      {a.role}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-slate-100 break-words">
+                    {a.player}
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words">
+                    {a.instruction}
+                  </p>
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden md:block lg:col-span-8">
+              <DataTable
+                label="Set-piece assignments"
+                containerClassName="overflow-x-auto overflow-y-auto max-h-96 rounded-lg border border-slate-200 dark:border-slate-800"
+                rows={activeRoutine.assignments}
+                getRowKey={(a) => a.code}
+                rowClassName="hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                columns={[
+                  {
+                    id: 'slot',
+                    header: 'Slot',
+                    align: 'left',
+                    numeric: true,
+                    cellClassName:
+                      'font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap',
+                    render: (a) => a.code,
+                  },
+                  {
+                    id: 'bucket',
+                    header: 'Role Group',
+                    align: 'left',
+                    cellClassName: 'text-slate-600 dark:text-slate-400 whitespace-nowrap',
+                    render: (a) => a.role,
+                  },
+                  {
+                    id: 'specialist',
+                    header: 'Assigned Specialist',
+                    align: 'left',
+                    cellClassName:
+                      'font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap',
+                    render: (a) => a.player,
+                  },
+                  {
+                    id: 'instruction',
+                    header: 'Exact FM27 Instruction',
+                    align: 'left',
+                    numeric: true,
+                    cellClassName: 'text-slate-700 dark:text-slate-300',
+                    render: (a) => a.instruction,
+                  },
+                ]}
+              />
+            </div>
           </div>
         </div>
       )}
