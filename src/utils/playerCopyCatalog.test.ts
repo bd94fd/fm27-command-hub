@@ -472,3 +472,32 @@ test('R243: player-facing components and hooks contain zero denylisted jargon or
   const kbSrc = readSrc('src/components/KnowledgeBasePanel.tsx');
   assert.match(kbSrc, /role catalogue/);
 });
+
+test('R388: resolveSaveImportErrorCopy returns classified FmSaveErrorCode for structured codes, raw errors, and plain server messages', () => {
+  assert.equal(resolveSaveImportErrorCopy('not_fm_save').code, 'not_fm_save');
+  assert.equal(resolveSaveImportErrorCopy('NotAFmSaveError: bad header').code, 'not_fm_save');
+  assert.equal(
+    resolveSaveImportErrorCopy('This file is not a valid Football Manager (.fm) save file.').code,
+    'not_fm_save',
+  );
+  assert.equal(resolveSaveImportErrorCopy('UnsupportedGameError: FM24').code, 'unsupported_game');
+  assert.equal(
+    resolveSaveImportErrorCopy(
+      'This .fm save comes from an unsupported Football Manager version/build. fmsave supports FM26 and FM27 saves.',
+    ).code,
+    'unsupported_game',
+  );
+  assert.equal(resolveSaveImportErrorCopy('CorruptSaveError: truncated').code, 'corrupt_save');
+  assert.equal(
+    resolveSaveImportErrorCopy(
+      'The .fm save appears incomplete or still being written by Football Manager. Save again or copy the file first.',
+    ).code,
+    'corrupt_save',
+  );
+  assert.equal(resolveSaveImportErrorCopy('HTTP 507 out of memory').code, 'out_of_memory');
+  assert.equal(resolveSaveImportErrorCopy('MEMFS limit reached').code, 'memfs_limit');
+  assert.equal(resolveSaveImportErrorCopy('HTTP 504 gateway timeout').code, 'server_timeout');
+  assert.equal(resolveSaveImportErrorCopy('TypeError: Failed to fetch').code, 'server_unreachable');
+  assert.equal(resolveSaveImportErrorCopy('fm-save-worker failed').code, 'worker_init_failed');
+  assert.equal(resolveSaveImportErrorCopy('').code, 'unknown_error');
+});

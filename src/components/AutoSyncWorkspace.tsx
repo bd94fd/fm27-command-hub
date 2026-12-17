@@ -1,7 +1,11 @@
 import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
-import { useFmFileIngest, type FailedFmImportState } from '../hooks/useFmFileIngest';
+import {
+  NON_FALLBACK_FM_ERROR_CODES,
+  useFmFileIngest,
+  type FailedFmImportState,
+} from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
@@ -30,7 +34,7 @@ import {
 } from '../utils/navigationUrl';
 import { CANONICAL_LABELS, FM_IMPORT_ACCEPT } from '../utils/sectionLabels';
 import { resolveImportCoverage } from '../utils/emptyStateCopy';
-import { HubOnboardingCard } from './analyst/HubOnboardingCard';
+import { HubOnboardingCard, type HubOnboardingImportError } from './analyst/HubOnboardingCard';
 import {
   clearFirstTasksDismissed,
   FIRST_TASKS,
@@ -1241,6 +1245,110 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     typeof navigator !== 'undefined' && isMobileUserAgent(navigator.userAgent)
       ? 'On this phone'
       : 'On this device';
+  const isOnboardingActive =
+    !hasLoadedSave && turns.length === 0 && !fmDecodeStage && mobileHubView === 'chat';
+  const isFormatFmImportError = Boolean(
+    failedFmImport && NON_FALLBACK_FM_ERROR_CODES.has(failedFmImport.errorCode),
+  );
+  const activeImportErrorProps: HubOnboardingImportError | null = chatError
+    ? {
+        message: chatError,
+        technicalDetail: failedFmImport?.technicalDetail,
+        retryLabel: isFormatFmImportError
+          ? 'Choose another file'
+          : failedFmImport
+            ? 'Retry import'
+            : 'Retry',
+        onRetry: isFormatFmImportError
+          ? () => {
+              (
+                welcomeFileInputRef.current ??
+                (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
+              )?.click();
+            }
+          : failedFmImport
+            ? () => {
+                void processIncomingFiles([failedFmImport.file]);
+              }
+            : lastFailedDispatch
+              ? () => void handleRetryLastDispatch()
+              : undefined,
+        retryDisabled: isSending || Boolean(fmDecodeStage),
+        secondaryAction: (() => {
+          if (isFormatFmImportError) return undefined;
+          const secondaryBtnCls =
+            'min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50';
+          const localFallbackFile =
+            (failedFmImport?.fallbackModes.includes('local') ? failedFmImport.file : null) ??
+            offlineServerRouteFile;
+          if (localFallbackFile) {
+            return (
+              <button
+                type="button"
+                disabled={Boolean(fmDecodeStage)}
+                onClick={() => {
+                  setDecodeTarget('local');
+                  void processIncomingFiles([localFallbackFile], { forceLocal: true });
+                }}
+                className={secondaryBtnCls}
+              >
+                Decode on this device
+              </button>
+            );
+          }
+          if (failedFmImport?.fallbackModes.includes('fast_sync')) {
+            const fastSyncFile = failedFmImport.file;
+            return (
+              <button
+                type="button"
+                disabled={Boolean(fmDecodeStage)}
+                onClick={() => {
+                  fastSyncManuallyToggledRef.current = true;
+                  setFastSync(true);
+                  void processIncomingFiles([fastSyncFile], { fastSyncOverride: true });
+                }}
+                className={secondaryBtnCls}
+              >
+                Try Fast Sync
+              </button>
+            );
+          }
+          if (
+            attachedFmFiles.some(
+              (item) =>
+                item.isWarning ||
+                (item.kind === 'FM_EXPORT' && (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
+            )
+          ) {
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOnboardingExpanded(true);
+                  const guideEl = document.getElementById(
+                    'squad-view-export-guide',
+                  ) as HTMLDetailsElement | null;
+                  if (guideEl) {
+                    guideEl.open = true;
+                    guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                }}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                View export guide
+              </button>
+            );
+          }
+          return undefined;
+        })(),
+        onDismiss: () => {
+          setChatError(null);
+          setLastFailedDispatch(null);
+          setOfflineServerRouteFile(null);
+          setFailedFmImport(null);
+        },
+      }
+    : null;
 
   return (
     <div
@@ -1283,7 +1391,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       </div>
 
       {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
-      {!hasLoadedSave && turns.length === 0 && !fmDecodeStage && mobileHubView === 'chat' ? (
+      {isOnboardingActive ? (
         <>
           {mobileHubView === 'chat' && (
             <div
@@ -1344,6 +1452,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   )}
                 </button>
               </div>
+              {isMobileMd && !mobileOnboardingExpanded && activeImportErrorProps && (
+                <InlineAiErrorBanner {...activeImportErrorProps} />
+              )}
             </div>
           )}
           <div
@@ -1368,6 +1479,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               onTrySampleClub={onTrySampleClub}
               isLoadingSampleClub={isLoadingSampleClub}
               headingLevel={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
+              importError={!isMobileMd || mobileOnboardingExpanded ? activeImportErrorProps : null}
               onToggleFastSync={(checked) => {
                 fastSyncManuallyToggledRef.current = true;
                 setFastSync(checked);
@@ -1956,94 +2068,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             </div>
           )}
 
-          {chatError && (
-            <InlineAiErrorBanner
-              message={chatError}
-              technicalDetail={failedFmImport?.technicalDetail}
-              retryLabel={failedFmImport ? 'Retry import' : 'Retry'}
-              onRetry={
-                failedFmImport
-                  ? () => {
-                      const fileToRetry = failedFmImport.file;
-                      void processIncomingFiles([fileToRetry]);
-                    }
-                  : lastFailedDispatch
-                    ? () => void handleRetryLastDispatch()
-                    : undefined
-              }
-              retryDisabled={isSending || Boolean(fmDecodeStage)}
-              secondaryAction={(() => {
-                const localFallbackFile =
-                  (failedFmImport?.fallbackModes.includes('local') ? failedFmImport.file : null) ??
-                  offlineServerRouteFile;
-                if (localFallbackFile) {
-                  return (
-                    <button
-                      type="button"
-                      disabled={Boolean(fmDecodeStage)}
-                      onClick={() => {
-                        setDecodeTarget('local');
-                        void processIncomingFiles([localFallbackFile], { forceLocal: true });
-                      }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50"
-                    >
-                      Decode on this device
-                    </button>
-                  );
-                }
-                if (failedFmImport?.fallbackModes.includes('fast_sync')) {
-                  const fastSyncFile = failedFmImport.file;
-                  return (
-                    <button
-                      type="button"
-                      disabled={Boolean(fmDecodeStage)}
-                      onClick={() => {
-                        fastSyncManuallyToggledRef.current = true;
-                        setFastSync(true);
-                        void processIncomingFiles([fastSyncFile], { fastSyncOverride: true });
-                      }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer whitespace-normal text-center disabled:opacity-50"
-                    >
-                      Try Fast Sync
-                    </button>
-                  );
-                }
-                if (
-                  attachedFmFiles.some(
-                    (item) =>
-                      item.isWarning ||
-                      (item.kind === 'FM_EXPORT' &&
-                        (item.parsedExport?.parsedPlayers.length ?? 0) === 0),
-                  )
-                ) {
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileOnboardingExpanded(true);
-                        const guideEl = document.getElementById(
-                          'squad-view-export-guide',
-                        ) as HTMLDetailsElement | null;
-                        if (guideEl) {
-                          guideEl.open = true;
-                          guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }
-                      }}
-                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      View export guide
-                    </button>
-                  );
-                }
-                return undefined;
-              })()}
-              onDismiss={() => {
-                setChatError(null);
-                setLastFailedDispatch(null);
-                setOfflineServerRouteFile(null);
-                setFailedFmImport(null);
-              }}
-            />
+          {!isOnboardingActive && activeImportErrorProps && (
+            <>
+              {chatError && (
+                <InlineAiErrorBanner
+                  {...activeImportErrorProps}
+                  message={activeImportErrorProps.message}
+                />
+              )}
+            </>
           )}
 
           {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (

@@ -58,6 +58,7 @@ export interface SaveImportStageCopy {
 }
 
 export interface SaveImportErrorCopy {
+  code: FmSaveErrorCode;
   message: string;
   technicalDetail?: string;
 }
@@ -367,95 +368,69 @@ export function resolveSaveImportErrorCopy(
   technicalDetail?: string,
 ): SaveImportErrorCopy {
   const trimmed = (codeOrMessage || '').trim();
-  if (isErrorCode(trimmed)) {
+  const rawDetail = technicalDetail?.trim() || undefined;
+  const fromCode = (code: FmSaveErrorCode): SaveImportErrorCopy => {
+    const message = SAVE_IMPORT_ERROR_COPY[code];
     return {
-      message: SAVE_IMPORT_ERROR_COPY[trimmed],
-      technicalDetail: technicalDetail?.trim() || undefined,
+      code,
+      message,
+      technicalDetail: rawDetail || (trimmed && trimmed !== message ? trimmed : undefined),
     };
-  }
+  };
 
-  if (/NotAFmSaveError/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.not_fm_save,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+  if (isErrorCode(trimmed)) {
+    return { code: trimmed, message: SAVE_IMPORT_ERROR_COPY[trimmed], technicalDetail: rawDetail };
   }
-  if (/UnsupportedGameError/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.unsupported_game,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+  const exactCode = (Object.keys(SAVE_IMPORT_ERROR_COPY) as FmSaveErrorCode[]).find(
+    (k) => SAVE_IMPORT_ERROR_COPY[k] === trimmed,
+  );
+  if (exactCode) return fromCode(exactCode);
+
+  if (/NotAFmSaveError|not a valid Football Manager \(\.fm\) save file/i.test(trimmed)) {
+    return fromCode('not_fm_save');
   }
-  if (/CorruptSaveError/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.corrupt_save,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+  if (/UnsupportedGameError|unsupported Football Manager version/i.test(trimmed)) {
+    return fromCode('unsupported_game');
+  }
+  if (/CorruptSaveError|save appears incomplete or (?:is )?still being written/i.test(trimmed)) {
+    return fromCode('corrupt_save');
   }
   if (/MEMFS|BUFFER_TMP|MAX_MEMFS/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.memfs_limit,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+    return fromCode('memfs_limit');
   }
   if (/MemoryError|out of memory|abort\(|\bHTTP\s*507\b/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.out_of_memory,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+    return fromCode('out_of_memory');
   }
   if (
-    /\bHTTP\s*(?:408|504)\b/i.test(trimmed) ||
-    /\b(?:timed?\s*out|timeout|ETIMEDOUT|ERR_CONNECTION_TIMED_OUT)\b/i.test(trimmed) ||
-    /took too long/i.test(trimmed)
-  ) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.server_timeout,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
-  }
-  if (
-    /\bHTTP\s*[45]\d{2}\b/i.test(trimmed) ||
-    /\b(?:uploadId|jobId)\b/i.test(trimmed) ||
-    /\b(?:Failed to fetch|NetworkError|TypeError:\s*fetch|ERR_CONNECTION_|ECONNREFUSED|ECONNRESET|ENOTFOUND|network\s+(?:error|failure|request failed))\b/i.test(
-      trimmed,
-    ) ||
-    /Server (?:decoder|upload|chunk upload|decode status) (?:unavailable|failed)|Failed to initialize server upload|Failed to upload chunk|Failed to finish upload|Server \.fm decode failed/i.test(
+    /\bHTTP\s*(?:408|504)\b|\b(?:timed?\s*out|timeout|ETIMEDOUT|ERR_CONNECTION_TIMED_OUT)\b|took too long/i.test(
       trimmed,
     )
   ) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.server_unreachable,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+    return fromCode('server_timeout');
+  }
+  if (
+    /\bHTTP\s*[45]\d{2}\b|\b(?:uploadId|jobId)\b|\b(?:Failed to fetch|NetworkError|TypeError:\s*fetch|ERR_CONNECTION_|ECONNREFUSED|ECONNRESET|ENOTFOUND|network\s+(?:error|failure|request failed))\b|Server (?:decoder|upload|chunk upload|decode status) (?:unavailable|failed)|Failed to initialize server upload|Failed to upload chunk|Failed to finish upload|Server \.fm decode failed/i.test(
+      trimmed,
+    )
+  ) {
+    return fromCode('server_unreachable');
   }
   if (/\b(?:fm-save-worker|web\s*worker|worker\b)/i.test(trimmed)) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.worker_init_failed,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
+    return fromCode('worker_init_failed');
   }
   if (
     /Traceback \(most recent call last\)|(?:\n|\s)at\s+\S+\s*\(|\.[cm]?[jt]sx?:\d+|wss?:\/\//i.test(
       trimmed,
-    )
+    ) ||
+    findProhibitedPlayerCopyTerms(trimmed).length > 0 ||
+    !trimmed
   ) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.unknown_error,
-      technicalDetail: technicalDetail?.trim() || trimmed,
-    };
-  }
-
-  const hasJargon = findProhibitedPlayerCopyTerms(trimmed).length > 0;
-  if (hasJargon || !trimmed) {
-    return {
-      message: SAVE_IMPORT_ERROR_COPY.unknown_error,
-      technicalDetail: technicalDetail?.trim() || trimmed || undefined,
-    };
+    return fromCode('unknown_error');
   }
 
   return {
+    code: 'unknown_error',
     message: trimmed,
-    technicalDetail: technicalDetail?.trim() || undefined,
+    technicalDetail: rawDetail,
   };
 }

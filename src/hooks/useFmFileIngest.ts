@@ -31,7 +31,7 @@ import {
 import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
-import { resolveSaveImportErrorCopy } from '../utils/playerCopyCatalog';
+import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../services/fmStorage';
 import type { StorageWriteResult } from '../utils/browserStorage';
@@ -73,9 +73,16 @@ function resolveSquadViewFileFormat(lowerFileName: string): SquadViewFileFormat 
   return 'txt';
 }
 
+export const NON_FALLBACK_FM_ERROR_CODES: ReadonlySet<FmSaveErrorCode> = new Set([
+  'not_fm_save',
+  'unsupported_game',
+  'corrupt_save',
+]);
+
 export interface FailedFmImportState {
   file: File;
   decodeTarget: DecodeTarget;
+  errorCode: FmSaveErrorCode;
   message: string;
   technicalDetail?: string;
   fallbackModes: FmImportFallbackMode[];
@@ -84,7 +91,15 @@ export interface FailedFmImportState {
 export function resolveFailedFmImportFallbackModes(
   decodeTarget: DecodeTarget,
   fastSync: boolean,
+  errorCode?: FmSaveErrorCode,
+  options?: { localDecodeAttempted?: boolean },
 ): FmImportFallbackMode[] {
+  if (errorCode && NON_FALLBACK_FM_ERROR_CODES.has(errorCode)) {
+    return [];
+  }
+  if (options?.localDecodeAttempted) {
+    return [];
+  }
   const modes: FmImportFallbackMode[] = [];
   if (decodeTarget === 'server') {
     modes.push('local');
@@ -111,7 +126,8 @@ export interface FmFileIngestDeps {
   fmSaveReader?: Pick<
     typeof import('../services/fmSaveReader'),
     'decodeFmSaveFile' | 'cancelFmSaveDecode' | 'createUploadController' | 'warmBrowserDecoder'
-  >;
+  > &
+    Partial<Pick<typeof import('../services/fmSaveReader'), 'prevalidateFmSaveFile'>>;
   saveCache?: Partial<
     Pick<
       typeof import('../services/saveCache'),
@@ -258,6 +274,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setFailedFmImport?.({
             file,
             decodeTarget: routeTarget,
+            errorCode: 'server_unreachable',
             message: offlineMessage,
             fallbackModes: ['local'],
           });
@@ -270,6 +287,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           mode: effectiveFastSync ? 'fast' : 'full',
         });
         let ingestStage = 'read';
+        let fallbackLocalRan = false;
         try {
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
@@ -283,7 +301,11 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             cancelFmSaveDecode,
             createUploadController,
             warmBrowserDecoder,
+            prevalidateFmSaveFile,
           } = deps?.fmSaveReader ?? (await import('../services/fmSaveReader'));
+          if (prevalidateFmSaveFile) {
+            await prevalidateFmSaveFile(file);
+          }
           cancelDecodeRef.current = cancelFmSaveDecode;
           const uploadControl = createUploadController();
           uploadControlRef.current = uploadControl;
@@ -389,6 +411,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               await decodeFmSaveFile(
                 file,
                 (stage) => {
+                  if (routeTarget === 'server' && stage.transport === 'browser_worker') {
+                    fallbackLocalRan = true;
+                  }
                   const uploadFinished =
                     stage.transport === 'server_decode' ||
                     stage.transport === 'browser_worker' ||
@@ -560,15 +585,32 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           }
           onRollbackInterimSave?.('error');
           const rawMessage = err instanceof Error ? err.message : '';
-          const resolved = resolveSaveImportErrorCopy(rawMessage);
+          const rawTechnicalDetail =
+            err &&
+            typeof err === 'object' &&
+            'technicalDetail' in err &&
+            typeof (err as { technicalDetail?: unknown }).technicalDetail === 'string'
+              ? (err as { technicalDetail: string }).technicalDetail
+              : undefined;
+          const resolved = resolveSaveImportErrorCopy(rawMessage, rawTechnicalDetail);
           setFailedFmImport?.({
             file,
             decodeTarget: routeTarget,
+            errorCode: resolved.code,
             message: resolved.message,
             technicalDetail: resolved.technicalDetail,
-            fallbackModes: resolveFailedFmImportFallbackModes(routeTarget, effectiveFastSync),
+            fallbackModes: resolveFailedFmImportFallbackModes(
+              routeTarget,
+              effectiveFastSync,
+              resolved.code,
+              { localDecodeAttempted: fallbackLocalRan },
+            ),
           });
           setChatError(resolved.message);
+          emitFeedback({
+            tone: 'error',
+            text: resolved.message,
+          });
         }
       } else if (fileKind === 'squad_view') {
         const fileFormat = resolveSquadViewFileFormat(lower);
