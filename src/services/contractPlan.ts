@@ -31,6 +31,9 @@ const isDecision = (value: unknown): value is ContractDecision =>
 
 const isRowKey = (value: string): boolean => /^(player|staff):[A-Za-z0-9_.:-]{1,120}$/.test(value);
 
+const isDecisionAllowedForRowKey = (rowKey: string, decision: ContractDecision): boolean =>
+  !(rowKey.startsWith('staff:') && decision === 'sell');
+
 const isClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
 
 /**
@@ -56,7 +59,13 @@ export function parseContractPlan(raw: string | null): StoredPlan {
     if (!decisions || typeof decisions !== 'object' || Array.isArray(decisions)) continue;
     const clean: ContractPlanDecisions = {};
     for (const [rowKey, decision] of Object.entries(decisions as Record<string, unknown>)) {
-      if (!isRowKey(rowKey) || !isDecision(decision)) continue;
+      if (
+        !isRowKey(rowKey) ||
+        !isDecision(decision) ||
+        !isDecisionAllowedForRowKey(rowKey, decision)
+      ) {
+        continue;
+      }
       clean[rowKey] = decision;
       if (Object.keys(clean).length >= CONTRACT_PLAN_MAX_ROWS) break;
     }
@@ -92,7 +101,10 @@ export function writeContractDecision(
   if (!storage || !isClubKey(clubKey)) {
     return { plan: {}, ok: false, quotaExceeded: false, unavailable: !storage };
   }
-  if (!isRowKey(rowKey)) {
+  if (
+    !isRowKey(rowKey) ||
+    (decision !== null && (!isDecision(decision) || !isDecisionAllowedForRowKey(rowKey, decision)))
+  ) {
     return {
       plan: readContractPlan(storage, clubKey),
       ok: false,
