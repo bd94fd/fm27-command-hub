@@ -13,7 +13,7 @@
 
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { LastMatchTacticBlueprint } from '../types/fmSave';
-import { type CanonicalFmPositionCode, parseFmPositionSet } from './fmPositionParser';
+import { type CanonicalFmPositionCode, parseFmPositions } from './fmPositionParser';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import { buildSquadPressingLeaderboard } from './pressingAndPositionInsights';
 import { formatStarRating } from './formatting';
@@ -429,6 +429,10 @@ const POSITION_BUCKETS: readonly PositionBucketDef[] = [
   { code: 'ST', label: 'Striker', targetStarters: 1, codes: ['ST'] },
 ];
 
+const POSITION_CODE_TO_BUCKET = new Map<CanonicalFmPositionCode, PositionBucketDef['code']>(
+  POSITION_BUCKETS.flatMap((def) => def.codes.map((code) => [code, def.code] as const)),
+);
+
 function toDepthSlot(p: PlayerRecord): DepthTierSlot {
   return {
     playerId: p.id,
@@ -441,11 +445,11 @@ function toDepthSlot(p: PlayerRecord): DepthTierSlot {
 }
 
 function classifyPlayerBucket(player: PlayerRecord): ThreeTierPositionDepthRow['code'] | null {
-  const parsedCodes = parseFmPositionSet(player.position);
-  if (parsedCodes.size === 0) return null;
-  for (const def of POSITION_BUCKETS) {
-    if (def.codes.some((code) => parsedCodes.has(code))) {
-      return def.code;
+  const parsedCodes = parseFmPositions(player.position);
+  for (const code of parsedCodes) {
+    const bucket = POSITION_CODE_TO_BUCKET.get(code);
+    if (bucket) {
+      return bucket;
     }
   }
   return null;

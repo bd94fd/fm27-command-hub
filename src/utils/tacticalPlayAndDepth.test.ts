@@ -280,6 +280,37 @@ test('buildThreeTierSquadDepth maps AM (C) to AMW without colliding with CM and 
   assert.equal(st.firstChoice?.name, 'Striker');
 });
 
+test('R335: buildThreeTierSquadDepth classifies multi-position players by primary position order and ignores empty/unknown positions', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({ id: 'havertz', name: 'Kai Havertz', position: 'ST (C), AM (C)', ability: 4.0 }),
+    mkPlayer({
+      id: 'martinelli',
+      name: 'Gabriel Martinelli',
+      position: 'AM (L), ST (C)',
+      ability: 4.0,
+    }),
+    mkPlayer({ id: 'nwaneri', name: 'Ethan Nwaneri', position: 'AM (RC), M (C)', ability: 3.5 }),
+    mkPlayer({ id: 'empty', name: 'Empty Position', position: '', ability: 3.0 }),
+    mkPlayer({ id: 'unknown', name: 'Unknown Position', position: 'UNKNOWN', ability: 3.0 }),
+  ];
+
+  const depth = buildThreeTierSquadDepth(squad);
+  const st = depth.rows.find((r) => r.code === 'ST')!;
+  const amw = depth.rows.find((r) => r.code === 'AMW')!;
+  const cm = depth.rows.find((r) => r.code === 'CM')!;
+
+  assert.equal(st.totalOptions, 1);
+  assert.equal(st.firstChoice?.name, 'Kai Havertz');
+  assert.equal(amw.totalOptions, 2);
+  assert.equal(amw.firstChoice?.name, 'Gabriel Martinelli');
+  assert.equal(amw.backup?.name, 'Ethan Nwaneri');
+  assert.equal(cm.totalOptions, 0);
+  assert.equal(
+    depth.rows.reduce((sum, row) => sum + row.totalOptions, 0),
+    3,
+  );
+});
+
 test('R332: buildPlayVsInstructionsReport parses numeric shotsFor and shotsAgainst (including 0 and NaN) without throwing', () => {
   const matches = [
     mkMatch({
