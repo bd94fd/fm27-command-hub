@@ -107,3 +107,74 @@ test('useSquadDeltaUpdates applyPlayerUpdates guards empty input and dynamically
   assert.equal(setCalls, 1);
   assert.equal(squad[0]?.goals, 3);
 });
+
+test('R384: useSquadDeltaUpdates commits zero-overlap replacements and upserts with undo rollback', async (t) => {
+  const originalSquad: PlayerRecord[] = [
+    makePlayer('Callum Mercer', 0),
+    makePlayer('Tomasz Kowalski', 2),
+    makePlayer('Matteo Conti', 7),
+  ];
+  let squad: PlayerRecord[] = originalSquad;
+  let setCalls = 0;
+
+  const setPlayers = (next: PlayerRecord[] | ((prev: PlayerRecord[]) => PlayerRecord[])) => {
+    setCalls += 1;
+    squad = typeof next === 'function' ? next(squad) : next;
+  };
+
+  const { result, rerender, unmount, act } = renderHook(
+    (props: { players: PlayerRecord[] }) =>
+      useSquadDeltaUpdates({
+        players: props.players,
+        setPlayers,
+      }),
+    { initialProps: { players: squad } },
+  );
+  t.after(unmount);
+
+  // Zero-overlap import must commit even though matchedCount === 0
+  const replaced = await act(async () =>
+    result.current.bulkMergePlayers([
+      { name: 'Kobe Wouters', position: 'M (C)', goals: 3 },
+      { name: 'Sam Peeters', position: 'ST (C)', goals: 11 },
+    ]),
+  );
+  assert.equal(replaced.mode, 'replace');
+  assert.equal(replaced.matchedCount, 0);
+  assert.equal(replaced.addedCount, 2);
+  assert.equal(replaced.replacedCount, 3);
+  assert.equal(setCalls, 1);
+  assert.deepEqual(
+    squad.map((p) => p.name),
+    ['Kobe Wouters', 'Sam Peeters'],
+  );
+  assert.deepEqual(
+    replaced.previousSquad?.map((p) => p.name),
+    ['Callum Mercer', 'Tomasz Kowalski', 'Matteo Conti'],
+  );
+
+  // Clicking undo restores the prior squad snapshot
+  act(() => {
+    replaced.undo?.();
+  });
+  assert.equal(setCalls, 2);
+  assert.deepEqual(
+    squad.map((p) => p.name),
+    ['Callum Mercer', 'Tomasz Kowalski', 'Matteo Conti'],
+  );
+
+  // Partial overlap updates matched players and appends new signings
+  rerender({ players: squad });
+  const upserted = await act(async () =>
+    result.current.bulkMergePlayers([
+      { name: 'Matteo Conti', position: 'ST (C)', goals: 12 },
+      { name: 'New Signing', position: 'M (C)', goals: 1 },
+    ]),
+  );
+  assert.equal(upserted.mode, 'merge');
+  assert.equal(upserted.matchedCount, 1);
+  assert.equal(upserted.addedCount, 1);
+  assert.equal(squad.length, 4);
+  assert.equal(squad.find((p) => p.name === 'Matteo Conti')?.goals, 12);
+  assert.ok(squad.some((p) => p.name === 'New Signing'));
+});

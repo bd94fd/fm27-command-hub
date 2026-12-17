@@ -198,6 +198,9 @@ test('non-recoverable HTTP 400 error removes user turn, sets plain-language chat
           return {
             updatedSquad: [],
             matchedCount: 1,
+            addedCount: 0,
+            replacedCount: 0,
+            mode: 'merge',
             changedPlayers: [{ name: 'J. Smith', changes: ['Morale: Good -> Superb'] }],
           };
         },

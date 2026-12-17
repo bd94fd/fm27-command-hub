@@ -32,7 +32,7 @@ import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
-import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from '../services/fmStorage';
 import type { StorageWriteResult } from '../utils/browserStorage';
 import type {
@@ -175,7 +175,7 @@ export interface FmFileIngestOptions {
     meta: { fileName: string; parsedCount: number },
   ) => StorageWriteResult | boolean | void;
   onUpdateSaveDate?: (date: string) => void;
-  onApplyExportMetadata?: (meta: ExportMetadataUpdate) => void;
+  onApplyExportMetadata?: (meta: ExportMetadataUpdate) => (() => void) | void;
   setAttachedFmFiles: React.Dispatch<React.SetStateAction<AttachedFmFile[]>>;
   setCacheHitFile?: React.Dispatch<React.SetStateAction<File | null>>;
   setCacheHitNotice: React.Dispatch<React.SetStateAction<string | null>>;
@@ -689,10 +689,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             typeof parsed.detectedDate === 'string' && parsed.detectedDate.trim().length > 0
               ? parsed.detectedDate.trim()
               : null;
-          if (validDetectedDate && onUpdateSaveDate) {
-            onUpdateSaveDate(validDetectedDate);
-          }
-          if (parsed.parsedPlayers.length > 0 && onApplyExportMetadata) {
+          const didUpdateSquad =
+            parsed.parsedPlayers.length > 0 &&
+            (!onBulkMergePlayers ||
+              Boolean(
+                initialMergeResult &&
+                (initialMergeResult.matchedCount > 0 || initialMergeResult.addedCount > 0),
+              ));
+          let undoMetadata: (() => void) | undefined;
+          if (didUpdateSquad && onApplyExportMetadata) {
             const sumWages = (list: ReadonlyArray<{ wagePw?: number }>) =>
               list.reduce(
                 (sum, p) =>
@@ -704,11 +709,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               );
             const total =
               sumWages(initialMergeResult?.updatedSquad ?? []) || sumWages(parsed.parsedPlayers);
-            onApplyExportMetadata({
+            const rollback = onApplyExportMetadata({
               clubName: parsed.detectedClubName,
               detectedDate: validDetectedDate,
               weeklyWageTotal: total > 0 ? total : null,
             });
+            if (typeof rollback === 'function') {
+              undoMetadata = rollback;
+            }
+          }
+          if (didUpdateSquad && validDetectedDate && onUpdateSaveDate) {
+            onUpdateSaveDate(validDetectedDate);
           }
           if (parsed.parsedPlayers.length === 0) {
             const failureReason: SquadViewFailureReason =
@@ -755,16 +766,45 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                 : `${parsed.parsedPlayers.length} players`;
             const wageLabel = parsed.hasWagesSynced ? 'wages synced' : 'no wages';
             const countDesc = `${playerLabel} · ${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}`;
+            const attachedId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-            emitFeedback({
-              tone: 'success',
-              text: `Imported ${playerLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
-            });
+            if (initialMergeResult?.mode === 'replace') {
+              const replacedLabel =
+                initialMergeResult.replacedCount === 1
+                  ? '1 player'
+                  : `${initialMergeResult.replacedCount} players`;
+              const importedCount = initialMergeResult.addedCount || parsed.parsedPlayers.length;
+              const importedLabel = importedCount === 1 ? '1 player' : `${importedCount} players`;
+              feedback.undo(
+                `Replaced ${replacedLabel} with ${importedLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
+                () => {
+                  initialMergeResult.undo?.();
+                  undoMetadata?.();
+                  setAttachedFmFiles((prev) => prev.filter((item) => item.id !== attachedId));
+                },
+              );
+            } else if (initialMergeResult?.mode === 'merge') {
+              const updatedCount = initialMergeResult.matchedCount;
+              const addedCount = initialMergeResult.addedCount;
+              const mergeSummary =
+                addedCount > 0
+                  ? `Squad updated from ${file.name}: ${updatedCount} updated, ${addedCount} added (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`
+                  : `Updated ${updatedCount === 1 ? '1 player' : `${updatedCount} players`} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`;
+              emitFeedback({
+                tone: 'success',
+                text: mergeSummary,
+              });
+            } else {
+              emitFeedback({
+                tone: 'success',
+                text: `Imported ${playerLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
+              });
+            }
 
             setAttachedFmFiles((prev) => [
               ...prev,
               {
-                id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                id: attachedId,
                 name: file.name,
                 kind: 'FM_EXPORT',
                 badgeLabel: `${file.name} (${countDesc})`,

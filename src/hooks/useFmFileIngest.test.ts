@@ -1642,10 +1642,15 @@ test('R310: useFmFileIngest covers empty input, forceLocal/fastSyncOverride, mes
             wagePw: p.wagePw ?? 5000,
           })) as never,
           matchedCount: players.length,
+          addedCount: players.length,
+          replacedCount: 0,
+          mode: 'initial',
           changedPlayers: [],
         }),
         onUpdateSaveDate: (d) => updatedDates.push(d),
-        onApplyExportMetadata: (meta) => metadataUpdates.push(meta),
+        onApplyExportMetadata: (meta) => {
+          metadataUpdates.push(meta);
+        },
         setAttachedFmFiles: (updater) => {
           const next = typeof updater === 'function' ? updater(attached) : updater;
           attached.length = 0;
@@ -1918,4 +1923,226 @@ test('R388: server import that already fell back to browser_worker omits local f
     unsubscribe();
     __resetFeedbackBusForTests();
   }
+});
+
+test('R384: squad view merge reports exact updated and added counts in success toast', async () => {
+  const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter.ts');
+  const initialLines = [
+    'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin',
+    ...Array.from(
+      { length: 20 },
+      (_, idx) => `Squad Player ${idx + 1},M (C),KVV Zelzate,"£1,000 p/w",13,14,13,12`,
+    ),
+  ];
+  const initialCsv = new File([initialLines.join('\n')], 'initial-20.csv', { type: 'text/csv' });
+  const updatedLines = [
+    'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin',
+    ...Array.from(
+      { length: 20 },
+      (_, idx) => `Squad Player ${idx + 1},M (C),KVV Zelzate,"£1,100 p/w",13,14,13,12`,
+    ),
+    'New Signing 1,ST (C),KVV Zelzate,"£1,500 p/w",16,14,12,15',
+    'New Signing 2,D (C),KVV Zelzate,"£1,200 p/w",12,15,12,8',
+    'New Signing 3,GK,KVV Zelzate,"£900 p/w",10,13,11,5',
+  ];
+  const updatedCsv = new File([updatedLines.join('\n')], 'midseason-23.csv', { type: 'text/csv' });
+
+  let squad: Array<{ id: string; name: string; wagePw?: number }> = [];
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async (parsedPlayers) => {
+        const res = mergeParsedPlayersIntoSquad(squad as never, parsedPlayers);
+        if (res.matchedCount > 0 || res.addedCount > 0) {
+          squad = res.updatedSquad;
+        }
+        return res;
+      },
+      setAttachedFmFiles: () => {},
+    }),
+  );
+
+  try {
+    await ingest([initialCsv]);
+    await ingest([updatedCsv]);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+
+  assert.equal(squad.length, 23);
+  const mergeToast = feedbackMessages.at(-1);
+  assert.equal(mergeToast?.tone, 'success');
+  assert.match(mergeToast?.text ?? '', /20 updated, 3 added/);
+});
+
+test('R384: zero-overlap replacement emits 10s Undo toast and restores both squad and club metadata on click', async () => {
+  const { mergeParsedPlayersIntoSquad } = await import('../utils/fmFileImporter.ts');
+  const starterCsv = new File(
+    [
+      [
+        'Player,Position,Apps,Minutes,Rating,Goals,Age,Ability,Potential',
+        'Callum Mercer,GK,12,1080,7.14,0,26,3.5,4.0',
+        'Tomasz Kowalski,D (C),11 (1),1015,7.28,2,25,4.0,4.5',
+        'Matteo Conti,"AM (RL), ST (C)",10 (2),940,7.42,7,22,4.0,5.0',
+      ].join('\n'),
+    ],
+    'fm27-starter-squad-template.csv',
+    { type: 'text/csv' },
+  );
+  const realClubHtml = new File(
+    [
+      [
+        '<html><body><p>Date: 12/10/2027</p><table>',
+        '<tr><th>Name</th><th>Pos</th><th>Club</th><th>Wage p/w</th><th>Pac</th><th>Sta</th><th>Pas</th><th>Fin</th></tr>',
+        '<tr><td>Kobe Wouters</td><td>M (C)</td><td>KVV Zelzate</td><td>£1,200 p/w</td><td>13</td><td>15</td><td>14</td><td>11</td></tr>',
+        '<tr><td>Seppe Claes</td><td>D (C)</td><td>KVV Zelzate</td><td>£950 p/w</td><td>12</td><td>14</td><td>12</td><td>8</td></tr>',
+        '</table></body></html>',
+      ].join('\n'),
+    ],
+    'kvv-zelzate.html',
+    { type: 'text/html' },
+  );
+
+  let squad: Array<{ id: string; name: string; wagePw?: number }> = [];
+  let clubName: string | undefined = 'Starter FC';
+  let saveDate = '01/07/2027';
+  let wageSpend = '£3,000 p/w';
+  let attached: AttachedFmFile[] = [];
+
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async (parsedPlayers) => {
+        const previousSquad = squad.slice();
+        const res = mergeParsedPlayersIntoSquad(squad as never, parsedPlayers);
+        if (res.matchedCount > 0 || res.addedCount > 0) {
+          squad = res.updatedSquad;
+          return {
+            ...res,
+            previousSquad: previousSquad as never,
+            undo: () => {
+              squad = previousSquad;
+            },
+          };
+        }
+        return res;
+      },
+      onApplyExportMetadata: (meta) => {
+        const prev = { clubName, saveDate, wageSpend };
+        if (meta.clubName) clubName = meta.clubName;
+        if (meta.detectedDate) saveDate = meta.detectedDate;
+        if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
+          wageSpend = `£${meta.weeklyWageTotal} p/w`;
+        }
+        return () => {
+          clubName = prev.clubName;
+          saveDate = prev.saveDate;
+          wageSpend = prev.wageSpend;
+        };
+      },
+      onUpdateSaveDate: (nextDate) => {
+        saveDate = nextDate;
+      },
+      setAttachedFmFiles: (updater) => {
+        attached = typeof updater === 'function' ? updater(attached) : updater;
+      },
+    }),
+  );
+
+  try {
+    await ingest([starterCsv]);
+    assert.deepEqual(
+      squad.map((p) => p.name),
+      ['Callum Mercer', 'Tomasz Kowalski', 'Matteo Conti'],
+    );
+    assert.equal(clubName, 'Starter FC');
+    assert.equal(saveDate, '01/07/2027');
+    assert.equal(wageSpend, '£3,000 p/w');
+
+    await ingest([realClubHtml]);
+    assert.deepEqual(
+      squad.map((p) => p.name),
+      ['Kobe Wouters', 'Seppe Claes'],
+    );
+    assert.equal(clubName, 'KVV Zelzate');
+    assert.equal(saveDate, '12/10/2027');
+    assert.equal(wageSpend, '£2150 p/w');
+
+    const undoToast = feedbackMessages.at(-1);
+    assert.equal(undoToast?.tone, 'info');
+    assert.equal(undoToast?.durationMs, 10000);
+    assert.equal(undoToast?.action?.label, 'Undo');
+    assert.match(undoToast?.text ?? '', /Replaced 3 players with 2 players/);
+    assert.equal(attached.length, 2);
+
+    // Clicking Undo restores squad, clubName, saveDate, wageSpend, and removes the replaced export chip
+    await undoToast?.action?.run();
+    assert.deepEqual(
+      squad.map((p) => p.name),
+      ['Callum Mercer', 'Tomasz Kowalski', 'Matteo Conti'],
+    );
+    assert.equal(clubName, 'Starter FC');
+    assert.equal(saveDate, '01/07/2027');
+    assert.equal(wageSpend, '£3,000 p/w');
+    assert.equal(attached.length, 1);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});
+
+test('R384: 0-player squad view export leaves existing squad, clubName, saveDate, and wages untouched', async () => {
+  const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+  const dateUpdates: string[] = [];
+  const metaUpdates: unknown[] = [];
+  let bulkMergeCalls = 0;
+
+  const invalidDatedCsv = new File(
+    ['Club,Date,Competition\nKVV Zelzate,12/10/2027,League'],
+    'bad-export_2027-10-12.csv',
+    { type: 'text/csv' },
+  );
+
+  const feedbackMessages: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => feedbackMessages.push(msg));
+
+  const ingest = useFmFileIngest(
+    makeOptions(captured, {
+      onBulkMergePlayers: async () => {
+        bulkMergeCalls += 1;
+        return {
+          updatedSquad: [],
+          matchedCount: 0,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        };
+      },
+      onUpdateSaveDate: (d) => dateUpdates.push(d),
+      onApplyExportMetadata: (m) => {
+        metaUpdates.push(m);
+      },
+      setAttachedFmFiles: () => {},
+    }),
+  );
+
+  try {
+    await ingest([invalidDatedCsv]);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+
+  assert.equal(bulkMergeCalls, 0);
+  assert.deepEqual(dateUpdates, []);
+  assert.deepEqual(metaUpdates, []);
+  assert.equal(feedbackMessages.at(-1)?.tone, 'error');
 });

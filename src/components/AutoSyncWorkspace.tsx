@@ -263,7 +263,7 @@ interface AutoSyncWorkspaceProps {
     clubName: string | null;
     detectedDate: string | null;
     weeklyWageTotal: number | null;
-  }) => void;
+  }) => (() => void) | void;
   onAddMatch: (match: MatchLogEntry) => void;
   onApplyPlayerUpdates?: (updates: PlayerAutoUpdate[]) => void;
   onBulkMergePlayers?: (

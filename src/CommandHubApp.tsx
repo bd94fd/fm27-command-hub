@@ -691,29 +691,63 @@ export function CommandHubApp() {
       importedClubName,
     });
 
+  const exportMetadataStateRef = useRef({
+    clubName: importedClubName,
+    saveDate,
+    wageSpend,
+  });
+  exportMetadataStateRef.current = {
+    clubName: importedClubName,
+    saveDate,
+    wageSpend,
+  };
+
   const handleApplyExportMetadata = useCallback(
     (meta: {
       clubName: string | null;
       detectedDate: string | null;
       weeklyWageTotal: number | null;
-    }) => {
+    }): (() => void) => {
+      const previous = { ...exportMetadataStateRef.current };
+      let nextClubName = previous.clubName;
       if (meta.clubName) {
+        nextClubName = meta.clubName;
         setClubName(meta.clubName);
       } else if (!hydratedFmSave) {
+        nextClubName = previous.clubName || 'Imported Squad';
         setClubName((prev) => prev || 'Imported Squad');
       }
       const trimmedDetectedDate =
         typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
           ? meta.detectedDate.trim()
           : null;
+      let nextSaveDate = previous.saveDate;
       if (trimmedDetectedDate) {
+        nextSaveDate = trimmedDetectedDate;
         setSaveDate(trimmedDetectedDate);
       } else {
+        nextSaveDate =
+          !previous.saveDate || previous.saveDate === EMPTY_CLUB_META.saveDate
+            ? 'View Export'
+            : previous.saveDate;
         setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
       }
+      let nextWageSpend = previous.wageSpend;
       if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
-        setWageSpend(formatWeeklyWage(meta.weeklyWageTotal));
+        nextWageSpend = formatWeeklyWage(meta.weeklyWageTotal);
+        setWageSpend(nextWageSpend);
       }
+      exportMetadataStateRef.current = {
+        clubName: nextClubName,
+        saveDate: nextSaveDate,
+        wageSpend: nextWageSpend,
+      };
+      return () => {
+        exportMetadataStateRef.current = previous;
+        setClubName(previous.clubName);
+        setSaveDate(previous.saveDate);
+        setWageSpend(previous.wageSpend);
+      };
     },
     [hydratedFmSave, setClubName, setSaveDate, setWageSpend],
   );

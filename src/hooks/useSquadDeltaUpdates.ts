@@ -38,13 +38,24 @@ export function useSquadDeltaUpdates({
       isDemoMode: replacingDemo,
       onExitDemoForRealImport: clearDemo,
     } = depsRef.current;
+    const previousSquad = current.slice();
     const baseSquad = replacingDemo ? [] : current;
     const result = mergeParsedPlayersIntoSquad(baseSquad, parsedPlayers);
-    if (result.matchedCount > 0) {
+    if (result.matchedCount > 0 || result.addedCount > 0) {
       if (replacingDemo) {
         clearDemo?.();
+        depsRef.current.isDemoMode = false;
       }
+      depsRef.current.players = result.updatedSquad;
       update(result.updatedSquad);
+      return {
+        ...result,
+        previousSquad,
+        undo: () => {
+          depsRef.current.players = previousSquad;
+          depsRef.current.setPlayers(previousSquad);
+        },
+      };
     }
     return result;
   }, []);
