@@ -1,0 +1,660 @@
+#!/usr/bin/env node
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Deterministic seeded Chromium-over-CDP browser E2E gate for PR and release CI.
+ * Runs without any external `.fm` save file by seeding the built-in campaign
+ * fixture (`scripts/lib/campaign-seed.mjs`) into `localStorage` after bypassing
+ * the VitePWA service worker and HTTP cache.
+ *
+ * Walks both desktop (`1440x900`, fine pointer + hover) and mobile (`390x844`,
+ * coarse touch) viewports through:
+ *   1. Clean onboarding empty state + served bundle verification
+ *   2. Seeded campaign hydration (`Arsenal`, 14 players)
+ *   3. Navigation and rendering across all six top-level tabs
+ *   4. Interactive modal open/close (`PlayerDetailModal` on Squad)
+ *   5. Campaign backup export, browser wipe, restore, and reload persistence
+ *   6. Zero uncaught runtime errors, zero console errors, zero HTTP >= 400
+ *      errors, and zero `AppErrorBoundary` fallbacks
+ */
+
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import {
+  clickTab,
+  connect,
+  fetchJson,
+  SAVE_HYDRATED_MARKER_EXPR,
+  sleep,
+  startBrowser,
+  TAB_TARGETS,
+} from './lib/browser.mjs';
+import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
+
+const STATE_KEY = 'fm27_command_hub_state_v1';
+const EXPECTED_CLUB = 'Arsenal';
+const EXPECTED_PLAYERS = 14;
+
+const SEEDED_HYDRATED_EXPR = `(() => {
+  const base = Number(${SAVE_HYDRATED_MARKER_EXPR}) || 0;
+  if (base > 0) return base;
+  const text = ((document.querySelector('header')?.innerText || '') + ' ' + (document.querySelector('main')?.innerText || '')).replace(/\\s+/g, ' ');
+  if (text.includes(${JSON.stringify(EXPECTED_CLUB)}) && !/Awaiting \\.fm Save/i.test(text)) {
+    return 1;
+  }
+  return 0;
+})()`;
+
+const TABS = [
+  { label: 'Hub', expected: /Command Hub|Club KPIs|Arsenal|Analyst/i },
+  { label: 'Squad', expected: /Squad|David Raya|William Saliba|Bukayo Saka/i },
+  { label: 'Tactics', expected: /Tactics|4-3-3|Pitch|Formation|XI/i },
+  { label: 'Transfers', expected: /Transfer|Shortlist|Squad Audit|Contracts/i },
+  { label: 'Matches', expected: /Match|Chelsea|Inter Milan|Liverpool/i },
+  { label: 'Staff', expected: /Staff|Albert Stuivenberg|Nicolas Jover/i },
+];
+
+const PROFILES = {
+  desktop: {
+    name: 'desktop',
+    viewport: { width: 1440, height: 900 },
+    deviceScaleFactor: 1,
+    mobile: false,
+    touch: false,
+    userAgent: null,
+    mediaFeatures: [
+      { name: 'pointer', value: 'fine' },
+      { name: 'hover', value: 'hover' },
+      { name: 'any-pointer', value: 'fine' },
+      { name: 'any-hover', value: 'hover' },
+    ],
+  },
+  mobile: {
+    name: 'mobile',
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    mobile: true,
+    touch: true,
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    mediaFeatures: [
+      { name: 'pointer', value: 'coarse' },
+      { name: 'hover', value: 'none' },
+      { name: 'any-pointer', value: 'coarse' },
+      { name: 'any-hover', value: 'none' },
+    ],
+  },
+};
+
+function parseArgs(argv) {
+  const args = {
+    url: process.env.E2E_URL || 'http://127.0.0.1:12000',
+    cdp: process.env.CDP_URL || 'http://127.0.0.1:9222',
+    profiles: ['desktop', 'mobile'],
+    screenshotDir: null,
+    json: false,
+    help: false,
+  };
+  for (const raw of argv.slice(2)) {
+    const eq = raw.indexOf('=');
+    const key = eq === -1 ? raw : raw.slice(0, eq);
+    const value = eq === -1 ? undefined : raw.slice(eq + 1);
+    if (key === '--url' && value) args.url = value;
+    else if (key === '--cdp' && value) args.cdp = value;
+    else if (key === '--profile' && value) {
+      args.profiles = value === 'both' ? ['desktop', 'mobile'] : [value];
+    } else if (key === '--screenshot-dir' && value) args.screenshotDir = value;
+    else if (key === '--json') args.json = true;
+    else if (key === '--help' || key === '-h') args.help = true;
+    else throw new Error(`Unknown argument: ${raw}`);
+  }
+  return args;
+}
+
+async function currentBundle(url) {
+  try {
+    const response = await fetch(`${url.replace(/\/$/, '')}/`);
+    const html = await response.text();
+    return (html.match(/assets\/index-[A-Za-z0-9_-]+\.js/) || [null])[0];
+  } catch {
+    return null;
+  }
+}
+
+async function hasErrorBoundary(client) {
+  return Boolean(
+    await client.evaluate(`(() => {
+      const text = document.body?.innerText || '';
+      if (/encountered an unexpected data issue/i.test(text)) return true;
+      const alerts = [...document.querySelectorAll('[role="alert"]')];
+      return alerts.some((el) => /Reload View|Copy Error Report/i.test(el.innerText || ''));
+    })()`),
+  );
+}
+
+async function captureScreenshot(client, dir, filename) {
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const shot = await client.send('Page.captureScreenshot', { format: 'png' });
+  const data = shot.result?.data;
+  if (data) {
+    writeFileSync(join(dir, filename), Buffer.from(data, 'base64'));
+  }
+}
+
+async function resetBrowserState(client, url) {
+  await client.navigate(url, 1200);
+  await client
+    .evaluate(
+      `(async () => {
+        try { localStorage.clear(); sessionStorage.clear(); } catch {}
+        try {
+          const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
+          await Promise.all(regs.map((r) => r.unregister()));
+        } catch {}
+        try {
+          const keys = (await caches?.keys?.()) ?? [];
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        } catch {}
+        try {
+          const dbs = (await indexedDB.databases?.()) ?? [];
+          await Promise.all(
+            dbs.map(
+              (dbInfo) =>
+                new Promise((done) => {
+                  const req = indexedDB.open(dbInfo.name);
+                  req.onerror = req.onblocked = () => done();
+                  req.onsuccess = () => {
+                    const db = req.result;
+                    const stores = [...db.objectStoreNames];
+                    if (stores.length === 0) {
+                      db.close();
+                      done();
+                      return;
+                    }
+                    const tx = db.transaction(stores, 'readwrite');
+                    for (const store of stores) tx.objectStore(store).clear();
+                    tx.oncomplete = tx.onerror = tx.onabort = () => {
+                      db.close();
+                      done();
+                    };
+                  };
+                }),
+            ),
+          );
+        } catch {}
+        return true;
+      })()`,
+    )
+    .catch(() => null);
+  await client.send('Page.reload', { ignoreCache: true });
+  await client.waitFor(`Boolean(document.querySelector('main[data-active-tab]'))`, {
+    timeout: 20000,
+    interval: 250,
+    label: 'app shell after reset',
+  });
+  await sleep(600);
+}
+
+async function readHydratedSummary(client) {
+  return client.evaluate(`(() => {
+    const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+    const headerText = (document.querySelector('header')?.innerText || '').replace(/\\s+/g, ' ');
+    let stored = null;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(${JSON.stringify(STATE_KEY)}) || 'null');
+      if (parsed) {
+        stored = {
+          clubName: parsed.clubName || parsed.hydratedFmSave?.clubName || null,
+          players: Array.isArray(parsed.players) ? parsed.players.length : 0,
+          matches: Array.isArray(parsed.matches) ? parsed.matches.length : 0,
+          staff: Array.isArray(parsed.staff) ? parsed.staff.length : 0,
+        };
+      }
+    } catch {}
+    return {
+      hydratedMarker: Number(${SEEDED_HYDRATED_EXPR}) || 0,
+      hasClubText: ${JSON.stringify(EXPECTED_CLUB)} && (mainText.includes(${JSON.stringify(EXPECTED_CLUB)}) || headerText.includes(${JSON.stringify(EXPECTED_CLUB)})),
+      stored,
+    };
+  })()`);
+}
+
+async function waitForDownload(downloadDir, { timeout = 30000 } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const files = existsSync(downloadDir)
+      ? readdirSync(downloadDir).filter((file) => file.endsWith('.json'))
+      : [];
+    if (files.length > 0) {
+      const fullPath = join(downloadDir, files[0]);
+      if (statSync(fullPath).size > 512) return fullPath;
+    }
+    await sleep(300);
+  }
+  throw new Error(`No backup JSON download appeared in ${downloadDir}`);
+}
+
+async function runProfile(client, profile, args, seedJson, bundleName, results) {
+  const started = Date.now();
+  const consoleBaseline = client.consoleErrors.length;
+  const httpBaseline = client.httpErrors.length;
+  const downloadDir = mkdtempSync(join(tmpdir(), `fm27-e2e-${profile.name}-`));
+
+  const check = (name, ok, detail = '') => {
+    results.push({ profile: profile.name, name, ok, detail });
+    const mark = ok ? 'ok  ' : 'FAIL';
+    console.log(`  ${mark} ${name}${detail ? ` — ${detail}` : ''}`);
+    return ok;
+  };
+
+  try {
+    await client.send('Browser.setDownloadBehavior', {
+      behavior: 'allow',
+      downloadPath: downloadDir,
+      eventsEnabled: true,
+    });
+    await client.send('Network.setBypassServiceWorker', { bypass: true });
+    await client.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await client.send('Emulation.setDeviceMetricsOverride', {
+      width: profile.viewport.width,
+      height: profile.viewport.height,
+      deviceScaleFactor: profile.deviceScaleFactor,
+      mobile: profile.mobile,
+    });
+    await client.send('Emulation.setEmulatedMedia', { features: profile.mediaFeatures });
+    await client.send('Emulation.setTouchEmulationEnabled', {
+      enabled: profile.touch,
+      maxTouchPoints: profile.touch ? 5 : 0,
+    });
+    if (profile.userAgent) {
+      await client.send('Emulation.setUserAgentOverride', { userAgent: profile.userAgent });
+    }
+
+    // 1. Onboarding empty state
+    await resetBrowserState(client, args.url);
+    const onboarding = await client.evaluate(`(() => {
+      const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
+      const scripts = [...document.querySelectorAll('script[src]')].map((s) => s.getAttribute('src')).join(' ');
+      return {
+        hasShell: Boolean(document.querySelector('main[data-active-tab]')),
+        alreadyHydrated: Boolean(${SAVE_HYDRATED_MARKER_EXPR}),
+        mentionsImport: /Start with your save file|\\.fm|Import|Squad View/i.test(text),
+        scripts,
+      };
+    })()`);
+    const onboardingBoundary = await hasErrorBoundary(client);
+    check(
+      'onboarding empty state renders cleanly without hydrated save',
+      Boolean(
+        onboarding?.hasShell &&
+        !onboarding.alreadyHydrated &&
+        onboarding.mentionsImport &&
+        !onboardingBoundary,
+      ),
+      onboardingBoundary ? 'AppErrorBoundary rendered' : '',
+    );
+    if (bundleName) {
+      check(
+        'browser loaded current production bundle',
+        Boolean(onboarding?.scripts && onboarding.scripts.includes(bundleName)),
+        bundleName,
+      );
+    }
+
+    // 2. Seed deterministic campaign state and hydrate
+    await client.evaluate(
+      `localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)}); true;`,
+    );
+    await client.send('Page.reload', { ignoreCache: true });
+    await client.waitFor(SEEDED_HYDRATED_EXPR, {
+      timeout: 20000,
+      interval: 300,
+      label: 'seeded campaign hydration',
+    });
+    await sleep(600);
+    const hydrated = await readHydratedSummary(client);
+    const hydratedBoundary = await hasErrorBoundary(client);
+    check(
+      'seeded campaign hydrates Arsenal with 14 players',
+      Boolean(
+        hydrated.hydratedMarker > 0 &&
+        hydrated.hasClubText &&
+        hydrated.stored?.clubName === EXPECTED_CLUB &&
+        hydrated.stored?.players === EXPECTED_PLAYERS &&
+        !hydratedBoundary,
+      ),
+      `${hydrated.stored?.clubName || 'none'} · ${hydrated.stored?.players || 0} players`,
+    );
+    await captureScreenshot(client, args.screenshotDir, `e2e-${profile.name}-hub.png`);
+
+    // 3. Navigate all six top-level tabs
+    for (const tab of TABS) {
+      const opened = await clickTab(client.evaluate, sleep, tab.label);
+      if (!opened) {
+        check(`tab ${tab.label} opens and renders`, false, 'clickTab returned false');
+        continue;
+      }
+      const tabState = await client.evaluate(`(() => {
+        const main = document.querySelector('main[data-active-tab]');
+        const text = (main?.innerText || '').replace(/\\s+/g, ' ').trim();
+        return {
+          activeTab: main?.getAttribute('data-active-tab') || null,
+          textLen: text.length,
+          text,
+        };
+      })()`);
+      const boundary = await hasErrorBoundary(client);
+      const expectedTabKey = TAB_TARGETS[tab.label].tab;
+      const ok = Boolean(
+        tabState.activeTab === expectedTabKey &&
+        tabState.textLen > 120 &&
+        tab.expected.test(tabState.text) &&
+        !boundary,
+      );
+      check(
+        `tab ${tab.label} opens and renders`,
+        ok,
+        boundary
+          ? 'AppErrorBoundary rendered'
+          : `${tabState.activeTab} · ${tabState.textLen} chars`,
+      );
+    }
+
+    // 4. Interactive modal flow: open PlayerDetailModal on Squad and close with Escape
+    const onSquad = await clickTab(client.evaluate, sleep, 'Squad');
+    let modalOpened = false;
+    let modalClosed = false;
+    let modalDetail = '';
+    if (onSquad) {
+      await sleep(400);
+      const clickedPlayer = await client.evaluate(`(() => {
+        const scope = document.querySelector('main') || document;
+        const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
+        const target = buttons.find((b) => /David Raya|William Saliba|Bukayo Saka/i.test(b.textContent || ''));
+        if (target) {
+          target.click();
+          return target.textContent.trim().slice(0, 40);
+        }
+        const rows = [...scope.querySelectorAll('tr, [role="button"]')].filter((el) => el.getClientRects().length > 0);
+        const row = rows.find((el) => /David Raya|William Saliba|Bukayo Saka/i.test(el.textContent || ''));
+        if (row) {
+          row.click();
+          return (row.textContent || '').trim().slice(0, 40);
+        }
+        return '';
+      })()`);
+      if (clickedPlayer) {
+        modalOpened = Boolean(
+          await client
+            .waitFor(
+              `(() => {
+                const dialog = document.querySelector('[role="dialog"]');
+                return Boolean(dialog && /David Raya|William Saliba|Bukayo Saka/i.test(dialog.innerText || ''));
+              })()`,
+              { timeout: 10000, interval: 200, label: 'PlayerDetailModal dialog' },
+            )
+            .catch(() => false),
+        );
+        const modalBoundary = await hasErrorBoundary(client);
+        if (modalBoundary) modalOpened = false;
+        if (modalOpened) {
+          await captureScreenshot(
+            client,
+            args.screenshotDir,
+            `e2e-${profile.name}-player-modal.png`,
+          );
+          await client.pressEscape();
+          await sleep(350);
+          modalClosed = Boolean(
+            await client.evaluate(`!document.querySelector('[role="dialog"]')`),
+          );
+          if (!modalClosed) {
+            await client.evaluate(`(() => {
+              const closeBtn = document.querySelector('[role="dialog"] button[aria-label*="Close"], [role="dialog"] button[aria-label*="close"]');
+              if (closeBtn) closeBtn.click();
+            })()`);
+            await sleep(300);
+            modalClosed = Boolean(
+              await client.evaluate(`!document.querySelector('[role="dialog"]')`),
+            );
+          }
+        }
+        modalDetail = clickedPlayer;
+      } else {
+        modalDetail = 'no clickable player row found';
+      }
+    } else {
+      modalDetail = 'could not return to Squad tab';
+    }
+    check(
+      'PlayerDetailModal opens and closes cleanly',
+      modalOpened && modalClosed,
+      `${modalDetail} (opened=${modalOpened}, closed=${modalClosed})`,
+    );
+
+    // 5. Backup export, wipe, restore, and reload persistence
+    await clickTab(client.evaluate, sleep, 'Hub');
+    const exportMode = await client.evaluate(`(() => {
+      const direct = [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'),
+      );
+      if (direct) {
+        direct.click();
+        return 'direct';
+      }
+      const moreActions = document.querySelector('button[aria-label="More actions"]');
+      if (moreActions && moreActions.getClientRects().length > 0) {
+        moreActions.click();
+        return 'opened-desktop-menu';
+      }
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        return 'opened-sheet';
+      }
+      return '';
+    })()`);
+    let exported = exportMode === 'direct';
+    if (exportMode === 'opened-desktop-menu') {
+      await sleep(250);
+      exported = Boolean(
+        await client.evaluate(`(() => {
+          const menu = document.getElementById('desktop-header-overflow-menu');
+          if (!menu) return false;
+          const btn = [...menu.querySelectorAll('button')].find(
+            (b) => (b.getAttribute('aria-label') || '').includes('Export campaign snapshot') || /Backup/i.test(b.textContent || ''),
+          );
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+    } else if (exportMode === 'opened-sheet') {
+      await sleep(400);
+      exported = Boolean(
+        await client.evaluate(`(() => {
+          const sheet = document.getElementById('mobile-more-sheet');
+          if (!sheet) return false;
+          const btn = [...sheet.querySelectorAll('button')].find((b) => /Export JSON Backup|Backup/i.test(b.textContent || ''));
+          if (!btn) return false;
+          btn.click();
+          return true;
+        })()`),
+      );
+    }
+    let backupPath = null;
+    let backupValid = false;
+    if (exported) {
+      try {
+        backupPath = await waitForDownload(downloadDir);
+        const parsed = JSON.parse(readFileSync(backupPath, 'utf8'));
+        const playerCount = Array.isArray(parsed?.players) ? parsed.players.length : 0;
+        backupValid = playerCount === EXPECTED_PLAYERS;
+        check(
+          'campaign backup exports valid JSON snapshot',
+          backupValid,
+          `${basename(backupPath)} · ${playerCount} players`,
+        );
+      } catch (error) {
+        check('campaign backup exports valid JSON snapshot', false, error.message);
+      }
+    } else {
+      check('campaign backup exports valid JSON snapshot', false, 'Backup control not found');
+    }
+
+    if (backupPath && backupValid) {
+      await resetBrowserState(client, args.url);
+      const cleared = await client.evaluate(`!Boolean(${SAVE_HYDRATED_MARKER_EXPR})`);
+      check('wiping storage returns to empty onboarding state', cleared);
+
+      await client.setFileInput('input[accept=".json"]', backupPath);
+      const restored = await client
+        .waitFor(
+          `Boolean(${SEEDED_HYDRATED_EXPR}) && /Restored campaign snapshot/i.test(document.body.innerText || '')`,
+          { timeout: 20000, interval: 300, label: 'backup restore hydration' },
+        )
+        .catch(() => false);
+      await sleep(500);
+      const afterRestore = await readHydratedSummary(client);
+      const restoreBoundary = await hasErrorBoundary(client);
+      check(
+        'restoring backup rehydrates campaign state',
+        Boolean(
+          restored &&
+          afterRestore.stored?.players === EXPECTED_PLAYERS &&
+          afterRestore.stored?.clubName === EXPECTED_CLUB &&
+          !restoreBoundary,
+        ),
+        `${afterRestore.stored?.clubName || 'none'} · ${afterRestore.stored?.players || 0} players`,
+      );
+
+      // Wait briefly for debounced persistence, then reload
+      await sleep(800);
+      await client.send('Page.reload', { ignoreCache: true });
+      await client.waitFor(SEEDED_HYDRATED_EXPR, {
+        timeout: 20000,
+        interval: 300,
+        label: 'post-reload persistence',
+      });
+      await sleep(500);
+      const afterReload = await readHydratedSummary(client);
+      const reloadBoundary = await hasErrorBoundary(client);
+      check(
+        'restored campaign persists across full page reload',
+        Boolean(
+          afterReload.hydratedMarker > 0 &&
+          afterReload.stored?.players === EXPECTED_PLAYERS &&
+          afterReload.stored?.clubName === EXPECTED_CLUB &&
+          !reloadBoundary,
+        ),
+        `${afterReload.stored?.clubName || 'none'} · ${afterReload.stored?.players || 0} players`,
+      );
+    } else {
+      check('wiping storage returns to empty onboarding state', false, 'skipped — no backup file');
+      check('restoring backup rehydrates campaign state', false, 'skipped — no backup file');
+      check(
+        'restored campaign persists across full page reload',
+        false,
+        'skipped — no backup file',
+      );
+    }
+
+    // 6. Zero console/runtime errors and zero HTTP >= 400 errors
+    const newConsoleErrors = client.consoleErrors.slice(consoleBaseline);
+    const newHttpErrors = client.httpErrors.slice(httpBaseline);
+    check(
+      'zero uncaught runtime or console errors',
+      newConsoleErrors.length === 0,
+      newConsoleErrors.slice(0, 3).join(' | '),
+    );
+    check(
+      'zero HTTP >= 400 errors',
+      newHttpErrors.length === 0,
+      newHttpErrors.slice(0, 3).join(' | '),
+    );
+  } finally {
+    try {
+      rmSync(downloadDir, { recursive: true, force: true });
+    } catch {
+      // Best-effort temp cleanup
+    }
+  }
+
+  console.log(`  done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+}
+
+async function main() {
+  const args = parseArgs(process.argv);
+  if (args.help) {
+    console.log(
+      'Usage: npm run e2e:seeded -- [--url=http://127.0.0.1:12000] [--cdp=http://127.0.0.1:9222] [--profile=desktop|mobile|both] [--screenshot-dir=/tmp/shots] [--json]',
+    );
+    return;
+  }
+
+  const seedJson = buildBuiltinCampaignSeed();
+  const bundleName = await currentBundle(args.url);
+  if (!bundleName) {
+    throw new Error(`Could not reach app at ${args.url}. Start the production server first.`);
+  }
+
+  let stopBrowser = () => {};
+  try {
+    await fetchJson(`${args.cdp}/json/version`);
+  } catch {
+    stopBrowser = await startBrowser(args.cdp);
+  }
+
+  const results = [];
+  const client = await connect(args.cdp);
+  try {
+    await client.send('Page.enable');
+    await client.send('Runtime.enable');
+    await client.send('Network.enable');
+    await client.send('DOM.enable');
+
+    for (const name of args.profiles) {
+      const profile = PROFILES[name];
+      if (!profile) throw new Error(`Unknown profile: ${name}`);
+      console.log(`\n${profile.name} (${profile.viewport.width}x${profile.viewport.height})`);
+      await runProfile(client, profile, args, seedJson, bundleName, results);
+    }
+  } finally {
+    client.close();
+    stopBrowser();
+  }
+
+  const failures = results.filter((entry) => !entry.ok);
+  if (args.json) {
+    console.log(JSON.stringify({ url: args.url, bundle: bundleName, results }, null, 2));
+  }
+  console.log('');
+  if (failures.length === 0) {
+    console.log(
+      `PASS: ${results.length} seeded E2E checks clean across ${args.profiles.join(', ')}`,
+    );
+    process.exit(0);
+  }
+  console.error(`FAIL: ${failures.length} of ${results.length} seeded E2E checks failed`);
+  for (const failure of failures) {
+    console.error(`  - [${failure.profile}] ${failure.name}: ${failure.detail}`);
+  }
+  process.exit(1);
+}
+
+main().catch((error) => {
+  console.error(error?.message || String(error));
+  process.exit(1);
+});

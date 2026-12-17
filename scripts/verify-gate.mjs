@@ -31,8 +31,10 @@ function parseArgs(argv) {
     else if (key === '--help' || key === '-h') args.help = true;
     else throw new Error(`Unknown argument: ${raw}`);
   }
-  if (!['none', 'ui', 'save', 'all'].includes(args.browser)) {
-    throw new Error(`Invalid --browser=${args.browser} (expected none, ui, save, or all)`);
+  if (!['none', 'browser-e2e', 'ui', 'save', 'all'].includes(args.browser)) {
+    throw new Error(
+      `Invalid --browser=${args.browser} (expected none, browser-e2e, ui, save, or all)`,
+    );
   }
   return args;
 }
@@ -193,7 +195,7 @@ async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
     console.log(
-      'Usage: npm run verify:gate [-- --browser=none|ui|save|all] [--save=.agents_tmp/uploads/auto_save.fm]',
+      'Usage: npm run verify:gate [-- --browser=none|browser-e2e|ui|save|all] [--save=.agents_tmp/uploads/auto_save.fm]',
     );
     return;
   }
@@ -205,6 +207,9 @@ async function main() {
 
   const savePath = findSavePath(args.save);
   const browserSteps = [];
+  if (args.browser === 'browser-e2e' || args.browser === 'all') {
+    browserSteps.push({ label: 'e2e:seeded', args: ['run', 'e2e:seeded'] });
+  }
   if (args.browser === 'ui' || args.browser === 'all') {
     browserSteps.push({ label: 'ui:audit', args: ['run', 'ui:audit'] });
     browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
