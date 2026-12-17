@@ -305,7 +305,7 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         from fmsave._layouts import fm27_27_1_0
         from fmsave._save import GAME_DB_SECTION
 
-        unverified_build = next(iter(fm27_27_1_0.KNOWN_BUILDS))
+        unverified_build = next(iter(fm27_27_1_0.KNOWN_BUILDS), fm27_27_1_0.BUILD)
         fallbacks = self._capture_fallbacks()
         game_db, ci, spans = _build_synthetic_facilities_game_db(
             unverified_build,

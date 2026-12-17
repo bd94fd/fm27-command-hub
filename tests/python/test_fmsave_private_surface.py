@@ -299,9 +299,14 @@ class TestFmsavePrivateSurface(unittest.TestCase):
             f"Stale={sorted(expected_keys - discovered_keys)}",
         )
 
-        # Verify positional param count and keyword-only arguments for every single one.
+        # Verify positional param count, keyword-only arguments, and pristine fmsave.* ownership for every single one.
         for key, (expected_pos, expected_kwonly) in sorted(EXPECTED_PRIVATE_CALLABLE_CONTRACTS.items()):
             fn = discovered[key]
+            fn_module = getattr(fn, "__module__", "")
+            self.assertTrue(
+                fn_module.startswith("fmsave."),
+                f"{key[0]}.{key[1]} was mutated before contract inspection (module={fn_module!r})",
+            )
             actual_pos = len(_positional_params(fn))
             actual_kwonly = tuple(sorted(_keyword_only_names(fn)))
             self.assertEqual(
@@ -315,18 +320,29 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                 f"{key[0]}.{key[1]} keyword-only params changed: {inspect.signature(fn)}",
             )
 
-        # Layout patcher monkey-patched callables (accessed via module attribute)
-        def _accepts_kwarg(fn: Any, kw_name: str) -> bool:
-            params = inspect.signature(fn).parameters.values()
-            return kw_name in _keyword_only_names(fn) or any(
-                p.kind is inspect.Parameter.VAR_KEYWORD for p in params
+        # Layout patcher monkey-patched callables must still be pristine upstream fmsave.* callables
+        # before apply_fmsave_runtime_patches() runs (no **kwargs wrapper masking upstream signatures).
+        pristine_patched_targets = (
+            ("fmsave.readers.tactics._read_selection_part", tactics_reader._read_selection_part),
+            ("fmsave.readers.squad_planner._planner_start", planner_reader._planner_start),
+            ("fmsave.readers.squad_planner.read_planner_selectors", planner_reader.read_planner_selectors),
+            ("fmsave.readers.managed._summary_links", managed_reader._summary_links),
+            ("fmsave.readers.managed.scouting_budget", managed_reader.scouting_budget),
+            ("fmsave.readers.clubs.find_club_layouts", clubs_reader.find_club_layouts),
+            ("fmsave._layouts._build_modules", layouts_mod._build_modules),
+        )
+        for label, fn in pristine_patched_targets:
+            fn_module = getattr(fn, "__module__", "")
+            self.assertTrue(
+                fn_module.startswith("fmsave."),
+                f"{label} must belong to an fmsave.* module before patching (got {fn_module!r})",
             )
 
         self.assertEqual(len(_positional_params(tactics_reader._read_selection_part)), 5)
         self.assertEqual(len(_positional_params(planner_reader._planner_start)), 4)
-        self.assertTrue(_accepts_kwarg(planner_reader._planner_start, "first_multiplayer"))
+        self.assertIn("first_multiplayer", _keyword_only_names(planner_reader._planner_start))
         self.assertEqual(len(_positional_params(planner_reader.read_planner_selectors)), 5)
-        self.assertTrue(_accepts_kwarg(planner_reader.read_planner_selectors, "allow_absent"))
+        self.assertIn("allow_absent", _keyword_only_names(planner_reader.read_planner_selectors))
         self.assertEqual(len(_positional_params(managed_reader._summary_links)), 3)
         self.assertEqual(len(_positional_params(managed_reader.scouting_budget)), 2)
         self.assertEqual(len(_positional_params(clubs_reader.find_club_layouts)), 2)

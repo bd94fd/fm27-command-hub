@@ -251,12 +251,17 @@ async function main() {
   runSyncStep(
     ++step,
     totalSteps,
-    'python unit tests',
+    'python unit tests + coverage',
     pythonBin,
-    ['-m', 'unittest', 'discover', '-s', 'tests/python'],
+    ['scripts/run-python-tests.py'],
     (out, err) => {
-      const m = (out + '\n' + err).match(/Ran \d+ tests in [\d.]+s[\s\S]*$/m);
-      return m ? m[0].replace(/\s+/g, ' ').trim() : 'ok';
+      const m = (out + '\n' + err).match(/Ran \d+ tests in [\d.]+s(?:\s+OK(?:\s*\([^)]*\))?)?/);
+      const cov = out
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .find((line) => line.startsWith('Python coverage'));
+      const parts = [m ? m[0].replace(/\s+/g, ' ').trim() : '', cov || ''].filter(Boolean);
+      return parts.join(' | ') || 'ok';
     },
   );
   runSyncStep(++step, totalSteps, 'lint (tsc + oxlint)', 'npm', ['run', 'lint'], (out) =>
