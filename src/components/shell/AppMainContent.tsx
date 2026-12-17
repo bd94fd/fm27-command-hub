@@ -36,6 +36,7 @@ import type {
   PersistedCustomSlot,
   PersistedCustomSlotsByShape,
   PersistedImportedTrainingSchedule,
+  PresetTeamInstructions,
 } from '../../services/fmStorage';
 import type { DeepJourneyReport } from '../../services/saveCache';
 import type { BackgroundSyncStatus } from './backgroundSync';
@@ -195,6 +196,10 @@ export interface AppMainContentProps {
   onSelectTacticPreset?: (presetId: string) => void;
   onRenameTacticPreset?: (presetId: string, name: string) => void;
   onDuplicateTacticPreset?: (presetId: string) => void;
+  onUpdateTacticPresetInstructions?: (
+    presetId: string,
+    update: { mentality?: string; teamInstructions?: PresetTeamInstructions },
+  ) => void;
   onOpenShareTactics?: () => void;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onChangeApplyToAnalystOnly: (value: boolean) => void;
@@ -295,6 +300,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onSelectTacticPreset,
     onRenameTacticPreset,
     onDuplicateTacticPreset,
+    onUpdateTacticPresetInstructions,
     onOpenShareTactics,
     onChangeImportedTrainingSchedule,
     onChangeApplyToAnalystOnly,
@@ -418,6 +424,35 @@ export function AppMainContent(props: AppMainContentProps) {
       decodedMentoring,
     ],
   );
+
+  const hydratedRecruitmentTargets =
+    hydratedFmSave?.recruitmentTargets ??
+    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+    EMPTY_ARRAY;
+
+  const shortlistOverlayTargets = useMemo<RecruitmentTarget[]>(() => {
+    if (trackedTargets.length === 0) {
+      return hydratedRecruitmentTargets;
+    }
+    if (hydratedRecruitmentTargets.length === 0) {
+      return trackedTargets;
+    }
+    const seen = new Set<number>();
+    const merged: RecruitmentTarget[] = [];
+    for (const target of trackedTargets) {
+      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
+        seen.add(target.uid);
+        merged.push(target);
+      }
+    }
+    for (const target of hydratedRecruitmentTargets) {
+      if (typeof target.uid === 'number' && !seen.has(target.uid)) {
+        seen.add(target.uid);
+        merged.push(target);
+      }
+    }
+    return merged;
+  }, [hydratedRecruitmentTargets, trackedTargets]);
 
   return (
     <main
@@ -567,6 +602,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onSelectTacticPreset={onSelectTacticPreset}
                 onRenameTacticPreset={onRenameTacticPreset}
                 onDuplicateTacticPreset={onDuplicateTacticPreset}
+                onUpdateTacticPresetInstructions={onUpdateTacticPresetInstructions}
                 onOpenShareTactics={onOpenShareTactics}
                 applyToAnalystOnly={applyToAnalystOnly}
                 initialSubTab={tacticsSubTab}
@@ -617,6 +653,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 shortlists={shortlists}
                 onCreateShortlist={onCreateShortlist}
                 onAddPlayersToShortlist={onAddPlayersToShortlist}
+                recruitmentTargets={shortlistOverlayTargets}
                 snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>

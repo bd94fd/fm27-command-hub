@@ -162,6 +162,7 @@ test('R263: vite.config.ts aligns all three runtime decoder caches to a 30-day T
   assert.match(runtimeAssetsBlock[0], /maxEntries:\s*16/);
   assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm-save-worker\.js'/);
   assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm-save-mapper\.py'/);
+  assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm_fmsave_adapter\.py'/);
   assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm_layout_patcher\.py'/);
 
   const swPath = path.join(repoRoot, 'dist', 'sw.js');
@@ -306,9 +307,11 @@ test('R263: purgeStaleDecoderRuntimeCache removes outdated ?v= decoder scripts w
   const entries = [
     { url: `https://example.com/fm-save-worker.js?v=50` },
     { url: `https://example.com/fm-save-mapper.py?v=58` },
+    { url: `https://example.com/fm_fmsave_adapter.py?v=58` },
     { url: `https://example.com/fm_layout_patcher.py?v=58` },
     { url: `https://example.com/fm-save-worker.js${WORKER_CACHE_BUSTER}` },
     { url: `https://example.com/fm-save-mapper.py${WORKER_CACHE_BUSTER}` },
+    { url: `https://example.com/fm_fmsave_adapter.py${WORKER_CACHE_BUSTER}` },
     { url: `https://example.com/other-asset.js?v=1` },
   ];
 
@@ -329,10 +332,11 @@ test('R263: purgeStaleDecoderRuntimeCache removes outdated ?v= decoder scripts w
     async () => {
       const removed = await purgeStaleDecoderRuntimeCache(WORKER_CACHE_BUSTER);
       assert.equal(openedCacheName, FM_RUNTIME_ASSETS_CACHE_NAME);
-      assert.equal(removed, 3);
+      assert.equal(removed, 4);
       assert.deepEqual(deletedUrls, [
         'https://example.com/fm-save-worker.js?v=50',
         'https://example.com/fm-save-mapper.py?v=58',
+        'https://example.com/fm_fmsave_adapter.py?v=58',
         'https://example.com/fm_layout_patcher.py?v=58',
       ]);
     },

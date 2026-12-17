@@ -14,6 +14,7 @@ import type {
   ClubGovernanceState,
   DivisionBenchmarks,
   LastMatchTacticBlueprint,
+  RecruitmentTarget,
   SquadPlannerSlot,
 } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -97,6 +98,7 @@ const SquadProgressionView = lazy(() =>
 
 const EMPTY_PROGRESSION_ARCHIVE: ProgressionSnapshot[] = [];
 const EMPTY_TRANSFER_VERDICT_MAP = new Map<string, TransferActionVerdict>();
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
 
 interface SquadAnalyticsTableProps {
   onRequestImport?: () => void;
@@ -126,6 +128,7 @@ interface SquadAnalyticsTableProps {
     initialPlayerIds?: readonly string[],
   ) => void;
   onAddPlayersToShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
+  recruitmentTargets?: RecruitmentTarget[];
   snapshotResetNonce?: number;
 }
 
@@ -136,6 +139,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   shortlists = [],
   onCreateShortlist,
   onAddPlayersToShortlist,
+  recruitmentTargets = EMPTY_RECRUITMENT_TARGETS,
   snapshotResetNonce = 0,
   players,
   matches = [],
@@ -702,6 +706,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
                 setRadarPlayerId={setRadarPlayerId}
                 squadTransferAudit={squadTransferAudit}
                 transferVerdictById={transferVerdictById}
+                recruitmentTargets={recruitmentTargets}
               />
             </Suspense>
           ) : viewMode === 'compare' ? (

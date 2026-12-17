@@ -42,6 +42,7 @@ const NO_CACHE_STATIC_FILES = new Set([
   'registerSW.js',
   'fm-save-worker.js',
   'fm-save-mapper.py',
+  'fm_fmsave_adapter.py',
   'fm_layout_patcher.py',
   'manifest.json',
 ]);

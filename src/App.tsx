@@ -195,6 +195,7 @@ function CommandHubApp() {
     selectTacticPreset,
     renameTacticPreset,
     duplicateTacticPreset,
+    updateTacticPresetInstructions,
     setImportedTrainingSchedule,
     setApplyToAnalystOnly,
   } = campaignOwner;
@@ -1016,6 +1017,7 @@ function CommandHubApp() {
             onSelectTacticPreset={selectTacticPreset}
             onRenameTacticPreset={renameTacticPreset}
             onDuplicateTacticPreset={duplicateTacticPreset}
+            onUpdateTacticPresetInstructions={updateTacticPresetInstructions}
             onOpenShareTactics={handleOpenShareTactics}
             onChangeImportedTrainingSchedule={setImportedTrainingSchedule}
             onChangeApplyToAnalystOnly={setApplyToAnalystOnly}

@@ -75,7 +75,7 @@ The `real-save-regression` job is opt-in because a hosted runner does not have t
 - `FM27_REAL_SAVE_DIR`: the absolute save directory on the runner.
 - `FM27_REAL_SAVE_RUNNER`: the runner label that has that directory.
 
-The job installs the pinned fmsave version, sets `FM27_REAL_SAVE_REQUIRED=1`, and runs the same test. When either variable is unset, the job is skipped. This keeps the repository free of save data and avoids a false green from an empty corpus.
+To prevent untrusted pull requests (including fork PRs, which still receive repository `vars.*` in GitHub Actions) from executing PR-controlled code on the self-hosted runner, `real-save-regression` skips `pull_request` events and runs only on trusted `push` events to `main` (`github.event_name == 'push'`). The job installs the pinned fmsave version, sets `FM27_REAL_SAVE_REQUIRED=1`, and runs the same test. When either variable is unset, the job is skipped. This keeps the repository free of save data, protects the self-hosted runner boundary, and avoids a false green from an empty corpus.
 
 ## Privacy and failure output
 

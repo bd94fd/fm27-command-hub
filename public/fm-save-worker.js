@@ -10,6 +10,8 @@ const PYODIDE_VERSION = '314.0.8';
 const FMSAVE_VERSION = '0.18.6';
 const FMSAVE_WHEEL_URL =
   'https://files.pythonhosted.org/packages/c4/22/932ec7940b3928ae9d37ec6b804e325b7304515bf48baba18be199f4888d/fmsave-0.18.6-py3-none-any.whl';
+const FMSAVE_WHEEL_SHA256 =
+  '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -21,6 +23,37 @@ let bootPromise = null;
 let mapperModule = null;
 
 const yieldTick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function computeSha256Hex(bytes) {
+  if (typeof crypto === 'undefined' || !crypto?.subtle?.digest) {
+    const err = new Error('Web Crypto SHA-256 verification is unavailable in this browser worker.');
+    err.code = 'worker_init_failed';
+    throw err;
+  }
+  const digestBuffer = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digestBuffer), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function readValidatedPythonScript(resp, scriptName) {
+  const contentType = resp.headers?.get?.('content-type') || '';
+  if (/\btext\/html\b|\bapplication\/xhtml\+xml\b/i.test(contentType)) {
+    const err = new Error(
+      `Failed to load ${scriptName}: received HTML (${contentType.trim()}) instead of Python source.`
+    );
+    err.code = 'worker_init_failed';
+    throw err;
+  }
+  const source = await resp.text();
+  const leading = source.replace(/^\uFEFF/, '').trimStart();
+  if (/^(?:<!doctype\s+html\b|<html\b)/i.test(leading)) {
+    const err = new Error(
+      `Failed to load ${scriptName}: received HTML fallback markup instead of Python source.`
+    );
+    err.code = 'worker_init_failed';
+    throw err;
+  }
+  return source;
+}
 
 async function ensureBooted(reply, origin) {
   if (pyodide && mapperModule) return pyodide;
@@ -60,42 +93,76 @@ async function ensureBooted(reply, origin) {
       await instance.loadPackage('micropip');
       const micropip = instance.pyimport('micropip');
       try {
+        // Direct wheel URL skips the PyPI JSON index round-trip and hits
+        // Workbox CacheFirst (fm-python-wheels) on warm & offline phone boots.
+        const wheelResp = await fetch(FMSAVE_WHEEL_URL);
+        if (!wheelResp.ok) {
+          const fetchErr = new Error(
+            `Failed to download fmsave ${FMSAVE_VERSION} wheel (HTTP ${wheelResp.status}).`
+          );
+          fetchErr.code = 'worker_init_failed';
+          throw fetchErr;
+        }
+        const wheelBytes = new Uint8Array(await wheelResp.arrayBuffer());
+        const actualSha256 = await computeSha256Hex(wheelBytes);
+        if (actualSha256 !== FMSAVE_WHEEL_SHA256) {
+          const integrityErr = new Error(
+            `fmsave ${FMSAVE_VERSION} wheel integrity check failed (expected SHA-256 ${FMSAVE_WHEEL_SHA256}, got ${actualSha256}).`
+          );
+          integrityErr.code = 'worker_init_failed';
+          throw integrityErr;
+        }
+        const wheelFilename =
+          FMSAVE_WHEEL_URL.split('/').pop() || `fmsave-${FMSAVE_VERSION}-py3-none-any.whl`;
+        const verifiedWheelPath = `/tmp/${wheelFilename}`;
+        instance.FS.writeFile(verifiedWheelPath, wheelBytes);
         try {
-          // Direct wheel URL skips the PyPI JSON index round-trip and hits
-          // Workbox CacheFirst (fm-python-wheels) on warm & offline phone boots.
-          await micropip.install(FMSAVE_WHEEL_URL);
-        } catch {
-          await micropip.install(`fmsave==${FMSAVE_VERSION}`);
+          await micropip.install(`emfs:${verifiedWheelPath}`);
+        } finally {
+          try {
+            instance.FS.unlink(verifiedWheelPath);
+          } catch {
+            // ignore cleanup errors
+          }
         }
       } finally {
         micropip.destroy?.();
       }
 
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=60', origin || self.location.origin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=62', origin || self.location.origin).href;
+      let patcherResp = null;
       try {
-        const patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
-        if (patcherResp.ok) {
-          const patcherSource = await patcherResp.text();
-          instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
-        }
+        patcherResp = await fetch(patcherUrl, { cache: 'no-cache' });
       } catch {
         // Optional runtime layout patcher; mapper degrades gracefully if absent
       }
+      if (patcherResp?.ok) {
+        const patcherSource = await readValidatedPythonScript(patcherResp, 'fm_layout_patcher.py');
+        instance.FS.writeFile('/home/pyodide/fm_layout_patcher.py', patcherSource);
+      }
 
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=60', origin || self.location.origin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=62', origin || self.location.origin).href;
       const adapterResp = await fetch(adapterUrl, { cache: 'no-cache' });
       if (!adapterResp.ok) {
-        throw new Error(`Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`);
+        const adapterErr = new Error(
+          `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`
+        );
+        adapterErr.code = 'worker_init_failed';
+        throw adapterErr;
       }
-      const adapterSource = await adapterResp.text();
+      const adapterSource = await readValidatedPythonScript(adapterResp, 'fm_fmsave_adapter.py');
       instance.FS.writeFile('/home/pyodide/fm_fmsave_adapter.py', adapterSource);
 
-      const mapperUrl = new URL('/fm-save-mapper.py?v=60', origin || self.location.origin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=62', origin || self.location.origin).href;
       const mapperResp = await fetch(mapperUrl, { cache: 'no-cache' });
       if (!mapperResp.ok) {
-        throw new Error(`Failed to load save reader script (HTTP ${mapperResp.status}).`);
+        const mapperErr = new Error(
+          `Failed to load save reader script (HTTP ${mapperResp.status}).`
+        );
+        mapperErr.code = 'worker_init_failed';
+        throw mapperErr;
       }
-      const mapperSource = await mapperResp.text();
+      const mapperSource = await readValidatedPythonScript(mapperResp, 'fm-save-mapper.py');
       instance.FS.writeFile('/home/pyodide/fm_save_mapper.py', mapperSource);
       mapperModule = instance.pyimport('fm_save_mapper');
 
@@ -121,7 +188,8 @@ function safeUnmount(instance) {
 }
 
 self.onmessage = async (event) => {
-  const { type, file, buffer, fileName, requestId, clubHint, scope, origin, fastSync } = event.data || {};
+  const { type, file, buffer, fileName, requestId, clubHint, scope, origin, fastSync, layoutBase } =
+    event.data || {};
   const useFastSync = Boolean(fastSync);
   const reply = (payload) => self.postMessage({ ...payload, requestId });
 
@@ -130,10 +198,13 @@ self.onmessage = async (event) => {
       await ensureBooted(reply, origin);
       reply({ type: 'ready', fmsaveVersion: FMSAVE_VERSION, pyodideVersion: PYODIDE_VERSION });
     } catch (err) {
+      const isIntegrityError = /integrity check failed/i.test(err?.message || '');
       reply({
         type: 'error',
         errorCode: 'worker_init_failed',
-        message: 'Could not start the local save reader on your device. Check your connection and try again.',
+        message: isIntegrityError
+          ? 'Could not verify the local save reader package integrity. Reload and try again.'
+          : 'Could not start the local save reader on your device. Check your connection and try again.',
         technicalDetail: err?.message || 'Could not initialize the local fmsave WebAssembly engine.',
       });
     }
@@ -254,7 +325,8 @@ self.onmessage = async (event) => {
         savePath,
         clubHint || '',
         scope || 'managed_club_only',
-        useFastSync
+        useFastSync,
+        layoutBase || null
       );
       const meta = JSON.parse(metaJson);
 
@@ -508,7 +580,12 @@ self.onmessage = async (event) => {
       const rawMsg = err?.message || String(err);
       let errorCode = 'unknown_error';
       let friendly = `${activeStep} could not finish. Please try importing the save again.`;
-      if (err?.code === 'memfs_limit' || /MEMFS|BUFFER_TMP/i.test(rawMsg)) {
+      if (err?.code === 'worker_init_failed') {
+        errorCode = 'worker_init_failed';
+        friendly = /integrity check failed/i.test(rawMsg)
+          ? 'Could not verify the local save reader package integrity. Reload and try again.'
+          : 'Could not start the local save reader on your device. Check your connection and try again.';
+      } else if (err?.code === 'memfs_limit' || /MEMFS|BUFFER_TMP/i.test(rawMsg)) {
         errorCode = 'memfs_limit';
         friendly =
           'This save is too large to read from a temporary buffer. Pick the .fm file again from the file picker so it can be read directly.';

@@ -1,20 +1,20 @@
 # Production 3-Stage Dockerfile for FM27 Command Hub
 # Uses Debian slim (glibc) for full Vite 8 / Rolldown, tsx, and native Python 3.14 fmsave 0.18.6 decoding
-FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-bin
+FROM ghcr.io/astral-sh/uv:0.13.17 AS uv-bin
 
 # Stage 1: Production Dependencies (Cached on lockfile changes only)
 FROM node:26-slim AS prod-deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
+RUN npm ci --omit=dev
 
 # Stage 2: Build Frontend Bundle
 FROM node:26-slim AS builder
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 COPY . .
 ARG VITE_POSTHOG_KEY

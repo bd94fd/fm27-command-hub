@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -91,6 +93,37 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
     ci,
     /FM27_REQUIRE_FMSAVE:\s*['"]?1['"]?/,
     '.github/workflows/ci.yml verify job must enforce FM27_REQUIRE_FMSAVE=1',
+  );
+});
+
+test('ci.yml restricts real-save-regression self-hosted runner job to trusted push events', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const [, realSaveJob = ''] = ci.split(/^  real-save-regression:\s*$/m);
+  assert.ok(realSaveJob.length > 0, 'ci.yml must define the real-save-regression job');
+
+  const ifLineMatch = realSaveJob.match(/^\s+if:\s*(.+)$/m);
+  assert.ok(ifLineMatch, 'real-save-regression job must declare an if condition');
+  const condition = ifLineMatch[1];
+
+  assert.match(
+    condition,
+    /github\.event_name\s*==\s*'push'/,
+    "real-save-regression must require github.event_name == 'push' so untrusted pull requests cannot run on the self-hosted runner",
+  );
+  assert.match(
+    condition,
+    /vars\.FM27_REAL_SAVE_DIR\s*!=\s*''/,
+    'real-save-regression must require non-empty vars.FM27_REAL_SAVE_DIR',
+  );
+  assert.match(
+    condition,
+    /vars\.FM27_REAL_SAVE_RUNNER\s*!=\s*''/,
+    'real-save-regression must require non-empty vars.FM27_REAL_SAVE_RUNNER',
+  );
+  assert.doesNotMatch(
+    condition,
+    /github\.event_name\s*==\s*'pull_request'/,
+    'real-save-regression must not run on pull_request events',
   );
 });
 
@@ -228,8 +261,13 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
   );
   assert.match(
     dockerfile,
-    /RUN\s+npm\s+ci\s+--omit=dev\s+--legacy-peer-deps/,
-    'Dockerfile prod-deps stage must install production dependencies with npm ci --omit=dev --legacy-peer-deps',
+    /^RUN\s+npm\s+ci\s+--omit=dev$/m,
+    'Dockerfile prod-deps stage must install production dependencies with npm ci --omit=dev',
+  );
+  assert.doesNotMatch(
+    dockerfile,
+    /--legacy-peer-deps\b/,
+    'Dockerfile must not pass --legacy-peer-deps',
   );
   assert.doesNotMatch(
     dockerfile,
@@ -360,5 +398,95 @@ test('render.yaml aligns PostHog hosts to EU and declares all required telemetry
       new RegExp(`- key:\\s*${unsyncedKey}\\s*\\n\\s*sync:\\s*false\\b`),
       `render.yaml must declare ${unsyncedKey} with sync: false`,
     );
+  }
+});
+
+test('check-peer-deps-contract passes on the repository and fails when --legacy-peer-deps is added to active files', () => {
+  const scriptPath = path.join(REPO_ROOT, 'scripts', 'check-peer-deps-contract.mjs');
+
+  const cleanResult = spawnSync(process.execPath, [scriptPath], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+  });
+  assert.equal(
+    cleanResult.status,
+    0,
+    `check-peer-deps-contract should pass on the repo, got stderr:\n${cleanResult.stderr}`,
+  );
+  assert.match(cleanResult.stdout, /0 violations/);
+
+  const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-peer-deps-check-'));
+  try {
+    mkdirSync(path.join(tempRoot, '.github', 'workflows'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.devcontainer'), { recursive: true });
+    mkdirSync(path.join(tempRoot, '.agent', 'rules'), { recursive: true });
+    mkdirSync(path.join(tempRoot, 'docs'), { recursive: true });
+
+    // Excluded files that legitimately document or archive the flag must be ignored
+    writeFileSync(
+      path.join(tempRoot, '.agent', 'rules', 'core.md'),
+      'Never pass `--legacy-peer-deps` unless `npm install` hits `ERESOLVE`.\n',
+    );
+    writeFileSync(
+      path.join(tempRoot, 'docs', 'roadmap-2026-12-06.md'),
+      'Historical note mentioning --legacy-peer-deps.\n',
+    );
+
+    const cases: Array<{ rel: string; content: string; expectedLine: number }> = [
+      {
+        rel: '.github/workflows/ci.yml',
+        content: 'steps:\n  - name: Install\n    run: npm ci --legacy-peer-deps\n',
+        expectedLine: 3,
+      },
+      {
+        rel: 'Dockerfile',
+        content: 'FROM node:26-slim\nRUN npm ci --legacy-peer-deps\n',
+        expectedLine: 2,
+      },
+      {
+        rel: '.devcontainer/devcontainer.json',
+        content: '{\n  "postCreateCommand": "npm install --legacy-peer-deps"\n}\n',
+        expectedLine: 2,
+      },
+      {
+        rel: 'README.md',
+        content: '# Setup\n\n```bash\nnpm install --legacy-peer-deps\n```\n',
+        expectedLine: 4,
+      },
+    ];
+
+    for (const testCase of cases) {
+      const target = path.join(tempRoot, testCase.rel);
+      writeFileSync(target, testCase.content);
+      const res = spawnSync(process.execPath, [scriptPath], {
+        cwd: tempRoot,
+        encoding: 'utf8',
+      });
+      assert.notEqual(
+        res.status,
+        0,
+        `check-peer-deps-contract should fail when ${testCase.rel} contains --legacy-peer-deps`,
+      );
+      assert.match(
+        res.stderr,
+        new RegExp(
+          `${testCase.rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:${testCase.expectedLine}\\b`,
+        ),
+        `stderr should report exact file path and line number for ${testCase.rel}`,
+      );
+      rmSync(target);
+    }
+
+    const ignoredOnlyResult = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRoot,
+      encoding: 'utf8',
+    });
+    assert.equal(
+      ignoredOnlyResult.status,
+      0,
+      'check-peer-deps-contract must ignore .agent/rules/core.md and historical roadmap archives',
+    );
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
   }
 });

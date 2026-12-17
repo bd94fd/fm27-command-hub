@@ -33,10 +33,15 @@ async function copySyncedFixture(): Promise<string> {
   return tmpDir;
 }
 
-test('R224 / R273: check-fmsave-sync passes on the synced repository without network access', async () => {
+test('R224 / R273 / R302: check-fmsave-sync passes on the synced repository without network access', async () => {
   const result = await checkFmsaveSync(REPO_ROOT);
   assert.equal(result.ok, true, `Expected synced repo to pass, got: ${result.errors.join('; ')}`);
   assert.equal(result.manifest?.fmsaveVersion, '0.18.6');
+  assert.equal(result.manifest?.pyodideVersion, '314.0.8');
+  assert.equal(
+    result.manifest?.wheelSha256,
+    '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d',
+  );
   assert.equal(result.manifest?.verifiedFm27Patch, '27.2.1');
   assert.ok(result.manifest?.verifiedBuilds?.includes('27.2.1+2536568'));
   assert.ok(result.manifest?.verifiedBuilds?.includes('27.2.0+2531741'));
@@ -160,6 +165,49 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.equal(patchVersionFail.ok, false);
     assert.ok(patchVersionFail.errors.some((e) => e.includes('fm27PatchVersion.ts')));
     await fs.writeFile(patchVersionPath, patchVersionOriginal);
+
+    // 9. Mutate public/fm-save-worker.js PYODIDE_VERSION and FMSAVE_WHEEL_SHA256
+    const workerPath = path.join(tmpDir, 'public/fm-save-worker.js');
+    const workerOriginal = await fs.readFile(workerPath, 'utf8');
+    await fs.writeFile(
+      workerPath,
+      workerOriginal.replace("PYODIDE_VERSION = '314.0.8'", "PYODIDE_VERSION = '314.0.7'"),
+    );
+    const pyodideDriftFail = await checkFmsaveSync(tmpDir);
+    assert.equal(pyodideDriftFail.ok, false);
+    assert.ok(
+      pyodideDriftFail.errors.some(
+        (e) => e.includes('public/fm-save-worker.js') && e.includes('PYODIDE_VERSION'),
+      ),
+    );
+    await fs.writeFile(
+      workerPath,
+      workerOriginal.replace(
+        '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d',
+        '0000000000000000000000000000000000000000000000000000000000000000',
+      ),
+    );
+    const wheelShaDriftFail = await checkFmsaveSync(tmpDir);
+    assert.equal(wheelShaDriftFail.ok, false);
+    assert.ok(
+      wheelShaDriftFail.errors.some(
+        (e) => e.includes('public/fm-save-worker.js') && e.includes('FMSAVE_WHEEL_SHA256'),
+      ),
+    );
+    await fs.writeFile(workerPath, workerOriginal);
+
+    // 10. Mutate config/fmsave-release.json pyodideVersion and wheelSha256 to invalid values
+    const manifestPath = path.join(tmpDir, 'config/fmsave-release.json');
+    const manifestOriginal = await fs.readFile(manifestPath, 'utf8');
+    const parsedManifest = JSON.parse(manifestOriginal) as Record<string, unknown>;
+    await fs.writeFile(
+      manifestPath,
+      JSON.stringify({ ...parsedManifest, wheelSha256: 'not-a-sha256' }, null, 2),
+    );
+    const invalidShaFail = await checkFmsaveSync(tmpDir);
+    assert.equal(invalidShaFail.ok, false);
+    assert.ok(invalidShaFail.errors.some((e) => e.includes('invalid wheelSha256')));
+    await fs.writeFile(manifestPath, manifestOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

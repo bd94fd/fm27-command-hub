@@ -832,6 +832,22 @@ test('RecruitmentWorkspace and SquadAnalyticsTable do not recompute audits acros
     (el) => 'mentoringGroups' in el.props && 'finances' in el.props,
   ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
   assert.ok(squadProps1);
+  assert.equal(Array.isArray(squadProps1.recruitmentTargets), true);
+  const squadShell1Repeat = shellHarness.render({
+    ...baseProps,
+    activeTab: 'squad',
+    showMobileDetails: true,
+  });
+  const squadProps1Repeat = findElementProps(
+    squadShell1Repeat,
+    (el) => 'mentoringGroups' in el.props && 'finances' in el.props,
+  ) as unknown as ComponentProps<typeof SquadAnalyticsTable>;
+  assert.ok(squadProps1Repeat);
+  assert.equal(
+    Object.is(squadProps1.recruitmentTargets, squadProps1Repeat.recruitmentTargets),
+    true,
+    'recruitmentTargets reference must stay stable across unrelated shell re-renders',
+  );
   const squadTree1 = squadHarness.render(squadProps1);
   const list1 = findElementProps(squadTree1, (el) => 'transferVerdictById' in el.props);
   assert.ok(list1);

@@ -131,7 +131,7 @@ These steps need a GitHub account with repository administration permission. The
 
 ## Verification
 
-- `npm ci --legacy-peer-deps`
+- `npm ci`
 - `npm run audit:security` (4 moderate, 0 high, 0 critical)
 - `npx tsc --noEmit`
 - `npm run lint`

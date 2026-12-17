@@ -1457,6 +1457,7 @@ export function decodeFmSaveInBrowserWorker(
     clubHint?: string;
     scope?: FmImportScope;
     fastSync?: boolean;
+    layoutBase?: '27.0' | '27.1' | '27.2';
     onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
   } = {},
@@ -1464,6 +1465,7 @@ export function decodeFmSaveInBrowserWorker(
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
   const fastSync = Boolean(options.fastSync);
+  const layoutBase = options.layoutBase;
 
   return new Promise((resolve, reject) => {
     const worker = getFmSaveWorker();
@@ -1693,6 +1695,7 @@ export function decodeFmSaveInBrowserWorker(
       clubHint,
       scope,
       fastSync,
+      layoutBase,
     });
   });
 }
@@ -1731,6 +1734,7 @@ export async function decodeFmSaveWithServerFirst(
         clubHint?: string;
         scope?: FmImportScope;
         fastSync?: boolean;
+        layoutBase?: '27.0' | '27.1' | '27.2';
         onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
         benchmarkId?: string;
       },
@@ -1840,6 +1844,7 @@ export async function decodeFmSaveWithServerFirst(
     clubHint,
     scope,
     fastSync: fallbackFastSync,
+    layoutBase: options.layoutBase,
     onCheckpoint: options.onCheckpoint,
     benchmarkId: options.benchmarkId,
   });
