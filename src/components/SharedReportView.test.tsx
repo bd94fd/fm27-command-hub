@@ -1,0 +1,120 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { encodeShareSummary, type ShareSummary } from '../utils/shareSummary';
+import { SharedReportView } from './SharedReportView';
+
+describe('SharedReportView interactive component tests', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('decodes and renders a valid club share token with currency badge, tactic, top players, and hub return button', () => {
+    let openedHub = 0;
+    const summary: ShareSummary = {
+      v: 1,
+      club: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      created: '2027-03-14',
+      currency: '€',
+      squad: 26,
+      staff: 11,
+      wageBillPw: 18500,
+      wageBudgetPw: 22000,
+      balance: 2_400_000,
+      runway: '18 months',
+      tactic: {
+        f: '4-3-3 DM Wide',
+        p: 'Balanced',
+        m: 'Positive',
+        rd: 82,
+      },
+      top: [
+        { n: 'Sam Peeters', r: '7.65', p: 'ST' },
+        { n: 'Kobe Wouters', r: '7.52', p: 'MC' },
+      ],
+    };
+    const token = encodeShareSummary(summary);
+    assert.ok(token);
+
+    render(
+      <SharedReportView
+        rawToken={token}
+        onOpenOwnHub={() => {
+          openedHub += 1;
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByRole('heading', { level: 1, name: 'KVV Zelzate' }));
+    assert.equal(screen.getByTestId('shared-currency-badge').textContent, 'EUR €');
+    assert.ok(screen.getByText('4-3-3 DM Wide'));
+    assert.ok(screen.getByText('Rest-Defence 82/100'));
+    assert.ok(screen.getByText('Sam Peeters'));
+    assert.ok(screen.getByText('Kobe Wouters'));
+    assert.equal(screen.queryByText(/Older share link without currency metadata/), null);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open FM27 Command Hub' }));
+    assert.equal(openedHub, 1);
+  });
+
+  test('renders legacy currency disclosure when explicit currency metadata is absent', () => {
+    const legacySummary: ShareSummary = {
+      v: 1,
+      club: 'Legacy FC',
+      saveDate: '01/09/2026',
+      created: '2026-09-01',
+      squad: 22,
+      staff: 8,
+      wageBillPw: null,
+      wageBudgetPw: null,
+      balance: 500_000,
+      runway: '',
+      top: [],
+    };
+    const token = encodeShareSummary(legacySummary);
+    assert.ok(token);
+
+    render(<SharedReportView rawToken={token} onOpenOwnHub={() => {}} />);
+
+    assert.equal(screen.getByTestId('shared-currency-badge').textContent, 'GBP £');
+    assert.ok(screen.getByText(/Older share link without currency metadata/));
+  });
+
+  test('renders invalid-token fallback, focuses the heading, and invokes onOpenOwnHub', () => {
+    let openedHub = 0;
+
+    render(
+      <SharedReportView
+        rawToken="corrupted-truncated-token-1234567890"
+        onOpenOwnHub={() => {
+          openedHub += 1;
+        }}
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'This link is not valid' });
+    assert.equal(harness.document.activeElement, heading);
+    assert.ok(screen.getByText(/corrupted-truncated-toke/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open FM27 Command Hub' }));
+    assert.equal(openedHub, 1);
+  });
+});
