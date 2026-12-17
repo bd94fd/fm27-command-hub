@@ -498,7 +498,14 @@ test('R305: useFmFileIngest routes scouting exports to recruitment_shortlist wit
     messageInput: '',
     onBulkMergePlayers: () => {
       bulkMergeCalls += 1;
-      return { updatedSquad: [], matchedCount: 0, changedPlayers: [] };
+      return {
+        updatedSquad: [],
+        matchedCount: 0,
+        addedCount: 0,
+        replacedCount: 0,
+        mode: 'merge',
+        changedPlayers: [],
+      };
     },
     onApplyExportMetadata: () => {
       exportMetadataCalls += 1;

@@ -66,13 +66,20 @@ export interface ParsedFmExportResult {
   promptContext: string;
 }
 
+export type SquadMergeMode = 'initial' | 'merge' | 'replace';
+
 export interface SquadMergeResult {
   updatedSquad: PlayerRecord[];
   matchedCount: number;
+  addedCount: number;
+  replacedCount: number;
+  mode: SquadMergeMode;
   changedPlayers: Array<{
     name: string;
     changes: string[];
   }>;
+  previousSquad?: PlayerRecord[];
+  undo?: () => void;
 }
 
 function detectCsvDelimiter(cleanText: string): ',' | ';' {
@@ -839,9 +846,85 @@ ${rawPreviewLines.join('\n')}`;
   };
 }
 
+function buildImportedPlayerRecord(
+  p: ParsedPlayerDelta,
+  number: number,
+  usedIds: Set<string>,
+): PlayerRecord {
+  const { ipRole, oopRole } = inferFm27Roles(p.position || 'UTL', p.attributes);
+  const assignedStatus: PlayerRecord['status'] =
+    (p.minutes || 0) > 180 || (p.ability && p.ability >= 3.5)
+      ? 'Starter'
+      : (p.minutes || 0) > 45 || (p.ability && p.ability >= 2.5)
+        ? 'Rotation'
+        : p.age && p.age <= 21
+          ? 'Youth'
+          : 'Surplus';
+  const finalAttrs: PlayerRecord['attributes'] = {
+    ...(p.attributes || {}),
+  };
+  const slug = normalizePlayerName(p.name).replace(/\s+/g, '-') || 'player';
+  const baseId = `imported-${number}-${slug}`;
+  let id = baseId;
+  let suffix = 2;
+  while (usedIds.has(id)) {
+    id = `${baseId}-${suffix++}`;
+  }
+  usedIds.add(id);
+
+  return {
+    id,
+    number,
+    name: p.name,
+    position: p.position || 'UTL',
+    apps: p.apps || '0',
+    minutes: p.minutes || 0,
+    rating: p.rating ?? null,
+    goals: p.goals || 0,
+    xG: p.xG || 0,
+    xGPer90: p.xGPer90 || 0,
+    assists: p.assists || 0,
+    xA: p.xA || 0,
+    xAPer90: p.xAPer90 || 0,
+    drbPer90: p.drbPer90 || 0,
+    prPassesPer90: p.prPassesPer90 || 0,
+    hdrPct: p.hdrPct || 0,
+    intPer90: p.intPer90 || 0,
+    tckPct: p.tckPct || 0,
+    personality: p.personality || MISSING_VALUE,
+    age: typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0 ? p.age : NaN,
+    ability: typeof p.ability === 'number' && Number.isFinite(p.ability) ? p.ability : NaN,
+    potential: typeof p.potential === 'number' && Number.isFinite(p.potential) ? p.potential : NaN,
+    expires: p.expires || MISSING_VALUE,
+    nation: p.nation || MISSING_VALUE,
+    wagePw: typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
+    status: assignedStatus,
+    attributes: finalAttrs,
+    ipRole,
+    oopRole,
+    notes: `Imported from FM27 export view`,
+  };
+}
+
+function buildFreshSquadFromParsedPlayers(parsedPlayers: ParsedPlayerDelta[]): PlayerRecord[] {
+  const usedIds = new Set<string>();
+  const seenNormalizedNames = new Set<string>();
+  const freshSquad: PlayerRecord[] = [];
+  for (const p of parsedPlayers) {
+    const norm = normalizePlayerName(p.name);
+    if (norm && seenNormalizedNames.has(norm)) continue;
+    if (norm) seenNormalizedNames.add(norm);
+    freshSquad.push(buildImportedPlayerRecord(p, freshSquad.length + 1, usedIds));
+  }
+  return freshSquad;
+}
+
 /**
- * Merges parsed FM27 CSV/HTML/RTF player deltas into the live 28-Man Squad Database
- * and produces an exact human-readable diff of changed stats/attributes.
+ * Merges parsed FM27 CSV/HTML/RTF player deltas into the live squad database:
+ * - Empty squad: builds an initial squad (`mode: 'initial'`).
+ * - Existing squad with >= 1 match: updates matched players in place and appends
+ *   every unmatched imported player with a unique ID and sequential squad number (`mode: 'merge'`).
+ * - Existing squad with 0 matches: replaces the squad with the newly built roster (`mode: 'replace'`).
  */
 export function mergeParsedPlayersIntoSquad(
   currentSquad: PlayerRecord[],
@@ -849,60 +932,24 @@ export function mergeParsedPlayersIntoSquad(
   currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): SquadMergeResult {
   if (parsedPlayers.length === 0) {
-    return { updatedSquad: currentSquad, matchedCount: 0, changedPlayers: [] };
+    return {
+      updatedSquad: currentSquad,
+      matchedCount: 0,
+      addedCount: 0,
+      replacedCount: 0,
+      mode: currentSquad.length === 0 ? 'initial' : 'merge',
+      changedPlayers: [],
+    };
   }
 
   if (currentSquad.length === 0) {
-    const newSquad: PlayerRecord[] = parsedPlayers.map((p, idx) => {
-      const { ipRole, oopRole } = inferFm27Roles(p.position || 'UTL', p.attributes);
-      const assignedStatus: PlayerRecord['status'] =
-        (p.minutes || 0) > 180 || (p.ability && p.ability >= 3.5)
-          ? 'Starter'
-          : (p.minutes || 0) > 45 || (p.ability && p.ability >= 2.5)
-            ? 'Rotation'
-            : p.age && p.age <= 21
-              ? 'Youth'
-              : 'Surplus';
-      const finalAttrs: PlayerRecord['attributes'] = {
-        ...(p.attributes || {}),
-      };
-      return {
-        id: `imported-${idx + 1}-${normalizePlayerName(p.name).replace(/\s+/g, '-')}`,
-        number: idx + 1,
-        name: p.name,
-        position: p.position || 'UTL',
-        apps: p.apps || '0',
-        minutes: p.minutes || 0,
-        rating: p.rating ?? null,
-        goals: p.goals || 0,
-        xG: p.xG || 0,
-        xGPer90: p.xGPer90 || 0,
-        assists: p.assists || 0,
-        xA: p.xA || 0,
-        xAPer90: p.xAPer90 || 0,
-        drbPer90: p.drbPer90 || 0,
-        prPassesPer90: p.prPassesPer90 || 0,
-        hdrPct: p.hdrPct || 0,
-        intPer90: p.intPer90 || 0,
-        tckPct: p.tckPct || 0,
-        personality: p.personality || MISSING_VALUE,
-        age: typeof p.age === 'number' && Number.isFinite(p.age) && p.age > 0 ? p.age : NaN,
-        ability: typeof p.ability === 'number' && Number.isFinite(p.ability) ? p.ability : NaN,
-        potential:
-          typeof p.potential === 'number' && Number.isFinite(p.potential) ? p.potential : NaN,
-        expires: p.expires || MISSING_VALUE,
-        nation: p.nation || MISSING_VALUE,
-        wagePw: typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) ? p.wagePw : NaN,
-        status: assignedStatus,
-        attributes: finalAttrs,
-        ipRole,
-        oopRole,
-        notes: `Imported from FM27 export view`,
-      };
-    });
+    const newSquad = buildFreshSquadFromParsedPlayers(parsedPlayers);
     return {
       updatedSquad: newSquad,
       matchedCount: newSquad.length,
+      addedCount: newSquad.length,
+      replacedCount: 0,
+      mode: 'initial',
       changedPlayers: newSquad.map((p) => ({
         name: p.name,
         changes: [`Imported new player #${p.number} (${p.position})`],
@@ -916,9 +963,10 @@ export function mergeParsedPlayersIntoSquad(
   }
 
   let matchedCount = 0;
+  const matchedNormalizedNames = new Set<string>();
   const changedPlayers: Array<{ name: string; changes: string[] }> = [];
 
-  const updatedSquad = currentSquad.map((player) => {
+  const updatedExisting = currentSquad.map((player) => {
     const norm = normalizePlayerName(player.name);
     let delta = byNormalizedName.get(norm);
 
@@ -937,6 +985,7 @@ export function mergeParsedPlayersIntoSquad(
 
     if (!delta) return player;
     matchedCount++;
+    matchedNormalizedNames.add(normalizePlayerName(delta.name));
 
     const changes: string[] = [];
     const next: PlayerRecord = {
@@ -1023,7 +1072,54 @@ export function mergeParsedPlayersIntoSquad(
     return next;
   });
 
-  return { updatedSquad, matchedCount, changedPlayers };
+  if (matchedCount === 0) {
+    const replacementSquad = buildFreshSquadFromParsedPlayers(parsedPlayers);
+    return {
+      updatedSquad: replacementSquad,
+      matchedCount: 0,
+      addedCount: replacementSquad.length,
+      replacedCount: currentSquad.length,
+      mode: 'replace',
+      changedPlayers: replacementSquad.map((p) => ({
+        name: p.name,
+        changes: [`Imported new player #${p.number} (${p.position})`],
+      })),
+    };
+  }
+
+  const usedIds = new Set<string>(currentSquad.map((p) => p.id));
+  const appendedNormalizedNames = new Set<string>();
+  let nextNumber =
+    currentSquad.reduce(
+      (max, p) =>
+        typeof p.number === 'number' && Number.isFinite(p.number) && p.number > max
+          ? p.number
+          : max,
+      0,
+    ) + 1;
+
+  const addedPlayers: PlayerRecord[] = [];
+  for (const delta of parsedPlayers) {
+    const norm = normalizePlayerName(delta.name);
+    if (matchedNormalizedNames.has(norm)) continue;
+    if (norm && appendedNormalizedNames.has(norm)) continue;
+    if (norm) appendedNormalizedNames.add(norm);
+    const added = buildImportedPlayerRecord(delta, nextNumber++, usedIds);
+    addedPlayers.push(added);
+    changedPlayers.push({
+      name: added.name,
+      changes: [`Imported new player #${added.number} (${added.position})`],
+    });
+  }
+
+  return {
+    updatedSquad: addedPlayers.length > 0 ? [...updatedExisting, ...addedPlayers] : updatedExisting,
+    matchedCount,
+    addedCount: addedPlayers.length,
+    replacedCount: 0,
+    mode: 'merge',
+    changedPlayers,
+  };
 }
 
 function buildImportedTargetUid(name: string): number {

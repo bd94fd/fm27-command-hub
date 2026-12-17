@@ -498,3 +498,112 @@ test('mapParsedPlayersToRecruitmentTargets parses text, dashed, and ISO expiry d
   assert.equal(targets[2].contractExpiryMonths, 16);
   assert.equal(targets[3].contractExpiryMonths, 0);
 });
+
+test('R384: mergeParsedPlayersIntoSquad upserts unmatched signings with unique IDs and sequential numbers', () => {
+  const existingCsvLines = [
+    'Name,Pos,Age,Goals,Pac,Sta,Pas,Fin',
+    ...Array.from(
+      { length: 20 },
+      (_, idx) => `Existing Player ${idx + 1},M (C),24,${idx},13,14,13,12`,
+    ),
+  ];
+  const initialParsed = parseFmStructuredExport(existingCsvLines.join('\n'), 'initial-20.csv');
+  const initial = mergeParsedPlayersIntoSquad([], initialParsed.parsedPlayers);
+  assert.equal(initial.mode, 'initial');
+  assert.equal(initial.updatedSquad.length, 20);
+  assert.equal(initial.addedCount, 20);
+  assert.equal(initial.replacedCount, 0);
+
+  const midSeasonLines = [
+    'Name,Pos,Age,Goals,Pac,Sta,Pas,Fin',
+    ...Array.from(
+      { length: 20 },
+      (_, idx) => `Existing Player ${idx + 1},M (C),24,${idx + 2},13,14,13,12`,
+    ),
+    'New Signing One,ST (C),21,5,16,14,12,15',
+    'New Signing Two,D (C),23,1,12,15,12,8',
+    'New Signing Three,GK,25,0,10,13,11,5',
+  ];
+  const midSeasonParsed = parseFmStructuredExport(midSeasonLines.join('\n'), 'midseason-23.csv');
+  const merged = mergeParsedPlayersIntoSquad(initial.updatedSquad, midSeasonParsed.parsedPlayers);
+
+  assert.equal(merged.mode, 'merge');
+  assert.equal(merged.matchedCount, 20);
+  assert.equal(merged.addedCount, 3);
+  assert.equal(merged.replacedCount, 0);
+  assert.equal(merged.updatedSquad.length, 23);
+
+  const ids = new Set(merged.updatedSquad.map((p) => p.id));
+  assert.equal(ids.size, 23, 'All player IDs must remain unique');
+
+  const appended = merged.updatedSquad.slice(20);
+  assert.deepEqual(
+    appended.map((p) => ({ name: p.name, number: p.number })),
+    [
+      { name: 'New Signing One', number: 21 },
+      { name: 'New Signing Two', number: 22 },
+      { name: 'New Signing Three', number: 23 },
+    ],
+  );
+  assert.equal(merged.updatedSquad[0].goals, 2);
+
+  // Re-importing the exact same squad view must not duplicate players or IDs
+  const repeated = mergeParsedPlayersIntoSquad(merged.updatedSquad, midSeasonParsed.parsedPlayers);
+  assert.equal(repeated.mode, 'merge');
+  assert.equal(repeated.matchedCount, 23);
+  assert.equal(repeated.addedCount, 0);
+  assert.equal(repeated.replacedCount, 0);
+  assert.equal(repeated.updatedSquad.length, 23);
+  assert.equal(new Set(repeated.updatedSquad.map((p) => p.id)).size, 23);
+});
+
+test('R384: mergeParsedPlayersIntoSquad auto-replaces zero-overlap starter CSV squad with real squad', () => {
+  const starterCsv = fs.readFileSync(
+    path.resolve(process.cwd(), 'public/fm27-starter-squad-template.csv'),
+    'utf-8',
+  );
+  const starterParsed = parseFmStructuredExport(starterCsv, 'fm27-starter-squad-template.csv');
+  const starterSquad = mergeParsedPlayersIntoSquad([], starterParsed.parsedPlayers);
+  assert.equal(starterSquad.updatedSquad.length, 3);
+  assert.deepEqual(
+    starterSquad.updatedSquad.map((p) => p.name),
+    ['Callum Mercer', 'Tomasz Kowalski', 'Matteo Conti'],
+  );
+
+  const realClubCsv = [
+    'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin',
+    'Kobe Wouters,M (C),KVV Zelzate,"£1,200 p/w",13,15,14,11',
+    'Seppe Claes,D (C),KVV Zelzate,"£950 p/w",12,14,12,8',
+    'Sam Peeters,ST (C),KVV Zelzate,"£1,500 p/w",16,13,11,15',
+    'Niels Vermeulen,GK,KVV Zelzate,"£800 p/w",10,12,10,5',
+  ].join('\n');
+  const realParsed = parseFmStructuredExport(realClubCsv, 'kvv-zelzate.csv');
+  const replaced = mergeParsedPlayersIntoSquad(starterSquad.updatedSquad, realParsed.parsedPlayers);
+
+  assert.equal(replaced.mode, 'replace');
+  assert.equal(replaced.matchedCount, 0);
+  assert.equal(replaced.addedCount, 4);
+  assert.equal(replaced.replacedCount, 3);
+  assert.deepEqual(
+    replaced.updatedSquad.map((p) => p.name),
+    ['Kobe Wouters', 'Seppe Claes', 'Sam Peeters', 'Niels Vermeulen'],
+  );
+  assert.deepEqual(
+    replaced.updatedSquad.map((p) => p.number),
+    [1, 2, 3, 4],
+  );
+});
+
+test('R384: mergeParsedPlayersIntoSquad leaves existing squad untouched when parsedPlayers is empty', () => {
+  const starterCsv = fs.readFileSync(
+    path.resolve(process.cwd(), 'public/fm27-starter-squad-template.csv'),
+    'utf-8',
+  );
+  const starterParsed = parseFmStructuredExport(starterCsv, 'fm27-starter-squad-template.csv');
+  const starterSquad = mergeParsedPlayersIntoSquad([], starterParsed.parsedPlayers);
+  const emptyRes = mergeParsedPlayersIntoSquad(starterSquad.updatedSquad, []);
+  assert.equal(emptyRes.matchedCount, 0);
+  assert.equal(emptyRes.addedCount, 0);
+  assert.equal(emptyRes.replacedCount, 0);
+  assert.equal(emptyRes.updatedSquad, starterSquad.updatedSquad);
+});

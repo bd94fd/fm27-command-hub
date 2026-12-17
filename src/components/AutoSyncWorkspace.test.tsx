@@ -74,6 +74,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
           return {
             updatedSquad: [],
             matchedCount: parsedPlayers.length,
+            addedCount: parsedPlayers.length,
+            replacedCount: 0,
+            mode: 'initial',
             changedPlayers: parsedPlayers.map((p) => ({ name: p.name, changes: ['imported'] })),
           };
         }}
@@ -291,6 +294,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
           return {
             updatedSquad: [],
             matchedCount: parsedPlayers.length,
+            addedCount: parsedPlayers.length,
+            replacedCount: 0,
+            mode: 'initial',
             changedPlayers: parsedPlayers.map((p) => ({ name: p.name, changes: ['imported'] })),
           };
         }}
