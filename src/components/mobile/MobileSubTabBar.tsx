@@ -14,6 +14,10 @@ import { useRovingTablist } from '../../hooks/useRovingTablist';
 export interface MobileSubTabItem<T extends string = string> {
   readonly id: T;
   readonly label: string;
+  /** Optional concise label shown below `sm:` so narrow mobile grids never clip. */
+  readonly shortLabel?: string;
+  /** Optional full label exposed via `title` and accessible name (defaults to `label`). */
+  readonly fullLabel?: string;
   readonly icon?: React.ReactNode;
 }
 
@@ -70,10 +74,13 @@ export function MobileSubTabBar<T extends string = string>({
       {items.map((item, index) => {
         const isActive = item.id === activeId;
         const tabProps = getTabProps(item.id, index);
+        const fullTitle = item.fullLabel ?? item.label;
         return (
           <button
             key={item.id}
             {...tabProps}
+            title={fullTitle}
+            aria-label={item.shortLabel ? fullTitle : undefined}
             aria-selected={isActive}
             data-active-chip={isActive ? 'true' : undefined}
             className={`${
@@ -85,7 +92,16 @@ export function MobileSubTabBar<T extends string = string>({
             }`}
           >
             {item.icon && <span className="shrink-0">{item.icon}</span>}
-            <span className="truncate">{item.label}</span>
+            {item.shortLabel ? (
+              <>
+                <span className="truncate sm:hidden" aria-hidden="true">
+                  {item.shortLabel}
+                </span>
+                <span className="truncate hidden sm:inline">{item.label}</span>
+              </>
+            ) : (
+              <span className="truncate">{item.label}</span>
+            )}
           </button>
         );
       })}

@@ -247,35 +247,27 @@ export const StaffOrgChartView: React.FC<StaffOrgChartViewProps> = ({
   saveDate,
   onSelectStaff,
 }) => {
-  const { currencySymbol } = useCurrency();
   const chart: StaffOrgChart = useMemo(
     () => buildStaffOrgChart(staff, saveDate),
     [staff, saveDate],
   );
   const staffById = useMemo(() => new Map(staff.map((member) => [member.id, member])), [staff]);
-
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {[
-          { label: 'People', value: String(chart.headcount) },
-          { label: 'Weekly wage', value: formatWeeklyWage(chart.wageWeekly, currencySymbol) },
-          {
-            label: 'Heads in place',
-            value: `${chart.departments.filter((d) => d.leadSource === 'title').length}/${chart.departments.length}`,
-          },
-          { label: 'Coverage gaps', value: String(chart.gapCount) },
-        ].map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3 min-w-0"
-          >
-            <div className="type-label text-slate-400 leading-tight">{stat.label}</div>
-            <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums break-words">
-              {stat.value}
-            </div>
-          </div>
-        ))}
+      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 flex flex-wrap items-center gap-y-1 text-xs divide-x divide-slate-800">
+        <div className="flex items-center gap-1.5 pr-3 text-slate-300">
+          <Users className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+          <span className="font-mono font-bold text-white tabular-nums">
+            {chart.departments.filter((d) => d.leadSource === 'title').length}/
+            {chart.departments.length}
+          </span>
+          <span className="text-slate-400">Heads in place</span>
+        </div>
+        <div className="flex items-center gap-1.5 pl-3 text-slate-300">
+          <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+          <span className="font-mono font-bold text-white tabular-nums">{chart.gapCount}</span>
+          <span className="text-slate-400">Coverage gaps</span>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-3">
