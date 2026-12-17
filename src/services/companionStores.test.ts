@@ -636,3 +636,45 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
   assert.equal(autoOrder.matchdayCompanion?.fixtureOrder.length, 5);
   assert.deepEqual(autoOrder.matchdayCompanion?.fixtureOrder, ['f2', 'f3', 'f4', 'f5', 'f6']);
 });
+
+test('R331: normalizeCompanionStoresBackup drops staff sell contract decisions during backup import', () => {
+  const normalized = normalizeCompanionStoresBackup({
+    contractPlan: {
+      v: 1,
+      clubs: {
+        'club:bristol-city': {
+          'player:101': 'sell',
+          'staff:201': 'sell',
+          'staff:202': 'renew',
+          'staff:203': 'release',
+        },
+        'club:staff-sell-only': {
+          'staff:301': 'sell',
+        },
+      },
+    },
+  });
+
+  assert.deepEqual(normalized.contractPlan, {
+    v: 1,
+    clubs: {
+      'club:bristol-city': {
+        'player:101': 'sell',
+        'staff:202': 'renew',
+        'staff:203': 'release',
+      },
+    },
+  });
+
+  const onlyStaffSell = normalizeCompanionStoresBackup({
+    contractPlan: {
+      v: 1,
+      clubs: {
+        'club:bristol-city': {
+          'staff:201': 'sell',
+        },
+      },
+    },
+  });
+  assert.equal(onlyStaffSell.contractPlan, undefined);
+});

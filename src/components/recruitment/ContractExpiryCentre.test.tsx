@@ -1,0 +1,155 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  within,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { CurrencyProvider } from '../../context/CurrencyContext';
+import { buildContractExpiryCentre, type ContractDecision } from '../../utils/contractExpiryCentre';
+import type { PlayerTransferAdvice } from '../../utils/transferAudit';
+import type { PlayerRecord, StaffRecord } from '../../types/fm27';
+import { ContractExpiryCentre } from './ContractExpiryCentre';
+
+function makePlayerAdvice(overrides: Partial<PlayerRecord> = {}): PlayerTransferAdvice {
+  return {
+    player: {
+      id: 'p1',
+      name: 'Sam Peeters',
+      position: 'ST',
+      age: 26,
+      wagePw: 3200,
+      expires: '30/06/2027',
+      marketValue: 650_000,
+      marketValueCapped: false,
+      ability: 3.5,
+      potential: 3.5,
+      ...overrides,
+    } as PlayerRecord,
+    squadTier: 'senior',
+    primaryBucketCode: 'ST',
+    abilityReadinessTier: 'starter_level',
+    abilityReadinessLabel: 'Starter',
+    clubWidePositionRank: 1,
+    verdict: 'Sell / Transfer List',
+    priority: 'High',
+    monthsLeft: 4,
+    annualWage: 166_400,
+    tags: [],
+    headline: 'Sell now',
+    rationale: 'Peak value window',
+    recommendedMove: 'Cash in before Bosman window opens.',
+  } as unknown as PlayerTransferAdvice;
+}
+
+function makeStaff(overrides: Partial<StaffRecord> = {}): StaffRecord {
+  return {
+    id: 's1',
+    name: 'Dirk De Vries',
+    role: 'Assistant Manager',
+    age: 48,
+    nation: 'Belgium',
+    club: 'KVV Zelzate',
+    wagePw: 1100,
+    expires: '30/09/2026',
+    attributes: {},
+    ...overrides,
+  } as StaffRecord;
+}
+
+describe('ContractExpiryCentre staff action controls (R331)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('renders Renew/Sell/Release in grid-cols-3 for player rows and only Renew/Release in grid-cols-2 for staff rows', () => {
+    const calls: Array<{ rowKey: string; decision: ContractDecision | null }> = [];
+    const summary = buildContractExpiryCentre({
+      players: [makePlayerAdvice()],
+      staff: [makeStaff()],
+      saveDate: '01/07/2026',
+      decisions: { 'staff:s1': 'sell' },
+    });
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre
+          summary={summary}
+          onSetDecision={(rowKey, decision) => {
+            calls.push({ rowKey, decision });
+          }}
+          onClearAll={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const playerGroup = screen.getByRole('group', { name: 'Plan for Sam Peeters' });
+    assert.ok(playerGroup.className.includes('grid-cols-3'));
+    assert.equal(playerGroup.className.includes('grid-cols-2'), false);
+    const playerButtons = within(playerGroup).getAllByRole('button');
+    assert.deepEqual(
+      playerButtons.map((btn) => btn.textContent?.replace(/\s*•\s*$/, '').trim()),
+      ['Renew', 'Sell', 'Release'],
+    );
+
+    const staffGroup = screen.getByRole('group', { name: 'Plan for Dirk De Vries' });
+    assert.ok(staffGroup.className.includes('grid-cols-2'));
+    assert.equal(staffGroup.className.includes('grid-cols-3'), false);
+    const staffButtons = within(staffGroup).getAllByRole('button');
+    assert.deepEqual(
+      staffButtons.map((btn) => btn.textContent?.trim()),
+      ['Renew', 'Release'],
+    );
+    assert.equal(within(staffGroup).queryByRole('button', { name: 'Sell' }), null);
+
+    // Clicking Renew and Release on a staff row emits valid decisions
+    fireEvent.click(within(staffGroup).getByRole('button', { name: 'Renew' }));
+    fireEvent.click(within(staffGroup).getByRole('button', { name: 'Release' }));
+    assert.deepEqual(calls, [
+      { rowKey: 'staff:s1', decision: 'renew' },
+      { rowKey: 'staff:s1', decision: 'release' },
+    ]);
+  });
+
+  test('toggles an active staff decision back to null on second click', () => {
+    const calls: Array<{ rowKey: string; decision: ContractDecision | null }> = [];
+    const summary = buildContractExpiryCentre({
+      players: [],
+      staff: [makeStaff()],
+      saveDate: '01/07/2026',
+      decisions: { 'staff:s1': 'renew' },
+    });
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ContractExpiryCentre
+          summary={summary}
+          onSetDecision={(rowKey, decision) => {
+            calls.push({ rowKey, decision });
+          }}
+          onClearAll={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    const staffGroup = screen.getByRole('group', { name: 'Plan for Dirk De Vries' });
+    const renewButton = within(staffGroup).getByRole('button', { name: 'Renew' });
+    assert.equal(renewButton.getAttribute('aria-pressed'), 'true');
+    fireEvent.click(renewButton);
+    assert.deepEqual(calls, [{ rowKey: 'staff:s1', decision: null }]);
+  });
+});
