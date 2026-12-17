@@ -1,0 +1,466 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  type ComponentTestHarness,
+} from '../../test/domTestHarness';
+import { CurrencyProvider } from '../../context/CurrencyContext';
+import type { PlayerRecord, ShortlistRecord } from '../../types/fm27';
+import type { RecruitmentTarget } from '../../types/fmSave';
+import type {
+  ShortlistAuditSummary,
+  ShortlistTargetAdvice,
+} from '../../utils/shortlistAdviceEngine';
+import {
+  normalizeShortlistAgentQuotes,
+  normalizeSingleAgentQuote,
+} from '../../utils/shortlistAgentQuotesSchema';
+import {
+  formatAgentQuoteBadge,
+  upsertShortlistAgentQuote,
+  type ShortlistAgentQuote,
+  type ShortlistAgentQuoteMap,
+} from '../../utils/shortlistAgentQuotes';
+import {
+  getShortlistUnavailableReason,
+  isShortlistTargetUnavailableOrDismissed,
+} from '../../utils/shortlistFilterEngine';
+import { buildProgressionSnapshot, saveProgressionArchive } from '../../utils/progressionDiff';
+import { AgentQuoteEditorModal } from './AgentQuoteEditorModal';
+import { ShortlistView } from './ShortlistView';
+
+function makePlayer(uid: number, name: string): PlayerRecord {
+  return {
+    id: `p-${uid}`,
+    uid,
+    name,
+    position: 'MC',
+    number: 8,
+    apps: '10',
+    minutes: 900,
+    rating: 7.0,
+    goals: 2,
+    xG: 1.5,
+    xGPer90: 0.15,
+    assists: 2,
+    xA: 1.8,
+    xAPer90: 0.18,
+    drbPer90: 1.1,
+    prPassesPer90: 5.0,
+    hdrPct: 50,
+    intPer90: 1.4,
+    tckPct: 72,
+    personality: 'Resolute',
+    age: 24,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '2028-06-30',
+    contractExpiryMonths: 18,
+    nation: 'England',
+    wagePw: 1200,
+    status: 'Starter',
+    ipRole: 'Deep-Lying Playmaker',
+    oopRole: 'Pressing Midfielder',
+    notes: '',
+    attributes: { pace: 13, passing: 14, vision: 14, stamina: 14 },
+  };
+}
+
+function makeTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string },
+): RecruitmentTarget {
+  return {
+    age: 23,
+    nationality: 'England',
+    primaryPosition: 'MC',
+    currentClub: 'Bristol Rovers',
+    currentWagePw: 1200,
+    transferValue: 300_000,
+    transferValueState: 'ok',
+    demandedWageEur: 1200,
+    contractExpiryMonths: 18,
+    isFreeAgent: false,
+    personality: 'Resolute',
+    secondaryPositions: [],
+    attributes: { passing: 15, vision: 15, firstTouch: 14, decisions: 14, stamina: 14 },
+    ...overrides,
+  };
+}
+
+function makeAdvice(target: RecruitmentTarget): ShortlistTargetAdvice {
+  return {
+    target,
+    syntheticPlayer: makePlayer(target.uid, target.name),
+    bucketCode: 'CM',
+    exactSlot: 'MC',
+    tier: 'direct_xi_upgrade',
+    tierLabel: 'Direct XI Upgrade',
+    badgeTone: 'emerald',
+    priorityScore: 85,
+    isActionable: true,
+    bestIpRole: 'Deep-Lying Playmaker',
+    bestOopRole: 'Pressing Midfielder',
+    ipRoleFitPct: 84,
+    oopRoleFitPct: 80,
+    dnaFitPct: 82,
+    archetypeName: 'Tempo Controller',
+    archetypeScore: 82,
+    targetIncumbent: null,
+    incumbentRoleLabel: 'First-Team Starter',
+    comparison: null,
+    footballDelta: 4,
+    budget: {
+      passesBudgetGate: true,
+      dealRoute: 'cash_fee',
+      estimatedFee: target.transferValue ?? 0,
+      feeLabel: '£300K',
+      expectedWagePw: 1200,
+      netWeeklyWageDelta: -100,
+      budgetSummary: 'Within budget',
+      whenViableNote: null,
+    },
+    character: {
+      modifier: 2,
+      personalityLabel: 'Resolute',
+      positiveSignals: ['Resolute'],
+      riskSignals: [],
+      traitNotes: [],
+      hasSeriousRedFlag: false,
+    },
+    matchedNeed: null,
+    headline: 'Immediate upgrade in midfield',
+    howFitsNow: 'Steps straight into the starting XI.',
+    howFitsFuture: 'Prime years ahead.',
+    whyUpgradeOrHold: 'Stronger passing and composure than current starter.',
+    dealStructureAdvice: 'Cash fee within remaining budget.',
+  };
+}
+
+function makeAudit(items: ShortlistTargetAdvice[]): ShortlistAuditSummary {
+  return {
+    items,
+    byBucketCode: { GK: [], RB: [], CB: [], LB: [], DM: [], CM: items, AM: [], W: [], ST: [] },
+    bySquadPlayerId: {},
+    directUpgrades: items,
+    gapFillersNow: [],
+    cheaperBackups: [],
+    futureSuccessors: [],
+    budgetBlocked: [],
+    belowLevel: [],
+    actionableCount: items.length,
+    loanViableTargets: [],
+  };
+}
+
+describe('R367: shortlist dismissal schema, default exclusion, quick actions, and watchlist diff badges', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ url: 'http://localhost/' });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('normalizeSingleAgentQuote validates all 5 dismissReason values and drops invalid values', () => {
+    for (const reason of [
+      'unwilling',
+      'too_expensive',
+      'wrong_profile',
+      'signed_elsewhere',
+      'other',
+    ] as const) {
+      const clean = normalizeSingleAgentQuote({
+        targetUid: 101,
+        interest: 'not_interested',
+        dealType: 'permanent',
+        quotedWagePw: 2000,
+        quotedFee: 100000,
+        updatedAt: '2026-12-01',
+        dismissReason: reason,
+        dismissedAt: '2026-12-01',
+      });
+      assert.ok(clean);
+      assert.equal(clean.dismissReason, reason);
+      assert.equal(clean.dismissedAt, '2026-12-01');
+    }
+
+    const withInvalid = normalizeSingleAgentQuote({
+      targetUid: 102,
+      interest: 'unsure',
+      dealType: 'loan_1yr',
+      quotedWagePw: null,
+      quotedFee: null,
+      updatedAt: '2026-12-01',
+      dismissReason: 'bogus_reason',
+      dismissedAt: '2026-12-01',
+    });
+    assert.ok(withInvalid);
+    assert.equal(withInvalid.dismissReason, undefined);
+    assert.equal(withInvalid.dismissedAt, undefined);
+
+    const map = normalizeShortlistAgentQuotes({
+      '101': {
+        targetUid: 101,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+        dismissReason: 'too_expensive',
+        dismissedAt: '2026-12-01',
+      },
+    });
+    assert.equal(map['101']?.dismissReason, 'too_expensive');
+    assert.equal(formatAgentQuoteBadge(map['101']!).label, 'Dismissed · Too Expensive');
+
+    const upserted = upsertShortlistAgentQuote({}, map['101']!);
+    assert.equal(upserted['101']?.dismissReason, 'too_expensive');
+  });
+
+  test('isShortlistTargetUnavailableOrDismissed flags capped, not_interested, and dismissed targets', () => {
+    const okTarget = makeTarget({ uid: 1, name: 'Active Target', transferValueState: 'ok' });
+    const cappedTarget = makeTarget({
+      uid: 2,
+      name: 'Capped Target',
+      transferValueState: 'capped',
+    });
+
+    assert.equal(isShortlistTargetUnavailableOrDismissed(okTarget, null), false);
+    assert.equal(getShortlistUnavailableReason(cappedTarget, null), 'not_for_sale');
+    assert.equal(
+      getShortlistUnavailableReason(okTarget, {
+        targetUid: 1,
+        interest: 'not_interested',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+      }),
+      'not_interested',
+    );
+    assert.equal(
+      getShortlistUnavailableReason(okTarget, {
+        targetUid: 1,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+        dismissReason: 'wrong_profile',
+        dismissedAt: '2026-12-01',
+      }),
+      'dismissed',
+    );
+  });
+
+  test('AgentQuoteEditorModal shows reason picker when marking not_interested and saves dismissReason', () => {
+    const target = makeTarget({ uid: 201, name: 'Owen Brooks' });
+    let savedQuote: ShortlistAgentQuote | null = null;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <AgentQuoteEditorModal
+          target={target}
+          existingQuote={null}
+          onClose={() => {}}
+          onSave={(q) => {
+            savedQuote = q;
+          }}
+          onClear={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not Interested' }));
+    assert.ok(screen.getByRole('group', { name: 'Dismissal reason' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Too Expensive' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Quote' }));
+
+    assert.ok(savedQuote);
+    assert.equal((savedQuote as ShortlistAgentQuote).interest, 'not_interested');
+    assert.equal((savedQuote as ShortlistAgentQuote).dismissReason, 'too_expensive');
+    assert.ok((savedQuote as ShortlistAgentQuote).dismissedAt);
+  });
+
+  test('ShortlistView hides unavailable/dismissed targets by default, toggles reveal with count, and supports quick dismiss/restore', () => {
+    const activeTarget = makeTarget({ uid: 301, name: 'Active Midfielder' });
+    const cappedTarget = makeTarget({
+      uid: 302,
+      name: 'Not For Sale Star',
+      transferValueState: 'capped',
+    });
+    const dismissedTarget = makeTarget({ uid: 303, name: 'Dismissed Target' });
+
+    const quotes: ShortlistAgentQuoteMap = {
+      '303': {
+        targetUid: 303,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+        dismissReason: 'signed_elsewhere',
+        dismissedAt: '2026-12-01',
+      },
+    };
+
+    let savedQuote: ShortlistAgentQuote | null = null;
+    let clearedUid: number | null = null;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ShortlistView
+          shortlistAudit={makeAudit([
+            makeAdvice(activeTarget),
+            makeAdvice(cappedTarget),
+            makeAdvice(dismissedTarget),
+          ])}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          agentQuotes={quotes}
+          onSaveAgentQuote={(q) => {
+            savedQuote = q;
+          }}
+          onClearAgentQuote={(uid) => {
+            clearedUid = uid;
+          }}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Active target is visible; capped & dismissed are hidden by default
+    assert.ok(screen.getByText('Active Midfielder'));
+    assert.equal(screen.queryByText('Not For Sale Star'), null);
+    assert.equal(screen.queryByText('Dismissed Target'), null);
+
+    // Quick dismiss on active card
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Dismiss Active Midfielder from active shortlist' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Wrong Profile' }));
+    assert.ok(savedQuote);
+    assert.equal((savedQuote as ShortlistAgentQuote).targetUid, 301);
+    assert.equal((savedQuote as ShortlistAgentQuote).dismissReason, 'wrong_profile');
+
+    // Toggle Show Hidden (2) to reveal capped & dismissed cards
+    const toggleBtn = screen.getByRole('button', { name: /Show Hidden \(2\)/i });
+    fireEvent.click(toggleBtn);
+    assert.ok(screen.getByText('Not For Sale Star'));
+    assert.ok(screen.getByText('Dismissed Target'));
+
+    // Quick restore on dismissed card clears quote
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restore Dismissed Target to active shortlist' }),
+    );
+    assert.equal(clearedUid, 303);
+  });
+
+  test('ShortlistView shows explicit Reveal Hidden Targets CTA when every target is hidden and filters custom lists too', () => {
+    const cappedOnly = makeTarget({
+      uid: 401,
+      name: 'Only Capped Target',
+      transferValueState: 'capped',
+    });
+    const customLists: ShortlistRecord[] = [
+      {
+        id: 'list-1',
+        name: 'Priority Targets',
+        description: 'Custom shortlist',
+        playerIds: ['401'],
+        createdAt: '2026-12-01',
+      },
+    ];
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ShortlistView
+          shortlistAudit={makeAudit([makeAdvice(cappedOnly)])}
+          trackedTargets={[]}
+          shortlists={customLists}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.equal(screen.queryByText('Only Capped Target'), null);
+    const revealBtn = screen.getByRole('button', { name: 'Reveal 1 Hidden Target' });
+    fireEvent.click(revealBtn);
+    assert.ok(screen.getByText('Only Capped Target'));
+  });
+
+  test('ShortlistView renders compact watchlist diff badges from progression archive snapshots', () => {
+    const squad = [makePlayer(5001, 'Squad Player')];
+    const baseTarget = makeTarget({
+      uid: 501,
+      name: 'Watchlist Target',
+      currentClub: 'Westerlo',
+      transferValue: 600_000,
+      contractExpiryMonths: 14,
+    });
+    const latestTarget = makeTarget({
+      uid: 501,
+      name: 'Watchlist Target',
+      currentClub: 'KV Mechelen',
+      transferValue: 400_000,
+      contractExpiryMonths: 10,
+    });
+
+    const snap1 = buildProgressionSnapshot(
+      '2026-09-01',
+      'KVV Zelzate',
+      squad,
+      '2026-09-01T00:00:00Z',
+      [baseTarget],
+    );
+    const snap2 = buildProgressionSnapshot(
+      '2026-12-01',
+      'KVV Zelzate',
+      squad,
+      '2026-12-01T00:00:00Z',
+      [latestTarget],
+    );
+    saveProgressionArchive([snap1, snap2]);
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ShortlistView
+          shortlistAudit={makeAudit([makeAdvice(latestTarget)])}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(screen.getByText(/Price -£200K/));
+    assert.ok(screen.getByText('Expiring ≤12m'));
+    assert.ok(screen.getByText('Moved → KV Mechelen'));
+  });
+});

@@ -14,12 +14,22 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { formatExactMoney, formatExactWeeklyWage } from '../../utils/formatting';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import {
+  AGENT_QUOTE_DISMISS_REASON_LABELS,
   validateAgentQuoteDraft,
   type AgentQuoteDealType,
+  type AgentQuoteDismissReason,
   type AgentQuoteInterest,
   type ShortlistAgentQuote,
 } from '../../utils/shortlistAgentQuotes';
 import { MobileSheetFrame } from '../MobileSheetFrame';
+
+const DISMISS_REASON_OPTIONS: ReadonlyArray<{ id: AgentQuoteDismissReason; label: string }> = [
+  { id: 'unwilling', label: AGENT_QUOTE_DISMISS_REASON_LABELS.unwilling },
+  { id: 'too_expensive', label: AGENT_QUOTE_DISMISS_REASON_LABELS.too_expensive },
+  { id: 'wrong_profile', label: AGENT_QUOTE_DISMISS_REASON_LABELS.wrong_profile },
+  { id: 'signed_elsewhere', label: AGENT_QUOTE_DISMISS_REASON_LABELS.signed_elsewhere },
+  { id: 'other', label: AGENT_QUOTE_DISMISS_REASON_LABELS.other },
+];
 
 export interface AgentQuoteEditorModalProps {
   target: RecruitmentTarget | null;
@@ -53,6 +63,12 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     existingQuote && existingQuote.quotedFee !== null ? String(existingQuote.quotedFee) : '',
   );
   const [notes, setNotes] = useState<string>(() => existingQuote?.notes || '');
+  const [dismissReason, setDismissReason] = useState<AgentQuoteDismissReason | undefined>(
+    () => existingQuote?.dismissReason,
+  );
+  const [dismissPickerOpen, setDismissPickerOpen] = useState<boolean>(
+    () => Boolean(existingQuote?.dismissReason) || existingQuote?.interest === 'not_interested',
+  );
 
   useEffect(() => {
     if (!target) return;
@@ -62,12 +78,18 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
       setWageInput(existingQuote.quotedWagePw !== null ? String(existingQuote.quotedWagePw) : '');
       setFeeInput(existingQuote.quotedFee !== null ? String(existingQuote.quotedFee) : '');
       setNotes(existingQuote.notes || '');
+      setDismissReason(existingQuote.dismissReason);
+      setDismissPickerOpen(
+        Boolean(existingQuote.dismissReason) || existingQuote.interest === 'not_interested',
+      );
     } else {
       setInterest('interested');
       setDealType(target.isFreeAgent ? 'free' : target.isLoanCandidate ? 'loan_1yr' : 'permanent');
       setWageInput('');
       setFeeInput('');
       setNotes('');
+      setDismissReason(undefined);
+      setDismissPickerOpen(false);
     }
   }, [target, existingQuote]);
 
@@ -79,9 +101,18 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     feeInput,
   });
 
+  const handleInterestChange = (nextInterest: AgentQuoteInterest) => {
+    setInterest(nextInterest);
+    if (nextInterest === 'not_interested') {
+      setDismissPickerOpen(true);
+      setDismissReason((prev) => prev ?? 'unwilling');
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validation.isValid) return;
+    const today = new Date().toISOString().slice(0, 10);
     onSave({
       targetUid: target.uid,
       interest,
@@ -89,7 +120,13 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
       quotedWagePw: validation.quotedWagePw,
       quotedFee: dealType === 'free' ? 0 : validation.quotedFee,
       notes: notes.trim() || undefined,
-      updatedAt: new Date().toISOString().slice(0, 10),
+      updatedAt: today,
+      ...(dismissReason
+        ? {
+            dismissReason,
+            dismissedAt: existingQuote?.dismissedAt || today,
+          }
+        : {}),
     });
     onClose();
   };
@@ -99,6 +136,8 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
   const hasWagePreview = !validation.wageError && validation.quotedWagePw !== null;
   const hasFeePreview =
     dealType !== 'free' && !validation.feeError && validation.quotedFee !== null;
+  const showDismissPicker =
+    interest === 'not_interested' || dismissPickerOpen || Boolean(dismissReason);
 
   return (
     <MobileSheetFrame
@@ -150,7 +189,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
                 key={opt.id}
                 type="button"
                 aria-pressed={interest === opt.id}
-                onClick={() => setInterest(opt.id)}
+                onClick={() => handleInterestChange(opt.id)}
                 className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
                   interest === opt.id
                     ? opt.cls
@@ -161,6 +200,60 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Dismissal Reason Picker */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="type-label font-bold uppercase tracking-wider text-slate-400">
+              Dismiss Target from Active Shortlist
+            </div>
+            {interest !== 'not_interested' && (
+              <button
+                type="button"
+                aria-pressed={showDismissPicker}
+                onClick={() => {
+                  if (showDismissPicker) {
+                    setDismissPickerOpen(false);
+                    setDismissReason(undefined);
+                  } else {
+                    setDismissPickerOpen(true);
+                    setDismissReason((prev) => prev ?? 'too_expensive');
+                  }
+                }}
+                className={`min-h-[44px] desktop-shell:min-h-[32px] rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+                  showDismissPicker
+                    ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:text-white'
+                }`}
+              >
+                {showDismissPicker ? 'Clear Dismissal' : 'Dismiss Target'}
+              </button>
+            )}
+          </div>
+          {showDismissPicker && (
+            <div
+              role="group"
+              aria-label="Dismissal reason"
+              className="grid grid-cols-2 sm:grid-cols-3 gap-1.5"
+            >
+              {DISMISS_REASON_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={dismissReason === opt.id}
+                  onClick={() => setDismissReason(opt.id)}
+                  className={`min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition cursor-pointer ${
+                    dismissReason === opt.id
+                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                      : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Deal Type */}

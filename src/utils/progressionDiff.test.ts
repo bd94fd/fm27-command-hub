@@ -6,16 +6,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
 import {
   buildPlayerProgressionSeries,
   buildProgressionSnapshot,
   captureProgressionSnapshot,
   clearProgressionArchive,
   computeProgressionDiff,
+  computeShortlistWatchlistDiff,
   FM27_PROGRESSION_ARCHIVE_KEY,
   loadProgressionArchive,
   MAX_PROGRESSION_SNAPSHOTS,
   saveProgressionArchive,
+  selectLatestShortlistWatchlistDiff,
   StorageLike,
 } from './progressionDiff';
 
@@ -397,4 +400,237 @@ test('loadProgressionArchive caches parsed payload per storage and invalidates o
   } finally {
     JSON.parse = originalParse;
   }
+});
+
+function makeShortlistTarget(
+  overrides: Partial<RecruitmentTarget> & { uid: number; name: string },
+): RecruitmentTarget {
+  return {
+    age: 22,
+    nationality: 'Belgium',
+    primaryPosition: 'MC',
+    currentClub: 'KRC Genk',
+    currentWagePw: 1500,
+    transferValue: 500_000,
+    transferValueState: 'ok',
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 1600,
+    attributes: { pace: 14, passing: 15 },
+    ...overrides,
+  };
+}
+
+test('R367: buildProgressionSnapshot & captureProgressionSnapshot record visible shortlist fields only with zero raw CA/PA', () => {
+  const store = createMemoryStorage();
+  const squad = [makePlayer(6001, 'Squad Midfielder', 23)];
+  const targetWithClauses = {
+    ...makeShortlistTarget({
+      uid: 7001,
+      name: 'Bram Verstraete',
+      currentClub: 'OH Leuven',
+      transferValue: 750_000,
+      transferValueState: 'ok',
+      currentWagePw: 2200,
+      contractExpiryMonths: 18,
+      isFreeAgent: false,
+      contractDetails: {
+        promisedPlayingTime: 'Regular Starter',
+        releaseClauses: [
+          { type: 'Minimum Fee Release Clause', amount: 1_200_000 },
+          { type: 'Foreign Club Release Clause', amount: 900_000 },
+        ],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+    ca: 145,
+    pa: 170,
+    currentAbility: 145,
+    potentialAbility: 170,
+  } as RecruitmentTarget;
+
+  const res = captureProgressionSnapshot(
+    '2026-11-01',
+    'KVV Zelzate',
+    squad,
+    store,
+    '2026-11-01T10:00:00Z',
+    [targetWithClauses],
+  );
+  assert.equal(res.saved, true);
+
+  const loaded = loadProgressionArchive(store);
+  assert.equal(loaded.length, 1);
+  const snapTarget = loaded[0].shortlistTargets?.[7001];
+  assert.ok(snapTarget, 'Expected shortlist target 7001 to be stored');
+  assert.equal(snapTarget.uid, 7001);
+  assert.equal(snapTarget.name, 'Bram Verstraete');
+  assert.equal(snapTarget.currentClub, 'OH Leuven');
+  assert.equal(snapTarget.transferValue, 750_000);
+  assert.equal(snapTarget.transferValueState, 'ok');
+  assert.equal(snapTarget.currentWagePw, 2200);
+  assert.equal(snapTarget.contractExpiryMonths, 18);
+  assert.equal(snapTarget.isFreeAgent, false);
+  assert.equal(snapTarget.minReleaseClause, 900_000);
+
+  const serialized = JSON.stringify(loaded[0].shortlistTargets);
+  assert.doesNotMatch(serialized, /"ca":|"pa":|"currentAbility":|"potentialAbility":/i);
+});
+
+test('R367: legacy ProgressionSnapshot records without shortlistTargets load cleanly and yield empty watchlist diffs', () => {
+  const store = createMemoryStorage();
+  const legacyBaseline = buildProgressionSnapshot('2026-09-01', 'KVV Zelzate', [
+    makePlayer(6101, 'Legacy Player', 21),
+  ]);
+  const legacyLatest = buildProgressionSnapshot('2026-10-01', 'KVV Zelzate', [
+    makePlayer(6101, 'Legacy Player', 21),
+  ]);
+  assert.equal(legacyBaseline.shortlistTargets, undefined);
+
+  store.setItem(FM27_PROGRESSION_ARCHIVE_KEY, JSON.stringify([legacyBaseline, legacyLatest]));
+  const loaded = loadProgressionArchive(store);
+  assert.equal(loaded.length, 2);
+  assert.equal(loaded[0].shortlistTargets, undefined);
+
+  const diff = computeShortlistWatchlistDiff(loaded[0], loaded[1], '£');
+  assert.deepEqual(diff.changes, []);
+  assert.deepEqual(diff.changesByUid, {});
+  assert.equal(selectLatestShortlistWatchlistDiff(loaded, 'KVV Zelzate', '£'), null);
+});
+
+test('R367: computeShortlistWatchlistDiff detects price drops, status flips, clause changes, expiring contracts, and club moves', () => {
+  const squad = [makePlayer(6201, 'Own Midfielder', 24)];
+  const baseTargets: RecruitmentTarget[] = [
+    makeShortlistTarget({
+      uid: 8001,
+      name: 'Price Drop Striker',
+      currentClub: 'Cercle Brugge',
+      transferValue: 800_000,
+      transferValueState: 'ok',
+      contractExpiryMonths: 14,
+      contractDetails: {
+        promisedPlayingTime: 'Important Player',
+        releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: 1_500_000 }],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+    makeShortlistTarget({
+      uid: 8002,
+      name: 'Free Agent Flip',
+      currentClub: 'KV Kortrijk',
+      transferValue: 200_000,
+      isFreeAgent: false,
+      contractExpiryMonths: 4,
+    }),
+    makeShortlistTarget({
+      uid: 8003,
+      name: 'Unlocked Star',
+      currentClub: 'Club Brugge',
+      transferValue: 9_999_999,
+      transferValueState: 'capped',
+      contractExpiryMonths: 10,
+    }),
+    makeShortlistTarget({
+      uid: 8004,
+      name: 'Moved Winger',
+      currentClub: 'Westerlo',
+      transferValue: 400_000,
+      contractExpiryMonths: 20,
+      contractDetails: {
+        promisedPlayingTime: 'Squad Player',
+        releaseClauses: [{ type: 'Release Clause', amount: 600_000 }],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+  ];
+
+  const latestTargets: RecruitmentTarget[] = [
+    makeShortlistTarget({
+      uid: 8001,
+      name: 'Price Drop Striker',
+      currentClub: 'Cercle Brugge',
+      transferValue: 550_000,
+      transferValueState: 'ok',
+      contractExpiryMonths: 11,
+      contractDetails: {
+        promisedPlayingTime: 'Important Player',
+        releaseClauses: [{ type: 'Minimum Fee Release Clause', amount: 1_100_000 }],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+    makeShortlistTarget({
+      uid: 8002,
+      name: 'Free Agent Flip',
+      currentClub: undefined,
+      transferValue: 0,
+      transferValueState: 'zero',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+    }),
+    makeShortlistTarget({
+      uid: 8003,
+      name: 'Unlocked Star',
+      currentClub: 'Club Brugge',
+      transferValue: 1_200_000,
+      transferValueState: 'ok',
+      contractExpiryMonths: 5,
+    }),
+    makeShortlistTarget({
+      uid: 8004,
+      name: 'Moved Winger',
+      currentClub: 'Standard Liege',
+      transferValue: 400_000,
+      contractExpiryMonths: 20,
+      contractDetails: {
+        promisedPlayingTime: 'Squad Player',
+        releaseClauses: [],
+        optionalExtensionYears: 0,
+        bonuses: {},
+        loanWageContributionPct: null,
+      },
+    }),
+  ];
+
+  const snap1 = buildProgressionSnapshot(
+    '2026-09-01',
+    'KVV Zelzate',
+    squad,
+    '2026-09-01T00:00:00Z',
+    baseTargets,
+  );
+  const snap2 = buildProgressionSnapshot(
+    '2026-12-01',
+    'KVV Zelzate',
+    squad,
+    '2026-12-01T00:00:00Z',
+    latestTargets,
+  );
+
+  const report = selectLatestShortlistWatchlistDiff([snap1, snap2], 'KVV Zelzate', '£');
+  assert.ok(report, 'Expected watchlist diff report');
+  assert.equal(report.changes.length, 4);
+
+  const t1Badges = report.changesByUid[8001]?.badges ?? [];
+  assert.ok(t1Badges.some((b) => b.kind === 'price_drop' && b.label.includes('250K')));
+  assert.ok(t1Badges.some((b) => b.kind === 'clause_change' && b.label.includes('↓')));
+  assert.ok(t1Badges.some((b) => b.kind === 'expiring_contract' && b.label === 'Expiring ≤12m'));
+
+  const t2Badges = report.changesByUid[8002]?.badges ?? [];
+  assert.ok(t2Badges.some((b) => b.kind === 'status_flip' && b.label === 'Now Free Agent'));
+
+  const t3Badges = report.changesByUid[8003]?.badges ?? [];
+  assert.ok(t3Badges.some((b) => b.kind === 'status_flip' && b.label === 'Now Available'));
+  assert.ok(t3Badges.some((b) => b.kind === 'expiring_contract' && b.label === 'Bosman ≤6m'));
+
+  const t4Badges = report.changesByUid[8004]?.badges ?? [];
+  assert.ok(t4Badges.some((b) => b.kind === 'club_move' && b.label === 'Moved → Standard Liege'));
+  assert.ok(t4Badges.some((b) => b.kind === 'clause_change' && b.label === 'Clause Removed'));
 });
