@@ -9,9 +9,20 @@ import {
   decodeFmSaveInBrowserWorker,
   decodeFmSaveViaServer,
   decodeFmSaveWithServerFirst,
+  FmSavePrevalidationError,
+  hasValidFmSaveHeader,
+  prevalidateFmSaveFile,
   ServerDecodeUnavailableError,
 } from './fmSaveReader.ts';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
+
+const VALID_FMF_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
+
+function makeValidFmBlob(sizeBytes = 16): Blob {
+  const buf = new Uint8Array(Math.max(sizeBytes, VALID_FMF_HEADER.length));
+  buf.set(VALID_FMF_HEADER, 0);
+  return new Blob([buf]);
+}
 
 function makeDecodedPayload(clubName = 'KVV Zelzate'): DecodedFmSavePayload {
   return {
@@ -223,7 +234,7 @@ test('decodeFmSaveWithServerFirst falls back automatically to browser decoder wh
   }) as typeof fetch;
 
   const result = await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array(10)]),
+    makeValidFmBlob(10),
     undefined,
     {
       fileName: 'zelzate.fm',
@@ -289,7 +300,7 @@ test('decodeFmSaveWithServerFirst upgrades 250 MiB 507 fallback to Fast Sync on 
       return new Response('{}', { status: 404 });
     }) as typeof fetch;
 
-  const largeFile = new Blob([new Uint8Array(10)]);
+  const largeFile = makeValidFmBlob(10);
   Object.defineProperty(largeFile, 'size', { value: 250 * 1024 * 1024 });
 
   let mobileFallbackFastSync: boolean | undefined;
@@ -353,7 +364,7 @@ test('forceBrowserWorker stays on the phone without probing or uploading to the 
   let fetchCalls = 0;
   let browserFallbackCalled = false;
   const result = await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array(10)]),
+    makeValidFmBlob(10),
     undefined,
     { forceBrowserWorker: true },
     {
@@ -537,7 +548,7 @@ test('R228: decodeFmSaveWithServerFirst posts directly to /decode-save/init with
     }) as typeof fetch;
 
     const res = await decodeFmSaveWithServerFirst(
-      new Blob([new Uint8Array(12)]),
+      makeValidFmBlob(12),
       (s) => stages.push({ stage: s.stage, transport: s.transport }),
       {
         fileName: 'direct-init.fm',
@@ -573,7 +584,7 @@ test('R228: decodeFmSaveWithServerFirst posts directly to /decode-save/init with
 test('R302: decodeFmSaveWithServerFirst forwards options.layoutBase to browserFallback', async () => {
   let receivedLayoutBase: '27.0' | '27.1' | '27.2' | undefined;
   const result = await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array(10)]),
+    makeValidFmBlob(10),
     undefined,
     {
       forceBrowserWorker: true,
@@ -1246,4 +1257,99 @@ test('R356: simulated mobile-latency benchmark confirms parallel cold-boot and c
     parallelWarmMs < warmSequentialRevalidationBaselineMs * 0.75,
     `Expected cached warm boot (${parallelWarmMs.toFixed(1)}ms) to beat sequential revalidation baseline (${warmSequentialRevalidationBaselineMs}ms) by >25%`,
   );
+});
+
+test('R388: hasValidFmSaveHeader accepts FM26/FM27 FMF, FMS, Zstd, Gzip, and Zlib containers and rejects malformed headers', () => {
+  // Valid containers
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x03, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x73, 0x2e, 0x08, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x58, 0x00, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x50, 0x2a, 0x4d, 0x18, 0x04, 0x00, 0x00, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00])),
+    true,
+  );
+  assert.equal(
+    hasValidFmSaveHeader(new Uint8Array([0x78, 0x9c, 0x01, 0x00, 0x00, 0xff, 0xff, 0x00])),
+    true,
+  );
+
+  // Invalid / malformed headers
+  assert.equal(hasValidFmSaveHeader(new Uint8Array(0)), false);
+  assert.equal(hasValidFmSaveHeader(new Uint8Array([0x02, 0x01, 0x66, 0x6d])), false);
+  assert.equal(hasValidFmSaveHeader(new TextEncoder().encode('<!DOCTYPE html><html>')), false);
+  assert.equal(hasValidFmSaveHeader(new Uint8Array(16)), false);
+});
+
+test('R388: prevalidateFmSaveFile and decodeFmSaveWithServerFirst reject empty and 2,700-byte malformed .fm files in <500ms with zero server init or worker calls', async () => {
+  await assert.rejects(
+    () => prevalidateFmSaveFile(new File([], 'empty.fm')),
+    (err: unknown) => {
+      assert.ok(err instanceof FmSavePrevalidationError);
+      assert.equal(err.code, 'not_fm_save');
+      assert.match(err.technicalDetail, /0 bytes/);
+      return true;
+    },
+  );
+
+  const malformedBytes = new TextEncoder()
+    .encode('NOT_A_VALID_FM_SAVE_PAYLOAD_'.repeat(97))
+    .slice(0, 2700);
+  const malformedFile = new File([malformedBytes], 'corrupted-export.fm', {
+    type: 'application/octet-stream',
+  });
+  let fetchCalls = 0;
+  let workerFallbackCalls = 0;
+
+  const startedAt = performance.now();
+  await assert.rejects(
+    () =>
+      decodeFmSaveWithServerFirst(
+        malformedFile,
+        undefined,
+        { fileName: 'corrupted-export.fm' },
+        {
+          fetchImpl: (async () => {
+            fetchCalls += 1;
+            throw new Error('Must not call /api/fm27/decode-save/init');
+          }) as typeof fetch,
+          browserFallback: async () => {
+            workerFallbackCalls += 1;
+            return makeDecodedPayload('Should Not Run');
+          },
+        },
+      ),
+    (err: unknown) => {
+      assert.ok(err instanceof FmSavePrevalidationError);
+      assert.equal(err.code, 'not_fm_save');
+      assert.match(err.message, /NotAFmSaveError/);
+      assert.match(err.technicalDetail, /2700 bytes/);
+      return true;
+    },
+  );
+  const elapsedMs = performance.now() - startedAt;
+
+  assert.equal(
+    fetchCalls,
+    0,
+    'Malformed .fm must make zero requests to /api/fm27/decode-save/init',
+  );
+  assert.equal(workerFallbackCalls, 0, 'Malformed .fm must trigger zero Pyodide worker boot steps');
+  assert.ok(elapsedMs < 500, `Expected rejection in < 500ms, got ${elapsedMs.toFixed(1)}ms`);
 });

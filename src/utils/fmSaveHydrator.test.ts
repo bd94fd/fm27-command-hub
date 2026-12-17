@@ -1828,7 +1828,9 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
 
   // 9.5 MB binary -> MUST slice into exactly 3 chunks: 4 MB, 4 MB, 1.5 MB
   const totalBytes = Math.round(9.5 * 1024 * 1024);
-  const blob = new Blob([new Uint8Array(totalBytes)], {
+  const fullSyncBytes = new Uint8Array(totalBytes);
+  fullSyncBytes.set([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00], 0);
+  const blob = new Blob([fullSyncBytes], {
     type: 'application/octet-stream',
   });
 
@@ -1886,7 +1888,7 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
   let fallbackOnOversize = false;
   const fakeOversizeBlob = {
     size: 1050 * 1024 * 1024,
-    slice: () => new Blob([]),
+    slice: () => new Blob([new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])]),
   } as unknown as Blob;
   await assert.rejects(
     () =>
@@ -1958,8 +1960,9 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
     );
   }) as typeof fetch;
 
+  const validFmfHeader = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
   const res503 = await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array([1, 2, 3])]),
+    new Blob([validFmfHeader]),
     (s) => stages503.push(s),
     {
       fileName: 'fallback_save.fm',
@@ -2010,7 +2013,7 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
   }) as typeof fetch;
 
   await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array([1, 2, 3])]),
+    new Blob([validFmfHeader]),
     (s) => stagesDisabled.push(s),
     { fileName: 'disabled.fm', viewportWidth: 1440 },
     {
@@ -2082,7 +2085,7 @@ test('Server-First Automatic Fallback: falls back seamlessly to browser Pyodide 
   await assert.rejects(
     () =>
       decodeFmSaveWithServerFirst(
-        new Blob([new Uint8Array([0, 1, 2])]),
+        new Blob([validFmfHeader]),
         undefined,
         { fileName: 'not-a-save.txt', pollIntervalMs: 10 },
         {
@@ -2193,7 +2196,7 @@ test('Server Chunk Upload Resilience: retries transient HTTP 520 with idempotent
     return new Response('Not found', { status: 404 });
   }) as typeof fetch;
 
-  const blob = new Blob(['abcdef']);
+  const blob = new Blob([new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])]);
   const result = await decodeFmSaveWithServerFirst(
     blob,
     undefined,
@@ -2245,7 +2248,7 @@ test('Server Decode Polling Resilience: retries transient HTTP 502 blips and com
     return new Response('Not found', { status: 404 });
   }) as typeof fetch;
 
-  const blob = new Blob(['abcdef']);
+  const blob = new Blob([new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])]);
   const result = await decodeFmSaveWithServerFirst(
     blob,
     undefined,
@@ -2293,7 +2296,7 @@ test('Server Decode Restart Fallback: persistent HTTP 502 / 404 during polling a
     return new Response('Not found', { status: 404 });
   }) as typeof fetch;
 
-  const blob = new Blob(['abcdef']);
+  const blob = new Blob([new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])]);
   const result = await decodeFmSaveWithServerFirst(
     blob,
     undefined,
@@ -2760,6 +2763,7 @@ test('Server Decode Parallel Upload & Progressive Checkpoint: uploads chunks con
   const totalBytes = 60;
   const sourceBytes = new Uint8Array(totalBytes);
   for (let i = 0; i < totalBytes; i++) sourceBytes[i] = (i * 7) & 0xff;
+  sourceBytes.set([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00], 0);
   const assembled = new Uint8Array(totalBytes);
 
   let inFlightChunks = 0;
@@ -2990,7 +2994,7 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
   }) as typeof fetch;
 
   const oomResult = await decodeFmSaveWithServerFirst(
-    new Blob([new Uint8Array([1, 2, 3])]),
+    new Blob([new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00])]),
     undefined,
     { fileName: 'huge.fm', pollIntervalMs: 10 },
     {

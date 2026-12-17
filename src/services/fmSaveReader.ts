@@ -8,7 +8,7 @@ import {
 } from '../utils/fmSaveHydrator';
 import { markSaveLoadStage, recordSaveLoadDetails } from '../utils/saveLoadBenchmark';
 import { resolveFallbackFastSync } from '../utils/saveMemoryBudget';
-import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
+import { SAVE_IMPORT_ERROR_COPY, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
 
 import {
   UploadController,
@@ -24,6 +24,68 @@ export { createUploadController };
 
 export const WORKER_INACTIVITY_TIMEOUT_MS = 150_000;
 export const WORKER_HARD_CEILING_MS = 480_000;
+const MIN_FM_SAVE_HEADER_BYTES = 8;
+const FM_SAVE_HEADER_PROBE_BYTES = 16;
+
+export class FmSavePrevalidationError extends Error {
+  readonly code: FmSaveErrorCode;
+  readonly technicalDetail: string;
+
+  constructor(code: FmSaveErrorCode, technicalDetail: string) {
+    super(`NotAFmSaveError: ${technicalDetail}`);
+    this.name = 'FmSavePrevalidationError';
+    this.code = code;
+    this.technicalDetail = technicalDetail;
+  }
+}
+
+/**
+ * Conservative client-side container header check for FM26/FM27 and legacy FM
+ * `.fm` saves. Accepts FMF/FMS containers (`\x02\x01fmf.`, `\x03\x01fmf.`,
+ * `\x02\x01fms.`), RFC 8878 Zstandard frames (standard and skippable), and
+ * RFC 1952 Gzip / RFC 1950 Zlib streams so valid saves are never rejected.
+ */
+export function hasValidFmSaveHeader(b: Uint8Array): boolean {
+  if (b.byteLength < MIN_FM_SAVE_HEADER_BYTES) return false;
+  return (
+    ((b[0] === 0x02 || b[0] === 0x03) &&
+      b[1] === 0x01 &&
+      b[2] === 0x66 &&
+      b[3] === 0x6d &&
+      (b[4] === 0x66 || b[4] === 0x73) &&
+      b[5] === 0x2e) ||
+    (b[0] === 0x28 && b[1] === 0xb5 && b[2] === 0x2f && b[3] === 0xfd) ||
+    ((b[0] & 0xf0) === 0x50 && b[1] === 0x2a && b[2] === 0x4d && b[3] === 0x18) ||
+    (b[0] === 0x1f && b[1] === 0x8b && b[2] === 0x08) ||
+    (b[0] === 0x78 && (b[1] === 0x01 || b[1] === 0x5e || b[1] === 0x9c || b[1] === 0xda))
+  );
+}
+
+/**
+ * Fast client-side `.fm` pre-validation reading at most the first 16 bytes.
+ * Rejects empty files and files lacking a valid `.fm` container signature
+ * before any server upload init or Pyodide worker boot occurs.
+ */
+export async function prevalidateFmSaveFile(file: File | Blob): Promise<void> {
+  const size = typeof file?.size === 'number' ? file.size : 0;
+  if (size < MIN_FM_SAVE_HEADER_BYTES) {
+    throw new FmSavePrevalidationError(
+      'not_fm_save',
+      size <= 0 ? 'Empty .fm file (0 bytes).' : `File too small for .fm save (${size} bytes).`,
+    );
+  }
+  const bytes = new Uint8Array(await file.slice(0, FM_SAVE_HEADER_PROBE_BYTES).arrayBuffer());
+  if (!hasValidFmSaveHeader(bytes)) {
+    const hex = Array.from(
+      bytes.subarray(0, 6),
+      (v) => `0x${v.toString(16).padStart(2, '0')}`,
+    ).join(' ');
+    throw new FmSavePrevalidationError(
+      'not_fm_save',
+      `Invalid .fm header (${hex}, ${size} bytes).`,
+    );
+  }
+}
 
 export function isValidSquadCheckpoint(payload: unknown): payload is DecodedFmSavePayload {
   if (!payload || typeof payload !== 'object') return false;
@@ -1775,6 +1837,12 @@ export async function decodeFmSaveWithServerFirst(
   const fetchImpl = deps.fetchImpl ?? fetch;
   const browserFallback =
     deps.browserFallback ?? ((f, cb, opts) => decodeFmSaveInBrowserWorker(f as File, cb, opts));
+
+  if (deps.signal?.aborted) {
+    throw new Error('CANCELLED_BY_USER');
+  }
+
+  await prevalidateFmSaveFile(file);
 
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
