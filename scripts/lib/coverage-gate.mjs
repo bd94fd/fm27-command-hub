@@ -2,11 +2,11 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  *
- * Tiered Node coverage evaluator and unloaded-file ratchet (R316).
+ * Tiered Node coverage evaluator and unloaded-file ratchet (R316/R415).
  * Partitions merged V8 coverage summaries into three independent tiers:
- *   - Core TS (src .ts): 92% lines / 79% branches / 89% functions
- *   - Server (server .ts + server.ts): 89% lines / 76% branches / 81% functions
- *   - React UI (src .tsx): 68% lines / 60% branches / 48% functions
+ *   - Core TS (src .ts): 94% lines / 82% branches / 92% functions
+ *   - Server (server .ts + server.ts): 95% lines / 85% branches / 88% functions
+ *   - React UI (src .tsx): 84% lines / 69% branches / 67% functions
  *
  * Scans the filesystem for all runtime `.ts` and `.tsx` source files (excluding
  * tests, test harnesses, and type-only declarations) and enforces an unloaded
@@ -25,19 +25,19 @@ export const COVERAGE_TIERS = [
     id: 'core',
     label: 'Core TS',
     scope: 'src/**/*.ts',
-    thresholds: { lines: 92, branches: 79, functions: 89 },
+    thresholds: { lines: 94, branches: 82, functions: 92 },
   },
   {
     id: 'server',
     label: 'Server',
     scope: 'server/**/*.ts, server.ts',
-    thresholds: { lines: 89, branches: 76, functions: 81 },
+    thresholds: { lines: 95, branches: 85, functions: 88 },
   },
   {
     id: 'react',
     label: 'React UI',
     scope: 'src/**/*.tsx',
-    thresholds: { lines: 68, branches: 60, functions: 48 },
+    thresholds: { lines: 84, branches: 69, functions: 67 },
   },
 ];
 
@@ -305,12 +305,13 @@ export function evaluateTieredCoverage({
     (rel) =>
       `Unlisted runtime file has 0% test coverage: ${rel} — add tests covering this file before merging.`,
   );
-  const warnings = staleBaseline.map(
+  const staleBaselineFailures = staleBaseline.map(
     (rel) =>
-      `Baseline file now has coverage (or was removed): ${rel} — remove it from ${DEFAULT_BASELINE_MANIFEST_PATH} to ratchet down.`,
+      `Stale baseline file now has coverage (or was removed): ${rel} — remove it from ${DEFAULT_BASELINE_MANIFEST_PATH} to ratchet down.`,
   );
+  const warnings = [];
 
-  const failures = [...thresholdFailures, ...unloadedFailures];
+  const failures = [...thresholdFailures, ...unloadedFailures, ...staleBaselineFailures];
 
   return {
     passed: failures.length === 0,
@@ -346,8 +347,9 @@ export function formatTieredCoverageOutput(evaluation, { quiet = false } = {}) {
   }
 
   const u = evaluation.unloaded;
+  const unloadedStatusTag = u.unexpected.length > 0 || u.staleBaseline.length > 0 ? ' [FAIL]' : '';
   lines.push(
-    `Coverage (Unloaded): ${u.totalCount} files (${u.tsCount} .ts, ${u.tsxCount} .tsx; ${u.trackedCount} tracked, ${u.unexpected.length} unexpected, ${u.staleBaseline.length} stale)`,
+    `Coverage (Unloaded): ${u.totalCount} files (${u.tsCount} .ts, ${u.tsxCount} .tsx; ${u.trackedCount} tracked, ${u.unexpected.length} unexpected, ${u.staleBaseline.length} stale)${unloadedStatusTag}`,
   );
 
   for (const warning of evaluation.warnings) {
@@ -393,7 +395,7 @@ export function formatCoverageStepSummaryMarkdown(evaluation) {
     }
   }
   if (u.staleBaseline.length > 0) {
-    lines.push('', '**Newly covered baseline files (remove from ratchet manifest):**');
+    lines.push('', '**Stale baseline files (failing gate — remove from ratchet manifest):**');
     for (const file of u.staleBaseline) {
       lines.push(`- ${mdCode(file)}`);
     }
