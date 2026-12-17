@@ -899,16 +899,54 @@ def extract_club_staff_fast(
             records_by_person: dict[int, list[tuple[int, Any]]] = {}
             header_by_person: dict[int, int] = {}
             offer_marker_offset = staff_layout.offer_marker_offset
+            no_contract_roles: dict[tuple[int, int], tuple[int, int, int | None]] = {}
+            nc_sel_off = staff_layout.no_contract_selector_offset
+            lead = staff_layout.no_contract_lead
+            nc_gap = (nc_sel_off - len(tag) - len(lead)) if nc_sel_off is not None else -1
 
-            if gap >= 0:
-                contract_pat = re.compile(
-                    re.escape(tag) + (b".{%d}" % gap if gap else b"") + b"....(?:" + tid_alt + b")",
+            has_contract = gap >= 0
+            has_nc = nc_sel_off is not None and nc_gap >= 0
+            tag_len = len(tag)
+            tag_esc = re.escape(tag)
+            contract_tail = (
+                (b".{%d}" % gap if gap else b"") + b"....(?:" + tid_alt + b")"
+                if has_contract
+                else b""
+            )
+            nc_tail = (
+                (b".{%d}" % nc_gap if nc_gap else b"")
+                + re.escape(lead)
+                + b"....(?:"
+                + tid_alt
+                + b")"
+                if has_nc
+                else b""
+            )
+
+            combined_pat: re.Pattern[bytes] | None = None
+            nc_tail_pat: re.Pattern[bytes] | None = None
+            if has_contract and has_nc:
+                combined_pat = re.compile(
+                    tag_esc + b"(?=(?P<c>" + contract_tail + b")|(?P<nc>" + nc_tail + b"))",
                     re.DOTALL,
                 )
-                for m in contract_pat.finditer(game_db):
+                nc_tail_pat = re.compile(nc_tail, re.DOTALL)
+            elif has_contract:
+                combined_pat = re.compile(tag_esc + b"(?=" + contract_tail + b")", re.DOTALL)
+            elif has_nc:
+                combined_pat = re.compile(tag_esc + b"(?=" + nc_tail + b")", re.DOTALL)
+
+            nc_tag_offsets: list[int] = []
+            if combined_pat is not None:
+                for m in combined_pat.finditer(game_db):
                     tag_offset = m.start()
                     if _in_closed_club(tag_offset):
                         continue
+                    if not has_contract or (has_nc and m.lastgroup == "nc"):
+                        nc_tag_offsets.append(tag_offset)
+                        continue
+                    if nc_tail_pat is not None and nc_tail_pat.match(game_db, tag_offset + tag_len) is not None:
+                        nc_tag_offsets.append(tag_offset)
                     selector = _UINT32.unpack_from(game_db, tag_offset + sel_off)[0]
                     if selector == 0 or selector == human_selector:
                         continue
@@ -931,45 +969,31 @@ def extract_club_staff_fast(
                         own_records = records_by_person[person_id] = []
                     own_records.append((tag_offset, record))
 
-            no_contract_roles: dict[tuple[int, int], tuple[int, int, int | None]] = {}
-            nc_sel_off = staff_layout.no_contract_selector_offset
-            if nc_sel_off is not None:
-                lead = staff_layout.no_contract_lead
-                nc_gap = nc_sel_off - len(tag) - len(lead)
-                if nc_gap >= 0:
-                    nc_pat = re.compile(
-                        re.escape(tag)
-                        + (b".{%d}" % nc_gap if nc_gap else b"")
-                        + re.escape(lead)
-                        + b"....(?:" + tid_alt + b")",
-                        re.DOTALL,
-                    )
-                    club_by_tid = contract_decoder.club_by_team_id
-                    for m in nc_pat.finditer(game_db):
-                        tag_offset = m.start()
-                        if _in_closed_club(tag_offset):
-                            continue
-                        selector_at = tag_offset + nc_sel_off
-                        selector, team_id = _SELECTOR_TEAM.unpack_from(game_db, selector_at)
-                        if selector == 0 or selector == human_selector:
-                            continue
-                        person_id = selector - _ID_OFFSET
-                        if person_id in pindex_positions or person_id in ambiguous_pindexes:
-                            continue
-                        r_club_uid = club_by_tid.get(team_id, (None, None))[0]
-                        if r_club_uid != club_uid or (r_club_uid, person_id) in no_contract_roles:
-                            continue
-                        header = header_by_person.get(person_id)
+            if nc_tag_offsets:
+                assert nc_sel_off is not None
+                club_by_tid = contract_decoder.club_by_team_id
+                for tag_offset in nc_tag_offsets:
+                    selector_at = tag_offset + nc_sel_off
+                    selector, team_id = _SELECTOR_TEAM.unpack_from(game_db, selector_at)
+                    if selector == 0 or selector == human_selector:
+                        continue
+                    person_id = selector - _ID_OFFSET
+                    if person_id in pindex_positions or person_id in ambiguous_pindexes:
+                        continue
+                    r_club_uid = club_by_tid.get(team_id, (None, None))[0]
+                    if r_club_uid != club_uid or (r_club_uid, person_id) in no_contract_roles:
+                        continue
+                    header = header_by_person.get(person_id)
+                    if header is None:
+                        header = locate_contracted_header(game_db, person_id, tag_offset, staff_layout)
                         if header is None:
-                            header = locate_contracted_header(game_db, person_id, tag_offset, staff_layout)
-                            if header is None:
-                                continue
-                            header_by_person[person_id] = header
-                        no_contract_roles[(r_club_uid, person_id)] = (
-                            tag_offset,
-                            team_id,
-                            _job_code(game_db, selector_at, staff_layout),
-                        )
+                            continue
+                        header_by_person[person_id] = header
+                    no_contract_roles[(r_club_uid, person_id)] = (
+                        tag_offset,
+                        team_id,
+                        _job_code(game_db, selector_at, staff_layout),
+                    )
 
             for _c_uid, person_id in listed_pairs:
                 if person_id in header_by_person:
@@ -990,14 +1014,23 @@ def extract_club_staff_fast(
                 pr.record_offsets[p_pos] + player_header_offset
                 for p_pos in pr.ambiguous_positions
             )
-            boundaries = sorted(
-                {rec_off + player_header_offset for rec_off in pr.record_offsets}
-                | set(header_by_person.values())
-            )
+            staff_boundaries = sorted(set(header_by_person.values()))
+
+            def _next_boundary_after(offset: int) -> int | None:
+                next_staff = _next_header_after(staff_boundaries, offset)
+                next_player_rec = _next_header_after(pr.record_offsets, offset - player_header_offset)
+                next_player = (
+                    None if next_player_rec is None else next_player_rec + player_header_offset
+                )
+                if next_staff is None:
+                    return next_player
+                if next_player is None:
+                    return next_staff
+                return next_staff if next_staff < next_player else next_player
 
             if human_person_id is not None:
                 human_header = header_by_person[human_person_id]
-                next_header = _next_header_after(boundaries, human_header)
+                next_header = _next_boundary_after(human_header)
                 object_end = next_header or len(game_db)
                 if (
                     layouts.person_blocks.require_unique_candidate
@@ -1056,7 +1089,7 @@ def extract_club_staff_fast(
                 block = None
                 if not is_human_manager:
                     block, *_ = _read_ability_block(game_db, header, staff_layout)
-                next_header = _next_header_after(boundaries, header)
+                next_header = _next_boundary_after(header)
                 closing = _closing_header(
                     game_db, person_id, header, uid, next_header, staff_layout, ambiguous_player_headers
                 )
