@@ -1,0 +1,343 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildChronicleExportFilename,
+  buildSaveChronicleHtml,
+  buildSaveChronicleMarkdown,
+  buildSeasonRecapHtml,
+  buildSeasonRecapMarkdown,
+  escapeHtml,
+} from './chronicleExport.ts';
+import type { SeasonRecapReport } from './seasonRecapAwards.ts';
+import type { EnrichedChronicleChapter } from './saveChronicle.ts';
+
+function makeRecapReport(overrides: Partial<SeasonRecapReport> = {}): SeasonRecapReport {
+  return {
+    clubName: 'KVV Zelzate',
+    saveDate: '15/05/2028',
+    hasData: true,
+    record: {
+      played: 30,
+      wins: 18,
+      draws: 6,
+      losses: 6,
+      goalsFor: 58,
+      goalsAgainst: 31,
+      cleanSheets: 11,
+      ppg: 2.0,
+    },
+    leagueLine: '2nd in Challenger Pro League (60 pts)',
+    financeLine: '£1.2M balance · 18m runway',
+    headline: 'Promotion push backed by high-pressing consistency.',
+    awards: [
+      {
+        id: 'pots',
+        title: 'Player of the Season',
+        winnerName: 'Sam Peeters',
+        position: 'STC',
+        statHighlight: '22G · 7A · 7.42 AvR',
+        rationale: 'Carried the attack in every six-pointer.',
+        playerId: 'p1',
+      },
+      {
+        id: 'biggest_win',
+        title: 'Biggest Win',
+        winnerName: '4-0 vs RWDM',
+        position: null,
+        statHighlight: '3.1 xG · Clean Sheet',
+        rationale: 'Dominated territory from kick-off.',
+        playerId: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeChapter(overrides: Partial<EnrichedChronicleChapter> = {}): EnrichedChronicleChapter {
+  return {
+    chapter: {
+      id: 'ch-1',
+      clubScope: 'kvv_zelzate',
+      title: 'The Autumn Surge',
+      kicker: 'Chapter 1',
+      pullQuote: 'We pressed high and never looked back.',
+      body: 'First paragraph line one.\nFirst paragraph line two.\n\nSecond paragraph summary.',
+      startDate: '01/08/2027',
+      endDate: '31/12/2027',
+      sortOrder: 0,
+      createdAt: '2027-12-31T10:00:00.000Z',
+      updatedAt: '2027-12-31T10:00:00.000Z',
+    },
+    dateRangeLabel: '01/08/2027 – 31/12/2027',
+    snapshotCount: 3,
+    latestSnapshotDate: '31/12/2027',
+    leagueFinish: { position: 2, points: 41 },
+    leaguePositionSwing: { from: 7, to: 2, delta: 5 },
+    record: {
+      played: 18,
+      wins: 12,
+      draws: 3,
+      losses: 3,
+      goalsFor: 36,
+      goalsAgainst: 17,
+      cleanSheets: 7,
+      ppg: 2.17,
+    },
+    biggestWin: {
+      opponent: 'RWDM',
+      score: '4-0',
+      venue: 'H',
+      competition: 'Challenger Pro League',
+      date: '14/10/2027',
+      margin: 4,
+    },
+    longestUnbeatenRun: 9,
+    arrivals: [
+      { name: 'Lucas Janssens', position: 'AMR', abilityStars: '3.5★', marketValueLabel: '£450K' },
+      { name: 'Niels De Vos', position: 'DM', abilityStars: '3.0★', marketValueLabel: null },
+    ],
+    departures: [
+      { name: 'Tom Vermeer', position: 'DC', abilityStars: '2.5★', marketValueLabel: '£120K' },
+    ],
+    balanceChange: {
+      from: 200_000,
+      to: 550_000,
+      delta: 350_000,
+      formattedDelta: '+£350K',
+    },
+    milestones: [
+      { id: 'm1', label: 'Climbed +5 places', tone: 'emerald' },
+      { id: 'm2', label: '9-match unbeaten run', tone: 'sky' },
+      { id: 'm3', label: 'Tight wage cap', tone: 'amber' },
+      { id: 'm4', label: 'Cup exit in R4', tone: 'rose' },
+      { id: 'm5', label: 'Neutral note', tone: 'slate' },
+    ],
+    ...overrides,
+  };
+}
+
+test('R411: escapeHtml escapes all five HTML metacharacters and handles empty/nullish inputs', () => {
+  assert.equal(
+    escapeHtml(`<script>alert("x" & 'y')</script>`),
+    '&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;',
+  );
+  assert.equal(escapeHtml(''), '');
+  assert.equal(escapeHtml(undefined as unknown as string), '');
+});
+
+test('R411: buildChronicleExportFilename normalizes slugs and falls back for blank inputs', () => {
+  assert.equal(
+    buildChronicleExportFilename('KVV Zelzate!!', '15/05/2028', 'season-recap', 'html'),
+    'fm27-kvv-zelzate-15-05-2028-season-recap.html',
+  );
+  assert.equal(
+    buildChronicleExportFilename('   ---   ', '***', 'save-chronicle', 'md'),
+    'fm27-club-save-save-chronicle.md',
+  );
+});
+
+test('R411: buildSeasonRecapHtml and buildSeasonRecapMarkdown cover full data, empty records, null ppg, optional lines, and escaping', () => {
+  const fullReport = makeRecapReport({
+    clubName: 'Brighton & <Hove>',
+    headline: `Big "win" & 'grit'`,
+  });
+
+  const html = buildSeasonRecapHtml(fullReport);
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(html.includes('Brighton &amp; &lt;Hove&gt;'));
+  assert.ok(html.includes('Big &quot;win&quot; &amp; &#39;grit&#39;'));
+  assert.ok(html.includes('18-6-6'));
+  assert.ok(html.includes('2.00'));
+  assert.ok(html.includes('58:31'));
+  assert.ok(html.includes('Sam Peeters (STC)'));
+  assert.ok(html.includes('4-0 vs RWDM</div>'));
+  assert.ok(html.includes('2nd in Challenger Pro League'));
+  assert.ok(html.includes('£1.2M balance'));
+
+  const md = buildSeasonRecapMarkdown(fullReport);
+  assert.ok(md.includes('# Brighton & <Hove> — Season Recap & Awards'));
+  assert.ok(md.includes('- **League Standing:** 2nd in Challenger Pro League (60 pts)'));
+  assert.ok(md.includes('- **Finances:** £1.2M balance · 18m runway'));
+  assert.ok(md.includes('| 30 | 18-6-6 | 2.00 | 58:31 | 11 |'));
+  assert.ok(md.includes('### Player of the Season: Sam Peeters (STC)'));
+  assert.ok(md.includes('### Biggest Win: 4-0 vs RWDM\n'));
+
+  // Empty record (played === 0), no optional lines, no awards
+  const emptyReport = makeRecapReport({
+    record: {
+      played: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      cleanSheets: 0,
+      ppg: null,
+    },
+    leagueLine: null,
+    financeLine: null,
+    awards: [],
+  });
+
+  const emptyHtml = buildSeasonRecapHtml(emptyReport);
+  assert.equal(emptyHtml.includes('<div class="kpis">'), false);
+  assert.ok(emptyHtml.includes('No season awards recorded yet.'));
+
+  const emptyMd = buildSeasonRecapMarkdown(emptyReport);
+  assert.equal(emptyMd.includes('## Competitive Record'), false);
+  assert.equal(emptyMd.includes('**League Standing:**'), false);
+  assert.equal(emptyMd.includes('**Finances:**'), false);
+  assert.ok(emptyMd.includes('_No season awards recorded yet._'));
+
+  // Played > 0 with null PPG renders '--'
+  const nullPpgReport = makeRecapReport({
+    record: { ...fullReport.record, ppg: null },
+  });
+  assert.ok(buildSeasonRecapHtml(nullPpgReport).includes('<div class="kpi-value">--</div>'));
+  assert.ok(buildSeasonRecapMarkdown(nullPpgReport).includes('| 30 | 18-6-6 | -- | 58:31 | 11 |'));
+});
+
+test('R411: buildSaveChronicleHtml and buildSaveChronicleMarkdown cover empty chapters, recap banner, paragraphs, badge tones, and transfer panels', () => {
+  // 1. Empty chapters + no recap
+  const emptyHtml = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '01/08/2027',
+    chapters: [],
+    recap: null,
+  });
+  assert.ok(emptyHtml.includes('0 Chapters'));
+  assert.ok(emptyHtml.includes('No chronicle chapters written yet.'));
+  assert.equal(emptyHtml.includes('Current Season Snapshot'), false);
+
+  const emptyMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '01/08/2027',
+    chapters: [],
+    recap: makeRecapReport({ hasData: false }),
+  });
+  assert.ok(emptyMd.includes('- **Chapters:** 0'));
+  assert.ok(emptyMd.includes('_No chronicle chapters written yet._'));
+  assert.equal(emptyMd.includes('## Season Snapshot'), false);
+
+  // 2. Single rich chapter with recap banner (played > 0, null ppg), multi-paragraph body, all badge tones, and >6 arrivals
+  const sevenArrivals = Array.from({ length: 7 }, (_, idx) => ({
+    name: `Arrival <${idx + 1}>`,
+    position: 'MC',
+    abilityStars: '3.5★',
+    marketValueLabel: idx === 0 ? '£500K' : null,
+  }));
+  const richChapter = makeChapter({
+    arrivals: sevenArrivals,
+    departures: [],
+  });
+  const recapWithNullPpg = makeRecapReport({
+    record: { ...makeRecapReport().record, ppg: null },
+  });
+
+  const singleHtml = buildSaveChronicleHtml({
+    clubName: 'KVV <Zelzate>',
+    saveDate: '31/12/2027',
+    chapters: [richChapter],
+    recap: recapWithNullPpg,
+  });
+  assert.ok(singleHtml.includes('1 Chapter</div>'));
+  assert.ok(singleHtml.includes('Current Season Snapshot'));
+  assert.ok(
+    singleHtml.includes(
+      '<p>First paragraph line one.<br />First paragraph line two.</p><p>Second paragraph summary.</p>',
+    ),
+  );
+  assert.ok(singleHtml.includes('class="badge badge-emerald"'));
+  assert.ok(singleHtml.includes('class="badge badge-sky"'));
+  assert.ok(singleHtml.includes('class="badge badge-amber"'));
+  assert.ok(singleHtml.includes('class="badge badge-rose"'));
+  assert.ok(singleHtml.includes('<span class="badge">Neutral note</span>'));
+  assert.ok(singleHtml.includes('Arrival &lt;1&gt; (MC, £500K)'));
+  assert.ok(singleHtml.includes('Arrival &lt;6&gt; (MC)'));
+  assert.equal(singleHtml.includes('Arrival &lt;7&gt;'), false, 'arrivals panel must cap at 6');
+  assert.ok(singleHtml.includes('<div class="meta">None recorded</div>'));
+
+  const singleMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [richChapter],
+    recap: recapWithNullPpg,
+  });
+  assert.ok(singleMd.includes('## Season Snapshot'));
+  assert.ok(singleMd.includes('> "We pressed high and never looked back."'));
+  assert.ok(singleMd.includes('### Auto-Enriched Milestones'));
+  assert.ok(singleMd.includes('- **League Finish:** #2 (41 pts)'));
+  assert.ok(singleMd.includes('- **Record:** 12W-3D-3L (36:17, 7 clean sheets)'));
+  assert.ok(singleMd.includes('- Arrival <1> (MC, £500K) — 3.5★'));
+  assert.equal(singleMd.includes('Arrival <7>'), false);
+  assert.equal(singleMd.includes('### Key Departures'), false);
+
+  // 3. Minimal chapter: blank title/kicker/pullQuote/body, no milestones, leagueFinish without points, 0 played, departures only
+  const minimalChapter = makeChapter({
+    chapter: {
+      ...makeChapter().chapter,
+      title: '',
+      kicker: '',
+      pullQuote: '   ',
+      body: '   ',
+    },
+    leagueFinish: { position: 5, points: null },
+    record: {
+      played: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      cleanSheets: 0,
+      ppg: null,
+    },
+    milestones: [],
+    arrivals: [],
+    departures: [
+      { name: 'Outgoing Veteran', position: 'GK', abilityStars: '2.0★', marketValueLabel: null },
+    ],
+  });
+
+  // Also test chapter with null leagueFinish and neither arrivals nor departures
+  const bareChapter = makeChapter({
+    leagueFinish: null,
+    arrivals: [],
+    departures: [],
+    milestones: [],
+  });
+
+  const multiHtml = buildSaveChronicleHtml({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [minimalChapter, bareChapter],
+    recap: makeRecapReport({
+      record: { ...makeRecapReport().record, played: 0 },
+    }),
+  });
+  assert.ok(multiHtml.includes('2 Chapters</div>'));
+  assert.ok(multiHtml.includes('Chapter · 01/08/2027 – 31/12/2027'));
+  assert.ok(multiHtml.includes('<h2>Untitled Chapter</h2>'));
+  assert.ok(multiHtml.includes('#5</div>'));
+  assert.ok(multiHtml.includes('Outgoing Veteran (GK)'));
+  assert.ok(
+    multiHtml.includes('<div class="kpi-label">League Finish</div><div class="kpi-value">--</div>'),
+  );
+
+  const multiMd = buildSaveChronicleMarkdown({
+    clubName: 'KVV Zelzate',
+    saveDate: '31/12/2027',
+    chapters: [minimalChapter, bareChapter],
+    recap: null,
+  });
+  assert.ok(multiMd.includes('## Untitled Chapter'));
+  assert.ok(multiMd.includes('_01/08/2027 – 31/12/2027_'));
+  assert.ok(multiMd.includes('- **League Finish:** #5\n'));
+  assert.ok(multiMd.includes('### Key Departures'));
+  assert.ok(multiMd.includes('- Outgoing Veteran (GK) — 2.0★'));
+});

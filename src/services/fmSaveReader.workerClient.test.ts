@@ -15,6 +15,7 @@ import {
 } from './fmSaveReader.ts';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
 import { getSaveLoadBenchmarks, startSaveLoadBenchmark } from '../utils/saveLoadBenchmark.ts';
+import { installFakeTimers } from '../testUtils/clientRecoveryTestHelpers.ts';
 
 function makeDecodedPayload(clubName = 'KVV Zelzate', playerCount = 1): DecodedFmSavePayload {
   return {
@@ -646,5 +647,122 @@ test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer re
   } finally {
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
+  }
+});
+
+test('R411: checkServerDecodeStatus handles pre-aborted signal, mid-flight abort, 8s timeout cleanup, and non-OK responses', async () => {
+  const fakeTimers = installFakeTimers();
+  try {
+    // 1. Pre-aborted caller signal rejects immediately without invoking fetch or scheduling timeout
+    const preAborted = new AbortController();
+    preAborted.abort();
+    let preAbortedFetchCalled = false;
+    await assert.rejects(
+      () =>
+        checkServerDecodeStatus(async () => {
+          preAbortedFetchCalled = true;
+          return new Response('{}', { status: 200 });
+        }, preAborted.signal),
+      /CANCELLED_BY_USER/,
+    );
+    assert.equal(preAbortedFetchCalled, false);
+    assert.equal(fakeTimers.timers.length, 0);
+
+    // 2. Mid-flight caller abort propagates to internal signal, throws CANCELLED_BY_USER, clears 8s timer, and removes listener
+    const caller = new AbortController();
+    let removedListeners = 0;
+    const trackedSignal = {
+      get aborted() {
+        return caller.signal.aborted;
+      },
+      addEventListener: caller.signal.addEventListener.bind(caller.signal),
+      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject | null) => {
+        if (type === 'abort') removedListeners += 1;
+        if (listener) caller.signal.removeEventListener(type, listener);
+      },
+    } as unknown as AbortSignal;
+
+    let observedInternalAbort = false;
+    await assert.rejects(
+      () =>
+        checkServerDecodeStatus(async (_url, init) => {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => {
+                observedInternalAbort = true;
+                reject(new DOMException('Aborted', 'AbortError'));
+              },
+              { once: true },
+            );
+            queueMicrotask(() => caller.abort());
+          });
+        }, trackedSignal),
+      /CANCELLED_BY_USER/,
+    );
+    assert.equal(observedInternalAbort, true);
+    assert.equal(fakeTimers.activeCount(), 0, 'mid-flight abort must clear 8s timeout');
+    assert.equal(removedListeners, 1, 'mid-flight abort must remove caller abort listener');
+
+    // 3. 8-second timeout aborts internal controller, returns unavailable, and cleans up timer + caller listener
+    const slowCaller = new AbortController();
+    let slowRemoved = 0;
+    const slowSignal = {
+      get aborted() {
+        return slowCaller.signal.aborted;
+      },
+      addEventListener: slowCaller.signal.addEventListener.bind(slowCaller.signal),
+      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject | null) => {
+        if (type === 'abort') slowRemoved += 1;
+        if (listener) slowCaller.signal.removeEventListener(type, listener);
+      },
+    } as unknown as AbortSignal;
+
+    let timeoutTriggeredAbort = false;
+    const statusPromise = checkServerDecodeStatus(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            'abort',
+            () => {
+              timeoutTriggeredAbort = true;
+              reject(new DOMException('Timeout', 'AbortError'));
+            },
+            { once: true },
+          );
+        }),
+      slowSignal,
+    );
+    assert.equal(fakeTimers.activeCount(), 1);
+    assert.equal(fakeTimers.fireByDelay(8_000), 1, '8s timeout timer must be registered');
+    const timedOutStatus = await statusPromise;
+    assert.equal(timeoutTriggeredAbort, true);
+    assert.deepEqual(timedOutStatus, { serverDecodeAvailable: false });
+    assert.equal(fakeTimers.activeCount(), 0);
+    assert.equal(slowRemoved, 1, '8s timeout must remove caller abort listener in finally');
+
+    // 4. Non-OK response returns unavailable and clears 8s timeout
+    const nonOk = await checkServerDecodeStatus(
+      async () => new Response('Service Unavailable', { status: 503 }),
+    );
+    assert.deepEqual(nonOk, { serverDecodeAvailable: false });
+    assert.equal(fakeTimers.activeCount(), 0);
+
+    // 5. OK response with omitted optional fields normalizes nulls
+    const partialOk = await checkServerDecodeStatus(
+      async () =>
+        new Response(JSON.stringify({ serverDecodeAvailable: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    assert.deepEqual(partialOk, {
+      serverDecodeAvailable: true,
+      pythonVersion: null,
+      fmsaveVersion: null,
+    });
+    assert.equal(fakeTimers.activeCount(), 0);
+  } finally {
+    fakeTimers.restore();
   }
 });

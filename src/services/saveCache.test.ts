@@ -25,6 +25,7 @@ import {
 } from './saveCache.ts';
 import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
 import { commitFmStateBackup, parseFmStateBackupJson } from './fmBackup.ts';
+import { installFaultyHistoryIndexedDb } from '../testUtils/clientRecoveryTestHelpers.ts';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -1200,5 +1201,218 @@ test('putSaveHistoryPointsBatch uses openKeyCursor on by_captured_at with exact 
     );
   } finally {
     mock.restore();
+  }
+});
+
+test('R411: putSaveHistoryPointsBatch handles tx.onerror, tx.onabort, sync throws, and empty/unavailable DB guards', async () => {
+  // Empty batch short-circuits without touching indexedDB
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  delete (globalThis as { indexedDB?: unknown }).indexedDB;
+  try {
+    assert.equal(await putSaveHistoryPointsBatch([]), true);
+    assert.equal(await putSaveHistoryPointsBatch([makeBatchPoint(1)]), false);
+  } finally {
+    if (originalIndexedDb !== undefined) {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+
+  // Non-quota tx.onerror returns false without retrying
+  const errMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['onerror_generic'],
+    initialSavedSaves: [
+      [
+        'old_save.fm::01_01_2027',
+        { key: 'old_save.fm::01_01_2027', cachedAt: '2027-01-01T00:00:00.000Z', payload: {} },
+      ],
+    ],
+  });
+  try {
+    const ok = await putSaveHistoryPointsBatch([makeBatchPoint(1)]);
+    assert.equal(ok, false);
+    assert.equal(errMock.getStats().historyWriteAttempts, 1);
+    assert.equal(errMock.getStats().dbCloseCalls, 1);
+    assert.equal(
+      errMock.stores.get(SAVE_CACHE_STORE)?.size,
+      1,
+      'non-quota error must not evict cached saves',
+    );
+  } finally {
+    errMock.restore();
+  }
+
+  // Non-quota tx.onabort returns false without retrying
+  const abortMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['onabort_generic'],
+  });
+  try {
+    const ok = await putSaveHistoryPointsBatch([makeBatchPoint(2)]);
+    assert.equal(ok, false);
+    assert.equal(abortMock.getStats().historyWriteAttempts, 1);
+    assert.equal(abortMock.getStats().dbCloseCalls, 1);
+  } finally {
+    abortMock.restore();
+  }
+
+  // Synchronous throw inside db.transaction returns false cleanly
+  const syncThrowMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['throw_sync'],
+  });
+  try {
+    const ok = await putSaveHistoryPointsBatch([makeBatchPoint(3)]);
+    assert.equal(ok, false);
+    assert.equal(syncThrowMock.getStats().historyWriteAttempts, 1);
+    assert.equal(syncThrowMock.getStats().dbCloseCalls, 1);
+  } finally {
+    syncThrowMock.restore();
+  }
+});
+
+test('R411: writeSaveHistoryPointsOnce falls back to store.openCursor and store.getAll when index or cursor is unavailable', async () => {
+  // 1. Missing by_captured_at index -> falls back to store.openCursor() and prunes oldest entries
+  const cursorFallbackMock = installFaultyHistoryIndexedDb({
+    hasTimestampIndex: false,
+    hasOpenCursor: true,
+    initialHistory: [
+      // Entry without val.cacheKey exercises cursor.key fallback
+      ['legacy_cursor_key', { capturedAt: '2024-01-01T00:00:00.000Z' }],
+    ],
+  });
+  try {
+    const points = Array.from({ length: MAX_SNAPSHOT_POINTS + 2 }, (_, idx) =>
+      makeBatchPoint(idx + 1),
+    );
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const stats = cursorFallbackMock.getStats();
+    assert.equal(stats.keyCursorOpens, 0);
+    assert.equal(stats.openCursorCalls, 1);
+    assert.equal(stats.getAllCalls, 0);
+
+    const historyStore = cursorFallbackMock.stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(historyStore.size, MAX_SNAPSHOT_POINTS);
+    assert.equal(
+      historyStore.has('legacy_cursor_key'),
+      false,
+      'oldest legacy entry without val.cacheKey must be pruned via cursor.key fallback',
+    );
+    assert.equal(historyStore.has(points[0].cacheKey), false);
+    assert.equal(historyStore.has(points[1].cacheKey), false);
+    assert.equal(historyStore.has(points[2].cacheKey), true);
+  } finally {
+    cursorFallbackMock.restore();
+  }
+
+  // 2. Missing both index and store.openCursor -> falls back to store.getAll() and prunes oldest entries
+  const getAllFallbackMock = installFaultyHistoryIndexedDb({
+    hasTimestampIndex: false,
+    hasOpenCursor: false,
+    initialHistory: [
+      // Corrupt entry without cacheKey is filtered out safely
+      ['corrupt_no_key', { capturedAt: '2023-01-01T00:00:00.000Z' }],
+    ],
+  });
+  try {
+    const points = Array.from({ length: MAX_SNAPSHOT_POINTS + 3 }, (_, idx) =>
+      makeBatchPoint(idx + 1),
+    );
+    const ok = await putSaveHistoryPointsBatch(points);
+    assert.equal(ok, true);
+
+    const stats = getAllFallbackMock.getStats();
+    assert.equal(stats.keyCursorOpens, 0);
+    assert.equal(stats.openCursorCalls, 0);
+    assert.equal(stats.getAllCalls, 1);
+
+    const historyStore = getAllFallbackMock.stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(historyStore.has(points[0].cacheKey), false);
+    assert.equal(historyStore.has(points[1].cacheKey), false);
+    assert.equal(historyStore.has(points[2].cacheKey), false);
+    assert.equal(historyStore.has(points[3].cacheKey), true);
+  } finally {
+    getAllFallbackMock.restore();
+  }
+});
+
+test('R411: putSaveHistoryPointsBatch QuotaExceededError on tx.onabort evicts cached saves and performs one-shot retry', async () => {
+  // 1. tx.onabort with QuotaExceededError -> evicts cached saves -> retry succeeds
+  const recoverMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['onabort_quota', 'ok'],
+    initialSavedSaves: [
+      [
+        'zelzate_old_1.fm::01_08_2027',
+        {
+          key: 'zelzate_old_1.fm::01_08_2027',
+          cachedAt: '2027-08-01T10:00:00.000Z',
+          payload: { clubName: 'KVV Zelzate' },
+        },
+      ],
+      [
+        'zelzate_old_2.fm::02_08_2027',
+        {
+          key: 'zelzate_old_2.fm::02_08_2027',
+          cachedAt: '2027-08-02T10:00:00.000Z',
+          payload: { clubName: 'KVV Zelzate' },
+        },
+      ],
+    ],
+  });
+  try {
+    const point = makeBatchPoint(1);
+    const ok = await putSaveHistoryPointsBatch([point]);
+    assert.equal(ok, true);
+    assert.equal(recoverMock.getStats().historyWriteAttempts, 2);
+    assert.equal(
+      recoverMock.stores.get(SAVE_CACHE_STORE)?.size,
+      0,
+      'quota eviction must clear cached saves to free room for retry',
+    );
+    assert.equal(recoverMock.stores.get(SNAPSHOT_HISTORY_STORE)?.has(point.cacheKey), true);
+  } finally {
+    recoverMock.restore();
+  }
+
+  // 2. QuotaExceededError when no cached saves exist -> evicted === 0 -> no retry, returns false
+  const noEvictMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['onerror_quota'],
+    initialSavedSaves: [],
+  });
+  try {
+    const ok = await putSaveHistoryPointsBatch([makeBatchPoint(2)]);
+    assert.equal(ok, false);
+    assert.equal(
+      noEvictMock.getStats().historyWriteAttempts,
+      1,
+      'must not retry when zero cached saves were evicted',
+    );
+  } finally {
+    noEvictMock.restore();
+  }
+
+  // 3. QuotaExceededError where eviction frees a save but one-shot retry also fails -> returns false
+  const retryFailMock = installFaultyHistoryIndexedDb({
+    historyWriteFaults: ['onerror_quota', 'onerror_quota'],
+    initialSavedSaves: [
+      [
+        'zelzate_only.fm::01_08_2027',
+        {
+          key: 'zelzate_only.fm::01_08_2027',
+          cachedAt: '2027-08-01T10:00:00.000Z',
+          payload: {},
+        },
+      ],
+    ],
+  });
+  try {
+    const ok = await putSaveHistoryPointsBatch([makeBatchPoint(3)]);
+    assert.equal(ok, false);
+    assert.equal(
+      retryFailMock.getStats().historyWriteAttempts,
+      2,
+      'quota retry must be strictly one-shot',
+    );
+  } finally {
+    retryFailMock.restore();
   }
 });
