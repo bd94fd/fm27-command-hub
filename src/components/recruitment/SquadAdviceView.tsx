@@ -123,6 +123,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
         activeChip={verdictFilter}
         onChipChange={setVerdictFilter}
         chipsAriaLabel="Filter squad transfer advice by verdict"
+        chipLayout="wrap"
       />
 
       {/* Player Advice Cards */}
@@ -164,23 +165,23 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                 key={p.id}
                 className="rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4 space-y-2 hover:border-slate-700 transition"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(p)}
-                    className="text-left group min-h-[44px] flex-1 min-w-0 cursor-pointer"
+                    className="text-left group min-h-[44px] w-full sm:w-auto sm:flex-1 min-w-0 cursor-pointer"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-bold text-white group-hover:text-emerald-300 transition">
                         {p.name}
                       </span>
-                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
+                      <span className="whitespace-nowrap rounded-md bg-slate-800 px-1.5 py-0.5 type-meta font-mono text-slate-300">
                         {p.position}
                       </span>
-                      <span className="type-meta font-mono text-slate-400">
+                      <span className="whitespace-nowrap type-meta font-mono text-slate-400">
                         {formatAge(p.age)}y
                       </span>
-                      <span className="type-meta font-mono font-bold text-amber-300 tabular-nums">
+                      <span className="whitespace-nowrap type-meta font-mono font-bold text-amber-300 tabular-nums">
                         {p.ability.toFixed(1)}★/{p.potential.toFixed(1)}★
                       </span>
                     </div>
@@ -191,7 +192,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                     )}
                   </button>
 
-                  <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center justify-start sm:justify-end gap-1.5 sm:shrink-0">
                     {(p.status === 'Surplus' ||
                       /surplus/i.test(p.contractDetails?.promisedPlayingTime || '')) && (
                       <span
