@@ -47,6 +47,7 @@ import {
   sleep,
   startBrowser,
   TAB_TARGETS,
+  withFetchStub,
 } from './lib/browser.mjs';
 
 const STATE_KEY = 'fm27_command_hub_state_v1';
@@ -571,37 +572,30 @@ async function runProfile(
   // Step 4b: with a canned reply, the success path renders it.
   await waitForComposer(client, 90000);
   const stubMarker = 'SMOKE-STUB-ANALYST-REPLY';
-  const stubBody = Buffer.from(
-    JSON.stringify({
-      analysisMarkdown: `## ${stubMarker}\n\nDepth is thin at left back; the next fixture is the one to rotate.`,
-      sourceCitations: [],
-    }),
-  ).toString('base64');
-  const stubHandler = (message) => {
-    if (message.method !== 'Fetch.requestPaused') return;
-    void browserSend('Fetch.fulfillRequest', {
-      requestId: message.params.requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
-      body: stubBody,
-    });
-  };
-  await browserSend('Fetch.enable', { patterns: [{ urlPattern: '*tactical-chat*' }] });
-  client.onEvent(stubHandler);
-  const stubbed = await sendChat(
+  const rendered = await withFetchStub(
     client,
-    'Smoke test: confirm the reply path renders a canned answer.',
-  );
-  const rendered = stubbed
-    ? await client
+    {
+      urlPattern: '*tactical-chat*',
+      status: 200,
+      json: {
+        analysisMarkdown: `## ${stubMarker}\n\nDepth is thin at left back; the next fixture is the one to rotate.`,
+        sourceCitations: [],
+      },
+    },
+    async () => {
+      const stubbed = await sendChat(
+        client,
+        'Smoke test: confirm the reply path renders a canned answer.',
+      );
+      if (!stubbed) return null;
+      return client
         .waitFor(
           `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(stubMarker)})`,
           { timeout: 120000, interval: 1000, label: 'the stubbed Analyst reply' },
         )
-        .catch(() => null)
-    : null;
-  client.offEvent(stubHandler);
-  await browserSend('Fetch.disable');
+        .catch(() => null);
+    },
+  );
   check(
     'a real API answer renders in the transcript',
     Boolean(rendered),

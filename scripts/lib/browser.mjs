@@ -283,6 +283,300 @@ export async function startBrowser(cdp, options = undefined) {
 }
 
 /**
+ * Tests whether a string matches a RegExp or predicate matcher.
+ * @param {RegExp | ((value: string) => boolean) | undefined} matcher
+ * @param {string} value
+ * @returns {boolean}
+ */
+function matchesErrorRule(matcher, value) {
+  if (!matcher) return false;
+  if (matcher instanceof RegExp) return matcher.test(value);
+  if (typeof matcher === 'function') return Boolean(matcher(value));
+  return false;
+}
+
+/**
+ * Tracks unexpected browser console/runtime and HTTP >= 400 errors while
+ * allowing narrow scoped blocks to expect intentionally injected failures
+ * without polluting the final zero-error assertions.
+ */
+export function createErrorTracker() {
+  /** @type {string[]} */
+  const consoleErrors = [];
+  /** @type {string[]} */
+  const httpErrors = [];
+  /**
+   * @type {Array<{
+   *   console?: RegExp | ((value: string) => boolean);
+   *   http?: RegExp | ((value: string) => boolean);
+   *   allowUncaught?: boolean;
+   *   matchedConsole: string[];
+   *   matchedHttp: string[];
+   * }>}
+   */
+  const scopes = [];
+
+  /**
+   * Records a console or uncaught exception entry.
+   * @param {string} message
+   * @param {{ uncaught?: boolean }} [options]
+   */
+  const recordConsoleError = (message, options = undefined) => {
+    const uncaught = Boolean(options?.uncaught);
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      const scope = scopes[i];
+      if (uncaught && !scope.allowUncaught) continue;
+      if (matchesErrorRule(scope.console, message)) {
+        scope.matchedConsole.push(message);
+        return;
+      }
+    }
+    consoleErrors.push(message);
+  };
+
+  /**
+   * Records an HTTP >= 400 response entry.
+   * @param {string} entry
+   */
+  const recordHttpError = (entry) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      const scope = scopes[i];
+      if (matchesErrorRule(scope.http, entry)) {
+        scope.matchedHttp.push(entry);
+        return;
+      }
+    }
+    httpErrors.push(entry);
+  };
+
+  /**
+   * Runs `fn` inside a narrow expected-error scope. Only errors matching the
+   * provided `console` or `http` matchers are diverted into the scope; all
+   * other errors (and uncaught exceptions by default) still fail the run.
+   * @template T
+   * @param {{
+   *   console?: RegExp | ((value: string) => boolean);
+   *   http?: RegExp | ((value: string) => boolean);
+   *   allowUncaught?: boolean;
+   * }} spec
+   * @param {(scope: { matchedConsole: string[]; matchedHttp: string[] }) => Promise<T>} fn
+   * @returns {Promise<T>}
+   */
+  const withExpectedErrors = async (spec, fn) => {
+    const scope = {
+      console: spec?.console,
+      http: spec?.http,
+      allowUncaught: Boolean(spec?.allowUncaught),
+      matchedConsole: [],
+      matchedHttp: [],
+    };
+    scopes.push(scope);
+    try {
+      return await fn(scope);
+    } finally {
+      const idx = scopes.lastIndexOf(scope);
+      if (idx !== -1) scopes.splice(idx, 1);
+    }
+  };
+
+  return {
+    consoleErrors,
+    httpErrors,
+    recordConsoleError,
+    recordHttpError,
+    withExpectedErrors,
+  };
+}
+
+/**
+ * Convenience wrapper around `client.withExpectedErrors` for scripts.
+ * @template T
+ * @param {{ withExpectedErrors: ReturnType<typeof createErrorTracker>['withExpectedErrors'] }} client
+ * @param {{
+ *   console?: RegExp | ((value: string) => boolean);
+ *   http?: RegExp | ((value: string) => boolean);
+ *   allowUncaught?: boolean;
+ * }} spec
+ * @param {(scope: { matchedConsole: string[]; matchedHttp: string[] }) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export function withExpectedErrors(client, spec, fn) {
+  return client.withExpectedErrors(spec, fn);
+}
+
+/**
+ * Installs a CDP `Fetch` request stub on `client` and returns a controller
+ * with `intercepted` records and an idempotent async `restore()` teardown.
+ *
+ * Callers can specify declarative `json`/`body` + `status`, a declarative
+ * `failReason` (passed to `Fetch.failRequest`), or a custom `onRequest` handler.
+ *
+ * @param {{
+ *   send: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+ *   onEvent: (handler: (message: { method?: string; params?: Record<string, unknown> }) => void) => void;
+ *   offEvent: (handler: (message: { method?: string; params?: Record<string, unknown> }) => void) => void;
+ * }} client
+ * @param {{
+ *   urlPattern?: string;
+ *   patterns?: Array<Record<string, unknown>>;
+ *   status?: number;
+ *   headers?: Array<{ name: string; value: string }>;
+ *   json?: unknown;
+ *   body?: string | Buffer;
+ *   failReason?: string;
+ *   onRequest?: (
+ *     params: Record<string, unknown>,
+ *     controls: {
+ *       fulfillJson: (payload: unknown, status?: number, headers?: Array<{ name: string; value: string }>) => Promise<void>;
+ *       fulfill: (opts: { status?: number; body?: string | Buffer; headers?: Array<{ name: string; value: string }> }) => Promise<void>;
+ *       fail: (errorReason?: string) => Promise<void>;
+ *       continueRequest: () => Promise<void>;
+ *     },
+ *   ) => void | Promise<void>;
+ * }} [options]
+ * @returns {Promise<{
+ *   intercepted: Array<{ requestId: string; url: string; method: string }>;
+ *   restore: () => Promise<void>;
+ * }>}
+ */
+export async function installFetchStub(client, options = undefined) {
+  const {
+    urlPattern = '*',
+    patterns = undefined,
+    status = 200,
+    headers = undefined,
+    json = undefined,
+    body = undefined,
+    failReason = undefined,
+    onRequest = undefined,
+  } = options ?? {};
+
+  /** @type {Array<{ requestId: string; url: string; method: string }>} */
+  const intercepted = [];
+  let active = true;
+
+  /**
+   * @param {string} requestId
+   * @param {{ status?: number; body?: string | Buffer; headers?: Array<{ name: string; value: string }> }} opts
+   */
+  const fulfillRequest = async (requestId, opts) => {
+    const rawBody = opts.body ?? '';
+    const encodedBody = Buffer.isBuffer(rawBody)
+      ? rawBody.toString('base64')
+      : Buffer.from(String(rawBody), 'utf8').toString('base64');
+    await client
+      .send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: opts.status ?? 200,
+        responseHeaders: opts.headers ?? [{ name: 'Content-Type', value: 'application/json' }],
+        body: encodedBody,
+      })
+      .catch(() => {
+        // Ignore teardown races if the target closed or Fetch was disabled mid-flight.
+      });
+  };
+
+  /**
+   * @param {{ method?: string; params?: Record<string, unknown> }} message
+   */
+  const handler = (message) => {
+    if (!active || message.method !== 'Fetch.requestPaused') return;
+    const params = message.params ?? {};
+    const requestId = typeof params.requestId === 'string' ? params.requestId : '';
+    if (!requestId) return;
+    const req = /** @type {{ url?: string; method?: string } | undefined} */ (params.request);
+    intercepted.push({
+      requestId,
+      url: typeof req?.url === 'string' ? req.url : '',
+      method: typeof req?.method === 'string' ? req.method : 'GET',
+    });
+
+    const controls = {
+      fulfillJson: (payload, responseCode = 200, responseHeaders = undefined) =>
+        fulfillRequest(requestId, {
+          status: responseCode,
+          body: JSON.stringify(payload),
+          headers: responseHeaders ?? [{ name: 'Content-Type', value: 'application/json' }],
+        }),
+      fulfill: (opts) => fulfillRequest(requestId, opts),
+      fail: (errorReason = 'Failed') =>
+        client
+          .send('Fetch.failRequest', { requestId, errorReason })
+          .then(() => undefined)
+          .catch(() => undefined),
+      continueRequest: () =>
+        client
+          .send('Fetch.continueRequest', { requestId })
+          .then(() => undefined)
+          .catch(() => undefined),
+    };
+
+    if (typeof onRequest === 'function') {
+      void Promise.resolve(onRequest(params, controls)).catch(() => {
+        void controls.fail('Failed');
+      });
+      return;
+    }
+
+    if (failReason) {
+      void controls.fail(failReason);
+      return;
+    }
+
+    if (json !== undefined) {
+      void controls.fulfillJson(json, status, headers);
+      return;
+    }
+
+    void controls.fulfill({
+      status,
+      body: body ?? '',
+      headers: headers ?? [{ name: 'Content-Type', value: 'application/json' }],
+    });
+  };
+
+  client.onEvent(handler);
+  try {
+    await client.send('Fetch.enable', {
+      patterns: patterns ?? [{ urlPattern }],
+    });
+  } catch (error) {
+    active = false;
+    client.offEvent(handler);
+    throw error;
+  }
+
+  let restored = false;
+  const restore = async () => {
+    if (restored) return;
+    restored = true;
+    active = false;
+    client.offEvent(handler);
+    await client.send('Fetch.disable').catch(() => undefined);
+  };
+
+  return { intercepted, restore };
+}
+
+/**
+ * Installs a CDP `Fetch` request stub for the duration of `fn`, always
+ * disabling `Fetch` and removing the listener in `finally`.
+ * @template T
+ * @param {Parameters<typeof installFetchStub>[0]} client
+ * @param {Parameters<typeof installFetchStub>[1]} options
+ * @param {(stub: { intercepted: Array<{ requestId: string; url: string; method: string }> }) => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export async function withFetchStub(client, options, fn) {
+  const stub = await installFetchStub(client, options);
+  try {
+    return await fn(stub);
+  } finally {
+    await stub.restore();
+  }
+}
+
+/**
  * Connects to the page target. `listeners` receive every protocol event, which is
  * how callers watch console output, failed requests or downloads without the
  * client guessing which ones matter.
@@ -295,15 +589,15 @@ export async function connect(cdp, { listeners = [] } = {}) {
 
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   const pending = new Map();
-  const consoleErrors = [];
-  const httpErrors = [];
+  const errorTracker = createErrorTracker();
+  const { consoleErrors, httpErrors } = errorTracker;
   const requests = [];
   let nextId = 0;
 
   ws.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
-      consoleErrors.push(
+      errorTracker.recordConsoleError(
         message.params.args
           .map((arg) => arg.value ?? arg.description ?? '')
           .join(' ')
@@ -311,19 +605,20 @@ export async function connect(cdp, { listeners = [] } = {}) {
       );
     }
     if (message.method === 'Runtime.exceptionThrown') {
-      consoleErrors.push(
+      errorTracker.recordConsoleError(
         `uncaught: ${
           message.params.exceptionDetails?.exception?.description?.split('\n')[0] ||
           message.params.exceptionDetails?.text ||
           'error'
         }`.slice(0, 200),
+        { uncaught: true },
       );
     }
     if (message.method === 'Network.responseReceived') {
       const { response } = message.params;
       requests.push({ url: response.url, status: response.status });
       if (response.status >= 400) {
-        httpErrors.push(`${response.status} ${response.url.slice(0, 140)}`);
+        errorTracker.recordHttpError(`${response.status} ${response.url.slice(0, 140)}`);
       }
     }
     if (
@@ -447,6 +742,7 @@ export async function connect(cdp, { listeners = [] } = {}) {
     pressTab: () => pressKey('Tab'),
     onEvent: (handler) => extraListeners.add(handler),
     offEvent: (handler) => extraListeners.delete(handler),
+    withExpectedErrors: errorTracker.withExpectedErrors,
     consoleErrors,
     httpErrors,
     requests,

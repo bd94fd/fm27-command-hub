@@ -11,9 +11,13 @@ import type { ChildProcess } from 'node:child_process';
 import {
   buildChromeLaunchArgs,
   CHROME_STDERR_MAX_BYTES,
+  createErrorTracker,
   DEFAULT_BROWSER_POLL_INTERVAL_MS,
   DEFAULT_BROWSER_START_ATTEMPTS,
+  installFetchStub,
   startBrowser,
+  withExpectedErrors,
+  withFetchStub,
 } from '../../scripts/lib/browser.mjs';
 
 interface MockChildProcess extends EventEmitter {
@@ -260,4 +264,125 @@ test('startBrowser bounds captured stderr to last 4 KiB and includes it on timeo
   assert.equal(child.killCalls, 1);
   assert.equal(child.stderr.destroyed, true);
   assert.deepEqual(removedProfiles, ['/tmp/fm27-browser-unit-timeout']);
+});
+
+test('createErrorTracker scopes expected HTTP and console errors without masking unexpected or uncaught errors', async () => {
+  const tracker = createErrorTracker();
+  const fakeClient = { withExpectedErrors: tracker.withExpectedErrors };
+
+  await withExpectedErrors(
+    fakeClient,
+    {
+      http: /^500\s+.*tactical-chat/,
+      console: /expected-injected-error/,
+    },
+    async (scope) => {
+      tracker.recordHttpError('500 http://127.0.0.1:12000/api/fm27/tactical-chat');
+      tracker.recordHttpError('404 http://127.0.0.1:12000/assets/missing.js');
+      tracker.recordConsoleError('expected-injected-error: 500');
+      tracker.recordConsoleError('unexpected-console-error');
+      tracker.recordConsoleError('uncaught: expected-injected-error', { uncaught: true });
+
+      assert.deepEqual(scope.matchedHttp, ['500 http://127.0.0.1:12000/api/fm27/tactical-chat']);
+      assert.deepEqual(scope.matchedConsole, ['expected-injected-error: 500']);
+    },
+  );
+
+  // Outside the scope, even previously-expected patterns record as unexpected errors.
+  tracker.recordHttpError('500 http://127.0.0.1:12000/api/fm27/tactical-chat');
+
+  assert.deepEqual(tracker.httpErrors, [
+    '404 http://127.0.0.1:12000/assets/missing.js',
+    '500 http://127.0.0.1:12000/api/fm27/tactical-chat',
+  ]);
+  assert.deepEqual(tracker.consoleErrors, [
+    'unexpected-console-error',
+    'uncaught: expected-injected-error',
+  ]);
+});
+
+test('withFetchStub fulfills JSON, fails network requests, and always disables Fetch on exit or throw', async () => {
+  type CdpMsg = { method?: string; params?: Record<string, unknown> };
+  const listeners = new Set<(message: CdpMsg) => void>();
+  const sent: Array<{ method: string; params?: Record<string, unknown> }> = [];
+  const fakeClient = {
+    send: async (method: string, params?: Record<string, unknown>) => {
+      sent.push({ method, params });
+      return {};
+    },
+    onEvent: (handler: (message: CdpMsg) => void) => {
+      listeners.add(handler);
+    },
+    offEvent: (handler: (message: CdpMsg) => void) => {
+      listeners.delete(handler);
+    },
+  };
+
+  await withFetchStub(
+    fakeClient,
+    {
+      urlPattern: '*tactical-chat*',
+      status: 200,
+      json: { analysisMarkdown: '## Stubbed' },
+    },
+    async (stub) => {
+      for (const listener of listeners) {
+        listener({
+          method: 'Fetch.requestPaused',
+          params: {
+            requestId: 'req-1',
+            request: { url: 'http://127.0.0.1:12000/api/fm27/tactical-chat', method: 'POST' },
+          },
+        });
+      }
+      assert.equal(stub.intercepted.length, 1);
+      assert.equal(stub.intercepted[0]?.requestId, 'req-1');
+    },
+  );
+
+  assert.equal(listeners.size, 0);
+  assert.equal(sent[0]?.method, 'Fetch.enable');
+  const fulfillCall = sent.find((entry) => entry.method === 'Fetch.fulfillRequest');
+  assert.ok(fulfillCall);
+  assert.equal(fulfillCall.params?.responseCode, 200);
+  const decodedBody = Buffer.from(String(fulfillCall.params?.body || ''), 'base64').toString(
+    'utf8',
+  );
+  assert.deepEqual(JSON.parse(decodedBody), { analysisMarkdown: '## Stubbed' });
+  assert.equal(sent[sent.length - 1]?.method, 'Fetch.disable');
+
+  sent.length = 0;
+  await assert.rejects(
+    () =>
+      withFetchStub(
+        fakeClient,
+        { urlPattern: '*tactical-chat*', failReason: 'Failed' },
+        async () => {
+          for (const listener of listeners) {
+            listener({
+              method: 'Fetch.requestPaused',
+              params: {
+                requestId: 'req-2',
+                request: { url: 'http://127.0.0.1:12000/api/fm27/tactical-chat', method: 'POST' },
+              },
+            });
+          }
+          throw new Error('boom');
+        },
+      ),
+    /boom/,
+  );
+
+  assert.equal(listeners.size, 0);
+  const failCall = sent.find((entry) => entry.method === 'Fetch.failRequest');
+  assert.ok(failCall);
+  assert.equal(failCall.params?.errorReason, 'Failed');
+  assert.equal(sent[sent.length - 1]?.method, 'Fetch.disable');
+
+  // installFetchStub restore() is idempotent
+  sent.length = 0;
+  const manual = await installFetchStub(fakeClient, { urlPattern: '*test*' });
+  await manual.restore();
+  await manual.restore();
+  assert.equal(sent.filter((entry) => entry.method === 'Fetch.disable').length, 1);
 });
