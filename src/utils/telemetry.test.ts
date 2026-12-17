@@ -686,9 +686,13 @@ describe('telemetry', () => {
     assert.equal(capturedOptions.beforeSendTransaction(txEvent), txEvent);
   });
 
-  test('telemetry uses dynamic imports (no-external PostHog by default) and main.tsx defers initClientTelemetry after createRoot', () => {
+  test('telemetry uses dynamic imports (no-external PostHog by default) and main.tsx defers initClientTelemetry and SpeedInsights after createRoot', () => {
     const telemetrySource = readFileSync(new URL('./telemetry.ts', import.meta.url), 'utf8');
     const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+    const speedInsightsGateSource = readFileSync(
+      new URL('../components/GatedSpeedInsights.tsx', import.meta.url),
+      'utf8',
+    );
 
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]@sentry\/react['"]/m);
     assert.doesNotMatch(telemetrySource, /^import\s+.*['"]posthog-js/m);
@@ -699,8 +703,15 @@ describe('telemetry', () => {
 
     assert.doesNotMatch(mainSource, /@vercel\/analytics/);
     assert.doesNotMatch(mainSource, /<Analytics\b/);
-    assert.match(mainSource, /from\s+['"]@vercel\/speed-insights\/react['"]/);
-    assert.match(mainSource, /<SpeedInsights\s*\/>/);
+    assert.doesNotMatch(mainSource, /^import\s+.*['"]@vercel\/speed-insights\/react['"]/m);
+    assert.match(mainSource, /<GatedSpeedInsights\s*\/>/);
+    assert.doesNotMatch(
+      speedInsightsGateSource,
+      /^import\s+.*['"]@vercel\/speed-insights\/react['"]/m,
+    );
+    assert.match(speedInsightsGateSource, /import\(['"]@vercel\/speed-insights\/react['"]\)/);
+    assert.match(speedInsightsGateSource, /isUsageSignalsEnabled/);
+    assert.match(speedInsightsGateSource, /subscribeUsageSignalsPreference/);
     assert.match(mainSource, /initClientTelemetry\(\)/);
     assert.match(mainSource, /requestAnimationFrame/);
     assert.match(mainSource, /requestIdleCallback/);
