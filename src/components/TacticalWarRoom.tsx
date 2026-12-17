@@ -5,7 +5,6 @@ import { ToggleButton } from './ToggleButton';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import {
   AlertTriangle,
-  BookOpen,
   ChevronDown,
   ChevronUp,
   ClipboardList,
@@ -19,7 +18,6 @@ import { useRovingTablist } from '../hooks/useRovingTablist';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { SectionHeading } from './ui/SectionHeading';
 import { EMPTY_STATES, type ImportCoverage } from '../utils/emptyStateCopy';
-import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, CompetitionRegistrationRules } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
@@ -54,7 +52,7 @@ import {
   type PersistedMatchdayCompanionState,
 } from '../utils/matchdayCompanionState';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
-import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
+import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 
 const LastMatchTacticBlueprintCard = lazy(() =>
   import('./LastMatchTacticBlueprintCard').then((m) => ({
@@ -469,122 +467,109 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
         : 'Tactics: Pitch XI';
 
   const tacticsShellHeader = (
-    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
-      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-        <SectionHeading
-          level={1}
-          scale="section"
-          className="sr-only sm:not-sr-only text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
-        >
-          {tacticsSectionTitle}
-        </SectionHeading>
-        <MobileSubTabBar
-          idPrefix="tactics-views"
-          ariaLabel="Tactics views"
-          layout="grid3"
-          activeId={subTab}
-          onChange={handleSubTabChange}
-          className="min-w-0 flex-1 md:flex-initial"
-          items={[
-            {
-              id: 'pitch',
-              label: 'Pitch XI',
-              icon: <Shield aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />,
-            },
-            {
-              id: 'prep',
-              label: 'Match Prep',
-              icon: (
-                <ClipboardList
-                  aria-hidden="true"
-                  className="hidden sm:block w-3.5 h-3.5 shrink-0"
-                />
-              ),
-            },
-            {
-              id: 'setpieces',
-              label: 'Set Pieces',
-              icon: (
-                <Crosshair aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
-              ),
-            },
-          ]}
-        />
-        {onOpenKnowledgeBase && (
-          <button
-            type="button"
-            onClick={() => onOpenKnowledgeBase('__playbook__')}
-            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
+    <WorkspaceHeaderRow
+      leading={
+        <>
+          <SectionHeading
+            level={1}
+            scale="section"
+            className="sr-only sm:not-sr-only text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
           >
-            <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-            <span>{CANONICAL_LABELS.knowledgeBase}</span>
-          </button>
-        )}
-      </div>
-
-      {hasSquad && (
-        <div
-          className={`${
-            youthReservesCount > 0 || subTab === 'prep' ? 'flex' : 'hidden sm:flex'
-          } flex-wrap items-center justify-between lg:justify-end gap-2 text-xs`}
-        >
-          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-between sm:justify-end">
-            {youthReservesCount > 0 && (
-              <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                <ToggleButton
-                  pressed={!includeYouthInWarRoom}
-                  onClick={() => setIncludeYouthInWarRoom(false)}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
-                    !includeYouthInWarRoom
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  First Team ({firstTeamPlayers.length})
-                </ToggleButton>
-                <ToggleButton
-                  pressed={includeYouthInWarRoom}
-                  onClick={() => setIncludeYouthInWarRoom(true)}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
-                    includeYouthInWarRoom
-                      ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  All ({players.length})
-                </ToggleButton>
-              </div>
-            )}
-
-            {onOpenShareTactics && (
-              <button
-                type="button"
-                onClick={onOpenShareTactics}
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
-              >
-                <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                <span>Export Tactic</span>
-              </button>
-            )}
-
-            {subTab === 'prep' && (
+            {tacticsSectionTitle}
+          </SectionHeading>
+          {hasSquad && youthReservesCount > 0 && (
+            <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <ToggleButton
-                pressed={companionMode}
-                onClick={() => setCompanionMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg type-meta font-bold border transition cursor-pointer ${
-                  companionMode
-                    ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
-                    : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+                pressed={!includeYouthInWarRoom}
+                onClick={() => setIncludeYouthInWarRoom(false)}
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  !includeYouthInWarRoom
+                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                <Smartphone className="w-3.5 h-3.5" />
-                {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
+                First Team ({firstTeamPlayers.length})
               </ToggleButton>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+              <ToggleButton
+                pressed={includeYouthInWarRoom}
+                onClick={() => setIncludeYouthInWarRoom(true)}
+                className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md type-meta font-semibold transition cursor-pointer inline-flex items-center whitespace-nowrap ${
+                  includeYouthInWarRoom
+                    ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                All ({players.length})
+              </ToggleButton>
+            </div>
+          )}
+        </>
+      }
+      trailing={
+        <>
+          {hasSquad && onOpenShareTactics && (
+            <button
+              type="button"
+              onClick={onOpenShareTactics}
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold border border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer whitespace-nowrap"
+            >
+              <Share2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+              <span>Export Tactic</span>
+            </button>
+          )}
+
+          {hasSquad && subTab === 'prep' && (
+            <ToggleButton
+              pressed={companionMode}
+              onClick={() => setCompanionMode((v) => !v)}
+              className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] px-2.5 py-1 rounded-lg type-meta font-bold border transition cursor-pointer ${
+                companionMode
+                  ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-white shadow-md'
+                  : 'bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/15'
+              }`}
+            >
+              <Smartphone className="w-3.5 h-3.5" />
+              {companionMode ? 'Back to Matchday Prep' : 'Touchline View'}
+            </ToggleButton>
+          )}
+
+          <MobileSubTabBar
+            idPrefix="tactics-views"
+            ariaLabel="Tactics views"
+            layout="grid3"
+            activeId={subTab}
+            onChange={handleSubTabChange}
+            className="w-full desktop-shell:w-auto desktop-shell:shrink-0 order-first desktop-shell:order-none"
+            items={[
+              {
+                id: 'pitch',
+                label: 'Pitch XI',
+                icon: (
+                  <Shield aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                ),
+              },
+              {
+                id: 'prep',
+                label: 'Match Prep',
+                icon: (
+                  <ClipboardList
+                    aria-hidden="true"
+                    className="hidden sm:block w-3.5 h-3.5 shrink-0"
+                  />
+                ),
+              },
+              {
+                id: 'setpieces',
+                label: 'Set Pieces',
+                icon: (
+                  <Crosshair aria-hidden="true" className="hidden sm:block w-3.5 h-3.5 shrink-0" />
+                ),
+              },
+            ]}
+          />
+        </>
+      }
+    />
   );
 
   return (

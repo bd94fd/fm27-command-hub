@@ -4,6 +4,7 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { getTabPanelProps } from '../hooks/useRovingTablist';
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
+import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import {
   AlertTriangle,
   Briefcase,
@@ -410,10 +411,9 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     </div>
   );
 
-  return (
-    <div className="flex flex-col gap-2.5 sm:gap-3">
-      {/* Single-row desktop header strip: heading + Staff view sub-tabs */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 min-w-0">
+  const staffShellHeader = (
+    <WorkspaceHeaderRow
+      leading={
         <SectionHeading
           level={1}
           scale="page"
@@ -421,11 +421,12 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         >
           {staffPageTitle}
         </SectionHeading>
-
+      }
+      trailing={
         <MobileSubTabBar
           idPrefix="staff-views"
           layout="grid3"
-          className="w-full md:w-auto md:shrink-0"
+          className="w-full desktop-shell:w-auto desktop-shell:shrink-0"
           ariaLabel="Staff view"
           activeId={activeView}
           onChange={setActiveView}
@@ -448,8 +449,16 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
             },
           ]}
         />
-      </div>
+      }
+    />
+  );
 
+  return (
+    <WorkspaceViewShell
+      header={staffShellHeader}
+      bareContent
+      contentClassName="flex flex-col gap-2.5 sm:gap-3"
+    >
       {/* Mobile-only 1-line tap-to-expand Backroom Summary bar (sits below sub-tabs on phones) */}
       <MobileSummaryBar
         expanded={showMobileSummary}
@@ -752,6 +761,6 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </WorkspaceViewShell>
   );
 };

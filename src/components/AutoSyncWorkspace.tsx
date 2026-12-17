@@ -9,7 +9,9 @@ import {
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
-import { useRovingTablist } from '../hooks/useRovingTablist';
+import { getTabPanelProps } from '../hooks/useRovingTablist';
+import { MobileSubTabBar } from './mobile/MobileSubTabBar';
+import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import type { AnalystDispatchParams, AttachedFmFile } from '../hooks/useAnalystDispatch';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { StatusBanner } from './StatusBanner';
@@ -499,13 +501,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     [developerDiagnosticsEnabled],
   );
 
-  const hubTablist = useRovingTablist<HubPanel>({
-    items: visibleHubPanels,
-    activeId: VIEW_TO_HUB_PANEL[mobileHubView],
-    onChange: (nextPanel) => setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel]),
-    ariaLabel: 'Hub sections',
-    idPrefix: 'hub',
-  });
+  const activeHubPanel = VIEW_TO_HUB_PANEL[mobileHubView];
   const clearChatConfirm = useInlineConfirm({
     armedMessage:
       'Confirm clearing chat history. Activate Confirm Clear to remove messages, or press Escape or Cancel.',
@@ -1355,1090 +1351,1113 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       }
     : null;
 
-  return (
-    <div
-      data-surface="elevated"
-      onDragOver={(e) => {
-        e.preventDefault();
-        setIsDraggingFile(true);
-      }}
-      onDragLeave={() => setIsDraggingFile(false)}
-      onDrop={handleDropFiles}
-      className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
-        mobileHubView === 'chat'
-          ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-auto md:min-h-0 md:block'
-          : ''
-      } ${isDraggingFile ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}`}
-    >
-      {/* DESKTOP HUB SUB-TAB BAR (md+ only; mobile uses MobileClubHome / MobileSectionBanner) */}
-      <div
-        {...hubTablist.getTablistProps()}
-        data-surface="strip"
-        className="hidden md:flex items-center gap-1 px-4 pt-2.5 surface-strip"
-      >
-        {visibleHubPanels.map((panelId, index) => {
-          const viewId = HUB_PANEL_TO_VIEW[panelId];
-          const isSelected = mobileHubView === viewId;
-          return (
-            <button
-              key={panelId}
-              {...hubTablist.getTabProps(panelId, index)}
-              className={`min-h-[38px] px-4 py-2 text-xs rounded-t-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
-                isSelected
-                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-semibold border-t border-x border-slate-200 dark:border-slate-800 border-b-2 border-b-emerald-500 dark:border-b-emerald-400 -mb-px'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium border border-transparent'
-              }`}
-            >
-              {HUB_PANEL_LABELS[panelId]}
-            </button>
-          );
-        })}
-      </div>
+  const desktopHubHeader = (
+    <WorkspaceHeaderRow
+      leading={
+        <SectionHeading
+          level={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
+          scale="page"
+          className="text-slate-900 dark:text-white truncate"
+        >
+          Club Hub
+        </SectionHeading>
+      }
+      trailing={
+        <MobileSubTabBar
+          idPrefix="hub"
+          ariaLabel="Hub sections"
+          layout="wrap"
+          className="desktop-shell:shrink-0"
+          activeId={activeHubPanel}
+          onChange={(nextPanel) => setMobileHubView(HUB_PANEL_TO_VIEW[nextPanel])}
+          items={visibleHubPanels.map((panelId) => ({
+            id: panelId,
+            label: HUB_PANEL_LABELS[panelId],
+          }))}
+        />
+      }
+    />
+  );
 
-      {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
-      {isOnboardingActive ? (
-        <>
-          {mobileHubView === 'chat' && (
-            <div
-              data-mobile-onboarding-banner="true"
-              className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
-            >
-              <div className="min-w-0 space-y-1">
-                <SectionHeading
-                  level={ownsPrimaryHeading && isMobileMd ? 1 : 2}
-                  scale="page"
-                  className="text-white"
-                >
-                  Import .fm save or view
-                </SectionHeading>
-                <p className="text-xs text-slate-300 leading-snug">
-                  .fm saves or exported squad views (.html, .rtf, .csv)
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleWelcomeImportClick}
-                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                >
-                  <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Import .fm / View</span>
-                </button>
-                {onTrySampleClub && (
+  return (
+    <WorkspaceViewShell
+      header={desktopHubHeader}
+      headerClassName="hidden desktop-shell:block"
+      bareContent
+    >
+      <div
+        data-surface="elevated"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDraggingFile(true);
+        }}
+        onDragLeave={() => setIsDraggingFile(false)}
+        onDrop={handleDropFiles}
+        className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
+          mobileHubView === 'chat'
+            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-auto md:min-h-0 md:block'
+            : ''
+        } ${isDraggingFile ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}`}
+      >
+        {/* FIRST-ENTRY HERO (compact collapsible banner on < md so composer stays above the fold; full card on md+) */}
+        {isOnboardingActive ? (
+          <>
+            {mobileHubView === 'chat' && (
+              <div
+                data-mobile-onboarding-banner="true"
+                className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950/70 px-3 py-3 flex flex-col gap-2"
+              >
+                <div className="min-w-0 space-y-1">
+                  <SectionHeading
+                    level={ownsPrimaryHeading && isMobileMd ? 1 : 2}
+                    scale="page"
+                    className="text-white"
+                  >
+                    Import .fm save or view
+                  </SectionHeading>
+                  <p className="text-xs text-slate-300 leading-snug">
+                    .fm saves or exported squad views (.html, .rtf, .csv)
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={onTrySampleClub}
-                    disabled={isLoadingSampleClub}
-                    aria-busy={isLoadingSampleClub || undefined}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    onClick={handleWelcomeImportClick}
+                    className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
-                    <Sparkles
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 shrink-0 text-emerald-400"
-                    />
-                    <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+                    <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import .fm / View</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setMobileOnboardingExpanded((prev) => !prev)}
-                  aria-expanded={mobileOnboardingExpanded}
-                  aria-controls="mobile-onboarding-details"
-                  aria-label={
-                    mobileOnboardingExpanded ? 'Hide save import guide' : 'Show save import guide'
-                  }
-                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
-                >
-                  <span>{mobileOnboardingExpanded ? 'Hide' : 'Guide'}</span>
-                  {mobileOnboardingExpanded ? (
-                    <ChevronUp aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  ) : (
-                    <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0" />
-                  )}
-                </button>
-              </div>
-              {isMobileMd && !mobileOnboardingExpanded && activeImportErrorProps && (
-                <InlineAiErrorBanner {...activeImportErrorProps} />
-              )}
-            </div>
-          )}
-          <div
-            id="mobile-onboarding-details"
-            className={
-              mobileOnboardingExpanded
-                ? 'block shrink-0 max-h-[55dvh] overflow-y-auto border-b border-slate-200 dark:border-slate-800 desktop-shell:max-h-none desktop-shell:overflow-visible desktop-shell:border-b-0'
-                : 'hidden desktop-shell:block'
-            }
-          >
-            <HubOnboardingCard
-              mobileHubView={mobileHubView}
-              welcomeFileInputRef={welcomeFileInputRef}
-              onWelcomeImportClick={handleWelcomeImportClick}
-              onFilesSelected={handleFilesSelected}
-              decodeTarget={decodeTarget}
-              onChangeDecodeTarget={setDecodeTarget}
-              localDecodeLabel={localDecodeLabel}
-              isDeviceOnline={isDeviceOnline}
-              serverDecodeAvailable={serverDecodeAvailable}
-              fastSync={fastSync}
-              onTrySampleClub={onTrySampleClub}
-              isLoadingSampleClub={isLoadingSampleClub}
-              headingLevel={ownsPrimaryHeading && !isMobileMd ? 1 : 2}
-              importError={!isMobileMd || mobileOnboardingExpanded ? activeImportErrorProps : null}
-              onToggleFastSync={(checked) => {
-                fastSyncManuallyToggledRef.current = true;
-                setFastSync(checked);
-              }}
-            />
-          </div>
-        </>
-      ) : mobileHubView === 'chat' ? (
-        /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
-        <>
-          <div className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
-            <MobileSectionBanner
-              title="AI Analyst"
-              headingLevel={ownsPrimaryHeading && isMobileMd ? 1 : 2}
-              onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
-              flush
-              rightSlot={
-                <>
-                  <LazyBoundary
-                    scopeLabel="Analyst Level"
-                    fallback={
-                      <InlineControlSkeleton
-                        label="Analyst level picker"
-                        widthClass="w-24"
-                        heightClass="h-9"
-                      />
-                    }
-                  >
-                    <AnalystLevelPicker
-                      value={reasoningMode}
-                      onChange={(next) => setReasoningMode(next)}
-                    />
-                  </LazyBoundary>
-                  {(showSyncStatusControl || turns.length > 0) && (
+                  {onTrySampleClub && (
                     <button
                       type="button"
-                      aria-label="Chat tools and sync status"
-                      aria-expanded={showMobileHeaderActions || clearChatArmed}
-                      onClick={() => setShowMobileHeaderActions((prev) => !prev)}
-                      className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                      onClick={onTrySampleClub}
+                      disabled={isLoadingSampleClub}
+                      aria-busy={isLoadingSampleClub || undefined}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >
-                      <MoreHorizontal className="w-4 h-4" />
-                      {activePreFlightValidation && !activePreFlightValidation.valid && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
-                        />
-                      )}
+                      <Sparkles
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 shrink-0 text-emerald-400"
+                      />
+                      <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
                     </button>
                   )}
-                </>
-              }
-            />
-          </div>
-
-          <div
-            className={`${
-              showMobileHeaderActions || clearChatArmed ? 'flex' : 'hidden desktop-shell:flex'
-            } px-3 py-2 desktop-shell:px-4 desktop-shell:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex-wrap items-center justify-between gap-2`}
-          >
-            <div className="hidden desktop-shell:flex items-center gap-2 min-w-0 flex-1">
-              <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div className="min-w-0">
-                <SectionHeading
-                  level={ownsPrimaryHeading && !isMobileMd && !hasLoadedSave ? 1 : 2}
-                  scale="section"
-                  className="text-slate-900 dark:text-white truncate"
-                >
-                  AI Tactical Analyst
-                </SectionHeading>
-                <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
-                  {players.length > 0
-                    ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`
-                    : 'Ask any FM27 tactical question'}
-                </div>
-              </div>
-            </div>
-
-            <div className="hidden md:flex items-center gap-1.5 shrink-0">
-              <LazyBoundary
-                scopeLabel="Analyst Level"
-                fallback={
-                  <InlineControlSkeleton
-                    label="Analyst level picker"
-                    widthClass="w-36"
-                    heightClass="h-8"
-                  />
-                }
-              >
-                <AnalystLevelPicker
-                  value={reasoningMode}
-                  onChange={(next) => setReasoningMode(next)}
-                />
-              </LazyBoundary>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-              {showSyncStatusControl && (
-                <DisclosureButton
-                  expanded={showSyncDetails}
-                  controlsId={syncStatusPanelId}
-                  onClick={() => setShowSyncDetails((v) => !v)}
-                  className={`min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
-                    activePreFlightValidation && !activePreFlightValidation.valid
-                      ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
-                  }`}
-                >
-                  {activePreFlightValidation && !activePreFlightValidation.valid ? (
-                    <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />
-                  ) : activePreFlightValidation?.valid ? (
-                    <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  ) : (
-                    <Clock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  )}
-                  <span>
-                    {activePreFlightValidation && !activePreFlightValidation.valid
-                      ? `Sync Status · ${activePreFlightValidation.missingFields.length} Missing`
-                      : activePreFlightValidation?.valid
-                        ? `Sync Status · OK${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`
-                        : `Sync Status${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}
-                  </span>
-                  {showSyncDetails ? (
-                    <ChevronUp className="w-3 h-3 shrink-0" />
-                  ) : (
-                    <ChevronDown className="w-3 h-3 shrink-0" />
-                  )}
-                </DisclosureButton>
-              )}
-
-              {activePreFlightValidation?.fields.boardPromises?.informational &&
-                !activePreFlightValidation.fields.boardPromises.present && (
-                  <span
-                    title={activePreFlightValidation.fields.boardPromises.detail}
-                    className="hidden md:inline-flex items-center gap-1 px-2 py-1 type-meta font-medium text-slate-500 dark:text-slate-400"
-                  >
-                    <Clock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0" />
-                    Board Promises · None active
-                  </span>
-                )}
-
-              {turns.length > 0 && (
-                <>
                   <button
                     type="button"
-                    onClick={handleCopyFullChat}
-                    title="Copy the entire Analyst conversation to your clipboard"
-                    className="min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                    onClick={() => setMobileOnboardingExpanded((prev) => !prev)}
+                    aria-expanded={mobileOnboardingExpanded}
+                    aria-controls="mobile-onboarding-details"
+                    aria-label={
+                      mobileOnboardingExpanded ? 'Hide save import guide' : 'Show save import guide'
+                    }
+                    className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                   >
-                    {copiedId === 'full-chat' ? (
-                      <>
-                        <Check className="w-3 h-3 shrink-0" />
-                        Copied Chat
-                      </>
+                    <span>{mobileOnboardingExpanded ? 'Hide' : 'Guide'}</span>
+                    {mobileOnboardingExpanded ? (
+                      <ChevronUp aria-hidden="true" className="w-4 h-4 shrink-0" />
                     ) : (
-                      <>
-                        <Copy className="w-3 h-3 shrink-0" />
-                        Copy Chat
-                      </>
+                      <ChevronDown aria-hidden="true" className="w-4 h-4 shrink-0" />
                     )}
                   </button>
-                  {clearChatArmed ? (
-                    <>
-                      <button
-                        ref={clearChatConfirm.confirmRef}
-                        type="button"
-                        onClick={handleConfirmClearChat}
-                        className={`min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-bold border rounded-lg cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${STATUS_TONE_CLASSES.critical.interactiveBadge}`}
-                      >
-                        Confirm Clear
-                      </button>
-                      <button
-                        type="button"
-                        onClick={disarmClearChat}
-                        className="min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      ref={clearChatConfirm.triggerRef}
-                      type="button"
-                      onClick={armClearChat}
-                      className="min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
-                    >
-                      Clear Chat
-                    </button>
-                  )}
-                </>
-              )}
-              <div {...clearChatConfirm.statusRegionProps} className="sr-only">
-                {clearChatConfirm.statusMessage}
-              </div>
-            </div>
-          </div>
-        </>
-      ) : null}
-
-      {/* PRE-FLIGHT SYNC STATUS WARNING BANNER */}
-      {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
-        <div
-          role="alert"
-          className="px-4 py-3 border-b border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 text-xs space-y-2.5"
-        >
-          <div className="flex items-start justify-between gap-2.5">
-            <div className="flex items-start gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1 min-w-0">
-                <div className="font-bold text-amber-950 dark:text-amber-200 leading-snug">
-                  Sync Status Warning · {activePreFlightValidation.warningTitle}
                 </div>
-                <p className="type-body text-amber-900 dark:text-amber-100/90 leading-relaxed">
-                  {activePreFlightValidation.warningMessage}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <label
-                htmlFor="chat-multi-file-upload"
-                className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 type-meta font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer transition whitespace-nowrap"
-              >
-                <Upload className="w-3 h-3 shrink-0" />
-                <span>Re-import .fm Save</span>
-              </label>
-              <button
-                type="button"
-                aria-label="Dismiss sync status warning"
-                onClick={() => setDismissedPreFlightSignature(preFlightSignature)}
-                className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-800 hover:text-amber-950 dark:text-amber-300/80 dark:hover:text-amber-100 rounded-lg cursor-pointer"
-              >
-                <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {Object.values(activePreFlightValidation.fields).map((field) => (
-              <div
-                key={field.key}
-                title={field.detail}
-                className={`px-2 py-1 rounded-lg border type-meta flex items-center gap-1.5 min-w-0 ${
-                  field.informational
-                    ? 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                    : field.present
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                      : 'bg-amber-100/80 dark:bg-amber-950/60 border-amber-400 dark:border-amber-500/45 text-amber-900 dark:text-amber-200 font-semibold'
-                }`}
-              >
-                {field.informational ? (
-                  <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
-                ) : field.present ? (
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                ) : (
-                  <AlertCircle className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
+                {isMobileMd && !mobileOnboardingExpanded && activeImportErrorProps && (
+                  <InlineAiErrorBanner {...activeImportErrorProps} />
                 )}
-                <span className="truncate">
-                  {field.informational && !field.present
-                    ? `${field.label} · None active`
-                    : field.label}
-                </span>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+            )}
+            <div
+              id="mobile-onboarding-details"
+              className={
+                mobileOnboardingExpanded
+                  ? 'block shrink-0 max-h-[55dvh] overflow-y-auto border-b border-slate-200 dark:border-slate-800 desktop-shell:max-h-none desktop-shell:overflow-visible desktop-shell:border-b-0'
+                  : 'hidden desktop-shell:block'
+              }
+            >
+              <HubOnboardingCard
+                mobileHubView={mobileHubView}
+                welcomeFileInputRef={welcomeFileInputRef}
+                onWelcomeImportClick={handleWelcomeImportClick}
+                onFilesSelected={handleFilesSelected}
+                decodeTarget={decodeTarget}
+                onChangeDecodeTarget={setDecodeTarget}
+                localDecodeLabel={localDecodeLabel}
+                isDeviceOnline={isDeviceOnline}
+                serverDecodeAvailable={serverDecodeAvailable}
+                fastSync={fastSync}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
+                headingLevel={2}
+                importError={
+                  !isMobileMd || mobileOnboardingExpanded ? activeImportErrorProps : null
+                }
+                onToggleFastSync={(checked) => {
+                  fastSyncManuallyToggledRef.current = true;
+                  setFastSync(checked);
+                }}
+              />
+            </div>
+          </>
+        ) : mobileHubView === 'chat' ? (
+          /* COMPACT HEADER ONCE SAVE IS LOADED OR CHAT IS ACTIVE (R135: single MobileSectionBanner on mobile, full header on md+) */
+          <>
+            <div className="desktop-shell:hidden shrink-0 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-2 space-y-1.5">
+              <MobileSectionBanner
+                title="AI Analyst"
+                headingLevel={ownsPrimaryHeading && isMobileMd ? 1 : 2}
+                onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
+                flush
+                rightSlot={
+                  <>
+                    <LazyBoundary
+                      scopeLabel="Analyst Level"
+                      fallback={
+                        <InlineControlSkeleton
+                          label="Analyst level picker"
+                          widthClass="w-24"
+                          heightClass="h-9"
+                        />
+                      }
+                    >
+                      <AnalystLevelPicker
+                        value={reasoningMode}
+                        onChange={(next) => setReasoningMode(next)}
+                      />
+                    </LazyBoundary>
+                    {(showSyncStatusControl || turns.length > 0) && (
+                      <button
+                        type="button"
+                        aria-label="Chat tools and sync status"
+                        aria-expanded={showMobileHeaderActions || clearChatArmed}
+                        onClick={() => setShowMobileHeaderActions((prev) => !prev)}
+                        className="relative min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer transition"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                        {activePreFlightValidation && !activePreFlightValidation.valid && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"
+                          />
+                        )}
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            </div>
 
-      {/* COLLAPSIBLE SYNC STATUS, PRE-FLIGHT CHECKLIST & READER NOTES */}
-      {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
-        <div
-          id={syncStatusPanelId}
-          className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 space-y-2.5 type-meta"
-        >
-          {activePreFlightValidation && (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span
-                  className={`font-mono font-semibold ${
-                    activePreFlightValidation.valid
-                      ? STATUS_TONE_CLASSES.positive.text
-                      : STATUS_TONE_CLASSES.warning.text
-                  }`}
-                >
-                  Save Data Check:{' '}
-                  {(() => {
-                    const coreFieldCount = Object.values(activePreFlightValidation.fields).filter(
-                      (f) => !f.informational,
-                    ).length;
-                    return activePreFlightValidation.valid
-                      ? `All ${coreFieldCount} core club details loaded`
-                      : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
-                  })()}
-                </span>
-                {activePreFlightValidation.needsReimport && (
-                  <label
-                    htmlFor="chat-multi-file-upload"
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 type-meta font-bold border rounded-md cursor-pointer transition ${STATUS_TONE_CLASSES.warning.interactiveBadge}`}
+            <div
+              className={`${
+                showMobileHeaderActions || clearChatArmed ? 'flex' : 'hidden desktop-shell:flex'
+              } px-3 py-2 desktop-shell:px-4 desktop-shell:py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex-wrap items-center justify-between gap-2`}
+            >
+              <div className="hidden desktop-shell:flex items-center gap-2 min-w-0 flex-1">
+                <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-white truncate"
                   >
-                    <Upload className="w-3 h-3" />
-                    Re-import .fm Save
-                  </label>
-                )}
+                    AI Tactical Analyst
+                  </SectionHeading>
+                  <div className="type-meta text-slate-500 dark:text-slate-400 truncate">
+                    {players.length > 0
+                      ? `${clubName && clubName !== '--' ? clubName : 'Club'} · ${describeSquadPool(countSquadPool(players))} · ${matches.length} matches`
+                      : 'Ask any FM27 tactical question'}
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                {Object.values(activePreFlightValidation.fields).map((field) => (
-                  <div
-                    key={field.key}
-                    title={field.detail}
-                    className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
-                      field.informational
-                        ? 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                        : field.present
-                          ? 'bg-white dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                          : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+
+              <div className="hidden md:flex items-center gap-1.5 shrink-0">
+                <LazyBoundary
+                  scopeLabel="Analyst Level"
+                  fallback={
+                    <InlineControlSkeleton
+                      label="Analyst level picker"
+                      widthClass="w-36"
+                      heightClass="h-8"
+                    />
+                  }
+                >
+                  <AnalystLevelPicker
+                    value={reasoningMode}
+                    onChange={(next) => setReasoningMode(next)}
+                  />
+                </LazyBoundary>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
+                {showSyncStatusControl && (
+                  <DisclosureButton
+                    expanded={showSyncDetails}
+                    controlsId={syncStatusPanelId}
+                    onClick={() => setShowSyncDetails((v) => !v)}
+                    className={`min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
+                      activePreFlightValidation && !activePreFlightValidation.valid
+                        ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
+                        : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
-                      {field.informational ? (
-                        <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                      ) : field.present ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    {activePreFlightValidation && !activePreFlightValidation.valid ? (
+                      <AlertTriangle className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />
+                    ) : activePreFlightValidation?.valid ? (
+                      <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    ) : (
+                      <Clock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    )}
+                    <span>
+                      {activePreFlightValidation && !activePreFlightValidation.valid
+                        ? `Sync Status · ${activePreFlightValidation.missingFields.length} Missing`
+                        : activePreFlightValidation?.valid
+                          ? `Sync Status · OK${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`
+                          : `Sync Status${cleanedNotes.length > 0 ? ` (${cleanedNotes.length})` : ''}`}
+                    </span>
+                    {showSyncDetails ? (
+                      <ChevronUp className="w-3 h-3 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3 h-3 shrink-0" />
+                    )}
+                  </DisclosureButton>
+                )}
+
+                {activePreFlightValidation?.fields.boardPromises?.informational &&
+                  !activePreFlightValidation.fields.boardPromises.present && (
+                    <span
+                      title={activePreFlightValidation.fields.boardPromises.detail}
+                      className="hidden md:inline-flex items-center gap-1 px-2 py-1 type-meta font-medium text-slate-500 dark:text-slate-400"
+                    >
+                      <Clock className="w-3 h-3 text-slate-400 dark:text-slate-400 shrink-0" />
+                      Board Promises · None active
+                    </span>
+                  )}
+
+                {turns.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleCopyFullChat}
+                      title="Copy the entire Analyst conversation to your clipboard"
+                      className="min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-2.5 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                    >
+                      {copiedId === 'full-chat' ? (
+                        <>
+                          <Check className="w-3 h-3 shrink-0" />
+                          Copied Chat
+                        </>
                       ) : (
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <>
+                          <Copy className="w-3 h-3 shrink-0" />
+                          Copy Chat
+                        </>
                       )}
-                      {field.label}
-                    </span>
-                    <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
-                      {field.detail}
-                    </span>
-                  </div>
-                ))}
+                    </button>
+                    {clearChatArmed ? (
+                      <>
+                        <button
+                          ref={clearChatConfirm.confirmRef}
+                          type="button"
+                          onClick={handleConfirmClearChat}
+                          className={`min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-bold border rounded-lg cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${STATUS_TONE_CLASSES.critical.interactiveBadge}`}
+                        >
+                          Confirm Clear
+                        </button>
+                        <button
+                          type="button"
+                          onClick={disarmClearChat}
+                          className="min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        ref={clearChatConfirm.triggerRef}
+                        type="button"
+                        onClick={armClearChat}
+                        className="min-h-[40px] desktop-shell:min-h-[32px] px-2.5 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                      >
+                        Clear Chat
+                      </button>
+                    )}
+                  </>
+                )}
+                <div {...clearChatConfirm.statusRegionProps} className="sr-only">
+                  {clearChatConfirm.statusMessage}
+                </div>
               </div>
             </div>
-          )}
-          {Object.keys(lastStepTimingsMs).length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                Timings:
-              </span>
-              {Object.entries(lastStepTimingsMs).map(([key, ms]) => (
-                <span
-                  key={key}
-                  className="font-mono text-slate-600 dark:text-slate-400 tabular-nums"
+          </>
+        ) : null}
+
+        {/* PRE-FLIGHT SYNC STATUS WARNING BANNER */}
+        {mobileHubView === 'chat' && showPreFlightWarningBanner && activePreFlightValidation && (
+          <div
+            role="alert"
+            className="px-4 py-3 border-b border-amber-300 dark:border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 text-xs space-y-2.5"
+          >
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1 min-w-0">
+                  <div className="font-bold text-amber-950 dark:text-amber-200 leading-snug">
+                    Sync Status Warning · {activePreFlightValidation.warningTitle}
+                  </div>
+                  <p className="type-body text-amber-900 dark:text-amber-100/90 leading-relaxed">
+                    {activePreFlightValidation.warningMessage}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <label
+                  htmlFor="chat-multi-file-upload"
+                  className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 sm:px-2.5 py-1 type-meta font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer transition whitespace-nowrap"
                 >
-                  {formatStepTimingLabel(key)}{' '}
-                  {ms === 0 && key !== 'totalDecodeMs' ? '0ms' : `${(ms / 1000).toFixed(1)}s`}
-                </span>
+                  <Upload className="w-3 h-3 shrink-0" />
+                  <span>Re-import .fm Save</span>
+                </label>
+                <button
+                  type="button"
+                  aria-label="Dismiss sync status warning"
+                  onClick={() => setDismissedPreFlightSignature(preFlightSignature)}
+                  className="min-w-[44px] min-h-[44px] desktop-shell:min-w-[32px] desktop-shell:min-h-[32px] inline-flex items-center justify-center p-1 text-amber-800 hover:text-amber-950 dark:text-amber-300/80 dark:hover:text-amber-100 rounded-lg cursor-pointer"
+                >
+                  <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {Object.values(activePreFlightValidation.fields).map((field) => (
+                <div
+                  key={field.key}
+                  title={field.detail}
+                  className={`px-2 py-1 rounded-lg border type-meta flex items-center gap-1.5 min-w-0 ${
+                    field.informational
+                      ? 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                      : field.present
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-amber-100/80 dark:bg-amber-950/60 border-amber-400 dark:border-amber-500/45 text-amber-900 dark:text-amber-200 font-semibold'
+                  }`}
+                >
+                  {field.informational ? (
+                    <Clock className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
+                  ) : field.present ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  ) : (
+                    <AlertCircle className="w-3 h-3 text-amber-700 dark:text-amber-400 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {field.informational && !field.present
+                      ? `${field.label} · None active`
+                      : field.label}
+                  </span>
+                </div>
               ))}
             </div>
-          )}
-          {cleanedNotes.length > 0 && (
-            <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-200/90">
-              {cleanedNotes.slice(0, 6).map((note, idx) => (
-                <li key={idx}>{note}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      {/* SHARED UPLOAD / DECODE PROGRESS CARD (visible across both mobile Hub views) */}
-      {fmDecodeStage && (
-        <div className="px-3.5 sm:px-5 pt-3.5 sm:pt-4">
-          <Suspense fallback={<UploadProgressSkeleton label={fmDecodeStage.label} />}>
-            <FmUploadProgressCard
-              stage={fmDecodeStage}
-              elapsedSec={decodeElapsedSec}
-              clubCoreReady={clubCoreReadyDuringDecode}
-              wakeLockActive={wakeLockActive}
-              onPause={() => uploadControlRef.current?.pause('manual')}
-              onResume={() => uploadControlRef.current?.resume()}
-              onDecodeOnPhone={() => uploadControlRef.current?.requestLocalFallback()}
-              onCancel={() => {
-                uploadControlRef.current = null;
-                cancelDecodeRef.current?.();
-                setFmDecodeStage(null);
-                setClubCoreReadyDuringDecode(false);
-                onRollbackInterimSave?.('cancel');
-                onBackgroundSyncStatusChange?.(null);
-              }}
-            />
-          </Suspense>
-        </div>
-      )}
+        {/* COLLAPSIBLE SYNC STATUS, PRE-FLIGHT CHECKLIST & READER NOTES */}
+        {mobileHubView === 'chat' && showSyncDetails && showSyncStatusControl && (
+          <div
+            id={syncStatusPanelId}
+            className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/85 space-y-2.5 type-meta"
+          >
+            {activePreFlightValidation && (
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`font-mono font-semibold ${
+                      activePreFlightValidation.valid
+                        ? STATUS_TONE_CLASSES.positive.text
+                        : STATUS_TONE_CLASSES.warning.text
+                    }`}
+                  >
+                    Save Data Check:{' '}
+                    {(() => {
+                      const coreFieldCount = Object.values(activePreFlightValidation.fields).filter(
+                        (f) => !f.informational,
+                      ).length;
+                      return activePreFlightValidation.valid
+                        ? `All ${coreFieldCount} core club details loaded`
+                        : `Some club details could not be read (${activePreFlightValidation.missingFields.length}/${coreFieldCount} missing)`;
+                    })()}
+                  </span>
+                  {activePreFlightValidation.needsReimport && (
+                    <label
+                      htmlFor="chat-multi-file-upload"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 type-meta font-bold border rounded-md cursor-pointer transition ${STATUS_TONE_CLASSES.warning.interactiveBadge}`}
+                    >
+                      <Upload className="w-3 h-3" />
+                      Re-import .fm Save
+                    </label>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {Object.values(activePreFlightValidation.fields).map((field) => (
+                    <div
+                      key={field.key}
+                      title={field.detail}
+                      className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between gap-2 ${
+                        field.informational
+                          ? 'bg-white dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                          : field.present
+                            ? 'bg-white dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                            : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-medium shrink-0">
+                        {field.informational ? (
+                          <Clock className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                        ) : field.present ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                        )}
+                        {field.label}
+                      </span>
+                      <span className="font-mono type-meta text-slate-600 dark:text-slate-400 truncate">
+                        {field.detail}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {Object.keys(lastStepTimingsMs).length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                  Timings:
+                </span>
+                {Object.entries(lastStepTimingsMs).map(([key, ms]) => (
+                  <span
+                    key={key}
+                    className="font-mono text-slate-600 dark:text-slate-400 tabular-nums"
+                  >
+                    {formatStepTimingLabel(key)}{' '}
+                    {ms === 0 && key !== 'totalDecodeMs' ? '0ms' : `${(ms / 1000).toFixed(1)}s`}
+                  </span>
+                ))}
+              </div>
+            )}
+            {cleanedNotes.length > 0 && (
+              <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-200/90">
+                {cleanedNotes.slice(0, 6).map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
-      {cacheHitNotice && (
-        <div className="px-3.5 sm:px-5 pt-3">
-          <StatusBanner
-            severity="success"
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
-            bodyClassName="flex items-center gap-2 min-w-0 flex-1"
-            actionsClassName="flex items-center gap-1.5 shrink-0"
-            icon={
-              <CheckCircle2
-                className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                aria-hidden="true"
+        {/* SHARED UPLOAD / DECODE PROGRESS CARD (visible across both mobile Hub views) */}
+        {fmDecodeStage && (
+          <div className="px-3.5 sm:px-5 pt-3.5 sm:pt-4">
+            <Suspense fallback={<UploadProgressSkeleton label={fmDecodeStage.label} />}>
+              <FmUploadProgressCard
+                stage={fmDecodeStage}
+                elapsedSec={decodeElapsedSec}
+                clubCoreReady={clubCoreReadyDuringDecode}
+                wakeLockActive={wakeLockActive}
+                onPause={() => uploadControlRef.current?.pause('manual')}
+                onResume={() => uploadControlRef.current?.resume()}
+                onDecodeOnPhone={() => uploadControlRef.current?.requestLocalFallback()}
+                onCancel={() => {
+                  uploadControlRef.current = null;
+                  cancelDecodeRef.current?.();
+                  setFmDecodeStage(null);
+                  setClubCoreReadyDuringDecode(false);
+                  onRollbackInterimSave?.('cancel');
+                  onBackgroundSyncStatusChange?.(null);
+                }}
               />
-            }
-            message={<p className="min-w-0 flex-1 break-words leading-relaxed">{cacheHitNotice}</p>}
-            actions={
-              <>
-                {cacheHitFile && !fmDecodeStage && (
+            </Suspense>
+          </div>
+        )}
+
+        {cacheHitNotice && (
+          <div className="px-3.5 sm:px-5 pt-3">
+            <StatusBanner
+              severity="success"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"
+              bodyClassName="flex items-center gap-2 min-w-0 flex-1"
+              actionsClassName="flex items-center gap-1.5 shrink-0"
+              icon={
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+              }
+              message={
+                <p className="min-w-0 flex-1 break-words leading-relaxed">{cacheHitNotice}</p>
+              }
+              actions={
+                <>
+                  {cacheHitFile && !fmDecodeStage && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fileToRefresh = cacheHitFile;
+                        setCacheHitNotice(null);
+                        setCacheHitFile(null);
+                        void processIncomingFiles([fileToRefresh], { forceRefresh: true });
+                      }}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Re-decode fresh</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
-                      const fileToRefresh = cacheHitFile;
                       setCacheHitNotice(null);
                       setCacheHitFile(null);
-                      void processIncomingFiles([fileToRefresh], { forceRefresh: true });
                     }}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    aria-label="Dismiss cache notice"
                   >
-                    <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>Re-decode fresh</span>
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCacheHitNotice(null);
-                    setCacheHitFile(null);
-                  }}
-                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  aria-label="Dismiss cache notice"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </>
-            }
-          />
-        </div>
-      )}
-
-      {/* CLEAN MOBILE SECTION BANNER FOR LEAGUE, FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
-      {mobileHubView !== 'chat' && (
-        <div className="md:hidden p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
-          <MobileSectionBanner
-            title={
-              mobileHubView === 'league'
-                ? 'League Report'
-                : mobileHubView === 'finances'
-                  ? 'Club Finances'
-                  : mobileHubView === 'journey'
-                    ? 'Season Journey'
-                    : CANONICAL_LABELS.diagnostics
-            }
-            onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
-            flush
-          />
-        </div>
-      )}
-
-      {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
-      <div
-        {...hubTablist.getPanelProps('analyst')}
-        className={mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col md:block' : 'hidden'}
-      >
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
-          {/* Dismissible Post-Import Quick-Start Strip */}
-          {shouldShowFirstTasksStrip({
-            hasLoadedSave,
-            dismissedFirstTasks,
-            hasNavigate: Boolean(onNavigate),
-          }) && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <SectionHeading
-                  level={isMobileMd ? 2 : 3}
-                  scale="card"
-                  className="text-slate-700 dark:text-slate-200"
-                >
-                  Start with your squad
-                </SectionHeading>
-                <IconButton
-                  aria-label="Dismiss quick-start tasks"
-                  onClick={() => {
-                    persistFirstTasksDismissed();
-                    setDismissedFirstTasks(true);
-                  }}
-                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </IconButton>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {FIRST_TASKS.map((task) => (
-                  <button
-                    key={task.id}
-                    type="button"
-                    onClick={() => onNavigate?.(task.tab)}
-                    className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
-                        {task.label}
-                      </span>
-                      <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
-                        {task.hint}
-                      </span>
-                    </span>
-                    <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
-          <div
-            className={`${
-              turns.length > 0 ? 'hidden md:flex' : 'flex'
-            } items-center gap-1.5 overflow-x-auto pb-1`}
-          >
-            {[
-              {
-                label: players.length > 0 ? 'Next Match Plan' : 'Dual-Phase 4-3-3',
-                prompt:
-                  players.length > 0
-                    ? `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`
-                    : `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
-              },
-              {
-                label: players.length > 0 ? 'Squad & Wage Audit' : 'Countering 3-5-2',
-                prompt:
-                  players.length > 0
-                    ? `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`
-                    : 'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
-              },
-              {
-                label: players.length > 0 ? 'Set-Piece Leaders' : 'Corner Routines',
-                prompt:
-                  players.length > 0
-                    ? `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`
-                    : 'How should I set up Attacking and Defending Corners in FM27?',
-              },
-              {
-                label: '62m / 75m Subs Script',
-                prompt:
-                  players.length > 0
-                    ? `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`
-                    : 'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
-              },
-            ].map((qp) => (
-              <button
-                key={qp.label}
-                type="button"
-                disabled={isSending}
-                onClick={() => handleSendToAnalyst(undefined, qp.prompt)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
-              >
-                {qp.label}
-              </button>
-            ))}
-          </div>
-
-          {(turns.length > 0 || isSending) && (
-            <LazyBoundary
-              scopeLabel="Analyst Chat Feed"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Analyst conversation"
-                  heightClass="min-h-[220px]"
-                  rows={3}
-                />
+                </>
               }
-            >
-              <AnalystChatFeed
-                turns={turns}
-                isSending={isSending}
-                copiedId={copiedId}
-                displayManagerLabel={displayManagerLabel}
-                feedEndRef={feedEndRef}
-                onCopyTurn={(turn) => handleCopyText(turn.id, formatTurnForCopy(turn))}
-                onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
-                onCancel={() => analystAbortRef.current?.abort()}
-              />
-            </LazyBoundary>
-          )}
+            />
+          </div>
+        )}
 
-          {chatFallbackNotice && (
-            <div
-              role="status"
-              className="p-2.5 bg-amber-500/10 border border-amber-500/35 rounded-lg flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200"
-            >
-              <Zap className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-              <span className="leading-snug min-w-0 break-words">{chatFallbackNotice}</span>
-            </div>
-          )}
+        {/* CLEAN MOBILE SECTION BANNER FOR LEAGUE, FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
+        {mobileHubView !== 'chat' && (
+          <div className="md:hidden p-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60">
+            <MobileSectionBanner
+              title={
+                mobileHubView === 'league'
+                  ? 'League Report'
+                  : mobileHubView === 'finances'
+                    ? 'Club Finances'
+                    : mobileHubView === 'journey'
+                      ? 'Season Journey'
+                      : CANONICAL_LABELS.diagnostics
+              }
+              onBack={() => (onOpenHome ? onOpenHome() : setMobileHubView('chat'))}
+              flush
+            />
+          </div>
+        )}
 
-          {!isOnboardingActive && activeImportErrorProps && (
-            <>
-              {chatError && (
-                <InlineAiErrorBanner
-                  {...activeImportErrorProps}
-                  message={activeImportErrorProps.message}
-                />
-              )}
-            </>
-          )}
-
-          {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {attachedFmFiles.map((fmFile) => {
-                const isWarningChip =
-                  Boolean(fmFile.isWarning) ||
-                  (fmFile.kind === 'FM_EXPORT' &&
-                    (fmFile.parsedExport?.parsedPlayers.length ?? 0) === 0);
-                return (
-                  <div
-                    key={fmFile.id}
-                    data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
-                    className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${
-                      isWarningChip
-                        ? STATUS_TONE_CLASSES.warning.badge
-                        : STATUS_TONE_CLASSES.positive.badge
-                    }`}
+        {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
+        <div
+          {...getTabPanelProps('hub', 'analyst')}
+          className={mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col md:block' : 'hidden'}
+        >
+          <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
+            {/* Dismissible Post-Import Quick-Start Strip */}
+            {shouldShowFirstTasksStrip({
+              hasLoadedSave,
+              dismissedFirstTasks,
+              hasNavigate: Boolean(onNavigate),
+            }) && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <SectionHeading
+                    level={isMobileMd ? 2 : 3}
+                    scale="card"
+                    className="text-slate-700 dark:text-slate-200"
                   >
-                    {isWarningChip && (
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{fmFile.badgeLabel}</span>
-                    <IconButton
-                      aria-label={`Remove ${fmFile.name}`}
-                      onClick={() => handleRemoveFmFile(fmFile.id)}
-                      className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
-                        isWarningChip
-                          ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
-                          : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
-                      }`}
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
-                    </IconButton>
-                  </div>
-                );
-              })}
-              {uploadedImages.map((img, index) => (
-                <div
-                  key={index}
-                  className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
-                >
-                  <span>{img.name}</span>
+                    Start with your squad
+                  </SectionHeading>
                   <IconButton
-                    aria-label={`Remove ${img.name}`}
-                    onClick={() => handleRemoveImage(index)}
-                    className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+                    aria-label="Dismiss quick-start tasks"
+                    onClick={() => {
+                      persistFirstTasksDismissed();
+                      setDismissedFirstTasks(true);
+                    }}
+                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {FIRST_TASKS.map((task) => (
+                    <button
+                      key={task.id}
+                      type="button"
+                      onClick={() => onNavigate?.(task.tab)}
+                      className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 text-left transition cursor-pointer hover:border-emerald-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold text-slate-900 dark:text-slate-100">
+                          {task.label}
+                        </span>
+                        <span className="block type-meta leading-snug text-slate-600 dark:text-slate-400">
+                          {task.hint}
+                        </span>
+                      </span>
+                      <ChevronRight className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
+            <div
+              className={`${
+                turns.length > 0 ? 'hidden md:flex' : 'flex'
+              } items-center gap-1.5 overflow-x-auto pb-1`}
+            >
+              {[
+                {
+                  label: players.length > 0 ? 'Next Match Plan' : 'Dual-Phase 4-3-3',
+                  prompt:
+                    players.length > 0
+                      ? `Give me our Pre-Match Tactical Gameplan for ${clubName || 'our club'} (${nextFixture !== '--' ? nextFixture : 'next fixture'}), including our Starting XI, Tracking Winger OOP roles, and 62m/75m substitution windows.`
+                      : `Explain how ${activePlaybookName} Dual-Phase 4-3-3 and 62m/75m substitution script work.`,
+                },
+                {
+                  label: players.length > 0 ? 'Squad & Wage Audit' : 'Countering 3-5-2',
+                  prompt:
+                    players.length > 0
+                      ? `Audit our squad at ${clubName || 'our club'}: wage budget compliance, top earners vs minutes played, youth prospects to promote, and mentoring groups.`
+                      : 'How do we counter a 3-5-2 wing-back system or a high-pressing 4-2-3-1 in FM27?',
+                },
+                {
+                  label: players.length > 0 ? 'Set-Piece Leaders' : 'Corner Routines',
+                  prompt:
+                    players.length > 0
+                      ? `Who should be our top corner aerial threats, left/right corner takers, and fast recovery defenders?`
+                      : 'How should I set up Attacking and Defending Corners in FM27?',
+                },
+                {
+                  label: '62m / 75m Subs Script',
+                  prompt:
+                    players.length > 0
+                      ? `Walk me through our 62m and 75m touchline script for ${nextFixture !== '--' ? nextFixture : 'our next match'}: chasing 0-1 vs protecting 1-0.`
+                      : 'What is the exact 62m / 75m touchline script when chasing vs protecting a lead in FM27?',
+                },
+              ].map((qp) => (
+                <button
+                  key={qp.label}
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => handleSendToAnalyst(undefined, qp.prompt)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/70 hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 rounded-lg transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {qp.label}
+                </button>
               ))}
             </div>
-          )}
 
-          {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
-          {Boolean(hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
-            <div className={turns.length === 0 ? 'block pt-1 md:pt-0' : 'hidden md:block md:pt-0'}>
+            {(turns.length > 0 || isSending) && (
               <LazyBoundary
-                scopeLabel="Next Match Briefing"
+                scopeLabel="Analyst Chat Feed"
                 fallback={
                   <WorkspaceCardSkeleton
-                    label="Next match briefing"
-                    heightClass="min-h-[160px]"
-                    rows={2}
+                    label="Analyst conversation"
+                    heightClass="min-h-[220px]"
+                    rows={3}
                   />
                 }
               >
-                <NextMatchBriefingCard
-                  decodedPayload={hydratedFmSave?.decodedPayload ?? null}
-                  onAskAnalyst={(prompt) => {
-                    setMobileHubView('chat');
-                    void handleSendToAnalyst(undefined, prompt);
-                  }}
+                <AnalystChatFeed
+                  turns={turns}
+                  isSending={isSending}
+                  copiedId={copiedId}
+                  displayManagerLabel={displayManagerLabel}
+                  feedEndRef={feedEndRef}
+                  onCopyTurn={(turn) => handleCopyText(turn.id, formatTurnForCopy(turn))}
+                  onAsk={(prompt) => void handleSendToAnalyst(undefined, prompt)}
+                  onCancel={() => analystAbortRef.current?.abort()}
                 />
               </LazyBoundary>
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
-        <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
-          <AnalystComposer
-            messageInput={messageInput}
-            onMessageInputChange={setMessageInput}
-            onSubmit={handleSendToAnalyst}
-            isSending={isSending}
-            isDecoding={Boolean(fmDecodeStage)}
-            hasLoadedSave={hasLoadedSave}
-            decodeTarget={decodeTarget}
-            onDecodeTargetChange={setDecodeTarget}
-            fastSync={fastSync}
-            onFastSyncToggle={(checked) => {
-              fastSyncManuallyToggledRef.current = true;
-              setFastSync(checked);
-            }}
-            onFilesSelected={handleFilesSelected}
-            onPasteButtonClick={handlePasteButtonClick}
-            onTextareaPaste={handleTextareaPaste}
-            syncStatusLabel={composerSyncStatus.label}
-            syncStatusWarning={composerSyncStatus.warning}
-          />
-        </div>
-      </div>
+            {chatFallbackNotice && (
+              <div
+                role="status"
+                className="p-2.5 bg-amber-500/10 border border-amber-500/35 rounded-lg flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <Zap className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <span className="leading-snug min-w-0 break-words">{chatFallbackNotice}</span>
+              </div>
+            )}
 
-      {/* LEAGUE REPORT PANEL (League sub-tab) */}
-      {mobileHubView === 'league' && (
-        <div {...hubTablist.getPanelProps('league')} className="p-3.5 sm:p-5 space-y-4">
-          <LazyBoundary
-            scopeLabel="League Report"
-            fallback={
-              <WorkspaceCardSkeleton label="League report" heightClass="min-h-[320px]" rows={5} />
-            }
-          >
-            <LeagueReportPanel
-              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
-              clubUid={hydratedFmSave?.decodedPayload?.clubUid ?? null}
-              players={players}
-              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-              divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
-              upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? null}
-              competitionRules={hydratedFmSave?.competitionRules ?? null}
-              startingXiIds={customSlots
-                .map((slot) => slot.playerId)
-                .filter((id): id is string => Boolean(id))}
-              onAskAnalyst={(prompt) => {
-                setMobileHubView('chat');
-                void handleSendToAnalyst(undefined, prompt);
+            {!isOnboardingActive && activeImportErrorProps && (
+              <>
+                {chatError && (
+                  <InlineAiErrorBanner
+                    {...activeImportErrorProps}
+                    message={activeImportErrorProps.message}
+                  />
+                )}
+              </>
+            )}
+
+            {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {attachedFmFiles.map((fmFile) => {
+                  const isWarningChip =
+                    Boolean(fmFile.isWarning) ||
+                    (fmFile.kind === 'FM_EXPORT' &&
+                      (fmFile.parsedExport?.parsedPlayers.length ?? 0) === 0);
+                  return (
+                    <div
+                      key={fmFile.id}
+                      data-attachment-tone={isWarningChip ? 'warning' : 'positive'}
+                      className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${
+                        isWarningChip
+                          ? STATUS_TONE_CLASSES.warning.badge
+                          : STATUS_TONE_CLASSES.positive.badge
+                      }`}
+                    >
+                      {isWarningChip && (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{fmFile.badgeLabel}</span>
+                      <IconButton
+                        aria-label={`Remove ${fmFile.name}`}
+                        onClick={() => handleRemoveFmFile(fmFile.id)}
+                        className={`-my-0.5 -mr-0.5 rounded-md transition-colors ${
+                          isWarningChip
+                            ? 'hover:text-amber-950 dark:hover:text-white hover:bg-amber-500/20'
+                            : 'hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20'
+                        }`}
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </IconButton>
+                    </div>
+                  );
+                })}
+                {uploadedImages.map((img, index) => (
+                  <div
+                    key={index}
+                    className={`inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 text-xs font-mono border rounded-md ${STATUS_TONE_CLASSES.positive.badge}`}
+                  >
+                    <span>{img.name}</span>
+                    <IconButton
+                      aria-label={`Remove ${img.name}`}
+                      onClick={() => handleRemoveImage(index)}
+                      className="-my-0.5 -mr-0.5 rounded-md hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-500/20 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* NEXT-MATCH OPPONENT BRIEFING CARD (R75) — hidden on mobile during active chat */}
+            {Boolean(hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.opponent?.trim()) && (
+              <div
+                className={turns.length === 0 ? 'block pt-1 md:pt-0' : 'hidden md:block md:pt-0'}
+              >
+                <LazyBoundary
+                  scopeLabel="Next Match Briefing"
+                  fallback={
+                    <WorkspaceCardSkeleton
+                      label="Next match briefing"
+                      heightClass="min-h-[160px]"
+                      rows={2}
+                    />
+                  }
+                >
+                  <NextMatchBriefingCard
+                    decodedPayload={hydratedFmSave?.decodedPayload ?? null}
+                    onAskAnalyst={(prompt) => {
+                      setMobileHubView('chat');
+                      void handleSendToAnalyst(undefined, prompt);
+                    }}
+                  />
+                </LazyBoundary>
+              </div>
+            )}
+          </div>
+
+          {/* Docked Composer Bar (stays above the fold on mobile 100dvh flex shell) */}
+          <div className="shrink-0 px-2 pb-2 pt-1.5 sm:px-5 sm:pb-5 sm:pt-0 border-t border-slate-200/80 dark:border-slate-800/80 md:border-t-0">
+            <AnalystComposer
+              messageInput={messageInput}
+              onMessageInputChange={setMessageInput}
+              onSubmit={handleSendToAnalyst}
+              isSending={isSending}
+              isDecoding={Boolean(fmDecodeStage)}
+              hasLoadedSave={hasLoadedSave}
+              decodeTarget={decodeTarget}
+              onDecodeTargetChange={setDecodeTarget}
+              fastSync={fastSync}
+              onFastSyncToggle={(checked) => {
+                fastSyncManuallyToggledRef.current = true;
+                setFastSync(checked);
               }}
+              onFilesSelected={handleFilesSelected}
+              onPasteButtonClick={handlePasteButtonClick}
+              onTextareaPaste={handleTextareaPaste}
+              syncStatusLabel={composerSyncStatus.label}
+              syncStatusWarning={composerSyncStatus.warning}
             />
-          </LazyBoundary>
+          </div>
         </div>
-      )}
 
-      {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
-      {mobileHubView === 'finances' && (
-        <div {...hubTablist.getPanelProps('finances')} className="p-3.5 sm:p-5 space-y-4">
-          {hydratedFmSave && liveGovernance && (
+        {/* LEAGUE REPORT PANEL (League sub-tab) */}
+        {mobileHubView === 'league' && (
+          <div {...getTabPanelProps('hub', 'league')} className="p-3.5 sm:p-5 space-y-4">
             <LazyBoundary
-              scopeLabel="Club Governance"
+              scopeLabel="League Report"
               fallback={
-                <WorkspaceCardSkeleton label="Club governance" heightClass="min-h-[84px]" compact />
+                <WorkspaceCardSkeleton label="League report" heightClass="min-h-[320px]" rows={5} />
               }
             >
-              <ClubGovernanceBanner
-                governance={liveGovernance}
-                extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
+              <LeagueReportPanel
+                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+                clubUid={hydratedFmSave?.decodedPayload?.clubUid ?? null}
+                players={players}
+                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+                divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
+                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures ?? null}
+                competitionRules={hydratedFmSave?.competitionRules ?? null}
+                startingXiIds={customSlots
+                  .map((slot) => slot.playerId)
+                  .filter((id): id is string => Boolean(id))}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt);
                 }}
-                onOpenCalibrationLab={onOpenCalibrationLab}
               />
             </LazyBoundary>
-          )}
-          {hydratedFmSave ? (
-            <LazyBoundary
-              scopeLabel="Club Finances"
-              fallback={
-                <WorkspaceCardSkeleton label="Club finances" heightClass="min-h-[220px]" rows={3} />
-              }
-            >
-              <HubFinancesPanel
-                hydratedSave={hydratedFmSave}
-                players={players}
-                staff={staff}
-                balanceLabel={balance}
-                wageSpendLabel={wageSpend}
-                saveDate={currentSaveDate}
-                snapshotResetNonce={snapshotResetNonce}
-              />
-            </LazyBoundary>
-          ) : (
-            <section
-              aria-label="Club Finances"
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-3"
-            >
-              <div className="space-y-1">
-                <SectionHeading
-                  level={2}
-                  scale="section"
-                  id="hub-finances-heading"
-                  className="text-slate-900 dark:text-white"
-                >
-                  Club Finances &amp; Board Governance
-                </SectionHeading>
-                <p className="type-body text-slate-600 dark:text-slate-400">
-                  {importCoverage === 'squad_view'
-                    ? 'Your squad view is loaded, but wage compliance, cash runway projections, sponsorship deals, and board objectives require a full .fm save.'
-                    : 'Import a .fm save file to inspect cash runway, weekly payroll, sponsorship deals, and board objectives.'}
-                </p>
-              </div>
-              <input
-                ref={financesFileInputRef}
-                id="hub-finances-fm-upload"
-                name="financesFmSaveImport"
-                aria-label="Import .fm save file for club finances"
-                type="file"
-                accept={FM_IMPORT_ACCEPT}
-                onChange={handleFilesSelected}
-                className="hidden"
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleFinancesImportClick}
-                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
-                  <span>Import .fm Save</span>
-                </button>
-                {onTrySampleClub && (
+          </div>
+        )}
+
+        {/* CLUB FINANCES & GOVERNANCE PANEL (Finances sub-tab) */}
+        {mobileHubView === 'finances' && (
+          <div {...getTabPanelProps('hub', 'finances')} className="p-3.5 sm:p-5 space-y-4">
+            {hydratedFmSave && liveGovernance && (
+              <LazyBoundary
+                scopeLabel="Club Governance"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Club governance"
+                    heightClass="min-h-[84px]"
+                    compact
+                  />
+                }
+              >
+                <ClubGovernanceBanner
+                  governance={liveGovernance}
+                  extractionManifest={hydratedFmSave?.decodedPayload?.extractionManifest ?? null}
+                  onAskAnalyst={(prompt) => {
+                    setMobileHubView('chat');
+                    void handleSendToAnalyst(undefined, prompt);
+                  }}
+                  onOpenCalibrationLab={onOpenCalibrationLab}
+                />
+              </LazyBoundary>
+            )}
+            {hydratedFmSave ? (
+              <LazyBoundary
+                scopeLabel="Club Finances"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Club finances"
+                    heightClass="min-h-[220px]"
+                    rows={3}
+                  />
+                }
+              >
+                <HubFinancesPanel
+                  hydratedSave={hydratedFmSave}
+                  players={players}
+                  staff={staff}
+                  balanceLabel={balance}
+                  wageSpendLabel={wageSpend}
+                  saveDate={currentSaveDate}
+                  snapshotResetNonce={snapshotResetNonce}
+                />
+              </LazyBoundary>
+            ) : (
+              <section
+                aria-label="Club Finances"
+                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/60 p-4 sm:p-5 space-y-3"
+              >
+                <div className="space-y-1">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    id="hub-finances-heading"
+                    className="text-slate-900 dark:text-white"
+                  >
+                    Club Finances &amp; Board Governance
+                  </SectionHeading>
+                  <p className="type-body text-slate-600 dark:text-slate-400">
+                    {importCoverage === 'squad_view'
+                      ? 'Your squad view is loaded, but wage compliance, cash runway projections, sponsorship deals, and board objectives require a full .fm save.'
+                      : 'Import a .fm save file to inspect cash runway, weekly payroll, sponsorship deals, and board objectives.'}
+                  </p>
+                </div>
+                <input
+                  ref={financesFileInputRef}
+                  id="hub-finances-fm-upload"
+                  name="financesFmSaveImport"
+                  aria-label="Import .fm save file for club finances"
+                  type="file"
+                  accept={FM_IMPORT_ACCEPT}
+                  onChange={handleFilesSelected}
+                  className="hidden"
+                />
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={onTrySampleClub}
-                    disabled={isLoadingSampleClub}
-                    aria-busy={isLoadingSampleClub || undefined}
-                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    onClick={handleFinancesImportClick}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
-                    <Sparkles
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
-                    />
-                    <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+                    <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import .fm Save</span>
                   </button>
-                )}
-              </div>
-            </section>
-          )}
-        </div>
-      )}
+                  {onTrySampleClub && (
+                    <button
+                      type="button"
+                      onClick={onTrySampleClub}
+                      disabled={isLoadingSampleClub}
+                      aria-busy={isLoadingSampleClub || undefined}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Sparkles
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
+                      />
+                      <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
 
-      {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
-      {developerDiagnosticsEnabled && mobileHubView === 'data' && (
-        <div {...hubTablist.getPanelProps('quality')} className="p-3.5 sm:p-5 space-y-3">
-          {hydratedFmSave && (
-            <LazyBoundary
-              scopeLabel="Save Verification"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Save verification"
-                  heightClass="min-h-[84px]"
-                  compact
-                />
-              }
-            >
-              <LiveFmSaveProofCard hydrated={hydratedFmSave} />
-            </LazyBoundary>
-          )}
+        {/* SAVE DIAGNOSTICS PANEL (Save Proof, Data Quality, Save Compatibility & Binary Calibration Lab) */}
+        {developerDiagnosticsEnabled && mobileHubView === 'data' && (
+          <div {...getTabPanelProps('hub', 'quality')} className="p-3.5 sm:p-5 space-y-3">
+            {hydratedFmSave && (
+              <LazyBoundary
+                scopeLabel="Save Verification"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Save verification"
+                    heightClass="min-h-[84px]"
+                    compact
+                  />
+                }
+              >
+                <LiveFmSaveProofCard hydrated={hydratedFmSave} />
+              </LazyBoundary>
+            )}
 
-          {decodedSavePayload ? (
-            <LazyBoundary
-              scopeLabel="Save Diagnostics"
-              fallback={
-                <WorkspaceCardSkeleton
-                  label="Save diagnostics"
-                  heightClass="min-h-[200px]"
-                  rows={3}
-                />
-              }
-            >
-              <DataQualityPanel decodedSave={decodedSavePayload} />
-              <SaveCompatibilityPanel compatibility={saveCompatibility} />
-            </LazyBoundary>
-          ) : (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                {CANONICAL_LABELS.diagnostics} &amp; Compatibility
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                {importCoverage === 'squad_view'
-                  ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
-                  : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
-              </p>
-            </div>
-          )}
-
-          {onOpenCalibrationLab && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h3 className="text-xs font-bold text-slate-900 dark:text-white">
-                  FM27 Binary Calibration Lab
+            {decodedSavePayload ? (
+              <LazyBoundary
+                scopeLabel="Save Diagnostics"
+                fallback={
+                  <WorkspaceCardSkeleton
+                    label="Save diagnostics"
+                    heightClass="min-h-[200px]"
+                    rows={3}
+                  />
+                }
+              >
+                <DataQualityPanel decodedSave={decodedSavePayload} />
+                <SaveCompatibilityPanel compatibility={saveCompatibility} />
+              </LazyBoundary>
+            ) : (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  {CANONICAL_LABELS.diagnostics} &amp; Compatibility
                 </h3>
-                <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
-                  Optional advanced inspector for raw tactic role bytes, team instructions, and save
-                  diffs.
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {importCoverage === 'squad_view'
+                    ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
+                    : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onOpenCalibrationLab('roles')}
-                className="min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <Sliders className="w-3.5 h-3.5 shrink-0" />
-                <span>Open Binary Calibration Lab</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+            )}
 
-      {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (Journey sub-tab) */}
-      {mobileHubView === 'journey' && (
-        <div {...hubTablist.getPanelProps('journey')} className="p-3.5 sm:p-5 space-y-4">
-          <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
-            <SeasonRecapAwardsCard
-              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
-              saveDate={hydratedFmSave?.saveDateLabel || '--'}
-              players={players}
-              matches={matches}
-              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-              bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
-              runwayLabel={
-                hydratedFmSave?.financialRunway?.status
-                  ? `Runway: ${hydratedFmSave.financialRunway.status}`
-                  : null
-              }
-              onAskAnalyst={(prompt) => {
-                setMobileHubView('chat');
-                void runAnalystDispatch({
-                  promptText: prompt,
-                  imagesToSend: [],
-                  fmFilesToSend: [],
-                });
-              }}
-            />
-            <SaveChroniclePanel
-              clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
-              saveDate={hydratedFmSave?.saveDateLabel || '--'}
-              players={players}
-              matches={matches}
-              leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-              bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
-              runwayLabel={
-                hydratedFmSave?.financialRunway?.status
-                  ? `Runway: ${hydratedFmSave.financialRunway.status}`
-                  : null
-              }
-              refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
-            />
-            <SaveSnapshotDiffPanel
-              refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
-              liveMatches={matches}
-              onJourneyReportChange={onJourneyReportChange}
-              onAskAnalyst={(prompt) => {
-                setMobileHubView('chat');
-                void runAnalystDispatch({
-                  promptText: prompt,
-                  imagesToSend: [],
-                  fmFilesToSend: [],
-                  isJourneyComparison: true,
-                });
-              }}
-            />
-          </LazyBoundary>
-        </div>
-      )}
-    </div>
+            {onOpenCalibrationLab && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                    FM27 Binary Calibration Lab
+                  </h3>
+                  <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
+                    Optional advanced inspector for raw tactic role bytes, team instructions, and
+                    save diffs.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenCalibrationLab('roles')}
+                  className="min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Sliders className="w-3.5 h-3.5 shrink-0" />
+                  <span>Open Binary Calibration Lab</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SAVE-TO-SAVE JOURNEY & SEASON RECAP PANEL (Journey sub-tab) */}
+        {mobileHubView === 'journey' && (
+          <div {...getTabPanelProps('hub', 'journey')} className="p-3.5 sm:p-5 space-y-4">
+            <LazyBoundary scopeLabel="Journey" fallback={<JourneyPanelSkeleton />}>
+              <SeasonRecapAwardsCard
+                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+                saveDate={hydratedFmSave?.saveDateLabel || '--'}
+                players={players}
+                matches={matches}
+                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+                bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+                runwayLabel={
+                  hydratedFmSave?.financialRunway?.status
+                    ? `Runway: ${hydratedFmSave.financialRunway.status}`
+                    : null
+                }
+                onAskAnalyst={(prompt) => {
+                  setMobileHubView('chat');
+                  void runAnalystDispatch({
+                    promptText: prompt,
+                    imagesToSend: [],
+                    fmFilesToSend: [],
+                  });
+                }}
+              />
+              <SaveChroniclePanel
+                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
+                saveDate={hydratedFmSave?.saveDateLabel || '--'}
+                players={players}
+                matches={matches}
+                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+                bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+                runwayLabel={
+                  hydratedFmSave?.financialRunway?.status
+                    ? `Runway: ${hydratedFmSave.financialRunway.status}`
+                    : null
+                }
+                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
+              />
+              <SaveSnapshotDiffPanel
+                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
+                liveMatches={matches}
+                onJourneyReportChange={onJourneyReportChange}
+                onAskAnalyst={(prompt) => {
+                  setMobileHubView('chat');
+                  void runAnalystDispatch({
+                    promptText: prompt,
+                    imagesToSend: [],
+                    fmFilesToSend: [],
+                    isJourneyComparison: true,
+                  });
+                }}
+              />
+            </LazyBoundary>
+          </div>
+        )}
+      </div>
+    </WorkspaceViewShell>
   );
 };
