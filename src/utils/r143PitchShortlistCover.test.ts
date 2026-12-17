@@ -219,7 +219,7 @@ test('R143: PitchPositionCoverSheet renders Shortlist Fits section with VS Start
   assert.match(html, /1-Yr Loan/);
   assert.match(html, /£150\/wk \(Agent\)/);
   assert.match(html, /VS Starter/);
-  assert.match(html, /Compare Hasan Bulut versus Mbey Epolo/);
+  assert.match(html, /VS Starter: compare Hasan Bulut with Mbey Epolo/);
   assert.doesNotMatch(html, /\bCA\s*:\s*\d+|\bPA\s*:\s*\d+/);
 });
 
