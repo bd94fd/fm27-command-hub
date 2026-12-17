@@ -13,31 +13,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
-  checkCoverageThresholds,
-  formatMergedCoverageOutput,
-  mergeCoverageSummaries,
-} from './lib/coverage-merge.mjs';
+  discoverTestFiles,
+  evaluateTieredCoverage,
+  formatTieredCoverageOutput,
+} from './lib/coverage-gate.mjs';
+import { mergeCoverageSummaries } from './lib/coverage-merge.mjs';
 
 const REPO_ROOT = process.cwd();
 const ISOLATED_TESTS = new Set(['server/fmDecodeStress.test.ts']);
-const COVERAGE_THRESHOLDS = { lines: 92, branches: 79, functions: 89 };
-
-function collectTestFiles(dir) {
-  const results = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectTestFiles(full));
-    } else if (entry.name.endsWith('.test.ts') || entry.name.endsWith('.test.tsx')) {
-      results.push(relative(REPO_ROOT, full).replace(/\\/g, '/'));
-    }
-  }
-  return results.sort();
-}
 
 function readCoverageDump(filePath) {
   if (!existsSync(filePath)) return null;
@@ -51,10 +38,7 @@ const args = new Set(process.argv.slice(2));
 const quiet = args.has('--quiet');
 const coverage = args.has('--coverage');
 
-const allTests = [
-  ...collectTestFiles(join(REPO_ROOT, 'src')),
-  ...collectTestFiles(join(REPO_ROOT, 'server')),
-];
+const allTests = discoverTestFiles(REPO_ROOT);
 const componentTests = allTests.filter((file) => file.endsWith('.test.tsx'));
 const unitTests = allTests.filter((file) => file.endsWith('.test.ts'));
 const sharedTests = unitTests.filter((file) => !ISOLATED_TESTS.has(file));
@@ -63,46 +47,25 @@ const isolatedTests = unitTests.filter((file) => ISOLATED_TESTS.has(file));
 const baseReporter = quiet ? './scripts/lib/quiet-unit-reporter.mjs' : 'spec';
 const reporterArgs = quiet ? ['--test-reporter=./scripts/lib/quiet-test-reporter.mjs'] : [];
 
-const unitCoverageIncludeArgs = coverage
+const coverageIncludeArgs = coverage
   ? [
       '--experimental-test-coverage',
       '--test-coverage-include=src/**/*.ts',
-      '--test-coverage-include=server/**/*.ts',
-      '--test-coverage-exclude=**/*.test.ts',
-      '--test-coverage-exclude=src/test/**',
-    ]
-  : [];
-
-const componentCoverageArgs = coverage
-  ? [
-      '--experimental-test-coverage',
       '--test-coverage-include=src/**/*.tsx',
+      '--test-coverage-include=server/**/*.ts',
+      '--test-coverage-include=server.ts',
+      '--test-coverage-exclude=**/*.test.ts',
       '--test-coverage-exclude=**/*.test.tsx',
+      '--test-coverage-exclude=src/test/**',
+      '--test-coverage-exclude=src/testUtils/**',
     ]
   : [];
 
-const aggregateUnitCoverage = coverage && isolatedTests.length > 0;
 const coverageDumpFiles = [];
 
-function buildUnitRunArgs(files, extraArgs = []) {
-  if (!aggregateUnitCoverage) {
-    const thresholdArgs = coverage
-      ? [
-          `--test-coverage-lines=${COVERAGE_THRESHOLDS.lines}`,
-          `--test-coverage-branches=${COVERAGE_THRESHOLDS.branches}`,
-          `--test-coverage-functions=${COVERAGE_THRESHOLDS.functions}`,
-        ]
-      : [];
-    return [
-      '--import',
-      'tsx',
-      '--test',
-      ...extraArgs,
-      ...unitCoverageIncludeArgs,
-      ...thresholdArgs,
-      ...reporterArgs,
-      ...files,
-    ];
+function buildRunArgs(files, extraArgs = []) {
+  if (!coverage) {
+    return ['--import', 'tsx', '--test', ...extraArgs, ...reporterArgs, ...files];
   }
 
   const dumpPath = join(tmpdir(), `fm27-cov-${randomUUID()}.json`);
@@ -112,7 +75,7 @@ function buildUnitRunArgs(files, extraArgs = []) {
     'tsx',
     '--test',
     ...extraArgs,
-    ...unitCoverageIncludeArgs,
+    ...coverageIncludeArgs,
     `--test-reporter=${baseReporter}`,
     '--test-reporter-destination=stdout',
     '--test-reporter=./scripts/lib/coverage-dump-reporter.mjs',
@@ -133,28 +96,29 @@ function exitWithCleanup(code) {
 }
 
 try {
-  const mainRun = spawnSync(
-    process.execPath,
-    buildUnitRunArgs(sharedTests, ['--experimental-test-isolation=none']),
-    { cwd: REPO_ROOT, stdio: 'inherit' },
-  );
-  if (mainRun.status !== 0) {
-    exitWithCleanup(mainRun.status ?? 1);
+  if (sharedTests.length > 0) {
+    const mainRun = spawnSync(
+      process.execPath,
+      buildRunArgs(sharedTests, ['--experimental-test-isolation=none']),
+      { cwd: REPO_ROOT, stdio: 'inherit' },
+    );
+    if (mainRun.status !== 0) {
+      exitWithCleanup(mainRun.status ?? 1);
+    }
   }
 
   if (componentTests.length > 0) {
-    const componentRun = spawnSync(
-      process.execPath,
-      ['--import', 'tsx', '--test', ...componentCoverageArgs, ...reporterArgs, ...componentTests],
-      { cwd: REPO_ROOT, stdio: 'inherit' },
-    );
+    const componentRun = spawnSync(process.execPath, buildRunArgs(componentTests), {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+    });
     if (componentRun.status !== 0) {
       exitWithCleanup(componentRun.status ?? 1);
     }
   }
 
   if (isolatedTests.length > 0) {
-    const isoRun = spawnSync(process.execPath, buildUnitRunArgs(isolatedTests), {
+    const isoRun = spawnSync(process.execPath, buildRunArgs(isolatedTests), {
       cwd: REPO_ROOT,
       stdio: 'inherit',
     });
@@ -163,15 +127,22 @@ try {
     }
   }
 
-  if (aggregateUnitCoverage) {
+  if (coverage) {
     const summaries = coverageDumpFiles.map(readCoverageDump).filter(Boolean);
     const merged = mergeCoverageSummaries(summaries);
-    process.stdout.write(formatMergedCoverageOutput(merged, { quiet, repoRoot: REPO_ROOT }));
-    const thresholdFailures = checkCoverageThresholds(merged.totals, COVERAGE_THRESHOLDS);
-    if (thresholdFailures.length > 0) {
-      for (const msg of thresholdFailures) {
-        console.error(`FAIL: ${msg}`);
-      }
+    const evaluation = evaluateTieredCoverage({
+      mergedSummary: merged,
+      repoRoot: REPO_ROOT,
+    });
+
+    const summaryPath = (process.env.FM27_COVERAGE_SUMMARY_PATH || '').trim();
+    if (summaryPath) {
+      mkdirSync(dirname(summaryPath), { recursive: true });
+      writeFileSync(summaryPath, `${JSON.stringify(evaluation, null, 2)}\n`, 'utf8');
+    }
+
+    process.stdout.write(formatTieredCoverageOutput(evaluation, { quiet }));
+    if (!evaluation.passed) {
       exitWithCleanup(1);
     }
   }
