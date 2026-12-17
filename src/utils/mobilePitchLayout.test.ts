@@ -9,6 +9,7 @@ import {
   resolveCompleteCardColumns,
   resolveMobilePitchCoordinates,
 } from './mobilePitchLayout';
+import { buildPitchTileLensBadge } from './pitchLensHelpers';
 
 function makePlayer(overrides: Partial<PlayerRecord> & { id: string; name: string }): PlayerRecord {
   return {
@@ -300,6 +301,40 @@ describe('buildBenchRailPlayers', () => {
       'Active cover must rank ahead of Surplus player per Surplus Law',
     );
   });
+
+  it('handles unencoded null stamina without NaN and preserves Unrated durability label', () => {
+    const starter = makePlayer({ id: 's1', name: 'Starter Striker', position: 'ST', ability: 4.0 });
+    const unratedHigh = makePlayer({
+      id: 'u1',
+      name: 'Unrated Star',
+      position: 'MC',
+      ability: 3.8,
+      attributes: undefined,
+    });
+    const unratedLow = makePlayer({
+      id: 'u2',
+      name: 'Unrated Squad',
+      position: 'MC',
+      ability: 3.2,
+      attributes: undefined,
+    });
+
+    const bench = buildBenchRailPlayers(
+      [starter, unratedLow, unratedHigh],
+      [makeSlot('ST', starter)],
+      [],
+      null,
+      9,
+    );
+
+    assert.equal(bench.length, 2);
+    assert.equal(bench[0].player.id, 'u1');
+    assert.equal(bench[0].stamina, null);
+    assert.equal(bench[0].durabilityLabel, 'Unrated');
+    assert.equal(bench[1].player.id, 'u2');
+    assert.equal(bench[1].stamina, null);
+    assert.equal(bench[1].durabilityLabel, 'Unrated');
+  });
 });
 
 describe('resolveCompleteCardColumns', () => {
@@ -314,5 +349,23 @@ describe('resolveCompleteCardColumns', () => {
       'stats',
     );
     assert.deepEqual(statsCols, ['apps', 'rating', 'goalsXg', 'assistsXa']);
+  });
+});
+
+describe('buildPitchTileLensBadge', () => {
+  it('renders neutral slate -- badge for Unrated durability without sharpness', () => {
+    const unrated = makePlayer({
+      id: 'u-lens',
+      name: 'Unrated Striker',
+      position: 'ST',
+      sharpness: undefined,
+      attributes: undefined,
+    });
+    const badge = buildPitchTileLensBadge('status', makeSlot('ST', unrated), 'ip');
+    assert.deepEqual(badge, {
+      text: '--',
+      tone: 'slate',
+      ariaLabel: 'Durability unrated',
+    });
   });
 });

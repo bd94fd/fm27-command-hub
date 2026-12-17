@@ -120,7 +120,7 @@ export const PitchBenchRail: React.FC<PitchBenchRailProps> = ({
                       CUP
                     </span>
                   )}
-                  <span className="text-slate-400 tabular-nums">Sta {entry.stamina}</span>
+                  <span className="text-slate-400 tabular-nums">Sta {entry.stamina ?? '--'}</span>
                 </div>
               </div>
             </button>
