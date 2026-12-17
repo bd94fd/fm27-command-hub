@@ -119,7 +119,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
           <button
             type="button"
             onClick={() => void runAction()}
-            className="min-h-[44px] shrink-0 rounded-md border border-current/40 px-3 text-2xs font-bold uppercase tracking-wider hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:min-h-[36px]"
+            className="min-h-[44px] shrink-0 rounded-md border border-current/40 px-3 text-2xs font-bold uppercase tracking-wider hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px]"
           >
             {message.action.label}
           </button>
@@ -128,7 +128,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
           type="button"
           onClick={() => onDismiss(message.id)}
           aria-label="Dismiss message"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 md:min-h-[36px] md:min-w-[36px]"
+          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px] desktop-shell:min-w-[36px]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

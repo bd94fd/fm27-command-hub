@@ -175,9 +175,9 @@ test('R248: KnowledgeBasePanel uses 44px IconButton close, 3-col ARIA tablist wi
   );
 });
 
-test('R248: SquadAnalyticsView uses useIsMobileViewport(md) to conditionally mount only the active mobile slide', () => {
+test('R248: SquadAnalyticsView uses useIsMobileViewport(compact) to conditionally mount only the active mobile slide', () => {
   const src = readSrc('src/components/squad/SquadAnalyticsView.tsx');
-  assert.match(src, /useIsMobileViewport\('md'\)/);
+  assert.match(src, /useIsMobileViewport\('compact'\)/);
   for (const slideId of ['pitch', 'finishing', 'pressing', 'age', 'depth']) {
     assert.match(
       src,

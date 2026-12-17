@@ -208,7 +208,7 @@ export function EngineTab({
                   value={comparePlayerId}
                   onChange={(e) => onComparePlayerChange(e.target.value)}
                   aria-label="Compare with teammate"
-                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] sm:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-micro text-slate-200"
+                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-micro text-slate-200"
                 >
                   {analysis.squadDepth?.bestTeammate && (
                     <option value="__AUTO__">

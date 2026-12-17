@@ -210,7 +210,7 @@ export function AttributesTab({
           labelClassName="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1"
           value={effectiveIpRole}
           onChange={(e) => onSelectIpRole(e.target.value)}
-          className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
+          className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
         >
           {scopedIpRoles.map((r) => {
             const pct = scorePlayerForFm27Role(player, r);
@@ -228,7 +228,7 @@ export function AttributesTab({
           labelClassName="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1"
           value={effectiveOopRole}
           onChange={(e) => onSelectOopRole(e.target.value)}
-          className="w-full min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
+          className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
         >
           {scopedOopRoles.map((r) => {
             const pct = scorePlayerForFm27Role(player, r);

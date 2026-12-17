@@ -283,7 +283,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
               <button
                 key={tab.id}
                 {...trayTablist.getTabProps(tab.id, index)}
-                className={`min-h-[40px] sm:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[40px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'

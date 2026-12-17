@@ -52,7 +52,7 @@ export function getMediaQuerySnapshot(
  * - `'md'`: below 768px (`max-width: 767px`)
  * - `'compact'`: below 1024px or coarse-pointer short viewport (`<= 500px` tall)
  */
-export function useIsMobileViewport(breakpoint: MobileViewportBreakpoint = 'md'): boolean {
+export function useIsMobileViewport(breakpoint: MobileViewportBreakpoint = 'compact'): boolean {
   const query = mediaQueryForBreakpoint(breakpoint);
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeToMediaQuery(query, onStoreChange),

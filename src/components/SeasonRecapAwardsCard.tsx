@@ -79,7 +79,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
           <button
             type="button"
             onClick={() => onAskAnalyst(buildSeasonRecapPrompt(report))}
-            className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
             <span>AI Season Story</span>

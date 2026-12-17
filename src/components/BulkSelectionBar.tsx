@@ -131,7 +131,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                 aria-haspopup="dialog"
                 aria-expanded={pickerOpen}
                 aria-controls={pickerOpen ? dialogId : undefined}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
               >
                 <ListPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Add to Shortlist</span>
@@ -142,7 +142,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
               <button
                 type="button"
                 onClick={allSelectedPinned ? onBulkUnpin : onBulkPin}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-amber-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <Star className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{allSelectedPinned ? 'Unpin All' : 'Pin All'}</span>
@@ -153,7 +153,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
               <button
                 type="button"
                 onClick={onBulkRemoveFromList}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Remove</span>
@@ -164,7 +164,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
               <button
                 type="button"
                 onClick={onBulkAddToCompare}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-sky-300 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <GitCompare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>+ Compare</span>
@@ -175,7 +175,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
               <button
                 type="button"
                 onClick={onExportSelectedCsv}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium transition cursor-pointer whitespace-nowrap"
               >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Export Selected CSV</span>
@@ -188,7 +188,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                 setPickerOpen(false);
                 onClear();
               }}
-              className="min-h-[44px] md:min-h-[36px] inline-flex items-center px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center px-2.5 py-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 text-xs font-medium transition cursor-pointer whitespace-nowrap"
             >
               Clear
             </button>
@@ -226,12 +226,12 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                   onChange={(e) => setNewListName(e.target.value)}
                   placeholder="New shortlist name…"
                   aria-label="New shortlist name"
-                  className="flex-1 min-w-[160px] min-h-[44px] md:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <button
                   type="submit"
                   disabled={!newListName.trim()}
-                  className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-3 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Create &amp; Add
@@ -247,7 +247,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                   key={list.id}
                   type="button"
                   onClick={() => handleSelectShortlist(list.id)}
-                  className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:border-emerald-500/50 hover:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition cursor-pointer"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 hover:border-emerald-500/50 hover:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition cursor-pointer"
                 >
                   <span>{list.name}</span>
                   <span className="font-mono text-slate-400">({list.playerIds.length})</span>

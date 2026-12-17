@@ -59,7 +59,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
               <button
                 type="button"
                 onClick={() => onJumpToLoanTargets()}
-                className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
               >
                 <ArrowDownLeft className="h-3.5 w-3.5" />
                 Shortlisted Loan Options ({loanCandidatesCount})
@@ -73,7 +73,7 @@ export const LoanStrategyView: React.FC<LoanStrategyViewProps> = ({
                     `Build a complete Incoming & Outgoing Loan Plan calibrated specifically for our club level (${leagueLevelCalibration.clubTierLabel}) and league (${leagueLevelCalibration.standingContextLabel}, starter attr baseline >= ${leagueLevelCalibration.starterAttrBaseline}/20). Cover: 1) Which exact positions to loan IN and on what wage share, 2) Which U21 prospects to loan OUT for regular men's minutes (and who NOT to loan out), and 3) Any surplus earners we should offer out on wage-relief loans.`,
                   )
                 }
-                className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+                className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Ask Analyst for Loan Plan

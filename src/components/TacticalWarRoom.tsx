@@ -502,7 +502,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
           <button
             type="button"
             onClick={() => onOpenKnowledgeBase('__playbook__')}
-            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[38px] desktop-shell:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
+            className="hidden md:inline-flex shrink-0 items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[34px] rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition cursor-pointer whitespace-nowrap bg-slate-50 dark:bg-slate-950/60 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600"
           >
             <BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span>{CANONICAL_LABELS.knowledgeBase}</span>

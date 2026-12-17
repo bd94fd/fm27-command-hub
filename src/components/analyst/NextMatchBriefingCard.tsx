@@ -42,7 +42,7 @@ export const NextMatchBriefingCard: React.FC<NextMatchBriefingCardProps> = ({
         <button
           type="button"
           onClick={() => onAskAnalyst(briefing.suggestedPrompt)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold px-3 py-2.5 min-h-[44px] sm:min-h-[38px] shrink-0 transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-slate-950 text-xs font-semibold px-3 py-2.5 min-h-[44px] desktop-shell:min-h-[38px] shrink-0 transition-colors cursor-pointer"
         >
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Build Match Plan

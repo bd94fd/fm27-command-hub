@@ -45,7 +45,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
   leadingSlot,
   trailingSlot,
 }) => {
-  const isMobileViewport = useIsMobileViewport('sm');
+  const isMobileViewport = useIsMobileViewport('compact');
   const effectiveMaxVisible =
     isMobileViewport && mobileMaxVisible !== undefined ? mobileMaxVisible : maxVisible;
   const { visible, overflow } = partitionStatusPills(pills, effectiveMaxVisible);

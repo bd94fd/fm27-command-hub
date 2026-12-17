@@ -41,7 +41,7 @@ function LoanCard({
       <button
         type="button"
         onClick={() => onSelectPlayerById(item.playerId as string)}
-        className="min-h-[40px] sm:min-h-[36px] text-left text-xs font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-300 transition cursor-pointer"
+        className="min-h-[40px] desktop-shell:min-h-[36px] text-left text-xs font-bold text-slate-900 dark:text-white hover:text-sky-600 dark:hover:text-sky-300 transition cursor-pointer"
       >
         {item.name}{' '}
         <span className="font-mono text-slate-500 dark:text-slate-400">({item.position})</span>
@@ -105,7 +105,7 @@ export const LoanWatchSection: React.FC<LoanWatchSectionProps> = ({
               'Review every active loan in Loan Watch. For each one, should I keep it, recall the player, or cut the loan short — and why?',
             )
           }
-          className="min-h-[40px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition cursor-pointer"
+          className="min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-200 transition cursor-pointer"
         >
           <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
           Ask Analyst about Loans

@@ -1829,7 +1829,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               <button
                 type="button"
                 onClick={handleUndoSwap}
-                className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
+                className="inline-flex items-center gap-1 min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-500/20 text-emerald-900 dark:text-emerald-100 border border-emerald-500/40 text-xs font-semibold hover:bg-emerald-500/30 transition cursor-pointer"
               >
                 <Undo2 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Undo Swap</span>
@@ -1838,7 +1838,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 type="button"
                 aria-label="Dismiss swap notice"
                 onClick={() => setUndoSwapDraft(null)}
-                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
+                className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] rounded-md text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
               >
                 <X aria-hidden="true" className="w-3.5 h-3.5" />
               </button>
@@ -1920,7 +1920,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   setSwapMode(false);
                   setSwapSourceSlotId(null);
                 }}
-                className="min-h-[44px] sm:min-h-[36px] px-2 rounded-md text-micro font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md text-micro font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 cursor-pointer"
               >
                 Cancel
               </button>
@@ -2187,7 +2187,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     effectiveLineupMode !== 'bteam' ? 'touch-none' : ''
                   } ${
                     isNarrowMobilePitch ? 'w-[60px]' : 'w-[68px]'
-                  } min-h-[48px] sm:w-auto sm:min-h-[36px] sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
+                  } min-h-[48px] sm:w-auto desktop-shell:min-h-[36px] sm:min-w-[84px] sm:max-w-[128px] flex flex-col justify-center gap-0.5 border cursor-pointer ${categoryRing} ${
                     isTouchDraggingThis
                       ? 'bg-emerald-950/60 text-emerald-200 border-dashed border-emerald-400 opacity-50 z-10'
                       : isSwapSource || isSwapTarget
@@ -2548,7 +2548,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       playerId: e.target.value || null,
                     })
                   }
-                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   <option value="">Auto-pick best fit</option>
                   {players.map((p) => {
@@ -2605,7 +2605,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ipRole: e.target.value,
                     })
                   }
-                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   {ipOptionsForSelected.map((r) => (
                     <option key={r.name} value={r.name}>
@@ -2631,7 +2631,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       oopRole: e.target.value,
                     })
                   }
-                  className="w-full min-h-[44px] sm:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                  className="w-full min-h-[44px] desktop-shell:min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 >
                   {oopOptionsForSelected.map((r) => (
                     <option key={r.name} value={r.name}>

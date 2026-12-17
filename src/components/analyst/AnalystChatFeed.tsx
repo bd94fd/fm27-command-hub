@@ -171,7 +171,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                         aria-label="Copy message"
                         onClick={() => onCopyTurn(turn)}
                         title="Copy message"
-                        className="inline-flex items-center gap-1 min-h-[36px] md:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
                       >
                         {copiedId === turn.id ? (
                           <>
@@ -255,7 +255,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                         setManualExpandState((prev) => ({ ...prev, [turn.id]: false }))
                       }
                       title="Collapse this reply"
-                      className="inline-flex items-center gap-1 min-h-[36px] md:min-h-[24px] px-2 rounded-md text-micro font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md text-micro font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
                     >
                       <ChevronUp className="w-3 h-3" />
                       <span>Collapse</span>
@@ -265,7 +265,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                     type="button"
                     onClick={() => onCopyTurn(turn)}
                     title="Copy this Analyst reply"
-                    className="inline-flex items-center gap-1 min-h-[36px] md:min-h-[24px] px-2 rounded-md text-micro font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md text-micro font-medium bg-slate-200/80 dark:bg-slate-800 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 hover:text-emerald-300 border border-slate-300 dark:border-slate-700 transition cursor-pointer"
                   >
                     {copiedId === turn.id ? (
                       <>
@@ -509,7 +509,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                       type="button"
                       disabled={isSending}
                       onClick={() => onAsk(q)}
-                      className="min-h-[44px] sm:min-h-0 px-3 py-2 sm:px-2.5 sm:py-1.5 text-micro font-medium text-left text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
+                      className="min-h-[44px] desktop-shell:min-h-0 px-3 py-2 sm:px-2.5 sm:py-1.5 text-micro font-medium text-left text-emerald-800 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 rounded-lg transition cursor-pointer disabled:opacity-50"
                     >
                       {q}
                     </button>
@@ -539,7 +539,7 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
             <button
               type="button"
               onClick={() => onCancel()}
-              className="min-h-[44px] sm:min-h-[32px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
+              className="min-h-[44px] desktop-shell:min-h-[32px] px-3 sm:px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 transition cursor-pointer shrink-0"
             >
               Cancel
             </button>

@@ -250,7 +250,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       {/* Mobile (< sm): Compact unboxed 1-line stat strip + Action controls */}
       {hasMetrics ? (
         <>
-          <div className="sm:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
+          <div className="desktop-shell:hidden flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono tabular-nums text-slate-600 dark:text-slate-300 min-w-0">
               {hasXg && (
                 <span>
@@ -334,8 +334,8 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
             </div>
           </div>
 
-          {/* Desktop (sm+): Complete 4-column Match Stat Grid */}
-          <div className="hidden sm:grid sm:grid-cols-4 gap-1.5">
+          {/* Desktop (desktop-shell): Complete 4-column Match Stat Grid */}
+          <div className="hidden desktop-shell:grid desktop-shell:grid-cols-4 gap-1.5">
             <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/70 px-2.5 py-1.5 min-w-0">
               <div className="type-label text-slate-500 dark:text-slate-400">xG Battle</div>
               <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-900 dark:text-slate-100 truncate">
@@ -376,7 +376,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <span className="type-meta text-slate-600 dark:text-slate-400 truncate">
             Scoreline recorded · Detailed stats unavailable in save
           </span>
-          <div className="sm:hidden flex items-center gap-1.5 shrink-0">
+          <div className="desktop-shell:hidden flex items-center gap-1.5 shrink-0">
             {onUpdateMatch && (
               <button
                 type="button"
@@ -412,7 +412,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
       )}
 
       {/* Desktop Action Row: Edit, Delete, and Post-Match Debrief */}
-      <div className="hidden sm:flex items-center justify-end gap-2 pt-0.5">
+      <div className="hidden desktop-shell:flex items-center justify-end gap-2 pt-0.5">
         {onUpdateMatch && (
           <button
             type="button"
@@ -683,7 +683,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
                   type="button"
                   disabled={isLoadingAi}
                   onClick={onRequestAiDebrief}
-                  className="min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 transition cursor-pointer whitespace-nowrap"
                 >
                   {isLoadingAi ? 'Analysing…' : 'Deep AI Debrief'}
                 </button>

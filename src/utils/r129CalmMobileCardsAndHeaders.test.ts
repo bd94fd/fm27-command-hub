@@ -12,14 +12,14 @@ test('R129: SquadCardsList, MatchLogCard, and ShortlistView use balanced unboxed
   const shortlist = readSrc('src/components/recruitment/ShortlistView.tsx');
   const playerModal = readSrc('src/components/PlayerDetailModal.tsx');
 
-  // Mobile cards keep desktop 4-col / 2-col grids behind hidden sm:grid
+  // Mobile cards keep desktop 4-col / 2-col grids behind hidden sm:grid or hidden desktop-shell:grid
   assert.match(squadCards, /hidden sm:grid sm:grid-cols-4/);
   assert.match(squadCards, /<MobilePlayerCard/);
-  assert.match(matchCard, /hidden sm:grid sm:grid-cols-4/);
-  assert.match(matchCard, /sm:hidden flex flex-wrap items-center justify-between/);
-  assert.match(shortlist, /hidden sm:grid sm:grid-cols-2/);
+  assert.match(matchCard, /hidden desktop-shell:grid desktop-shell:grid-cols-4/);
+  assert.match(matchCard, /desktop-shell:hidden flex flex-wrap items-center justify-between/);
+  assert.match(shortlist, /hidden desktop-shell:grid desktop-shell:grid-cols-2/);
   assert.match(shortlist, /hidden sm:grid sm:grid-cols-4/);
-  assert.match(shortlist, /sm:hidden flex flex-wrap items-center/);
+  assert.match(shortlist, /desktop-shell:hidden flex flex-wrap items-center/);
 
   // Player Detail removes duplicate visual mobile player name when switcher is present
   assert.match(playerModal, /sr-only sm:not-sr-only/);

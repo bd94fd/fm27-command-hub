@@ -459,7 +459,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               key={p.key}
               type="button"
               onClick={() => applyPreset(p.key)}
-              className={`min-h-[44px] sm:min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 activePreset === p.key
                   ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                   : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -476,7 +476,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               key={g}
               type="button"
               onClick={() => setPosGroup(g)}
-              className={`min-h-[44px] sm:min-h-[32px] px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 posGroup === g
                   ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                   : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
@@ -503,7 +503,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               aria-label="Select X axis metric"
               value={xAxisId}
               onChange={(e) => setXAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
             >
               {SCATTER_METRIC_GROUPS.map((group) => (
                 <optgroup key={group.id} label={group.label}>
@@ -522,7 +522,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
             onClick={handleSwapAxes}
             aria-label="Swap X and Y axes"
             title="Swap X and Y axes"
-            className="col-start-2 row-start-1 row-span-2 self-center sm:self-auto min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-700 surface-recessed text-slate-300 hover:text-sky-300 hover:border-sky-500/50 transition-colors cursor-pointer shrink-0"
+            className="col-start-2 row-start-1 row-span-2 self-center sm:self-auto min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-700 surface-recessed text-slate-300 hover:text-sky-300 hover:border-sky-500/50 transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeftRight aria-hidden="true" className="w-4 h-4" />
           </button>
@@ -539,7 +539,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               aria-label="Select Y axis metric"
               value={yAxisId}
               onChange={(e) => setYAxisId(e.target.value as ScatterMetricId)}
-              className="min-h-[44px] sm:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[34px] flex-1 sm:flex-initial min-w-0 w-full sm:w-auto max-w-full rounded-lg border border-slate-700 surface-recessed px-2.5 text-xs font-medium text-slate-100 focus:border-sky-400 focus:outline-none cursor-pointer"
             >
               {SCATTER_METRIC_GROUPS.map((group) => (
                 <optgroup key={group.id} label={group.label}>
@@ -560,7 +560,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
             aria-pressed={showTargetOverlay}
             onClick={() => setShowTargetOverlay((prev) => !prev)}
             disabled={!hasAnyTargets}
-            className={`min-h-[44px] sm:min-h-[34px] inline-flex items-center gap-2 px-3 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] desktop-shell:min-h-[34px] inline-flex items-center gap-2 px-3 rounded-full text-xs font-semibold border transition-colors whitespace-nowrap ${
               !hasAnyTargets
                 ? 'surface-recessed text-slate-500 border-slate-800 cursor-not-allowed'
                 : showTargetOverlay
@@ -589,7 +589,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               type="button"
               aria-pressed={benchmarkMode === 'starters'}
               onClick={() => setBenchmarkMode('starters')}
-              className={`min-h-[44px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 benchmarkMode === 'starters'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -601,7 +601,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
               type="button"
               aria-pressed={benchmarkMode === 'squad'}
               onClick={() => setBenchmarkMode('squad')}
-              className={`min-h-[44px] sm:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 benchmarkMode === 'squad'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -1006,7 +1006,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                         <button
                           type="button"
                           onClick={() => onSelectPlayer(activePlayer)}
-                          className="min-h-[44px] sm:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-semibold text-emerald-300 cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           Open Profile →
                         </button>

@@ -49,7 +49,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
   onCompareShortlistTarget,
 }) => {
   const { currencySymbol } = useCurrency();
-  const isMobileViewport = useIsMobileViewport('sm');
+  const isMobileViewport = useIsMobileViewport('compact');
   const [sortBy, setSortBy] = useState<SquadAdviceSortKey>('priority');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [visibleLimit, setVisibleLimit] = useState(MOBILE_LIST_PAGE_SIZE);
@@ -397,7 +397,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                           nextWindowLimit(prev, MOBILE_LIST_PAGE_SIZE, filteredAdvice.length),
                         )
                       }
-                      className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer transition"
                     >
                       Show {nextStep} More
                     </button>
@@ -405,7 +405,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setVisibleLimit(filteredAdvice.length)}
-                        className="min-h-[44px] sm:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500/25 cursor-pointer transition"
                       >
                         Show All ({filteredAdvice.length})
                       </button>

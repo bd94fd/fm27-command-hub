@@ -642,7 +642,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const sectionTitle = clubName && clubName !== '--' ? `${clubName} Squad` : 'Squad Database';
 
   const shellHeader = (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+    <div className="flex flex-col desktop-shell:flex-row desktop-shell:items-center desktop-shell:justify-between gap-2 min-w-0">
       {isMobileSm && (
         <SectionHeading level={1} scale="page" className="sr-only sm:hidden">
           {sectionTitle}

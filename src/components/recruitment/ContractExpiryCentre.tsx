@@ -125,14 +125,14 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               onClearAll();
               setConfirmClear(false);
             }}
-            className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 md:px-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 md:px-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
           >
             Confirm clear
           </button>
           <button
             type="button"
             onClick={() => setConfirmClear(false)}
-            className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
+            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 cursor-pointer"
           >
             Cancel
           </button>
@@ -141,7 +141,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
         <button
           type="button"
           onClick={() => setConfirmClear(true)}
-          className="min-h-11 md:min-h-8 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+          className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-slate-300 dark:border-slate-700 px-3 md:px-2 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer whitespace-nowrap"
         >
           Clear plan ({plannedCount})
         </button>
@@ -270,16 +270,16 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                 return (
                   <li
                     key={row.key}
-                    className="py-2 first:pt-1 last:pb-1 space-y-1.5 md:space-y-0 md:flex md:items-center md:justify-between md:gap-3"
+                    className="py-2 first:pt-1 last:pb-1 space-y-1.5 desktop-shell:space-y-0 desktop-shell:flex desktop-shell:items-center desktop-shell:justify-between desktop-shell:gap-3"
                   >
-                    <div className="flex items-start justify-between gap-2 md:contents">
-                      <div className="min-w-0 flex-1 space-y-1 md:space-y-0.5">
+                    <div className="flex items-start justify-between gap-2 desktop-shell:contents">
+                      <div className="min-w-0 flex-1 space-y-1 desktop-shell:space-y-0.5">
                         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           {row.kind === 'player' && onSelectPlayer ? (
                             <button
                               type="button"
                               onClick={() => onSelectPlayer(row.id)}
-                              className="inline-flex items-center text-left min-h-11 md:min-h-7 -my-2 md:my-0 cursor-pointer"
+                              className="inline-flex items-center text-left min-h-11 desktop-shell:min-h-7 -my-2 desktop-shell:my-0 cursor-pointer"
                             >
                               <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
                                 {row.name}
@@ -309,13 +309,13 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                         </div>
                         <p
                           title={row.recommendation}
-                          className="hidden md:block text-xs text-slate-600 dark:text-slate-300 truncate"
+                          className="hidden desktop-shell:block text-xs text-slate-600 dark:text-slate-300 truncate"
                         >
                           {row.recommendation}
                         </p>
                       </div>
 
-                      <div className="shrink-0 text-right md:w-24">
+                      <div className="shrink-0 text-right desktop-shell:w-24">
                         <div className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums">
                           {formatWeeklyWage(row.weeklyWage, currencySymbol)}
                         </div>
@@ -330,7 +330,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
 
                     <p
                       title={row.recommendation}
-                      className="md:hidden text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2"
+                      className="desktop-shell:hidden text-xs text-slate-600 dark:text-slate-300 leading-snug line-clamp-2"
                     >
                       {row.recommendation}
                     </p>
@@ -338,7 +338,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                     <div
                       role="group"
                       aria-label={`Plan for ${row.name}`}
-                      className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} md:inline-flex items-center gap-1.5 shrink-0`}
+                      className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} desktop-shell:inline-flex items-center gap-1.5 shrink-0`}
                     >
                       {DECISION_LABELS.filter((option) =>
                         isContractDecisionAllowed(row.kind, option.id),
@@ -352,7 +352,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                             type="button"
                             aria-pressed={isActive}
                             onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                            className={`min-h-11 md:min-h-8 rounded-lg px-3 md:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                            className={`min-h-11 desktop-shell:min-h-8 rounded-lg px-3 desktop-shell:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                               isActive
                                 ? `border ${option.active}`
                                 : isSuggested
@@ -381,7 +381,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
               type="button"
               onClick={() => setExpanded((open) => !open)}
               aria-expanded={expanded}
-              className="min-h-11 md:min-h-8 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="min-h-11 desktop-shell:min-h-8 w-full rounded-lg border border-slate-300 dark:border-slate-700 px-3 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             >
               {expanded
                 ? `Show fewer (${COLLAPSED_ROW_COUNT} of ${filteredRows.length})`

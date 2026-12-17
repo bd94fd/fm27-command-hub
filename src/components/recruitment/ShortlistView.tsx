@@ -261,7 +261,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   compareTrayTargets,
 }) => {
   const { currencySymbol } = useCurrency();
-  const isMobileViewport = useIsMobileViewport('sm');
+  const isMobileViewport = useIsMobileViewport('compact');
   const [activeListId, setActiveListId] = useState<string>(IN_GAME_SHORTLIST_ID);
   const [tierFilter, setTierFilter] = useState<ShortlistFilterKey>(
     drilldown?.tier ?? initialFilter,
@@ -978,7 +978,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 disabled={isImportingScouting}
                 aria-busy={isImportingScouting}
                 onClick={() => scoutingImportInputRef.current?.click()}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
                 title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -994,7 +994,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 : filteredItems.length === 0
             }
             onClick={handleExportActiveCsv}
-            className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export CSV
@@ -1004,7 +1004,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
-                className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Delete List
@@ -1015,7 +1015,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               type="button"
               disabled={shortlistAudit.items.length === 0 || !onAskAnalyst}
               onClick={handleAskAnalystCompareShortlist}
-              className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               Ask Analyst to Rank Shortlist
@@ -1179,7 +1179,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       >
                         <div className="space-y-1.5">
                           <div className="flex items-start gap-2 min-w-0">
-                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={isCardSelected}
@@ -1247,7 +1247,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                     onClick={() =>
                                       onUpdateCase(linkedCase.id, { stage: 'Bid Submitted' })
                                     }
-                                    className="min-h-[44px] md:min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] px-2 rounded-md border border-slate-700 bg-slate-800/70 text-xs font-medium text-slate-200 hover:text-white cursor-pointer"
                                   >
                                     Advance
                                   </button>
@@ -1257,7 +1257,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                   type="button"
                                   aria-label={`Delete recruitment case for ${target.name}`}
                                   onClick={() => onDeleteCase(linkedCase.id)}
-                                  className="min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
+                                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-md text-slate-400 hover:text-rose-300 hover:bg-slate-800 cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
@@ -1270,7 +1270,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleToggleCompareTray(target)}
-                            className={`min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                               inCompareTray
                                 ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                                 : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -1281,7 +1281,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setCompareTarget(target)}
-                            className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
+                            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 px-2 py-1 text-xs font-semibold text-sky-300 transition cursor-pointer"
                           >
                             <GitCompare className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>Compare</span>
@@ -1292,7 +1292,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               onClick={() =>
                                 onRemoveFromShortlist(activeCustomShortlist.id, entryId)
                               }
-                              className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>Remove</span>
@@ -1317,7 +1317,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       >
                         <div className="space-y-1.5">
                           <div className="flex items-start gap-2 min-w-0">
-                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                            <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={isCardSelected}
@@ -1376,7 +1376,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleToggleCompareTray(compareTarget)}
-                            className={`min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
+                            className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                               inCompareTray
                                 ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
                                 : 'bg-slate-800/70 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -1390,7 +1390,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               onClick={() =>
                                 onRemoveFromShortlist(activeCustomShortlist.id, entryId)
                               }
-                              className="min-h-[44px] md:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-1 text-xs font-semibold text-rose-200 transition cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>Remove</span>
@@ -1416,7 +1416,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onRemoveFromShortlist(activeCustomShortlist.id, entryId)}
-                          className="min-h-[44px] md:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200 cursor-pointer shrink-0"
+                          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200 cursor-pointer shrink-0"
                         >
                           Remove
                         </button>
@@ -1638,7 +1638,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     {/* Line 1: Full-width Header + Multi-Select Checkbox, followed by dedicated Verdict Badge row */}
                     <div className="space-y-1.5">
                       <div className="flex items-start gap-2 min-w-0">
-                        <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] md:min-h-[36px] md:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
+                        <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={isCardSelected}
@@ -1695,9 +1695,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       </div>
                     )}
 
-                    {/* Line 2 (Mobile < sm): Balanced unboxed inline stat strip */}
+                    {/* Line 2 (Compact shell): Balanced unboxed inline stat strip */}
                     {isMobileViewport && (
-                      <div className="sm:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
+                      <div className="desktop-shell:hidden flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono tabular-nums text-slate-300">
                         <span className="font-semibold text-emerald-300">
                           {item.ipRoleFitPct}% {item.bestIpRole}
                         </span>
@@ -1712,10 +1712,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       </div>
                     )}
 
-                    {/* Desktop 4-KPI Grid & 4 Position-Relevant Attributes (sm+) */}
+                    {/* Desktop 4-KPI Grid & 4 Position-Relevant Attributes (desktop-shell) */}
                     {!isMobileViewport && (
                       <>
-                        <div className="hidden sm:grid sm:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
+                        <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
                           <div className="min-w-0">
                             <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
                             <div className="mt-0.5 font-semibold text-emerald-300 truncate">
@@ -1772,7 +1772,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <span className="truncate">{item.headline}</span>
                       </div>
                       {!isMobileViewport && (
-                        <p className="hidden sm:line-clamp-2 text-slate-300 leading-snug">
+                        <p className="hidden desktop-shell:line-clamp-2 text-slate-300 leading-snug">
                           {item.howFitsNow}
                         </p>
                       )}

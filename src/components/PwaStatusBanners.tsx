@@ -93,7 +93,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                       <button
                         type="button"
                         onClick={onLoadLatestTabState}
-                        className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-amber-700 hover:bg-amber-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                       >
                         Load Latest
                       </button>
@@ -102,7 +102,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                       <button
                         type="button"
                         onClick={onKeepLocalTabState}
-                        className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-amber-600/40 dark:border-amber-400/40 bg-white/80 dark:bg-slate-900/70 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-950 dark:text-amber-100 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Keep Local
                       </button>
@@ -140,7 +140,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   <button
                     type="button"
                     onClick={onExportBackup}
-                    className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+                    className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                   >
                     Export Backup
                   </button>
@@ -150,7 +150,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                     type="button"
                     aria-label="Dismiss warning banner"
                     onClick={onDismissStorageWarning}
-                    className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
+                    className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-rose-700 dark:text-rose-300 hover:text-rose-950 dark:hover:text-rose-100 hover:bg-rose-200/70 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -200,7 +200,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 <button
                   type="button"
                   onClick={onApplyUpdate}
-                  className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-emerald-700 dark:bg-emerald-500 hover:bg-emerald-800 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
+                  className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-emerald-700 dark:bg-emerald-500 hover:bg-emerald-800 dark:hover:bg-emerald-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
                 >
                   Refresh
                 </button>
@@ -208,7 +208,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                   type="button"
                   aria-label="Dismiss update notice"
                   onClick={onDismissUpdate}
-                  className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+                  className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white hover:bg-emerald-200/70 dark:hover:bg-emerald-900/60 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -251,7 +251,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 <button
                   type="button"
                   onClick={onPromptInstall}
-                  className="px-3 py-1.5 min-h-[44px] sm:min-h-[36px] rounded-lg bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
+                  className="px-3 py-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg bg-sky-600 dark:bg-sky-500 hover:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 font-bold text-xs transition cursor-pointer whitespace-nowrap"
                 >
                   Install
                 </button>
@@ -260,7 +260,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 type="button"
                 aria-label="Dismiss install prompt"
                 onClick={onDismissInstall}
-                className="p-1.5 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                className="p-1.5 min-w-[44px] min-h-[44px] desktop-shell:min-w-[36px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

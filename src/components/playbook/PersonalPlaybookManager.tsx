@@ -166,7 +166,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={() => handleStartFromTemplate(activePlaybook)}
-              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+              className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 text-xs font-semibold text-emerald-200 transition cursor-pointer"
             >
               <Copy aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Use as Template
@@ -174,7 +174,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={handleStartBlank}
-              className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
+              className="min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-100 transition cursor-pointer"
             >
               <Plus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               New Custom
@@ -196,7 +196,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => handleActivate(pb.id)}
-                  className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+                  className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                     isActive
                       ? 'border-emerald-500/50 bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950'
                       : 'border-slate-700 bg-slate-950/60 text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -218,7 +218,7 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={() => handleEditCustom(activePlaybook)}
-              className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 text-xs font-semibold text-sky-200 cursor-pointer"
             >
               <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
               Edit This Playbook
@@ -227,7 +227,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               ref={deleteConfirm.triggerRef}
               type="button"
               onClick={() => handleRequestDeleteCustom(activePlaybook.id)}
-              className={`min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
+              className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition cursor-pointer ${
                 confirmDeleteId === activePlaybook.id
                   ? 'border-rose-400 bg-rose-600 hover:bg-rose-500 text-white'
                   : 'border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200'
@@ -240,7 +240,7 @@ export const PersonalPlaybookManager: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCancelDelete}
-                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-200 cursor-pointer"
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 text-xs font-semibold text-slate-200 cursor-pointer"
               >
                 Cancel
               </button>
@@ -342,13 +342,13 @@ export const PersonalPlaybookManager: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingDraft(null)}
-              className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 text-xs font-semibold text-slate-200 cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-4 text-xs font-semibold text-slate-200 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="min-h-[44px] sm:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 text-xs font-bold cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-emerald-500/40 bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-500 dark:text-slate-950 px-4 text-xs font-bold cursor-pointer"
             >
               Save &amp; Activate Playbook
             </button>
