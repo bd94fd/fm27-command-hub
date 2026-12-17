@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createDomTestEnv, renderHook } from '../testUtils/hookTestHarness.ts';
+import { COMPACT_SHELL_MEDIA_QUERY } from '../utils/viewportBreakpoints.ts';
 import {
   PWA_INSTALL_DISMISSED_KEY,
   isIosSafariUserAgent,
@@ -115,33 +116,25 @@ test('resolveControllerChangeAction ignores first-visit claims, reloads only the
   );
 });
 
-test('shouldShowInstallBanner respects installed state, dismissal, and platform capability', () => {
+test('shouldShowInstallBanner respects compact viewport, installed state, dismissal, and platform capability', () => {
   assert.equal(
     shouldShowInstallBanner({
       isInstalled: false,
       dismissed: false,
       hasNativePrompt: true,
       isIosSafari: false,
+      isCompactViewport: true,
     }),
     true,
   );
 
   assert.equal(
     shouldShowInstallBanner({
-      isInstalled: true,
+      isInstalled: false,
       dismissed: false,
       hasNativePrompt: true,
       isIosSafari: false,
-    }),
-    false,
-  );
-
-  assert.equal(
-    shouldShowInstallBanner({
-      isInstalled: false,
-      dismissed: true,
-      hasNativePrompt: true,
-      isIosSafari: false,
+      isCompactViewport: false,
     }),
     false,
   );
@@ -152,6 +145,40 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       dismissed: false,
       hasNativePrompt: false,
       isIosSafari: true,
+      isCompactViewport: false,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldShowInstallBanner({
+      isInstalled: true,
+      dismissed: false,
+      hasNativePrompt: true,
+      isIosSafari: false,
+      isCompactViewport: true,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldShowInstallBanner({
+      isInstalled: false,
+      dismissed: true,
+      hasNativePrompt: true,
+      isIosSafari: false,
+      isCompactViewport: true,
+    }),
+    false,
+  );
+
+  assert.equal(
+    shouldShowInstallBanner({
+      isInstalled: false,
+      dismissed: false,
+      hasNativePrompt: false,
+      isIosSafari: true,
+      isCompactViewport: true,
     }),
     true,
   );
@@ -162,6 +189,7 @@ test('shouldShowInstallBanner respects installed state, dismissal, and platform 
       dismissed: false,
       hasNativePrompt: false,
       isIosSafari: false,
+      isCompactViewport: true,
     }),
     false,
   );
@@ -200,10 +228,11 @@ test('R263: usePwaLifecycle requests persistent storage once per session when in
   );
 });
 
-test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal persistence, and standalone media changes', async (t) => {
+test('runtime: usePwaLifecycle tracks online/offline, compact viewport gating, install prompts, dismissal persistence, and standalone media changes', async (t) => {
   const env = createDomTestEnv({ onLine: true });
   t.after(env.cleanup);
 
+  // Start on a desktop viewport (COMPACT_SHELL_MEDIA_QUERY does not match)
   const mq = env.stubMatchMedia(() => false);
 
   const { result, unmount, act } = renderHook(() => usePwaLifecycle(), { env });
@@ -212,6 +241,7 @@ test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal
   assert.equal(result.current.isOnline, true);
   assert.equal(result.current.isInstalled, false);
   assert.equal(result.current.canPromptInstall, false);
+  assert.equal(result.current.showInstallBanner, false);
   assert.equal(await result.current.promptInstall(), 'unavailable');
 
   // Online/offline listeners
@@ -225,7 +255,7 @@ test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal
   });
   assert.equal(result.current.isOnline, true);
 
-  // beforeinstallprompt captures deferred prompt and calls preventDefault
+  // beforeinstallprompt on desktop keeps canPromptInstall true while suppressing showInstallBanner
   let promptCalls = 0;
   const bipEvent = new env.window.Event('beforeinstallprompt', { cancelable: true }) as Event & {
     prompt: () => Promise<void>;
@@ -241,6 +271,29 @@ test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal
   });
   assert.equal(bipEvent.defaultPrevented, true);
   assert.equal(result.current.canPromptInstall, true);
+  assert.equal(result.current.showInstallBanner, false);
+
+  // Resizing below 1024px (compact viewport) reactively reveals showInstallBanner
+  act(() => {
+    mq.setMatches((query) => query === COMPACT_SHELL_MEDIA_QUERY);
+    mq.triggerChange(COMPACT_SHELL_MEDIA_QUERY, true);
+  });
+  assert.equal(result.current.canPromptInstall, true);
+  assert.equal(result.current.showInstallBanner, true);
+
+  // Returning to desktop hides the floating banner while keeping canPromptInstall true
+  act(() => {
+    mq.setMatches(() => false);
+    mq.triggerChange(COMPACT_SHELL_MEDIA_QUERY, false);
+  });
+  assert.equal(result.current.canPromptInstall, true);
+  assert.equal(result.current.showInstallBanner, false);
+
+  // Switch back to compact viewport to verify promptInstall + dismissal persistence
+  act(() => {
+    mq.setMatches((query) => query === COMPACT_SHELL_MEDIA_QUERY);
+    mq.triggerChange(COMPACT_SHELL_MEDIA_QUERY, true);
+  });
   assert.equal(result.current.showInstallBanner, true);
 
   const dismissedOutcome = await act(async () => result.current.promptInstall());
@@ -276,7 +329,7 @@ test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal
   unmount();
   const env2 = createDomTestEnv({ onLine: true });
   t.after(env2.cleanup);
-  const mq2 = env2.stubMatchMedia(() => false);
+  const mq2 = env2.stubMatchMedia((query) => query === COMPACT_SHELL_MEDIA_QUERY);
   const second = renderHook(() => usePwaLifecycle(), { env: env2 });
   t.after(second.unmount);
 
@@ -285,7 +338,6 @@ test('runtime: usePwaLifecycle tracks online/offline, install prompts, dismissal
     mq2.triggerChange('(display-mode: standalone)', true);
   });
   assert.equal(second.result.current.isInstalled, true);
-  assert.ok(mq);
 });
 
 test('runtime: usePwaLifecycle handles service worker update detection, applyUpdate, checkForUpdate, controllerchange, and launchQueue', async (t) => {

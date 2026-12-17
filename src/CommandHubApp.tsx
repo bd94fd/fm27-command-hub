@@ -952,6 +952,14 @@ export function CommandHubApp() {
   const handleBulkMergePlayers = bulkMergePlayers;
   const handleApplyPlayerUpdates = applyPlayerUpdates;
 
+  const handlePromptInstall = useCallback(() => {
+    void pwa.promptInstall().then((outcome) => {
+      if (outcome === 'accepted') {
+        showGlobalToast('FM27 Hub installed to your home screen.');
+      }
+    });
+  }, [pwa, showGlobalToast]);
+
   const currencySymbol = useMemo(
     () =>
       resolveCurrencySymbol(
@@ -998,6 +1006,8 @@ export function CommandHubApp() {
             isImportingBackup={isImporting}
             isClearingMemory={isClearing}
             usageSignalsEnabled={usageSignalsEnabled}
+            canPromptInstall={pwa.canPromptInstall}
+            isInstalled={pwa.isInstalled}
             quickFmInputRef={quickFmFileInputRef}
             backupInputRef={backupFileInputRef}
             onSelectTab={handleSelectTab}
@@ -1013,6 +1023,7 @@ export function CommandHubApp() {
             onOpenKnowledgeBase={() => handleSetKnowledgeBaseOpen(true)}
             onOpenShare={() => handleSetShareOpen(true)}
             onExportBackup={handleExportBackup}
+            onPromptInstall={handlePromptInstall}
             onResetMemory={requestClear}
             onCancelResetMemory={cancelClear}
             onExitDemoMode={handleExitDemoMode}
@@ -1045,13 +1056,7 @@ export function CommandHubApp() {
                 showInstallBanner={pwa.showInstallBanner}
                 canPromptInstall={pwa.canPromptInstall}
                 isIosSafari={pwa.isIosSafari}
-                onPromptInstall={() => {
-                  void pwa.promptInstall().then((outcome) => {
-                    if (outcome === 'accepted') {
-                      showGlobalToast('FM27 Hub installed to your home screen.');
-                    }
-                  });
-                }}
+                onPromptInstall={handlePromptInstall}
                 onDismissInstall={pwa.dismissInstallBanner}
               />
             </LazyBoundary>
