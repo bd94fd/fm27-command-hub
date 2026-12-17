@@ -127,6 +127,10 @@ interface RecruitmentWorkspaceProps {
   trackedTargets?: RecruitmentTarget[];
   onToggleTrackTarget?: (target: RecruitmentTarget) => boolean;
   onSetTargetsTrackedBulk?: (targets: readonly RecruitmentTarget[], track: boolean) => void;
+  onImportScoutingTargets?: (
+    targets: RecruitmentTarget[],
+    meta: { fileName: string; parsedCount: number },
+  ) => void;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   onAddCase: (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => void;
@@ -171,6 +175,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   trackedTargets: controlledTrackedTargets,
   onToggleTrackTarget,
   onSetTargetsTrackedBulk,
+  onImportScoutingTargets,
   onAskAnalyst,
   onOpenKnowledgeBase,
   onAddCase,
@@ -759,7 +764,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         contentClassName={players.length === 0 ? 'p-4' : view === 'decisions' ? '' : 'p-3 sm:p-4'}
       >
         <div {...getTabPanelProps('transfers-views', view)}>
-          {players.length === 0 ? (
+          {players.length === 0 &&
+          !(view === 'shortlist' && (scoutedTargets.length > 0 || shortlists.length > 0)) ? (
             <EmptyStatePanel
               copy={EMPTY_STATES.recruitment}
               onRequestImport={onRequestImport}
@@ -830,6 +836,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                     onRemoveFromShortlist={onRemoveFromShortlist}
                     onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                     onSetTargetsTrackedBulk={onSetTargetsTrackedBulk}
+                    onImportScoutingTargets={onImportScoutingTargets}
                     onSelectPlayer={onSelectPlayer}
                     drilldown={shortlistDrilldown}
                     agentQuotes={agentQuotes}
