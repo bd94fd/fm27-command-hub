@@ -2,12 +2,22 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadServerConfig } from './config.ts';
 import {
+  AnalystOverloadError,
   AnalystTimeoutError,
   DEEP_MODEL_ID,
+  EMERGENCY_OVERLOAD_MODEL_ID,
   FAST_MODEL_ID,
   GeminiService,
   MODEL_DISCOVERY_TTL_MS,
+  buildOverloadErrorFromCause,
+  extractSafeUpstreamError,
+  formatFriendlyGeminiError,
+  isHardDailyQuotaError,
+  isNotFoundError,
+  isQuotaRateLimitError,
   isRetiredGeminiModel,
+  isTransientOverloadError,
+  resolveThinkingConfig,
 } from './geminiService.ts';
 
 describe('server/config', () => {
@@ -476,5 +486,458 @@ describe('server/geminiService', () => {
     assert.equal(diag.status, 429);
     assert.equal(diag.code, 'RESOURCE_EXHAUSTED');
     assert.doesNotMatch(diag.reason, /AIzaSy|https?:\/\//);
+  });
+
+  it('formats friendly Gemini errors and classifies overload, quota, not-found, and safe upstream causes', () => {
+    const timeoutErr = new AnalystTimeoutError(45_000);
+    assert.equal(formatFriendlyGeminiError(timeoutErr), timeoutErr.message);
+
+    const overloadErr = buildOverloadErrorFromCause({ status: 503 });
+    assert.equal(overloadErr.status, 503);
+    assert.equal(formatFriendlyGeminiError(overloadErr), overloadErr.message);
+
+    const quotaOverload = buildOverloadErrorFromCause({ code: 429 });
+    assert.equal(quotaOverload.status, 429);
+    assert.match(quotaOverload.message, /quota/i);
+
+    assert.match(formatFriendlyGeminiError({ status: 429 }), /rate limit or daily quota/i);
+    assert.match(
+      formatFriendlyGeminiError({ status: 503 }),
+      /temporarily busy due to high demand/i,
+    );
+    assert.equal(
+      formatFriendlyGeminiError(
+        new Error('Bad prompt at https://example.com/secret AIzaSyABCDEFGHIJKLMN'),
+      ),
+      'Bad prompt at [REDACTED]',
+    );
+    assert.equal(
+      formatFriendlyGeminiError(''),
+      'The Tactical Analyst encountered an unexpected error. Please try again.',
+    );
+    assert.equal(
+      formatFriendlyGeminiError(null),
+      'The Tactical Analyst encountered an unexpected error. Please try again.',
+    );
+
+    // Classifier & extractor edge cases
+    assert.equal(isNotFoundError(null), false);
+    assert.equal(isNotFoundError('404 NOT_FOUND'), true);
+    assert.equal(isQuotaRateLimitError(null), false);
+    assert.equal(isQuotaRateLimitError(new AnalystOverloadError('quota', 429)), true);
+    assert.equal(isQuotaRateLimitError(new AnalystOverloadError('busy', 503)), false);
+    assert.equal(isQuotaRateLimitError({ code: 429 }), true);
+    assert.equal(isHardDailyQuotaError(null), false);
+    assert.equal(isHardDailyQuotaError(new Error('429 rate limit')), false);
+    assert.equal(isHardDailyQuotaError(new Error('429 PerDay quota')), true);
+    assert.equal(isTransientOverloadError(null), false);
+    assert.equal(isTransientOverloadError(new AnalystOverloadError()), true);
+    assert.equal(isTransientOverloadError({ code: 503 }), true);
+
+    const malformedJsonErr = extractSafeUpstreamError({
+      code: 502,
+      message: '{not-valid-json',
+    });
+    assert.equal(malformedJsonErr.status, 502);
+    assert.equal(malformedJsonErr.reason, '[object Object]');
+
+    const badJsonErrorInstance = extractSafeUpstreamError(new Error('{not-valid-json'));
+    assert.equal(badJsonErrorInstance.reason, '{not-valid-json');
+
+    const stringCodeErr = extractSafeUpstreamError({ code: 'INTERNAL' });
+    assert.equal(stringCodeErr.code, 'INTERNAL');
+    assert.equal(extractSafeUpstreamError('').reason, 'Unknown upstream error');
+
+    // resolveThinkingConfig edge cases
+    assert.equal(resolveThinkingConfig('', 'deep_high'), undefined);
+    assert.equal(resolveThinkingConfig('other-model', 'deep_high'), undefined);
+    assert.equal(resolveThinkingConfig('gemini-3.6-flash', undefined, false), undefined);
+  });
+
+  it('handles missing API key, async-iterable discoverModels, catch fallbacks, and resolveModel fallbacks', async () => {
+    let factoryCalled = 0;
+    const noKeyService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: '' } as NodeJS.ProcessEnv),
+      clientFactory: () => {
+        factoryCalled += 1;
+        return { models: { generateContent: (async () => ({ text: '{}' })) as never } };
+      },
+    });
+    assert.equal(noKeyService.hasApiKey(), false);
+    assert.equal(noKeyService.isAiObservabilityEnabled(), false);
+    assert.ok(noKeyService.getConfig());
+    await noKeyService.shutdown();
+
+    const noKeyModels = await noKeyService.discoverModels();
+    assert.deepEqual(noKeyModels, ['gemini-3.5-flash-lite', 'gemini-3.6-flash']);
+    assert.equal(factoryCalled, 0);
+    await assert.rejects(
+      () => noKeyService.generateContent({ contents: 'hi' }),
+      /GEMINI_API_KEY is missing/,
+    );
+
+    // AsyncIterable models.list() with retired + duplicate + nameless entries
+    const asyncIterService = new GeminiService({
+      config: loadServerConfig({
+        GEMINI_API_KEY: 'test-key',
+        GEMINI_FAST_MODEL: 'gemini-2.0-flash', // retired -> falls back to FAST_MODEL_ID
+      } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            async *[Symbol.asyncIterator]() {
+              yield { name: undefined };
+              yield { name: 'models/gemini-2.5-flash' };
+              yield { name: 'models/gemini-3.6-flash' };
+              yield { name: 'models/gemini-3.6-flash' };
+              yield { name: 'models/gemini-3.8-flash' };
+            },
+          }),
+          generateContent: (async () => ({ text: '{}' })) as never,
+        },
+      }),
+    });
+    assert.equal(asyncIterService.getFastModelId(), FAST_MODEL_ID);
+    assert.deepEqual(await asyncIterService.discoverModels(), [
+      'gemini-3.6-flash',
+      'gemini-3.8-flash',
+    ]);
+    // resolveModel picks explicit active model, ignores retired explicit, and matches discovered preferred
+    assert.equal(
+      await asyncIterService.resolveModel({ requestedModel: 'models/gemini-3.8-flash' }),
+      'gemini-3.8-flash',
+    );
+    assert.equal(
+      await asyncIterService.resolveModel({ requestedModel: 'gemini-2.0-flash' }),
+      'gemini-3.6-flash',
+    );
+
+    // discoverModels throwing error -> falls back to preferredModels
+    const throwingListService = new GeminiService({
+      config: loadServerConfig({
+        GEMINI_API_KEY: 'test-key',
+        GEMINI_MODEL: 'gemini-3.8-flash',
+      } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          list: async () => {
+            throw new Error('network down');
+          },
+          generateContent: (async () => ({ text: '{}' })) as never,
+        },
+      }),
+    });
+    assert.deepEqual(await throwingListService.discoverModels(true), [
+      'gemini-3.5-flash-lite',
+      'gemini-3.6-flash',
+    ]);
+    assert.equal(await throwingListService.resolveModel(), 'gemini-3.8-flash');
+
+    // Empty discovered list + no preferred match -> fallbackModel
+    const fallbackOnlyService = new GeminiService({
+      config: {
+        ...loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+        preferredModels: ['gemini-9.9-nonexistent'],
+      },
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [{ name: 'models/gemini-3.8-flash' }] }),
+          generateContent: (async () => ({ text: '{}' })) as never,
+        },
+      }),
+    });
+    assert.equal(await fallbackOnlyService.resolveModel(), FAST_MODEL_ID);
+
+    // Observability shutdown path
+    let shutdownCalled = false;
+    const obsService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      observability: {
+        enabled: true,
+        host: 'https://us.i.posthog.com',
+        privacyMode: false,
+        createGeminiClient: () =>
+          ({ models: { generateContent: (async () => ({ text: '{}' })) as never } }) as never,
+        shutdown: async () => {
+          shutdownCalled = true;
+        },
+      },
+    });
+    assert.equal(obsService.isAiObservabilityEnabled(), true);
+    await obsService.shutdown();
+    assert.equal(shutdownCalled, true);
+  });
+
+  it('enforces the 500ms remaining-budget guard before calling generateContent', async () => {
+    let calls = 0;
+    const service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => 10_000,
+      clientFactory: () => ({
+        models: {
+          generateContent: (async () => {
+            calls += 1;
+            return { text: '{}' };
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        service.generateContent(
+          { contents: 'Tight budget' },
+          { reasoningMode: 'fast_lite', timeoutMs: 500 },
+        ),
+      AnalystTimeoutError,
+    );
+    assert.equal(calls, 0);
+  });
+
+  it('executes the 3-tier timeout -> fast -> emergency cascade and handles emergency/fast failures', async () => {
+    // 1. Deep times out -> Fast 503 -> Emergency (gemini-3.8-flash) succeeds
+    const calledModels: string[] = [];
+    let fakeNow = 10_000;
+    const cascadeService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            return { text: '{"ok":true,"tier":"emergency"}' };
+          }) as never,
+        },
+      }),
+    });
+
+    const res = await cascadeService.generateContent(
+      { contents: 'Match plan' },
+      { reasoningMode: 'deep_high' },
+    );
+    assert.equal(res.text, '{"ok":true,"tier":"emergency"}');
+    assert.deepEqual(calledModels, [
+      DEEP_MODEL_ID,
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+    ]);
+
+    // 2. Deep times out -> Fast 503 -> Emergency 503 -> throws AnalystOverloadError(503)
+    fakeNow = 10_000;
+    const allFailService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+            err.status = 503;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () =>
+        allFailService.generateContent({ contents: 'Match plan' }, { reasoningMode: 'deep_high' }),
+      (err: unknown) => err instanceof AnalystOverloadError && err.status === 503,
+    );
+
+    // 3. Deep times out -> Fast 503 -> Emergency non-transient 400 -> rethrows 400
+    fakeNow = 10_000;
+    const emergencyNonTransient = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            const err = new Error('400 INVALID_ARGUMENT') as Error & { status?: number };
+            err.status = 400;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () =>
+        emergencyNonTransient.generateContent(
+          { contents: 'Match plan' },
+          { reasoningMode: 'deep_high' },
+        ),
+      /400 INVALID_ARGUMENT/,
+    );
+
+    // 4. Deep times out -> Fast non-transient 400 -> rethrows immediately without calling emergency
+    fakeNow = 10_000;
+    const fastNonTransientCalls: string[] = [];
+    const fastNonTransient = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            fastNonTransientCalls.push(params.model);
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            const err = new Error('400 BAD_REQUEST') as Error & { status?: number };
+            err.status = 400;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () =>
+        fastNonTransient.generateContent(
+          { contents: 'Match plan' },
+          { reasoningMode: 'deep_high' },
+        ),
+      /400 BAD_REQUEST/,
+    );
+    assert.deepEqual(fastNonTransientCalls, [DEEP_MODEL_ID, FAST_MODEL_ID]);
+  });
+
+  it('rethrows non-transient failover errors immediately and handles 404/deadline exhaustion in overload failover chain', async () => {
+    // 1. Primary 503 -> first failover returns non-transient 400 -> rethrows immediately
+    const nonTransientCalls: string[] = [];
+    const nonTransientService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            nonTransientCalls.push(params.model);
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            const err = new Error('400 INVALID_ARGUMENT') as Error & { status?: number };
+            err.status = 400;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        nonTransientService.generateContent({ contents: 'Check' }, { reasoningMode: 'fast_lite' }),
+      /400 INVALID_ARGUMENT/,
+    );
+    assert.deepEqual(nonTransientCalls, [
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      DEEP_MODEL_ID,
+    ]);
+
+    // 2. Primary 503 -> all failover models return 404 -> throws AnalystOverloadError(503) using original cause
+    const notFoundFailoverService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            if (params.model === DEEP_MODEL_ID) {
+              const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () =>
+        notFoundFailoverService.generateContent(
+          { contents: 'Check' },
+          { reasoningMode: 'deep_high' },
+        ),
+      (err: unknown) => err instanceof AnalystOverloadError && err.status === 503,
+    );
+
+    // 3. Primary 503 + deadline exhausted before failover loop -> breaks and throws AnalystOverloadError(503)
+    let fakeNow = 10_000;
+    const deadlineExhaustedService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async () => {
+            fakeNow += 45_000;
+            const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+            err.status = 503;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () =>
+        deadlineExhaustedService.generateContent(
+          { contents: 'Check' },
+          { reasoningMode: 'fast_lite', timeoutMs: 45_000 },
+        ),
+      (err: unknown) => err instanceof AnalystOverloadError && err.status === 503,
+    );
+
+    // 4. Primary non-transient 400 -> rethrows immediately without failover
+    const primaryBadReq = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async () => {
+            const err = new Error('400 BAD_REQUEST') as Error & { status?: number };
+            err.status = 400;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+    await assert.rejects(
+      () => primaryBadReq.generateContent({ contents: 'Check' }, { reasoningMode: 'fast_lite' }),
+      /400 BAD_REQUEST/,
+    );
   });
 });

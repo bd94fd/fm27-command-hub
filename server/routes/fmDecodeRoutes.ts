@@ -134,7 +134,7 @@ export function buildPythonSubprocessEnv(
   return env;
 }
 
-interface PendingUploadEntry {
+export interface PendingUploadEntry {
   filePath: string;
   fileHandle: fs.promises.FileHandle | null;
   fileHandleOpening: Promise<fs.promises.FileHandle> | null;
@@ -201,14 +201,14 @@ function isValidUuid(val: unknown): val is string {
   return typeof val === 'string' && STRICT_UUID_RE.test(val.trim());
 }
 
-async function acquireUploadFileHandle(
+export async function acquireUploadFileHandle(
   entry: PendingUploadEntry,
+  openFile: typeof fs.promises.open = fs.promises.open,
 ): Promise<fs.promises.FileHandle | null> {
   if (entry.closing) return null;
   if (entry.fileHandle) return entry.fileHandle;
   if (!entry.fileHandleOpening) {
-    entry.fileHandleOpening = fs.promises
-      .open(entry.filePath, 'r+')
+    entry.fileHandleOpening = openFile(entry.filePath, 'r+')
       .then(async (fh) => {
         entry.fileHandleOpening = null;
         if (entry.closing) {
@@ -228,7 +228,7 @@ async function acquireUploadFileHandle(
   return fh;
 }
 
-function closeUploadHandle(entry: PendingUploadEntry): Promise<void> {
+export function closeUploadHandle(entry: PendingUploadEntry): Promise<void> {
   if (entry.closePromise) return entry.closePromise;
   entry.closing = true;
   entry.closePromise = (async () => {
@@ -299,12 +299,15 @@ async function cleanupJobOutputFile(job: DecodeJobEntry): Promise<void> {
  * in constant O(1) memory (~64 KB read chunks), avoiding a V8 JSON.parse()
  * heap spike on Render's 512 MB tier.
  */
-async function validateJsonObjectFileStreaming(filePath: string): Promise<void> {
+export async function validateJsonObjectFileStreaming(
+  filePath: string,
+  smallFileThresholdBytes: number = SMALL_JSON_STRICT_VALIDATE_BYTES,
+): Promise<void> {
   const stat = await fs.promises.stat(filePath);
   if (stat.size === 0) {
     throw new Error('Empty JSON output');
   }
-  if (stat.size <= SMALL_JSON_STRICT_VALIDATE_BYTES) {
+  if (stat.size <= smallFileThresholdBytes) {
     const raw = (await fs.promises.readFile(filePath, 'utf8')).trim();
     if (!raw) {
       throw new Error('Empty JSON output');
@@ -322,15 +325,30 @@ async function validateJsonObjectFileStreaming(filePath: string): Promise<void> 
   let finishedRoot = false;
   let inString = false;
   let escaped = false;
+  // oxlint-disable-next-line no-control-regex
+  const stringSpecialRe = /[\x00-\x1f"\\]/g;
 
   const stream = fs.createReadStream(filePath, { highWaterMark: 64 * 1024 });
   for await (const chunk of stream) {
     const buf = chunk as Buffer;
+    let latin1: string | null = null;
     for (let i = 0; i < buf.length; i++) {
       const b = buf[i];
       if (inString) {
         if (escaped) {
           escaped = false;
+          continue;
+        }
+        if (b >= 0x20 && b !== 0x22 && b !== 0x5c) {
+          if (latin1 === null) {
+            latin1 = buf.toString('latin1');
+          }
+          stringSpecialRe.lastIndex = i + 1;
+          const match = stringSpecialRe.exec(latin1);
+          if (!match) {
+            break;
+          }
+          i = match.index - 1;
           continue;
         }
         if (b === 0x5c) {
@@ -343,10 +361,7 @@ async function validateJsonObjectFileStreaming(filePath: string): Promise<void> 
           inString = false;
           continue;
         }
-        if (b < 0x20) {
-          throw new Error('Unescaped control character in JSON string');
-        }
-        continue;
+        throw new Error('Unescaped control character in JSON string');
       }
 
       // Skip JSON whitespace
@@ -725,6 +740,13 @@ function isValidServerLayoutBase(value: unknown): value is ServerLayoutBase {
   return value === '27.0' || value === '27.1' || value === '27.2';
 }
 
+interface DecodeJobRuntimeHooks {
+  decodeTimeoutMs: number;
+  maxStdoutBytes: number;
+  spawnProcess: typeof spawn;
+  createWriteStream: typeof fs.createWriteStream;
+}
+
 function startAsyncNativeFmDecodeJob(
   jobId: string,
   pythonBin: string,
@@ -738,6 +760,7 @@ function startAsyncNativeFmDecodeJob(
     autoTryLayout: boolean;
     layoutBase?: ServerLayoutBase;
   },
+  hooks: DecodeJobRuntimeHooks,
 ): void {
   const job: DecodeJobEntry = {
     status: 'running',
@@ -818,21 +841,25 @@ function startAsyncNativeFmDecodeJob(
 
   const cleanupOutputFile = () => {
     activeTempPaths.delete(tmpOutputPath);
+    const unlinkOut = () => {
+      void fs.promises.unlink(tmpOutputPath).catch(() => {
+        // ignore if already removed
+      });
+    };
     if (outStream && !outStreamClosed) {
       outStreamClosed = true;
+      outStream.once('close', unlinkOut);
       try {
         outStream.destroy();
       } catch {
         // ignore
       }
     }
-    void fs.promises.unlink(tmpOutputPath).catch(() => {
-      // ignore if already removed
-    });
+    unlinkOut();
   };
 
   try {
-    outStream = fs.createWriteStream(tmpOutputPath, { flags: 'w', mode: 0o600 });
+    outStream = hooks.createWriteStream(tmpOutputPath, { flags: 'w', mode: 0o600 });
     outStreamFinishPromise = new Promise<void>((resolve) => {
       outStream!.once('finish', () => {
         outStreamClosed = true;
@@ -870,7 +897,7 @@ function startAsyncNativeFmDecodeJob(
     if (tmpAutoTryDir) {
       childEnv.FM27_AUTO_TRY_TEMP_DIR = tmpAutoTryDir;
     }
-    child = spawn(pythonBin, cliArgs, {
+    child = hooks.spawnProcess(pythonBin, cliArgs, {
       shell: false,
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -947,11 +974,11 @@ function startAsyncNativeFmDecodeJob(
   const timer = setTimeout(() => {
     killChild();
     finalizeError(
-      `Native server decode exceeded ${Math.round(SERVER_DECODE_TIMEOUT_MS / 1000)}s timeout.`,
+      `Native server decode exceeded ${Math.round(hooks.decodeTimeoutMs / 1000)}s timeout.`,
       new Error('Native server decode timeout'),
       'decode_timeout',
     );
-  }, SERVER_DECODE_TIMEOUT_MS);
+  }, hooks.decodeTimeoutMs);
 
   child.stdout?.on('data', (chunk: Buffer) => {
     if (settled) return;
@@ -963,7 +990,7 @@ function startAsyncNativeFmDecodeJob(
       };
     }
     stdoutBytes += chunk.length;
-    if (stdoutBytes > SERVER_DECODE_MAX_STDOUT_BYTES) {
+    if (stdoutBytes > hooks.maxStdoutBytes) {
       killChild();
       finalizeError(
         'Decoded JSON output exceeded maximum allowed size.',
@@ -1200,18 +1227,43 @@ function startAsyncNativeFmDecodeJob(
   });
 }
 
-export function createFmDecodeRouter(options?: {
+export interface FmDecodeRouterOptions {
   detectRuntime?: () => Promise<ServerPythonRuntime>;
   mapperPath?: string;
   autoTryLayout?: boolean;
   now?: () => number;
-}): express.Router {
+  decodeTimeoutMs?: number;
+  maxStdoutBytes?: number;
+  maxTotalUploadBytes?: number;
+  maxTotalPendingUploadBytes?: number;
+  maxPendingUploads?: number;
+  maxPendingUploadsPerIp?: number;
+  maxTrackedJobs?: number;
+  spawnProcess?: typeof spawn;
+  openFile?: typeof fs.promises.open;
+  createWriteStream?: typeof fs.createWriteStream;
+  createReadStream?: typeof fs.createReadStream;
+}
+
+export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.Router {
   const router = express.Router();
   const autoTryLayout = options?.autoTryLayout === true;
   const resolveRuntime = options?.detectRuntime ?? detectServerPythonFmsave;
   const resolvedMapperPath =
     options?.mapperPath ?? path.resolve(process.cwd(), 'public', 'fm-save-mapper.py');
   const now = options?.now ?? (() => Date.now());
+  const decodeTimeoutMs = options?.decodeTimeoutMs ?? SERVER_DECODE_TIMEOUT_MS;
+  const maxStdoutBytes = options?.maxStdoutBytes ?? SERVER_DECODE_MAX_STDOUT_BYTES;
+  const maxTotalUploadBytes = options?.maxTotalUploadBytes ?? MAX_TOTAL_UPLOAD_BYTES;
+  const maxTotalPendingUploadBytes =
+    options?.maxTotalPendingUploadBytes ?? MAX_TOTAL_PENDING_UPLOAD_BYTES;
+  const maxPendingUploads = options?.maxPendingUploads ?? MAX_PENDING_UPLOADS;
+  const maxPendingUploadsPerIp = options?.maxPendingUploadsPerIp ?? MAX_PENDING_UPLOADS_PER_IP;
+  const maxTrackedJobs = options?.maxTrackedJobs ?? MAX_TRACKED_JOBS;
+  const spawnProcess = options?.spawnProcess ?? spawn;
+  const openFile = options?.openFile ?? fs.promises.open;
+  const createWriteStream = options?.createWriteStream ?? fs.createWriteStream;
+  const createReadStream = options?.createReadStream ?? fs.createReadStream;
 
   router.get('/fm27/decode-status', async (_req, res) => {
     const runtime = await resolveRuntime();
@@ -1241,14 +1293,14 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
-    if (pendingUploads.size >= MAX_PENDING_UPLOADS) {
+    if (pendingUploads.size >= maxPendingUploads) {
       return res.status(429).json({
         error: 'Too many concurrent save uploads in progress. Please try again in a moment.',
       });
     }
 
     const clientIp = extractClientIp(req);
-    if (countPendingUploadsForIp(clientIp) >= MAX_PENDING_UPLOADS_PER_IP) {
+    if (countPendingUploadsForIp(clientIp) >= maxPendingUploadsPerIp) {
       return res.status(429).json({
         error:
           'Too many concurrent save uploads in progress from your connection. Please finish or cancel an existing upload before starting another.',
@@ -1262,7 +1314,7 @@ export function createFmDecodeRouter(options?: {
       if (!Number.isSafeInteger(parsedTotal) || parsedTotal <= 0) {
         return res.status(400).json({ error: 'Invalid totalBytes value.' });
       }
-      if (parsedTotal > MAX_TOTAL_UPLOAD_BYTES) {
+      if (parsedTotal > maxTotalUploadBytes) {
         const attemptedMb = (parsedTotal / (1024 * 1024)).toFixed(1);
         return res.status(413).json({
           error: `Total .fm save size (${attemptedMb} MB) exceeded the 1024 MB (1 GB) server upload limit.`,
@@ -1274,8 +1326,8 @@ export function createFmDecodeRouter(options?: {
     const currentPendingBytes = getTotalPendingUploadBytes();
     const projectedPendingBytes = currentPendingBytes + (expectedTotalBytes ?? 0);
     if (
-      currentPendingBytes >= MAX_TOTAL_PENDING_UPLOAD_BYTES ||
-      projectedPendingBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES
+      currentPendingBytes >= maxTotalPendingUploadBytes ||
+      projectedPendingBytes > maxTotalPendingUploadBytes
     ) {
       return res.status(429).json({
         error:
@@ -1309,7 +1361,7 @@ export function createFmDecodeRouter(options?: {
       lastActivityAt: currentMs,
     };
 
-    const openPromise = fs.promises.open(filePath, 'w+', 0o600).then(
+    const openPromise = openFile(filePath, 'w+', 0o600).then(
       async (fh) => {
         entry.fileHandleOpening = null;
         if (entry.closing) {
@@ -1434,7 +1486,7 @@ export function createFmDecodeRouter(options?: {
       }
 
       const nextTotalBytes = Math.max(entry.bytesReceived, chunkEnd);
-      if (nextTotalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+      if (nextTotalBytes > maxTotalUploadBytes) {
         const attemptedMb = (nextTotalBytes / (1024 * 1024)).toFixed(1);
         await disposePendingUpload(uploadId, entry, true);
         return res.status(413).json({
@@ -1443,7 +1495,7 @@ export function createFmDecodeRouter(options?: {
       }
 
       const otherPendingBytes = getTotalPendingUploadBytes(uploadId);
-      if (otherPendingBytes + nextTotalBytes > MAX_TOTAL_PENDING_UPLOAD_BYTES) {
+      if (otherPendingBytes + nextTotalBytes > maxTotalPendingUploadBytes) {
         await disposePendingUpload(uploadId, entry, true);
         return res.status(429).json({
           error:
@@ -1452,7 +1504,7 @@ export function createFmDecodeRouter(options?: {
       }
 
       try {
-        const fh = await acquireUploadFileHandle(entry);
+        const fh = await acquireUploadFileHandle(entry, openFile);
         if (!fh || entry.closing) {
           return res.status(404).json({
             error: 'Upload session was closed or expired before chunk write completed.',
@@ -1634,7 +1686,7 @@ export function createFmDecodeRouter(options?: {
       });
     }
 
-    if (decodeJobs.size >= MAX_TRACKED_JOBS) {
+    if (decodeJobs.size >= maxTrackedJobs) {
       // Evict oldest completed job if at capacity and unlink its output file if still on disk
       for (const [oldId, oldJob] of decodeJobs.entries()) {
         if (oldJob.status !== 'running') {
@@ -1652,14 +1704,26 @@ export function createFmDecodeRouter(options?: {
     const layoutBase = isValidServerLayoutBase(body.layoutBase) ? body.layoutBase : undefined;
     const jobId = crypto.randomUUID();
 
-    startAsyncNativeFmDecodeJob(jobId, runtime.pythonBin, resolvedMapperPath, entry.filePath, {
-      scope,
-      fastSync,
-      clubHint,
-      displayFilename,
-      autoTryLayout,
-      layoutBase,
-    });
+    startAsyncNativeFmDecodeJob(
+      jobId,
+      runtime.pythonBin,
+      resolvedMapperPath,
+      entry.filePath,
+      {
+        scope,
+        fastSync,
+        clubHint,
+        displayFilename,
+        autoTryLayout,
+        layoutBase,
+      },
+      {
+        decodeTimeoutMs,
+        maxStdoutBytes,
+        spawnProcess,
+        createWriteStream,
+      },
+    );
 
     return res.json({ jobId });
   });
@@ -1702,7 +1766,7 @@ export function createFmDecodeRouter(options?: {
           `{"status":"done","progress":${JSON.stringify(progress)},"serverStageTimingsMs":${JSON.stringify(serverStageTimingsMs)},"payload":`,
         );
 
-        const readStream = fs.createReadStream(rawPayloadPath, {
+        const readStream = createReadStream(rawPayloadPath, {
           highWaterMark: 64 * 1024,
         });
         res.on('close', () => {
@@ -1769,7 +1833,7 @@ export function createFmDecodeRouter(options?: {
         `{"status":"running","progress":${JSON.stringify(job.progress)},"checkpointStage":${JSON.stringify(cpStage)},"checkpointPayload":`,
       );
 
-      const readStream = fs.createReadStream(cpPath, {
+      const readStream = createReadStream(cpPath, {
         highWaterMark: 64 * 1024,
       });
       res.on('close', () => {
