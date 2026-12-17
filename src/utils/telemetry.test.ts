@@ -7,6 +7,7 @@ import {
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
   initTelemetry,
+  installUsageSignalTelemetryBridge,
   normalizeEnvValue,
   resetTelemetryStateForTests,
   SENTRY_QUEUE_LIMIT,
@@ -17,6 +18,8 @@ import {
 import {
   resetUsageSignalStateForTests,
   setUsageSignalsEnabled,
+  trackFeatureOpen,
+  trackSectionView,
   USAGE_PREFERENCE_STORAGE_KEY,
   USAGE_QUEUE_LIMIT,
   type UsageStorage,
@@ -984,5 +987,53 @@ describe('telemetry', () => {
     assert.equal(scrubbed.request.url, 'https://hub.example.com/squad');
     assert.equal('headers' in scrubbed.request, false);
     assert.equal('cookies' in scrubbed.request, false);
+  });
+
+  test('R297: installUsageSignalTelemetryBridge buffers pre-init section_viewed and feature_opened events and flushes them in order on PostHog init', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const unregister = installUsageSignalTelemetryBridge();
+    // Calling twice stays idempotent
+    installUsageSignalTelemetryBridge();
+
+    trackSectionView('hub');
+    trackFeatureOpen('squad_view_import');
+    trackFeatureOpen('save_import', { transport: 'phone' });
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_bridge_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(captured.length, 3);
+    assert.equal(captured[0].event, 'section_viewed');
+    assert.equal(captured[0].properties?.section, 'hub');
+    assert.equal(typeof captured[0].properties?.app_version, 'string');
+    assert.equal(captured[1].event, 'feature_opened');
+    assert.equal(captured[1].properties?.feature, 'squad_view_import');
+    assert.equal(captured[2].event, 'feature_opened');
+    assert.equal(captured[2].properties?.feature, 'save_import');
+    assert.equal(captured[2].properties?.transport, 'phone');
+
+    unregister();
+    trackSectionView('squad');
+    assert.equal(captured.length, 3);
+  });
+
+  test('R297: usageSignals.ts does not import telemetry.ts and main.tsx installs the bridge inside activateHubRuntime', () => {
+    const usageSignalsSource = readFileSync(new URL('./usageSignals.ts', import.meta.url), 'utf8');
+    const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');
+
+    assert.doesNotMatch(usageSignalsSource, /from\s+['"]\.\/telemetry/);
+    assert.match(mainSource, /installUsageSignalTelemetryBridge\(\);/);
+    const topLevelBeforeRoot = mainSource.slice(0, mainSource.indexOf('function RootEntry'));
+    assert.doesNotMatch(topLevelBeforeRoot, /installUsageSignalTelemetryBridge\(\)/);
   });
 });

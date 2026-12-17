@@ -5,7 +5,7 @@ import App from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import { parseShareToken } from './hooks/useShareSummary.ts';
 import { installGlobalErrorReporting } from './utils/errorReport.ts';
-import { initClientTelemetry } from './utils/telemetry.ts';
+import { initClientTelemetry, installUsageSignalTelemetryBridge } from './utils/telemetry.ts';
 import { installUsageSignalLifecycle } from './utils/usageSignals.ts';
 import './index.css';
 
@@ -58,6 +58,7 @@ function activateHubRuntime(): void {
   if (hubRuntimeActivated) return;
   hubRuntimeActivated = true;
   installUsageSignalLifecycle();
+  installUsageSignalTelemetryBridge();
   scheduleDeferredClientTelemetry();
 }
 
