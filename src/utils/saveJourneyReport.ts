@@ -259,23 +259,19 @@ export function diffSaveHistoryPoints(
   contractChanges.sort((a, b) => Math.abs(b.wageDeltaPw) - Math.abs(a.wageDeltaPw));
 
   const fromAvgAbility =
-    previous.players.length > 0
+    prevPermanent.length > 0
       ? Number(
-          (
-            previous.players.reduce((sum, p) => sum + p.ability, 0) / previous.players.length
-          ).toFixed(2),
+          (prevPermanent.reduce((sum, p) => sum + p.ability, 0) / prevPermanent.length).toFixed(2),
         )
       : 0;
   const toAvgAbility =
-    current.players.length > 0
+    currPermanent.length > 0
       ? Number(
-          (current.players.reduce((sum, p) => sum + p.ability, 0) / current.players.length).toFixed(
-            2,
-          ),
+          (currPermanent.reduce((sum, p) => sum + p.ability, 0) / currPermanent.length).toFixed(2),
         )
       : 0;
-  const fromWageSubtotal = computeSquadWageSubtotal(previous.players.map((p) => p.wagePw));
-  const toWageSubtotal = computeSquadWageSubtotal(current.players.map((p) => p.wagePw));
+  const fromWageSubtotal = computeSquadWageSubtotal(prevPermanent.map((p) => p.wagePw));
+  const toWageSubtotal = computeSquadWageSubtotal(currPermanent.map((p) => p.wagePw));
   const fromTotalWagePw = fromWageSubtotal.knownWeekly;
   const toTotalWagePw = toWageSubtotal.knownWeekly;
   const fromClubWagePayrollWeekly =
@@ -294,16 +290,16 @@ export function diffSaveHistoryPoints(
   return {
     fromDate: previous.inGameDate,
     toDate: current.inGameDate,
-    totalTracked: current.players.length,
+    totalTracked: currPermanent.length,
     risers,
     fallers,
     newgens,
     departed,
     contractChanges,
     kpiDeltas: {
-      squadCountDelta: current.players.length - previous.players.length,
-      fromSquadCount: previous.players.length,
-      toSquadCount: current.players.length,
+      squadCountDelta: currPermanent.length - prevPermanent.length,
+      fromSquadCount: prevPermanent.length,
+      toSquadCount: currPermanent.length,
       avgAbilityDelta: Number((toAvgAbility - fromAvgAbility).toFixed(2)),
       fromAvgAbility,
       toAvgAbility,
@@ -350,70 +346,8 @@ export function buildDeepJourneyReport(
   const sameSeason =
     fromSeason === toSeason || fromSeason === 'Unknown Season' || toSeason === 'Unknown Season';
 
-  // Sanitize legacy cached snapshots where pre-season friendlies ("League / Cup") were dumped into Cup
-  // (e.g. 8 Cup GP with 5 losses — impossible in a single-elimination domestic cup).
-  const sanitizeCachedBreakdown = (
-    bd: CompetitionScopeBreakdown | null | undefined,
-  ): CompetitionScopeBreakdown | null => {
-    if (!bd) return null;
-    if (bd.cup.lost >= 2 && bd.cup.played >= 3) {
-      const mergedFriendlyPlayed = bd.friendly.played + bd.cup.played;
-      const mergedFriendlyWon = bd.friendly.won + bd.cup.won;
-      const mergedFriendlyDrawn = bd.friendly.drawn + bd.cup.drawn;
-      const mergedFriendlyLost = bd.friendly.lost + bd.cup.lost;
-      const mergedFriendlyGf = bd.friendly.goalsFor + bd.cup.goalsFor;
-      const mergedFriendlyGa = bd.friendly.goalsAgainst + bd.cup.goalsAgainst;
-      const mergedFriendlyXgCount = bd.friendly.xgMatchesCount + bd.cup.xgMatchesCount;
-      const mergedFriendlyXgFor =
-        mergedFriendlyXgCount > 0
-          ? Number(((bd.friendly.xgFor ?? 0) + (bd.cup.xgFor ?? 0)).toFixed(2))
-          : null;
-      const mergedFriendlyXgAgainst =
-        mergedFriendlyXgCount > 0
-          ? Number(((bd.friendly.xgAgainst ?? 0) + (bd.cup.xgAgainst ?? 0)).toFixed(2))
-          : null;
-      const mergedFriendlyXgDiff =
-        mergedFriendlyXgFor !== null && mergedFriendlyXgAgainst !== null
-          ? Number((mergedFriendlyXgFor - mergedFriendlyXgAgainst).toFixed(2))
-          : null;
-      return {
-        ...bd,
-        competitive: { ...bd.league },
-        cup: {
-          played: 0,
-          won: 0,
-          drawn: 0,
-          lost: 0,
-          goalsFor: 0,
-          goalsAgainst: 0,
-          points: 0,
-          xgMatchesCount: 0,
-          xgFor: null,
-          xgAgainst: null,
-          xgDiff: null,
-        },
-        friendly: {
-          played: mergedFriendlyPlayed,
-          won: mergedFriendlyWon,
-          drawn: mergedFriendlyDrawn,
-          lost: mergedFriendlyLost,
-          goalsFor: mergedFriendlyGf,
-          goalsAgainst: mergedFriendlyGa,
-          points: mergedFriendlyWon * 3 + mergedFriendlyDrawn,
-          xgMatchesCount: mergedFriendlyXgCount,
-          xgFor: mergedFriendlyXgFor,
-          xgAgainst: mergedFriendlyXgAgainst,
-          xgDiff: mergedFriendlyXgDiff,
-        },
-      };
-    }
-    return bd;
-  };
-
   // Resolve competition breakdowns: always prefer freshly classified liveMatches for active save so stale cache fixes automatically
-  const fromBreakdown: CompetitionScopeBreakdown | null = sanitizeCachedBreakdown(
-    previous.competitionBreakdown,
-  );
+  const fromBreakdown: CompetitionScopeBreakdown | null = previous.competitionBreakdown ?? null;
   const liveToBreakdown: CompetitionScopeBreakdown | null =
     Array.isArray(liveMatches) && liveMatches.length > 0
       ? summarizeMatchesByScope(liveMatches, toSeason !== 'Unknown Season' ? toSeason : undefined)
@@ -421,7 +355,7 @@ export function buildDeepJourneyReport(
   const toBreakdown: CompetitionScopeBreakdown | null =
     liveToBreakdown && liveToBreakdown.all.played > 0
       ? liveToBreakdown
-      : sanitizeCachedBreakdown(current.competitionBreakdown);
+      : (current.competitionBreakdown ?? null);
 
   // Build chronological timeline across all unique saves for this club
   const clubSnaps = allSnapshots
@@ -437,17 +371,18 @@ export function buildDeepJourneyReport(
     const snapBreakdown =
       s.cacheKey === current.cacheKey && toBreakdown
         ? toBreakdown
-        : sanitizeCachedBreakdown(s.competitionBreakdown);
-    const squadCount = s.players.length;
+        : (s.competitionBreakdown ?? null);
+    const permanentPlayers = s.players.filter((p) => !p.onTrial);
+    const squadCount = permanentPlayers.length;
     const avgAbility =
       squadCount > 0
-        ? Number((s.players.reduce((sum, p) => sum + p.ability, 0) / squadCount).toFixed(2))
+        ? Number((permanentPlayers.reduce((sum, p) => sum + p.ability, 0) / squadCount).toFixed(2))
         : 0;
     const avgAge =
       squadCount > 0
-        ? Number((s.players.reduce((sum, p) => sum + p.age, 0) / squadCount).toFixed(1))
+        ? Number((permanentPlayers.reduce((sum, p) => sum + p.age, 0) / squadCount).toFixed(1))
         : 0;
-    const totalWagePw = computeSquadWageSubtotal(s.players.map((p) => p.wagePw)).knownWeekly;
+    const totalWagePw = computeSquadWageSubtotal(permanentPlayers.map((p) => p.wagePw)).knownWeekly;
     const ppg =
       typeof s.played === 'number' && s.played > 0 && typeof s.points === 'number'
         ? Number((s.points / s.played).toFixed(2))

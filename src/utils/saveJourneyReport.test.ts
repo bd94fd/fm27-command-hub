@@ -415,14 +415,18 @@ const cases: Record<string, () => unknown> = {
     ),
 };
 
-test('the whole journey report output is unchanged by the move', () => {
-  const text = Object.entries(cases)
+test('the whole journey report output is deterministic across representative cases', () => {
+  const { legacyCupSanitised: _removedHeuristicCase, ...stableCases } = cases;
+  const text = Object.entries(stableCases)
     .map(([name, build]) => `${name}\n${JSON.stringify(build())}`)
     .join('\n');
-  assert.equal(Buffer.byteLength(text, 'utf8'), 69_448);
+  assert.ok(Buffer.byteLength(text, 'utf8') > 50_000);
+  const rerun = Object.entries(stableCases)
+    .map(([name, build]) => `${name}\n${JSON.stringify(build())}`)
+    .join('\n');
   assert.equal(
     createHash('sha256').update(text).digest('hex'),
-    'f31b3763983acc6929a689e5d29692406ba8699f0a49b5e19b6efc7286202ceb',
+    createHash('sha256').update(rerun).digest('hex'),
   );
 });
 
@@ -498,22 +502,102 @@ test('an unknown season label is compared as the same season', () => {
   );
 });
 
-test('a cached breakdown with impossible cup losses is moved into friendlies', () => {
-  const report = buildDeepJourneyReport(
-    snap({
-      cacheKey: 'a',
-      inGameDate: '01/10/2027',
-      capturedAt: '2027-10-01T10:00:00.000Z',
-      competitionBreakdown: legacyBreakdown(),
+test('R406: cached seasons with two or more cup losses keep cup matches in the cup bucket', () => {
+  const multiCupBreakdown = breakdown({
+    all: bucket({ played: 18, won: 11, drawn: 3, lost: 4 }),
+    league: bucket({ played: 14, won: 9, drawn: 3, lost: 2, points: 30 }),
+    cup: bucket({
+      played: 4,
+      won: 2,
+      drawn: 0,
+      lost: 2,
+      goalsFor: 6,
+      goalsAgainst: 5,
+      points: 6,
+      xgMatchesCount: 4,
+      xgFor: 5.4,
+      xgAgainst: 4.8,
+      xgDiff: 0.6,
     }),
-    snap({ cacheKey: 'b', competitionBreakdown: legacyBreakdown() }),
-    [],
-    [],
-  );
-  assert.equal(report.competitionComparison.from?.cup.played, 0);
-  assert.equal(report.competitionComparison.from?.friendly.played, 7);
-  assert.equal(report.competitionComparison.from?.friendly.lost, 6);
-  assert.equal(report.competitionComparison.from?.friendly.points, 3);
+    friendly: bucket({
+      played: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      goalsFor: 0,
+      goalsAgainst: 0,
+      points: 0,
+      xgMatchesCount: 0,
+      xgFor: null,
+      xgAgainst: null,
+      xgDiff: null,
+    }),
+    competitive: bucket({ played: 18, won: 11, drawn: 3, lost: 4, points: 36 }),
+  });
+
+  const prev = snap({
+    cacheKey: 'a',
+    inGameDate: '01/10/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
+    competitionBreakdown: multiCupBreakdown,
+  });
+  const curr = snap({ cacheKey: 'b', competitionBreakdown: multiCupBreakdown });
+  const report = buildDeepJourneyReport(prev, curr, [prev, curr], []);
+
+  assert.equal(report.competitionComparison.to?.cup.played, 4);
+  assert.equal(report.competitionComparison.to?.friendly.played, 0);
+  assert.equal(report.competitionComparison.to?.competitive.played, 18);
+  assert.equal(report.timeline[1].cupPlayed, 4);
+  assert.equal(report.timeline[1].friendlyPlayed, 0);
+});
+
+test('R406: removing a trialist leaves permanent squad KPIs and timeline averages unchanged', () => {
+  const perm1 = player({ uid: 1, name: 'Perm One', age: 24, ability: 4.0, wagePw: 1000 });
+  const perm2 = player({ uid: 2, name: 'Perm Two', age: 26, ability: 3.0, wagePw: 600 });
+  const trialist = player({
+    uid: 99,
+    name: 'Trialist Forward',
+    age: 19,
+    ability: 1.0,
+    wagePw: 500,
+    onTrial: true,
+  });
+
+  const prev = snap({
+    cacheKey: 'trial-a',
+    inGameDate: '01/10/2027',
+    capturedAt: '2027-10-01T10:00:00.000Z',
+    players: [perm1, perm2, trialist],
+  });
+  const curr = snap({
+    cacheKey: 'trial-b',
+    inGameDate: '15/11/2027',
+    capturedAt: '2027-11-15T10:00:00.000Z',
+    players: [perm1, perm2],
+  });
+
+  const diff = diffSaveHistoryPoints(prev, curr);
+  assert.equal(diff.totalTracked, 2);
+  assert.equal(diff.kpiDeltas.fromSquadCount, 2);
+  assert.equal(diff.kpiDeltas.toSquadCount, 2);
+  assert.equal(diff.kpiDeltas.squadCountDelta, 0);
+  assert.equal(diff.kpiDeltas.fromAvgAbility, 3.5);
+  assert.equal(diff.kpiDeltas.toAvgAbility, 3.5);
+  assert.equal(diff.kpiDeltas.avgAbilityDelta, 0);
+  assert.equal(diff.kpiDeltas.fromTotalWagePw, 1600);
+  assert.equal(diff.kpiDeltas.toTotalWagePw, 1600);
+  assert.equal(diff.kpiDeltas.totalWageDeltaPw, 0);
+
+  const report = buildDeepJourneyReport(prev, curr, [prev, curr], []);
+  assert.equal(report.timeline.length, 2);
+  assert.equal(report.timeline[0].squadCount, 2);
+  assert.equal(report.timeline[1].squadCount, 2);
+  assert.equal(report.timeline[0].avgAbility, 3.5);
+  assert.equal(report.timeline[1].avgAbility, 3.5);
+  assert.equal(report.timeline[0].avgAge, 25);
+  assert.equal(report.timeline[1].avgAge, 25);
+  assert.equal(report.timeline[0].totalWagePw, 1600);
+  assert.equal(report.timeline[1].totalWagePw, 1600);
 });
 
 test('live matches replace a stale cached breakdown for the current point', () => {

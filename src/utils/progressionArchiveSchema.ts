@@ -8,6 +8,8 @@
  * without pulling analysis engines or goalkeeper helpers into backup chunks.
  */
 
+import { parseFmDate } from './fmDate';
+
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
 
@@ -143,6 +145,16 @@ function normalizeMentoringGroups(raw: unknown): ProgressionMentoringGroupSnapsh
   return groups.length > 0 ? groups : undefined;
 }
 
+export function compareProgressionSnapshots(
+  a: Pick<ProgressionSnapshot, 'saveDate' | 'capturedAt'>,
+  b: Pick<ProgressionSnapshot, 'saveDate' | 'capturedAt'>,
+): number {
+  const da = parseFmDate(a.saveDate, { allowBareYear: false })?.getTime() ?? 0;
+  const db = parseFmDate(b.saveDate, { allowBareYear: false })?.getTime() ?? 0;
+  if (da !== db) return da - db;
+  return (a.capturedAt || '').localeCompare(b.capturedAt || '');
+}
+
 export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] {
   if (!Array.isArray(raw)) return [];
   const normalized: ProgressionSnapshot[] = [];
@@ -161,5 +173,6 @@ export function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[]
       ...(mentoringGroups ? { mentoringGroups } : {}),
     });
   }
+  normalized.sort(compareProgressionSnapshots);
   return normalized.slice(-MAX_PROGRESSION_SNAPSHOTS);
 }
