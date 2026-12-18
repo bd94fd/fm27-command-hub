@@ -24,6 +24,7 @@ import type {
   RecruitmentTarget,
 } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { StorageLike } from '../utils/browserStorage';
 import { mergeAnalystCitations } from '../utils/analystCitations';
 import type { PreFlightPayloadValidationResult } from '../utils/analystPayload';
 import type { AnalystChatResponse } from '../utils/analystResponse';
@@ -112,6 +113,7 @@ export interface AnalystDispatchOptions {
   reasoningMode: AnalystReasoningMode;
   recruitmentCases?: RecruitmentCase[];
   selectedSavedTacticIndex?: number;
+  sessionStorage?: StorageLike | null;
   setChatError: React.Dispatch<React.SetStateAction<string | null>>;
   setChatFallbackNotice: React.Dispatch<React.SetStateAction<string | null>>;
   setDismissedPreFlightSignature: React.Dispatch<React.SetStateAction<string | null>>;
@@ -166,6 +168,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
     reasoningMode,
     recruitmentCases,
     selectedSavedTacticIndex,
+    sessionStorage,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
@@ -348,7 +351,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       latestHydratedSave?.decodedPayload?.meta?.clubUid ?? null,
     );
     const priorTurnsForHistory =
-      targetClubKey === chatClubKeyRef.current ? turns : loadClubChatHistory(targetClubKey);
+      targetClubKey === chatClubKeyRef.current
+        ? turns
+        : loadClubChatHistory(targetClubKey, sessionStorage);
 
     const userTurn: ChatTurnPayload = {
       id: `user-${Date.now()}`,
@@ -393,6 +398,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         fallbackReason,
         attachedImageCount: imagesToSend.length,
         priorTurnsForHistory,
+        storage: sessionStorage,
       });
       const offlineTurn: ChatTurnPayload = {
         id: `assistant-offline-${Date.now()}`,
@@ -449,6 +455,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         applyToAnalystOnly,
         liveGovernance,
         liveLastMatchTactic,
+        storage: sessionStorage,
       };
       const liveAppContext = buildLiveTacticalAnalystContext(contextInput);
 

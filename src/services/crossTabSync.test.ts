@@ -19,6 +19,7 @@ import {
   FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   loadPersistedFmState,
+  loadPersistedFmStateFromIndexedDb,
   loadTrackedScoutTargets,
   migratePersistedState,
   readStoredCampaignRevision,
@@ -1655,6 +1656,159 @@ test('R469: storage event uses FM27_STORAGE_META_KEY fast path without parsing f
 
     unsubscribe();
   } finally {
+    env.restore();
+  }
+});
+
+test('R483: forceKeepLocal rewrites IndexedDB hydratedFmSave after external clear, after external import, and deletes it when kept local state has hydratedFmSave: null', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    const clubAHydrated = {
+      saveDateLabel: '18/12/2026',
+      updatedSquad: [{ id: 'p-a1', name: 'Club A Keeper' }],
+      decodedPayload: { meta: { clubName: 'Club Alpha' } },
+    } as unknown as PersistableSnapshot['hydratedFmSave'];
+
+    const clubBHydrated = {
+      saveDateLabel: '20/12/2026',
+      updatedSquad: [{ id: 'p-b1', name: 'Club B Striker' }],
+      decodedPayload: { meta: { clubName: 'Club Beta' } },
+    } as unknown as PersistableSnapshot['hydratedFmSave'];
+
+    // Seed Club Alpha in localStorage + IndexedDB
+    assert.equal(
+      await savePersistedFmState(
+        makeSnapshot({
+          clubName: 'Club Alpha',
+          nextFixture: 'vs Alpha Opponent',
+          hydratedFmSave: clubAHydrated,
+        }),
+      ),
+      true,
+    );
+
+    const conflictState: { current: SaveRevisionConflict | null } = { current: null };
+    const getConflict = () => conflictState.current;
+    let currentSnapshot = makeSnapshot({
+      clubName: 'Club Alpha',
+      nextFixture: 'vs Alpha Opponent',
+      hydratedFmSave: clubAHydrated,
+    });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({
+          clubName: saved.clubName,
+          nextFixture: saved.nextFixture,
+          hydratedFmSave: saved.hydratedFmSave,
+        });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: SaveRevisionConflict | null) => {
+        conflictState.current = c;
+      },
+    };
+
+    let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+
+    // Tab A makes a local edit keeping the same hydratedFmSave object reference
+    currentSnapshot = { ...currentSnapshot, nextFixture: 'vs Alpha Edited' };
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+
+    // Case 1: Another tab externally clears storage (both localStorage and IndexedDB)
+    env.localMap.clear();
+    env.idbStore.clear();
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      action: 'clear',
+      sourceTabId: 'tab-remote-clear',
+      syncedAt: '2026-12-18T10:00:00.000Z',
+    });
+    assert.equal(getConflict()?.reason, 'storage_cleared');
+
+    // User clicks Keep Local -> must rewrite FM27_HYDRATED_SAVE_KEY even though ref matches lastPersistedHydratedRef
+    assert.equal(await api.forceKeepLocal(), true);
+    assert.equal(getConflict(), null);
+    const reloadedAfterClear = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(reloadedAfterClear?.clubName, 'Club Alpha');
+    assert.equal(reloadedAfterClear?.nextFixture, 'vs Alpha Edited');
+    assert.equal(
+      (reloadedAfterClear?.hydratedFmSave?.decodedPayload as { meta?: { clubName?: string } })?.meta
+        ?.clubName,
+      'Club Alpha',
+      'forceKeepLocal after external clear must restore Club Alpha hydratedFmSave in IndexedDB',
+    );
+
+    // Case 2: Another tab imports Club Beta (overwriting IndexedDB FM27_HYDRATED_SAVE_KEY)
+    currentSnapshot = { ...currentSnapshot, nextFixture: 'vs Alpha Edited Again' };
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    const clubBRecord: FmHubPersistedState = {
+      ...makeSnapshot({
+        clubName: 'Club Beta',
+        nextFixture: 'vs Beta Opponent',
+        hydratedFmSave: null,
+      }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-18T10:05:00.000Z',
+      syncRevision: readStoredCampaignRevision().revision + 1,
+      localStorageCompacted: true,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(clubBRecord));
+    env.idbStore.set(FM27_STORAGE_KEY, { ...clubBRecord, localStorageCompacted: undefined });
+    env.idbStore.set(FM27_HYDRATED_SAVE_KEY, clubBHydrated);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: clubBRecord.syncRevision!,
+      sourceTabId: 'tab-remote-import',
+      syncedAt: clubBRecord.lastSyncedAt,
+    });
+    assert.equal(getConflict()?.reason, 'newer_revision');
+
+    // User clicks Keep Local -> must overwrite Club Beta's FM27_HYDRATED_SAVE_KEY with Club Alpha's
+    assert.equal(await api.forceKeepLocal(), true);
+    const reloadedAfterImport = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(reloadedAfterImport?.clubName, 'Club Alpha');
+    assert.equal(
+      (reloadedAfterImport?.hydratedFmSave?.decodedPayload as { meta?: { clubName?: string } })
+        ?.meta?.clubName,
+      'Club Alpha',
+      'forceKeepLocal after external import must overwrite other club hydratedFmSave in IndexedDB',
+    );
+
+    // Case 3: Local tab has hydratedFmSave: null, another tab wrote Club Beta's hydratedFmSave
+    currentSnapshot = makeSnapshot({
+      clubName: 'Manual Club',
+      nextFixture: 'vs Manual Opponent',
+      hydratedFmSave: null,
+    });
+    assert.equal(await savePersistedFmState(currentSnapshot, { force: true }), true);
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+
+    // Simulate another tab putting Club Beta's hydratedFmSave into IndexedDB while this tab's lastPersistedHydratedRef is null
+    env.idbStore.set(FM27_HYDRATED_SAVE_KEY, clubBHydrated);
+    env.localMap.set(
+      FM27_STORAGE_KEY,
+      JSON.stringify({
+        ...clubBRecord,
+        syncRevision: readStoredCampaignRevision().revision + 1,
+      }),
+    );
+    assert.equal(await api.forceKeepLocal(), true);
+    assert.equal(
+      env.idbStore.has(FM27_HYDRATED_SAVE_KEY),
+      false,
+      'forceKeepLocal with hydratedFmSave: null must delete FM27_HYDRATED_SAVE_KEY from IndexedDB',
+    );
+    const reloadedNullHydrated = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(reloadedNullHydrated?.clubName, 'Manual Club');
+    assert.equal(reloadedNullHydrated?.hydratedFmSave, null);
+  } finally {
+    harness.unmount();
     env.restore();
   }
 });

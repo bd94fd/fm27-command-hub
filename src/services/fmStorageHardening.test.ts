@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearPersistedFmState,
+  clearPersistedFmStateFromIndexedDb,
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
   FM27_TRACKED_TARGETS_KEY,
@@ -3140,6 +3141,367 @@ test('R427: core persist failure runs rollbackCoreState and restores both FM27_S
     failIncomingCoreWrite = false;
     console.warn = originalWarn;
     await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R483: synchronous indexedDB.open throw avoids TDZ ReferenceError, resolves drain() waiters, and falls back to localStorage', async () => {
+  const storageMap = new Map<string, string>();
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    },
+    indexedDB: {
+      open: () => {
+        const err = new Error('Blocked by browser privacy settings');
+        err.name = 'SecurityError';
+        throw err;
+      },
+    },
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const saved = await savePersistedFmState({
+      saveDate: '18/12/2026',
+      nextFixture: 'vs Privacy Mode',
+      leagueStandingSub: '#2',
+      wageSpend: '£12K',
+      balance: '£600K',
+      clubName: 'Fallback FC',
+      players: [{ id: 'p1', name: 'Keeper' }] as never,
+      matches: [],
+      hydratedFmSave: {
+        saveDateLabel: '18/12/2026',
+        updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+        updatedMatches: [],
+        updatedStaff: [],
+        recruitmentTargets: [],
+        analystPromptContext: 'context',
+        decodedPayload: { meta: { clubName: 'Fallback FC' } },
+      } as never,
+    });
+    assert.equal(saved, true, 'savePersistedFmState must resolve via localStorage fallback');
+    const loaded = loadPersistedFmState();
+    assert.equal(loaded?.clubName, 'Fallback FC');
+    assert.equal(
+      (loaded?.hydratedFmSave?.decodedPayload as { meta?: { clubName?: string } })?.meta?.clubName,
+      'Fallback FC',
+    );
+  } finally {
+    console.warn = originalWarn;
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R483: InvalidStateError on closed IndexedDB handle evicts, reopens once, and succeeds across save, load, and clear', async () => {
+  const storageMap = new Map<string, string>();
+  const hubStore = new Map<string, unknown>();
+  let openCount = 0;
+  let throwInvalidStateOnNextTx = false;
+
+  const mockIndexedDb = {
+    open: () => {
+      openCount += 1;
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            if (throwInvalidStateOnNextTx) {
+              throwInvalidStateOnNextTx = false;
+              const err = new Error('The database connection is closing.');
+              err.name = 'InvalidStateError';
+              throw err;
+            }
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  hubStore.set(key, val);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = hubStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  hubStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  try {
+    // 1. Save hits InvalidStateError -> reopens once and succeeds
+    throwInvalidStateOnNextTx = true;
+    const saved = await savePersistedFmState({
+      saveDate: '18/12/2026',
+      nextFixture: 'vs Retry FC',
+      leagueStandingSub: '#1',
+      wageSpend: '£10K',
+      balance: '£500K',
+      clubName: 'Retry FC',
+      players: [],
+      matches: [],
+      hydratedFmSave: null,
+    });
+    assert.equal(saved, true);
+    assert.equal(
+      openCount,
+      2,
+      'save should open initial handle then reopen once after InvalidStateError',
+    );
+
+    // 2. Load hits InvalidStateError -> reopens once and succeeds
+    throwInvalidStateOnNextTx = true;
+    const loaded = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(loaded?.clubName, 'Retry FC');
+    assert.equal(openCount, 3, 'load should reopen once after InvalidStateError');
+
+    // 3. Clear hits InvalidStateError -> reopens once and deletes keys
+    throwInvalidStateOnNextTx = true;
+    await clearPersistedFmStateFromIndexedDb();
+    assert.equal(openCount, 4, 'clear should reopen once after InvalidStateError');
+    assert.equal(hubStore.size, 0, 'clear retry must remove IndexedDB records');
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R483: onblocked followed by late onsuccess resolves null and closes the late handle', async () => {
+  const storageMap = new Map<string, string>();
+  let lateCloseCount = 0;
+  let triggerLateSuccess: (() => void) | null = null;
+
+  const mockIndexedDb = {
+    open: () => {
+      const lateDb = {
+        objectStoreNames: { contains: () => true },
+        close: () => {
+          lateCloseCount += 1;
+        },
+        transaction: () => {
+          throw new Error('should not be used');
+        },
+      };
+      const req: Record<string, unknown> = { result: lateDb };
+      queueMicrotask(() => {
+        if (typeof req.onblocked === 'function') (req.onblocked as () => void)();
+        triggerLateSuccess = () => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        };
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  try {
+    const loaded = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(loaded, null, 'blocked open must resolve null');
+    assert.ok(triggerLateSuccess, 'late onsuccess callback should be captured');
+    (triggerLateSuccess as () => void)();
+    assert.equal(lateCloseCount, 1, 'late onsuccess after onblocked must close the leaked handle');
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R483: latest-wins queue coalescing preserves forceHydratedWrite and failed forced tx resets lastPersistedHydratedRef', async () => {
+  const storageMap = new Map<string, string>();
+  const hubStore = new Map<string, unknown>();
+  let releaseFirstTx: (() => void) | null = null;
+  let holdFirstTx = false;
+  let abortNextTx = false;
+  let hydratedPutCount = 0;
+
+  const mockIndexedDb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const staged: Array<[string, unknown]> = [];
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  staged.push([key, val]);
+                  if (staged.length === 1) {
+                    const finishTx = () => {
+                      if (abortNextTx) {
+                        abortNextTx = false;
+                        if (typeof tx.onabort === 'function') (tx.onabort as () => void)();
+                        return;
+                      }
+                      for (const [k, v] of staged) {
+                        if (k === FM27_HYDRATED_SAVE_KEY) hydratedPutCount += 1;
+                        hubStore.set(k, v);
+                      }
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    };
+                    if (holdFirstTx) {
+                      holdFirstTx = false;
+                      releaseFirstTx = finishTx;
+                    } else {
+                      queueMicrotask(finishTx);
+                    }
+                  }
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = hubStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  hubStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => storageMap.get(k) ?? null,
+      setItem: (k: string, v: string) => storageMap.set(k, v),
+      removeItem: (k: string) => storageMap.delete(k),
+      clear: () => storageMap.clear(),
+    },
+    indexedDB: mockIndexedDb,
+  };
+
+  try {
+    const sharedHydrated = {
+      saveDateLabel: '18/12/2026',
+      updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+      decodedPayload: { meta: { clubName: 'Coalesce FC' } },
+    } as never;
+
+    const baseState = {
+      saveDate: '18/12/2026',
+      nextFixture: 'vs One',
+      leagueStandingSub: '#1',
+      wageSpend: '£10K',
+      balance: '£500K',
+      clubName: 'Coalesce FC',
+      players: [{ id: 'p1', name: 'Keeper' }] as never,
+      matches: [],
+      hydratedFmSave: sharedHydrated,
+    };
+
+    // Initial write populates lastPersistedHydratedRef = sharedHydrated
+    assert.equal(await savePersistedFmState(baseState), true);
+    assert.equal(hydratedPutCount, 1);
+
+    // Hold an in-flight write, then enqueue a forced write followed by a non-forced write
+    holdFirstTx = true;
+    const p1 = savePersistedFmState({ ...baseState, nextFixture: 'vs InFlight' });
+    await new Promise((r) => setTimeout(r, 10));
+    const p2 = savePersistedFmState({ ...baseState, nextFixture: 'vs Forced' }, { force: true });
+    const p3 = savePersistedFmState({ ...baseState, nextFixture: 'vs TrailingAutosave' });
+    assert.ok(releaseFirstTx);
+    (releaseFirstTx as () => void)();
+    releaseFirstTx = null;
+    await Promise.all([p1, p2, p3]);
+    assert.equal(
+      hydratedPutCount,
+      2,
+      'coalesced trailing autosave must preserve forceHydratedWrite=true from superseded forced write',
+    );
+
+    // Forced write whose IndexedDB transaction aborts must reset lastPersistedHydratedRef so next non-forced write retries
+    abortNextTx = true;
+    await savePersistedFmState({ ...baseState, nextFixture: 'vs AbortedForce' }, { force: true });
+    assert.equal(hydratedPutCount, 2);
+
+    assert.equal(
+      await savePersistedFmState({ ...baseState, nextFixture: 'vs RecoveryAfterAbort' }),
+      true,
+    );
+    assert.equal(
+      hydratedPutCount,
+      3,
+      'next write after failed forced tx must rewrite FM27_HYDRATED_SAVE_KEY',
+    );
+  } finally {
     if (prevWindow === undefined) {
       delete (globalThis as unknown as { window?: unknown }).window;
     } else {

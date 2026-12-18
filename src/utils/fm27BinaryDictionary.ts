@@ -455,6 +455,7 @@ export function upsertTeamInstructionMapping(
     label: string;
     provenance?: DictionaryProvenance;
   },
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   if (!Number.isInteger(params.byteIndex) || params.byteIndex < 0 || params.byteIndex > 18) {
     return dict;
@@ -474,13 +475,16 @@ export function upsertTeamInstructionMapping(
     provenance: params.provenance ?? 'diff_calibrated',
     updatedAtIso: new Date().toISOString(),
   };
-  return saveFm27BinaryDictionary({
-    ...dict,
-    teamInstructionMappings: {
-      ...dict.teamInstructionMappings,
-      [key]: entry,
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      teamInstructionMappings: {
+        ...dict.teamInstructionMappings,
+        [key]: entry,
+      },
     },
-  });
+    storage,
+  );
 }
 
 export function upsertStyleCodeMapping(
@@ -488,21 +492,25 @@ export function upsertStyleCodeMapping(
   styleCode: number,
   styleName: string,
   provenance: DictionaryProvenance = 'user_confirmed',
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   if (!Number.isFinite(styleCode) || !styleName.trim()) return dict;
   const key = String(Math.trunc(styleCode));
-  return saveFm27BinaryDictionary({
-    ...dict,
-    styleCodeMappings: {
-      ...dict.styleCodeMappings,
-      [key]: {
-        styleCode: Math.trunc(styleCode),
-        styleName: styleName.trim(),
-        provenance,
-        updatedAtIso: new Date().toISOString(),
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      styleCodeMappings: {
+        ...dict.styleCodeMappings,
+        [key]: {
+          styleCode: Math.trunc(styleCode),
+          styleName: styleName.trim(),
+          provenance,
+          updatedAtIso: new Date().toISOString(),
+        },
       },
     },
-  });
+    storage,
+  );
 }
 
 export function upsertPlayerInstructionMapping(
@@ -513,23 +521,27 @@ export function upsertPlayerInstructionMapping(
     label: string;
     provenance?: DictionaryProvenance;
   },
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   if (!params.unitSignature.trim() || !params.label.trim()) return dict;
   const key = `${params.phase}::${params.unitSignature.trim().toLowerCase()}`;
-  return saveFm27BinaryDictionary({
-    ...dict,
-    playerInstructionMappings: {
-      ...dict.playerInstructionMappings,
-      [key]: {
-        key,
-        phase: params.phase,
-        unitSignature: params.unitSignature.trim().toLowerCase(),
-        label: params.label.trim(),
-        provenance: params.provenance ?? 'diff_calibrated',
-        updatedAtIso: new Date().toISOString(),
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      playerInstructionMappings: {
+        ...dict.playerInstructionMappings,
+        [key]: {
+          key,
+          phase: params.phase,
+          unitSignature: params.unitSignature.trim().toLowerCase(),
+          label: params.label.trim(),
+          provenance: params.provenance ?? 'diff_calibrated',
+          updatedAtIso: new Date().toISOString(),
+        },
       },
     },
-  });
+    storage,
+  );
 }
 
 export function upsertGovernanceOffsetRule(
@@ -543,25 +555,29 @@ export function upsertGovernanceOffsetRule(
     provenance?: DictionaryProvenance;
     notes?: string;
   },
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   const id = `${params.targetField}::${params.section}::${params.anchorLabel}::+${params.relOffset}`;
-  return saveFm27BinaryDictionary({
-    ...dict,
-    governanceOffsetRules: {
-      ...dict.governanceOffsetRules,
-      [id]: {
-        id,
-        targetField: params.targetField,
-        section: params.section,
-        anchorLabel: params.anchorLabel,
-        relOffset: params.relOffset,
-        encoding: params.encoding,
-        provenance: params.provenance ?? 'diff_calibrated',
-        updatedAtIso: new Date().toISOString(),
-        notes: params.notes,
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      governanceOffsetRules: {
+        ...dict.governanceOffsetRules,
+        [id]: {
+          id,
+          targetField: params.targetField,
+          section: params.section,
+          anchorLabel: params.anchorLabel,
+          relOffset: params.relOffset,
+          encoding: params.encoding,
+          provenance: params.provenance ?? 'diff_calibrated',
+          updatedAtIso: new Date().toISOString(),
+          notes: params.notes,
+        },
       },
     },
-  });
+    storage,
+  );
 }
 
 export function deleteDictionaryRule(
@@ -573,13 +589,17 @@ export function deleteDictionaryRule(
     | 'playerInstructionMappings'
     | 'governanceOffsetRules',
   key: string,
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   const cloneTable = { ...dict[table] };
   delete (cloneTable as Record<string, unknown>)[key];
-  return saveFm27BinaryDictionary({
-    ...dict,
-    [table]: cloneTable,
-  });
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      [table]: cloneTable,
+    },
+    storage,
+  );
 }
 
 // ── Deterministic Binary Decoders ────────────────────────────────────────────
@@ -1317,6 +1337,7 @@ export function applyDictionaryMerge(
   current: Fm27BinaryDictionary,
   incoming: Fm27BinaryDictionary,
   overwriteConflicts = false,
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   const normalizedCurrent = normalizeFm27BinaryDictionary(current, {
     fallbackFmBuild: current.fmBuild || VERIFIED_FM27_PATCH,
@@ -1343,28 +1364,31 @@ export function applyDictionaryMerge(
     return out;
   };
 
-  return saveFm27BinaryDictionary({
-    schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
-    fmBuild: normalizedCurrent.fmBuild || normalizedIncoming.fmBuild,
-    updatedAtIso: new Date().toISOString(),
-    roleMappings: mergeRecord(normalizedCurrent.roleMappings, normalizedIncoming.roleMappings),
-    teamInstructionMappings: mergeRecord(
-      normalizedCurrent.teamInstructionMappings,
-      normalizedIncoming.teamInstructionMappings,
-    ),
-    styleCodeMappings: mergeRecord(
-      normalizedCurrent.styleCodeMappings,
-      normalizedIncoming.styleCodeMappings,
-    ),
-    playerInstructionMappings: mergeRecord(
-      normalizedCurrent.playerInstructionMappings,
-      normalizedIncoming.playerInstructionMappings,
-    ),
-    governanceOffsetRules: mergeRecord(
-      normalizedCurrent.governanceOffsetRules,
-      normalizedIncoming.governanceOffsetRules,
-    ),
-  });
+  return saveFm27BinaryDictionary(
+    {
+      schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
+      fmBuild: normalizedCurrent.fmBuild || normalizedIncoming.fmBuild,
+      updatedAtIso: new Date().toISOString(),
+      roleMappings: mergeRecord(normalizedCurrent.roleMappings, normalizedIncoming.roleMappings),
+      teamInstructionMappings: mergeRecord(
+        normalizedCurrent.teamInstructionMappings,
+        normalizedIncoming.teamInstructionMappings,
+      ),
+      styleCodeMappings: mergeRecord(
+        normalizedCurrent.styleCodeMappings,
+        normalizedIncoming.styleCodeMappings,
+      ),
+      playerInstructionMappings: mergeRecord(
+        normalizedCurrent.playerInstructionMappings,
+        normalizedIncoming.playerInstructionMappings,
+      ),
+      governanceOffsetRules: mergeRecord(
+        normalizedCurrent.governanceOffsetRules,
+        normalizedIncoming.governanceOffsetRules,
+      ),
+    },
+    storage,
+  );
 }
 
 /**

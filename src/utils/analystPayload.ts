@@ -386,11 +386,11 @@ export function diagnoseTacticalAnalystPayload(
   }
 
   // 5. Board Promises & Governance Audit
-  const liveDict = loadFm27BinaryDictionary();
+  const liveDict = loadFm27BinaryDictionary(state.storage);
   const gov =
     state.liveGovernance ??
     (decoded
-      ? buildClubGovernanceState(decoded, state.players, liveDict)
+      ? buildClubGovernanceState(decoded, state.players, liveDict, state.storage)
       : (state.hydratedFmSave?.governance ?? null));
   const governanceSectionPresent = liveAppContext.includes(
     '=== CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES ===',

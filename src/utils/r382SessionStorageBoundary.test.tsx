@@ -34,6 +34,32 @@ import { AutoSyncWorkspace } from '../components/AutoSyncWorkspace';
 import { LastMatchTacticBlueprintCard } from '../components/LastMatchTacticBlueprintCard';
 import { ShortlistView } from '../components/recruitment/ShortlistView';
 import { EngineTab } from '../components/player-detail/EngineTab';
+import { SaveSnapshotDiffPanel } from '../components/SaveSnapshotDiffPanel';
+import { Fm27BinaryCalibrationLab } from '../components/Fm27BinaryCalibrationLab';
+import { CalibrationGovernanceTab } from '../components/calibration/CalibrationGovernanceTab';
+import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
+import {
+  SNAPSHOT_HISTORY_STORE,
+  SAVE_CACHE_STORE,
+  listSaveHistoryPoints,
+  putSaveHistoryPoint,
+  type SaveHistoryPoint,
+} from '../services/saveCache';
+import {
+  DEFAULT_CLUB_DNA_WEIGHTS,
+  DNA_STORAGE_KEY,
+  loadPersistedClubDnaWeights,
+} from './clubDnaEngine';
+import { DECODE_TARGET_STORAGE_KEY } from './decodeTarget';
+import {
+  buildClubGovernanceState,
+  buildLastMatchTacticBlueprint,
+} from './clubGovernanceAndTactics';
+import { resolveSlotDualPhaseRoles } from './fm27TacticRoleInference';
+import { buildLiveTacticalAnalystContext } from './tacticalAnalystContext';
+import { diagnoseTacticalAnalystPayload } from './analystPayload';
+import { buildOfflineTacticalBriefing } from './offlineBriefingEngine';
+import type { HydratedSaveState } from './fmSaveHydrator';
 import { analyzePlayerCard } from './playerCardAnalysis';
 import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import { PLAN_STORAGE_KEY, loadPlanMoves, savePlanMoves } from '../services/transferPlan';
@@ -83,8 +109,16 @@ import {
 } from './fm27TacticRoleInference';
 import {
   FM27_DICTIONARY_STORAGE_KEY,
+  applyDictionaryMerge,
+  deleteDictionaryRule,
   loadFm27BinaryDictionary,
+  resetFm27BinaryDictionary,
   saveFm27BinaryDictionary,
+  upsertGovernanceOffsetRule,
+  upsertPlayerInstructionMapping,
+  upsertRoleDictionaryMapping,
+  upsertStyleCodeMapping,
+  upsertTeamInstructionMapping,
 } from './fm27BinaryDictionary';
 import type { PlayerRecord } from '../types/fm27';
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
@@ -1657,5 +1691,761 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     assert.ok(view.getAllByText(/01 Sep/).length > 0);
     assert.ok(view.getAllByText(/01 Dec/).length > 0);
     assert.ok(view.getAllByText(/2026-12-01/).length > 0);
+  });
+
+  test('R486: snapshot history adapter and SaveSnapshotDiffPanel isolate Demo Mode snapshots from real IndexedDB', async () => {
+    const stores = new Map<string, Map<string, unknown>>([
+      [SAVE_CACHE_STORE, new Map()],
+      [SNAPSHOT_HISTORY_STORE, new Map()],
+    ]);
+
+    function makeReq<T>(fn: () => T): IDBRequest<T> {
+      const req = {
+        result: undefined as unknown as T,
+        error: null as DOMException | null,
+        onsuccess: null as ((ev: Event) => void) | null,
+        onerror: null as ((ev: Event) => void) | null,
+      };
+      queueMicrotask(() => {
+        try {
+          req.result = fn();
+          req.onsuccess?.({ target: req } as unknown as Event);
+        } catch (err) {
+          req.error = err as DOMException;
+          req.onerror?.({ target: req } as unknown as Event);
+        }
+      });
+      return req as unknown as IDBRequest<T>;
+    }
+
+    const fakeDb = {
+      objectStoreNames: { contains: (name: string) => stores.has(name) },
+      close: () => {},
+      onversionchange: null as (() => void) | null,
+      transaction: (storeNames: string | string[]) => {
+        const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+        const tx = {
+          oncomplete: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onabort: null as (() => void) | null,
+          error: null as DOMException | null,
+          objectStore: (name: string) => {
+            if (!stores.has(name)) stores.set(name, new Map());
+            const map = stores.get(name)!;
+            return {
+              getAll: () => makeReq(() => Array.from(map.values())),
+              get: (key: string) => makeReq(() => map.get(key)),
+              put: (val: Record<string, unknown>, explicitKey?: string) => {
+                const key = explicitKey ?? String(val.cacheKey ?? val.key ?? '');
+                map.set(key, val);
+                return makeReq(() => key);
+              },
+              delete: (key: string) => {
+                map.delete(key);
+                return makeReq(() => undefined);
+              },
+              clear: () => {
+                map.clear();
+                return makeReq(() => undefined);
+              },
+            };
+          },
+        };
+        void names;
+        queueMicrotask(() => {
+          queueMicrotask(() => {
+            tx.oncomplete?.();
+          });
+        });
+        return tx;
+      },
+    };
+
+    const fakeIndexedDb = {
+      open: () => {
+        const req = {
+          result: fakeDb,
+          error: null as DOMException | null,
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          onupgradeneeded: null as (() => void) | null,
+        };
+        queueMicrotask(() => {
+          req.onsuccess?.();
+        });
+        return req;
+      },
+    };
+
+    const originalIndexedDb = (globalThis as Record<string, unknown>).indexedDB;
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: fakeIndexedDb,
+    });
+
+    const makeSnapshot = (
+      cacheKey: string,
+      clubName: string,
+      inGameDate: string,
+      capturedAt: string,
+    ): SaveHistoryPoint => ({
+      cacheKey,
+      saveName: `${clubName}.fm`,
+      clubName,
+      inGameDate,
+      capturedAt,
+      leaguePosition: 3,
+      points: 30,
+      played: 15,
+      balanceNum: 5_000_000,
+      wagePayrollWeekly: 120_000,
+      players: [
+        {
+          uid: 1,
+          name: `${clubName} Captain`,
+          position: 'MC',
+          age: 25,
+          ability: 3.5,
+          potential: 4.0,
+          marketValue: 500_000,
+          wagePw: 5000,
+          rating: 7.2,
+          goals: 3,
+          assists: 4,
+          minutes: 900,
+          expires: '30/06/2028',
+        },
+      ],
+    });
+
+    try {
+      const realSnap1 = makeSnapshot(
+        'real-snap-1',
+        'Real United',
+        '01/09/2026',
+        '2026-09-01T10:00:00.000Z',
+      );
+      const realSnap2 = makeSnapshot(
+        'real-snap-2',
+        'Real United',
+        '01/11/2026',
+        '2026-11-01T10:00:00.000Z',
+      );
+      assert.equal(await putSaveHistoryPoint(realSnap1), true);
+      assert.equal(await putSaveHistoryPoint(realSnap2), true);
+      assert.equal((await listSaveHistoryPoints()).length, 2);
+
+      const demoStorage = createMemoryStorage();
+      const demoAdapter = createSnapshotHistoryStorageAdapter({
+        isDemoMode: true,
+        storage: demoStorage,
+        sessionResetNonce: 1,
+      });
+
+      // Demo adapter starts empty and does not expose real IndexedDB snapshots
+      assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 0);
+
+      // Putting, deleting, and clearing via demo adapter never touches real IndexedDB
+      const demoSnap1 = makeSnapshot(
+        'demo-snap-1',
+        'FC Northbridge',
+        '01/10/2026',
+        '2026-10-01T10:00:00.000Z',
+      );
+      const demoSnap2 = makeSnapshot(
+        'demo-snap-2',
+        'FC Northbridge',
+        '01/12/2026',
+        '2026-12-01T10:00:00.000Z',
+      );
+      assert.equal(await demoAdapter.putSaveHistoryPoint(demoSnap1), true);
+      assert.equal(await demoAdapter.putSaveHistoryPoint(demoSnap2), true);
+      assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 2);
+      assert.equal(await demoAdapter.deleteSaveHistoryPoint('demo-snap-1'), true);
+      assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 1);
+
+      // Bumping sessionResetNonce isolates into a fresh ephemeral bucket
+      const demoAdapterNonce2 = createSnapshotHistoryStorageAdapter({
+        isDemoMode: true,
+        storage: demoStorage,
+        sessionResetNonce: 2,
+      });
+      assert.equal((await demoAdapterNonce2.listSaveHistoryPoints()).length, 0);
+
+      // Render SaveSnapshotDiffPanel in Demo Mode with seeded demo snapshots
+      const realStorage = resolveBrowserStorage();
+      const view = render(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider
+            isDemoMode={true}
+            clubKey="club:fc-northbridge"
+            sessionResetNonce={1}
+            storage={demoStorage}
+          >
+            <SaveSnapshotDiffPanel refreshToken="t1" />
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      // Wait for async loadSnapshots
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      // Real snapshots must not appear in Demo Mode
+      assert.equal(view.queryByText(/Real United/), null);
+      assert.ok(view.getAllByText(/01\/12\/2026/).length > 0);
+
+      // Clear Snapshots in Demo Mode must leave real IndexedDB snapshots intact
+      const clearBtn = view.getByRole('button', { name: /Clear Snapshots/i });
+      fireEvent.click(clearBtn);
+      const confirmBtn = view.getByRole('button', { name: /Tap Again to Clear All/i });
+      await act(async () => {
+        fireEvent.click(confirmBtn);
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      assert.equal((await demoAdapter.listSaveHistoryPoints()).length, 0);
+      assert.equal((await listSaveHistoryPoints()).length, 2);
+
+      // Exiting Demo Mode restores real IndexedDB snapshots
+      view.rerender(
+        <CurrencyProvider currencySymbol="£">
+          <WorkspaceSessionProvider
+            isDemoMode={false}
+            clubKey="club:real-united"
+            sessionResetNonce={2}
+            storage={realStorage}
+          >
+            <SaveSnapshotDiffPanel refreshToken="t2" />
+          </WorkspaceSessionProvider>
+        </CurrencyProvider>,
+      );
+
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+
+      assert.ok(view.getAllByText(/01\/11\/2026/).length > 0);
+      assert.ok(view.getAllByText(/01\/09\/2026/).length > 0);
+      assert.equal((await listSaveHistoryPoints()).length, 2);
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        writable: true,
+        value: originalIndexedDb,
+      });
+    }
+  });
+
+  test('R486: Fm27BinaryCalibrationLab and CalibrationGovernanceTab isolate dictionary mutators and resets in Demo Mode with zero cross-tab broadcasts', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+
+    let realDict = resetFm27BinaryDictionary('27.2.1', realStorage);
+    realDict = upsertRoleDictionaryMapping(
+      realDict,
+      {
+        positionCode: 'GK',
+        phase: 'ip',
+        roleBits: '101101',
+        roleName: 'Real Sweeper Keeper',
+      },
+      realStorage,
+    );
+    realDict = upsertStyleCodeMapping(
+      realDict,
+      77,
+      'Real Vertical Tiki-Taka',
+      'user_confirmed',
+      realStorage,
+    );
+    const preDemoDictRaw = realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
+
+    const broadcasts: CrossTabSyncMessage[] = [];
+    const unsub = subscribeAllCrossTabStores((msg) => broadcasts.push(msg));
+    let postedMessages = 0;
+    const OriginalBC = globalThis.window.BroadcastChannel;
+    class SpyBroadcastChannel {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      postMessage(): void {
+        postedMessages += 1;
+      }
+      close(): void {}
+    }
+    Object.defineProperty(globalThis.window, 'BroadcastChannel', {
+      configurable: true,
+      value: SpyBroadcastChannel,
+    });
+
+    try {
+      const demoStorage = createMemoryStorage();
+
+      // Unit-level verification of all mutators with demoStorage
+      let demoDict = loadFm27BinaryDictionary(demoStorage);
+      assert.equal(Object.keys(demoDict.roleMappings).length, 0);
+
+      demoDict = upsertTeamInstructionMapping(
+        demoDict,
+        {
+          byteIndex: 2,
+          matchType: 'exact_value',
+          matchValue: 5,
+          phase: 'in_possession',
+          category: 'Tempo',
+          label: 'Demo Higher Tempo',
+        },
+        demoStorage,
+      );
+      demoDict = upsertStyleCodeMapping(
+        demoDict,
+        77,
+        'Demo Gegenpress',
+        'user_confirmed',
+        demoStorage,
+      );
+      demoDict = upsertPlayerInstructionMapping(
+        demoDict,
+        { phase: 'ip', unitSignature: 'demo-unit-1', label: 'Demo Shoot More' },
+        demoStorage,
+      );
+      demoDict = upsertGovernanceOffsetRule(
+        demoDict,
+        {
+          targetField: 'board_confidence',
+          section: 'club',
+          anchorLabel: 'board',
+          relOffset: 4,
+          encoding: 'u8_percent_0_100',
+        },
+        demoStorage,
+      );
+      demoDict = applyDictionaryMerge(demoDict, demoDict, false, demoStorage);
+      demoDict = deleteDictionaryRule(demoDict, 'teamInstructionMappings', 'ti_2_5', demoStorage);
+      assert.equal(
+        loadFm27BinaryDictionary(demoStorage).styleCodeMappings['77']?.styleName,
+        'Demo Gegenpress',
+      );
+
+      // Component-level verification: Fm27BinaryCalibrationLab + CalibrationGovernanceTab in Demo Mode
+      let dictChangedCalls = 0;
+      const decodedPayload = {
+        meta: {
+          clubName: 'FC Northbridge',
+          managerName: 'Coach',
+          gameDateDmy: '01/10/2026',
+          build: '27.2.1',
+          saveName: 'demo.fm',
+        },
+        tactics: [
+          {
+            index: 0,
+            name: '4-3-3 Demo',
+            inPossessionFormation: '4-3-3 DM Wide',
+            outOfPossessionFormation: '4-4-2',
+            mentality: 'Positive',
+            styleName: 'Control Possession',
+            teamInstructions: { styleCode: 77, rawTeamInstructionBytes: [0, 0, 5] },
+            slots: [
+              {
+                slotIndex: 0,
+                position: 'GK',
+                outOfPossessionPosition: 'GK',
+                ipRole: 'Goalkeeper',
+                oopRole: 'Goalkeeper',
+                ipRoleBits: '101101',
+              },
+            ],
+          },
+        ],
+      } as unknown as DecodedFmSavePayload;
+
+      const labView = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+          storage={demoStorage}
+        >
+          <Fm27BinaryCalibrationLab
+            isOpen={true}
+            initialTab="instructions"
+            decodedPayload={decodedPayload}
+            players={[]}
+            onClose={() => {}}
+            onDictionaryChanged={() => {
+              dictChangedCalls += 1;
+            }}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      // Update styleCode mapping in Demo Mode
+      const styleSelect = labView.getByLabelText('Map tactical preset styleCode');
+      fireEvent.change(styleSelect, { target: { value: 'Tiki-Taka' } });
+      assert.equal(dictChangedCalls, 1);
+      assert.equal(
+        loadFm27BinaryDictionary(demoStorage).styleCodeMappings['77']?.styleName,
+        'Tiki-Taka',
+      );
+      assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
+      labView.unmount();
+
+      // Reset dictionary in CalibrationGovernanceTab during Demo Mode
+      let resetNotified = false;
+      const govTabView = render(
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+          storage={demoStorage}
+        >
+          <CalibrationGovernanceTab
+            decodedPayload={decodedPayload}
+            dict={loadFm27BinaryDictionary(demoStorage)}
+            patchCompat={null}
+            handoffVerdict={{ headline: 'OK', detail: 'OK' }}
+            buildProfile={null}
+            priorBuildRuns={0}
+            mappingCounts={{
+              roles: 0,
+              teamInstructions: 0,
+              styleCodes: 1,
+              playerInstructions: 0,
+              governanceRules: 0,
+              total: 1,
+            }}
+            jsonFileInputRef={{ current: null }}
+            importJsonText=""
+            mergePreview={null}
+            overwriteConflicts={false}
+            onChangeOverwriteConflicts={() => {}}
+            onCopyPatchDiagnosticReport={() => {}}
+            onCopyAgentHandoff={() => {}}
+            onImportJsonPreview={() => {}}
+            onApplyImportMerge={() => {}}
+            onDownloadTextFile={() => {}}
+            onNotifySaved={() => {
+              resetNotified = true;
+            }}
+            onSetStatusNotice={() => {}}
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      fireEvent.click(govTabView.getByRole('button', { name: /Reset/i }));
+      assert.equal(resetNotified, true);
+      assert.equal(Object.keys(loadFm27BinaryDictionary(demoStorage).styleCodeMappings).length, 0);
+
+      // Real localStorage untouched and zero cross-tab broadcasts emitted
+      assert.equal(realStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), preDemoDictRaw);
+      assert.equal(
+        loadFm27BinaryDictionary(realStorage).styleCodeMappings['77']?.styleName,
+        'Real Vertical Tiki-Taka',
+      );
+      assert.equal(postedMessages, 0);
+      assert.equal(broadcasts.length, 0);
+    } finally {
+      unsub();
+      Object.defineProperty(globalThis.window, 'BroadcastChannel', {
+        configurable: true,
+        value: OriginalBC,
+      });
+    }
+  });
+
+  test('R486: governance, tactic blueprint, role inference, analyst context, payload diagnostics, and offline briefing ignore real localStorage in Demo Mode', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+
+    // Seed real localStorage with custom dictionary entries and tactic role overrides
+    let realDict = resetFm27BinaryDictionary('27.2.1', realStorage);
+    realDict = upsertRoleDictionaryMapping(
+      realDict,
+      {
+        positionCode: 'GK',
+        phase: 'ip',
+        roleBits: '111000',
+        roleName: 'Ball-Playing Goalkeeper',
+      },
+      realStorage,
+    );
+    realDict = upsertStyleCodeMapping(
+      realDict,
+      88,
+      'Real Custom Style',
+      'user_confirmed',
+      realStorage,
+    );
+    realDict = upsertGovernanceOffsetRule(
+      realDict,
+      {
+        targetField: 'board_confidence',
+        section: 'club',
+        anchorLabel: 'board_anchor',
+        relOffset: 0,
+        encoding: 'u8_percent_0_100',
+      },
+      realStorage,
+    );
+
+    const tacticKey = buildTacticOverrideKey('Demo 4-3-3', 0);
+    saveTacticRoleOverride(
+      {
+        tacticKey,
+        slotIndex: 0,
+        phase: 'ip',
+        roleName: 'Ball-Playing Goalkeeper',
+        positionCode: 'GK',
+        roleBits: '111000',
+      },
+      realStorage,
+    );
+
+    const gkPlayer = makePlayerRecord({
+      id: 'p-gk',
+      uid: 1,
+      name: 'Demo Keeper',
+      position: 'GK',
+      age: 26,
+      ipRole: 'Goalkeeper',
+      oopRole: 'Goalkeeper',
+      attributes: { passing: 4, vision: 4, firstTouch: 4, reflexes: 18, handling: 18 },
+    });
+
+    const decoded = {
+      meta: {
+        clubName: 'FC Northbridge',
+        managerName: 'Demo Manager',
+        gameDateDmy: '01/10/2026',
+        build: '27.2.1',
+        saveName: 'demo.fm',
+      },
+      binaryForensics: {
+        sections: [],
+        governanceProbes: [
+          {
+            id: 'probe-1',
+            section: 'club',
+            anchorLabel: 'board_anchor',
+            anchorOffset: 100,
+            u8Values: [91],
+          },
+        ],
+        promiseCandidates: [],
+      },
+      tactics: [
+        {
+          index: 0,
+          name: 'Demo 4-3-3',
+          inPossessionFormation: '4-3-3 DM Wide',
+          outOfPossessionFormation: '4-4-2',
+          mentality: 'Positive',
+          styleName: 'Control Possession',
+          teamInstructions: { styleCode: 88, rawTeamInstructionBytes: [] },
+          slots: [
+            {
+              slotIndex: 0,
+              position: 'GK',
+              outOfPossessionPosition: 'GK',
+              ipRole: 'Goalkeeper',
+              oopRole: 'Goalkeeper',
+              ipRoleBits: '111000',
+              playerUid: 1,
+            },
+          ],
+        },
+      ],
+    } as unknown as DecodedFmSavePayload;
+
+    const hydratedSave = {
+      clubName: 'FC Northbridge',
+      managerName: 'Demo Manager',
+      saveDate: '01/10/2026',
+      decodedPayload: decoded,
+    } as unknown as HydratedSaveState;
+
+    const demoStorage = createMemoryStorage();
+
+    // 1. buildClubGovernanceState ignores real governance offset rule when given demoStorage
+    const realGov = buildClubGovernanceState(decoded, [gkPlayer], undefined, realStorage);
+    const demoGov = buildClubGovernanceState(decoded, [gkPlayer], undefined, demoStorage);
+    assert.equal(realGov.boardConfidence.available, true);
+    assert.equal(demoGov.boardConfidence.available, false);
+
+    // 2. buildLastMatchTacticBlueprint ignores real overrides & style mapping when given demoStorage
+    const realBlueprint = buildLastMatchTacticBlueprint(
+      decoded,
+      [gkPlayer],
+      0,
+      undefined,
+      undefined,
+      realStorage,
+    );
+    const demoBlueprint = buildLastMatchTacticBlueprint(
+      decoded,
+      [gkPlayer],
+      0,
+      undefined,
+      undefined,
+      demoStorage,
+    );
+    assert.equal(realBlueprint?.styleName, 'Real Custom Style');
+    assert.equal(realBlueprint?.starters[0]?.inPossessionRole, 'Ball-Playing Goalkeeper');
+    assert.equal(demoBlueprint?.styleName, 'Control Possession');
+    assert.notEqual(demoBlueprint?.starters[0]?.inPossessionRole, 'Ball-Playing Goalkeeper');
+
+    // 3. resolveSlotDualPhaseRoles ignores real dictionary mapping when given demoStorage
+    const realRole = resolveSlotDualPhaseRoles({
+      slot: decoded.tactics![0]!.slots![0]!,
+      slotIndex: 0,
+      player: gkPlayer,
+      styleName: 'Control Possession',
+      mentality: 'Positive',
+      tacticKey,
+      storage: realStorage,
+    });
+    const demoRole = resolveSlotDualPhaseRoles({
+      slot: decoded.tactics![0]!.slots![0]!,
+      slotIndex: 0,
+      player: gkPlayer,
+      styleName: 'Control Possession',
+      mentality: 'Positive',
+      tacticKey,
+      storage: demoStorage,
+    });
+    assert.equal(realRole.ipRole, 'Ball-Playing Goalkeeper');
+    assert.notEqual(demoRole.ipRole, 'Ball-Playing Goalkeeper');
+
+    // 4. tacticalAnalystContext, analystPayload, and offlineBriefingEngine ignore realStorage in Demo Mode
+    const baseState = {
+      clubName: 'FC Northbridge',
+      managerName: 'Demo Manager',
+      saveDate: '01/10/2026',
+      nextFixture: 'Rivals',
+      leagueStandingSub: '#3',
+      wageSpend: '£100K',
+      balance: '£5M',
+      players: [gkPlayer],
+      matches: [],
+      hydratedFmSave: hydratedSave,
+    };
+
+    const realContext = buildLiveTacticalAnalystContext({ ...baseState, storage: realStorage });
+    const demoContext = buildLiveTacticalAnalystContext({ ...baseState, storage: demoStorage });
+    assert.equal(realContext.includes('Real Custom Style'), true);
+    assert.equal(demoContext.includes('Real Custom Style'), false);
+    assert.equal(demoContext.includes('Ball-Playing Goalkeeper'), false);
+
+    const demoDiagnostics = diagnoseTacticalAnalystPayload({ ...baseState, storage: demoStorage });
+    assert.ok(demoDiagnostics.limits.liveContextChars > 0);
+    assert.equal(
+      demoDiagnostics.exactPayloadStructure.liveAppContext.includes('Real Custom Style'),
+      false,
+    );
+
+    const demoBriefing = buildOfflineTacticalBriefing({
+      ...baseState,
+      userQuery: 'review my tactic',
+      storage: demoStorage,
+    });
+    assert.equal(demoBriefing.analysisMarkdown.includes('Real Custom Style'), false);
+    assert.equal(demoBriefing.analysisMarkdown.includes('Ball-Playing Goalkeeper'), false);
+
+    // 5. CommandHubApp wires sessionStorage into useLiveGovernance and useOverlayShortlistAudit
+    const appSource = readRepoFile('src/CommandHubApp.tsx');
+    assert.match(appSource, /useLiveGovernance\(\{[\s\S]*?storage:\s*sessionStorage/);
+    assert.match(appSource, /useOverlayShortlistAudit\(\{[\s\S]*?storage:\s*sessionStorage/);
+  });
+
+  test('R486: loadPersistedClubDnaWeights handles SecurityError cleanly and isolates Demo Mode weights', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+
+    realStorage.setItem(
+      DNA_STORAGE_KEY,
+      JSON.stringify({
+        physicalIntensity: 40,
+        technicalSecurity: 25,
+        tacticalDiscipline: 20,
+        aerialDominance: 15,
+      }),
+    );
+
+    const demoStorage = createMemoryStorage();
+    assert.deepEqual(loadPersistedClubDnaWeights(demoStorage), DEFAULT_CLUB_DNA_WEIGHTS);
+    assert.equal(loadPersistedClubDnaWeights(realStorage).physicalIntensity, 40);
+
+    // Simulate restricted browser environment where accessing window.localStorage throws SecurityError
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access is denied for this document.', 'SecurityError');
+      },
+    });
+    try {
+      assert.deepEqual(loadPersistedClubDnaWeights(), DEFAULT_CLUB_DNA_WEIGHTS);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(window, 'localStorage', originalDescriptor);
+      }
+    }
+  });
+
+  test('R486: AutoSyncWorkspace isolates DECODE_TARGET_STORAGE_KEY in Demo Mode and restores real preference on exit', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+    realStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
+
+    const demoStorage = createMemoryStorage();
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:fc-northbridge"
+        sessionResetNonce={1}
+        storage={demoStorage}
+      >
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          clubName="FC Northbridge"
+          currentSaveDate="--"
+          onAddMatch={() => {}}
+          isDemoMode={true}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Toggle decode target in Demo Mode if toggle button is rendered
+    const localBtn = view.queryByRole('button', { name: /On this device|In browser|Local/i });
+    if (localBtn) {
+      fireEvent.click(localBtn);
+    }
+
+    // Real localStorage must still retain 'server'
+    assert.equal(realStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
+
+    // Exiting Demo Mode must not overwrite real localStorage with Demo Mode state
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:real-fc"
+        sessionResetNonce={2}
+        storage={realStorage}
+      >
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          clubName="Real FC"
+          currentSaveDate="--"
+          onAddMatch={() => {}}
+          isDemoMode={false}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.equal(realStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
   });
 });

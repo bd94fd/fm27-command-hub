@@ -56,6 +56,7 @@ import {
   formatStaffScoutingKnowledgeSummary,
 } from './clubGovernanceAndTactics';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import type { StorageLike } from './browserStorage';
 import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
 import { normalizeJobVacancy } from './jobVacancies';
 import {
@@ -228,6 +229,8 @@ export interface LiveAnalystStateInput {
   // precedence over values re-derived from the decoded payload.
   liveGovernance?: ClubGovernanceState | null;
   liveLastMatchTactic?: LastMatchTacticBlueprint | null;
+  /** Optional session-scoped storage adapter (e.g. Demo Mode memory storage). */
+  storage?: StorageLike | null;
 }
 
 /**
@@ -786,11 +789,11 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
 
   // 2b. Governance, Manager Contract, Board/Supporter Confidence, Objectives & Playing-Time Promises
   // Live-evaluate against the latest FM27 Binary Dictionary so newly calibrated offset rules appear immediately
-  const liveDict = loadFm27BinaryDictionary();
+  const liveDict = loadFm27BinaryDictionary(state.storage);
   const gov =
     state.liveGovernance ??
     (hydratedFmSave?.decodedPayload
-      ? buildClubGovernanceState(hydratedFmSave.decodedPayload, players, liveDict)
+      ? buildClubGovernanceState(hydratedFmSave.decodedPayload, players, liveDict, state.storage)
       : hydratedFmSave?.governance);
   if (gov) {
     const govLines: string[] = [
@@ -879,7 +882,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   // 2c. Last Match / Active FM27 Save Tactic Blueprint (Full IP/OOP Roles + Instructions + Engine Audit)
-  const roleOverrides = loadTacticRoleOverrides();
+  const roleOverrides = loadTacticRoleOverrides(state.storage);
   const savedTactics = decoded?.tactics;
   const activeTacticIndex = resolveActiveSavedTacticIndex(
     savedTactics,
@@ -895,6 +898,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
           activeTacticIndex,
           roleOverrides,
           liveDict,
+          state.storage,
         ) ?? (isNonZeroMultiTacticSlot ? null : hydratedFmSave?.lastMatchTactic))
       : hydratedFmSave?.lastMatchTactic);
   const activePatchLabel = resolveFm27PatchLabel(resolvedCompatibility?.build);
