@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   USAGE_PREFERENCE_STORAGE_KEY,
+  USAGE_QUEUE_LIMIT,
   buildUsageSignal,
   flushUsageSignals,
   hasPrivacyOptOutSignal,
@@ -284,5 +285,72 @@ describe('usage signals', () => {
     assert.equal(received[0].event, 'feature_opened');
     assert.equal(received[0].properties.feature, 'squad_view_import');
     assert.equal('transport' in received[0].properties, false);
+  });
+
+  it('R438: buffers pre-bridge usage signals up to USAGE_QUEUE_LIMIT and replays them in FIFO order on sink registration', () => {
+    trackSectionView('hub');
+    trackFeatureOpen('share_open');
+    trackFeatureOpen('save_import', { transport: 'phone' });
+
+    const replayed: Array<{
+      event: UsageSignalTelemetryEvent;
+      properties: UsageSignalTelemetryProperties;
+    }> = [];
+    const unregister = registerUsageSignalTelemetrySink((event, properties) => {
+      replayed.push({ event, properties });
+    });
+
+    assert.equal(replayed.length, 3);
+    assert.equal(replayed[0].event, 'section_viewed');
+    assert.equal(replayed[0].properties.section, 'hub');
+    assert.equal(replayed[1].event, 'feature_opened');
+    assert.equal(replayed[1].properties.feature, 'share_open');
+    assert.equal(replayed[2].event, 'feature_opened');
+    assert.equal(replayed[2].properties.feature, 'save_import');
+    assert.equal(replayed[2].properties.transport, 'phone');
+    unregister();
+
+    // Evicts oldest pre-bridge signals once buffer exceeds USAGE_QUEUE_LIMIT
+    resetUsageSignalStateForTests();
+    for (let i = 0; i < USAGE_QUEUE_LIMIT + 4; i += 1) {
+      trackFeatureOpen(i === 0 ? 'share_open' : 'command_palette_open');
+    }
+    const capped: UsageSignalTelemetryProperties[] = [];
+    registerUsageSignalTelemetrySink((_event, properties) => {
+      capped.push(properties);
+    });
+    assert.equal(capped.length, USAGE_QUEUE_LIMIT);
+    assert.equal(
+      capped.some((p) => p.feature === 'share_open'),
+      false,
+    );
+  });
+
+  it('R438: clears pre-bridge replay buffer on opt-out and stops mid-replay if opted out', () => {
+    trackSectionView('hub');
+    setUsageSignalsEnabled(false);
+    setUsageSignalsEnabled(true);
+
+    const afterOptOut: UsageSignalTelemetryEvent[] = [];
+    const unregister = registerUsageSignalTelemetrySink((event) => {
+      afterOptOut.push(event);
+    });
+    assert.deepEqual(afterOptOut, []);
+    unregister();
+
+    // Mid-replay opt-out stops remaining buffered signals
+    resetUsageSignalStateForTests();
+    trackSectionView('hub');
+    trackFeatureOpen('share_open');
+    trackFeatureOpen('knowledge_base_open');
+
+    const partial: UsageSignalTelemetryEvent[] = [];
+    registerUsageSignalTelemetrySink((event) => {
+      partial.push(event);
+      if (partial.length === 1) {
+        setUsageSignalsEnabled(false);
+      }
+    });
+    assert.deepEqual(partial, ['section_viewed']);
   });
 });

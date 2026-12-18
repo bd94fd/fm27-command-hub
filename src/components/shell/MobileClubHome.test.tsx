@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
 import {
@@ -21,6 +22,12 @@ import {
 import type { ActiveTab } from '../../hooks/useAppNavigation';
 import type { HubPanel } from '../../utils/navigationUrl';
 import type { PlayerRecord } from '../../types/fm27';
+import { EMPTY_STATES } from '../../utils/emptyStateCopy';
+import { resetActivationFunnelStateForTests } from '../../utils/activationFunnel';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../../utils/usageSignals';
+import { HubOnboardingCard } from '../analyst/HubOnboardingCard';
+import { EmptyStatePanel } from '../EmptyStatePanel';
 import { MobileClubHome } from './MobileClubHome';
 
 describe('MobileClubHome interactive component tests', () => {
@@ -164,5 +171,186 @@ describe('MobileClubHome interactive component tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Share/i }));
     assert.equal(shareCalls, 1);
+  });
+
+  test('R438: hidden HubOnboardingCard emits no onboarding_viewed while MobileClubHome emits once and sub-tab switches do not re-emit', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r438_mobile_home_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      // 1. Hidden HubOnboardingCard behind MobileClubHome emits zero onboarding_viewed events
+      const hiddenCard = render(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible={false}
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+      hiddenCard.unmount();
+
+      // 2. Visible MobileClubHome with no save emits exactly one onboarding_viewed event
+      const mobileHome = render(
+        <MobileClubHome
+          clubName="Awaiting .fm Save"
+          saveDate="--"
+          hasSave={false}
+          hydrated={null}
+          players={[]}
+          matches={[]}
+          staff={[]}
+          leagueRecordLabel="--"
+          leagueStandingSub="--"
+          nextFixture="--"
+          balance="--"
+          wageSpend="--"
+          activeShape="4-3-3 DM Wide"
+          onOpenSection={() => {}}
+          onSelectPlayer={() => {}}
+          onAskAnalystPrompt={() => {}}
+          onQuickSync={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          onOpenShare={() => {}}
+        />,
+      );
+      assert.deepEqual(captured, [
+        {
+          event: 'onboarding_viewed',
+          properties: { surface: 'mobile_club_home', viewport_class: 'mobile' },
+        },
+      ]);
+
+      // Clicking Quick Sync without picking a file emits zero import_started events
+      fireEvent.click(screen.getByRole('button', { name: 'Sync .fm Save' }));
+      assert.equal(captured.filter((e) => e.event === 'import_started').length, 0);
+      mobileHome.unmount();
+
+      // 3. Switching sub-tabs / mounting visible HubOnboardingCard before import does not re-emit
+      const card = render(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      card.rerender(
+        <HubOnboardingCard
+          mobileHubView="finances"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      card.rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 1);
+      card.unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R438: landing on a non-Hub tab with no save emits one visible onboarding_viewed event', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r438_non_hub_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const first = render(
+        <EmptyStatePanel copy={EMPTY_STATES.squad} onRequestImport={() => {}} />,
+      );
+      await waitFor(() => {
+        assert.equal(captured.length, 1);
+      });
+      first.unmount();
+      // Switching to another non-Hub tab empty state does not double-emit
+      const second = render(
+        <EmptyStatePanel copy={EMPTY_STATES.tactics} onRequestImport={() => {}} />,
+      );
+      await Promise.resolve();
+      second.unmount();
+
+      assert.deepEqual(captured, [
+        {
+          event: 'onboarding_viewed',
+          properties: { surface: 'non_hub_empty_state', viewport_class: 'desktop' },
+        },
+      ]);
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

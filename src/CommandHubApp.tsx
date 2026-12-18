@@ -973,7 +973,6 @@ export function CommandHubApp() {
       selectTab('sync');
       return;
     }
-    captureEvent('import_started', { entry_point: 'quick_sync' });
     quickFmFileInputRef.current?.click();
   }, [backgroundSyncStatus, selectTab, setMobileHomeOpen]);
 
@@ -1265,6 +1264,9 @@ export function CommandHubApp() {
               snapshotResetNonce={snapshotResetNonce}
               pendingAnalystPrompt={pendingAnalystPrompt}
               externalFmFile={quickPickedFmFile ?? pwa.launchedFmFile}
+              externalFmFileEntryPoint={
+                quickPickedFmFile ? 'quick_sync' : pwa.launchedFmFile ? 'pwa_launch' : undefined
+              }
               getLatestJourneyReportAsync={getLatestJourneyReportAsync}
               onSelectTab={handleSelectTab}
               onOpenHome={handleOpenMobileHome}

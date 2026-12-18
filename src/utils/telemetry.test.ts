@@ -1108,6 +1108,61 @@ describe('telemetry', () => {
     assert.equal(captured.length, 3);
   });
 
+  test('R438: trackSectionView before installUsageSignalTelemetryBridge replays on bridge attach and drops on prior opt-out', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    // Startup race: initial section view fires before the async bridge registers
+    trackSectionView('hub');
+    trackFeatureOpen('share_open');
+
+    const unregister = installUsageSignalTelemetryBridge();
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_r438_replay_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.equal(captured.length, 2);
+    assert.equal(captured[0].event, 'section_viewed');
+    assert.equal(captured[0].properties?.section, 'hub');
+    assert.equal(captured[1].event, 'feature_opened');
+    assert.equal(captured[1].properties?.feature, 'share_open');
+    unregister();
+
+    // Opt-out before bridge registers must drop buffered pre-bridge signals permanently
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    const afterOptOut: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    trackSectionView('tactics');
+    setUsageSignalsEnabled(false);
+    setUsageSignalsEnabled(true);
+
+    const unregisterAfterOptOut = installUsageSignalTelemetryBridge();
+    await initTelemetry(
+      { posthogKey: 'phc_r438_optout_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            afterOptOut.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(afterOptOut, []);
+    unregisterAfterOptOut();
+  });
+
   test('R297: usageSignals.ts does not import telemetry.ts and main.tsx installs the bridge inside activateHubRuntime', () => {
     const usageSignalsSource = readFileSync(new URL('./usageSignals.ts', import.meta.url), 'utf8');
     const mainSource = readFileSync(new URL('../main.tsx', import.meta.url), 'utf8');

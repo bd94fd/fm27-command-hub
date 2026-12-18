@@ -97,6 +97,7 @@ const MatchLogArchive = lazy(() =>
 );
 
 import type { SwipeDirection } from '../../utils/mobileSwipeNav';
+import type { ImportEntryPoint } from '../../utils/activationFunnel';
 
 export interface AppMainContentProps {
   mainRef?: React.RefObject<HTMLElement | null>;
@@ -146,6 +147,7 @@ export interface AppMainContentProps {
   snapshotResetNonce: number;
   pendingAnalystPrompt: string | null;
   externalFmFile: File | null;
+  externalFmFileEntryPoint?: ImportEntryPoint;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
   onSelectTab: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
   onOpenHome: () => void;
@@ -260,6 +262,7 @@ export function AppMainContent(props: AppMainContentProps) {
     snapshotResetNonce,
     pendingAnalystPrompt,
     externalFmFile,
+    externalFmFileEntryPoint,
     getLatestJourneyReportAsync,
     onSelectTab,
     onOpenHome,
@@ -644,6 +647,7 @@ export function AppMainContent(props: AppMainContentProps) {
                   pendingPrompt={pendingAnalystPrompt}
                   onClearPendingPrompt={onClearPendingPrompt}
                   externalFmFile={externalFmFile}
+                  externalFmFileEntryPoint={externalFmFileEntryPoint}
                   onClearExternalFmFile={onClearExternalFmFile}
                   onBusyStateChange={onBusyStateChange}
                   developerDiagnosticsEnabled={developerDiagnosticsEnabled}

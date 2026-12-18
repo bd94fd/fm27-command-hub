@@ -57,6 +57,7 @@ export type UsageSignalTelemetrySink = (
 let currentSection: UsageSection | null = null;
 let lastTrackedSection: UsageSection | null = null;
 let queue: UsageSignal[] = [];
+let pendingTelemetrySignals: UsageSignal[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let telemetrySink: UsageSignalTelemetrySink | null = null;
 const preferenceListeners = new Set<() => void>();
@@ -153,10 +154,32 @@ function enqueue(signal: UsageSignal): void {
   scheduleFlush();
 }
 
+function bufferPendingTelemetrySignal(signal: UsageSignal): void {
+  pendingTelemetrySignals.push(signal);
+  if (pendingTelemetrySignals.length > USAGE_QUEUE_LIMIT) {
+    pendingTelemetrySignals.splice(0, pendingTelemetrySignals.length - USAGE_QUEUE_LIMIT);
+  }
+}
+
 export function registerUsageSignalTelemetrySink(
   sink: UsageSignalTelemetrySink | null,
 ): () => void {
   telemetrySink = sink;
+  if (sink) {
+    if (!isUsageSignalsEnabled()) {
+      pendingTelemetrySignals = [];
+    } else if (pendingTelemetrySignals.length > 0) {
+      const pending = pendingTelemetrySignals;
+      pendingTelemetrySignals = [];
+      for (const signal of pending) {
+        if (!isUsageSignalsEnabled() || telemetrySink !== sink) {
+          if (!isUsageSignalsEnabled()) pendingTelemetrySignals = [];
+          break;
+        }
+        forwardSignalToTelemetrySink(signal);
+      }
+    }
+  }
   return () => {
     if (telemetrySink === sink) {
       telemetrySink = null;
@@ -165,7 +188,11 @@ export function registerUsageSignalTelemetrySink(
 }
 
 function forwardSignalToTelemetrySink(signal: UsageSignal): void {
-  if (!telemetrySink || !isUsageSignalsEnabled()) return;
+  if (!isUsageSignalsEnabled()) return;
+  if (!telemetrySink) {
+    bufferPendingTelemetrySignal(signal);
+    return;
+  }
   try {
     if (signal.name === 'section_view' && isUsageSection(signal.section)) {
       telemetrySink('section_viewed', {
@@ -222,6 +249,7 @@ export function takeQueuedUsageSignals(): UsageSignal[] {
 
 export function clearUsageSignalQueue(): void {
   queue = [];
+  pendingTelemetrySignals = [];
   if (flushTimer !== null) {
     clearTimeout(flushTimer);
     flushTimer = null;
@@ -269,7 +297,10 @@ export function installUsageSignalLifecycle(): () => void {
     if (document.visibilityState === 'hidden') flushOnHide();
   };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === USAGE_PREFERENCE_STORAGE_KEY) notifyPreferenceListeners();
+    if (event.key === USAGE_PREFERENCE_STORAGE_KEY) {
+      if (!isUsageSignalsEnabled()) clearUsageSignalQueue();
+      notifyPreferenceListeners();
+    }
   };
 
   window.addEventListener('pagehide', flushOnHide);

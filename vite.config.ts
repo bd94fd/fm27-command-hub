@@ -309,7 +309,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|errorRedaction|developerDiagnostics|campaignState|competitiveSummary)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/]fmStorage\.ts|types[\\/]usageSignals\.ts|utils[\\/](?:mobileNavHelpers|persistentStorage|persistedStateRecency|hubAuth|usageSignals|telemetry|activationFunnel|errorRedaction|developerDiagnostics|campaignState|competitiveSummary)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -463,11 +463,26 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|EmptyStatePanel|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]recruitment[\\/]FilteredEmptyState\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:fm27AttributeRegistry|mobileChartHelpers|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|metaScoreMetadata|playerCopyCatalog|squadPoolSummary|listboxKeyboard|viewportScrollOffsets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:MobileSheetFrame|ScrollableTableRegion|MetricInfoPopover|ChartRankedListToggle|DetailEntitySwitcherBar|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner)\.tsx|components[\\/]ui[\\/]StatusBadge\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|design[\\/]statusTokens\.ts|hooks[\\/](?:usePopoverDialog|useAnchoredPopover|useRovingTablist|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:fm27AttributeRegistry|mobileChartHelpers|emptyStateCopy|detailEntitySwitcher|listWindow|metricExplainers|metaScoreMetadata|playerCopyCatalog|squadPoolSummary|listboxKeyboard|viewportScrollOffsets)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
                     return 'shared-lazy-ui';
+                  }
+                  return null;
+                },
+              },
+              {
+                debugName: 'shared-lazy-empty-states',
+                includeDependenciesRecursively: false,
+                minSize: 0,
+                name(moduleId) {
+                  if (
+                    /[\\/]src[\\/]components[\\/](?:EmptyStatePanel|recruitment[\\/]FilteredEmptyState)\.tsx$/.test(
+                      moduleId,
+                    )
+                  ) {
+                    return 'shared-lazy-empty-states';
                   }
                   return null;
                 },

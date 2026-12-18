@@ -8,7 +8,7 @@
  * the decoded .fm save (zero fake data, zero duplicate menu tiles).
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -30,6 +30,7 @@ import {
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
+import { trackOnboardingViewed } from '../../utils/activationFunnel';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
@@ -106,6 +107,14 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
 }) => {
   const isCompactShell = useIsMobileViewport('compact');
   const resolvedHeadingLevel: SectionHeadingLevel = headingLevel ?? (isCompactShell ? 1 : 2);
+
+  useEffect(() => {
+    if (hasSave) return;
+    trackOnboardingViewed({
+      surface: 'mobile_club_home',
+      viewportClass: 'mobile',
+    });
+  }, [hasSave]);
   const summary = useMemo(
     () =>
       hasSave

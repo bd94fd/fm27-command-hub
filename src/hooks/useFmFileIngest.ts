@@ -30,6 +30,7 @@ import {
 } from '../utils/saveLoadBenchmark';
 import { trackFeatureOpen } from '../utils/usageSignals';
 import { captureEvent, captureException } from '../utils/telemetry';
+import { trackImportStarted, type ImportEntryPoint } from '../utils/activationFunnel';
 import type { DecodeTarget } from '../utils/decodeTarget';
 import { resolveSaveImportErrorCopy, type FmSaveErrorCode } from '../utils/playerCopyCatalog';
 import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
@@ -198,6 +199,8 @@ export type ProcessIncomingFiles = (
     forceRefresh?: boolean;
     fastSyncOverride?: boolean;
     exportDestination?: StructuredExportDestination;
+    entryPoint?: ImportEntryPoint;
+    isRetry?: boolean;
   },
 ) => Promise<void>;
 
@@ -243,6 +246,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
       forceRefresh?: boolean;
       fastSyncOverride?: boolean;
       exportDestination?: StructuredExportDestination;
+      entryPoint?: ImportEntryPoint;
+      isRetry?: boolean;
     } = {},
   ) => {
     if (files.length === 0) return;
@@ -260,10 +265,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     for (const file of files) {
       const lower = file.name.toLowerCase();
       const fileKind = classifyImportFileKind(file);
-      captureEvent('import_started', {
-        entry_point: 'file_ingest',
-        file_kind: fileKind,
-      });
+      if (fileKind === 'fm_save' || fileKind === 'squad_view') {
+        trackImportStarted({
+          fileKind,
+          entryPoint: options.entryPoint,
+          isRetry: options.isRetry,
+        });
+      }
 
       if (fileKind === 'fm_save') {
         // Uploading to a server that cannot be reached used to end in "this is
@@ -279,6 +287,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             fallbackModes: ['local'],
           });
           setChatError(offlineMessage);
+          captureEvent('fm_save_import_failed', {
+            transport: 'server',
+            reason: 'offline_server_route',
+          });
           continue;
         }
         const benchmarkId = startSaveLoadBenchmark({
