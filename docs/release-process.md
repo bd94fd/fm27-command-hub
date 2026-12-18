@@ -116,6 +116,13 @@ deployment quota:
   build (`main`), protecting production releases even if a future diverged
   branch omits `git.deploymentEnabled`.
 
+## Render deployments
+
+Render deploys the Docker web service (`fm27-command-hub`) automatically from `main` using `Dockerfile` and the blueprint in `render.yaml`. To avoid burning free-tier build minutes on non-runtime merges, `render.yaml` declares `buildFilter.ignoredPaths` covering `docs/**`, `scripts/**`, `tests/**`, `evals/**`, `.github/**`, `.agents/**`, `.agent/**`, `.devcontainer/**`, `.githooks/**`, `src/test/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.md`, and `vercel.json`. `render.yaml` itself is intentionally kept out of `ignoredPaths` so future Blueprint updates continue to sync.
+
+- **Manual service dashboard sync:** Services that were provisioned manually in Render rather than synced from a Blueprint — including the live `fm27-command-hub` service (`srv-dc080uom7kps73d6j630`) — do not automatically inherit `buildFilter` changes from `render.yaml`. After updating `render.yaml`, apply the matching **Ignored Paths** list in the Render dashboard (`Settings -> Build & Deploy -> Build Filters`) as a one-time sync step unless the service is managed via Blueprint sync.
+- **Docker build context hardening:** `.dockerignore` excludes `src/**/*.test.ts`, `src/**/*.test.tsx`, `server/**/*.test.ts`, `server/**/*.test.tsx`, `src/test`, `server/__fixtures__`, `docs`, `scripts`, `tests`, `evals`, `.github`, `.agent`, `.agents`, `.devcontainer`, `.githooks`, `*.md`, `README.md`, `render.yaml`, and `vercel.json` so test files and non-runtime assets stay out of the Docker build context and production runtime image.
+
 ## Releases
 
 Releases are tag-driven. Push a tag that starts with `v`, for example:

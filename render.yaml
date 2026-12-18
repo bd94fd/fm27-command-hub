@@ -4,6 +4,22 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    buildFilter:
+      ignoredPaths:
+        - docs/**
+        - scripts/**
+        - tests/**
+        - evals/**
+        - .github/**
+        - .agents/**
+        - .agent/**
+        - .devcontainer/**
+        - .githooks/**
+        - src/test/**
+        - "**/*.test.ts"
+        - "**/*.test.tsx"
+        - "**/*.md"
+        - vercel.json
     envVars:
       - key: NODE_ENV
         value: production

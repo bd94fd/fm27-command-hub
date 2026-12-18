@@ -627,6 +627,38 @@ describe('server routes & JSON 404', () => {
     const dockerignoreSrc = fs.readFileSync(path.resolve(process.cwd(), '.dockerignore'), 'utf8');
     assert.match(dockerignoreSrc, /src\/\*\*\/\*\.test\.ts/);
     assert.match(dockerignoreSrc, /\.github/);
+    const dockerignoreLines = new Set(
+      dockerignoreSrc
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith('#')),
+    );
+    for (const expectedEntry of [
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
+      'src/test',
+      'server/**/*.test.ts',
+      'server/**/*.test.tsx',
+      'server/__fixtures__',
+      'docs',
+      'scripts',
+      'tests',
+      'evals',
+      '.github',
+      '.agent',
+      '.agents',
+      '.devcontainer',
+      '.githooks',
+      '*.md',
+      'README.md',
+      'render.yaml',
+      'vercel.json',
+    ]) {
+      assert.ok(
+        dockerignoreLines.has(expectedEntry),
+        `.dockerignore must exclude ${expectedEntry}`,
+      );
+    }
 
     const errorBoundarySrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/AppErrorBoundary.tsx'),
