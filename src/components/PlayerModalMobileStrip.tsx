@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookmarkPlus, ClipboardPlus, Download } from 'lucide-react';
+import { BookmarkPlus, ClipboardPlus, Download, Search } from 'lucide-react';
 import { CompareTrayToggle } from './CompareTrayToggle';
 import { MetricInfoPopover } from './MetricInfoPopover';
 import { KpiStrip, KpiTile } from './KpiTile';
@@ -19,6 +19,7 @@ export interface PlayerQuickActionBarProps {
   exportFeedback: string | null;
   shortlistFeedback: string | null;
   onExportPng: () => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
   onToggleTrack?: (player: PlayerRecord) => void;
   onAddRecruitment: (player: PlayerRecord) => void;
   onShortlistAdd: () => void;
@@ -38,12 +39,25 @@ export const PlayerQuickActionBar: React.FC<PlayerQuickActionBarProps> = ({
   exportFeedback,
   shortlistFeedback,
   onExportPng,
+  onFindSimilar,
   onToggleTrack,
   onAddRecruitment,
   onShortlistAdd,
 }) => {
   return (
     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+      {onFindSimilar && (
+        <button
+          type="button"
+          onClick={() => onFindSimilar(player)}
+          className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 px-3 sm:px-2.5 py-1.5 text-xs font-semibold text-white transition cursor-pointer shrink-0"
+          title={`Find similar replacements for ${player.name}`}
+        >
+          <Search aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <span>Find Similar</span>
+        </button>
+      )}
+
       <button
         type="button"
         onClick={onExportPng}
