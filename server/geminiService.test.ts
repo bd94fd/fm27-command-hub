@@ -5,6 +5,7 @@ import {
   AnalystOverloadError,
   AnalystTimeoutError,
   DEEP_MODEL_ID,
+  EMERGENCY_LITE_MODEL_ID,
   EMERGENCY_OVERLOAD_MODEL_ID,
   FAST_MODEL_ID,
   GeminiService,
@@ -939,5 +940,352 @@ describe('server/geminiService', () => {
       () => primaryBadReq.generateContent({ contents: 'Check' }, { reasoningMode: 'fast_lite' }),
       /400 BAD_REQUEST/,
     );
+  });
+
+  it('cascades fast_lite 404 through DEEP, EMERGENCY_OVERLOAD, and EMERGENCY_LITE and clears discovery cache on 404', async () => {
+    const calledModels: string[] = [];
+    let listCalls = 0;
+
+    const service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          list: async () => {
+            listCalls += 1;
+            return {
+              models: [{ name: `models/${FAST_MODEL_ID}` }, { name: `models/${DEEP_MODEL_ID}` }],
+            };
+          },
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            if (params.model === EMERGENCY_LITE_MODEL_ID) {
+              return { text: '{"ok":true,"model":"emergency-lite"}' };
+            }
+            const err = new Error(`404 NOT_FOUND: ${params.model}`) as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    // Populate discovery cache first
+    await service.discoverModels();
+    assert.equal(listCalls, 1);
+
+    const res = await service.generateContent(
+      { contents: 'Quick tactical briefing' },
+      { reasoningMode: 'fast_lite' },
+    );
+    assert.equal(res.text, '{"ok":true,"model":"emergency-lite"}');
+    assert.deepEqual(calledModels, [
+      FAST_MODEL_ID,
+      DEEP_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+    ]);
+
+    // Discovery cache must have been invalidated by the 404 responses
+    await service.discoverModels();
+    assert.equal(listCalls, 2);
+  });
+
+  it('cascades deep 404 through fallback/fast 404 or 503 into EMERGENCY_OVERLOAD and EMERGENCY_LITE', async () => {
+    // 1. Deep 404 -> Fast 404 -> Emergency Overload 404 -> Emergency Lite succeeds
+    const calledOn404s: string[] = [];
+    const deep404Service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledOn404s.push(params.model);
+            if (params.model === EMERGENCY_LITE_MODEL_ID) {
+              return { text: '{"ok":true,"tier":"emergency-lite"}' };
+            }
+            const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    const res1 = await deep404Service.generateContent(
+      { contents: 'Deep audit' },
+      { reasoningMode: 'deep_high' },
+    );
+    assert.equal(res1.text, '{"ok":true,"tier":"emergency-lite"}');
+    assert.deepEqual(calledOn404s, [
+      DEEP_MODEL_ID,
+      FAST_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+    ]);
+
+    // 2. Deep 404 -> Fast 503 (single retry cap) -> Emergency Overload succeeds
+    const calledOnMixed: string[] = [];
+    const deep404Then503Service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledOnMixed.push(params.model);
+            if (params.model === DEEP_MODEL_ID) {
+              const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+              err.status = 404;
+              throw err;
+            }
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error('503 UNAVAILABLE') as Error & { status?: number };
+              err.status = 503;
+              throw err;
+            }
+            return { text: '{"ok":true,"tier":"emergency-overload"}' };
+          }) as never,
+        },
+      }),
+    });
+
+    const res2 = await deep404Then503Service.generateContent(
+      { contents: 'Deep audit' },
+      { reasoningMode: 'deep_high' },
+    );
+    assert.equal(res2.text, '{"ok":true,"tier":"emergency-overload"}');
+    assert.deepEqual(calledOnMixed, [
+      DEEP_MODEL_ID,
+      FAST_MODEL_ID,
+      FAST_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+    ]);
+  });
+
+  it('cascades deep timeout + fast 404 into emergency models and preserves 504 on pure timeout+404 exhaustion', async () => {
+    // 1. Deep timeout -> Fast 404 -> Emergency Overload 404 -> Emergency Lite succeeds (and clears cache on failover 404)
+    const calledModels: string[] = [];
+    let fakeNow = 10_000;
+    let listCalls = 0;
+
+    const cascadeService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          list: async () => {
+            listCalls += 1;
+            return { models: [{ name: `models/${DEEP_MODEL_ID}` }] };
+          },
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            if (params.model === EMERGENCY_LITE_MODEL_ID) {
+              return { text: '{"ok":true,"recovered":"emergency-lite"}' };
+            }
+            const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await cascadeService.discoverModels();
+    assert.equal(listCalls, 1);
+
+    const res = await cascadeService.generateContent(
+      { contents: 'Deep debrief' },
+      { reasoningMode: 'deep_high' },
+    );
+    assert.equal(res.text, '{"ok":true,"recovered":"emergency-lite"}');
+    assert.deepEqual(calledModels, [
+      DEEP_MODEL_ID,
+      FAST_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+    ]);
+
+    // Failover 404 must clear discovery cache
+    await cascadeService.discoverModels();
+    assert.equal(listCalls, 2);
+
+    // 2. Deep timeout -> all failover models return 404 -> preserves AnalystTimeoutError (HTTP 504)
+    fakeNow = 10_000;
+    const timeoutThenAll404 = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () =>
+        timeoutThenAll404.generateContent(
+          { contents: 'Deep debrief' },
+          { reasoningMode: 'deep_high' },
+        ),
+      AnalystTimeoutError,
+    );
+  });
+
+  it('preserves HTTP 429 when deep times out, fast returns 429, and emergency models return 404', async () => {
+    const calledModels: string[] = [];
+    let fakeNow = 10_000;
+
+    const service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      now: () => fakeNow,
+      sleep: async () => {},
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            calledModels.push(params.model);
+            if (params.model === DEEP_MODEL_ID) {
+              fakeNow += 40_000;
+              const err = new Error('timed out');
+              err.name = 'TimeoutError';
+              throw err;
+            }
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error(
+                '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota (PerDay)."}}',
+              ) as Error & { status?: number };
+              err.status = 429;
+              throw err;
+            }
+            const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+            err.status = 404;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () => service.generateContent({ contents: 'Deep debrief' }, { reasoningMode: 'deep_high' }),
+      (err: unknown) => err instanceof AnalystOverloadError && err.status === 429,
+    );
+    assert.deepEqual(calledModels, [
+      DEEP_MODEL_ID,
+      FAST_MODEL_ID,
+      EMERGENCY_OVERLOAD_MODEL_ID,
+      EMERGENCY_LITE_MODEL_ID,
+    ]);
+  });
+
+  it('aborts immediately on non-transient 400/401 errors during 404 failover and shares one aiTraceId across failovers', async () => {
+    // 1. Primary 404 -> first failover returns 400 -> aborts immediately without calling emergency models
+    const callsOn400: string[] = [];
+    const abort400Service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            callsOn400.push(params.model);
+            if (params.model === FAST_MODEL_ID) {
+              const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+              err.status = 404;
+              throw err;
+            }
+            const err = new Error('400 INVALID_ARGUMENT') as Error & { status?: number };
+            err.status = 400;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () => abort400Service.generateContent({ contents: 'Check' }, { reasoningMode: 'fast_lite' }),
+      /400 INVALID_ARGUMENT/,
+    );
+    assert.deepEqual(callsOn400, [FAST_MODEL_ID, DEEP_MODEL_ID]);
+
+    // 2. Primary 401 -> aborts immediately without calling any failover model
+    const callsOn401: string[] = [];
+    const abort401Service = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      clientFactory: () => ({
+        models: {
+          generateContent: (async (params: { model: string }) => {
+            callsOn401.push(params.model);
+            const err = new Error('401 UNAUTHENTICATED') as Error & { status?: number };
+            err.status = 401;
+            throw err;
+          }) as never,
+        },
+      }),
+    });
+
+    await assert.rejects(
+      () => abort401Service.generateContent({ contents: 'Check' }, { reasoningMode: 'deep_high' }),
+      /401 UNAUTHENTICATED/,
+    );
+    assert.deepEqual(callsOn401, [DEEP_MODEL_ID]);
+
+    // 3. Shared aiTraceId and isFailover flags across primary + failover cascade
+    const seenTraces: Array<{ model: string; traceId?: string; isFailover?: boolean }> = [];
+    const tracedService = new GeminiService({
+      config: loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv),
+      observability: {
+        enabled: true,
+        host: 'https://us.i.posthog.com',
+        privacyMode: false,
+        createGeminiClient: () =>
+          ({
+            models: {
+              generateContent: (async (
+                params: { model: string },
+                trace?: { traceId?: string; isFailover?: boolean },
+              ) => {
+                seenTraces.push({
+                  model: params.model,
+                  traceId: trace?.traceId,
+                  isFailover: trace?.isFailover,
+                });
+                if (params.model === FAST_MODEL_ID) {
+                  const err = new Error('404 NOT_FOUND') as Error & { status?: number };
+                  err.status = 404;
+                  throw err;
+                }
+                return { text: '{"ok":true}' };
+              }) as never,
+            },
+          }) as never,
+        shutdown: async () => {},
+      },
+    });
+
+    const tracedRes = await tracedService.generateContent(
+      { contents: 'Trace check' },
+      { reasoningMode: 'fast_lite' },
+    );
+    assert.equal(tracedRes.text, '{"ok":true}');
+    assert.equal(seenTraces.length, 2);
+    assert.ok(seenTraces[0].traceId);
+    assert.equal(seenTraces[0].traceId, seenTraces[1].traceId);
+    assert.equal(seenTraces[0].isFailover, false);
+    assert.equal(seenTraces[1].isFailover, true);
   });
 });

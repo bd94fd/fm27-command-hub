@@ -468,8 +468,8 @@ export class GeminiService {
   }
 
   /**
-   * Executes generateContent with a strict timeout and a single automatic 404 retry
-   * fallback to fallbackModel (gemini-3.5-flash-lite).
+   * Executes generateContent with a strict timeout and one unified, ordered failover chain
+   * across 404, timeout, and transient overload (429/503) failures.
    */
   async generateContent(
     params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
@@ -559,25 +559,39 @@ export class GeminiService {
       }
     };
 
-    const resolveOverloadFailoverChain = (model: string): string[] => {
+    const resolveFailoverChain = (
+      model: string,
+      trigger: 'not_found' | 'timeout' | 'overload',
+    ): string[] => {
+      const normalizedModel = normalizeModelName(model);
       const first =
-        model === DEEP_MODEL_ID
+        trigger === 'timeout'
           ? fastModel
-          : model === fastModel
-            ? DEEP_MODEL_ID
-            : model !== fallbackModel
+          : normalizedModel === DEEP_MODEL_ID
+            ? trigger === 'not_found'
               ? fallbackModel
-              : DEEP_MODEL_ID;
-      const candidates = [first, EMERGENCY_OVERLOAD_MODEL_ID, EMERGENCY_LITE_MODEL_ID];
+              : fastModel
+            : normalizedModel === fastModel
+              ? DEEP_MODEL_ID
+              : normalizedModel !== fallbackModel
+                ? fallbackModel
+                : DEEP_MODEL_ID;
+      const candidates = [
+        first,
+        ...(trigger === 'not_found' && normalizedModel === DEEP_MODEL_ID ? [fastModel] : []),
+        EMERGENCY_OVERLOAD_MODEL_ID,
+        EMERGENCY_LITE_MODEL_ID,
+      ];
       const unique: string[] = [];
       for (const candidate of candidates) {
+        const normalizedCandidate = normalizeModelName(candidate || '');
         if (
-          candidate &&
-          candidate !== model &&
-          !isRetiredGeminiModel(candidate) &&
-          !unique.includes(candidate)
+          normalizedCandidate &&
+          normalizedCandidate !== normalizedModel &&
+          !isRetiredGeminiModel(normalizedCandidate) &&
+          !unique.includes(normalizedCandidate)
         ) {
-          unique.push(candidate);
+          unique.push(normalizedCandidate);
         }
       }
       return unique;
@@ -627,63 +641,75 @@ export class GeminiService {
     try {
       return await invokeWithOverloadRetry(primaryModel, primaryDeadline, false);
     } catch (err: unknown) {
-      if (isNotFoundError(err)) {
+      const trigger: 'not_found' | 'timeout' | 'overload' | null = isNotFoundError(err)
+        ? 'not_found'
+        : err instanceof AnalystTimeoutError && canTimeoutFailoverToFast
+          ? 'timeout'
+          : isTransientOverloadError(err)
+            ? 'overload'
+            : null;
+
+      if (!trigger) {
+        throw err;
+      }
+
+      if (trigger === 'not_found') {
         this.clearDiscoveryCache();
-        if (primaryModel !== fallbackModel) {
-          return await invokeWithOverloadRetry(fallbackModel, deadline, true);
-        }
       }
-      if (
-        err instanceof AnalystTimeoutError &&
-        canTimeoutFailoverToFast &&
-        deadline - this.now() > 2_000
-      ) {
+
+      let quotaError: unknown = null;
+      let overloadError: unknown = null;
+      let timeoutError: AnalystTimeoutError | null = null;
+      let lastNotFoundError: unknown = null;
+
+      const recordFailure = (failure: unknown): void => {
+        if (isQuotaRateLimitError(failure)) {
+          quotaError ??= failure;
+        }
+        if (isTransientOverloadError(failure)) {
+          overloadError ??= failure;
+        }
+        if (failure instanceof AnalystTimeoutError) {
+          timeoutError ??= failure;
+        }
+        if (isNotFoundError(failure)) {
+          lastNotFoundError = failure;
+        }
+      };
+
+      recordFailure(err);
+
+      const failoverChain = resolveFailoverChain(primaryModel, trigger);
+      for (const failoverModel of failoverChain) {
+        if (deadline - this.now() <= 500) {
+          break;
+        }
         try {
-          return await invokeWithOverloadRetry(fastModel, deadline, true);
-        } catch (fastErr: unknown) {
-          if (
-            isTransientOverloadError(fastErr) &&
-            EMERGENCY_OVERLOAD_MODEL_ID !== primaryModel &&
-            EMERGENCY_OVERLOAD_MODEL_ID !== fastModel &&
-            deadline - this.now() > 2_000
-          ) {
-            try {
-              return await invokeWithOverloadRetry(EMERGENCY_OVERLOAD_MODEL_ID, deadline, true);
-            } catch (emergencyErr: unknown) {
-              if (isTransientOverloadError(emergencyErr) || isNotFoundError(emergencyErr)) {
-                throw buildOverloadErrorFromCause(emergencyErr);
-              }
-              throw emergencyErr;
-            }
+          return await invokeWithOverloadRetry(failoverModel, deadline, true);
+        } catch (failoverErr: unknown) {
+          if (isNotFoundError(failoverErr)) {
+            this.clearDiscoveryCache();
+            recordFailure(failoverErr);
+            continue;
           }
-          throw fastErr;
+          if (isTransientOverloadError(failoverErr) || failoverErr instanceof AnalystTimeoutError) {
+            recordFailure(failoverErr);
+            continue;
+          }
+          throw failoverErr;
         }
       }
-      if (isTransientOverloadError(err)) {
-        const failoverChain = resolveOverloadFailoverChain(primaryModel);
-        let lastFailoverErr: unknown = err;
-        for (const failoverModel of failoverChain) {
-          if (deadline - this.now() <= 500) {
-            break;
-          }
-          try {
-            return await invokeWithOverloadRetry(failoverModel, deadline, true);
-          } catch (failoverErr: unknown) {
-            lastFailoverErr = failoverErr;
-            if (isTransientOverloadError(failoverErr) || isNotFoundError(failoverErr)) {
-              continue;
-            }
-            throw failoverErr;
-          }
-        }
-        if (isTransientOverloadError(lastFailoverErr) || isNotFoundError(lastFailoverErr)) {
-          throw buildOverloadErrorFromCause(
-            isNotFoundError(lastFailoverErr) ? err : lastFailoverErr,
-          );
-        }
-        throw lastFailoverErr;
+
+      if (quotaError) {
+        throw buildOverloadErrorFromCause(quotaError);
       }
-      throw err;
+      if (overloadError) {
+        throw buildOverloadErrorFromCause(overloadError);
+      }
+      if (timeoutError) {
+        throw timeoutError;
+      }
+      throw lastNotFoundError ?? err;
     }
   }
 }
