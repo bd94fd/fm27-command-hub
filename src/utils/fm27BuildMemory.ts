@@ -1,5 +1,7 @@
 import type { PatchCompatibilitySectionStatus } from '../types/fmSave';
 import type { PatchDiagnosticPayload } from './fm27PatchDiagnostics';
+import { resolveBrowserStorage, writeJsonStorage } from './browserStorage';
+import { emitStorageQuotaWarning } from './feedbackBus';
 
 export const FM27_BUILD_MEMORY_STORAGE_KEY = 'fm27-build-memory-v1';
 
@@ -42,11 +44,7 @@ function emptyMemory(): Fm27BuildMemory {
 }
 
 function defaultStorage(): BuildMemoryStorage | null {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage : null;
-  } catch {
-    return null;
-  }
+  return resolveBrowserStorage();
 }
 
 export function buildMemoryKey(build: string, fmsaveVersion: string): string {
@@ -81,9 +79,24 @@ export function saveFm27BuildMemory(
   storage: BuildMemoryStorage | null | undefined = undefined,
 ): boolean {
   const target = storage === undefined ? defaultStorage() : storage;
+  const result = writeJsonStorage(FM27_BUILD_MEMORY_STORAGE_KEY, memory, target);
+  if (!result.ok) {
+    emitStorageQuotaWarning({
+      storeKey: FM27_BUILD_MEMORY_STORAGE_KEY,
+      featureLabel: 'FM27 build memory',
+      quotaExceeded: result.quotaExceeded,
+    });
+  }
+  return result.ok;
+}
+
+export function clearFm27BuildMemory(
+  storage: BuildMemoryStorage | null | undefined = undefined,
+): boolean {
+  const target = storage === undefined ? defaultStorage() : storage;
   if (!target) return false;
   try {
-    target.setItem(FM27_BUILD_MEMORY_STORAGE_KEY, JSON.stringify(memory));
+    target.removeItem(FM27_BUILD_MEMORY_STORAGE_KEY);
     return true;
   } catch {
     return false;

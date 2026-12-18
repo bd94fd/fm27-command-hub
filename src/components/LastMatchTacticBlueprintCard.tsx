@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -17,6 +17,7 @@ import { buildLastMatchTacticBlueprint } from '../utils/clubGovernanceAndTactics
 import { loadFm27BinaryDictionary } from '../utils/fm27BinaryDictionary';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
 import {
   buildTacticOverrideKey,
@@ -100,6 +101,20 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const [phaseView, setPhaseView] = useState<'ip' | 'oop'>('ip');
   const [selectedSlotIdx, setSelectedSlotIdx] = useState<number | null>(null);
   const [overrideNonce, setOverrideNonce] = useState(0);
+
+  useEffect(() => {
+    if (isDemoMode) return;
+    const unsubOverrides = subscribeCrossTabStore('tacticRoleOverrides', () => {
+      setOverrideNonce((n) => n + 1);
+    });
+    const unsubDictionary = subscribeCrossTabStore('binaryDictionary', () => {
+      setOverrideNonce((n) => n + 1);
+    });
+    return () => {
+      unsubOverrides();
+      unsubDictionary();
+    };
+  }, [isDemoMode]);
 
   const savedTactics: DeepTacticRecord[] = decodedPayload?.tactics || [];
 

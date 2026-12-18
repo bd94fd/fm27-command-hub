@@ -916,11 +916,44 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
           },
         },
       },
+      tacticRoleOverrides: {
+        bySlot: {
+          'high_press#0::9': { ipRole: 'Shadow Striker' },
+        },
+        byFingerprint: {
+          'AMC::ip::fp-9': 'Shadow Striker',
+        },
+      },
+      squadCustomColumns: {
+        overview: ['pos', 'age', 'rating'],
+      },
+      binaryDictionary: {
+        schemaVersion: 1,
+        fmBuild: '27.2.1',
+        updatedAtIso: '2027-02-14T12:00:00.000Z',
+        roleMappings: {
+          'ST::ip::r:abc': {
+            key: 'ST::ip::r:abc',
+            positionBucket: 'ST',
+            phase: 'ip',
+            roleBits: 'abc',
+            trailBits: null,
+            roleCoreSignature: 'r:abc',
+            roleName: 'Channel Forward',
+            provenance: 'user_confirmed',
+            updatedAtIso: '2027-02-14T12:00:00.000Z',
+          },
+        },
+        teamInstructionMappings: {},
+        styleCodeMappings: {},
+        playerInstructionMappings: {},
+        governanceOffsetRules: {},
+      },
     },
     mockLocalStorage,
   );
 
-  // 1. Export produces v3 JSON containing all 11 companion stores
+  // 1. Export produces v3 JSON containing all 14 companion stores
   const exportedV3 = await exportFmStateBackupJson();
   assert.ok(exportedV3);
   const rawV3 = JSON.parse(exportedV3) as {
@@ -928,7 +961,7 @@ test('R238: v3 backups bundle all eight companion stores, replace them atomicall
     companionStores: Record<string, unknown>;
   };
   assert.equal(rawV3.backupFormatVersion, 3);
-  assert.equal(Object.keys(rawV3.companionStores).length, 11);
+  assert.equal(Object.keys(rawV3.companionStores).length, 14);
 
   // 2. Restore into a completely different active campaign
   mockLocalStorage.clear();

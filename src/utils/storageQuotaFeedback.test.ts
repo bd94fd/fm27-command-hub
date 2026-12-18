@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { StorageLike } from './browserStorage';
+import { createMemoryStorage, type StorageLike } from './browserStorage';
+import { clearTacticRoleOverrides, saveTacticRoleOverride } from './fm27TacticRoleInference';
+import { savePersistedSquadColumns } from './squadViewHelpers';
+import { createSeedFm27BinaryDictionary, saveFm27BinaryDictionary } from './fm27BinaryDictionary';
+import { writeRecentViews, writeViewPreference } from './viewPreferences';
+import { saveFm27BuildMemory } from './fm27BuildMemory';
+import { resetCrossTabSyncForTests } from '../services/crossTabSync';
 import {
   __resetFeedbackBusForTests,
   emitStorageQuotaWarning,
@@ -287,8 +293,8 @@ test('all companion UI callers check write results and emit deduplicated warning
   assert.match(transferSandbox, /formatStorageWriteWarning\('Transfer plan'\)/);
 });
 
-test('companionStores preserves synchronous backup and restore parity across all eleven stores', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 11);
+test('companionStores preserves synchronous backup and restore parity across all fourteen stores', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 14);
   const values = new Map<string, string>();
   const storage: StorageLike = {
     getItem: (key) => values.get(key) ?? null,
@@ -342,4 +348,163 @@ test('companionStores preserves synchronous backup and restore parity across all
   assert.ok(values.has(PERSONAL_PLAYBOOK_STORAGE_KEY));
   assert.ok(values.has(CONTRACT_PLAN_STORAGE_KEY));
   assert.ok(values.has(PLAN_STORAGE_KEY));
+});
+
+test('R426: all six newly wired storage writers emit deduplicated quota/unavailable warnings without throwing', () => {
+  const quotaStorage = createQuotaThrowingStorage();
+  __resetFeedbackBusForTests();
+  const seen: FeedbackMessage[] = [];
+  const off = subscribeFeedback((msg) => seen.push(msg));
+
+  try {
+    // 1. Tactic role overrides (save + clear)
+    saveTacticRoleOverride(
+      {
+        tacticKey: 'high_press#0',
+        slotIndex: 9,
+        phase: 'ip',
+        roleName: 'Shadow Striker',
+        positionCode: 'AMC',
+      },
+      quotaStorage,
+    );
+    // Repeated write in same cooldown window is throttled
+    clearTacticRoleOverrides('high_press#0', quotaStorage);
+
+    // 2. Squad custom columns
+    const colsResult = savePersistedSquadColumns({ overview: ['pos', 'age'] }, quotaStorage);
+    assert.equal(colsResult.ok, false);
+    assert.equal(colsResult.quotaExceeded, true);
+
+    // 3. Binary dictionary
+    saveFm27BinaryDictionary(createSeedFm27BinaryDictionary(), quotaStorage);
+
+    // 4. View preferences
+    const viewPrefResult = writeViewPreference(quotaStorage, 'squadView', 'analytics');
+    assert.equal(viewPrefResult.ok, false);
+    assert.equal(viewPrefResult.quotaExceeded, true);
+
+    // 5. Recent views
+    const recentResult = writeRecentViews(quotaStorage, [
+      { href: '?tab=squad', label: 'Squad', visitedAt: 1 },
+    ]);
+    assert.equal(recentResult.ok, false);
+    assert.equal(recentResult.quotaExceeded, true);
+
+    // 6. FM27 build memory
+    const buildSaved = saveFm27BuildMemory(
+      { schema: 'fm27-build-memory/v1', profiles: {} },
+      quotaStorage,
+    );
+    assert.equal(buildSaved, false);
+
+    assert.equal(seen.length, 6);
+    assert.ok(seen.every((m) => m.tone === 'error' && /browser storage is full/i.test(m.text)));
+
+    // Private browsing (null storage) returns structured unavailable failures and throttles repeats
+    off();
+    __resetFeedbackBusForTests();
+    seen.length = 0;
+    const offPrivate = subscribeFeedback((msg) => seen.push(msg));
+    try {
+      const unavailA = writeViewPreference(null, 'squadView', 'analytics');
+      const unavailB = writeViewPreference(null, 'matchesSeason', '2026/27');
+      assert.equal(unavailA.ok, false);
+      assert.equal(unavailA.unavailable, true);
+      assert.equal(unavailB.ok, false);
+      assert.equal(unavailB.unavailable, true);
+      assert.equal(seen.length, 1);
+      assert.match(seen[0]?.text ?? '', /browser storage is unavailable/i);
+    } finally {
+      offPrivate();
+    }
+  } finally {
+    off();
+    __resetFeedbackBusForTests();
+  }
+});
+
+test('R426: newly registered companion store writers broadcast cross-tab updates on real storage and stay silent in Demo Mode', () => {
+  const posted: Array<{ storeId?: string; action?: string }> = [];
+  class MockBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    constructor(public readonly name: string) {}
+    postMessage(message: unknown) {
+      posted.push(message as { storeId?: string; action?: string });
+    }
+    close() {}
+  }
+
+  const prevWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: { BroadcastChannel: MockBroadcastChannel },
+  });
+  resetCrossTabSyncForTests('tab-r426');
+
+  try {
+    // Demo Mode ephemeral memory storage must NEVER broadcast cross-tab updates
+    const demoStorage = createMemoryStorage();
+    saveTacticRoleOverride(
+      {
+        tacticKey: 'demo#0',
+        slotIndex: 1,
+        phase: 'ip',
+        roleName: 'Wing-Back',
+        positionCode: 'DR',
+      },
+      demoStorage,
+    );
+    clearTacticRoleOverrides(undefined, demoStorage);
+    savePersistedSquadColumns({ overview: ['pos', 'age'] }, demoStorage);
+    saveFm27BinaryDictionary(createSeedFm27BinaryDictionary(), demoStorage);
+    assert.equal(posted.length, 0, 'Demo Mode memory storage must not publish cross-tab updates');
+
+    // Real storage writes publish cross-tab updates for all three companion stores
+    const realMap = new Map<string, string>();
+    const realStorage: StorageLike = {
+      getItem: (k) => realMap.get(k) ?? null,
+      setItem: (k, v) => {
+        realMap.set(k, v);
+      },
+      removeItem: (k) => {
+        realMap.delete(k);
+      },
+    };
+    saveTacticRoleOverride(
+      {
+        tacticKey: 'real#0',
+        slotIndex: 1,
+        phase: 'ip',
+        roleName: 'Wing-Back',
+        positionCode: 'DR',
+      },
+      realStorage,
+    );
+    savePersistedSquadColumns({ overview: ['pos', 'age'] }, realStorage);
+    saveFm27BinaryDictionary(createSeedFm27BinaryDictionary(), realStorage);
+    assert.deepEqual(
+      posted.map((m) => m.storeId),
+      ['tacticRoleOverrides', 'squadCustomColumns', 'binaryDictionary'],
+    );
+
+    // UI components subscribe to remote updates with Demo Mode guard intact
+    const blueprintCard = read('src/components/LastMatchTacticBlueprintCard.tsx');
+    assert.match(blueprintCard, /subscribeCrossTabStore\('tacticRoleOverrides'/);
+    assert.match(blueprintCard, /subscribeCrossTabStore\('binaryDictionary'/);
+    const squadTable = read('src/components/SquadAnalyticsTable.tsx');
+    assert.match(squadTable, /subscribeCrossTabStore\('squadCustomColumns'/);
+  } finally {
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        writable: true,
+        value: prevWindow,
+      });
+    }
+  }
 });

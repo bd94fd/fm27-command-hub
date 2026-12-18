@@ -9,7 +9,14 @@ import {
 } from '../types/fmSave';
 import { normalizeTacticPositionToPlannerCode } from './squadPlannerHelper';
 import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+} from './browserStorage';
+import { emitStorageQuotaWarning } from './feedbackBus';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 
 export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
 export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
@@ -448,12 +455,17 @@ export function saveFm27BinaryDictionary(
     schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
     updatedAtIso: new Date().toISOString(),
   };
-  if (storage) {
-    try {
-      storage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignore storage quota errors
+  const result = writeJsonStorage(FM27_DICTIONARY_STORAGE_KEY, updated, storage);
+  if (result.ok) {
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('binaryDictionary');
     }
+  } else {
+    emitStorageQuotaWarning({
+      storeKey: FM27_DICTIONARY_STORAGE_KEY,
+      featureLabel: 'Binary calibration dictionary',
+      quotaExceeded: result.quotaExceeded,
+    });
   }
   return updated;
 }

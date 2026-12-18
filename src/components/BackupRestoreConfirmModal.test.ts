@@ -130,6 +130,9 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     shortlistFilterPresets: 1,
     importedScoutingTargets: 2,
     mentoringPlans: 1,
+    tacticRoleOverrides: 0,
+    squadCustomColumns: 0,
+    binaryDictionaryMappings: 0,
   };
   v3Pending.incomingSummary.backupFormatVersion = 3;
   v3Pending.incomingSummary.companionSummary = {
@@ -144,6 +147,9 @@ test('BackupRestoreConfirmModal displays current and incoming companion counts f
     shortlistFilterPresets: 0,
     importedScoutingTargets: 0,
     mentoringPlans: 0,
+    tacticRoleOverrides: 0,
+    squadCustomColumns: 0,
+    binaryDictionaryMappings: 0,
   };
 
   const v3Html = renderToStaticMarkup(

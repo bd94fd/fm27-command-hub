@@ -8,9 +8,13 @@
 
 import {
   resolveBrowserStorage,
+  writeJsonStorage,
   type ReadonlyStorage,
+  type StorageLike,
+  type StorageWriteResult,
   type WritableStorage,
 } from './browserStorage';
+import { emitStorageQuotaWarning } from './feedbackBus';
 
 export type { ReadonlyStorage, WritableStorage };
 export { resolveBrowserStorage as browserViewStorage };
@@ -81,15 +85,37 @@ export function writeViewPreference(
   storage: WritableStorage | null,
   key: ViewPreferenceKey,
   value: string,
-): void {
-  if (!storage || !isSaneValue(value)) return;
-  try {
-    const current = readViewPreferences(storage);
-    const next = { ...current, [key]: value };
-    storage.setItem(VIEW_PREFS_KEY, JSON.stringify(next));
-  } catch {
-    // A full or blocked storage must not break the view.
+): StorageWriteResult {
+  if (!isSaneValue(value)) {
+    return { ok: false, quotaExceeded: false, unavailable: false };
   }
+  const current = readViewPreferences(storage);
+  const next = { ...current, [key]: value };
+  const result = writeJsonStorage(VIEW_PREFS_KEY, next, storage);
+  if (!result.ok) {
+    emitStorageQuotaWarning({
+      storeKey: VIEW_PREFS_KEY,
+      featureLabel: 'View preferences',
+      quotaExceeded: result.quotaExceeded,
+    });
+  }
+  return result;
+}
+
+function removeStorageKey(key: string, storage: StorageLike | null): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearViewPreferences(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): boolean {
+  return removeStorageKey(VIEW_PREFS_KEY, storage);
 }
 
 const isHref = (value: unknown): value is string =>
@@ -143,11 +169,21 @@ export function readRecentViews(storage: ReadonlyStorage | null): RecentView[] {
   }
 }
 
-export function writeRecentViews(storage: WritableStorage | null, views: RecentView[]): void {
-  if (!storage) return;
-  try {
-    storage.setItem(RECENT_VIEWS_KEY, JSON.stringify(views.slice(0, RECENT_VIEW_LIMIT)));
-  } catch {
-    // ignore
+export function writeRecentViews(
+  storage: WritableStorage | null,
+  views: RecentView[],
+): StorageWriteResult {
+  const result = writeJsonStorage(RECENT_VIEWS_KEY, views.slice(0, RECENT_VIEW_LIMIT), storage);
+  if (!result.ok) {
+    emitStorageQuotaWarning({
+      storeKey: RECENT_VIEWS_KEY,
+      featureLabel: 'Recent views',
+      quotaExceeded: result.quotaExceeded,
+    });
   }
+  return result;
+}
+
+export function clearRecentViews(storage: StorageLike | null = resolveBrowserStorage()): boolean {
+  return removeStorageKey(RECENT_VIEWS_KEY, storage);
 }
