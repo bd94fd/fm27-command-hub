@@ -102,6 +102,20 @@ rewrites (excluding `/api/*`), shell and SW `no-cache` headers, immutable
 `server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
 cleanly in production too).
 
+Two guardrails keep non-`main` pushes from consuming the daily Vercel Hobby
+deployment quota:
+
+- **Per-branch `vercel.json`:** Vercel reads `vercel.json` from the pushed
+  branch, so every long-lived non-`main` branch (including `stitch/pr-assets`)
+  must retain `git.deploymentEnabled` (`"**": false`, `"main": true`) in its
+  own `vercel.json`.
+- **Project-level `Ignored Build Step` (defense in depth):** The Vercel project
+  (`fm27-command-hub`) must keep `Settings -> Git -> Ignored Build Step` set to
+  `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`. Under Vercel's exit-code semantics,
+  exit `0` skips the build (every non-`main` branch) and exit `1` runs the
+  build (`main`), protecting production releases even if a future diverged
+  branch omits `git.deploymentEnabled`.
+
 ## Releases
 
 Releases are tag-driven. Push a tag that starts with `v`, for example:
