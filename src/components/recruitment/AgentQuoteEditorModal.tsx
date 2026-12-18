@@ -109,7 +109,7 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!validation.isValid) return;
     const today = new Date().toISOString().slice(0, 10);

@@ -591,4 +591,58 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Browse Expiring Market \(1\)/i }));
     assert.ok(screen.getByText('Expiring Winger'));
   });
+
+  test('R460: custom shortlist renders "Filter custom shortlist by position" and resets activePresetId on drawer edits', () => {
+    const fx = buildFixtures();
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={fx.audit}
+          trackedTargets={[]}
+          shortlists={[fx.customShortlist]}
+          players={[fx.squadPlayer]}
+          clubName="KVV Zelzate"
+          initialFiltersOpen={true}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Switch to custom shortlist "Summer Priority" (Callum Vance CM + Bram Maes CB)
+    fireEvent.click(screen.getByRole('button', { name: /Summer Priority/i }));
+
+    const customPosSelect = screen.getByLabelText(
+      'Filter custom shortlist by position',
+    ) as HTMLSelectElement;
+    assert.ok(customPosSelect);
+
+    // Filter custom shortlist by CB -> only Bram Maes remains
+    fireEvent.change(customPosSelect, { target: { value: 'CB' } });
+    assert.ok(screen.getByText('Bram Maes'));
+    assert.equal(screen.queryByText('Callum Vance'), null);
+    fireEvent.change(customPosSelect, { target: { value: 'ALL' } });
+    assert.ok(screen.getByText('Callum Vance'));
+    assert.ok(screen.getByText('Bram Maes'));
+
+    // Apply a filter, save it as a preset, verify preset pill is active, then edit a drawer filter to verify activePresetId resets
+    fireEvent.change(screen.getByLabelText('Preferred Foot'), { target: { value: 'Right' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Preset/i }));
+    fireEvent.change(screen.getByLabelText('New filter preset name'), {
+      target: { value: 'Right-Footed Targets' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+    const presetBtn = screen.getByRole('button', { name: 'Right-Footed Targets' });
+    assert.equal(presetBtn.getAttribute('aria-pressed'), 'true');
+
+    // Editing a drawer filter via withPresetReset clears activePresetId
+    fireEvent.change(screen.getByLabelText('Nationality filter'), { target: { value: 'Belgium' } });
+    assert.equal(presetBtn.getAttribute('aria-pressed'), 'false');
+  });
 });

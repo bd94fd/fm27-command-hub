@@ -43,7 +43,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   const [draftName, setDraftName] = useState('');
   const [draftNote, setDraftNote] = useState('');
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = draftName.trim();
     if (!trimmedName || !onCreateShortlist) return;

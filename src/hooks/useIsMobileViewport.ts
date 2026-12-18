@@ -27,10 +27,6 @@ export function subscribeToMediaQuery(
     mq.addEventListener('change', onStoreChange);
     return () => mq.removeEventListener('change', onStoreChange);
   }
-  if (typeof mq.addListener === 'function') {
-    mq.addListener(onStoreChange);
-    return () => mq.removeListener(onStoreChange);
-  }
   return () => {};
 }
 

@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=74"
+MAPPER_CACHE_BUSTER = "?v=75"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -2608,6 +2608,63 @@ def _normalize_suspension_scope(comp_name: str, raw_scope: Any) -> str:
     return "league"
 
 
+def _append_suspension_ban(
+    ban: Any,
+    p_uid: int,
+    player_name_by_uid: dict[int, str],
+    comp_map: dict[int, str],
+    seen_keys: set[tuple[int, str, int]],
+    results: list[dict[str, Any]],
+) -> bool:
+    if getattr(ban, "is_served", False) or getattr(ban, "served", False):
+        return False
+    matches_rem = _int(
+        _first_attr(
+            ban,
+            (
+                "matches_remaining",
+                "unserved_matches",
+                "unserved",
+                "matches_left",
+                "games_remaining",
+                "matches",
+                "ban_length",
+                "remaining",
+            ),
+        ),
+        1,
+    ) or 0
+    if matches_rem <= 0:
+        return False
+    comp_id = _int(_first_attr(ban, ("competition_id", "comp_id")), None)
+    comp_name = (
+        getattr(ban, "competition_name", None)
+        or (comp_map.get(comp_id) if comp_id else None)
+        or "Domestic League"
+    )
+    scope = _normalize_suspension_scope(
+        str(comp_name),
+        _first_attr(ban, ("scope", "ban_scope", "kind")),
+    )
+    reason = (
+        _label(_first_attr(ban, ("reason", "offence", "cause", "type")))
+        or "Disciplinary Suspension"
+    )
+    dedup_key = (p_uid, str(comp_name), matches_rem)
+    if dedup_key in seen_keys:
+        return False
+    seen_keys.add(dedup_key)
+    results.append({
+        "playerUid": p_uid,
+        "playerName": getattr(ban, "player_name", None) or player_name_by_uid.get(p_uid) or "Player",
+        "matchesRemaining": matches_rem,
+        "competitionName": str(comp_name),
+        "scope": scope,
+        "reason": str(reason),
+    })
+    return True
+
+
 def _extract_player_object_suspensions(
     raw_players: list[Any] | None,
     squad_uids: set[int],
@@ -2628,49 +2685,14 @@ def _extract_player_object_suspensions(
         if not isinstance(raw_bans, (list, tuple)):
             continue
         for b in raw_bans:
-            if getattr(b, "is_served", False) or getattr(b, "served", False):
-                continue
-            matches_rem = _int(
-                _first_attr(
-                    b,
-                    (
-                        "matches_remaining",
-                        "unserved_matches",
-                        "unserved",
-                        "matches_left",
-                        "games_remaining",
-                        "matches",
-                        "ban_length",
-                        "remaining",
-                    ),
-                ),
-                1,
-            ) or 0
-            if matches_rem <= 0:
-                continue
-            comp_id = _int(_first_attr(b, ("competition_id", "comp_id")), None)
-            comp_name = (
-                getattr(b, "competition_name", None)
-                or (comp_map.get(comp_id) if comp_id else None)
-                or "Domestic League"
+            _append_suspension_ban(
+                b,
+                p_uid,
+                player_name_by_uid,
+                comp_map,
+                seen_keys,
+                results,
             )
-            scope = _normalize_suspension_scope(str(comp_name), _first_attr(b, ("scope", "ban_scope", "kind")))
-            reason = (
-                _label(_first_attr(b, ("reason", "offence", "cause", "type")))
-                or "Disciplinary Suspension"
-            )
-            dedup_key = (p_uid, str(comp_name), matches_rem)
-            if dedup_key in seen_keys:
-                continue
-            seen_keys.add(dedup_key)
-            results.append({
-                "playerUid": p_uid,
-                "playerName": getattr(b, "player_name", None) or player_name_by_uid.get(p_uid) or "Player",
-                "matchesRemaining": matches_rem,
-                "competitionName": str(comp_name),
-                "scope": scope,
-                "reason": str(reason),
-            })
     return results
 
 
@@ -2706,53 +2728,18 @@ def _extract_structured_suspensions(
                     resolved_uids.add(p_uid)
 
     def _consume_ban(b: Any, fallback_uid: int | None = None) -> None:
-        if getattr(b, "is_served", False) or getattr(b, "served", False):
-            return
         p_uid = _int(_first_attr(b, ("player_uid", "person_uid", "uid")), fallback_uid)
         if p_uid is None or p_uid not in squad_uids:
             return
-        matches_rem = _int(
-            _first_attr(
-                b,
-                (
-                    "matches_remaining",
-                    "unserved_matches",
-                    "unserved",
-                    "matches_left",
-                    "games_remaining",
-                    "matches",
-                    "ban_length",
-                    "remaining",
-                ),
-            ),
-            1,
-        ) or 0
-        if matches_rem <= 0:
-            return
-        comp_id = _int(_first_attr(b, ("competition_id", "comp_id")), None)
-        comp_name = (
-            getattr(b, "competition_name", None)
-            or (comp_map.get(comp_id) if comp_id else None)
-            or "Domestic League"
-        )
-        scope = _normalize_suspension_scope(str(comp_name), _first_attr(b, ("scope", "ban_scope", "kind")))
-        reason = (
-            _label(_first_attr(b, ("reason", "offence", "cause", "type")))
-            or "Disciplinary Suspension"
-        )
-        dedup_key = (p_uid, str(comp_name), matches_rem)
-        if dedup_key in seen_keys:
-            return
-        seen_keys.add(dedup_key)
-        resolved_uids.add(p_uid)
-        results.append({
-            "playerUid": p_uid,
-            "playerName": getattr(b, "player_name", None) or player_name_by_uid.get(p_uid) or "Player",
-            "matchesRemaining": matches_rem,
-            "competitionName": str(comp_name),
-            "scope": scope,
-            "reason": str(reason),
-        })
+        if _append_suspension_ban(
+            b,
+            p_uid,
+            player_name_by_uid,
+            comp_map,
+            seen_keys,
+            results,
+        ):
+            resolved_uids.add(p_uid)
 
     # 1. Read directly off already-extracted squad player objects first
     if raw_players:

@@ -123,7 +123,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
     setIsEditing(false);
   };
 
-  const handleSaveEdit = (event: React.FormEvent) => {
+  const handleSaveEdit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onUpdateMatch) return;
     const trimmedOpponent = draft.opponent.trim() || m.opponent;

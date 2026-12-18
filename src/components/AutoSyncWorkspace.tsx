@@ -1261,7 +1261,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     await runAnalystDispatch(payloadToRetry);
   };
 
-  const handleSendToAnalyst = async (e?: React.FormEvent, quickPrompt?: string) => {
+  const handleSendToAnalyst = async (
+    e?: React.SubmitEvent<HTMLFormElement>,
+    quickPrompt?: string,
+  ) => {
     if (e) e.preventDefault();
     const promptToSend = (quickPrompt ?? messageInput).trim();
     if (!promptToSend && uploadedImages.length === 0 && attachedFmFiles.length === 0) {
