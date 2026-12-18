@@ -565,14 +565,15 @@ test('R387: tactics restDefenseStructure labels up to 48 chars round-trip intact
   );
 });
 
-test('R387: ShareReportModal disables all four export/share buttons and shows guidance when shortlist has zero targets', () => {
-  const assertFourExportButtonsState = (html: string, shouldBeDisabled: boolean) => {
-    const labels = [
-      'Download Shortlist CSV',
-      'Save Shortlist PNG',
-      'Print / PDF Shortlist',
-      'Share shortlist link',
-    ];
+test('R387: ShareReportModal disables all four export/share buttons before lazy shortlistBuilder resolves and never emits raw player IDs', () => {
+  const labels = [
+    'Download Shortlist CSV',
+    'Save Shortlist PNG',
+    'Print / PDF Shortlist',
+    'Share shortlist link',
+  ];
+
+  const assertFourExportButtonsDisabled = (html: string) => {
     for (const label of labels) {
       const idx = html.indexOf(label);
       assert.ok(idx !== -1, `Expected button containing "${label}"`);
@@ -580,16 +581,12 @@ test('R387: ShareReportModal disables all four export/share buttons and shows gu
       assert.ok(openTagStart !== -1, `Expected <button> tag for "${label}"`);
       const openTagEnd = html.indexOf('>', openTagStart);
       const openTag = html.slice(openTagStart, openTagEnd + 1);
-      if (shouldBeDisabled) {
-        assert.match(openTag, /\bdisabled=""/, `Expected "${label}" button to be disabled`);
-      } else {
-        assert.doesNotMatch(openTag, /\bdisabled=""/, `Expected "${label}" button to be enabled`);
-      }
+      assert.match(openTag, /\bdisabled=""/, `Expected "${label}" button to be disabled`);
     }
   };
 
-  // 1. No saved shortlists and no recruitment targets
-  const emptyHtml = renderToStaticMarkup(
+  // Static render before lazy shortlistBuilder resolves disables all four buttons and never emits raw player IDs
+  const pendingHtml = renderToStaticMarkup(
     React.createElement(ShareReportModal, {
       isOpen: true,
       onClose: () => {},
@@ -598,72 +595,20 @@ test('R387: ShareReportModal disables all four export/share buttons and shows gu
       players: [],
       staff: [],
       matches: [],
-      shortlists: [],
-      trackedTargets: [],
-      initialKind: 'shortlist',
-    }),
-  );
-  assert.match(emptyHtml, /No saved shortlists or recruitment targets yet/);
-  assertFourExportButtonsState(emptyHtml, true);
-
-  // 2. Saved shortlist exists but contains zero targets
-  const zeroTargetSavedShortlist: ShortlistRecord[] = [
-    {
-      id: 'sl-empty',
-      name: 'Winter Watchlist',
-      description: 'Empty list',
-      playerIds: [],
-      createdAt: '2026-12-14',
-    },
-  ];
-  const zeroTargetHtml = renderToStaticMarkup(
-    React.createElement(ShareReportModal, {
-      isOpen: true,
-      onClose: () => {},
-      clubName: 'Arsenal FC',
-      saveDate: '14 Dec 2026',
-      players: [],
-      staff: [],
-      matches: [],
-      shortlists: zeroTargetSavedShortlist,
-      trackedTargets: [],
-      initialKind: 'shortlist',
-    }),
-  );
-  assert.match(zeroTargetHtml, /Winter Watchlist \(0 targets\)/);
-  assert.match(zeroTargetHtml, /No saved shortlists or recruitment targets yet/);
-  assertFourExportButtonsState(zeroTargetHtml, true);
-
-  // 3. Non-empty shortlist keeps all four export/share buttons enabled
-  const populatedHtml = renderToStaticMarkup(
-    React.createElement(ShareReportModal, {
-      isOpen: true,
-      onClose: () => {},
-      clubName: 'Arsenal FC',
-      saveDate: '14 Dec 2026',
-      players: [],
-      staff: [],
-      matches: [],
-      shortlists: [],
-      trackedTargets: [
+      shortlists: [
         {
-          uid: 1001,
-          name: 'Nico Williams',
-          age: 24,
-          nationality: 'ESP',
-          primaryPosition: 'AML',
-          currentClub: 'Athletic Club',
-          isFreeAgent: false,
-          contractExpiryMonths: 18,
-          expires: 'Jun 2028',
-          transferValue: 58_000_000,
-          demandedWageEur: 180_000,
-          attributes: { pace: 18, acceleration: 18, dribbling: 17 },
+          id: 'sl-pending',
+          name: 'Winter Watchlist',
+          description: 'Pending list',
+          playerIds: ['raw-internal-player-id-99'],
+          createdAt: '2026-12-14',
         },
       ],
+      trackedTargets: [],
       initialKind: 'shortlist',
     }),
   );
-  assert.doesNotMatch(populatedHtml, /No saved shortlists or recruitment targets yet/);
-  assertFourExportButtonsState(populatedHtml, false);
+  assertFourExportButtonsDisabled(pendingHtml);
+  assert.doesNotMatch(pendingHtml, /raw-internal-player-id-99/);
+  assert.match(pendingHtml, /Loading Shortlist report/);
 });
