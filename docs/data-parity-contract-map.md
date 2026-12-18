@@ -58,7 +58,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 5 | Save | Save file name and size | `meta.saveName`, `meta.fileName`, `meta.fileSizeMb` | `decoded.meta` | Upload and Live FM Save Proof | Import prompt header | Import prompt |
 | 6 | Save | Squad pool counts | `players[]`, `players[].teamSlot` | `countSquadPool`, `describeSquadPool` | Hub header, Squad header | `club_snapshot` | Shared selector |
 | 7 | Save | League position, record, points | `leagueStanding.*`, `playedMatches[]` | `computeCompetitiveSummary`, `leagueRecordLabel`, `leagueStandingLabel` | Hub KPI, Squad header | `club_snapshot` | Shared selector |
-| 8 | Save | Next fixture and opponent | `upcomingFixtures[]`, `leagueStanding.nextOpponentStanding` | `nextFixtureLabel`, `decoded.leagueStanding.nextOpponentStanding` | Hub header | `club_snapshot` | Shared state |
+| 8 | Save | Next fixture, 8-match run-in, and opponent scouting | `upcomingFixtures[]`, `leagueStanding.nextOpponentStanding`, `nextOpponentScout` (Full Sync only) | `nextFixtureLabel`, `buildFixtureRunInSummary`, `decoded.nextOpponentScout` | Hub header, Match Prep Card, Match Log Archive | `club_snapshot`, `hasUpcomingFixtureCongestion` | Shared selector (`buildFixtureRunInSummary`) |
 | 9 | Save | League table | `leagueStanding.rows`, `leagueStanding.top5` | `decoded.leagueStanding` | Hub | `club_snapshot` | Shared state |
 | 10 | Save | Competition registration rules | `competitionRules.*` | `hydratedFmSave.competitionRules` | Transfers | `club_snapshot` | Shared state |
 | 11 | Save | Division wage and attribute benchmarks | `divisionBenchmarks.*` | `hydratedFmSave.divisionBenchmarks` | Transfers | `club_snapshot` | Shared state |

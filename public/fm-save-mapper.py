@@ -52,7 +52,17 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=71"
+MAPPER_CACHE_BUSTER = "?v=72"
+NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
+
+_OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("pace", ("pace", "acceleration")),
+    ("passing", ("passing", "vision", "first_touch", "technique")),
+    ("defending", ("tackling", "marking", "positioning")),
+    ("aerial", ("jumping_reach", "heading", "bravery")),
+    ("physical", ("stamina", "strength", "balance", "agility", "natural_fitness")),
+    ("mental", ("decisions", "anticipation", "composure", "concentration", "work_rate", "teamwork")),
+)
 
 _FALLBACK_FM27_VERIFIED_BUILDS: tuple[str, ...] = (
     "27.1.1+2511875",
@@ -350,6 +360,8 @@ _STATE: dict[str, Any] = {
     "staff_out": [],
     "played_matches": [],
     "upcoming_fixtures": [],
+    "next_opponent_last5": None,
+    "next_opponent_scout": None,
     "league_standing": None,
     "finances": None,
     "monthly_finances": [],
@@ -1292,6 +1304,8 @@ def step_close() -> None:
     _STATE["staff_out"] = []
     _STATE["played_matches"] = []
     _STATE["upcoming_fixtures"] = []
+    _STATE["next_opponent_last5"] = None
+    _STATE["next_opponent_scout"] = None
     _STATE["league_standing"] = None
     _STATE["finances"] = None
     _STATE["monthly_finances"] = []
@@ -7750,18 +7764,41 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
             })
         elif not f.played:
             if game_date is None or (f.date is not None and f.date >= game_date):
+                opp_club_uid = _int(f.away_club_uid if is_home else f.home_club_uid, None)
                 upcoming_fixtures.append({
                     "dateIso": _iso(f.date),
                     "dateDmy": _dmy(f.date),
                     "competitionId": comp_id,
                     "competition": fallback_comp,
                     "opponent": opp_name or "Opponent",
+                    "opponentClubUid": opp_club_uid,
                     "venue": "H" if is_home else "A",
                 })
 
     played_matches.reverse()
     _STATE["played_matches"] = played_matches[:15]
     _STATE["upcoming_fixtures"] = upcoming_fixtures[:8]
+
+    # Full Sync only: capture next opponent's last 5 played results while span fixtures are warm
+    if not use_fast and save is not None and _STATE["upcoming_fixtures"]:
+        next_opp_uid = _STATE["upcoming_fixtures"][0].get("opponentClubUid")
+        if next_opp_uid is not None:
+            opp_last5, opp_fix_truncated = _extract_opponent_last5_results(
+                save,
+                next_opp_uid,
+                game_date,
+                comp_map,
+                budget_sec=NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+            )
+            _STATE["next_opponent_last5"] = opp_last5
+            if opp_fix_truncated:
+                _STATE["warnings"].append(
+                    f"next_opponent_scout: fixtures {NEXT_OPPONENT_SCOUT_BUDGET_SEC:.1f}s budget reached"
+                )
+    else:
+        _STATE["next_opponent_last5"] = None
+        _STATE["next_opponent_scout"] = None
+
     elapsed_ms = _record_step_timing("step_5_fixtures", step_t0)
 
     return json.dumps({
@@ -7770,6 +7807,341 @@ def step_fixtures(fast_sync: bool | None = None) -> str:
         "teamMatchStatsCount": len(_STATE["team_match_stats"]),
         "elapsedMs": elapsed_ms,
     })
+
+
+def _extract_opponent_last5_results(
+    save: Any,
+    opp_club_uid: int | None,
+    game_date: Any,
+    comp_map: dict[Any, str],
+    *,
+    budget_sec: float = NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Extract up to 5 most recent played results for the next opponent club under a strict scan budget."""
+    if save is None or opp_club_uid is None:
+        return [], False
+    t0 = time.monotonic()
+    timed_out = False
+    opp_fixtures: list[Any] = []
+    fast_opp = _extract_club_fixtures_fast(save, opp_club_uid)
+    if fast_opp is not None:
+        opp_fixtures = fast_opp
+    else:
+        try:
+            fix_table = save.fixtures()
+            seen = 0
+            for f in fix_table:
+                seen += 1
+                if (seen & 255) == 0 and (time.monotonic() - t0) >= budget_sec:
+                    timed_out = True
+                    break
+                is_home = (
+                    getattr(f, "home_club_uid", None) == opp_club_uid
+                    and getattr(f, "home_team_slot", None) in (None, 0)
+                )
+                is_away = (
+                    getattr(f, "away_club_uid", None) == opp_club_uid
+                    and getattr(f, "away_team_slot", None) in (None, 0)
+                )
+                if is_home or is_away:
+                    opp_fixtures.append(f)
+        except Exception as exc:
+            _STATE["warnings"].append(f"next_opponent_fixtures: {type(exc).__name__}")
+            return [], timed_out
+
+    played_entries: list[tuple[date, dict[str, Any]]] = []
+    for f in opp_fixtures:
+        if (
+            not getattr(f, "played", False)
+            or getattr(f, "home_goals", None) is None
+            or getattr(f, "away_goals", None) is None
+        ):
+            continue
+        f_date = getattr(f, "date", None)
+        if game_date is not None and f_date is not None and f_date > game_date:
+            continue
+        is_home = (
+            getattr(f, "home_club_uid", None) == opp_club_uid
+            and getattr(f, "home_team_slot", None) in (None, 0)
+        )
+        gf = int(f.home_goals if is_home else f.away_goals)
+        ga = int(f.away_goals if is_home else f.home_goals)
+        vs_name = getattr(f, "away_club_name", None) if is_home else getattr(f, "home_club_name", None)
+        comp_id = _int(getattr(f, "competition_id", None))
+        comp_name = (
+            getattr(f, "competition_name", None)
+            or (comp_map.get(comp_id) if comp_id else None)
+            or ("Friendly" if bool(getattr(f, "is_friendly", False)) else "Match")
+        )
+        played_entries.append((
+            f_date or date(1900, 1, 1),
+            {
+                "dateIso": _iso(f_date),
+                "dateDmy": _dmy(f_date),
+                "competition": str(comp_name),
+                "opponent": str(vs_name or "Opponent"),
+                "venue": "H" if is_home else "A",
+                "result": "W" if gf > ga else ("D" if gf == ga else "L"),
+                "score": f"{gf}-{ga}",
+            },
+        ))
+
+    played_entries.sort(key=lambda item: item[0], reverse=True)
+    return [entry for _, entry in played_entries[:5]], timed_out
+
+
+def _extract_next_opponent_scout(
+    save: Any,
+    opp_club_uid: int | None,
+    opp_club_name: str,
+    game_date: Any,
+    *,
+    last5_results: list[dict[str, Any]] | None = None,
+    budget_sec: float = NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+    fast_sync: bool = False,
+) -> dict[str, Any] | None:
+    """Full Sync only: extract bounded nextOpponentScout block (last 5 results, active
+    injuries/suspensions, and visible 1-20 outfield attribute group averages) with ZERO raw CA/PA."""
+    if fast_sync or save is None or opp_club_uid is None:
+        return None
+
+    t0 = time.monotonic()
+    truncated = False
+    opp_players: list[Any] = []
+    opp_player_uids: set[int] = set()
+    opp_player_meta: dict[int, tuple[str, str]] = {}
+
+    def _iter_opp_players() -> Any:
+        if _fmsave_adapter is not None:
+            fast_players = _fmsave_adapter.iter_division_players_fast(
+                save,
+                {opp_club_uid},
+                budget_sec=budget_sec,
+                started_at=t0,
+                record_fallback=_record_fast_fallback,
+            )
+            if fast_players is not None:
+                return fast_players
+        return save.players()
+
+    try:
+        seen = 0
+        for p in _iter_opp_players():
+            seen += 1
+            if (seen & 255) == 0 and (time.monotonic() - t0) >= budget_sec:
+                truncated = True
+                break
+            if getattr(p, "club_uid", None) != opp_club_uid:
+                continue
+            opp_players.append(p)
+            p_uid = _int(getattr(p, "uid", None), None)
+            nat_pos = list(getattr(p, "natural_positions", None) or [])
+            pos_str = str(nat_pos[0] if nat_pos else (getattr(p, "position", None) or "MC"))
+            p_name = str(getattr(p, "name", None) or "Player")
+            if p_uid is not None:
+                opp_player_uids.add(p_uid)
+                opp_player_meta[p_uid] = (p_name, pos_str)
+    except Exception as exc:
+        _STATE["warnings"].append(f"next_opponent_squad: {type(exc).__name__}")
+
+    absences: list[dict[str, Any]] = []
+    unavailable_uids: set[int] = set()
+    seen_absence_keys: set[tuple[Any, str, str]] = set()
+
+    def _add_absence(
+        p_uid: int | None,
+        p_name: str,
+        position: str,
+        kind: str,
+        detail: str,
+        expected_return: str | None,
+    ) -> None:
+        key = (p_uid or p_name.lower(), kind, detail.lower())
+        if key in seen_absence_keys:
+            return
+        seen_absence_keys.add(key)
+        if p_uid is not None:
+            unavailable_uids.add(p_uid)
+        absences.append({
+            "playerUid": p_uid,
+            "playerName": p_name,
+            "position": position,
+            "kind": kind,
+            "detail": detail,
+            "expectedReturn": expected_return,
+        })
+
+    # 1. Direct injuries & suspensions attached to opponent player records
+    for p in opp_players:
+        p_uid = _int(getattr(p, "uid", None), None)
+        p_name, pos_str = opp_player_meta.get(
+            p_uid if p_uid is not None else -1,
+            (str(getattr(p, "name", None) or "Player"), str(getattr(p, "position", None) or "MC")),
+        )
+        raw_injs = getattr(p, "injuries", None)
+        if raw_injs is None:
+            single_inj = getattr(p, "injury", None)
+            raw_injs = [single_inj] if single_inj is not None else []
+        for inj in raw_injs or []:
+            is_active, _kind_str, is_expected_return = _injury_row_state(inj, game_date)
+            if not is_active:
+                continue
+            type_name = str(
+                getattr(inj, "type_name", None) or getattr(inj, "injury_type", None) or "Injury"
+            )
+            ret = _dmy(getattr(inj, "date", None)) if is_expected_return else None
+            _add_absence(p_uid, p_name, pos_str, "injured", type_name, ret)
+
+        raw_susps = getattr(p, "suspensions", None)
+        if raw_susps is None:
+            single_susp = getattr(p, "suspension", None)
+            raw_susps = [single_susp] if single_susp is not None else []
+        for susp in raw_susps or []:
+            matches_rem = _int(
+                _first_attr(susp, ("matches_remaining", "matches_left", "ban_matches")), 0
+            ) or 0
+            if matches_rem <= 0:
+                continue
+            reason = str(
+                _first_attr(susp, ("reason", "competition_name"))
+                or f"{matches_rem}-match ban"
+            )
+            _add_absence(
+                p_uid,
+                p_name,
+                pos_str,
+                "suspended",
+                f"{matches_rem}-match ban ({reason})" if reason and "ban" not in reason.lower() else reason,
+                None,
+            )
+
+    # 2. Bounded scan of save.injuries() and save.suspensions() if time budget remains
+    if not truncated and (time.monotonic() - t0) < budget_sec and opp_player_uids:
+        try:
+            inj_iter, _inj_fb, _inj_scoped = _open_table_stream(
+                save,
+                "injuries",
+                club_uid=opp_club_uid,
+                squad_uids=opp_player_uids,
+                try_where_club=True,
+            )
+            if inj_iter is not None:
+                seen = 0
+                for inj in inj_iter:
+                    seen += 1
+                    if (seen & 255) == 0 and (time.monotonic() - t0) >= budget_sec:
+                        truncated = True
+                        break
+                    p_uid = _int(getattr(inj, "player_uid", None), None)
+                    if p_uid not in opp_player_uids and getattr(inj, "club_uid", None) != opp_club_uid:
+                        continue
+                    is_active, _kind_str, is_expected_return = _injury_row_state(inj, game_date)
+                    if not is_active:
+                        continue
+                    p_name, pos_str = opp_player_meta.get(
+                        p_uid if p_uid is not None else -1,
+                        (str(getattr(inj, "player_name", None) or "Player"), ""),
+                    )
+                    type_name = str(
+                        getattr(inj, "type_name", None) or getattr(inj, "injury_type", None) or "Injury"
+                    )
+                    ret = _dmy(getattr(inj, "date", None)) if is_expected_return else None
+                    _add_absence(p_uid, p_name, pos_str, "injured", type_name, ret)
+                    if len(absences) >= 12:
+                        break
+        except Exception as exc:
+            _STATE["warnings"].append(f"next_opponent_injuries: {type(exc).__name__}")
+
+    if not truncated and (time.monotonic() - t0) < budget_sec and opp_player_uids:
+        try:
+            susp_iter, _susp_fb, _susp_scoped = _open_table_stream(
+                save,
+                "suspensions",
+                club_uid=opp_club_uid,
+                squad_uids=opp_player_uids,
+                try_where_club=True,
+            )
+            if susp_iter is not None:
+                seen = 0
+                for susp in susp_iter:
+                    seen += 1
+                    if (seen & 255) == 0 and (time.monotonic() - t0) >= budget_sec:
+                        truncated = True
+                        break
+                    p_uid = _int(_first_attr(susp, ("player_uid", "person_uid")), None)
+                    if p_uid not in opp_player_uids:
+                        continue
+                    matches_rem = _int(
+                        _first_attr(susp, ("matches_remaining", "matches_left", "ban_matches")), 0
+                    ) or 0
+                    if matches_rem <= 0:
+                        continue
+                    p_name, pos_str = opp_player_meta.get(
+                        p_uid if p_uid is not None else -1,
+                        (str(getattr(susp, "player_name", None) or "Player"), ""),
+                    )
+                    comp_label = str(getattr(susp, "competition_name", None) or "").strip()
+                    reason = f"{matches_rem}-match ban" + (f" ({comp_label})" if comp_label else "")
+                    _add_absence(p_uid, p_name, pos_str, "suspended", reason, None)
+                    if len(absences) >= 12:
+                        break
+        except Exception as exc:
+            _STATE["warnings"].append(f"next_opponent_suspensions: {type(exc).__name__}")
+
+    # 3. Visible 1-20 outfield attribute group averages for fit outfield players (ZERO CA/PA)
+    fit_outfield_scored: list[tuple[tuple[float, float, float], dict[str, list[float]]]] = []
+    for p in opp_players:
+        p_uid = _int(getattr(p, "uid", None), None)
+        if p_uid is not None and p_uid in unavailable_uids:
+            continue
+        nat_pos = list(getattr(p, "natural_positions", None) or [])
+        pos_str = str(nat_pos[0] if nat_pos else (getattr(p, "position", None) or "MC")).upper()
+        if "GK" in pos_str or "GOALKEEPER" in pos_str:
+            continue
+        attrs = getattr(p, "attributes", None)
+        group_vals: dict[str, list[float]] = {}
+        all_visible: list[float] = []
+        for grp_name, py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
+            vals: list[float] = []
+            for py_key in py_keys:
+                raw_v = _first_attr(attrs, (py_key,)) if attrs is not None else _first_attr(p, (py_key,))
+                if raw_v is not None:
+                    clamped = float(_clamp_attr(raw_v, 10))
+                    vals.append(clamped)
+                    all_visible.append(clamped)
+            group_vals[grp_name] = vals
+        if not all_visible:
+            continue
+        apps_val = float(_int(_first_attr(p, ("appearances", "starts", "apps")), 0) or 0)
+        cond_val = float(_int(_first_attr(p, ("condition", "fitness", "match_sharpness")), 80) or 80)
+        mean_visible = sum(all_visible) / len(all_visible)
+        fit_outfield_scored.append(((apps_val, cond_val, mean_visible), group_vals))
+
+    fit_outfield_scored.sort(key=lambda item: item[0], reverse=True)
+    selected_outfield = fit_outfield_scored[:10]
+    outfield_attrs: dict[str, Any] | None = None
+    if selected_outfield:
+        outfield_attrs = {"sampleSize": len(selected_outfield)}
+        for grp_name, _py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
+            combined = [v for _, gvals in selected_outfield for v in gvals.get(grp_name, ())]
+            outfield_attrs[grp_name] = round(sum(combined) / len(combined), 1) if combined else 0.0
+
+    if truncated:
+        _STATE["warnings"].append(
+            f"next_opponent_scout: {budget_sec:.1f}s scan budget reached"
+        )
+
+    scout_block: dict[str, Any] = {
+        "clubUid": opp_club_uid,
+        "clubName": opp_club_name or "Opponent",
+        "last5Results": list(last5_results or [])[:5],
+        "absences": absences[:12],
+        "outfieldAttributes": outfield_attrs,
+        "source": "full_sync",
+    }
+    if truncated:
+        scout_block["truncated"] = True
+    return deep_scrub_ca_pa_in_place(scout_block)
 
 
 def _extract_club_fixtures_fast(save: Any, club_uid: int | None) -> list[Any] | None:
@@ -8187,6 +8559,7 @@ def _build_current_payload() -> dict[str, Any]:
         "staff": _scrub_state_section("staff_out", []),
         "playedMatches": _scrub_state_section("played_matches", [], force=True),
         "upcomingFixtures": _scrub_state_section("upcoming_fixtures", []),
+        "nextOpponentScout": _scrub_state_section("next_opponent_scout", None),
         "leagueStanding": _scrub_state_section("league_standing", None),
         "finances": _scrub_state_section("finances", None),
         "monthlyFinances": _scrub_state_section("monthly_finances", []),
@@ -8444,6 +8817,7 @@ def step_league_table() -> str:
     else:
         gc.collect()
 
+    evicted_player_phase = False
     if _STATE.get("defer_division_benchmarks"):
         _STATE["defer_division_benchmarks"] = False
         if not _STATE.get("fast_sync", False) and save is not None:
@@ -8472,7 +8846,35 @@ def step_league_table() -> str:
                 comp_name_for_bench,
                 _STATE.get("import_scope", "managed_club_only"),
             )
-            _evict_finished_player_phase_cache(save)
+            evicted_player_phase = True
+
+    if not _STATE.get("fast_sync", False) and save is not None and _STATE.get("upcoming_fixtures"):
+        first_upcoming = _STATE["upcoming_fixtures"][0]
+        opp_uid = _int(first_upcoming.get("opponentClubUid"), None)
+        opp_name = str(first_upcoming.get("opponent") or "Opponent")
+        if opp_uid is None and isinstance(league_standing, dict):
+            opp_lower = opp_name.strip().lower()
+            for r in league_standing.get("rows") or []:
+                if isinstance(r, dict) and str(r.get("clubName") or "").strip().lower() == opp_lower:
+                    opp_uid = _int(r.get("clubUid"), None)
+                    break
+        if opp_uid is not None:
+            _STATE["next_opponent_scout"] = _extract_next_opponent_scout(
+                save,
+                opp_uid,
+                opp_name,
+                _STATE.get("game_date"),
+                last5_results=_STATE.get("next_opponent_last5"),
+                budget_sec=NEXT_OPPONENT_SCOUT_BUDGET_SEC,
+                fast_sync=False,
+            )
+            _mark_section_dirty("next_opponent_scout")
+            evicted_player_phase = True
+    else:
+        _STATE["next_opponent_scout"] = None
+
+    if evicted_player_phase and save is not None:
+        _evict_finished_player_phase_cache(save)
 
     elapsed_ms = _record_step_timing("step_5_2_league_table", t0)
     return json.dumps({

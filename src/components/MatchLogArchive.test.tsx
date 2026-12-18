@@ -248,4 +248,64 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       '[ACTIVE MANAGER PLAYBOOK: High-Press Youth Developer (Template)]',
     );
   });
+
+  test('R448: renders compact Upcoming Run-In strip alongside played match history while preserving mobile sub-tabs', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseMatch = hydrated.updatedMatches[0];
+    assert.ok(baseMatch);
+    const twoMatches = [
+      baseMatch,
+      {
+        ...baseMatch,
+        id: 'match-r448-2',
+        eventNumber: (baseMatch.eventNumber ?? 1) + 1,
+        date: '14/09/2026',
+        opponent: 'RWDM',
+        venue: 'A' as const,
+        result: 'W' as const,
+        score: '2 - 0',
+      },
+    ];
+
+    render(
+      <MatchLogArchive
+        matches={twoMatches}
+        upcomingFixtures={[
+          {
+            dateIso: '2026-09-20',
+            dateDmy: '20/09/2026',
+            competitionId: 11,
+            competition: 'Premier League',
+            opponent: 'Arsenal',
+            venue: 'A',
+          },
+          {
+            dateIso: '2026-09-23',
+            dateDmy: '23/09/2026',
+            competitionId: 99,
+            competition: 'FA Cup',
+            opponent: 'Newcastle',
+            venue: 'H',
+          },
+        ]}
+        leagueStanding={hydrated.decodedPayload?.leagueStanding ?? null}
+        clubName="Brighton"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+      />,
+    );
+
+    const runIn = screen.getByTestId('match-log-upcoming-run-in');
+    assert.ok(runIn);
+    assert.match(runIn.textContent ?? '', /Upcoming Run-In \(Next 2 Matches\)/);
+    assert.match(runIn.textContent ?? '', /Arsenal/);
+    assert.match(runIn.textContent ?? '', /Newcastle/);
+    assert.match(runIn.textContent ?? '', /3d rest/);
+    assert.match(runIn.textContent ?? '', /1 Congested Turnaround/);
+
+    // Mobile sub-tabs remain intact
+    assert.ok(harness.document.getElementById('matches-views-tab-matches'));
+    assert.ok(harness.document.getElementById('matches-views-tab-trends'));
+    await harness.flushMicrotasks(10);
+  });
 });

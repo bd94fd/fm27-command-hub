@@ -1,4 +1,5 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
+import { buildFixtureRunInSummary } from './fixtureRunIn';
 import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
@@ -65,7 +66,7 @@ import {
   type SaveCompatibilityLevel,
 } from './fm27SaveCompatibility';
 import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
-import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
+import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
@@ -440,36 +441,15 @@ export const SQUAD_PROFILE_LIMIT = 26;
 export const LIVE_ANALYST_SOFT_MAX_CHARS = 10_000;
 
 /**
- * Returns true when any adjacent pair of upcoming fixtures with valid `dateIso`
- * values is separated by 4 days or fewer (matching `fmSyncEngine.ts`).
+ * Returns true when any adjacent pair of upcoming fixtures (up to 8 matches)
+ * is separated by 4 days or fewer, sharing the single rule in `buildFixtureRunInSummary`.
  * Missing or invalid dates are ignored safely without producing NaN.
  */
 export function hasUpcomingFixtureCongestion(
-  upcomingFixtures: ReadonlyArray<{ dateIso?: string | null }> | null | undefined,
+  upcomingFixtures:
+    ReadonlyArray<{ dateIso?: string | null; dateDmy?: string | null }> | null | undefined,
 ): boolean {
-  if (!upcomingFixtures || upcomingFixtures.length < 2) return false;
-  let prevMs: number | null = null;
-  for (const fixture of upcomingFixtures.slice(0, 6)) {
-    const rawIso = fixture?.dateIso?.trim();
-    if (!rawIso) {
-      prevMs = null;
-      continue;
-    }
-    const currentMs = Date.parse(rawIso);
-    if (!Number.isFinite(currentMs)) {
-      prevMs = null;
-      continue;
-    }
-    if (prevMs !== null) {
-      const diffMs = currentMs - prevMs;
-      if (diffMs > 0) {
-        const daysBetween = Math.round(diffMs / (1000 * 60 * 60 * 24));
-        if (daysBetween <= DOUBLE_GW_CONGESTION_DAYS) return true;
-      }
-    }
-    prevMs = currentMs;
-  }
-  return false;
+  return buildFixtureRunInSummary(upcomingFixtures).hasCongestion;
 }
 
 function buildKnowledgeGroundingContextBlock(options: {

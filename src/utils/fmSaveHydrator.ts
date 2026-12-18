@@ -19,6 +19,7 @@ import {
   LastMatchTacticBlueprint,
   LeagueTableRow,
   MonthlyFinance,
+  NextOpponentScout,
   PlayerLoanDetails,
   PlayerMatchRating,
   PatchCompatibilitySummary,
@@ -30,6 +31,7 @@ import {
   StaffScoutingKnowledgeEntry,
   TeamMatchStat,
   TransferWindowInfo,
+  UpcomingFixtureRecord,
 } from '../types/fmSave';
 import { normalizePlayerName } from './displayValue';
 import {
@@ -216,14 +218,8 @@ export interface DecodedFmSavePayload {
   players: DecodedFmSavePlayer[];
   staff?: DecodedFmSaveStaff[];
   playedMatches: DecodedFmSaveMatch[];
-  upcomingFixtures: Array<{
-    dateIso: string | null;
-    dateDmy: string | null;
-    competitionId?: number | null;
-    competition: string;
-    opponent: string;
-    venue: 'H' | 'A';
-  }>;
+  upcomingFixtures: UpcomingFixtureRecord[];
+  nextOpponentScout?: NextOpponentScout | null;
   leagueStanding: {
     competitionId?: number | null;
     competitionName: string;

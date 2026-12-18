@@ -7,7 +7,9 @@ import {
   normalizeMentoringPlanStore,
   parseMentoringPlanStore,
   readClubMentoringPlan,
+  readClubObservedMentoringGroups,
   writeClubMentoringPlan,
+  writeClubObservedMentoringGroups,
 } from './mentoringPlan.ts';
 import type { WritableStorage } from '../utils/browserStorage.ts';
 
@@ -118,4 +120,58 @@ test('R373: normalizeMentoringPlanStore strips malformed payloads, duplicate IDs
   });
   assert.equal(unavailable.ok, false);
   assert.equal(unavailable.unavailable, true);
+});
+
+test('R449: lastObservedActiveGroups defaults to empty array for legacy records and survives custom plan writes', () => {
+  const storage = createMemoryStorage();
+  const clubKey = normalizeMentoringClubKey('FC Northbridge');
+
+  // Legacy record without lastObservedActiveGroups
+  const legacyNormalized = normalizeMentoringPlanStore({
+    v: 1,
+    clubs: {
+      [clubKey]: {
+        groups: [
+          {
+            id: 'group-1',
+            label: 'Defenders Unit',
+            mentorIds: ['m-1'],
+            menteeIds: ['y-1', 'y-2'],
+            applied: true,
+          },
+        ],
+        updatedAt: '2026-11-14T12:00:00.000Z',
+      },
+    },
+  });
+  assert.deepEqual(legacyNormalized.clubs[clubKey]?.lastObservedActiveGroups, []);
+
+  // Write observed active groups snapshot without custom groups
+  const obsWrite = writeClubObservedMentoringGroups(storage, clubKey, [
+    { groupNumber: 1, label: 'Group 1', members: ['V. van Dijk', 'J. Quansah', 'C. Bradley'] },
+    { groupNumber: 2, label: 'Group 2', members: ['A. Mac Allister', 'T. Ndiaye', 'T. Nyoni'] },
+  ]);
+  assert.equal(obsWrite.ok, true);
+  assert.equal(readClubObservedMentoringGroups(storage, clubKey).length, 2);
+  assert.deepEqual(readClubObservedMentoringGroups(storage, clubKey)[1]?.members, [
+    'A. Mac Allister',
+    'T. Ndiaye',
+    'T. Nyoni',
+  ]);
+
+  // Saving custom groups preserves lastObservedActiveGroups
+  writeClubMentoringPlan(storage, clubKey, {
+    groups: [
+      {
+        id: 'group-1',
+        label: 'Defenders Unit',
+        mentorIds: ['m-1'],
+        menteeIds: ['y-1', 'y-2'],
+        applied: true,
+      },
+    ],
+    updatedAt: '2026-11-15T12:00:00.000Z',
+  });
+  assert.equal(readClubObservedMentoringGroups(storage, clubKey).length, 2);
+  assert.equal(readClubMentoringPlan(storage, clubKey)?.groups.length, 1);
 });

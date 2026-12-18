@@ -13,10 +13,13 @@ import {
   resolveImportCoverage,
   type ImportCoverage,
 } from '../utils/emptyStateCopy';
-import { AlertTriangle, Calendar, Compass, Flag, Shield, Timer } from 'lucide-react';
+import { AlertTriangle, BarChart3, Calendar, Compass, Flag, Shield, Timer } from 'lucide-react';
 import { PlayerRecord } from '../types/fm27';
-import { ActiveSuspensionRecord, LeagueTableRow } from '../types/fmSave';
+import { ActiveSuspensionRecord, LeagueTableRow, NextOpponentScout } from '../types/fmSave';
 import { HydratedSaveState } from '../utils/fmSaveHydrator';
+import { FixtureRunInStrip } from './FixtureRunInStrip';
+import { buildFixtureRunInSummary, computeManagedXiOutfieldProfile } from '../utils/fixtureRunIn';
+import { MISSING_VALUE } from '../utils/formatting';
 import {
   buildSuspensionLookup,
   evaluatePlayerForSlot,
@@ -79,6 +82,20 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
 
   const nextFixtureObj = decoded?.upcomingFixtures?.[0] ?? null;
   const leagueStanding = decoded?.leagueStanding ?? null;
+  const isFastSync = Boolean(
+    hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync,
+  );
+
+  const fixtureRunIn = useMemo(
+    () => buildFixtureRunInSummary(decoded?.upcomingFixtures, leagueStanding),
+    [decoded?.upcomingFixtures, leagueStanding],
+  );
+
+  const nextOpponentScout: NextOpponentScout | null = useMemo(() => {
+    const raw = decoded?.nextOpponentScout ?? null;
+    if (!raw || typeof raw !== 'object') return null;
+    return raw;
+  }, [decoded?.nextOpponentScout]);
 
   // Resolve opponent standing from nextOpponentStanding or league_tables rows
   const opponentStanding = useMemo(() => {
@@ -290,19 +307,23 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     return cues;
   }, [nextFixtureObj, opponentStanding, leagueStanding]);
 
-  // Phase 3.2 (v3.0): Pre-Match Opposition Tactical Scouting & Counter-Adjustments
+  const managedXiOutfieldProfile = useMemo(
+    () => computeManagedXiOutfieldProfile(activeXiPlayers),
+    [activeXiPlayers],
+  );
+
+  // Save-backed Opponent Scouting context (with table-only fallback when Fast Sync or partial save)
   const oppositionIntel = useMemo(() => {
-    const oppName = nextFixtureObj?.opponent || opponentStanding?.clubName || null;
+    const oppName =
+      nextOpponentScout?.clubName || nextFixtureObj?.opponent || opponentStanding?.clubName || null;
     if (!oppName) return null;
 
-    const venue = nextFixtureObj?.venue || 'H';
-    const oppPos = opponentStanding?.position ?? null;
-    const totalTeams = leagueStanding?.totalTeams ?? 16;
+    const firstRunInItem = fixtureRunIn.items[0] ?? null;
     const played = Math.max(1, opponentStanding?.played || 1);
-    const ppg = opponentStanding ? opponentStanding.points / played : null;
-    const gdPerGame = opponentStanding ? opponentStanding.goalDiff / played : 0;
+    const ppg = opponentStanding
+      ? opponentStanding.points / played
+      : (firstRunInItem?.opponentPpg ?? null);
 
-    // Resolve full row if present in leagueStanding.rows
     const fullRow: LeagueTableRow | undefined = leagueStanding?.rows?.find(
       (r) =>
         r.clubName.trim().toLowerCase() === oppName.trim().toLowerCase() ||
@@ -311,55 +332,28 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     const gfPerGame = fullRow && fullRow.played > 0 ? fullRow.goalsFor / fullRow.played : null;
     const gaPerGame = fullRow && fullRow.played > 0 ? fullRow.goalsAgainst / fullRow.played : null;
 
-    const tierLabel =
-      oppPos !== null && oppPos <= 4
-        ? 'Title / Promotion Contender'
-        : oppPos !== null && oppPos > totalTeams - 4
-          ? 'Relegation Low-Block Underdog'
-          : 'Mid-Table Direct Rival';
-
-    const threatProfile =
-      (gfPerGame !== null && gfPerGame >= 1.65) || gdPerGame >= 0.6
-        ? 'High-Scoring Vertical Transition Threat'
-        : gaPerGame !== null && gaPerGame <= 1.0
-          ? 'Compact Low-Block & Set-Piece Unit'
-          : 'Balanced Dual-Phase Structure';
-
-    const counterAdjustments: string[] = [];
-    if (tierLabel === 'Title / Promotion Contender' || venue === 'A') {
-      counterAdjustments.push(
-        'Rest Defence Shape: Lock 2-3 Base (Screening DM + 2 Holding Full-Backs) and keep both wingers on Tracking Winger OOP.',
-      );
-      counterAdjustments.push(
-        'Transition Counter: Exploit space behind opponent wing-backs with Channel Forward IP + Inside Forward IP diagonal runs.',
-      );
-    } else if (tierLabel === 'Relegation Low-Block Underdog') {
-      counterAdjustments.push(
-        'Break Low Block: Use Positive Mentality + 3-2 Rest Defence Base (allow 1 full-back to overlap while opposite full-back holds).',
-      );
-      counterAdjustments.push(
-        'Half-Space Creation: Pair Channel Midfielder IP + Inside Forward IP with Work Ball Into Box if shot quality drops.',
-      );
-    } else {
-      counterAdjustments.push(
-        'Zone 5 Control: Keep 3-man midfield triangle intact (1 Screening DM + 1 Box-to-Box + 1 Channel/Playmaker CM).',
-      );
-      counterAdjustments.push(
-        'Flank Security: Keep Tracking Winger OOP on both flanks and trigger 62m stamina refresh on lowest-stamina wide runner.',
-      );
-    }
+    const last5Results = nextOpponentScout?.last5Results ?? [];
+    const last5Points = last5Results.reduce(
+      (sum, entry) => sum + (entry.result === 'W' ? 3 : entry.result === 'D' ? 1 : 0),
+      0,
+    );
 
     return {
       oppName,
-      venue,
-      tierLabel,
-      threatProfile,
+      difficultyTier: firstRunInItem?.difficultyTier ?? null,
+      rank: opponentStanding?.position ?? firstRunInItem?.opponentRank ?? null,
       ppg: ppg !== null ? ppg.toFixed(2) : null,
       gfPerGame: gfPerGame !== null ? gfPerGame.toFixed(2) : null,
       gaPerGame: gaPerGame !== null ? gaPerGame.toFixed(2) : null,
-      counterAdjustments,
+      hasFullScout: Boolean(nextOpponentScout),
+      last5Results,
+      last5Points,
+      last5MaxPoints: last5Results.length * 3,
+      absences: nextOpponentScout?.absences ?? [],
+      outfieldAttributes: nextOpponentScout?.outfieldAttributes ?? null,
+      truncated: Boolean(nextOpponentScout?.truncated),
     };
-  }, [nextFixtureObj, opponentStanding, leagueStanding]);
+  }, [nextOpponentScout, nextFixtureObj, opponentStanding, leagueStanding, fixtureRunIn]);
 
   if (!hasLiveSave) {
     const effectiveCoverage =
@@ -444,21 +438,47 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         </div>
       </div>
 
-      {/* Phase 3.2 (v3.0): Pre-Match Opposition Tactical Intelligence & Counter-Plan */}
+      {/* 8-Match Fixture Run-In Timeline Strip */}
+      {fixtureRunIn.items.length > 0 && (
+        <FixtureRunInStrip summary={fixtureRunIn} headingLevel={3} />
+      )}
+
+      {/* Two-Column Save-Backed Opponent Scouting Report */}
       {oppositionIntel && (
-        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/85 border border-emerald-500/30 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              Pre-Match Opposition Tactical Intelligence: {oppositionIntel.oppName}
+        <section
+          data-testid="opponent-scouting-report"
+          className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/85 border border-slate-200 dark:border-slate-800 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2 min-w-0">
+              <BarChart3 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+              <SectionHeading
+                level={3}
+                scale="card"
+                className="text-slate-900 dark:text-slate-100 truncate"
+              >
+                Opponent Scouting Report: {oppositionIntel.oppName}
+              </SectionHeading>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 text-micro font-mono">
-              <StatusBadge tone="info">{oppositionIntel.tierLabel}</StatusBadge>
-              <span className="rounded-md bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-amber-800 dark:text-amber-300">
-                {oppositionIntel.threatProfile}
-              </span>
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums">
+              {oppositionIntel.difficultyTier && (
+                <StatusBadge
+                  tone={
+                    oppositionIntel.difficultyTier === 'Top 4'
+                      ? 'critical'
+                      : oppositionIntel.difficultyTier === 'Cup/Non-League'
+                        ? 'warning'
+                        : oppositionIntel.difficultyTier === 'Mid-Table'
+                          ? 'info'
+                          : 'neutral'
+                  }
+                >
+                  {oppositionIntel.difficultyTier}
+                </StatusBadge>
+              )}
               {oppositionIntel.ppg && (
                 <span className="rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2 py-0.5 text-slate-700 dark:text-slate-300">
+                  {oppositionIntel.rank !== null ? `#${oppositionIntel.rank} · ` : ''}
                   {oppositionIntel.ppg} PPG
                   {oppositionIntel.gfPerGame
                     ? ` · ${oppositionIntel.gfPerGame} GF/g · ${oppositionIntel.gaPerGame} GA/g`
@@ -468,18 +488,206 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-700 dark:text-slate-300">
-            {oppositionIntel.counterAdjustments.map((adj, idx) => (
-              <div
-                key={idx}
-                className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-3 py-2 flex items-start gap-2"
-              >
-                <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <span>{adj}</span>
+          {!oppositionIntel.hasFullScout ? (
+            <div
+              data-testid="opponent-scout-fallback"
+              className="rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 text-xs text-amber-950 dark:text-amber-200 space-y-1"
+            >
+              <div className="font-semibold text-amber-900 dark:text-amber-300">
+                {isFastSync
+                  ? 'Full Sync required for detailed opponent scouting'
+                  : 'Detailed opponent scouting not present in this save'}
               </div>
-            ))}
-          </div>
-        </div>
+              <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                {isFastSync
+                  ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
+                  : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              {/* Left Column: Last 5 Form + Unavailable Players */}
+              <div className="lg:col-span-5 flex flex-col gap-3">
+                {/* Last 5 Form */}
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Last 5 Form
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                      {oppositionIntel.last5Results.length > 0
+                        ? `${oppositionIntel.last5Points} pts / ${oppositionIntel.last5MaxPoints}`
+                        : MISSING_VALUE}
+                    </span>
+                  </div>
+                  {oppositionIntel.last5Results.length > 0 ? (
+                    <div className="grid grid-cols-5 gap-1.5" data-testid="opponent-last5-form">
+                      {oppositionIntel.last5Results.slice(0, 5).map((entry, idx) => {
+                        const pillCls =
+                          entry.result === 'W'
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                            : entry.result === 'L'
+                              ? 'bg-rose-500/15 border-rose-500/35 text-rose-800 dark:text-rose-300'
+                              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300';
+                        return (
+                          <div
+                            key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
+                            title={`${entry.dateDmy || entry.dateIso || ''} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
+                            className={`flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
+                          >
+                            <span>
+                              {entry.result} {(entry.score ?? '').replace(/\s+/g, '')}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      No recent played results found for {oppositionIntel.oppName} in this save.
+                    </p>
+                  )}
+                </div>
+
+                {/* Unavailable Players */}
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex-1 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Unavailable Players
+                    </span>
+                    <span
+                      className={`font-mono text-xs font-semibold tabular-nums ${
+                        oppositionIntel.absences.length > 0
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {oppositionIntel.absences.length} Out
+                    </span>
+                  </div>
+                  {oppositionIntel.absences.length > 0 ? (
+                    <div
+                      className="divide-y divide-slate-200 dark:divide-slate-800"
+                      data-testid="opponent-absences-list"
+                    >
+                      {oppositionIntel.absences.map((absence, idx) => (
+                        <div
+                          key={`${absence.playerUid ?? absence.playerName}-${absence.kind}-${idx}`}
+                          className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {absence.playerName}
+                              </span>
+                              {absence.position && (
+                                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:text-slate-300 shrink-0">
+                                  {absence.position}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                              {absence.detail}
+                              {absence.expectedReturn ? ` · Return ${absence.expectedReturn}` : ''}
+                            </div>
+                          </div>
+                          <StatusBadge
+                            tone={absence.kind === 'injured' ? 'critical' : 'warning'}
+                            className="shrink-0"
+                          >
+                            {absence.kind === 'injured' ? 'INJURED' : 'SUSPENDED'}
+                          </StatusBadge>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-slate-400">
+                      No active injuries or suspensions recorded for {oppositionIntel.oppName}.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Visible 1-20 Outfield Attribute Comparison */}
+              <div className="lg:col-span-7 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                    Outfield Attribute Comparison (Visible 1-20)
+                  </span>
+                  <div className="flex items-center gap-3 font-mono text-xs">
+                    <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full bg-emerald-500"
+                        aria-hidden="true"
+                      />
+                      Our XI
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                      <span className="w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
+                      Opponent Fit XI
+                    </span>
+                  </div>
+                </div>
+
+                {oppositionIntel.outfieldAttributes && managedXiOutfieldProfile ? (
+                  <div className="space-y-2.5" data-testid="opponent-attribute-comparison">
+                    {(
+                      [
+                        { key: 'pace', label: 'Pace' },
+                        { key: 'passing', label: 'Passing' },
+                        { key: 'defending', label: 'Defending' },
+                        { key: 'aerial', label: 'Aerial' },
+                        { key: 'physical', label: 'Physical' },
+                        { key: 'mental', label: 'Mental' },
+                      ] as const
+                    ).map(({ key, label }) => {
+                      const ourVal = managedXiOutfieldProfile[key];
+                      const oppVal = oppositionIntel.outfieldAttributes![key];
+                      const ourPct = Math.max(0, Math.min(100, (ourVal / 20) * 100));
+                      const oppPct = Math.max(0, Math.min(100, (oppVal / 20) * 100));
+                      return (
+                        <div key={key} className="space-y-1">
+                          <div className="flex items-center justify-between font-mono text-xs">
+                            <span className="text-slate-900 dark:text-slate-100 font-semibold">
+                              {label}
+                            </span>
+                            <div className="flex items-center gap-2 tabular-nums">
+                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                {ourVal.toFixed(1)}
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400">vs</span>
+                              <span className="text-sky-700 dark:text-sky-400 font-semibold">
+                                {oppVal.toFixed(1)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-emerald-500 rounded-full"
+                                style={{ width: `${ourPct}%` }}
+                              />
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className="h-full bg-sky-500 rounded-full"
+                                style={{ width: `${oppPct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Visible outfield attribute averages are unavailable for this matchup.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* 3-Column Matchday Grid */}
