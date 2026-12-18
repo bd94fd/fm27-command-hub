@@ -19,6 +19,7 @@ export const SNAPSHOT_HISTORY_CAPTURED_AT_INDEX = 'by_captured_at';
 export const CHRONICLE_CHAPTERS_CLUB_INDEX = 'by_club_scope';
 export const MAX_CACHED_SAVES = 5;
 export const MAX_CACHED_BRIEFINGS = 20;
+export const SAVE_CACHE_BLOCKED_TIMEOUT_MS = 1_500;
 
 export function isBriefingCacheKey(key: string): boolean {
   const normalized = key.trim().toLowerCase();
@@ -71,13 +72,23 @@ function ensureStoreWithTimestampIndex(
   }
 }
 
-export function openSaveCacheDb(): Promise<IDBDatabase | null> {
+export function openSaveCacheDb(
+  blockedTimeoutMs: number = SAVE_CACHE_BLOCKED_TIMEOUT_MS,
+): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     let settled = false;
+    let blockedTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearBlockedTimer = () => {
+      if (blockedTimer !== null) {
+        clearTimeout(blockedTimer);
+        blockedTimer = null;
+      }
+    };
     const finish = (db: IDBDatabase | null) => {
       if (settled) return;
       settled = true;
+      clearBlockedTimer();
       resolve(db);
     };
     try {
@@ -107,9 +118,35 @@ export function openSaveCacheDb(): Promise<IDBDatabase | null> {
           'clubScope',
         );
       };
-      req.onsuccess = () => finish(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        if (settled) {
+          try {
+            db?.close();
+          } catch {
+            // ignore close errors on late opens
+          }
+          return;
+        }
+        if (db) {
+          db.onversionchange = () => {
+            try {
+              db.close();
+            } catch {
+              // ignore close errors
+            }
+          };
+        }
+        finish(db ?? null);
+      };
       req.onerror = () => finish(null);
-      req.onblocked = () => finish(null);
+      req.onblocked = () => {
+        if (settled || blockedTimer !== null) return;
+        blockedTimer = setTimeout(() => {
+          blockedTimer = null;
+          finish(null);
+        }, blockedTimeoutMs);
+      };
     } catch {
       finish(null);
     }

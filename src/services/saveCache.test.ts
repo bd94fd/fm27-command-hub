@@ -1416,3 +1416,188 @@ test('R411: putSaveHistoryPointsBatch QuotaExceededError on tx.onabort evicts ca
     retryFailMock.restore();
   }
 });
+
+test('R421: openSaveCacheDb attaches db.onversionchange to close open handles cleanly', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  let closeCalls = 0;
+  let throwOnClose = false;
+  const dbHandle = {
+    onversionchange: null as (() => void) | null,
+    close: () => {
+      closeCalls += 1;
+      if (throwOnClose) {
+        throw new Error('close failed');
+      }
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: dbHandle,
+        onupgradeneeded: null as (() => void) | null,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    const db = await openSaveCacheDb();
+    assert.ok(db, 'openSaveCacheDb must resolve the opened database handle');
+    assert.equal(
+      typeof dbHandle.onversionchange,
+      'function',
+      'openSaveCacheDb must attach db.onversionchange',
+    );
+
+    dbHandle.onversionchange?.();
+    assert.equal(closeCalls, 1, 'db.onversionchange must close the open handle');
+
+    throwOnClose = true;
+    assert.doesNotThrow(
+      () => dbHandle.onversionchange?.(),
+      'db.onversionchange must swallow close errors',
+    );
+    assert.equal(closeCalls, 2);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R421: openSaveCacheDb waits through req.onblocked and resolves when sibling tab unblocks in time', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  let closeCalls = 0;
+  let upgradeRan = false;
+  const stores = new Set<string>();
+
+  const dbObj = {
+    objectStoreNames: { contains: (name: string) => stores.has(name) },
+    createObjectStore: (name: string) => {
+      stores.add(name);
+      return {
+        indexNames: { contains: () => false },
+        createIndex: () => {},
+      };
+    },
+    onversionchange: null as (() => void) | null,
+    close: () => {
+      closeCalls += 1;
+    },
+  };
+
+  const openReq = {
+    result: dbObj,
+    transaction: {
+      objectStore: () => ({
+        indexNames: { contains: () => false },
+        createIndex: () => {},
+      }),
+    },
+    onupgradeneeded: null as (() => void) | null,
+    onsuccess: null as (() => void) | null,
+    onerror: null as (() => void) | null,
+    onblocked: null as (() => void) | null,
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => openReq,
+  };
+
+  try {
+    const openPromise = openSaveCacheDb(200);
+
+    // Simulate repeated onblocked events while a sibling tab is closing its handle.
+    openReq.onblocked?.();
+    openReq.onblocked?.();
+
+    // Sibling tab closes its handle before the grace timeout expires.
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    openReq.onupgradeneeded?.();
+    upgradeRan = stores.has(SAVE_CACHE_STORE) && stores.has(SNAPSHOT_HISTORY_STORE);
+    openReq.onsuccess?.();
+
+    const db = await openPromise;
+    assert.ok(db, 'openSaveCacheDb must resolve upgraded DB handle after timely unblock');
+    assert.equal(upgradeRan, true, 'onupgradeneeded must run after unblock');
+    assert.equal(closeCalls, 0, 'resolved handle must remain open for caller');
+    assert.equal(
+      typeof dbObj.onversionchange,
+      'function',
+      'recovered handle must also attach db.onversionchange',
+    );
+
+    dbObj.onversionchange?.();
+    assert.equal(closeCalls, 1);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R421: openSaveCacheDb settles null on prolonged req.onblocked and closes late req.onsuccess handle', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  let closeCalls = 0;
+  let throwOnClose = false;
+
+  const lateDb = {
+    onversionchange: null as (() => void) | null,
+    close: () => {
+      closeCalls += 1;
+      if (throwOnClose) {
+        throw new Error('late close failed');
+      }
+    },
+  };
+
+  const openReq = {
+    result: lateDb,
+    onupgradeneeded: null as (() => void) | null,
+    onsuccess: null as (() => void) | null,
+    onerror: null as (() => void) | null,
+    onblocked: null as (() => void) | null,
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => openReq,
+  };
+
+  try {
+    const openPromise = openSaveCacheDb(20);
+
+    openReq.onblocked?.();
+    const db = await openPromise;
+    assert.equal(db, null, 'openSaveCacheDb must settle null when blocked timeout expires');
+    assert.equal(closeCalls, 0);
+
+    // Late onsuccess after timeout must close the handle instead of leaking it.
+    openReq.onsuccess?.();
+    assert.equal(closeCalls, 1, 'late onsuccess must close req.result to avoid leaking handle');
+    assert.equal(
+      lateDb.onversionchange,
+      null,
+      'late onsuccess must return early without attaching onversionchange',
+    );
+
+    // Errors thrown by late close() must be caught safely.
+    throwOnClose = true;
+    assert.doesNotThrow(() => openReq.onsuccess?.(), 'late onsuccess must swallow close errors');
+    assert.equal(closeCalls, 2);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
