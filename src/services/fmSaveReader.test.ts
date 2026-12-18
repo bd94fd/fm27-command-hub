@@ -912,9 +912,9 @@ test('R302: fm-save-worker.js installs verified wheel from MEMFS, cleans up temp
     origin: 'https://fm27.test',
   });
 
-  assert.deepEqual(harness.installedPackages, ['emfs:/tmp/fmsave-0.18.6-py3-none-any.whl']);
-  assert.ok(harness.unlinkedFiles.includes('/tmp/fmsave-0.18.6-py3-none-any.whl'));
-  assert.equal(harness.writtenFiles.has('/tmp/fmsave-0.18.6-py3-none-any.whl'), false);
+  assert.deepEqual(harness.installedPackages, ['emfs:/tmp/fmsave-0.18.7-py3-none-any.whl']);
+  assert.ok(harness.unlinkedFiles.includes('/tmp/fmsave-0.18.7-py3-none-any.whl'));
+  assert.equal(harness.writtenFiles.has('/tmp/fmsave-0.18.7-py3-none-any.whl'), false);
   assert.equal(harness.stepOpenCalls.length, 1);
   assert.equal(harness.stepOpenCalls[0]?.[4], '27.1');
 

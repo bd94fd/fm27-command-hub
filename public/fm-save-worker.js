@@ -1,16 +1,16 @@
 /**
  * FM27 Command Hub — Browser Web Worker for local FM26/FM27 .fm Save Parsing.
  *
- * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.18.6)
+ * Uses Pyodide 3.14 (with native Python 3.14 zstd/zlib support) + fmsave (0.18.7)
  * + zero-copy WORKERFS so large 50–300 MB .fm save files are mounted and read
  * directly from disk inside the browser with zero network upload and zero ArrayBuffer copies.
  */
 
 const PYODIDE_VERSION = '314.0.8';
-const FMSAVE_VERSION = '0.18.6';
+const FMSAVE_VERSION = '0.18.7';
 const FMSAVE_WHEEL_URL =
-  'https://files.pythonhosted.org/packages/c4/22/932ec7940b3928ae9d37ec6b804e325b7304515bf48baba18be199f4888d/fmsave-0.18.6-py3-none-any.whl';
-const FMSAVE_WHEEL_SHA256 = '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d';
+  'https://files.pythonhosted.org/packages/ab/db/38d52b5653f6796f7f1cf7d18eb76fbd793dd1d63cbff809c56b764f168f/fmsave-0.18.7-py3-none-any.whl';
+const FMSAVE_WHEEL_SHA256 = '1669584535fef8580c0d416f8e5940d75f022fd7c50475ca7c9914526eddd4f3';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -68,9 +68,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=73', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=73', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=73', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=74', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=74', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=74', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with

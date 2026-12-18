@@ -207,7 +207,7 @@ export function formatSummaryMarkdown(report) {
     '',
     `- **Pinned:** \`${report.fmsave.uniquePinned.join(', ') || 'none'}\``,
     `- **Latest on PyPI:** \`${report.fmsave.latest ?? (report.fmsave.pypiError ? `unavailable (${report.fmsave.pypiError})` : 'unknown')}\``,
-    `- **Internal Pin Status:** ${report.fmsave.pinMismatch ? 'MISMATCH / MISSING' : 'All 5 sites synced'}`,
+    `- **Internal Pin Status:** ${report.fmsave.pinMismatch ? 'MISMATCH / MISSING' : `All ${report.fmsave.pins.length} sites synced`}`,
     `- **Drift Status:** ${fmsaveDriftLabel}`,
     ...(report.fmsave.pypiError ? [`- **PyPI Lookup Error:** \`${report.fmsave.pypiError}\``] : []),
     '',

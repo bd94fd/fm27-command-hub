@@ -2,32 +2,29 @@
 
 What Dependabot reports, why some alerts stay open, and what would let us close them.
 
-## Open alerts: glob and minimatch
+## Resolved alerts via overrides: glob and minimatch
 
-Two moderate advisories reach us through one build-only chain (four packages are reported because the advisory propagates up the tree):
+Two moderate advisories previously reached us through one build-only chain (four packages were reported because the advisory propagated up the tree):
 
 ```
 vite-plugin-pwa 2.0.0  (build-only dependency)
 └── workbox-build 7.4.1
-    └── glob 11.1.0
-        └── minimatch 10.2.6
+    └── glob 11.1.0  (overridden to ^14.0.9)
+        └── minimatch 10.2.6  (overridden to ^11.0.13)
 ```
 
-| Advisory | Package | Affected | Patched in |
-| --- | --- | --- | --- |
-| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) — AbortSignal cancellation bypass allows post-timeout filesystem traversal | `glob` | 9.0.0 – 14.0.1 | 14.0.2 |
-| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) — denial of service via globparts amplification | `minimatch` | 7.0.0 – 11.0.0 | 11.0.1 |
+| Advisory | Package | Affected | Patched in | Status |
+| --- | --- | --- | --- | --- |
+| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) — AbortSignal cancellation bypass allows post-timeout filesystem traversal | `glob` | 9.0.0 – 14.0.1 | 14.0.2 | Cleared via `package.json` override (`^14.0.9`) |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) — denial of service via globparts amplification | `minimatch` | 7.0.0 – 11.0.0 | 11.0.1 | Cleared via `package.json` override (`^11.0.13`) |
 
-Both are transitive, both are `moderate`, and neither ships to a browser: `vite-plugin-pwa`, `workbox-build`, `glob` and `minimatch` are build-time only and none of them appear in `dist/` or `sw.js`.
+Both are transitive and build-time only (`vite-plugin-pwa`, `workbox-build`, `glob`, and `minimatch` never ship in `dist/` or `sw.js`).
 
-## Why they are not patched yet
+## Current mitigation (`package.json` overrides)
 
-- `vite-plugin-pwa@2.0.0` is the newest release and depends on `workbox-build@^7.4.1`; `workbox-build@7.4.1` is also the newest release and pins `glob@^11.0.1`.
-- The `glob` fix only exists in 14.0.2, which is `"type": "module"` and ESM-only. Forcing it under a CommonJS consumer like `workbox-build` breaks the build.
-- The `minimatch` fix (11.0.1) is outside `glob@11`'s own range (`^10.1.1`). Forcing it was tested and rejected: with `overrides: { "glob": { "minimatch": "^11.0.1" } }` the build still succeeded but the service worker precached **0 files instead of 102**, with only a warning ("One of the glob patterns doesn't match any files"). minimatch 11 no longer expands the `**/*.{js,css,html,svg,png,woff2,json}` brace pattern the way glob 11 expects. Offline support would have died silently.
-- Dependabot's own suggested "fix" is to downgrade `vite-plugin-pwa` to 1.1.0. That is a major downgrade of a working plugin and does not help: every `glob` from 9.0.0 to 14.0.1 is affected, so the older `workbox-build` line is vulnerable too. The Dependabot update jobs for these two packages fail with `dependency_still_vulnerable`, which is expected.
-
-Practical exposure is close to zero. Both advisories need attacker-controlled glob patterns and timeouts; every pattern we pass is a literal in `vite.config.ts`, and no user input reaches the build.
+- `package.json` sets `"overrides": { "glob": "^14.0.9", "minimatch": "^11.0.13" }` (added in R169 / PR #280), which resolves both transitive advisories together and brings `npm audit` to **0 vulnerabilities** without breaking the CommonJS `workbox-build` pipeline or emptying the service worker precache.
+- Overriding `minimatch` alone under `glob@11` had previously broken brace expansion (`**/*.{js,css,html,svg,png,woff2,json}`) and emptied the precache to 0 files; pairing `glob@^14.0.9` with `minimatch@^11.0.13` keeps the precache intact and verified by `npm run verify:precache`.
+- Remove both entries from `package.json` `overrides` once `workbox-build` (via `vite-plugin-pwa`) natively upgrades to `glob@^14`, and keep `npm run verify:precache` in CI as the precache guard.
 
 ## The guards we added instead
 

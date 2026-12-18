@@ -8,10 +8,10 @@ The code is `src/utils/fm27SaveCompatibility.ts`. The Hub Data tab and the Analy
 
 | Build family | Status | Layout | Tested fmsave versions | Fields that changed |
 | --- | --- | --- | --- | --- |
-| FM27 27.1.1+ (`27.1.1`, `27.1.1+2511875`) | Verified | 27.1 | 0.18.0 – 0.18.6 | Player `individualTrainingIntensity` (27.1.1+), `weakerFootTraining`, `scoutingKnowledge`, `captaincy`, `boardObjectives` (`competition_objectives`), plain-integer `1..20` facility grades |
-| FM27 27.1.x (`27.1.0`, `27.1.0+2505117`) | Verified | 27.1 | 0.14.1 – 0.18.6 | Staff Preferred Jobs (`job_ratings`), staff secondary job, sponsorship `dates_reordered`, ClubTable 5-byte finance tail, tactics set-piece markers |
-| FM27 27.0.x (`27.0`, `27.0.1`) | Supported | 27.0 | 0.14.0 – 0.18.6 | ClubTable 0-byte finance tail, no staff Preferred Jobs, older tactics set-piece layout |
-| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified | 27.2 native | 0.18.6 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, and 63-marker `TACTICS` patching; later `27.2.2+` builds inherit `27.2` as Untested |
+| FM27 27.1.1+ (`27.1.1`, `27.1.1+2511875`) | Verified | 27.1 | 0.18.0 – 0.18.7 | Player `individualTrainingIntensity` (27.1.1+), `weakerFootTraining`, `scoutingKnowledge`, `captaincy`, `boardObjectives` (`competition_objectives`), plain-integer `1..20` facility grades |
+| FM27 27.1.x (`27.1.0`, `27.1.0+2505117`) | Verified | 27.1 | 0.14.1 – 0.18.7 | Staff Preferred Jobs (`job_ratings`), staff secondary job, sponsorship `dates_reordered`, ClubTable 5-byte finance tail, tactics set-piece markers |
+| FM27 27.0.x (`27.0`, `27.0.1`) | Supported | 27.0 | 0.14.0 – 0.18.7 | ClubTable 0-byte finance tail, no staff Preferred Jobs, older tactics set-piece layout |
+| FM27 27.2.0 / 27.2.1 (`27.2.0+2531741`, `27.2.1+2536568`) | Verified | 27.2 native | 0.18.6 – 0.18.7 | Native 27.2 `STADIUM_TABLE`, `TRAINING`, `COMPETITION_ID_PAIRS`, and 63-marker `TACTICS` patching; later `27.2.2+` builds inherit `27.2` as Untested |
 | Any other build | Unsupported | none | unknown | none trusted |
 
 ## What happens by status

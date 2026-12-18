@@ -1,5 +1,5 @@
 # Production 3-Stage Dockerfile for FM27 Command Hub
-# Uses Debian slim (glibc) for full Vite 8 / Rolldown, tsx, and native Python 3.14 fmsave 0.18.6 decoding
+# Uses Debian slim (glibc) for full Vite 8 / Rolldown, tsx, and native Python 3.14 fmsave 0.18.7 decoding
 FROM ghcr.io/astral-sh/uv:0.13.17 AS uv-bin
 
 # Stage 1: Production Dependencies (Cached on lockfile changes only)
@@ -23,7 +23,7 @@ ARG VITE_SENTRY_DSN
 ARG VITE_APP_VERSION
 RUN npm run build
 
-# Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.6)
+# Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.7)
 FROM node:26-slim AS runtime
 WORKDIR /app
 
@@ -33,7 +33,7 @@ COPY --from=uv-bin /uv /usr/local/bin/uv
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 RUN mkdir -p /opt/uv-python && \
     uv venv /opt/fmsave-venv --python 3.14 && \
-    uv pip install --python /opt/fmsave-venv/bin/python fmsave==0.18.6 && \
+    uv pip install --python /opt/fmsave-venv/bin/python fmsave==0.18.7 && \
     chmod -R a+rX /opt/uv-python /opt/fmsave-venv && \
     rm -rf /root/.cache/uv
 

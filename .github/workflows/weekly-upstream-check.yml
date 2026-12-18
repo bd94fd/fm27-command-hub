@@ -240,8 +240,10 @@ jobs:
               }
             }
 
+            const patchIssueTitle = '[Upstream Watch] FM27 patch drift detected';
+            const patchError = report.fm27Patch?.error ? String(report.fm27Patch.error) : '';
+
             if (hasPatchDrift) {
-              const title = '[Upstream Watch] FM27 patch drift detected';
               const verified = report.fm27Patch?.verifiedPatch || 'unknown';
               const latest = report.fm27Patch?.latestPatch || 'unknown';
               const announcements = Array.isArray(report.fm27Patch?.announcements)
@@ -282,7 +284,38 @@ jobs:
                 '2. Verify official changelist facts, exclude rumours, and update `src/data/fm27KnowledgeBase.ts` (including `deprecatedInBuild` / `supersededById` where superseded).',
                 '3. Synchronize `config/fmsave-release.json`, `src/utils/fm27SaveCompatibility.ts`, and docs once verified, then run `npm run check:fmsave:sync` and `npm run verify:gate`.',
               );
-              await upsertIssue(title, lines.join('\n'));
+              await upsertIssue(patchIssueTitle, lines.join('\n'));
+            } else if (!patchError) {
+              const existingPatchIssue = openIssues.find(
+                (issue) => !issue.pull_request && issue.title === patchIssueTitle,
+              );
+              if (existingPatchIssue) {
+                const verifiedFm27Patch = report.fm27Patch?.verifiedPatch || 'unknown';
+                const latest = report.fm27Patch?.latestPatch || verifiedFm27Patch;
+                const resolutionLines = [
+                  'Automated weekly upstream check confirmed FM27 patch drift is resolved:',
+                  '',
+                  `- **Verified FM27 patch (\`config/fmsave-release.json\`):** \`${verifiedFm27Patch}\``,
+                  `- **Latest Steam News patch:** \`${latest}\``,
+                  `- **Checked at:** ${report.generatedAt}`,
+                  `- **Workflow run:** ${runUrl}`,
+                  '',
+                  'Closing this tracking issue automatically.',
+                ];
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existingPatchIssue.number,
+                  body: resolutionLines.join('\n'),
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existingPatchIssue.number,
+                  state: 'closed',
+                });
+                core.info(`Closed resolved issue #${existingPatchIssue.number}: ${patchIssueTitle}`);
+              }
             }
 
       - name: Download KB sources report artifact
