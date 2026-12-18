@@ -122,10 +122,11 @@ import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmS
 import { sanitizeReaderNotes } from '../utils/apiResponse';
 import { countSquadPool, describeSquadPool } from '../utils/squadPoolSummary';
 import {
-  DECODE_TARGET_STORAGE_KEY,
   isMobileUserAgent,
-  resolveDecodeTarget,
+  readStoredDecodeTarget,
+  resolveDecodeTargetState,
   shouldPrewarmLocalDecoder,
+  writeStoredDecodeTarget,
   type DecodeTarget,
 } from '../utils/decodeTarget';
 import {
@@ -545,36 +546,20 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const clearChatArmed = clearChatConfirm.armed;
   const [importScope] = useState<FmImportScope>('club_and_division');
   const [serverDecodeAvailable, setServerDecodeAvailable] = useState<boolean | null>(null);
-  const decodeTargetManuallySelectedRef = useRef<boolean>(
-    typeof window !== 'undefined' &&
-      (() => {
-        try {
-          const stored = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
-          return stored === 'local' || stored === 'server';
-        } catch {
-          return false;
-        }
-      })(),
-  );
-  const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(() => {
-    if (typeof window === 'undefined') return 'local';
-    let stored: string | null = null;
-    try {
-      stored = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
-    } catch {
-      stored = null;
-    }
-    return resolveDecodeTarget(stored, isMobileUserAgent(navigator.userAgent));
-  });
+  const initialDecodeTargetState =
+    typeof window === 'undefined'
+      ? { target: 'local' as DecodeTarget, isExplicit: false }
+      : resolveDecodeTargetState(
+          readStoredDecodeTarget(sessionStorage),
+          isMobileUserAgent(navigator.userAgent),
+        );
+  const decodeTargetManuallySelectedRef = useRef<boolean>(initialDecodeTargetState.isExplicit);
+  const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(initialDecodeTargetState.target);
   const handleChangeDecodeTarget = useCallback(
     (nextTarget: DecodeTarget) => {
       decodeTargetManuallySelectedRef.current = true;
       setDecodeTarget(nextTarget);
-      try {
-        sessionStorage?.setItem(DECODE_TARGET_STORAGE_KEY, nextTarget);
-      } catch {
-        // Storage can be unavailable in private mode; the default still applies.
-      }
+      writeStoredDecodeTarget(nextTarget, sessionStorage);
     },
     [sessionStorage],
   );
@@ -668,13 +653,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       });
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       if (typeof window !== 'undefined') {
-        let storedTarget: string | null = null;
-        try {
-          storedTarget = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
-        } catch {
-          storedTarget = null;
-        }
-        setDecodeTarget(resolveDecodeTarget(storedTarget, isMobileUserAgent(navigator.userAgent)));
+        const resolved = resolveDecodeTargetState(
+          readStoredDecodeTarget(sessionStorage),
+          isMobileUserAgent(navigator.userAgent),
+        );
+        decodeTargetManuallySelectedRef.current = resolved.isExplicit;
+        setDecodeTarget(resolved.target);
       }
       return;
     }

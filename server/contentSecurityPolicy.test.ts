@@ -25,11 +25,12 @@ test('production allows explicit US and EU PostHog origins without wildcards', (
   const scriptSrc = csp.directives['script-src'];
   const connectSrc = csp.directives['connect-src'];
 
-  assert.ok(connectSrc.includes(DEFAULT_POSTHOG_HOST), 'connect-src must allow US PostHog ingest');
+  assert.equal(DEFAULT_POSTHOG_HOST, 'https://eu.i.posthog.com');
   assert.ok(
-    connectSrc.includes('https://eu.i.posthog.com'),
-    'connect-src must allow EU PostHog ingest',
+    connectSrc.includes('https://us.i.posthog.com'),
+    'connect-src must allow US PostHog ingest',
   );
+  assert.ok(connectSrc.includes(DEFAULT_POSTHOG_HOST), 'connect-src must allow EU PostHog ingest');
   assert.ok(
     connectSrc.includes('https://us-assets.i.posthog.com'),
     'connect-src must allow US PostHog assets',

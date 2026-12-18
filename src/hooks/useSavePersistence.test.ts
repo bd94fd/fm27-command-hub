@@ -2065,3 +2065,45 @@ test('R495: isColdStartHydrated starts false, flips true on settle or cancelPend
     }
   }
 });
+
+test('R496: persistSnapshotWithFeedback routes auto-save write failures and throws to captureException', async () => {
+  const captured: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+  const snapshot = empty();
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const falseRef = { current: false };
+    const didSaveFalse = await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      failureNotifiedRef: falseRef,
+      saveFn: async () => false,
+      reportException: (error, context) => {
+        captured.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+    assert.equal(didSaveFalse, false);
+    assert.equal(captured.length, 1);
+    assert.equal(captured[0].context?.scope, 'save_persistence.autosave');
+    assert.equal(captured[0].context?.stage, 'write_false');
+
+    const throwRef = { current: false };
+    const boom = new Error('IDBTransactionQuotaError');
+    const didSaveThrow = await persistSnapshotWithFeedback(snapshot, {
+      onPersisted: () => {},
+      failureNotifiedRef: throwRef,
+      saveFn: async () => {
+        throw boom;
+      },
+      reportException: (error, context) => {
+        captured.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+    assert.equal(didSaveThrow, false);
+    assert.equal(captured.length, 2);
+    assert.equal(captured[1].error, boom);
+    assert.equal(captured[1].context?.scope, 'save_persistence.autosave');
+    assert.equal(captured[1].context?.stage, 'write_throw');
+  } finally {
+    console.warn = originalWarn;
+  }
+});

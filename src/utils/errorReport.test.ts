@@ -7,7 +7,9 @@ import {
   formatErrorReport,
   getLastErrorReport,
   installGlobalErrorReporting,
+  isClientErrorEndpointUnavailable,
   rememberLastErrorReport,
+  resetErrorReportStateForTests,
   sendErrorReport,
 } from './errorReport.ts';
 import {
@@ -643,6 +645,89 @@ describe('error report redaction', () => {
       console.warn = originalWarn;
       resetUsageSignalStateForTests();
       clearLastErrorReport();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
+
+  it('R496: trips a session-scoped 404 circuit-breaker on /api/fm27/client-error while keeping local error reporting working', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+    let fetchCalls = 0;
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: { pathname: '/', search: '' },
+          fetch: async () => {
+            fetchCalls += 1;
+            return new Response('Not Found', { status: 404 });
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+
+      assert.equal(isClientErrorEndpointUnavailable(), false);
+      const report1 = buildErrorReport({
+        error: new Error('first static host error'),
+        scope: 'Hub',
+      });
+      rememberLastErrorReport(report1);
+      assert.equal(await sendErrorReport(report1), false);
+      assert.equal(fetchCalls, 1);
+      assert.equal(isClientErrorEndpointUnavailable(), true);
+
+      // Subsequent error reports short-circuit without calling fetch again, while local report still works
+      const report2 = buildErrorReport({
+        error: new Error('second static host error'),
+        scope: 'Squad',
+      });
+      rememberLastErrorReport(report2);
+      assert.equal(await sendErrorReport(report2), false);
+      assert.equal(fetchCalls, 1);
+      assert.equal(getLastErrorReport()?.error.message, 'second static host error');
+    } finally {
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
       if (originalWindow) {
         Object.defineProperty(globalThis, 'window', originalWindow);
       } else {

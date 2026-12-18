@@ -20,8 +20,10 @@ COPY . .
 ARG VITE_POSTHOG_KEY
 ARG VITE_POSTHOG_HOST
 ARG VITE_SENTRY_DSN
+ARG VITE_SENTRY_RELEASE
 ARG VITE_APP_VERSION
-RUN npm run build
+ARG RENDER_GIT_COMMIT
+RUN npm run build && find dist -type f -name '*.map' -delete
 
 # Stage 3: Slim Runtime Image (Non-Root + Python 3.14 fmsave 0.18.7)
 FROM node:26-slim AS runtime

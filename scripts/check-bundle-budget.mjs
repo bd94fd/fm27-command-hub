@@ -30,9 +30,10 @@ function gzipBytes(filePath) {
 }
 
 const files = walk(distDir);
-const jsFiles = files.filter((filePath) => filePath.endsWith('.js'));
+const runtimeFiles = files.filter((filePath) => !filePath.endsWith('.map'));
+const jsFiles = runtimeFiles.filter((filePath) => filePath.endsWith('.js'));
 const appJsFiles = jsFiles.filter((filePath) => filePath.startsWith(path.join(distDir, 'assets')));
-const fontFiles = files.filter((filePath) => filePath.endsWith('.woff2'));
+const fontFiles = runtimeFiles.filter((filePath) => filePath.endsWith('.woff2'));
 
 const indexHtml = fs.readFileSync(indexPath, 'utf8');
 const referencedFiles = [...indexHtml.matchAll(/\b(?:src|href)="([^"]+)"/g)]
@@ -60,7 +61,7 @@ const precacheEntries = fs.existsSync(swPath)
   : 0;
 
 const measurement = {
-  totalDistBytes: files.reduce((total, filePath) => total + fs.statSync(filePath).size, 0),
+  totalDistBytes: runtimeFiles.reduce((total, filePath) => total + fs.statSync(filePath).size, 0),
   totalJsGzipBytes: appJsFiles.reduce((total, filePath) => total + gzipBytes(filePath), 0),
   entryJsGzipBytes: initialJsGzip,
   initialCssGzipBytes: initialCssGzip,

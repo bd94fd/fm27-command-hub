@@ -32,10 +32,11 @@ import {
   USAGE_QUEUE_LIMIT,
 } from './usageSignals';
 
-export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
+export const DEFAULT_POSTHOG_HOST = 'https://eu.i.posthog.com';
 export const SENTRY_QUEUE_LIMIT = 10;
 
 const SAFE_VERSION_RE = /^[0-9A-Za-z._-]{1,32}$/;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const MAX_SAFE_ANALYTICS_INT = 1_000_000;
 
 const E = (list: string): readonly string[] => list.split('|');
@@ -80,6 +81,14 @@ type SquadViewFormatValue = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 type SquadViewDestinationValue = 'managed_squad' | 'recruitment_shortlist';
 type SquadViewFailureReasonValue =
   'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
+type BackupImportFailureReasonValue =
+  | 'file_read_error'
+  | 'empty_file'
+  | 'invalid_json'
+  | 'invalid_schema'
+  | 'storage_write_failed'
+  | 'runtime_load_failed';
+type BackupExportFailureReasonValue = 'download_failed' | 'export_error';
 type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
 type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
 type ReportKindValue =
@@ -155,6 +164,10 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
     'not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user',
   ),
   W: E('missing_columns|no_player_rows|parse_error|storage_quota'),
+  BF: E(
+    'file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed',
+  ),
+  BE: E('download_failed|export_error'),
   D2: E('managed_squad|recruitment_shortlist'),
   PO: E('accepted|dismissed|unavailable'),
   M: E('MANUAL|FM_SAVE|BASELINE|CHAT'),
@@ -182,8 +195,9 @@ const CATALOG_SPEC = [
   'squad_view_import_failed:file_format=Q,failure_reason=W',
   'all_data_cleared:',
   'campaign_backup_exported:',
+  'campaign_backup_export_failed:reason=BE',
   'campaign_backup_restored:player_count=i',
-  'campaign_backup_restore_failed:',
+  'campaign_backup_restore_failed:reason=BF',
   'match_logged:source=M',
   'report_exported:report_kind=N,format=X',
   'club_summary_link_shared:method=H,mode=C',
@@ -273,8 +287,9 @@ export type AnalyticsEventProperties = {
   };
   all_data_cleared: Record<string, never>;
   campaign_backup_exported: Record<string, never>;
+  campaign_backup_export_failed: { reason?: BackupExportFailureReasonValue };
   campaign_backup_restored: { player_count: number };
-  campaign_backup_restore_failed: Record<string, never>;
+  campaign_backup_restore_failed: { reason?: BackupImportFailureReasonValue };
   match_logged: { source: MatchSourceValue };
   report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
   club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
@@ -783,6 +798,23 @@ export function normalizeEnvValue(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
+export function normalizeSentryRelease(value: unknown): string | undefined {
+  const trimmed = normalizeEnvValue(value);
+  if (!trimmed) return undefined;
+  if (GIT_SHA_RE.test(trimmed)) {
+    return trimmed.slice(0, 12).toLowerCase();
+  }
+  if (SAFE_VERSION_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const sanitized = trimmed
+    .replace(/[^0-9A-Za-z._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/g, '');
+  return sanitized.length > 0 && SAFE_VERSION_RE.test(sanitized) ? sanitized : undefined;
+}
+
 export function resolveSentryTracesSampleRate(environment?: string): number {
   return environment === 'production' ? 0.1 : 1.0;
 }
@@ -821,7 +853,7 @@ async function initSentryIfConfigured(
       return false;
     }
     const environment = normalizeEnvValue(config.sentryEnvironment);
-    const release = normalizeEnvValue(config.sentryRelease);
+    const release = normalizeSentryRelease(config.sentryRelease);
     sentry.init({
       dsn,
       ...(environment ? { environment } : {}),
@@ -941,7 +973,11 @@ export async function initClientTelemetry(): Promise<TelemetryInitResult> {
   const config: TelemetryConfig = {
     sentryDsn,
     sentryEnvironment: hasEnv ? normalizeEnvValue(import.meta.env.MODE) : undefined,
-    sentryRelease: hasEnv ? normalizeEnvValue(import.meta.env.VITE_APP_VERSION) : undefined,
+    sentryRelease: hasEnv
+      ? normalizeSentryRelease(
+          import.meta.env.VITE_SENTRY_RELEASE || import.meta.env.VITE_APP_VERSION,
+        )
+      : undefined,
     posthogKey,
     posthogHost: hasEnv ? normalizeEnvValue(import.meta.env.VITE_POSTHOG_HOST) : undefined,
   };

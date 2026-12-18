@@ -260,6 +260,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       app.use(vite.middlewares);
     } else {
       const distPath = options.distPath ?? path.join(process.cwd(), 'dist');
+      app.use((req, res, next) => {
+        if (req.path.endsWith('.map')) {
+          res.status(404).end();
+          return;
+        }
+        next();
+      });
       app.use(
         '/assets',
         express.static(path.join(distPath, 'assets'), {

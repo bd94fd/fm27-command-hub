@@ -1795,3 +1795,151 @@ test('R485: createLazyBackupControllerBridge evicts rejected chunk promises, ret
     console.warn = originalWarn;
   }
 });
+
+test('R496: backup export and restore failures route to captureException and emit structured telemetry reasons', async () => {
+  const capturedEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  const capturedExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  const snapshotWithData: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Bristol City',
+    players: [
+      {
+        id: 'p1',
+        name: 'Test Player',
+        position: 'MC',
+      } as PersistableSnapshot['players'][number],
+    ],
+  };
+
+  try {
+    // 1. Export download failure emits campaign_backup_export_failed(download_failed) + captureException
+    const downloadFailed = await runBackupExport(snapshotWithData, () => {}, {
+      buildJson: () => '{"version":1,"saveDate":"2027-08-11"}',
+      loadSaveHistory: async () => [],
+      loadChronicleChapters: async () => [],
+      loadTrackedTargets: () => [],
+      loadCompanionStores: () => ({}),
+      downloadFile: () => false,
+      notifyFeedback: (input) => ({
+        id: 1,
+        tone: input.tone ?? 'error',
+        text: input.text,
+        durationMs: 5000,
+      }),
+      captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+        capturedEvents.push({ event, properties });
+      }) as NonNullable<Parameters<typeof runBackupExport>[2]>['captureEvent'],
+      captureException: (error, context) => {
+        capturedExceptions.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+    assert.equal(downloadFailed, false);
+    assert.deepEqual(capturedEvents[0], {
+      event: 'campaign_backup_export_failed',
+      properties: { reason: 'download_failed' },
+    });
+    assert.equal(capturedExceptions[0].context?.scope, 'backup.export');
+    assert.equal(capturedExceptions[0].context?.stage, 'download_failed');
+
+    // 2. Export thrown error emits campaign_backup_export_failed(export_error) + captureException
+    const exportBoom = new Error('Serialize boom');
+    const exportThrew = await runBackupExport(snapshotWithData, () => {}, {
+      buildJson: () => {
+        throw exportBoom;
+      },
+      loadSaveHistory: async () => [],
+      loadChronicleChapters: async () => [],
+      loadTrackedTargets: () => [],
+      loadCompanionStores: () => ({}),
+      notifyFeedback: (input) => ({
+        id: 2,
+        tone: input.tone ?? 'error',
+        text: input.text,
+        durationMs: 5000,
+      }),
+      captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+        capturedEvents.push({ event, properties });
+      }) as NonNullable<Parameters<typeof runBackupExport>[2]>['captureEvent'],
+      captureException: (error, context) => {
+        capturedExceptions.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+    assert.equal(exportThrew, false);
+    assert.deepEqual(capturedEvents[1], {
+      event: 'campaign_backup_export_failed',
+      properties: { reason: 'export_error' },
+    });
+    assert.equal(capturedExceptions[1].error, exportBoom);
+
+    // 3. confirmPendingBackupRestore failure emits campaign_backup_restore_failed with reason + captureException
+    const pendingBackup: ParsedFmStateBackup = {
+      state: { version: 1, lastSyncedAt: '2027-08-11T00:00:00Z', ...emptySnapshot() },
+      trackedScoutTargets: [],
+      saveHistory: [],
+    };
+    const failedReasons: BackupImportErrorCode[] = [];
+    await confirmPendingBackupRestore(
+      {
+        backup: pendingBackup,
+        currentSummary: {
+          clubName: 'Current',
+          saveDate: '--',
+          playerCount: 0,
+          matchCount: 0,
+          trackedTargetsCount: 0,
+          saveHistoryCount: 0,
+        },
+        incomingSummary: {
+          clubName: 'Incoming',
+          saveDate: '--',
+          playerCount: 0,
+          matchCount: 0,
+          trackedTargetsCount: 0,
+          saveHistoryCount: 0,
+        },
+      },
+      {
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+      },
+      {
+        clearPendingRestore: () => {},
+        onImport: () => {},
+        onImportFailed: (reason) => failedReasons.push(reason),
+      },
+      {
+        commitBackup: async () => ({
+          ok: false,
+          state: pendingBackup.state,
+          trackedScoutTargets: [],
+          saveHistory: [],
+          persisted: false,
+          error: 'storage_write_failed',
+        }),
+        scheduleResume: (fn) => fn(),
+        captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+          capturedEvents.push({ event, properties });
+        }) as NonNullable<Parameters<typeof confirmPendingBackupRestore>[3]>['captureEvent'],
+        captureException: (error, context) => {
+          capturedExceptions.push({
+            error,
+            context: context as Record<string, unknown> | undefined,
+          });
+        },
+      },
+    );
+    assert.deepEqual(failedReasons, ['storage_write_failed']);
+    assert.deepEqual(capturedEvents[2], {
+      event: 'campaign_backup_restore_failed',
+      properties: { reason: 'storage_write_failed' },
+    });
+    assert.equal(capturedExceptions[2].context?.scope, 'backup.restore');
+    assert.equal(capturedExceptions[2].context?.stage, 'storage_write_failed');
+  } finally {
+    console.warn = originalWarn;
+  }
+});

@@ -12,13 +12,11 @@ export function installDeferredGlobalErrorReporting(): void {
 
   let installed = false;
   const forwardOnce = (scope: string, error: unknown) => {
-    void import('./utils/errorReport.ts').then(
-      ({
-        buildErrorReport,
-        installGlobalErrorReporting,
-        rememberLastErrorReport,
-        sendErrorReport,
-      }) => {
+    void Promise.all([import('./utils/errorReport.ts'), import('./utils/telemetry.ts')]).then(
+      ([
+        { buildErrorReport, installGlobalErrorReporting, rememberLastErrorReport, sendErrorReport },
+        { captureException },
+      ]) => {
         if (!installed) {
           installed = true;
           window.removeEventListener('error', onError);
@@ -29,6 +27,7 @@ export function installDeferredGlobalErrorReporting(): void {
         rememberLastErrorReport(report);
         console.warn(`[FM27 ${scope}]`, report.error.message);
         void sendErrorReport(report);
+        captureException(error, { scope });
       },
     );
   };

@@ -47,10 +47,12 @@ services:
         sync: false
       - key: VITE_APP_VERSION
         sync: false
+      # Set SENTRY_DSN in the Render dashboard (srv-dc080uom7kps73d6j630) to enable server Sentry reporting.
       - key: SENTRY_DSN
         sync: false
       - key: SENTRY_ENVIRONMENT
         value: production
+      # Optional override; server/config.ts and vite.config.ts automatically fall back to RENDER_GIT_COMMIT when unset.
       - key: SENTRY_RELEASE
         sync: false
       - key: SENTRY_TRACES_SAMPLE_RATE

@@ -16,6 +16,7 @@ import {
   type SaveRevisionConflictReason,
 } from '../services/fmStorage';
 import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
+import { captureException } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 
 export type PersistableSnapshot = Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'>;
@@ -53,6 +54,7 @@ export interface PersistOutcomeHandlers {
     snapshot: PersistableSnapshot,
     options?: SavePersistedFmStateOptions,
   ) => Promise<boolean>;
+  reportException?: typeof captureException;
 }
 
 /**
@@ -72,6 +74,7 @@ export async function persistSnapshotWithFeedback(
     failureNotifiedRef,
     isCancelled = () => false,
     saveFn = savePersistedFmState,
+    reportException = captureException,
   }: PersistOutcomeHandlers,
 ): Promise<boolean> {
   let detectedConflict: CrossTabConflict | null = null;
@@ -103,6 +106,10 @@ export async function persistSnapshotWithFeedback(
     }
     if (!failureNotifiedRef.current) {
       failureNotifiedRef.current = true;
+      reportException(new Error('Auto-save failed to persist FM27 state'), {
+        scope: 'save_persistence.autosave',
+        stage: 'write_false',
+      });
       onPersistFailed?.(DEFAULT_PERSIST_FAILED_REASON);
     }
     return false;
@@ -110,6 +117,10 @@ export async function persistSnapshotWithFeedback(
     console.warn('Failed to auto-save FM27 state:', err);
     if (!isCancelled() && !failureNotifiedRef.current) {
       failureNotifiedRef.current = true;
+      reportException(err, {
+        scope: 'save_persistence.autosave',
+        stage: 'write_throw',
+      });
       onPersistFailed?.(DEFAULT_PERSIST_FAILED_REASON);
     }
     return false;
@@ -412,7 +423,11 @@ export function useSavePersistence({
           }),
         );
       })
-      .catch(() => {
+      .catch((err) => {
+        captureException(err, {
+          scope: 'save_persistence.idb_restore',
+          stage: 'cold_start',
+        });
         autosaveGateRef.current = false;
         if (!effectActive) return;
         settleColdStart(hasLocalSaved);

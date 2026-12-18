@@ -128,6 +128,27 @@ export function resolveServerPostHogConfig(
   };
 }
 
+const SAFE_SENTRY_RELEASE_RE = /^[0-9A-Za-z._-]{1,32}$/;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
+
+export function normalizeSentryRelease(rawValue: string | null | undefined): string | null {
+  if (typeof rawValue !== 'string') return null;
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+  if (GIT_SHA_RE.test(trimmed)) {
+    return trimmed.slice(0, 12).toLowerCase();
+  }
+  if (SAFE_SENTRY_RELEASE_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const sanitized = trimmed
+    .replace(/[^0-9A-Za-z._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/g, '');
+  return sanitized.length > 0 && SAFE_SENTRY_RELEASE_RE.test(sanitized) ? sanitized : null;
+}
+
 /**
  * Loads strictly server-side configuration.
  * Never falls back to VITE_GEMINI_API_KEY or any client-exposed secret env var.
@@ -152,7 +173,13 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
   const posthogAiPrivacyMode = true;
   const rawSentryDsn = (env.SENTRY_DSN || '').trim();
   const rawSentryEnvironment = (env.SENTRY_ENVIRONMENT || '').trim() || nodeEnv;
-  const rawSentryRelease = (env.SENTRY_RELEASE || '').trim();
+  const sentryRelease = normalizeSentryRelease(
+    env.SENTRY_RELEASE ||
+      env.RENDER_GIT_COMMIT ||
+      env.VERCEL_GIT_COMMIT_SHA ||
+      env.GITHUB_SHA ||
+      null,
+  );
   const rawSentryRate = Number(env.SENTRY_TRACES_SAMPLE_RATE);
   const sentryTracesSampleRate =
     Number.isFinite(rawSentryRate) && rawSentryRate >= 0 && rawSentryRate <= 1
@@ -184,7 +211,7 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
     posthogAiPrivacyMode,
     sentryDsn: rawSentryDsn || null,
     sentryEnvironment: rawSentryEnvironment,
-    sentryRelease: rawSentryRelease || null,
+    sentryRelease,
     sentryTracesSampleRate,
   };
 }

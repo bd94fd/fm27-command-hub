@@ -599,7 +599,9 @@ test('Dockerfile declares public VITE_* telemetry build args before npm run buil
     'VITE_POSTHOG_KEY',
     'VITE_POSTHOG_HOST',
     'VITE_SENTRY_DSN',
+    'VITE_SENTRY_RELEASE',
     'VITE_APP_VERSION',
+    'RENDER_GIT_COMMIT',
   ]) {
     assert.match(
       beforeBuild,
@@ -607,6 +609,11 @@ test('Dockerfile declares public VITE_* telemetry build args before npm run buil
       `Dockerfile builder stage must declare ARG ${argName} before RUN npm run build`,
     );
   }
+  assert.match(
+    builderStage,
+    /find dist -type f -name '\*\.map' -delete/,
+    'Dockerfile builder stage must strip hidden .map files from dist/ before runtime packaging',
+  );
 
   for (const secretName of ['GEMINI_API_KEY', 'HUB_ACCESS_TOKEN']) {
     assert.doesNotMatch(

@@ -16,7 +16,7 @@ import type {
 } from '../services/fmBackup';
 import type { CompanionStoresBackup, CompanionStoresSummary } from '../services/companionStores';
 import { emitFeedback } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, captureException } from '../utils/telemetry';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
 
 export type { BackupImportErrorCode, CommitFmStateBackupResult, ParsedFmStateBackup };
@@ -137,6 +137,8 @@ export interface BackupExportDeps {
   loadCompanionStores?: () => CompanionStoresBackup;
   downloadFile?: (json: string, fileName: string) => unknown;
   notifyFeedback?: typeof emitFeedback;
+  captureEvent?: typeof captureEvent;
+  captureException?: typeof captureException;
 }
 
 export async function runBackupExport(
@@ -167,6 +169,8 @@ export async function runBackupExport(
       return downloadTextFile(fileName, json, 'application/json');
     },
     notifyFeedback = emitFeedback,
+    captureEvent: emitEvent = captureEvent,
+    captureException: reportException = captureException,
   } = deps;
 
   if (isDemoMode) {
@@ -230,6 +234,11 @@ export async function runBackupExport(
       : resolveBackupSaveDate(json, current.saveDate);
     const downloaded = await downloadFile(json, backupFileName(exportSaveDate));
     if (downloaded === false) {
+      emitEvent('campaign_backup_export_failed', { reason: 'download_failed' });
+      reportException(new Error('Campaign backup download failed'), {
+        scope: 'backup.export',
+        stage: 'download_failed',
+      });
       notifyFeedback({
         text: 'Could not export campaign backup. Please try again.',
         tone: 'error',
@@ -240,6 +249,11 @@ export async function runBackupExport(
     return true;
   } catch (err) {
     console.warn('Failed to export FM27 backup:', err);
+    emitEvent('campaign_backup_export_failed', { reason: 'export_error' });
+    reportException(err, {
+      scope: 'backup.export',
+      stage: 'export_error',
+    });
     notifyFeedback({
       text: 'Could not export campaign backup. Please try again.',
       tone: 'error',
@@ -507,6 +521,7 @@ export interface ConfirmPendingBackupRestoreDeps {
   commitBackup?: typeof commitFmStateBackup;
   scheduleResume?: (fn: () => void) => void;
   captureEvent?: typeof captureEvent;
+  captureException?: typeof captureException;
 }
 
 export async function confirmPendingBackupRestore(
@@ -521,6 +536,7 @@ export async function confirmPendingBackupRestore(
 ): Promise<void> {
   if (!activePending) return;
   const emitEvent = deps.captureEvent ?? captureEvent;
+  const reportException = deps.captureException ?? captureException;
   try {
     await commitBackupWithGuards(
       activePending.backup,
@@ -534,7 +550,11 @@ export async function confirmPendingBackupRestore(
         scheduleResume: deps.scheduleResume,
         onImportFailed: (reason) => {
           callbacks.clearPendingRestore();
-          emitEvent('campaign_backup_restore_failed');
+          emitEvent('campaign_backup_restore_failed', { reason });
+          reportException(new Error(`Campaign backup restore failed: ${reason}`), {
+            scope: 'backup.restore',
+            stage: reason,
+          });
           callbacks.onImportFailed(reason);
         },
       },
@@ -542,7 +562,11 @@ export async function confirmPendingBackupRestore(
   } catch (err) {
     console.warn('Failed to confirm FM27 backup restore:', err);
     callbacks.clearPendingRestore();
-    emitEvent('campaign_backup_restore_failed');
+    emitEvent('campaign_backup_restore_failed', { reason: 'storage_write_failed' });
+    reportException(err, {
+      scope: 'backup.restore',
+      stage: 'storage_write_failed',
+    });
     callbacks.onImportFailed('storage_write_failed');
   }
 }
@@ -568,6 +592,7 @@ export interface BackupTransferControllerDeps {
   stageDeps?: StagePendingBackupRestoreDeps;
   confirmDeps?: ConfirmPendingBackupRestoreDeps;
   captureEvent?: typeof captureEvent;
+  captureException?: typeof captureException;
 }
 
 export function createBackupTransferController(
@@ -585,6 +610,7 @@ export function createBackupTransferController(
   const runGuardedExport = createGuardedAsyncRunner(callbacks.setIsExporting);
   const runGuardedImport = createGuardedAsyncRunner(callbacks.setIsImporting);
   const emitEvent = deps.captureEvent ?? captureEvent;
+  const reportException = deps.captureException ?? captureException;
 
   const exportBackup = async () => {
     await runGuardedExport(async () => {
@@ -623,7 +649,11 @@ export function createBackupTransferController(
           },
           onImport: d.onImport,
           onImportFailed: (reason) => {
-            emitEvent('campaign_backup_restore_failed');
+            emitEvent('campaign_backup_restore_failed', { reason });
+            reportException(new Error(`Campaign backup restore failed: ${reason}`), {
+              scope: 'backup.restore',
+              stage: reason,
+            });
             d.onImportFailed(reason);
           },
         },
