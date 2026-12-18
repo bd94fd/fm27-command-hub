@@ -791,5 +791,6 @@ test('Journey Report reconciles Club Wage Payroll vs Player Basic Wages and prev
   assert.equal(JOURNEY_BRIEFING_CACHE_PREFIX, 'journey_brief_v2::');
   const prompt = buildJourneyReportSystemPrompt('KVV Zelzate');
   assert.match(prompt, /Cup knockout ties award ZERO league points/i);
-  assert.match(prompt, /FM Club Wage Payroll vs Cap/i);
+  assert.match(prompt, /FM Player Wage Bill vs Cap/i);
+  assert.match(prompt, /does NOT include staff wages/i);
 });
