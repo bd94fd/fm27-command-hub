@@ -14,13 +14,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runTypographyAudit } from './lib/typography-audit.mjs';
 
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
 const CHILD_ENV = { ...process.env, PYTHONPYCACHEPREFIX: PYCACHE_DIR };
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const args = { browser: 'none', save: null, help: false };
   for (const raw of argv.slice(2)) {
     const eq = raw.indexOf('=');
@@ -31,12 +32,101 @@ function parseArgs(argv) {
     else if (key === '--help' || key === '-h') args.help = true;
     else throw new Error(`Unknown argument: ${raw}`);
   }
-  if (!['none', 'browser-e2e', 'ui', 'save', 'all'].includes(args.browser)) {
+  if (!['none', 'browser-e2e', 'ui', 'ci', 'save', 'all'].includes(args.browser)) {
     throw new Error(
-      `Invalid --browser=${args.browser} (expected none, browser-e2e, ui, save, or all)`,
+      `Invalid --browser=${args.browser} (expected none, browser-e2e, ui, ci, save, or all)`,
     );
   }
   return args;
+}
+
+export function collectPythonFiles(repoRoot = REPO_ROOT) {
+  const dirs = ['public', 'scripts'];
+  const files = [];
+  for (const dir of dirs) {
+    const fullDir = join(repoRoot, dir);
+    if (!existsSync(fullDir)) continue;
+    const entries = readdirSync(fullDir)
+      .filter((file) => file.endsWith('.py'))
+      .sort();
+    for (const file of entries) {
+      files.push(join(dir, file));
+    }
+  }
+  return files;
+}
+
+/**
+ * @param {string} browserMode
+ * @param {string | null} [savePath]
+ */
+export function buildBrowserSteps(browserMode, savePath = null) {
+  const browserSteps = [];
+  if (browserMode === 'ci') {
+    browserSteps.push({ label: 'e2e:seeded', args: ['run', 'e2e:seeded'] });
+    browserSteps.push({
+      label: 'a11y:audit (seeded)',
+      args: ['run', 'a11y:audit', '--', '--seed=builtin'],
+    });
+    browserSteps.push({
+      label: 'ui:audit (seeded)',
+      args: ['run', 'ui:audit', '--', '--seed=builtin'],
+    });
+    browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+    return browserSteps;
+  }
+
+  if (browserMode === 'browser-e2e' || browserMode === 'all') {
+    browserSteps.push({ label: 'e2e:seeded', args: ['run', 'e2e:seeded'] });
+  }
+  if (browserMode === 'ui' || browserMode === 'all') {
+    if (savePath) {
+      browserSteps.push({ label: 'ui:audit', args: ['run', 'ui:audit'] });
+      browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+      browserSteps.push({
+        label: 'sanity:check',
+        args: ['run', 'sanity:check', '--', `--save=${savePath}`],
+      });
+      browserSteps.push({
+        label: 'a11y:audit',
+        args: ['run', 'a11y:audit', '--', `--save=${savePath}`],
+      });
+      browserSteps.push({
+        label: 'mobile:gate',
+        args: ['run', 'mobile:gate', '--', `--save=${savePath}`],
+      });
+    } else {
+      browserSteps.push({
+        label: 'ui:audit (seeded)',
+        args: ['run', 'ui:audit', '--', '--seed=builtin'],
+      });
+      browserSteps.push({
+        label: 'a11y:audit (seeded)',
+        args: ['run', 'a11y:audit', '--', '--seed=builtin'],
+      });
+      browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
+    }
+  }
+  if (browserMode === 'save' || browserMode === 'all') {
+    if (!savePath) {
+      throw new Error(`--browser=${browserMode} requires a real .fm save (--save=...)`);
+    }
+    if (browserMode === 'save') {
+      browserSteps.push({
+        label: 'sanity:check',
+        args: ['run', 'sanity:check', '--', `--save=${savePath}`],
+      });
+    }
+    browserSteps.push({
+      label: 'smoke:e2e',
+      args: ['run', 'smoke:e2e', '--', `--save=${savePath}`],
+    });
+    browserSteps.push({
+      label: 'offline:check',
+      args: ['run', 'offline:check', '--', `--save=${savePath}`],
+    });
+  }
+  return browserSteps;
 }
 
 function findSavePath(explicit) {
@@ -57,23 +147,56 @@ function findSavePath(explicit) {
   return saves[0]?.full ?? null;
 }
 
-function runSyncStep(index, total, label, command, args, summarize) {
+/**
+ * @param {number} index
+ * @param {number} total
+ * @param {string} label
+ * @param {string} command
+ * @param {string[]} args
+ * @param {((stdout: string, stderr: string) => string) | undefined} [summarize]
+ * @param {{
+ *   spawnSyncImpl?: (command: string, args: string[], options: object) => { status: number | null; signal?: string | null; stdout?: string | null; stderr?: string | null; error?: Error };
+ *   exitImpl?: (code: number) => void;
+ *   logImpl?: (...parts: unknown[]) => void;
+ *   errorImpl?: (...parts: unknown[]) => void;
+ * }} [hooks]
+ */
+export function runSyncStep(
+  index,
+  total,
+  label,
+  command,
+  args,
+  summarize,
+  {
+    spawnSyncImpl = spawnSync,
+    exitImpl = (code) => process.exit(code),
+    logImpl = (...parts) => console.log(...parts),
+    errorImpl = (...parts) => console.error(...parts),
+  } = {},
+) {
   const started = Date.now();
-  const result = spawnSync(command, args, {
+  const result = spawnSyncImpl(command, args, {
     cwd: REPO_ROOT,
     env: CHILD_ENV,
     encoding: 'utf8',
     maxBuffer: 20 * 1024 * 1024,
   });
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  if (result.status !== 0) {
-    console.error(`\n[${index}/${total}] FAIL ${label} (${elapsed}s)`);
-    if (result.stdout) console.error(result.stdout.trimEnd());
-    if (result.stderr) console.error(result.stderr.trimEnd());
-    process.exit(result.status || 1);
+  if (result.error || result.status !== 0) {
+    errorImpl(`\n[${index}/${total}] FAIL ${label} (${elapsed}s)`);
+    if (result.error) {
+      errorImpl(`Failed to launch ${label} (${command}): ${result.error.message}`);
+    }
+    if (result.signal) {
+      errorImpl(`Process terminated by signal ${result.signal}`);
+    }
+    if (result.stdout) errorImpl(result.stdout.trimEnd());
+    if (result.stderr) errorImpl(result.stderr.trimEnd());
+    return exitImpl(result.status || 1);
   }
   const summary = summarize ? summarize(result.stdout || '', result.stderr || '') : '';
-  console.log(`[${index}/${total}] ok   ${label} (${elapsed}s)${summary ? ` — ${summary}` : ''}`);
+  logImpl(`[${index}/${total}] ok   ${label} (${elapsed}s)${summary ? ` — ${summary}` : ''}`);
 }
 
 function runAsyncCommand(command, args, { env = CHILD_ENV } = {}) {
@@ -195,69 +318,18 @@ async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
     console.log(
-      'Usage: npm run verify:gate [-- --browser=none|browser-e2e|ui|save|all] [--save=.agents_tmp/uploads/auto_save.fm]',
+      'Usage: npm run verify:gate [-- --browser=none|browser-e2e|ui|ci|save|all] [--save=.agents_tmp/uploads/auto_save.fm]',
     );
     return;
   }
 
   mkdirSync(PYCACHE_DIR, { recursive: true });
-  const pyFiles = readdirSync(join(REPO_ROOT, 'public'))
-    .filter((file) => file.endsWith('.py'))
-    .map((file) => join('public', file));
+  const pyFiles = collectPythonFiles(REPO_ROOT);
 
-  const savePath = findSavePath(args.save);
-  const browserSteps = [];
-  if (args.browser === 'browser-e2e' || args.browser === 'all') {
-    browserSteps.push({ label: 'e2e:seeded', args: ['run', 'e2e:seeded'] });
-  }
-  if (args.browser === 'ui' || args.browser === 'all') {
-    browserSteps.push({ label: 'ui:audit', args: ['run', 'ui:audit'] });
-    browserSteps.push({ label: 'device:matrix', args: ['run', 'device:matrix'] });
-    if (savePath) {
-      browserSteps.push({
-        label: 'sanity:check',
-        args: ['run', 'sanity:check', '--', `--save=${savePath}`],
-      });
-      browserSteps.push({
-        label: 'a11y:audit',
-        args: ['run', 'a11y:audit', '--', `--save=${savePath}`],
-      });
-      browserSteps.push({
-        label: 'mobile:gate',
-        args: ['run', 'mobile:gate', '--', `--save=${savePath}`],
-      });
-    } else {
-      browserSteps.push({
-        label: 'ui:audit (seeded)',
-        args: ['run', 'ui:audit', '--', '--seed=builtin'],
-      });
-      browserSteps.push({
-        label: 'a11y:audit (seeded)',
-        args: ['run', 'a11y:audit', '--', '--seed=builtin'],
-      });
-    }
-  }
-  if (args.browser === 'save' || args.browser === 'all') {
-    if (!savePath) {
-      throw new Error(`--browser=${args.browser} requires a real .fm save (--save=...)`);
-    }
-    if (args.browser === 'save') {
-      browserSteps.push({
-        label: 'sanity:check',
-        args: ['run', 'sanity:check', '--', `--save=${savePath}`],
-      });
-    }
-    browserSteps.push({
-      label: 'smoke:e2e',
-      args: ['run', 'smoke:e2e', '--', `--save=${savePath}`],
-    });
-    browserSteps.push({
-      label: 'offline:check',
-      args: ['run', 'offline:check', '--', `--save=${savePath}`],
-    });
-  }
+  const savePath = args.browser === 'ci' ? null : findSavePath(args.save);
+  const browserSteps = buildBrowserSteps(args.browser, savePath);
 
-  const totalSteps = 13 + browserSteps.length;
+  const totalSteps = 15 + browserSteps.length;
   let step = 0;
   const pythonBin = resolvePythonBin();
 
@@ -330,6 +402,17 @@ async function main() {
   runSyncStep(++step, totalSteps, 'verify:precache', 'npm', ['run', 'verify:precache'], (out) =>
     lastNonEmptyLine(out),
   );
+  runSyncStep(++step, totalSteps, 'licenses:check', 'npm', ['run', 'licenses:check'], (out) =>
+    lastNonEmptyLine(out),
+  );
+  runSyncStep(
+    ++step,
+    totalSteps,
+    'smoke:analyst-eval',
+    'npm',
+    ['run', 'smoke:analyst-eval'],
+    (out) => lastNonEmptyLine(out),
+  );
 
   if (browserSteps.length > 0) {
     const server = await startProductionServer();
@@ -349,7 +432,12 @@ async function main() {
   console.log(`\nPASS: all ${totalSteps} verification steps clean`);
 }
 
-main().catch((error) => {
-  console.error(error?.message || String(error));
-  process.exit(1);
-});
+const isDirectExecution =
+  process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
+
+if (isDirectExecution) {
+  main().catch((error) => {
+    console.error(error?.message || String(error));
+    process.exit(1);
+  });
+}

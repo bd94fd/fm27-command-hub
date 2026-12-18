@@ -23,6 +23,9 @@ const OXLINT_EXACT_FILES = new Set([
   'public/fm-save-worker.js',
   'evals/analyst/fm27-provider.mjs',
   'evals/analyst/fm27-guardrail-assert.mjs',
+  '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
+  '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
+  '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
 ]);
 const PRETTIER_EXACT_FILES = new Set([
   'package.json',
@@ -33,6 +36,9 @@ const PRETTIER_EXACT_FILES = new Set([
   'public/fm-save-worker.js',
   'evals/analyst/fm27-provider.mjs',
   'evals/analyst/fm27-guardrail-assert.mjs',
+  '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
+  '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
+  '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
 ]);
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',
@@ -47,11 +53,22 @@ const FMSAVE_SYNC_FILES = new Set([
   'src/data/fm27KnowledgeBase.ts',
   'src/data/fm27PatchVersion.ts',
   'src/data/fm27GuidanceRegistry.ts',
+  'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
   'docs/upstream-fmsave-watch.md',
   'docs/release-process.md',
   'AGENTS.md',
 ]);
+const PEER_DEPS_CONTRACT_FILES = new Set([
+  'Dockerfile',
+  '.devcontainer/devcontainer.json',
+  'README.md',
+  'docs/github-repository-health.md',
+  'package.json',
+  'vercel.json',
+  'scripts/check-peer-deps-contract.mjs',
+]);
+const LICENSE_CHECK_FILES = new Set(['package-lock.json', 'scripts/check-licenses.mjs']);
 
 function getStagedFiles() {
   const result = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'], {
@@ -87,9 +104,11 @@ export function isPrettierFile(file) {
   return false;
 }
 
-export function isPublicPythonFile(file) {
-  return /^public\/[^/]+\.py$/.test(file);
+export function isPythonFile(file) {
+  return /^(?:public|scripts|tests\/python)\/[^/]+\.py$/.test(file);
 }
+
+export const isPublicPythonFile = isPythonFile;
 
 export function isFormattingContractFile(file) {
   return (
@@ -101,6 +120,14 @@ export function isFormattingContractFile(file) {
 
 export function isFmsaveSyncFile(file) {
   return FMSAVE_SYNC_FILES.has(file) || /^\.github\/workflows\/[^/]+\.yml$/.test(file);
+}
+
+export function isPeerDepsContractFile(file) {
+  return PEER_DEPS_CONTRACT_FILES.has(file) || /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file);
+}
+
+export function isLicenseCheckFile(file) {
+  return LICENSE_CHECK_FILES.has(file);
 }
 
 function runCheck(label, command, args, env = process.env) {
@@ -128,16 +155,20 @@ function main() {
 
   const oxlintFiles = stagedFiles.filter(isOxlintFile);
   const prettierFiles = stagedFiles.filter(isPrettierFile);
-  const pythonFiles = stagedFiles.filter(isPublicPythonFile);
+  const pythonFiles = stagedFiles.filter(isPythonFile);
   const needsFormattingContract = stagedFiles.some(isFormattingContractFile);
   const needsFmsaveSync = stagedFiles.some(isFmsaveSyncFile);
+  const needsPeerDepsContract = stagedFiles.some(isPeerDepsContractFile);
+  const needsLicenseCheck = stagedFiles.some(isLicenseCheckFile);
 
   if (
     oxlintFiles.length === 0 &&
     prettierFiles.length === 0 &&
     pythonFiles.length === 0 &&
     !needsFormattingContract &&
-    !needsFmsaveSync
+    !needsFmsaveSync &&
+    !needsPeerDepsContract &&
+    !needsLicenseCheck
   ) {
     process.exit(0);
   }
@@ -186,6 +217,20 @@ function main() {
   if (needsFmsaveSync) {
     console.log('pre-commit: check-fmsave-sync');
     if (!runCheck('check-fmsave-sync', 'node', ['scripts/check-fmsave-sync.mjs'])) {
+      ok = false;
+    }
+  }
+
+  if (needsPeerDepsContract) {
+    console.log('pre-commit: check-peer-deps-contract');
+    if (!runCheck('check-peer-deps-contract', 'node', ['scripts/check-peer-deps-contract.mjs'])) {
+      ok = false;
+    }
+  }
+
+  if (needsLicenseCheck) {
+    console.log('pre-commit: check-licenses');
+    if (!runCheck('check-licenses', 'node', ['scripts/check-licenses.mjs'])) {
       ok = false;
     }
   }

@@ -281,7 +281,9 @@ test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-
   assert.match(releaseWorkflow, /^\s*workflow_dispatch:\s*$/m);
   assert.match(releaseWorkflow, /dry_run_tag:/);
   assert.match(releaseWorkflow, /git merge-base --is-ancestor HEAD origin\/main/);
-  assert.match(releaseWorkflow, /npm run smoke:analyst-eval/);
+  assert.match(releaseWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(verifyGate, /'licenses:check'/);
+  assert.match(verifyGate, /'smoke:analyst-eval'/);
   assert.match(releaseWorkflow, /^  browser-audits:\s*$/m);
   assert.match(releaseWorkflow, /needs:\s*\[build-and-verify,\s*browser-audits\]/);
   assert.match(

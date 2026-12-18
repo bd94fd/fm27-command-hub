@@ -1144,3 +1144,222 @@ test('check-peer-deps-contract passes on the repository and fails when --legacy-
     rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, compiles public+scripts Python files, and surfaces spawnSync errors', async () => {
+  const { buildBrowserSteps, collectPythonFiles, parseArgs, runSyncStep } =
+    await import('../scripts/verify-gate.mjs');
+
+  // 1. parseArgs accepts all valid modes including ci and rejects invalid ones
+  assert.deepEqual(parseArgs(['node', 'scripts/verify-gate.mjs']), {
+    browser: 'none',
+    save: null,
+    help: false,
+  });
+  assert.deepEqual(parseArgs(['node', 'scripts/verify-gate.mjs', '--browser=ci']), {
+    browser: 'ci',
+    save: null,
+    help: false,
+  });
+  assert.throws(
+    () => parseArgs(['node', 'scripts/verify-gate.mjs', '--browser=invalid']),
+    /Invalid --browser=invalid/,
+  );
+
+  // 2. collectPythonFiles includes both public/*.py and scripts/*.py
+  const pyFiles = collectPythonFiles(REPO_ROOT).map((p: string) => p.replace(/\\/g, '/'));
+  assert.ok(pyFiles.includes('public/fm-save-mapper.py'), 'must include public/fm-save-mapper.py');
+  assert.ok(
+    pyFiles.includes('scripts/real-save-manifest.py'),
+    'must include scripts/real-save-manifest.py',
+  );
+  assert.ok(
+    pyFiles.includes('scripts/run-python-tests.py'),
+    'must include scripts/run-python-tests.py',
+  );
+
+  // 3. --browser=ui without a save runs ui:audit once (seeded), never twice
+  const uiNoSave = buildBrowserSteps('ui', null);
+  const uiAuditStepsNoSave = uiNoSave.filter((s: { args: string[] }) => s.args[1] === 'ui:audit');
+  assert.equal(
+    uiAuditStepsNoSave.length,
+    1,
+    '--browser=ui without a save must queue ui:audit exactly once',
+  );
+  assert.deepEqual(uiAuditStepsNoSave[0].args, ['run', 'ui:audit', '--', '--seed=builtin']);
+  assert.ok(
+    uiNoSave.some(
+      (s: { args: string[] }) =>
+        JSON.stringify(s.args) === JSON.stringify(['run', 'a11y:audit', '--', '--seed=builtin']),
+    ),
+    '--browser=ui without a save must queue seeded a11y:audit',
+  );
+  assert.ok(
+    uiNoSave.some((s: { args: string[] }) => s.args[1] === 'device:matrix'),
+    '--browser=ui without a save must queue device:matrix',
+  );
+
+  // 4. --browser=ui with a save runs unseeded ui:audit once plus real-save checks
+  const uiWithSave = buildBrowserSteps('ui', '/tmp/test.fm');
+  const uiAuditStepsWithSave = uiWithSave.filter(
+    (s: { args: string[] }) => s.args[1] === 'ui:audit',
+  );
+  assert.equal(
+    uiAuditStepsWithSave.length,
+    1,
+    '--browser=ui with a save must queue unseeded ui:audit once',
+  );
+  assert.deepEqual(uiAuditStepsWithSave[0].args, ['run', 'ui:audit']);
+  assert.ok(uiWithSave.some((s: { args: string[] }) => s.args[1] === 'sanity:check'));
+  assert.ok(uiWithSave.some((s: { args: string[] }) => s.args[1] === 'mobile:gate'));
+
+  // 5. --browser=ci matches PR CI suite order and ignores any local savePath
+  const ciSteps = buildBrowserSteps('ci', '/tmp/ignored.fm');
+  assert.deepEqual(
+    ciSteps.map((s: { args: string[] }) => s.args),
+    [
+      ['run', 'e2e:seeded'],
+      ['run', 'a11y:audit', '--', '--seed=builtin'],
+      ['run', 'ui:audit', '--', '--seed=builtin'],
+      ['run', 'device:matrix'],
+    ],
+  );
+
+  // 6. runSyncStep logs result.error on ENOENT/ENOBUFS and result.signal on signal termination
+  const errorLines: string[] = [];
+  let exitCode: number | null = null;
+  runSyncStep(1, 15, 'missing binary', 'nonexistent-bin', [], undefined, {
+    spawnSyncImpl: () => ({
+      status: null,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      error: new Error('spawnSync nonexistent-bin ENOENT'),
+    }),
+    exitImpl: (code: number) => {
+      exitCode = code;
+    },
+    errorImpl: (...parts: unknown[]) => {
+      errorLines.push(parts.map(String).join(' '));
+    },
+    logImpl: () => {},
+  });
+  assert.equal(exitCode, 1, 'spawnSync error must exit non-zero');
+  assert.match(
+    errorLines.join('\n'),
+    /ENOENT/,
+    'runSyncStep must surface result.error.message on spawn failure',
+  );
+
+  const signalLines: string[] = [];
+  let signalExitCode: number | null = null;
+  runSyncStep(2, 15, 'killed step', 'node', ['-e', ''], undefined, {
+    spawnSyncImpl: () => ({
+      status: null,
+      signal: 'SIGKILL',
+      stdout: '',
+      stderr: '',
+      error: undefined,
+    }),
+    exitImpl: (code: number) => {
+      signalExitCode = code;
+    },
+    errorImpl: (...parts: unknown[]) => {
+      signalLines.push(parts.map(String).join(' '));
+    },
+    logImpl: () => {},
+  });
+  assert.equal(signalExitCode, 1, 'signal termination must exit non-zero');
+  assert.match(
+    signalLines.join('\n'),
+    /SIGKILL/,
+    'runSyncStep must surface result.signal when terminated by signal',
+  );
+});
+
+test('R508: verify-gate runs 15 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
+  const verifyGate = read('scripts/verify-gate.mjs');
+  assert.match(
+    verifyGate,
+    /const totalSteps = 15 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 15 unconditional offline steps',
+  );
+  assert.match(verifyGate, /'licenses:check'/);
+  assert.match(verifyGate, /'smoke:analyst-eval'/);
+
+  const ci = read('.github/workflows/ci.yml');
+  const [, afterVerify = ''] = ci.split(/^  verify:\s*$/m);
+  const verifyJob = afterVerify.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(verifyJob, /npm run verify:gate/);
+  assert.match(verifyJob, /npm run audit:security/);
+  assert.doesNotMatch(
+    verifyJob,
+    /npm run licenses:check/,
+    'ci.yml verify job must not duplicate licenses:check outside verify:gate',
+  );
+  assert.doesNotMatch(
+    verifyJob,
+    /npm run smoke:analyst-eval/,
+    'ci.yml verify job must not duplicate smoke:analyst-eval outside verify:gate',
+  );
+
+  const release = read('.github/workflows/release.yml');
+  const [, afterBuildVerify = ''] = release.split(/^  build-and-verify:\s*$/m);
+  const buildVerifyJob = afterBuildVerify.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(buildVerifyJob, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(buildVerifyJob, /npm run audit:security/);
+  assert.doesNotMatch(
+    buildVerifyJob,
+    /npm run licenses:check/,
+    'release.yml build-and-verify must not duplicate licenses:check outside verify:gate',
+  );
+  assert.doesNotMatch(
+    buildVerifyJob,
+    /npm run smoke:analyst-eval/,
+    'release.yml build-and-verify must not duplicate smoke:analyst-eval outside verify:gate',
+  );
+
+  // Lint & Prettier cover the 3 wired .agents/skills/*/scripts/*.mjs scripts
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  const skillScripts = [
+    '.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs',
+    '.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs',
+    '.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs',
+  ];
+  for (const scriptPath of skillScripts) {
+    assert.ok(
+      pkg.scripts['lint:code'].includes(scriptPath),
+      `lint:code must include ${scriptPath}`,
+    );
+    assert.ok(
+      pkg.scripts['format:check'].includes(scriptPath),
+      `format:check must include ${scriptPath}`,
+    );
+    assert.ok(
+      pkg.scripts['format:write'].includes(scriptPath),
+      `format:write must include ${scriptPath}`,
+    );
+  }
+
+  const oxlintrc = JSON.parse(read('.oxlintrc.json')) as { ignorePatterns: string[] };
+  assert.ok(
+    oxlintrc.ignorePatterns.includes('!.agents/skills/*/scripts/*.mjs'),
+    '.oxlintrc.json must un-ignore .agents/skills/*/scripts/*.mjs',
+  );
+  assert.ok(
+    oxlintrc.ignorePatterns.includes('.agents_tmp/**'),
+    '.oxlintrc.json must keep .agents_tmp/** ignored',
+  );
+
+  const prettierignore = read('.prettierignore');
+  assert.match(prettierignore, /^!\.agents\/skills\/\*\/scripts\/\*\.mjs$/m);
+  assert.match(prettierignore, /^\.agents_tmp\/$/m);
+
+  // docs/release-process.md parity
+  const releaseDoc = read('docs/release-process.md');
+  assert.match(releaseDoc, /all 15 non-browser checks/);
+  assert.match(releaseDoc, /--browser=ci/);
+  assert.match(releaseDoc, /browser-audits/);
+  assert.match(releaseDoc, /public\/fm-save-worker\.js/);
+  assert.match(releaseDoc, /evals\/analyst\/fm27-provider\.mjs/);
+  assert.match(releaseDoc, /py_compile public\/\*\.py scripts\/\*\.py/);
+});

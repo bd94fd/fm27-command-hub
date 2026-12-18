@@ -81,9 +81,6 @@ jobs:
       - name: Check dependency security (high and critical only)
         run: npm run audit:security
 
-      - name: Check production dependency licences
-        run: npm run licenses:check
-
       - name: Check upstream fmsave (informational)
         continue-on-error: true
         run: npm run check:fmsave
@@ -102,9 +99,6 @@ jobs:
               appendFileSync(process.env.GITHUB_STEP_SUMMARY, formatCoverageStepSummaryMarkdown(evaluation) + '\n');
             "
           fi
-
-      - name: Run offline AI Analyst eval smoke check
-        run: npm run smoke:analyst-eval
 
       - name: Publish bundle size summary
         run: |

@@ -92,14 +92,8 @@ jobs:
       - name: Check dependency security (high and critical only)
         run: npm run audit:security
 
-      - name: Check production dependency licences
-        run: npm run licenses:check
-
       - name: Run verification gate
         run: npm run verify:gate -- --browser=browser-e2e
-
-      - name: Run offline AI Analyst eval smoke check
-        run: npm run smoke:analyst-eval
 
       - name: Upload hidden source maps to Sentry (when configured)
         if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}

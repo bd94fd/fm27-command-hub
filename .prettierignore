@@ -1,6 +1,11 @@
 node_modules/
 dist/
-.agents/
+.agents/**
+!.agents/
+!.agents/skills/
+!.agents/skills/*/
+!.agents/skills/*/scripts/
+!.agents/skills/*/scripts/*.mjs
 .agents_tmp/
 *.fm
 public/*.py

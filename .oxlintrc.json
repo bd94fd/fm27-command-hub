@@ -17,5 +17,11 @@
       }
     }
   ],
-  "ignorePatterns": ["dist/**", "node_modules/**", ".agents/**", ".agents_tmp/**"]
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    ".agents/**",
+    "!.agents/skills/*/scripts/*.mjs",
+    ".agents_tmp/**"
+  ]
 }

@@ -126,7 +126,10 @@ async function searchGithubBucket({ bucket, query }, headers) {
       url: String(repo.html_url || ''),
       bucket,
       description: String(repo.description || '').trim(),
-      licence: repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION' ? repo.license.spdx_id : null,
+      licence:
+        repo.license?.spdx_id && repo.license.spdx_id !== 'NOASSERTION'
+          ? repo.license.spdx_id
+          : null,
       stars: Number(repo.stargazers_count || 0),
       pushedAt: typeof repo.pushed_at === 'string' ? repo.pushed_at : null,
       archived: Boolean(repo.archived),
@@ -174,7 +177,7 @@ function collectLightInternalHealth() {
   const roadmapPath = path.join(repoRoot, 'ROADMAP.md');
   if (fs.existsSync(roadmapPath)) {
     const roadmapMd = fs.readFileSync(roadmapPath, 'utf8');
-    const nextMatch = roadmapMd.match(/^\-\s+\*\*Next up:\*\*\s*(.+)$/m);
+    const nextMatch = roadmapMd.match(/^-\s+\*\*Next up:\*\*\s*(.+)$/m);
     if (nextMatch?.[1]) {
       notes.push(`Roadmap status: ${nextMatch[1].trim()}`);
     }

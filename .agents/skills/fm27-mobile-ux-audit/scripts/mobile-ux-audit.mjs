@@ -468,8 +468,12 @@ function summarizeViewport(vp, tabs, overlays) {
     overlays.reduce((sum, o) => sum + (o.under36Count || 0), 0);
   const totalUnder44 = tabs.reduce((sum, t) => sum + t.tapTargets.under44Count, 0);
   const totalOverflowTabs =
-    tabs.filter((t) => t.overflowPx > 0).length + overlays.filter((o) => (o.overflowPx || 0) > 0).length;
-  const totalBottomNavOverlaps = tabs.reduce((sum, t) => sum + t.bottomNavClearance.overlapCount, 0);
+    tabs.filter((t) => t.overflowPx > 0).length +
+    overlays.filter((o) => (o.overflowPx || 0) > 0).length;
+  const totalBottomNavOverlaps = tabs.reduce(
+    (sum, t) => sum + t.bottomNavClearance.overlapCount,
+    0,
+  );
   const totalOverlayStackingIssues = overlays.filter(
     (o) => o.opened && (!o.aboveBottomNav || (o.clippingAncestors?.length || 0) > 0),
   ).length;
@@ -538,7 +542,9 @@ function renderMarkdown(report) {
       `Median scroll depth: **${s.medianScreens} screens** | First action in 1 screen: **${s.tabsWithFirstActionInScreen}/${s.totalTabs}** | Targets <36px: **${s.totalUnder36}** | Overflow tabs: **${s.totalOverflowTabs}** | Bottom-nav overlaps: **${s.totalBottomNavOverlaps}** | Overlay stacking issues: **${s.totalOverlayStackingIssues}** | Avg thumb-zone reach: **${s.avgThumbZonePct}%**`,
     );
     lines.push(``);
-    lines.push(`| Tab | Screens | First action in 1 screen | <36px | <44px | Overflow (px) | Nav overlaps | Thumb zone |`);
+    lines.push(
+      `| Tab | Screens | First action in 1 screen | <36px | <44px | Overflow (px) | Nav overlaps | Thumb zone |`,
+    );
     lines.push(`| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |`);
     for (const t of vp.tabs) {
       lines.push(
@@ -547,7 +553,9 @@ function renderMarkdown(report) {
     }
     if (vp.overlays.length) {
       lines.push(``);
-      lines.push(`| Overlay | Opened | Above bottom nav | Clipping ancestors | <36px | Overflow (px) | Thumb zone |`);
+      lines.push(
+        `| Overlay | Opened | Above bottom nav | Clipping ancestors | <36px | Overflow (px) | Thumb zone |`,
+      );
       lines.push(`| --- | --- | --- | --- | ---: | ---: | ---: |`);
       for (const o of vp.overlays) {
         lines.push(
@@ -559,7 +567,9 @@ function renderMarkdown(report) {
   }
   if (report.comparison?.length) {
     lines.push(`## Before vs After Comparison`);
-    lines.push(`| Viewport | Median screens | Delta | First-action delta | <36px delta | Overflow delta | Nav overlap delta |`);
+    lines.push(
+      `| Viewport | Median screens | Delta | First-action delta | <36px delta | Overflow delta | Nav overlap delta |`,
+    );
     lines.push(`| --- | --- | ---: | ---: | ---: | ---: | ---: |`);
     for (const d of report.comparison) {
       lines.push(
@@ -653,7 +663,9 @@ async function main() {
       console.log(JSON.stringify(report, null, 2));
     } else {
       console.log(markdown);
-      console.log(`Saved report to ${join(outDir, 'report.json')} and ${join(outDir, 'report.md')}`);
+      console.log(
+        `Saved report to ${join(outDir, 'report.json')} and ${join(outDir, 'report.md')}`,
+      );
     }
 
     if (args.enforce) {
@@ -672,7 +684,9 @@ async function main() {
           );
         }
         if (s.totalOverflowTabs > 0) {
-          failures.push(`${vp.name}: ${s.totalOverflowTabs} tab(s)/overlay(s) have horizontal overflow`);
+          failures.push(
+            `${vp.name}: ${s.totalOverflowTabs} tab(s)/overlay(s) have horizontal overflow`,
+          );
         }
         if (s.totalOverlayStackingIssues > 0) {
           failures.push(`${vp.name}: ${s.totalOverlayStackingIssues} overlay stacking issue(s)`);
