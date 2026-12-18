@@ -472,4 +472,430 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.match(copiedText, /FM27 Mentoring Plan — Lifecycle FC/);
     assert.match(copiedText, /3 players, Trio valid/);
   });
+
+  test('R456: inline group renaming, numbered Custom Group labels, and empty-label fallback persist across reload', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 201,
+        name: 'Senior Leader',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 202,
+        name: 'Youth Mid A',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 12,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 203,
+        name: 'Youth Mid B',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+
+    const firstRender = render(<MentoringOptimizerCard players={squad} clubName="Rename FC" />);
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+
+    // Add two custom groups -> numbered labels Custom Group 2 and Custom Group 3
+    const addBtn = screen.getByRole('button', { name: /Add group/i });
+    fireEvent.click(addBtn);
+    fireEvent.click(addBtn);
+
+    const group1Input = screen.getByLabelText('Group 1 name') as HTMLInputElement;
+    const group2Input = screen.getByLabelText('Group 2 name') as HTMLInputElement;
+    const group3Input = screen.getByLabelText('Group 3 name') as HTMLInputElement;
+
+    assert.equal(group1Input.maxLength, 80);
+    assert.ok(group1Input.className.includes('min-h-[44px]'));
+    assert.ok(group1Input.className.includes('desktop-shell:min-h-[36px]'));
+    assert.equal(group2Input.value, 'Custom Group 2');
+    assert.equal(group3Input.value, 'Custom Group 3');
+
+    // Rename Group 1 inline and clear Group 2 to trigger Group 2 fallback
+    fireEvent.change(group1Input, { target: { value: 'Midfield Leadership Core' } });
+    fireEvent.change(group2Input, { target: { value: '   ' } });
+    fireEvent.blur(group2Input);
+    assert.equal(group2Input.value, 'Group 2');
+
+    fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+
+    const clubKey = normalizeMentoringClubKey('Rename FC');
+    const saved = readClubMentoringPlan(window.localStorage, clubKey);
+    assert.ok(saved);
+    assert.equal(saved.groups[0]?.label, 'Midfield Leadership Core');
+    assert.equal(saved.groups[1]?.label, 'Group 2');
+    assert.equal(saved.groups[2]?.label, 'Custom Group 3');
+
+    // Remount and verify persisted custom label renders in read mode
+    firstRender.unmount();
+    render(<MentoringOptimizerCard players={squad} clubName="Rename FC" />);
+    assert.match(document.body.textContent || '', /Midfield Leadership Core/);
+  });
+
+  test('R456: single-group deletion preserves other edits, returns members to Unassigned Pool, and keeps Reset/Save available at 0 groups', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 301,
+        name: 'Cap Mid',
+        position: 'MC',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'm-2',
+        uid: 302,
+        name: 'Cap Def',
+        position: 'DC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 15,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 303,
+        name: 'Mid Kid A',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 304,
+        name: 'Mid Kid B',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 12,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-3',
+        uid: 305,
+        name: 'Def Kid A',
+        position: 'DC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-4',
+        uid: 306,
+        name: 'Def Kid B',
+        position: 'DC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+
+    render(<MentoringOptimizerCard players={squad} clubName="Delete FC" />);
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+
+    // Rename Group 1, then delete Group 2
+    fireEvent.change(screen.getByLabelText('Group 1 name'), {
+      target: { value: 'Keep This Group' },
+    });
+
+    const deleteButtons = screen.getAllByRole('button', { name: /Delete group/i });
+    assert.equal(deleteButtons.length, 2);
+    assert.ok(deleteButtons[0]!.className.includes('min-h-[44px]'));
+    assert.ok(deleteButtons[0]!.className.includes('desktop-shell:min-h-[36px]'));
+
+    fireEvent.click(deleteButtons[1]!);
+
+    // Group 1 edit remains intact while deleted group members return to Unassigned Pool
+    assert.equal(
+      (screen.getByLabelText('Group 1 name') as HTMLInputElement).value,
+      'Keep This Group',
+    );
+    assert.equal(screen.getAllByRole('button', { name: /Delete group/i }).length, 1);
+    const assignSelects = screen.getAllByLabelText(/^Assign /i);
+    assert.ok(assignSelects.length >= 3, 'Expected deleted group members in Unassigned Pool');
+
+    // Delete the remaining group -> Reset to auto and Save my plan remain available at 0 groups
+    fireEvent.click(screen.getByRole('button', { name: /Delete group/i }));
+    assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
+    assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
+
+    // Reset to auto restores auto recommendations
+    fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    assert.equal(screen.getAllByRole('button', { name: /Delete group/i }).length, 2);
+  });
+
+  test('R456: manual mentor/mentee role toggle recomputes group health immediately and preserves role across group reassignment', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 401,
+        name: 'Veteran Anchor',
+        position: 'MC',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 402,
+        name: 'Young Leader',
+        position: 'MC',
+        age: 20,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 12,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 403,
+        name: 'Quiet Prospect',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 10,
+          leadership: 7,
+        },
+      }),
+    ];
+
+    render(<MentoringOptimizerCard players={squad} clubName="Role FC" />);
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+
+    // Toggle sole mentor Veteran Anchor to Mentee -> live health immediately reports No senior mentor assigned
+    const setAsMenteeBtn = screen.getByRole('button', { name: /Set as Mentee: Veteran Anchor/i });
+    assert.ok(setAsMenteeBtn.className.includes('min-h-[44px]'));
+    assert.ok(setAsMenteeBtn.className.includes('desktop-shell:min-h-[36px]'));
+    fireEvent.click(setAsMenteeBtn);
+
+    assert.match(document.body.textContent || '', /No senior mentor assigned/i);
+    assert.ok(screen.getByRole('button', { name: /Set as Mentor: Veteran Anchor/i }));
+
+    // Promote Young Leader (age 20) to Mentor -> health recovers (valid trio with mentor + mentees)
+    const promoteBtn = screen.getByRole('button', { name: /Set as Mentor: Young Leader/i });
+    fireEvent.click(promoteBtn);
+    assert.doesNotMatch(document.body.textContent || '', /No senior mentor assigned/i);
+    assert.ok(screen.getByRole('button', { name: /Set as Mentee: Young Leader/i }));
+
+    // Add a second group and move Young Leader into it -> overridden mentor role is preserved
+    fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+    const reassignYoungLeader = screen.getByLabelText(
+      /Reassign Young Leader/i,
+    ) as HTMLSelectElement;
+    const secondGroupOpt = Array.from(reassignYoungLeader.options).find(
+      (opt) => opt.value !== reassignYoungLeader.value && opt.value !== 'unassigned',
+    );
+    assert.ok(secondGroupOpt);
+    fireEvent.change(reassignYoungLeader, { target: { value: secondGroupOpt.value } });
+
+    // Still a mentor in Group 2 (button says Set as Mentee)
+    assert.ok(screen.getByRole('button', { name: /Set as Mentee: Young Leader/i }));
+
+    // Strict zero raw CA/PA check
+    assert.doesNotMatch(
+      document.body.textContent || '',
+      /\b(currentAbility|potentialAbility|raw CA|raw PA)\b/i,
+    );
+  });
+
+  test('R456: Applied in FM27 is decoupled from persistence during edit/unsaved state and persists immediately in read mode', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 501,
+        name: 'Veteran One',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 502,
+        name: 'Prospect One',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 503,
+        name: 'Prospect Two',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 10,
+        },
+      }),
+    ];
+
+    const clubKey = normalizeMentoringClubKey('Applied FC');
+    const view = render(<MentoringOptimizerCard players={squad} clubName="Applied FC" />);
+
+    // Enter edit mode and toggle Applied in FM27 -> must NOT write to localStorage yet
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+    const checkboxInEdit = screen.getByRole('checkbox', {
+      name: /Applied in FM27/i,
+    }) as HTMLInputElement;
+    fireEvent.click(checkboxInEdit);
+    assert.equal(checkboxInEdit.checked, true);
+    assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
+    assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
+
+    // Exit edit mode with unsaved changes still pending -> toggling still does NOT persist
+    fireEvent.click(screen.getByRole('button', { name: /Done editing/i }));
+    assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Applied in FM27/i }));
+    assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
+
+    // Reset to auto clears unsaved changes; now read-mode toggle persists immediately
+    fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    const checkboxInRead = screen.getByRole('checkbox', {
+      name: /Applied in FM27/i,
+    }) as HTMLInputElement;
+    fireEvent.click(checkboxInRead);
+    assert.equal(checkboxInRead.checked, true);
+
+    const saved = readClubMentoringPlan(window.localStorage, clubKey);
+    assert.ok(saved, 'Expected read-mode Applied in FM27 toggle to persist immediately');
+    assert.equal(saved.groups[0]?.applied, true);
+
+    // Remount to verify read-mode toggle survived reload
+    view.unmount();
+    render(<MentoringOptimizerCard players={squad} clubName="Applied FC" />);
+    const reloadedCheckbox = screen.getByRole('checkbox', {
+      name: /Applied in FM27/i,
+    }) as HTMLInputElement;
+    assert.equal(reloadedCheckbox.checked, true);
+  });
+
+  test('R456: zero auto-recommended groups still shows Edit groups and Create custom group CTA to build and save a custom group', () => {
+    // Only 2 eligible players -> auto-recommender returns 0 groups (requires >=3)
+    const smallSquad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-small',
+        uid: 601,
+        name: 'Lone Veteran',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-small',
+        uid: 602,
+        name: 'Lone Prospect',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+
+    const firstRender = render(
+      <MentoringOptimizerCard players={smallSquad} clubName="Small Squad FC" />,
+    );
+
+    // Both Edit groups and empty-state Create custom group CTA are visible
+    assert.ok(screen.getByRole('button', { name: /Edit groups/i }));
+    const createBtn = screen.getByRole('button', { name: /Create custom group/i });
+    assert.ok(createBtn.className.includes('min-h-[44px]'));
+    assert.ok(createBtn.className.includes('desktop-shell:min-h-[36px]'));
+
+    // Click Create custom group -> enters edit mode, creates Custom Group 1, reveals Unassigned Pool
+    fireEvent.click(createBtn);
+    assert.ok(screen.getByRole('button', { name: /Done editing/i }));
+    const groupInput = screen.getByLabelText('Group 1 name') as HTMLInputElement;
+    assert.equal(groupInput.value, 'Custom Group 1');
+
+    // Assign both players from Unassigned Pool into Custom Group 1 and save
+    const assignVet = screen.getByLabelText(/Assign Lone Veteran/i) as HTMLSelectElement;
+    const targetGroupId = assignVet.options[1]?.value;
+    assert.ok(targetGroupId);
+    fireEvent.change(assignVet, { target: { value: targetGroupId } });
+
+    const assignKid = screen.getByLabelText(/Assign Lone Prospect/i) as HTMLSelectElement;
+    fireEvent.change(assignKid, { target: { value: targetGroupId } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+
+    const clubKey = normalizeMentoringClubKey('Small Squad FC');
+    const saved = readClubMentoringPlan(window.localStorage, clubKey);
+    assert.ok(saved);
+    assert.equal(saved.groups.length, 1);
+    assert.equal(saved.groups[0]?.label, 'Custom Group 1');
+    assert.deepEqual(saved.groups[0]?.mentorIds, ['m-small']);
+    assert.deepEqual(saved.groups[0]?.menteeIds, ['y-small']);
+
+    // Remount and confirm custom group loads
+    firstRender.unmount();
+    render(<MentoringOptimizerCard players={smallSquad} clubName="Small Squad FC" />);
+    assert.match(document.body.textContent || '', /Custom Group 1/);
+  });
 });
