@@ -465,8 +465,10 @@ export function replaceCompanionStores(
     }
   }
 
+  let failedStorageKey: string | null = null;
   try {
     for (const entry of COMPANION_STORE_REGISTRY) {
+      failedStorageKey = entry.storageKey;
       const incoming = stores?.[entry.id];
       if (incoming !== undefined) {
         storage.setItem(entry.storageKey, JSON.stringify(incoming));
@@ -474,6 +476,7 @@ export function replaceCompanionStores(
         storage.removeItem(entry.storageKey);
       }
     }
+    failedStorageKey = null;
     if (!options?.silentCrossTab) {
       for (const entry of COMPANION_STORE_REGISTRY) {
         publishCrossTabUpdate(entry.id);
@@ -482,14 +485,37 @@ export function replaceCompanionStores(
     return true;
   } catch (err) {
     console.warn('Failed to write companion stores during backup restore; rolling back:', err);
+    // Phase 1: remove newly created keys and clear mutated keys first so tight
+    // localStorage quota is freed before writing prior values back, without
+    // wiping keys whose stored value is already equal to its pre-restore value.
+    const keysToRestore: Array<{ key: string; prevValue: string }> = [];
     for (const entry of COMPANION_STORE_REGISTRY) {
-      const prevValue = previous.get(entry.storageKey);
+      const prevValue = previous.get(entry.storageKey) ?? null;
+      let currentValue: string | null | undefined;
       try {
-        if (prevValue !== null && prevValue !== undefined) {
-          storage.setItem(entry.storageKey, prevValue);
-        } else {
-          storage.removeItem(entry.storageKey);
+        currentValue = storage.getItem(entry.storageKey);
+      } catch {
+        currentValue = undefined;
+      }
+      if (currentValue !== prevValue) {
+        if (currentValue !== null) {
+          try {
+            storage.removeItem(entry.storageKey);
+          } catch {
+            // Best-effort removal per key
+          }
         }
+        if (prevValue !== null) {
+          keysToRestore.push({ key: entry.storageKey, prevValue });
+        }
+      } else if (entry.storageKey === failedStorageKey && prevValue !== null) {
+        keysToRestore.push({ key: entry.storageKey, prevValue });
+      }
+    }
+    // Phase 2: restore prior values after freeing space occupied by incoming data.
+    for (const { key, prevValue } of keysToRestore) {
+      try {
+        storage.setItem(key, prevValue);
       } catch {
         // Best-effort rollback per key
       }

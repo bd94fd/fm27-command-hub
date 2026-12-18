@@ -1102,3 +1102,128 @@ test('R459: live loaders and normalizeCompanionStoresBackup produce identical ou
   assert.deepEqual(Object.keys(liveDict.roleMappings), ['MC::ip::r:1']);
   assert.deepEqual(Object.keys(liveDict.styleCodeMappings), ['1']);
 });
+
+test('R487: replaceCompanionStores two-phase rollback under 1000-char quota restores Campaign A without mixed Campaign B keys', () => {
+  const MAX_QUOTA_CHARS = 1000;
+  const backing = new Map<string, string>();
+  const totalChars = () => {
+    let sum = 0;
+    for (const [k, v] of backing.entries()) {
+      sum += k.length + v.length;
+    }
+    return sum;
+  };
+  const quotaStorage: StorageLike = {
+    getItem: (k) => backing.get(k) ?? null,
+    removeItem: (k) => {
+      backing.delete(k);
+    },
+    setItem: (k, v) => {
+      const prevLen = backing.has(k) ? k.length + (backing.get(k)?.length ?? 0) : 0;
+      const nextTotal = totalChars() - prevLen + k.length + v.length;
+      if (nextTotal > MAX_QUOTA_CHARS) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      backing.set(k, v);
+    },
+  };
+
+  // Seed Campaign A with chatHistory and contractPlan (no personalPlaybook).
+  const basePayload = makeFullCompanionPayload();
+  const campaignAChat = {
+    version: 1 as const,
+    clubs: {
+      'club:alpha': {
+        clubKey: 'club:alpha',
+        updatedAt: '2026-12-17T08:00:00.000Z',
+        turns: [
+          {
+            id: 'a-1',
+            role: 'user' as const,
+            userText: 'Campaign A tactical note '.padEnd(180, 'A'),
+          },
+        ],
+      },
+    },
+  };
+  const campaignAContract = basePayload.contractPlan!;
+  assert.equal(
+    replaceCompanionStores(
+      { chatHistory: campaignAChat, contractPlan: campaignAContract },
+      quotaStorage,
+      { silentCrossTab: true },
+    ),
+    true,
+  );
+  const initialDump = Object.fromEntries(backing.entries());
+  assert.ok(totalChars() < MAX_QUOTA_CHARS);
+
+  // Incoming Campaign B writes a larger chatHistory + brand-new personalPlaybook,
+  // then overflows the 1000-char quota when writing transferPlan.
+  const campaignBChat = {
+    version: 1 as const,
+    clubs: {
+      'club:beta': {
+        clubKey: 'club:beta',
+        updatedAt: '2026-12-17T11:00:00.000Z',
+        turns: [
+          {
+            id: 'b-1',
+            role: 'user' as const,
+            userText: 'Campaign B incoming chat '.padEnd(260, 'B'),
+          },
+        ],
+      },
+    },
+  };
+  const campaignBPlaybook = {
+    activePlaybookId: 'pb-b',
+    customPlaybooks: [
+      {
+        ...basePayload.personalPlaybook!.customPlaybooks[0],
+        id: 'pb-b',
+        name: 'Campaign B Playbook',
+        subtitle: 'Press high '.padEnd(120, 'P'),
+      },
+    ],
+  };
+  const campaignBTransfer = {
+    version: 1 as const,
+    moves: [
+      {
+        id: 'mv-b',
+        kind: 'sign' as const,
+        playerId: null,
+        playerName: 'Oversized Transfer Target '.padEnd(320, 'T'),
+        position: 'MID' as const,
+        age: 23,
+        wagePw: 18000,
+        fee: 4500000,
+        note: 'Priority CM',
+      },
+    ],
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const ok = replaceCompanionStores(
+      {
+        chatHistory: campaignBChat,
+        personalPlaybook: campaignBPlaybook,
+        transferPlan: campaignBTransfer,
+      },
+      quotaStorage,
+      { silentCrossTab: true },
+    );
+    assert.equal(ok, false);
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // Campaign B personalPlaybook must be removed and Campaign A chatHistory + contractPlan fully restored.
+  assert.deepEqual(Object.fromEntries(backing.entries()), initialDump);
+  assert.equal(backing.has('fm27_personal_playbook_v1'), false);
+});

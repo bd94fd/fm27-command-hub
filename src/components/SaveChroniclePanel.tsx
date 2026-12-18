@@ -130,9 +130,49 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     setLoading(false);
   }, [clubName, chronicleStorage]);
 
+  const loadSnapshotsOnly = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
+    const loadedSnapshots = await chronicleStorage.listHistoryPoints();
+    if (requestId !== loadRequestIdRef.current) return;
+    const targetClubScope = normalizeChronicleClubScope(clubName);
+    const scopedSnapshots = chronicleStorage.isDemoMode
+      ? []
+      : loadedSnapshots.filter(
+          (snap) => normalizeChronicleClubScope(snap.clubName || '') === targetClubScope,
+        );
+    setSnapshots(scopedSnapshots);
+  }, [clubName, chronicleStorage]);
+
   useEffect(() => {
     void loadData();
   }, [loadData, refreshToken, chronicleStorage.sessionResetNonce]);
+
+  useEffect(() => {
+    if (chronicleStorage.isDemoMode) return;
+    let active = true;
+    let unsubChronicle: (() => void) | null = null;
+    let unsubSnapshots: (() => void) | null = null;
+    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (!active) return;
+      unsubChronicle = subscribeCrossTabStore('chronicleChapters', () => {
+        if (!active || dirtyRef.current) return;
+        void loadData();
+      });
+      unsubSnapshots = subscribeCrossTabStore('snapshotHistory', () => {
+        if (!active) return;
+        if (dirtyRef.current) {
+          void loadSnapshotsOnly();
+          return;
+        }
+        void loadData();
+      });
+    });
+    return () => {
+      active = false;
+      unsubChronicle?.();
+      unsubSnapshots?.();
+    };
+  }, [chronicleStorage.isDemoMode, loadData, loadSnapshotsOnly]);
 
   const recapReport = useMemo(
     () =>
