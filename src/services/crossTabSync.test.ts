@@ -13,6 +13,7 @@ import {
   type CrossTabSyncMessage,
 } from './crossTabSync.ts';
 import {
+  clearPersistedFmState,
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
   FM27_TRACKED_TARGETS_KEY,
@@ -946,6 +947,411 @@ test('R272: BroadcastChannel-disabled fallback uses native window storage events
 
     unsubPlan();
     unsubTracked();
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R423: clearPersistedFmState emits explicit clear action and resets clean sibling tab without echo writeback or residual keys', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    let externalClearCalls = 0;
+    const conflicts: Array<SaveRevisionConflict | null> = [];
+    const emptySnapshot = (): PersistableSnapshot => ({
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [],
+      matches: [],
+      staff: [],
+      recruitmentCases: [],
+      shortlists: [],
+      hydratedFmSave: null,
+    });
+
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: SaveRevisionConflict | null) => conflicts.push(c),
+      onExternalClear: () => {
+        externalClearCalls += 1;
+        currentSnapshot = emptySnapshot();
+      },
+    };
+
+    // Mount clean sibling Tab A at revision 1
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Verify clearPersistedFmState wipes storage and emits explicit action: 'clear'
+    env.bcHub.postedMessages.length = 0;
+    await clearPersistedFmState();
+    assert.equal(env.localMap.size, 0, 'localStorage must have zero residual keys after clear');
+    assert.equal(env.idbStore.size, 0, 'IndexedDB must have zero residual keys after clear');
+
+    const clearBroadcast = env.bcHub.postedMessages.find(
+      (m) => (m as CrossTabSyncMessage).storeId === 'campaign',
+    ) as CrossTabSyncMessage | undefined;
+    assert.ok(clearBroadcast, 'clearPersistedFmState must broadcast campaign clear message');
+    assert.equal(clearBroadcast.revision, 0);
+    assert.equal(clearBroadcast.action, 'clear');
+
+    // Deliver the peer clear broadcast to clean Tab A (and a duplicate clear from double teardown)
+    env.resetCounts();
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      sourceTabId: 'tab-remote-b',
+      syncedAt: new Date().toISOString(),
+      action: 'clear',
+    });
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      sourceTabId: 'tab-remote-b',
+      syncedAt: new Date().toISOString(),
+      action: 'clear',
+    });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(externalClearCalls, 1, 'clean sibling tab must invoke onExternalClear once');
+    assert.equal(currentSnapshot.players.length, 0);
+    assert.equal(
+      conflicts.filter(Boolean).length,
+      0,
+      'clean tab clear must not raise conflict banner',
+    );
+
+    // Committing cleared empty state must trigger zero echo writes
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 0);
+    assert.equal(env.getCounts().localWriteCount, 0);
+    assert.equal(env.getCounts().idbPutCount, 0);
+    assert.equal(env.localMap.size, 0);
+
+    // A brand-new campaign later in Tab A saves cleanly from revision 0 without false conflict
+    currentSnapshot = makeSnapshot({ activeShape: '3-4-2-1' });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 1);
+    for (const cb of [...env.scheduledTimers.values()]) cb();
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(conflicts.filter(Boolean).length, 0);
+    assert.equal(readStoredCampaignRevision().revision, 1);
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R423: empty window storage events emit explicit clear action when BroadcastChannel is disabled', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: false, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+
+    const observedMessages: CrossTabSyncMessage[] = [];
+    const unsubCampaign = subscribeCrossTabStore('campaign', (msg) => observedMessages.push(msg));
+
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    let externalClearCalls = 0;
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalClear: () => {
+        externalClearCalls += 1;
+        currentSnapshot = {
+          ...currentSnapshot,
+          players: [],
+          matches: [],
+          staff: [],
+          recruitmentCases: [],
+          shortlists: [],
+        };
+      },
+    };
+
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Another tab removes the campaign key -> browser fires storage event with newValue: null
+    env.localMap.clear();
+    env.idbStore.clear();
+    env.dispatchWinEvent('storage', { key: FM27_STORAGE_KEY, newValue: null });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(observedMessages.at(-1)?.action, 'clear');
+    assert.equal(observedMessages.at(-1)?.revision, 0);
+    assert.equal(externalClearCalls, 1);
+
+    // localStorage.clear() (key: null) also emits action: 'clear'
+    env.dispatchWinEvent('storage', { key: null, newValue: null });
+    assert.equal(observedMessages.at(-1)?.action, 'clear');
+    assert.equal(observedMessages.at(-1)?.revision, 0);
+
+    unsubCampaign();
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R423: dirty sibling tab pauses on external clear, supports Load Latest on empty store and Keep Local with force', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    let activeConflict: SaveRevisionConflict | null = null;
+    let externalClearCalls = 0;
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: SaveRevisionConflict | null) => {
+        activeConflict = c;
+      },
+      onExternalClear: () => {
+        externalClearCalls += 1;
+        currentSnapshot = {
+          ...currentSnapshot,
+          players: [],
+          matches: [],
+          staff: [],
+          recruitmentCases: [],
+          shortlists: [],
+        };
+      },
+    };
+
+    let api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Dirty local edit schedules debounce timer
+    currentSnapshot = makeSnapshot({ activeShape: '4-4-2' });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 1);
+
+    // Tab B clears browser storage and broadcasts clear
+    env.localMap.clear();
+    env.idbStore.clear();
+    env.resetCounts();
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      sourceTabId: 'tab-remote-b',
+      syncedAt: new Date().toISOString(),
+      action: 'clear',
+    });
+
+    assert.ok(activeConflict, 'dirty tab must raise conflict on external clear');
+    assert.equal((activeConflict as SaveRevisionConflict).reason, 'storage_cleared');
+    assert.equal((activeConflict as SaveRevisionConflict).expectedRevision, 1);
+    assert.equal((activeConflict as SaveRevisionConflict).storedRevision, 0);
+    assert.equal(env.scheduledTimers.size, 0, 'pending debounce timer must be cancelled');
+    assert.equal(env.getCounts().localWriteCount, 0);
+    assert.equal(externalClearCalls, 0, 'dirty tab must not auto-wipe before user chooses');
+
+    // Verify PwaStatusBanners renders clear-specific conflict copy
+    const clearBannerHtml = renderToStaticMarkup(
+      React.createElement(PwaStatusBanners, {
+        isOnline: true,
+        clubName: 'KVV Zelzate',
+        hasLoadedSave: true,
+        showCrossTabConflict: true,
+        crossTabConflictReason: 'storage_cleared',
+        onLoadLatestTabState: () => {},
+        onKeepLocalTabState: () => {},
+        showUpdateBanner: false,
+        onApplyUpdate: () => {},
+        onDismissUpdate: () => {},
+        showInstallBanner: false,
+        canPromptInstall: false,
+        isIosSafari: false,
+        onPromptInstall: () => {},
+        onDismissInstall: () => {},
+      }),
+    );
+    assert.match(clearBannerHtml, /Autosave paused: saved data was cleared in another tab/);
+    assert.match(clearBannerHtml, />Load Latest</);
+    assert.match(clearBannerHtml, />Keep Local</);
+
+    // Path 1: User chooses Load Latest on empty store -> clears in-memory state & prevents resurrection
+    const loaded = await api.loadLatestFromStorage();
+    assert.equal(loaded, false);
+    assert.equal(activeConflict, null);
+    assert.equal(externalClearCalls, 1);
+    assert.equal(currentSnapshot.players.length, 0);
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(env.scheduledTimers.size, 0);
+    assert.equal(env.localMap.size, 0);
+
+    // Path 2: Re-populate rev 1, edit locally, clear externally, then choose Keep Local (force: true)
+    await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }));
+    api.syncKnownRevision(1);
+    currentSnapshot = makeSnapshot({ activeShape: '4-2-3-1 DM AM Wide' });
+    api = harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    env.localMap.clear();
+    env.idbStore.clear();
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      sourceTabId: 'tab-remote-b',
+      syncedAt: new Date().toISOString(),
+      action: 'clear',
+    });
+    assert.equal((activeConflict as SaveRevisionConflict | null)?.reason, 'storage_cleared');
+
+    const kept = await api.forceKeepLocal();
+    assert.equal(kept, true);
+    assert.equal(activeConflict, null);
+    assert.equal(readStoredCampaignRevision().revision, 2);
+    assert.equal(loadPersistedFmState()?.activeShape, '4-2-3-1 DM AM Wide');
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R423: missed-broadcast save with expectedRevision > 0 is rejected on empty store while expectedRevision === 0 saves cleanly', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    // 1. Direct savePersistedFmState rejection when expectedRevision: 5 meets empty localStorage
+    let directConflict: SaveRevisionConflict | null = null;
+    env.resetCounts();
+    const blocked = await savePersistedFmState(makeSnapshot({ activeShape: '4-4-2' }), {
+      expectedRevision: 5,
+      onConflict: (c) => {
+        directConflict = c;
+      },
+    });
+    assert.equal(blocked, false);
+    assert.ok(directConflict);
+    assert.equal((directConflict as SaveRevisionConflict).expectedRevision, 5);
+    assert.equal((directConflict as SaveRevisionConflict).storedRevision, 0);
+    assert.equal((directConflict as SaveRevisionConflict).storedSyncedAt, null);
+    assert.equal((directConflict as SaveRevisionConflict).reason, 'storage_cleared');
+    assert.equal(
+      env.getCounts().localWriteCount,
+      0,
+      'blocked save must write nothing to localStorage',
+    );
+    assert.equal(env.getCounts().idbPutCount, 0, 'blocked save must write nothing to IndexedDB');
+    assert.equal(env.localMap.size, 0);
+
+    // 2. Fresh tab (expectedRevision: 0) saves cleanly with no false conflict
+    let freshConflict: SaveRevisionConflict | null = null;
+    const freshSaved = await savePersistedFmState(makeSnapshot({ activeShape: '4-3-3 DM Wide' }), {
+      expectedRevision: 0,
+      onConflict: (c) => {
+        freshConflict = c;
+      },
+    });
+    assert.equal(freshSaved, true);
+    assert.equal(freshConflict, null);
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    // 3. Backgrounded tab misses broadcast, edits stale screen, and autosave flush is rejected
+    let hookConflict: SaveRevisionConflict | null = null;
+    const hookFailures: string[] = [];
+    let currentSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        currentSnapshot = makeSnapshot({ activeShape: saved.activeShape });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onPersistFailed: (reason: string) => hookFailures.push(reason),
+      onConflict: (c: SaveRevisionConflict | null) => {
+        hookConflict = c;
+      },
+    };
+
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Another tab wipes storage without delivering broadcast to Tab A
+    env.localMap.clear();
+    env.idbStore.clear();
+    env.resetCounts();
+
+    // Tab A edits stale screen and flushes
+    currentSnapshot = makeSnapshot({ activeShape: '3-4-2-1' });
+    harness.renderHook({ ...handlers, snapshot: currentSnapshot });
+    for (const cb of [...env.scheduledTimers.values()]) cb();
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(
+      env.getCounts().localWriteCount,
+      0,
+      'missed-broadcast edit must not resurrect data',
+    );
+    assert.equal(env.getCounts().idbPutCount, 0);
+    assert.equal(hookFailures.length, 0, 'conflict must not trigger quota failure toast');
+    assert.equal((hookConflict as SaveRevisionConflict | null)?.reason, 'storage_cleared');
+    assert.equal(env.localMap.size, 0);
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R423: Demo Mode stays isolated from cross-tab clear broadcasts', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    let externalClearCalls = 0;
+    let conflictCalls = 0;
+    const demoSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide' });
+    const handlers = {
+      isDemoMode: true,
+      onRestore: () => {},
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: () => {
+        conflictCalls += 1;
+      },
+      onExternalClear: () => {
+        externalClearCalls += 1;
+      },
+    };
+
+    harness.renderHook({ ...handlers, snapshot: demoSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 0,
+      sourceTabId: 'tab-remote-b',
+      syncedAt: new Date().toISOString(),
+      action: 'clear',
+    });
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(externalClearCalls, 0, 'Demo Mode must ignore cross-tab clear events');
+    assert.equal(conflictCalls, 0, 'Demo Mode must not raise conflicts on cross-tab clear');
   } finally {
     harness.unmount();
     env.restore();

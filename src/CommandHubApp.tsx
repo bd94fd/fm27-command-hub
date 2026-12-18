@@ -562,6 +562,28 @@ export function CommandHubApp() {
     [restoreSnapshot],
   );
 
+  const resetTransientWorkspaceState = useCallback(
+    (options?: { bumpSessionNonce?: boolean }) => {
+      setSelectedPlayer(null);
+      setSelectedStaff(null);
+      setSelectedSavedTacticIndex(0);
+      clearJourneyReport();
+      if (options?.bumpSessionNonce !== false) {
+        setSnapshotResetNonce((nonce) => nonce + 1);
+      }
+    },
+    [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
+  );
+
+  const resetWorkspaceForClear = useCallback(() => {
+    clearCampaign();
+    importedScoutingTargetsRef.current = [];
+    setImportedScoutingTargets([]);
+    setIsRestoredFromMemory(false);
+    setStorageWarningOpen(false);
+    setCrossTabConflict(null);
+  }, [clearCampaign]);
+
   const persistence = useSavePersistence({
     snapshot: snapshotToPersist,
     isDemoMode,
@@ -582,6 +604,11 @@ export function CommandHubApp() {
     onExternalSync: () => {
       emitFeedback({ text: 'Campaign updated from another tab.', tone: 'info' });
     },
+    onExternalClear: () => {
+      resetWorkspaceForClear();
+      resetTransientWorkspaceState();
+      emitFeedback({ text: 'Saved data was cleared in another tab.', tone: 'info' });
+    },
   });
 
   const handleLoadLatestTabState = useCallback(() => {
@@ -599,19 +626,6 @@ export function CommandHubApp() {
       }
     });
   }, [persistence]);
-
-  const resetTransientWorkspaceState = useCallback(
-    (options?: { bumpSessionNonce?: boolean }) => {
-      setSelectedPlayer(null);
-      setSelectedStaff(null);
-      setSelectedSavedTacticIndex(0);
-      clearJourneyReport();
-      if (options?.bumpSessionNonce !== false) {
-        setSnapshotResetNonce((nonce) => nonce + 1);
-      }
-    },
-    [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
-  );
 
   const handleTrySampleClub = useCallback(async () => {
     if (loadingSampleClubRef.current) return;
@@ -769,12 +783,8 @@ export function CommandHubApp() {
       resumeAutosave: persistence.resumeAutosave,
       onCleared: () => {
         captureEvent('all_data_cleared');
-        clearCampaign();
-        importedScoutingTargetsRef.current = [];
-        setImportedScoutingTargets([]);
+        resetWorkspaceForClear();
         resetTransientWorkspaceState({ bumpSessionNonce: false });
-        setIsRestoredFromMemory(false);
-        setStorageWarningOpen(false);
         persistence.syncKnownRevision(0);
       },
       onResetNonce: () => setSnapshotResetNonce((nonce) => nonce + 1),
@@ -1151,6 +1161,7 @@ export function CommandHubApp() {
                   onExportBackup={handleExportBackup}
                   onDismissStorageWarning={() => setStorageWarningOpen(false)}
                   showCrossTabConflict={Boolean(crossTabConflict)}
+                  crossTabConflictReason={crossTabConflict?.reason}
                   onLoadLatestTabState={handleLoadLatestTabState}
                   onKeepLocalTabState={handleKeepLocalTabState}
                   showUpdateBanner={pwa.showUpdateBanner}

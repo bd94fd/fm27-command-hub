@@ -26,7 +26,7 @@ import {
 
 function notifyCrossTab(
   storeId: 'campaign' | 'trackedTargets' | 'importedScoutingTargets' | 'shortlistFilterPresets',
-  options?: { revision?: number; syncedAt?: string },
+  options?: { revision?: number; syncedAt?: string; action?: 'update' | 'clear' },
 ): Promise<void> {
   return import('./crossTabSync')
     .then(({ publishCrossTabUpdate }) => {
@@ -137,10 +137,13 @@ export interface FmHubPersistedState {
   localStorageCompacted?: boolean;
 }
 
+export type SaveRevisionConflictReason = 'newer_revision' | 'storage_cleared';
+
 export interface SaveRevisionConflict {
   expectedRevision: number;
   storedRevision: number;
   storedSyncedAt: string | null;
+  reason: SaveRevisionConflictReason;
 }
 
 export interface SavePersistedFmStateOptions {
@@ -782,19 +785,27 @@ export async function savePersistedFmState(
   }
 
   // Check stored revision BEFORE writing to localStorage or queuing IndexedDB
-  // so a stale tab can never silently overwrite newer edits from another tab.
+  // so a stale tab can never silently overwrite newer edits or resurrect cleared data.
   const storedMeta = readStoredCampaignRevision(storage);
-  if (
-    options?.expectedRevision !== undefined &&
-    !options?.force &&
-    storedMeta.revision > options.expectedRevision
-  ) {
-    options.onConflict?.({
-      expectedRevision: options.expectedRevision,
-      storedRevision: storedMeta.revision,
-      storedSyncedAt: storedMeta.syncedAt,
-    });
-    return false;
+  if (options?.expectedRevision !== undefined && !options?.force) {
+    if (storedMeta.revision > options.expectedRevision) {
+      options.onConflict?.({
+        expectedRevision: options.expectedRevision,
+        storedRevision: storedMeta.revision,
+        storedSyncedAt: storedMeta.syncedAt,
+        reason: 'newer_revision',
+      });
+      return false;
+    }
+    if (options.expectedRevision > 0 && storedMeta.revision === 0) {
+      options.onConflict?.({
+        expectedRevision: options.expectedRevision,
+        storedRevision: 0,
+        storedSyncedAt: null,
+        reason: 'storage_cleared',
+      });
+      return false;
+    }
   }
 
   const nextRevision = Math.max(storedMeta.revision, options?.expectedRevision ?? 0) + 1;
@@ -1347,10 +1358,10 @@ export async function clearPersistedFmState(): Promise<void> {
   } catch (err) {
     console.warn('Failed to clear FM27 state from IndexedDB:', err);
   }
-  await notifyCrossTab('campaign', { revision: 0 });
-  await notifyCrossTab('trackedTargets');
-  await notifyCrossTab('importedScoutingTargets');
-  await notifyCrossTab('shortlistFilterPresets');
+  await notifyCrossTab('campaign', { revision: 0, action: 'clear' });
+  await notifyCrossTab('trackedTargets', { revision: 0, action: 'clear' });
+  await notifyCrossTab('importedScoutingTargets', { revision: 0, action: 'clear' });
+  await notifyCrossTab('shortlistFilterPresets', { revision: 0, action: 'clear' });
 }
 
 /**

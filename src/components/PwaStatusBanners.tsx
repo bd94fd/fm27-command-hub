@@ -6,6 +6,7 @@
 import React, { useRef } from 'react';
 import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
 import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
+import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import { StatusBanner } from './StatusBanner';
 
 interface PwaStatusBannersProps {
@@ -18,6 +19,7 @@ interface PwaStatusBannersProps {
   onExportBackup?: () => void;
   onDismissStorageWarning?: () => void;
   showCrossTabConflict?: boolean;
+  crossTabConflictReason?: SaveRevisionConflictReason;
   onLoadLatestTabState?: () => void;
   onKeepLocalTabState?: () => void;
   showUpdateBanner: boolean;
@@ -39,6 +41,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   onExportBackup,
   onDismissStorageWarning,
   showCrossTabConflict = false,
+  crossTabConflictReason = 'newer_revision',
   onLoadLatestTabState,
   onKeepLocalTabState,
   showUpdateBanner,
@@ -83,11 +86,14 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 message={
                   <div className="text-xs leading-snug min-w-0">
                     <p className="font-semibold text-amber-950 dark:text-amber-100">
-                      Autosave paused: another tab saved newer changes
+                      {crossTabConflictReason === 'storage_cleared'
+                        ? 'Autosave paused: saved data was cleared in another tab'
+                        : 'Autosave paused: another tab saved newer changes'}
                     </p>
                     <p className="text-amber-800 dark:text-amber-200 mt-0.5">
-                      Load the latest saved state from your other tab, or keep your local edits as
-                      the new active version.
+                      {crossTabConflictReason === 'storage_cleared'
+                        ? 'Choose Load Latest to clear this tab to match empty storage, or Keep Local to save your local edits back to this browser.'
+                        : 'Load the latest saved state from your other tab, or keep your local edits as the new active version.'}
                     </p>
                   </div>
                 }
