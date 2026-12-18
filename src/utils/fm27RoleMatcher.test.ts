@@ -2,12 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerRecord } from '../types/fm27';
 import {
+  doesPlayerMatchRolePositionGroup,
+  doesPlayerMatchRolePositionGroups,
+  getNaturalRolesForPlayer,
+  indexPositionRatingsUpper,
   inferFm27Roles,
   IP_ROLE_NAMES,
   OOP_ROLE_NAMES,
   IN_POSSESSION_ROLES,
   OUT_OF_POSSESSION_ROLES,
+  resolveNaturalDefaultRoles,
+  scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
+import { parseFmPositionSet } from './fmPositionParser';
 
 test('inferFm27Roles returns authentic FM27 dual-phase roles from the canonical catalog', () => {
   assert.equal(IN_POSSESSION_ROLES.length, 40, 'Must have authentic FM27 IP roles');
@@ -1463,4 +1470,178 @@ test('R403: scorePlayerForFm27Role returns null for unencoded players instead of
   };
 
   assert.equal(scorePlayerForFm27Role(unencoded, mcRole), null);
+});
+
+test('R470: hoisted precomputed position sets and indexed ratings produce identical outputs across role matcher helpers', () => {
+  const samplePlayers: PlayerRecord[] = [
+    {
+      id: 'hoist-1',
+      number: 7,
+      name: 'Compound Winger',
+      position: 'AM (RL), ST (C)',
+      secondaryPositions: ['M (R)'],
+      positionRatings: undefined,
+      apps: '10',
+      minutes: 900,
+      rating: 7.1,
+      goals: 4,
+      xG: 3.5,
+      xGPer90: 0.35,
+      assists: 3,
+      xA: 2.8,
+      xAPer90: 0.28,
+      drbPer90: 2.4,
+      prPassesPer90: 3.1,
+      hdrPct: 40,
+      intPer90: 0.9,
+      tckPct: 68,
+      personality: 'Driven',
+      age: 23,
+      ability: 3.5,
+      potential: 4.0,
+      expires: '30/6/2029',
+      nation: 'ENG',
+      wagePw: 5000,
+      status: 'Starter',
+      attributes: {
+        pace: 16,
+        acceleration: 16,
+        stamina: 14,
+        jumpingReach: 10,
+        determination: 15,
+        passing: 14,
+        finishing: 14,
+        tackling: 8,
+        firstTouch: 15,
+        decisions: 14,
+        workRate: 14,
+        offTheBall: 15,
+        dribbling: 16,
+        crossing: 14,
+        technique: 15,
+      },
+      ipRole: '',
+      oopRole: '',
+      notes: '',
+    },
+    {
+      id: 'hoist-2',
+      number: 4,
+      name: 'Rated Defender',
+      position: 'D (C)',
+      secondaryPositions: ['DM'],
+      positionRatings: { DC: 20, DM: 16, MC: 12 },
+      apps: '12',
+      minutes: 1080,
+      rating: 7.2,
+      goals: 1,
+      xG: 0.8,
+      xGPer90: 0.07,
+      assists: 0,
+      xA: 0.4,
+      xAPer90: 0.03,
+      drbPer90: 0.3,
+      prPassesPer90: 4.2,
+      hdrPct: 78,
+      intPer90: 2.5,
+      tckPct: 82,
+      personality: 'Professional',
+      age: 26,
+      ability: 4.0,
+      potential: 4.0,
+      expires: '30/6/2030',
+      nation: 'BEL',
+      wagePw: 8000,
+      status: 'Starter',
+      attributes: {
+        pace: 13,
+        acceleration: 13,
+        stamina: 15,
+        jumpingReach: 16,
+        determination: 16,
+        passing: 14,
+        finishing: 7,
+        tackling: 16,
+        firstTouch: 13,
+        decisions: 15,
+        workRate: 15,
+        offTheBall: 10,
+        marking: 16,
+        positioning: 16,
+        heading: 16,
+        strength: 16,
+      },
+      ipRole: 'Ball-Playing Centre-Back',
+      oopRole: '',
+      notes: '',
+    },
+  ];
+
+  for (const player of samplePlayers) {
+    const indexedPositionRatings = indexPositionRatingsUpper(player.positionRatings);
+    const primaryPositionCodes = parseFmPositionSet(player.position);
+    const combinedPositionCodes = parseFmPositionSet(
+      [player.position, ...(player.secondaryPositions || [])].filter(Boolean).join(', '),
+    );
+
+    for (const phase of ['In Possession', 'Out of Possession'] as const) {
+      const baseline = getNaturalRolesForPlayer(player, phase);
+      const hoisted = getNaturalRolesForPlayer(player, phase, {
+        indexedPositionRatings,
+        combinedPositionCodes,
+      });
+      assert.deepEqual(
+        hoisted.map((r) => r.name),
+        baseline.map((r) => r.name),
+      );
+    }
+
+    const baseDefaults = resolveNaturalDefaultRoles(player);
+    const hoistedDefaults = resolveNaturalDefaultRoles(player, {
+      ipNaturalRoles: getNaturalRolesForPlayer(player, 'In Possession'),
+      oopNaturalRoles: getNaturalRolesForPlayer(player, 'Out of Possession'),
+      indexedPositionRatings,
+      primaryPositionCodes,
+      combinedPositionCodes,
+    });
+    assert.deepEqual(hoistedDefaults, baseDefaults);
+
+    for (const role of [...IN_POSSESSION_ROLES, ...OUT_OF_POSSESSION_ROLES]) {
+      const baseScore = scorePlayerForFm27Role(player, role);
+      const hoistedScore = scorePlayerForFm27Role(player, role, {
+        indexedPositionRatings,
+        primaryPositionCodes,
+        combinedPositionCodes,
+      });
+      assert.equal(hoistedScore, baseScore, `score mismatch for ${player.id} / ${role.name}`);
+      assert.equal(
+        doesPlayerMatchRolePositionGroup(
+          player.position,
+          player.secondaryPositions,
+          role.positionGroup,
+          combinedPositionCodes,
+        ),
+        doesPlayerMatchRolePositionGroup(
+          player.position,
+          player.secondaryPositions,
+          role.positionGroup,
+        ),
+      );
+      if (role.positionGroups) {
+        assert.equal(
+          doesPlayerMatchRolePositionGroups(
+            player.position,
+            player.secondaryPositions,
+            role.positionGroups,
+            combinedPositionCodes,
+          ),
+          doesPlayerMatchRolePositionGroups(
+            player.position,
+            player.secondaryPositions,
+            role.positionGroups,
+          ),
+        );
+      }
+    }
+  }
 });

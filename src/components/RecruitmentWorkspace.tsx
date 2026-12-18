@@ -1,4 +1,12 @@
-import React, { lazy, useCallback, useEffect, useMemo, useState, useDeferredValue } from 'react';
+import React, {
+  lazy,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { LazyBoundary, OverlayBoundary } from './LazyBoundary';
 import { WorkspaceCardSkeleton } from './WorkspaceSkeletons';
 import { EmptyStatePanel } from './EmptyStatePanel';
@@ -675,10 +683,48 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     [sessionStorage],
   );
 
-  const targetsWithQuotes = useMemo(
-    () => applyAgentQuotesToTargets(scoutedTargets, agentQuotes),
-    [scoutedTargets, agentQuotes],
-  );
+  const prevScoutedTargetsRef = useRef<readonly RecruitmentTarget[] | null>(null);
+  const prevTargetsWithQuotesRef = useRef<RecruitmentTarget[] | null>(null);
+  const targetsWithQuotes = useMemo(() => {
+    const rawNext = applyAgentQuotesToTargets(scoutedTargets, agentQuotes);
+    const prevScouted = prevScoutedTargetsRef.current;
+    const prevQuoted = prevTargetsWithQuotesRef.current;
+    let next = rawNext;
+    if (prevScouted && prevQuoted && prevQuoted.length === rawNext.length) {
+      let allSameRef = true;
+      const stabilized = new Array<RecruitmentTarget>(rawNext.length);
+      for (let i = 0; i < rawNext.length; i++) {
+        const candidate = rawNext[i];
+        const prior = prevQuoted[i];
+        if (candidate === prior) {
+          stabilized[i] = prior;
+          continue;
+        }
+        if (
+          prevScouted[i] === scoutedTargets[i] &&
+          candidate.uid === prior.uid &&
+          candidate.demandedWageEur === prior.demandedWageEur &&
+          candidate.isFreeAgent === prior.isFreeAgent &&
+          candidate.transferValue === prior.transferValue &&
+          candidate.transferValueState === prior.transferValueState &&
+          candidate.isLoanCandidate === prior.isLoanCandidate
+        ) {
+          stabilized[i] = prior;
+          continue;
+        }
+        stabilized[i] = candidate;
+        allSameRef = false;
+      }
+      if (allSameRef) {
+        prevScoutedTargetsRef.current = scoutedTargets;
+        return prevQuoted;
+      }
+      next = stabilized;
+    }
+    prevScoutedTargetsRef.current = scoutedTargets;
+    prevTargetsWithQuotesRef.current = next;
+    return next;
+  }, [scoutedTargets, agentQuotes]);
 
   const shortlistAudit = useMemo(
     () =>

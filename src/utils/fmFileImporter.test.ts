@@ -847,3 +847,57 @@ test('R404: Hdrs W/90 is never mapped into hdrPct while Hdr % continues to parse
   assert.equal(parsedPct.parsedPlayers.length, 1);
   assert.equal(parsedPct.parsedPlayers[0].hdrPct, 78.5);
 });
+
+test('R470: parseHtmlTableRows and toNumber fast paths preserve nested HTML, entities, NBSP, and European thousands separator parity', () => {
+  const html = [
+    '<table>',
+    '  <tr><th>Name</th><th>Pos</th><th>Age</th><th>Mins</th><th>Av Rat</th><th>Pac</th><th>Acc</th><th>Fin</th></tr>',
+    '  <tr>',
+    '    <td><span><b>Ren&eacute;</b>&nbsp;&nbsp;M&#252;ller &amp; &#x00C9;ric</span></td>',
+    '    <td>ST (C)</td>',
+    '    <td>24</td>',
+    '    <td>1.200</td>',
+    '    <td>7.15</td>',
+    '    <td>16</td>',
+    '    <td>15</td>',
+    '    <td>-</td>',
+    '  </tr>',
+    '  <tr>',
+    '    <td>&nbsp;Plain   Name&nbsp;</td>',
+    '    <td>M (C)</td>',
+    '    <td>19</td>',
+    '    <td>850</td>',
+    '    <td>1.200</td>',
+    '    <td>9</td>',
+    '    <td>11</td>',
+    '    <td>—</td>',
+    '  </tr>',
+    '</table>',
+  ].join('\n');
+
+  const rows = parseHtmlTableRows(html);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1][0], 'René Müller & Éric');
+  assert.equal(rows[2][0], 'Plain Name');
+
+  const parsed = parseFmStructuredExport(html, 'r470-fast-path.html');
+  assert.equal(parsed.parsedPlayers.length, 2);
+
+  const first = parsed.parsedPlayers[0];
+  assert.equal(first.name, 'René Müller & Éric');
+  assert.equal(first.age, 24);
+  assert.equal(first.minutes, 1200, '"1.200" in integer Mins column must parse as 1200');
+  assert.equal(first.rating, 7.15);
+  assert.equal(first.attributes?.pace, 16);
+  assert.equal(first.attributes?.acceleration, 15);
+  assert.equal(first.attributes?.finishing, undefined);
+
+  const second = parsed.parsedPlayers[1];
+  assert.equal(second.name, 'Plain Name');
+  assert.equal(second.age, 19);
+  assert.equal(second.minutes, 850);
+  assert.equal(second.rating, 1.2, '"1.200" in decimal Av Rat column must parse as 1.2');
+  assert.equal(second.attributes?.pace, 9);
+  assert.equal(second.attributes?.acceleration, 11);
+  assert.equal(second.attributes?.finishing, undefined);
+});
