@@ -11,6 +11,7 @@ import {
   resolveImportEntryPoint,
   trackImportStarted,
   trackOnboardingViewed,
+  trackShareLinkConverted,
 } from './activationFunnel.ts';
 import { initTelemetry, resetTelemetryStateForTests } from './telemetry.ts';
 import {
@@ -204,5 +205,40 @@ describe('activationFunnel (R438)', () => {
     );
     assert.equal(trackImportStarted({ fileKind: 'fm_save', entryPoint: 'onboarding' }), false);
     assert.deepEqual(captured, []);
+  });
+
+  test('R497: trackShareLinkConverted validates allow-listed mode and action enums and honours opt-out and GPC', () => {
+    assert.equal(trackShareLinkConverted({ mode: 'club', action: 'open_hub' }), true);
+    assert.equal(trackShareLinkConverted({ mode: 'tactics', action: 'try_sample_club' }), true);
+    assert.equal(trackShareLinkConverted({ mode: 'shortlist', action: 'try_sample_club' }), true);
+
+    // Rejects non-allow-listed free text / club names / share tokens
+    assert.equal(trackShareLinkConverted({ mode: 'KVV Zelzate', action: 'open_hub' }), false);
+    assert.equal(trackShareLinkConverted({ mode: 'club', action: 'share_token_xyz' }), false);
+    assert.equal(trackShareLinkConverted({ mode: undefined, action: 'open_hub' }), false);
+
+    assert.deepEqual(captured, [
+      { event: 'share_link_converted', properties: { mode: 'club', action: 'open_hub' } },
+      { event: 'share_link_converted', properties: { mode: 'tactics', action: 'try_sample_club' } },
+      {
+        event: 'share_link_converted',
+        properties: { mode: 'shortlist', action: 'try_sample_club' },
+      },
+    ]);
+
+    // Never fires when usage signals are disabled
+    setUsageSignalsEnabled(false);
+    assert.equal(trackShareLinkConverted({ mode: 'club', action: 'try_sample_club' }), false);
+    assert.equal(captured.length, 3);
+
+    // Re-enabling respects GPC
+    setUsageSignalsEnabled(true);
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { globalPrivacyControl: true },
+      configurable: true,
+      writable: true,
+    });
+    assert.equal(trackShareLinkConverted({ mode: 'club', action: 'open_hub' }), false);
+    assert.equal(captured.length, 3);
   });
 });

@@ -81,6 +81,8 @@ export interface SquadTrainingViewProps {
   importedSchedule?: PersistedImportedTrainingSchedule | null;
   onChangeImportedSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
@@ -95,6 +97,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
   importedSchedule: controlledImportedSchedule,
   onChangeImportedSchedule,
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
   onAskAnalyst,
   onOpenKnowledgeBase,
 }) => {
@@ -158,6 +162,8 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         <EmptyStatePanel
           copy={EMPTY_STATES.squad}
           onRequestImport={onRequestImport}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
           icon={<Calendar className="h-5 w-5" />}
         />
       </div>

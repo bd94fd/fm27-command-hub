@@ -7,7 +7,8 @@
  */
 
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Eye, ShieldCheck } from 'lucide-react';
+import { Eye, ShieldCheck, Sparkles } from 'lucide-react';
+import type { ShareConversionMode } from '../hooks/useShareSummary';
 import { decodeSharePayload, type SharePayload } from '../utils/shareSummary';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -24,7 +25,8 @@ interface SharedReportViewProps {
   /** Optional pre-decoded payload (used in unit/SSR tests); decoded from rawToken when omitted. */
   summary?: SharePayload | null;
   rawToken: string;
-  onOpenOwnHub: () => void;
+  onOpenOwnHub: (mode?: ShareConversionMode) => void;
+  onTrySampleClub?: (mode?: ShareConversionMode) => void;
 }
 
 const statCard = 'rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3';
@@ -35,6 +37,7 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
   summary,
   rawToken,
   onOpenOwnHub,
+  onTrySampleClub,
 }) => {
   const invalidHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const resolved = useMemo<SharePayload | null>(
@@ -66,8 +69,8 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           <p className="type-meta text-slate-400 break-all">Link data: {rawToken.slice(0, 24)}…</p>
           <button
             type="button"
-            onClick={onOpenOwnHub}
-            className="min-h-[48px] w-full rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
+            onClick={() => onOpenOwnHub()}
+            className="min-h-[48px] w-full rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
           >
             Open FM27 Command Hub
           </button>
@@ -77,11 +80,23 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
   }
 
   if (resolved.v === 2 && resolved.mode === 'tactics') {
-    return <SharedTacticsPitchView payload={resolved} onOpenOwnHub={onOpenOwnHub} />;
+    return (
+      <SharedTacticsPitchView
+        payload={resolved}
+        onOpenOwnHub={() => onOpenOwnHub('tactics')}
+        onTrySampleClub={onTrySampleClub ? () => onTrySampleClub('tactics') : undefined}
+      />
+    );
   }
 
   if (resolved.v === 2 && resolved.mode === 'shortlist') {
-    return <SharedShortlistView payload={resolved} onOpenOwnHub={onOpenOwnHub} />;
+    return (
+      <SharedShortlistView
+        payload={resolved}
+        onOpenOwnHub={() => onOpenOwnHub('shortlist')}
+        onTrySampleClub={onTrySampleClub ? () => onTrySampleClub('shortlist') : undefined}
+      />
+    );
   }
 
   const clubSummary = resolved;
@@ -215,13 +230,25 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           </p>
         </aside>
 
-        <button
-          type="button"
-          onClick={onOpenOwnHub}
-          className="min-h-[48px] w-full rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
-        >
-          Open FM27 Command Hub
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenOwnHub('club')}
+            className="min-h-[48px] flex-1 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+          >
+            Open FM27 Command Hub
+          </button>
+          {onTrySampleClub && (
+            <button
+              type="button"
+              onClick={() => onTrySampleClub('club')}
+              className="min-h-[48px] sm:flex-1 rounded-xl border border-slate-700 bg-slate-900/70 px-4 text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+            >
+              <Sparkles aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Try Sample Club</span>
+            </button>
+          )}
+        </div>
       </div>
     </main>
   );

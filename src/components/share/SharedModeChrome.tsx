@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { ArrowRight, Eye, Link2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Eye, Link2, ShieldCheck, Sparkles } from 'lucide-react';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 
@@ -19,6 +19,7 @@ interface SharedModeChromeProps {
   headerRight?: React.ReactNode;
   showFooterNotice?: boolean;
   onOpenOwnHub?: () => void;
+  onTrySampleClub?: () => void;
   children: React.ReactNode;
 }
 
@@ -31,6 +32,7 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
   headerRight,
   showFooterNotice = false,
   onOpenOwnHub,
+  onTrySampleClub,
   children,
 }) => (
   <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex flex-col">
@@ -68,14 +70,17 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
 
       {showFooterNotice && onOpenOwnHub && (
         <div className="flex flex-col gap-3 mt-auto pt-2">
-          <SharedPrivacyFooter onOpenOwnHub={onOpenOwnHub} />
+          <SharedPrivacyFooter onOpenOwnHub={onOpenOwnHub} onTrySampleClub={onTrySampleClub} />
         </div>
       )}
     </div>
   </main>
 );
 
-export const SharedPrivacyFooter: React.FC<{ onOpenOwnHub: () => void }> = ({ onOpenOwnHub }) => (
+export const SharedPrivacyFooter: React.FC<{
+  onOpenOwnHub: () => void;
+  onTrySampleClub?: () => void;
+}> = ({ onOpenOwnHub, onTrySampleClub }) => (
   <>
     <aside
       aria-label="Privacy notice"
@@ -87,13 +92,25 @@ export const SharedPrivacyFooter: React.FC<{ onOpenOwnHub: () => void }> = ({ on
         network calls were made, and opening this link changes nothing on your device.
       </p>
     </aside>
-    <button
-      type="button"
-      onClick={onOpenOwnHub}
-      className="min-h-[48px] w-full rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
-    >
-      <span>Open FM27 Command Hub</span>
-      <ArrowRight aria-hidden="true" className="w-4 h-4" />
-    </button>
+    <div className="flex flex-col sm:flex-row gap-2.5">
+      <button
+        type="button"
+        onClick={onOpenOwnHub}
+        className="min-h-[48px] flex-1 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+      >
+        <span>Open FM27 Command Hub</span>
+        <ArrowRight aria-hidden="true" className="w-4 h-4 shrink-0" />
+      </button>
+      {onTrySampleClub && (
+        <button
+          type="button"
+          onClick={onTrySampleClub}
+          className="min-h-[48px] sm:flex-1 rounded-xl border border-slate-700 bg-slate-900/70 px-4 text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors cursor-pointer inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+        >
+          <Sparkles aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>Try Sample Club</span>
+        </button>
+      )}
+    </div>
   </>
 );

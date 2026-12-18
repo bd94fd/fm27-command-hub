@@ -19,6 +19,7 @@ import { SharedModeChrome } from './SharedModeChrome';
 interface SharedShortlistViewProps {
   payload: ShareV2ShortlistPayload;
   onOpenOwnHub: () => void;
+  onTrySampleClub?: () => void;
 }
 
 function getSharedVerdictTone(verdict: string): SemanticTone {
@@ -38,6 +39,7 @@ function getSharedVerdictTone(verdict: string): SemanticTone {
 export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
   payload,
   onOpenOwnHub,
+  onTrySampleClub,
 }) => {
   const countLabel =
     payload.total && payload.total > payload.targets.length
@@ -52,6 +54,7 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
       modeLabel="Shortlist link"
       showFooterNotice
       onOpenOwnHub={onOpenOwnHub}
+      onTrySampleClub={onTrySampleClub}
       headerRight={
         <div className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2 text-xs font-semibold text-slate-100 tabular-nums self-start md:self-auto">
           <Users aria-hidden="true" className="w-4 h-4 text-emerald-400 shrink-0" />

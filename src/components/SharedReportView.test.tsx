@@ -12,7 +12,12 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { encodeShareSummary, type ShareSummary } from '../utils/shareSummary';
+import {
+  buildShortlistSharePayload,
+  buildTacticsSharePayload,
+  encodeShareSummary,
+  type ShareSummary,
+} from '../utils/shareSummary';
 import { SharedReportView } from './SharedReportView';
 
 describe('SharedReportView interactive component tests', () => {
@@ -116,5 +121,110 @@ describe('SharedReportView interactive component tests', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open FM27 Command Hub' }));
     assert.equal(openedHub, 1);
+  });
+
+  test('R497: renders Try Sample Club alongside Open FM27 Command Hub on club, tactics, and shortlist shared views', () => {
+    const openModes: Array<string | undefined> = [];
+    const sampleModes: Array<string | undefined> = [];
+
+    // 1. Club summary shared view
+    const clubSummary: ShareSummary = {
+      v: 1,
+      club: 'Club Brugge',
+      saveDate: '14/03/2027',
+      created: '2027-03-14',
+      currency: '€',
+      squad: 25,
+      staff: 12,
+      wageBillPw: 120_000,
+      wageBudgetPw: 150_000,
+      balance: 15_000_000,
+      runway: '24 months',
+      top: [],
+    };
+    const clubToken = encodeShareSummary(clubSummary)!;
+    const clubRender = render(
+      <SharedReportView
+        rawToken={clubToken}
+        onOpenOwnHub={(mode) => openModes.push(mode)}
+        onTrySampleClub={(mode) => sampleModes.push(mode)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Open FM27 Command Hub/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try Sample Club/i }));
+    clubRender.unmount();
+
+    // 2. Tactics shared view
+    const tacticsPayload = buildTacticsSharePayload({
+      clubName: 'Arsenal FC',
+      saveDate: '14 Dec 2026',
+      formation: '4-3-3 DM Wide',
+      presetName: 'Home',
+      mentality: 'Positive',
+      restDefenseStructure: '2-3 Rest-Defence',
+      restDefenseScore: 84,
+      avgFitPct: 91,
+      teamInstructions: { inPossession: [], inTransition: [], outOfPossession: [] },
+      slots: [
+        {
+          slotId: 'GK',
+          label: 'GK',
+          playerName: 'David Raya',
+          ipRole: 'Sweeper Keeper',
+          oopRole: 'Goalkeeper',
+          ipFitPct: 90,
+          oopFitPct: 88,
+          combinedFitPct: 89,
+          abilityStars: 4.5,
+        },
+      ],
+      generatedAt: new Date('2026-12-16T12:00:00Z'),
+    });
+    const tacticsRender = render(
+      <SharedReportView
+        rawToken="tactics-token"
+        summary={tacticsPayload}
+        onOpenOwnHub={(mode) => openModes.push(mode)}
+        onTrySampleClub={(mode) => sampleModes.push(mode)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Open FM27 Command Hub/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try Sample Club/i }));
+    tacticsRender.unmount();
+
+    // 3. Shortlist shared view
+    const shortlistPayload = buildShortlistSharePayload({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/03/2027',
+      shortlistName: 'Summer Striker Targets',
+      targets: [
+        {
+          name: 'Alex Mercer',
+          position: 'ST',
+          age: 21,
+          currentClub: 'Lommel SK',
+          tierLabel: 'Priority',
+          bestIpRole: 'Channel Forward',
+          ipRoleFitPct: 88,
+          feeLabel: '€2.5M',
+          contractLabel: 'Jun 2028',
+        },
+      ],
+      generatedAt: new Date('2027-03-14T12:00:00Z'),
+    });
+    const shortlistRender = render(
+      <SharedReportView
+        rawToken="shortlist-token"
+        summary={shortlistPayload}
+        onOpenOwnHub={(mode) => openModes.push(mode)}
+        onTrySampleClub={(mode) => sampleModes.push(mode)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Open FM27 Command Hub/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Try Sample Club/i }));
+    shortlistRender.unmount();
+
+    assert.deepEqual(openModes, ['club', 'tactics', 'shortlist']);
+    assert.deepEqual(sampleModes, ['club', 'tactics', 'shortlist']);
   });
 });

@@ -59,6 +59,8 @@ import {
   trackSectionView,
 } from './utils/usageSignals';
 import { captureEvent } from './utils/telemetry';
+import { trackShareLinkConverted } from './utils/activationFunnel';
+import type { ShareEntryIntent } from './hooks/useShareSummary';
 import {
   isDeveloperDiagnosticsEnabled,
   setDeveloperDiagnosticsEnabled as writeDeveloperDiagnosticsEnabled,
@@ -104,7 +106,15 @@ const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
   setpieces: 'setpieces',
 };
 
-export function CommandHubApp() {
+export interface CommandHubAppProps {
+  shareEntryIntent?: ShareEntryIntent | null;
+  onConsumeShareEntryIntent?: () => void;
+}
+
+export function CommandHubApp({
+  shareEntryIntent = null,
+  onConsumeShareEntryIntent,
+}: CommandHubAppProps = {}) {
   const [developerDiagnosticsEnabled, setDeveloperDiagnosticsEnabledState] = useState<boolean>(() =>
     isDeveloperDiagnosticsEnabled(),
   );
@@ -219,6 +229,7 @@ export function CommandHubApp() {
   } = campaign;
   const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
   const loadingSampleClubRef = useRef<boolean>(false);
+  const handledShareEntryRef = useRef<ShareEntryIntent | null>(null);
   const demoExitRequestIdRef = useRef<number>(0);
   const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
   const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
@@ -707,6 +718,19 @@ export function CommandHubApp() {
       setIsLoadingSampleClub(false);
     }
   }, [enterDemoMode, persistence, resetTransientWorkspaceState, showGlobalToast]);
+
+  useEffect(() => {
+    if (!shareEntryIntent || handledShareEntryRef.current === shareEntryIntent) return;
+    handledShareEntryRef.current = shareEntryIntent;
+    trackShareLinkConverted({
+      mode: shareEntryIntent.mode,
+      action: shareEntryIntent.action,
+    });
+    if (shareEntryIntent.action === 'try_sample_club') {
+      void handleTrySampleClub();
+    }
+    onConsumeShareEntryIntent?.();
+  }, [handleTrySampleClub, onConsumeShareEntryIntent, shareEntryIntent]);
 
   const clearDemoModeWorkspace = useCallback(() => {
     exitDemoMode();

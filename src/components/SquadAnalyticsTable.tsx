@@ -809,6 +809,8 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
                 importedSchedule={importedTrainingSchedule}
                 onChangeImportedSchedule={onChangeImportedTrainingSchedule}
                 onRequestImport={onRequestImport}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalyst}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
               />
