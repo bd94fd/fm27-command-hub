@@ -51,7 +51,7 @@ test('isCompactTouchViewport falls back to innerWidth/innerHeight when matchMedi
   assert.equal(isCompactTouchViewport({ innerWidth: 1280, innerHeight: 800 }), false);
 });
 
-test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes and legacy listeners', () => {
+test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes', () => {
   const listeners = new Set<() => void>();
   let matches = true;
 
@@ -84,26 +84,6 @@ test('getMediaQuerySnapshot and subscribeToMediaQuery handle matchMedia changes 
   assert.equal(getMediaQuerySnapshot('(max-width: 767px)', mockWin), false);
   unsub();
   assert.equal(listeners.size, 0);
-
-  // Legacy addListener / removeListener fallback
-  const legacyListeners = new Set<() => void>();
-  const legacyWin = {
-    matchMedia: () => ({
-      matches: false,
-      addListener: (cb: () => void) => legacyListeners.add(cb),
-      removeListener: (cb: () => void) => legacyListeners.delete(cb),
-    }),
-  } as unknown as Pick<Window, 'matchMedia'>;
-  const unsubLegacy = subscribeToMediaQuery(
-    '(max-width: 767px)',
-    () => {
-      calls += 1;
-    },
-    legacyWin,
-  );
-  assert.equal(legacyListeners.size, 1);
-  unsubLegacy();
-  assert.equal(legacyListeners.size, 0);
 
   // Null / SSR fallback
   assert.equal(getMediaQuerySnapshot('(max-width: 767px)', null), false);

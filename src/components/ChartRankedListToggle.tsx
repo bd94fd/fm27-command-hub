@@ -93,8 +93,6 @@ export function useCompactChartViewport(): boolean {
       mq.addEventListener('change', update);
       return () => mq.removeEventListener('change', update);
     }
-    mq.addListener(update);
-    return () => mq.removeListener(update);
   }, []);
 
   return isCompact;

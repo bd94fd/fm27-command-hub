@@ -109,7 +109,7 @@ export const PersonalPlaybookManager: React.FC = () => {
     setNonNegotiablesText(playbook.nonNegotiables.join('\n'));
   };
 
-  const handleSaveDraft = (e: React.FormEvent) => {
+  const handleSaveDraft = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingDraft) return;
     const cleanedName = editingDraft.name.trim() || 'My Custom Playbook';
