@@ -37,6 +37,20 @@ export type ViewportClass = 'mobile' | 'desktop';
 
 export type OnboardingDecodeTarget = 'local' | 'server';
 
+export type ShareConversionMode = 'club' | 'tactics' | 'shortlist';
+export type ShareConversionAction = 'open_hub' | 'try_sample_club';
+
+const ALLOWED_SHARE_CONVERSION_MODES: ReadonlySet<ShareConversionMode> = new Set([
+  'club',
+  'tactics',
+  'shortlist',
+]);
+
+const ALLOWED_SHARE_CONVERSION_ACTIONS: ReadonlySet<ShareConversionAction> = new Set([
+  'open_hub',
+  'try_sample_club',
+]);
+
 const ALLOWED_IMPORT_ENTRY_POINTS: ReadonlySet<ImportEntryPoint> = new Set([
   'file_ingest',
   'onboarding',
@@ -126,6 +140,37 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
     ...(options.decodeTarget === 'local' || options.decodeTarget === 'server'
       ? { decode_target: options.decodeTarget }
       : {}),
+  });
+  return true;
+}
+
+export interface TrackShareLinkConvertedOptions {
+  mode: unknown;
+  action: unknown;
+}
+
+/**
+ * Emits `share_link_converted` with strictly allow-listed `mode` and `action`
+ * enums after leaving read-only share mode. Checks `isUsageSignalsEnabled()` on
+ * every call and never emits free text, club names, or share tokens.
+ */
+export function trackShareLinkConverted(options: TrackShareLinkConvertedOptions): boolean {
+  if (!isUsageSignalsEnabled()) return false;
+  if (
+    typeof options.mode !== 'string' ||
+    !ALLOWED_SHARE_CONVERSION_MODES.has(options.mode as ShareConversionMode)
+  ) {
+    return false;
+  }
+  if (
+    typeof options.action !== 'string' ||
+    !ALLOWED_SHARE_CONVERSION_ACTIONS.has(options.action as ShareConversionAction)
+  ) {
+    return false;
+  }
+  captureEvent('share_link_converted', {
+    mode: options.mode as ShareConversionMode,
+    action: options.action as ShareConversionAction,
   });
   return true;
 }

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useShareSummary } from './hooks/useShareSummary';
 import { LazyBoundary } from './components/LazyBoundary';
 
@@ -44,12 +44,20 @@ function HubBootFallback() {
 }
 
 export default function App({ onEnterHub }: AppProps = {}) {
-  const { shareToken, openOwnHub } = useShareSummary();
+  const {
+    shareToken,
+    shareEntryIntent,
+    openOwnHub,
+    trySampleClubFromShare,
+    consumeShareEntryIntent,
+  } = useShareSummary();
+  const [hubRuntimeReady, setHubRuntimeReady] = useState(!shareToken);
 
   useEffect(() => {
     if (!shareToken) {
       void preloadCommandHubApp();
       onEnterHub?.();
+      setHubRuntimeReady(true);
     }
   }, [onEnterHub, shareToken]);
 
@@ -66,14 +74,21 @@ export default function App({ onEnterHub }: AppProps = {}) {
           </main>
         }
       >
-        <SharedReportView rawToken={shareToken} onOpenOwnHub={openOwnHub} />
+        <SharedReportView
+          rawToken={shareToken}
+          onOpenOwnHub={openOwnHub}
+          onTrySampleClub={trySampleClubFromShare}
+        />
       </LazyBoundary>
     );
   }
 
   return (
     <Suspense fallback={<HubBootFallback />}>
-      <CommandHubApp />
+      <CommandHubApp
+        shareEntryIntent={hubRuntimeReady ? shareEntryIntent : null}
+        onConsumeShareEntryIntent={consumeShareEntryIntent}
+      />
     </Suspense>
   );
 }

@@ -41,9 +41,10 @@ describe('MobileClubHome interactive component tests', () => {
     harness.cleanup();
   });
 
-  test('renders no-save onboarding state and triggers quick sync and sample club callbacks', () => {
+  test('renders no-save onboarding state with export guides, declutters placeholder tiles/share, and triggers quick sync, sample club, and playbook callbacks', () => {
     let quickSyncCalls = 0;
     let sampleClubCalls = 0;
+    let kbCalls = 0;
 
     render(
       <MobileClubHome
@@ -69,19 +70,38 @@ describe('MobileClubHome interactive component tests', () => {
         onTrySampleClub={() => {
           sampleClubCalls += 1;
         }}
-        onOpenKnowledgeBase={() => {}}
+        onOpenKnowledgeBase={() => {
+          kbCalls += 1;
+        }}
         onOpenShare={() => {}}
       />,
     );
 
     assert.ok(screen.getByText('Awaiting .fm Save'));
-    assert.ok(screen.getByText(/exported squad view/i));
+    assert.ok(screen.getByText(/\.fm save or exported squad view \(\.html, \.rtf, \.csv\)/i));
     assert.ok(screen.getByText(/FM27 Playbook below anytime/i));
+
+    // Expandable save-location and squad-view export guides (shared onboardingCopy)
+    assert.ok(screen.getByText('Where is my save file?'));
+    assert.ok(screen.getByText('How to export a squad view'));
+    assert.ok(screen.getByText('Download Starter CSV Template'));
+    assert.ok(screen.getByText(/Documents → Sports Interactive → Football Manager 27 → games/));
+
+    // Placeholder admin tiles and premature Share & Export button are hidden when hasSave=false
+    assert.equal(screen.queryByText('Awaiting save'), null);
+    assert.equal(screen.queryByRole('button', { name: /Finances/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Staff/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Journey/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Share & Export/i }), null);
+
     fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save or Squad View' }));
     assert.equal(quickSyncCalls, 1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Try Sample Club' }));
     assert.equal(sampleClubCalls, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: /FM27 Playbook/i }));
+    assert.equal(kbCalls, 1);
   });
 
   test('renders live club briefing and invokes navigation, player, match plan, KB, and share callbacks', () => {
@@ -167,11 +187,21 @@ describe('MobileClubHome interactive component tests', () => {
       panel: undefined,
     });
 
+    // Live admin tiles (Finances, Staff, Journey, Analyst) render when hasSave=true
+    const clubSections = screen.getByLabelText('Club sections');
+    const clubSectionButtons = Array.from<Element>(clubSections.querySelectorAll('button')).map(
+      (btn) => btn.textContent ?? '',
+    );
+    assert.ok(clubSectionButtons.some((text) => /Finances/i.test(text)));
+    assert.ok(clubSectionButtons.some((text) => /Staff/i.test(text)));
+    assert.ok(clubSectionButtons.some((text) => /Journey/i.test(text)));
+    assert.ok(clubSectionButtons.some((text) => /AI Analyst/i.test(text)));
+
     // Quick tools: FM27 Playbook & Share
     fireEvent.click(screen.getByRole('button', { name: /FM27 Playbook/i }));
     assert.equal(kbCalls, 1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Share/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Share & Export/i }));
     assert.equal(shareCalls, 1);
   });
 

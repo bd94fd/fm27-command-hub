@@ -4,25 +4,38 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
+  fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from './test/domTestHarness';
 import App, { preloadCommandHubApp } from './App';
+import { resetActivationFunnelStateForTests } from './utils/activationFunnel';
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
+import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from './utils/usageSignals';
 
 describe('R359 root entry App router', () => {
   let harness: ComponentTestHarness;
 
   beforeEach(() => {
     harness = createComponentTestHarness();
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
   });
 
   afterEach(() => {
     harness.cleanup();
+    resetActivationFunnelStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
   });
 
   test('renders SharedReportView directly for ?share= links without mounting CommandHubApp', async () => {
@@ -47,5 +60,161 @@ describe('R359 root entry App router', () => {
     const mod = await preloadCommandHubApp();
     assert.equal(typeof mod.CommandHubApp, 'function');
     assert.equal(mod.default, mod.CommandHubApp);
+  });
+
+  test('R497: zero telemetry while viewing share link, and Try Sample Club leaves share mode, emits share_link_converted once when opted in, and loads Sample Club', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    let enterHubCalls = 0;
+
+    const summary = buildShareSummary({
+      clubName: 'KVV Zelzate',
+      saveDate: '14 Feb 2027',
+      players: [{ name: 'Alex Mercer', position: 'ST', rating: 7.45 }],
+      staff: [{ id: 1 }],
+      generatedAt: new Date('2026-12-15T10:00:00Z'),
+    });
+    const token = encodeShareSummary(summary);
+    assert.ok(token);
+
+    harness.window.history.replaceState({}, '', `/?share=${encodeURIComponent(token)}`);
+
+    // Spy on localStorage/sessionStorage during share mode
+    let storageReads = 0;
+    let storageWrites = 0;
+    const origGetItem = harness.window.localStorage.getItem.bind(harness.window.localStorage);
+    const origSetItem = harness.window.localStorage.setItem.bind(harness.window.localStorage);
+    harness.window.localStorage.getItem = (key: string) => {
+      storageReads += 1;
+      return origGetItem(key);
+    };
+    harness.window.localStorage.setItem = (key: string, value: string) => {
+      storageWrites += 1;
+      origSetItem(key, value);
+    };
+
+    render(
+      <App
+        onEnterHub={() => {
+          enterHubCalls += 1;
+          void initTelemetry(
+            { posthogKey: 'phc_r497_share_conversion_key' },
+            {
+              loadPostHog: async () => ({
+                init: () => {},
+                capture: (event, properties) => {
+                  captured.push({ event, properties });
+                },
+              }),
+            },
+          );
+        }}
+      />,
+    );
+
+    await screen.findByText('KVV Zelzate', {}, { timeout: 5000 });
+    assert.equal(enterHubCalls, 0);
+    assert.equal(storageReads, 0);
+    assert.equal(storageWrites, 0);
+    assert.equal(harness.fetchStub.calls.length, 0);
+    assert.equal(captured.length, 0);
+
+    // Restore original storage methods and serve sample-club-fixture.json before leaving share mode
+    harness.window.localStorage.getItem = origGetItem;
+    harness.window.localStorage.setItem = origSetItem;
+    const sampleClubJson = JSON.parse(
+      readFileSync(new URL('../public/sample-club-fixture.json', import.meta.url), 'utf8'),
+    );
+    harness.fetchStub.setHandler(async (input) => {
+      if (input.includes('sample-club-fixture.json')) {
+        return new Response(JSON.stringify(sampleClubJson), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+
+    const sampleBtn = screen.getByRole('button', { name: /Try Sample Club/i });
+    await act(async () => {
+      fireEvent.click(sampleBtn);
+      await harness.flushMicrotasks(8);
+    });
+
+    await waitFor(
+      () => {
+        assert.equal(enterHubCalls, 1);
+        assert.equal(harness.window.location.search.includes('share='), false);
+        const conversions = captured.filter((e) => e.event === 'share_link_converted');
+        assert.equal(conversions.length, 1);
+        assert.deepEqual(conversions[0].properties, {
+          mode: 'club',
+          action: 'try_sample_club',
+        });
+      },
+      { timeout: 5000 },
+    );
+
+    // Sample Club auto-loads in Demo Mode
+    await waitFor(
+      () => {
+        const sampleLoaded = captured.filter((e) => e.event === 'sample_club_loaded');
+        assert.equal(sampleLoaded.length, 1);
+      },
+      { timeout: 5000 },
+    );
+  });
+
+  test('R497: share_link_converted never fires after leaving share mode when usage signals are disabled', async () => {
+    setUsageSignalsEnabled(false);
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    let enterHubCalls = 0;
+
+    const summary = buildShareSummary({
+      clubName: 'Opt-Out FC',
+      saveDate: '14 Feb 2027',
+      players: [{ name: 'Alex Mercer', position: 'ST', rating: 7.45 }],
+      staff: [{ id: 1 }],
+      generatedAt: new Date('2026-12-15T10:00:00Z'),
+    });
+    const token = encodeShareSummary(summary);
+    assert.ok(token);
+
+    harness.window.history.replaceState({}, '', `/?share=${encodeURIComponent(token)}`);
+
+    render(
+      <App
+        onEnterHub={() => {
+          enterHubCalls += 1;
+          void initTelemetry(
+            { posthogKey: 'phc_r497_share_optout_key' },
+            {
+              loadPostHog: async () => ({
+                init: () => {},
+                capture: (event, properties) => {
+                  captured.push({ event, properties });
+                },
+              }),
+            },
+          );
+        }}
+      />,
+    );
+
+    await screen.findByText('Opt-Out FC', {}, { timeout: 5000 });
+    const openHubBtn = screen.getByRole('button', { name: /Open FM27 Command Hub/i });
+    await act(async () => {
+      fireEvent.click(openHubBtn);
+      await harness.flushMicrotasks(8);
+    });
+
+    await waitFor(
+      () => {
+        assert.equal(enterHubCalls, 1);
+        assert.equal(harness.window.location.search.includes('share='), false);
+      },
+      { timeout: 5000 },
+    );
+    await harness.flushMicrotasks(6);
+    assert.equal(captured.filter((e) => e.event === 'share_link_converted').length, 0);
   });
 });

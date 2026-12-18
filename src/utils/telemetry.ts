@@ -104,6 +104,7 @@ type ReportKindValue =
 type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print';
 type ShareLinkMethodValue = 'shared' | 'copied';
 type ShareLinkModeValue = 'club' | 'tactics' | 'shortlist';
+type ShareLinkConversionActionValue = 'open_hub' | 'try_sample_club';
 type AnalystReasoningModeValue = 'deep_high' | 'max_xhigh' | 'fast_lite';
 type DeepReasoningModeValue = 'deep_high' | 'max_xhigh';
 type FastReasoningModeValue = 'fast_lite';
@@ -175,6 +176,7 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
   X: E('html|markdown|csv|png|print'),
   H: E('shared|copied'),
   C: E('club|tactics|shortlist'),
+  SA: E('open_hub|try_sample_club'),
   J: E('initial|retry|fast_fallback'),
   Y: E('deep_high|max_xhigh'),
   Z: E('fast_lite'),
@@ -201,6 +203,7 @@ const CATALOG_SPEC = [
   'match_logged:source=M',
   'report_exported:report_kind=N,format=X',
   'club_summary_link_shared:method=H,mode=C',
+  'share_link_converted:mode=C,action=SA',
   'analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b',
   'analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b',
   'analyst_request_aborted:reasoning_mode=R,stage=J',
@@ -293,6 +296,7 @@ export type AnalyticsEventProperties = {
   match_logged: { source: MatchSourceValue };
   report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
   club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
+  share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
   analyst_prompt_submitted: {
     reasoning_mode: AnalystReasoningModeValue;
     image_count: number;

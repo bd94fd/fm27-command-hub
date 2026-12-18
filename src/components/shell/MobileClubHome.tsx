@@ -13,7 +13,9 @@ import {
   AlertTriangle,
   BookOpen,
   Calendar,
+  ChevronDown,
   ChevronRight,
+  Download,
   MessageSquare,
   Share2,
   Sparkles,
@@ -30,6 +32,14 @@ import {
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
 import { trackOnboardingViewed } from '../../utils/activationFunnel';
+import {
+  SAVE_FILE_FALLBACK,
+  SAVE_FILE_LOCATIONS,
+  SQUAD_VIEW_EXPORT_STEPS,
+  SQUAD_VIEW_EXPORT_TIP,
+  STARTER_CSV_TEMPLATE_FILENAME,
+  STARTER_CSV_TEMPLATE_HREF,
+} from '../../utils/onboardingCopy';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 
@@ -274,6 +284,61 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               </button>
             )}
           </div>
+          <div className="space-y-2 pt-0.5">
+            <details className="group text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70">
+              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
+                <span>Where is my save file?</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400 transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <div className="space-y-2 px-3 pb-3 type-body text-slate-600 dark:text-slate-400">
+                <ul className="space-y-1.5">
+                  {SAVE_FILE_LOCATIONS.map((location) => (
+                    <li key={location.platform}>
+                      <span className="font-semibold text-slate-800 dark:text-slate-300">
+                        {location.platform}:
+                      </span>{' '}
+                      <span className="font-mono break-words">{location.path}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p>{SAVE_FILE_FALLBACK}</p>
+              </div>
+            </details>
+
+            <details className="group text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70">
+              <summary className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 [&::-webkit-details-marker]:hidden">
+                <span>How to export a squad view</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400 transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <div className="space-y-2.5 px-3 pb-3 type-body text-slate-600 dark:text-slate-400">
+                <ol className="list-decimal pl-4 space-y-1.5">
+                  {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+                <div className="pt-1">
+                  <a
+                    href={STARTER_CSV_TEMPLATE_HREF}
+                    download={STARTER_CSV_TEMPLATE_FILENAME}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <Download
+                      className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      aria-hidden="true"
+                    />
+                    <span>Download Starter CSV Template</span>
+                  </a>
+                </div>
+              </div>
+            </details>
+          </div>
         </div>
       )}
 
@@ -426,82 +491,95 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
       )}
 
       {/* 5. Live Club Admin Tiles (Finances, Staff, Journey, Analyst) + Quick Tools */}
-      {(() => {
-        const adminTiles = buildTodayAdminTiles({
-          hasSave,
-          hydrated,
-          staff,
-          matches,
-          balance,
-          saveDate,
-        });
-        const tileIcon = (id: TodayAdminTile['id']) => {
-          if (id === 'finances')
-            return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
-          if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
-          if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-          return <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
-        };
-        const tileToneBorder = (tone: TodayAdminTile['tone']) => {
-          if (tone === 'rose') return 'border-rose-500/35';
-          if (tone === 'amber') return 'border-amber-500/35';
-          return 'border-slate-200 dark:border-slate-800';
-        };
-        return (
-          <div className="space-y-2" aria-label="Club sections">
-            <div className="grid grid-cols-2 gap-2">
-              {adminTiles.map((tile) => (
+      {hasSave ? (
+        (() => {
+          const adminTiles = buildTodayAdminTiles({
+            hasSave,
+            hydrated,
+            staff,
+            matches,
+            balance,
+            saveDate,
+          });
+          const tileIcon = (id: TodayAdminTile['id']) => {
+            if (id === 'finances')
+              return <Sparkles className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+            if (id === 'staff') return <Calendar className="w-3.5 h-3.5 text-sky-500 shrink-0" />;
+            if (id === 'journey') return <Trophy className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
+            return <MessageSquare className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
+          };
+          const tileToneBorder = (tone: TodayAdminTile['tone']) => {
+            if (tone === 'rose') return 'border-rose-500/35';
+            if (tone === 'amber') return 'border-amber-500/35';
+            return 'border-slate-200 dark:border-slate-800';
+          };
+          return (
+            <div className="space-y-2" aria-label="Club sections">
+              <div className="grid grid-cols-2 gap-2">
+                {adminTiles.map((tile) => (
+                  <button
+                    key={tile.id}
+                    type="button"
+                    onClick={() => onOpenSection(tile.tab, tile.hubPanel)}
+                    className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile.tone)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1.5 type-label text-slate-600 dark:text-slate-400 truncate">
+                        {tileIcon(tile.id)}
+                        <span className="truncate">{tile.label}</span>
+                      </span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">
+                        {tile.headline}
+                      </div>
+                      <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
+                        {tile.sublabel}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
                 <button
-                  key={tile.id}
                   type="button"
-                  onClick={() => onOpenSection(tile.tab, tile.hubPanel)}
-                  className={`min-h-[60px] rounded-xl border ${tileToneBorder(tile.tone)} bg-white dark:bg-slate-900 p-2.5 text-left flex flex-col justify-between gap-1 cursor-pointer transition-colors hover:border-emerald-500/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500`}
+                  onClick={onOpenKnowledgeBase}
+                  className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1.5 type-label text-slate-600 dark:text-slate-400 truncate">
-                      {tileIcon(tile.id)}
-                      <span className="truncate">{tile.label}</span>
-                    </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="w-3.5 h-3.5 text-slate-400 shrink-0"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-white truncate">
-                      {tile.headline}
-                    </div>
-                    <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
-                      {tile.sublabel}
-                    </div>
-                  </div>
+                  <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  <span className="whitespace-nowrap">FM27 Playbook</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={onOpenShare}
+                  className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <Share2
+                    aria-hidden="true"
+                    className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
+                  />
+                  <span className="truncate">Share &amp; Export</span>
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={onOpenKnowledgeBase}
-                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="whitespace-nowrap">FM27 Playbook</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenShare}
-                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <Share2
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0"
-                />
-                <span className="truncate">Share &amp; Export</span>
-              </button>
-            </div>
-          </div>
-        );
-      })()}
+          );
+        })()
+      ) : (
+        <div className="space-y-2" aria-label="Club sections">
+          <button
+            type="button"
+            onClick={onOpenKnowledgeBase}
+            className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span className="whitespace-nowrap">FM27 Playbook</span>
+          </button>
+        </div>
+      )}
     </section>
   );
 };

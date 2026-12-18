@@ -26,6 +26,7 @@ const PITCH_PHASE_IDS: readonly PitchPhaseView[] = ['ip', 'oop', 'dual'];
 interface SharedTacticsPitchViewProps {
   payload: ShareV2TacticsPayload;
   onOpenOwnHub: () => void;
+  onTrySampleClub?: () => void;
 }
 
 function abbreviateRole(role: string): string {
@@ -56,6 +57,7 @@ function formatStars(stars: number | null): string {
 export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
   payload,
   onOpenOwnHub,
+  onTrySampleClub,
 }) => {
   const [phase, setPhase] = useState<PitchPhaseView>('dual');
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
@@ -378,7 +380,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
             </span>
           </div>
 
-          <SharedPrivacyFooter onOpenOwnHub={onOpenOwnHub} />
+          <SharedPrivacyFooter onOpenOwnHub={onOpenOwnHub} onTrySampleClub={onTrySampleClub} />
         </div>
       </section>
     </SharedModeChrome>
