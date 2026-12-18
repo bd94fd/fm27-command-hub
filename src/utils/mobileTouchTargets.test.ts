@@ -115,6 +115,14 @@ const chartPointInspectorSource = readFileSync(
   new URL('../components/charts/ChartPointInspector.tsx', import.meta.url),
   'utf8',
 );
+const matchdayCompanionSource = readFileSync(
+  new URL('../components/MatchdayCompanionView.tsx', import.meta.url),
+  'utf8',
+);
+const playVsInstructionsSource = readFileSync(
+  new URL('../components/PlayVsInstructionsCard.tsx', import.meta.url),
+  'utf8',
+);
 
 test('MobileSheetFrame supports opt-in hideMobileDoneFooter and detail modals enable it', () => {
   assert.match(mobileSheetFrameSource, /hideMobileDoneFooter\?:\s*boolean/);
@@ -397,4 +405,51 @@ test('R348: primary views, Squad sub-tabs, and PlayerDetailModal enforce 44px mo
     chartPointInspectorSource,
     /min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[36px\] desktop-shell:min-w-0/,
   );
+});
+
+test('R471: Tactics and Matchday Companion enforce 44px mobile touch targets across all 6 button groups', () => {
+  // 1. Opposition Off/Active ToggleButton in InteractivePitchBuilder
+  assert.match(
+    pitchBuilderSource,
+    /aria-label="Opponent shape overlay"[\s\S]*?min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[28px\] desktop-shell:min-w-0/,
+  );
+
+  // 2. Five Rest-Defence corridor DisclosureButton controls in InteractivePitchBuilder
+  assert.match(
+    pitchBuilderSource,
+    /controlsId=\{laneDetailPanelId\}[\s\S]*?min-h-\[44px\] desktop-shell:min-h-0 flex flex-col justify-center/,
+  );
+
+  // 3. Rest-Defence lane detail Close button in InteractivePitchBuilder
+  assert.match(
+    pitchBuilderSource,
+    /setSelectedLaneName\(null\)[\s\S]*?inline-flex items-center justify-center min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[30px\] desktop-shell:min-w-0 px-2\.5 rounded-md[\s\S]*?Close/,
+  );
+
+  // 4. Slot editor View Card and Cover buttons in InteractivePitchBuilder
+  assert.match(
+    pitchBuilderSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[30px\][^"]*[\s\S]*?View Card/,
+  );
+  assert.match(
+    pitchBuilderSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[30px\][^"]*[\s\S]*?Cover \(\{selectedSlotCoverCandidates\.length\}\)/,
+  );
+
+  // 5. MatchdayCompanionView Keep Screen Awake and Reset Match Checklist buttons
+  assert.match(
+    matchdayCompanionSource,
+    /inline-flex items-center gap-1\.5 min-h-\[44px\] desktop-shell:min-h-\[30px\][\s\S]*?Keep Screen Awake/,
+  );
+  assert.match(
+    matchdayCompanionSource,
+    /inline-flex items-center justify-center min-h-\[44px\] desktop-shell:min-h-\[30px\][^"]*[\s\S]*?Reset Match Checklist/,
+  );
+
+  // 6. PlayVsInstructionsCard FM27 Why button
+  assert.match(
+    playVsInstructionsSource,
+    /min-h-\[44px\] desktop-shell:min-h-\[36px\][^"]*[\s\S]*?FM27 Why/,
+  );
+  assert.doesNotMatch(playVsInstructionsSource, /className="min-h-\[36px\]/);
 });
