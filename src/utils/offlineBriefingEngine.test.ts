@@ -1378,4 +1378,98 @@ describe('offlineBriefingEngine', () => {
     assert.match(followUpFromUser.screenDetected, /Injuries & Availability/);
     assert.match(followUpFromUser.analysisMarkdown, /Lars Striker/);
   });
+
+  it('R445: resolves currency from hydrated save labels and balance/wage strings and emits zero £ on EUR/USD expiring-contracts briefings', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        ability: 3.5,
+        wagePw: 1200,
+        expires: '2027-06-30',
+        contractExpiryMonths: 4,
+      }),
+      makePlayer({
+        id: 'mc-1',
+        name: 'Bram Mid',
+        position: 'MC',
+        ability: 3.0,
+        wagePw: 950,
+        expires: '2027-06-30',
+        contractExpiryMonths: 4,
+      }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Lars Striker',
+        position: 'ST',
+        ability: 3.8,
+        wagePw: 1500,
+        expires: '2029-06-30',
+        contractExpiryMonths: 28,
+      }),
+    ];
+
+    for (const sym of ['€', '$'] as const) {
+      // 1. Direct EUR/USD save balance and wageSpend strings
+      const directRes = buildOfflineTacticalBriefing({
+        clubName: 'KVV Zelzate',
+        saveDate: '2027-02-14',
+        nextFixture: 'Jong Cercle (A)',
+        leagueStandingSub: '3rd',
+        wageSpend: `${sym}8.66K/wk`,
+        balance: `-${sym}631K`,
+        players,
+        matches: [],
+        hydratedFmSave: {
+          canonicalBalanceNum: -631_000,
+          balanceLabel: `-${sym}631K`,
+          wageComplianceLabel: `${sym}8.66K/wk`,
+          decodedPayload: {
+            finances: {
+              balance: -631_000,
+              wagePayrollWeekly: 8660,
+              wageBudgetWeekly: 8000,
+              transferBudgetRemaining: 0,
+            },
+          },
+        } as never,
+        userQuery: 'How should we handle expiring contracts?',
+      });
+      assert.match(directRes.screenDetected, /Contracts & Transfers/);
+      assert.equal(
+        directRes.analysisMarkdown.includes('£'),
+        false,
+        `Offline contracts briefing leaked £ for ${sym}:\n${directRes.analysisMarkdown}`,
+      );
+      assert.ok(
+        directRes.analysisMarkdown.includes(sym),
+        `Expected ${sym} in offline contracts briefing`,
+      );
+
+      // 2. Hydrated save labels carry currency even when top-level balance/wageSpend are blank
+      const hydratedOnlyRes = buildOfflineTacticalBriefing({
+        clubName: 'KVV Zelzate',
+        saveDate: '2027-02-14',
+        nextFixture: 'Jong Cercle (A)',
+        leagueStandingSub: '3rd',
+        wageSpend: '--',
+        balance: '--',
+        players,
+        matches: [],
+        hydratedFmSave: {
+          canonicalBalanceNum: -631_000,
+          balanceLabel: `-${sym}631K`,
+          wageComplianceLabel: `${sym}8.66K/wk`,
+        } as never,
+        userQuery: 'How should we handle expiring contracts?',
+      });
+      assert.equal(
+        hydratedOnlyRes.analysisMarkdown.includes('£'),
+        false,
+        `Hydrated-label offline briefing leaked £ for ${sym}`,
+      );
+      assert.ok(hydratedOnlyRes.analysisMarkdown.includes(sym));
+    }
+  });
 });

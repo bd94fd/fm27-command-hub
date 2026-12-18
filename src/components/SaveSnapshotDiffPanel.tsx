@@ -182,6 +182,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           body: JSON.stringify({
             clubName: journey.clubName,
             journeySummary: journey.aiPayload,
+            currencySymbol,
           }),
         });
         const parsed = await parseJsonApiResponse<{
@@ -271,7 +272,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiLoading(false);
       }
     },
-    [journey, fromSnapshot, toSnapshot],
+    [journey, fromSnapshot, toSnapshot, currencySymbol],
   );
 
   // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs

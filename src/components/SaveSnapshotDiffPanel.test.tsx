@@ -21,6 +21,7 @@ import {
   type SaveHistoryPoint,
 } from '../services/saveCache';
 import { SaveSnapshotDiffPanel } from './SaveSnapshotDiffPanel';
+import { CurrencyProvider } from '../context/CurrencyContext';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
@@ -394,5 +395,24 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R445: includes active CurrencyProvider currencySymbol in /api/fm27/journey-report POST body', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel refreshToken="r445-eur-journey" />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByText('Strong promotion push');
+    const journeyCall = harness.fetchStub.calls.find((c) =>
+      c.url.includes('/api/fm27/journey-report'),
+    );
+    assert.ok(journeyCall, 'Expected POST /api/fm27/journey-report request');
+    const body = JSON.parse(String(journeyCall.init?.body ?? '{}')) as Record<string, unknown>;
+    assert.equal(body.currencySymbol, '€');
   });
 });

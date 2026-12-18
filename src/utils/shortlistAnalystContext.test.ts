@@ -587,3 +587,97 @@ test('buildLiveTacticalAnalystContext preserves shortlist header and never emits
   assert.doesNotMatch(standardLiveCtx, /^\s*undefined\b/m);
   assert.doesNotMatch(standardLiveCtx, /\bundefined\b/);
 });
+
+test('R445: buildShortlistAnalystBlock formats expectedWagePw with active EUR/USD currencySymbol and defaults to £', () => {
+  const squad = [
+    makeSquadPlayer(0, { position: 'GK', ability: 3.0, wagePw: 600 }),
+    makeSquadPlayer(1, { position: 'MC', ability: 2.5, wagePw: 700 }),
+    makeSquadPlayer(2, { position: 'ST', ability: 3.0, wagePw: 800 }),
+  ];
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget(7701, 'Lucas EuroMid', {
+      primaryPosition: 'MC',
+      demandedWageEur: 550,
+      attributes: {
+        pace: 14,
+        stamina: 17,
+        jumpingReach: 12,
+        passing: 15,
+        finishing: 11,
+        tackling: 14,
+        decisions: 15,
+        workRate: 16,
+      },
+    }),
+    makeShortlistTarget(7702, 'Noah GapWing', {
+      primaryPosition: 'AMR',
+      demandedWageEur: 480,
+      attributes: {
+        pace: 16,
+        stamina: 15,
+        jumpingReach: 10,
+        passing: 13,
+        finishing: 13,
+        tackling: 9,
+        decisions: 13,
+        workRate: 14,
+      },
+    }),
+  ];
+
+  for (const sym of ['€', '$'] as const) {
+    const audit = buildSquadTransferAudit(squad, '15/09/2027', {
+      balanceNum: 250_000,
+      balanceLabel: `${sym}250K`,
+      wagePayrollWeekly: 2100,
+      wageBudgetWeekly: 5000,
+      wageSpendLabel: `${sym}2.1K/wk`,
+      currencySymbol: sym,
+    });
+    const shortlistAudit = evaluateInGameShortlist({
+      shortlistTargets: targets,
+      squadPlayers: squad,
+      audit,
+      transferBudgetRemaining: 250_000,
+    });
+
+    const focused = buildShortlistAnalystBlock({
+      shortlistAudit,
+      recruitmentCases: [],
+      userQuery: 'Rank my shortlist by stamina',
+      currencySymbol: sym,
+    });
+    assert.equal(focused.fullText.includes('£'), false, `Focused shortlist leaked £ for ${sym}`);
+    assert.ok(focused.fullText.includes(`${sym}550/wk`));
+
+    const standard = buildShortlistAnalystBlock({
+      shortlistAudit,
+      recruitmentCases: [],
+      userQuery: 'How is our squad shape?',
+      currencySymbol: sym,
+    });
+    assert.equal(standard.fullText.includes('£'), false, `Standard shortlist leaked £ for ${sym}`);
+    assert.ok(standard.fullText.includes(`${sym}550/wk`));
+  }
+
+  // Omitted currencySymbol defaults to £
+  const gbpAudit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 250_000,
+    balanceLabel: '£250K',
+    wagePayrollWeekly: 2100,
+    wageBudgetWeekly: 5000,
+    wageSpendLabel: '£2.1K/wk',
+  });
+  const gbpShortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit: gbpAudit,
+    transferBudgetRemaining: 250_000,
+  });
+  const defaultBlock = buildShortlistAnalystBlock({
+    shortlistAudit: gbpShortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Rank my shortlist by stamina',
+  });
+  assert.ok(defaultBlock.fullText.includes('£550/wk'));
+});
