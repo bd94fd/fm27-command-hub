@@ -34,6 +34,8 @@ import {
 } from '../../services/fmStorage';
 import type { ReportKind } from '../../utils/reportExport';
 import type { PendingBackupRestore } from '../../hooks/useBackupTransfer';
+import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
+import type { ReplacementComparePair } from '../../hooks/useOverlayState';
 import type { BackgroundSyncStatus } from './backgroundSync';
 
 const BackupRestoreConfirmModal = lazy(() =>
@@ -70,6 +72,21 @@ const Fm27BinaryCalibrationLab = lazy(() =>
     default: m.Fm27BinaryCalibrationLab,
   })),
 );
+const FindSimilarReplacementsDrawer = lazy(() =>
+  import('../recruitment/FindSimilarReplacementsDrawer').then((m) => ({
+    default: m.FindSimilarReplacementsDrawer,
+  })),
+);
+const ScoutTargetDetailModal = lazy(() =>
+  import('../ScoutTargetDetailModal').then((m) => ({
+    default: m.ScoutTargetDetailModal,
+  })),
+);
+const ReplacementCompareOverlay = lazy(() =>
+  import('../recruitment/ReplacementCompareOverlay').then((m) => ({
+    default: m.ReplacementCompareOverlay,
+  })),
+);
 
 export interface AppOverlaysProps {
   activeTab: ActiveTab;
@@ -86,6 +103,19 @@ export interface AppOverlaysProps {
   calibrationLabTab: CalibrationLabTab;
   selectedPlayer: PlayerRecord | null;
   selectedStaff: StaffRecord | null;
+  shortlistUpgrades?: ShortlistTargetAdvice[];
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
+  findSimilarPlayer?: PlayerRecord | null;
+  onCloseFindSimilar?: () => void;
+  similarCandidates?: RecruitmentTarget[];
+  shortlistAdviceByUid?: ReadonlyMap<number, ShortlistTargetAdvice>;
+  selectedShortlistTarget?: RecruitmentTarget | null;
+  onCloseShortlistTarget?: () => void;
+  compareReplacement?: ReplacementComparePair | null;
+  onCompareReplacement?: (target: RecruitmentTarget, departingPlayer: PlayerRecord) => void;
+  onCloseCompareReplacement?: () => void;
+  onToggleTrackTarget?: (target: RecruitmentTarget) => void;
   feedbackMessage: FeedbackMessage | null;
   confirmResetPending: boolean;
   resetStatusMessage?: string;
@@ -168,6 +198,19 @@ export function AppOverlays(props: AppOverlaysProps) {
     calibrationLabTab,
     selectedPlayer,
     selectedStaff,
+    shortlistUpgrades = [],
+    onOpenShortlistTarget,
+    onFindSimilar,
+    findSimilarPlayer = null,
+    onCloseFindSimilar,
+    similarCandidates = [],
+    shortlistAdviceByUid,
+    selectedShortlistTarget = null,
+    onCloseShortlistTarget,
+    compareReplacement = null,
+    onCompareReplacement,
+    onCloseCompareReplacement,
+    onToggleTrackTarget,
     feedbackMessage,
     confirmResetPending,
     resetStatusMessage = '',
@@ -362,6 +405,9 @@ export function AppOverlays(props: AppOverlaysProps) {
               hydratedFmSave?.decodedPayload?.playedMatches?.length ?? matches.length
             }
             shortlists={shortlists}
+            shortlistUpgrades={shortlistUpgrades}
+            onOpenShortlistTarget={onOpenShortlistTarget}
+            onFindSimilar={onFindSimilar}
             isManagedClubPlayer={Boolean(
               selectedPlayer && players.some((p) => p.id === selectedPlayer.id),
             )}
@@ -494,6 +540,68 @@ export function AppOverlays(props: AppOverlaysProps) {
             players={players}
             onClose={() => onSetCalibrationLabOpen(false)}
             onDictionaryChanged={onDictionaryChanged}
+          />
+        </OverlayBoundary>
+      )}
+
+      {findSimilarPlayer && onCloseFindSimilar && onOpenShortlistTarget && (
+        <OverlayBoundary
+          scopeLabel="Find Similar Replacements"
+          size="drawer"
+          onClose={onCloseFindSimilar}
+        >
+          <FindSimilarReplacementsDrawer
+            isOpen={Boolean(findSimilarPlayer)}
+            departingPlayer={findSimilarPlayer}
+            candidates={similarCandidates}
+            shortlistAdviceByUid={shortlistAdviceByUid}
+            onClose={onCloseFindSimilar}
+            onOpenShortlistTarget={onOpenShortlistTarget}
+            onCompareCandidate={onCompareReplacement}
+          />
+        </OverlayBoundary>
+      )}
+
+      {selectedShortlistTarget && onCloseShortlistTarget && (
+        <OverlayBoundary
+          scopeLabel="Scouted Target Profile"
+          size="lg"
+          onClose={onCloseShortlistTarget}
+        >
+          <ScoutTargetDetailModal
+            target={selectedShortlistTarget}
+            shortlistAdvice={shortlistAdviceByUid?.get(selectedShortlistTarget.uid) ?? null}
+            squadPlayers={players}
+            divisionBenchmarks={hydratedFmSave?.divisionBenchmarks ?? null}
+            lastMatchTactic={liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null}
+            governance={liveGovernance ?? hydratedFmSave?.governance ?? null}
+            isTracked={isScoutTargetTracked(trackedTargets, {
+              uid: selectedShortlistTarget.uid,
+              name: selectedShortlistTarget.name,
+            })}
+            onToggleTrack={(target) => onToggleTrackTarget?.(target)}
+            onClose={onCloseShortlistTarget}
+          />
+        </OverlayBoundary>
+      )}
+
+      {compareReplacement && onCloseCompareReplacement && onOpenShortlistTarget && (
+        <OverlayBoundary
+          scopeLabel="Compare Replacement"
+          size="lg"
+          onClose={onCloseCompareReplacement}
+        >
+          <ReplacementCompareOverlay
+            target={compareReplacement.target}
+            departingPlayer={compareReplacement.departingPlayer}
+            shortlistAdvice={shortlistAdviceByUid?.get(compareReplacement.target.uid) ?? null}
+            trackedTargets={trackedTargets}
+            onClose={onCloseCompareReplacement}
+            onOpenTargetCard={(target) => {
+              onCloseCompareReplacement();
+              onOpenShortlistTarget(target);
+            }}
+            onToggleTrack={onToggleTrackTarget}
           />
         </OverlayBoundary>
       )}

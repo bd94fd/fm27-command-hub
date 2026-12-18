@@ -9,7 +9,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Search } from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
 import { formatStarRating } from '../../utils/formatting';
@@ -39,6 +39,7 @@ export interface MobilePlayerCardProps {
   metricSummary?: React.ReactNode;
   onSelect: (player: PlayerRecord) => void;
   onCompare?: (player: PlayerRecord) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
   selected?: boolean;
   onToggleSelect?: (player: PlayerRecord) => void;
 }
@@ -71,6 +72,7 @@ export function areMobilePlayerCardPropsEqual(
     prev.metricSummary === next.metricSummary &&
     prev.onSelect === next.onSelect &&
     prev.onCompare === next.onCompare &&
+    prev.onFindSimilar === next.onFindSimilar &&
     prev.selected === next.selected &&
     prev.onToggleSelect === next.onToggleSelect
   );
@@ -101,6 +103,7 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
   metricSummary,
   onSelect,
   onCompare,
+  onFindSimilar,
   selected = false,
   onToggleSelect,
 }) => {
@@ -267,6 +270,19 @@ const MobilePlayerCardBase: React.FC<MobilePlayerCardProps> = ({
               </span>
             )}
           </button>
+
+          {onFindSimilar && (
+            <button
+              type="button"
+              onClick={() => onFindSimilar(p)}
+              aria-label={`Find similar replacements for ${p.name}`}
+              title={`Find similar replacements for ${p.name}`}
+              className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] desktop-shell:min-h-[32px] px-3 desktop-shell:px-2 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 type-meta font-semibold cursor-pointer transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <Search aria-hidden="true" className="w-3 h-3 shrink-0" />
+              <span>Find Similar</span>
+            </button>
+          )}
 
           {onCompare && (
             <button

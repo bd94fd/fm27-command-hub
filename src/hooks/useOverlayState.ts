@@ -5,9 +5,15 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { PlayerRecord, StaffRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
 import type { CalibrationLabTab } from '../components/Fm27BinaryCalibrationLab';
 import type { ReportKind } from '../utils/reportExport';
 import { useSheetHistory } from './useHistoryNavigation';
+
+export interface ReplacementComparePair {
+  target: RecruitmentTarget;
+  departingPlayer: PlayerRecord;
+}
 
 export interface OverlayOpenFlags {
   showMoreSheet: boolean;
@@ -17,6 +23,9 @@ export interface OverlayOpenFlags {
   calibrationLabOpen: boolean;
   hasSelectedPlayer: boolean;
   hasSelectedStaff: boolean;
+  hasFindSimilarPlayer?: boolean;
+  hasSelectedShortlistTarget?: boolean;
+  hasCompareReplacement?: boolean;
 }
 
 export function isAnyOverlayOpen(flags: OverlayOpenFlags): boolean {
@@ -27,7 +36,10 @@ export function isAnyOverlayOpen(flags: OverlayOpenFlags): boolean {
     flags.showKnowledgeBase ||
     flags.calibrationLabOpen ||
     flags.hasSelectedPlayer ||
-    flags.hasSelectedStaff
+    flags.hasSelectedStaff ||
+    Boolean(flags.hasFindSimilarPlayer) ||
+    Boolean(flags.hasSelectedShortlistTarget) ||
+    Boolean(flags.hasCompareReplacement)
   );
 }
 
@@ -47,11 +59,17 @@ export function useOverlayState() {
   const [calibrationLabTab, setCalibrationLabTab] = useState<CalibrationLabTab>('roles');
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerRecord | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<StaffRecord | null>(null);
+  const [findSimilarPlayer, setFindSimilarPlayer] = useState<PlayerRecord | null>(null);
+  const [selectedShortlistTarget, setSelectedShortlistTarget] = useState<RecruitmentTarget | null>(
+    null,
+  );
+  const [compareReplacement, setCompareReplacement] = useState<ReplacementComparePair | null>(null);
 
-  // These three do not use MobileSheetFrame, so the shell owns their Back entries.
+  // These do not use MobileSheetFrame, so the shell owns their Back entries.
   useSheetHistory(showMoreSheet, () => setShowMoreSheet(false));
   useSheetHistory(showKnowledgeBase, () => setShowKnowledgeBase(false));
   useSheetHistory(calibrationLabOpen, () => setCalibrationLabOpen(false));
+  useSheetHistory(Boolean(findSimilarPlayer), () => setFindSimilarPlayer(null));
 
   const openCalibrationLab = useCallback((tab: CalibrationLabTab = 'roles') => {
     setCalibrationLabTab(tab);
@@ -76,6 +94,9 @@ export function useOverlayState() {
     calibrationLabOpen,
     hasSelectedPlayer: Boolean(selectedPlayer),
     hasSelectedStaff: Boolean(selectedStaff),
+    hasFindSimilarPlayer: Boolean(findSimilarPlayer),
+    hasSelectedShortlistTarget: Boolean(selectedShortlistTarget),
+    hasCompareReplacement: Boolean(compareReplacement),
   });
 
   const closeAll = useCallback(() => {
@@ -86,6 +107,9 @@ export function useOverlayState() {
     setCalibrationLabOpen(false);
     setSelectedPlayer(null);
     setSelectedStaff(null);
+    setFindSimilarPlayer(null);
+    setSelectedShortlistTarget(null);
+    setCompareReplacement(null);
   }, []);
 
   useEffect(() => {
@@ -120,6 +144,12 @@ export function useOverlayState() {
     setSelectedPlayer,
     selectedStaff,
     setSelectedStaff,
+    findSimilarPlayer,
+    setFindSimilarPlayer,
+    selectedShortlistTarget,
+    setSelectedShortlistTarget,
+    compareReplacement,
+    setCompareReplacement,
     anyOverlayOpen,
     closeAll,
   };
