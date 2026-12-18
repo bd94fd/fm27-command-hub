@@ -788,7 +788,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="tactics" label="Tactical War Room" />}
             >
               <TacticalWarRoom
-                onRequestImport={() => onSelectTab('sync')}
+                onRequestImport={() => onSelectTab('sync', 'analyst')}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 players={players}
@@ -838,7 +838,7 @@ export function AppMainContent(props: AppMainContentProps) {
           <AppErrorBoundary scopeLabel="Squad Analytics" headingLevel={1}>
             <Suspense fallback={<TabWorkspaceSkeleton variant="squad" label="Squad Analytics" />}>
               <SquadAnalyticsTable
-                onRequestImport={() => onSelectTab('sync')}
+                onRequestImport={() => onSelectTab('sync', 'analyst')}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalystPrompt}
@@ -880,7 +880,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="recruitment" label="Transfers & Audit" />}
             >
               <RecruitmentWorkspace
-                onRequestImport={() => onSelectTab('sync')}
+                onRequestImport={() => onSelectTab('sync', 'analyst')}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 cases={recruitmentCases}
@@ -934,7 +934,7 @@ export function AppMainContent(props: AppMainContentProps) {
             <MobileSectionBanner title="Backroom Staff" headingLevel={2} onBack={onOpenHome} />
             <Suspense fallback={<TabWorkspaceSkeleton variant="staff" label="Staff Directory" />}>
               <StaffDirectory
-                onRequestImport={() => onSelectTab('sync')}
+                onRequestImport={() => onSelectTab('sync', 'analyst')}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
@@ -958,7 +958,7 @@ export function AppMainContent(props: AppMainContentProps) {
               fallback={<TabWorkspaceSkeleton variant="matches" label="Match Log Archive" />}
             >
               <MatchLogArchive
-                onRequestImport={() => onSelectTab('sync')}
+                onRequestImport={() => onSelectTab('sync', 'analyst')}
                 onTrySampleClub={sampleClubAction}
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}

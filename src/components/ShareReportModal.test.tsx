@@ -1,0 +1,669 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  type ComponentTestHarness,
+} from '../test/domTestHarness';
+import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
+import type { MatchLogEntry, ShortlistRecord } from '../types/fm27';
+import type { ChronicleChapter } from '../services/saveCache';
+import { decodeSharePayload } from '../utils/shareSummary';
+import { ShareReportModal, type ShareReportLoaders } from './ShareReportModal';
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason?: unknown) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makeMatch(): MatchLogEntry {
+  return {
+    id: 'm-r499-1',
+    eventNumber: 1,
+    date: '14/05/2027',
+    opponent: 'Feyenoord',
+    venue: 'H',
+    competition: 'Eredivisie',
+    score: '2-0',
+    result: 'W',
+    xGFor: 2.1,
+    xGAgainst: 0.5,
+    possession: 61,
+    shotsFor: '15 (7)',
+    shotsAgainst: '6 (2)',
+    cccFor: 3,
+    cccAgainst: 0,
+    passCompletion: 86,
+    goalTimeline: '',
+    potm: 'Brian Brobbey',
+    defensiveWatchpoints: '',
+    tacticalAudit: '',
+  };
+}
+
+function makeChapter(title: string): ChronicleChapter {
+  return {
+    id: 'ch-r499-1',
+    clubScope: 'ajax',
+    kicker: 'Season 2026/27',
+    title,
+    pullQuote: 'Title clinched on the final day.',
+    body: 'Unbeaten home run sealed the Eredivisie crown.',
+    startDate: '01/08/2026',
+    endDate: '18/05/2027',
+    sortOrder: 0,
+    createdAt: '2026-08-01T10:00:00.000Z',
+    updatedAt: '2027-05-18T10:00:00.000Z',
+  };
+}
+
+describe('R499 ShareReportModal per-report loading guards, shortlist fallback removal, and retry', () => {
+  let harness: ComponentTestHarness;
+  let origCreateObjectURL: typeof URL.createObjectURL;
+  let origRevokeObjectURL: typeof URL.revokeObjectURL;
+  let downloadedBlobs: string[];
+
+  beforeEach(() => {
+    harness = createComponentTestHarness();
+    downloadedBlobs = [];
+    origCreateObjectURL = URL.createObjectURL;
+    origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        void blob.text().then((text) => downloadedBlobs.push(text));
+      }
+      return 'blob:r499-test';
+    };
+    URL.revokeObjectURL = () => {};
+  });
+
+  afterEach(() => {
+    URL.createObjectURL = origCreateObjectURL;
+    URL.revokeObjectURL = origRevokeObjectURL;
+    harness.cleanup();
+  });
+
+  test('shortlist disables exports while loading, never emits raw player IDs or empty csvRows, and enables once resolved', async () => {
+    const shortlistDeferred = createDeferred<typeof import('../utils/shortlistShareBuilder')>();
+    const player = makeComponentPlayer({
+      id: 'internal-pid-77',
+      name: 'Mika Godts',
+      position: 'AML',
+    });
+    const shortlists: ShortlistRecord[] = [
+      {
+        id: 'sl-1',
+        name: 'Summer Wingers',
+        description: 'Top wide targets',
+        playerIds: ['internal-pid-77'],
+        createdAt: '2026-12-01',
+      },
+    ];
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[player]}
+        staff={[]}
+        matches={[makeMatch()]}
+        shortlists={shortlists}
+        initialKind="shortlist"
+        loaders={{
+          loadShortlist: () => shortlistDeferred.promise,
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Loading Shortlist report/i));
+    assert.equal(screen.queryByText(/No saved shortlists or recruitment targets yet/i), null);
+    assert.equal(screen.queryByText(/internal-pid-77/), null);
+
+    const csvBtn = screen.getByRole('button', {
+      name: /Download Shortlist CSV/i,
+    }) as HTMLButtonElement;
+    const pngBtn = screen.getByRole('button', { name: /Save Shortlist PNG/i }) as HTMLButtonElement;
+    const printBtn = screen.getByRole('button', {
+      name: /Print \/ PDF Shortlist/i,
+    }) as HTMLButtonElement;
+    const shareBtn = screen.getByRole('button', {
+      name: /Share shortlist link/i,
+    }) as HTMLButtonElement;
+    assert.equal(csvBtn.disabled, true);
+    assert.equal(pngBtn.disabled, true);
+    assert.equal(printBtn.disabled, true);
+    assert.equal(shareBtn.disabled, true);
+
+    const realMod = await import('../utils/shortlistShareBuilder');
+    shortlistDeferred.resolve(realMod);
+
+    await waitFor(() => {
+      assert.equal(csvBtn.disabled, false);
+      assert.equal(pngBtn.disabled, false);
+      assert.equal(printBtn.disabled, false);
+      assert.equal(shareBtn.disabled, false);
+    });
+
+    assert.ok(screen.getByText(/Summer Wingers \(1 target\)/));
+    fireEvent.click(csvBtn);
+    await waitFor(() => {
+      assert.ok(downloadedBlobs.length > 0);
+    });
+    assert.match(downloadedBlobs[0], /Mika Godts/);
+    assert.doesNotMatch(downloadedBlobs[0], /internal-pid-77/);
+  });
+
+  test('tactics disables exports while tacticsBuilder is pending, prevents 0-slot links, and builds 11-slot link when ready', async () => {
+    const tacticsDeferred = createDeferred<typeof import('../utils/pitchTacticHelpers')>();
+    const squad = makeComponentSquad();
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={squad}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="tactics"
+        loaders={{
+          loadTactics: () => tacticsDeferred.promise,
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Loading Tactics report/i));
+    const shareBtn = screen.getByRole('button', {
+      name: /Share tactic pitch link/i,
+    }) as HTMLButtonElement;
+    const csvBtn = screen.getByRole('button', {
+      name: /Download Tactics CSV/i,
+    }) as HTMLButtonElement;
+    assert.equal(shareBtn.disabled, true);
+    assert.equal(csvBtn.disabled, true);
+    assert.equal(
+      screen.getByTestId('share-link-length-guardrail').textContent?.startsWith('0 /'),
+      true,
+    );
+
+    const realMod = await import('../utils/pitchTacticHelpers');
+    tacticsDeferred.resolve(realMod);
+
+    await waitFor(() => {
+      assert.equal(shareBtn.disabled, false);
+      assert.equal(csvBtn.disabled, false);
+    });
+
+    fireEvent.click(shareBtn);
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText(/Your link/i));
+    });
+    const urlInput = screen.getByLabelText(/Your link/i) as HTMLInputElement;
+    const parsedUrl = new URL(urlInput.value);
+    const token = parsedUrl.searchParams.get('share');
+    assert.ok(token, 'Expected encoded share token in URL');
+    const decoded = decodeSharePayload(token);
+    assert.ok(decoded && decoded.v === 2 && decoded.mode === 'tactics');
+    assert.equal(decoded.slots.length, 11);
+  });
+
+  test('save_chronicle disables HTML and Markdown exports until storage and enrichment resolve, then exports loaded chapters', async () => {
+    const storageDeferred = createDeferred<typeof import('../services/chronicleStorage')>();
+    const enricherDeferred = createDeferred<typeof import('../utils/saveChronicle')>();
+    const toasts: string[] = [];
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[makeComponentPlayer()]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="save_chronicle"
+        onToast={(msg) => toasts.push(msg)}
+        loaders={{
+          loadChronicleStorage: () => storageDeferred.promise,
+          loadChronicleEnricher: () => enricherDeferred.promise,
+        }}
+      />,
+    );
+
+    assert.ok(screen.getByText(/Loading Save Chronicle report/i));
+    const htmlBtn = screen.getByRole('button', {
+      name: /Export Save Chronicle HTML/i,
+    }) as HTMLButtonElement;
+    const mdBtn = screen.getByRole('button', {
+      name: /Export Save Chronicle Markdown/i,
+    }) as HTMLButtonElement;
+    const csvBtn = screen.getByRole('button', {
+      name: /Download Save Chronicle CSV/i,
+    }) as HTMLButtonElement;
+    assert.equal(htmlBtn.disabled, true);
+    assert.equal(mdBtn.disabled, true);
+    assert.equal(csvBtn.disabled, true);
+
+    const realEnricher = await import('../utils/saveChronicle');
+    enricherDeferred.resolve(realEnricher);
+
+    storageDeferred.resolve({
+      DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
+      createChronicleStorageAdapter: () => ({
+        listChapters: async () => [makeChapter('Eredivisie Title Triumph')],
+        putChapter: async () => true,
+        deleteChapter: async () => true,
+        saveChaptersOrder: async () => true,
+        clearChapters: async () => true,
+        listHistoryPoints: async () => [],
+      }),
+    });
+
+    await waitFor(() => {
+      assert.equal(htmlBtn.disabled, false);
+      assert.equal(mdBtn.disabled, false);
+      assert.equal(csvBtn.disabled, false);
+    });
+
+    fireEvent.click(htmlBtn);
+    fireEvent.click(mdBtn);
+
+    await waitFor(() => {
+      assert.ok(toasts.some((t) => /Save Chronicle HTML saved/i.test(t)));
+      assert.ok(toasts.some((t) => /Save Chronicle Markdown saved/i.test(t)));
+      assert.ok(downloadedBlobs.length >= 2);
+    });
+
+    assert.ok(
+      downloadedBlobs.some((txt) => txt.includes('Eredivisie Title Triumph')),
+      'Expected exported chronicle output to contain loaded chapter title',
+    );
+  });
+
+  test('failed dynamic import shows inline error banner with Retry, does not block other report kinds, and recovers on Retry', async () => {
+    let shortlistAttempts = 0;
+    const loaders: Partial<ShareReportLoaders> = {
+      loadShortlist: async () => {
+        shortlistAttempts += 1;
+        if (shortlistAttempts === 1) {
+          throw new Error('Chunk load failed');
+        }
+        return import('../utils/shortlistShareBuilder');
+      },
+    };
+
+    const player = makeComponentPlayer({ id: 'p-10', name: 'Kenneth Taylor', position: 'MC' });
+    const shortlists: ShortlistRecord[] = [
+      {
+        id: 'sl-mid',
+        name: 'Midfield Targets',
+        description: '',
+        playerIds: ['p-10'],
+        createdAt: '2026-12-01',
+      },
+    ];
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[player]}
+        staff={[]}
+        matches={[makeMatch()]}
+        shortlists={shortlists}
+        initialKind="shortlist"
+        loaders={loaders}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('alert'));
+      assert.ok(screen.getByText(/Could not load Shortlist report data/i));
+    });
+
+    const csvBtn = screen.getByRole('button', {
+      name: /Download Shortlist CSV/i,
+    }) as HTMLButtonElement;
+    assert.equal(csvBtn.disabled, true);
+    assert.equal(shortlistAttempts, 1);
+
+    // Switching to an unaffected report kind remains instant and enabled
+    fireEvent.click(screen.getByRole('button', { name: 'Squad' }));
+    assert.equal(screen.queryByRole('alert'), null);
+    const squadCsvBtn = screen.getByRole('button', {
+      name: /Download Squad CSV/i,
+    }) as HTMLButtonElement;
+    assert.equal(squadCsvBtn.disabled, false);
+
+    // Switching back keeps error state until Retry is clicked
+    fireEvent.click(screen.getByRole('button', { name: 'Shortlist' }));
+    assert.ok(screen.getByRole('alert'));
+    assert.equal(shortlistAttempts, 1);
+
+    // Clicking Retry reloads the module and enables exports
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+      const recoveredCsvBtn = screen.getByRole('button', {
+        name: /Download Shortlist CSV/i,
+      }) as HTMLButtonElement;
+      assert.equal(recoveredCsvBtn.disabled, false);
+    });
+    assert.equal(shortlistAttempts, 2);
+  });
+
+  test('save_chronicle storage rejection shows inline error with Retry and recovers when storage succeeds', async () => {
+    let storageCalls = 0;
+    const loaders: Partial<ShareReportLoaders> = {
+      loadChronicleStorage: async () => ({
+        DEMO_CHRONICLE_STORAGE_KEY: 'fm27_demo_chronicle_chapters_v1',
+        createChronicleStorageAdapter: () => ({
+          listChapters: async () => {
+            storageCalls += 1;
+            if (storageCalls === 1) {
+              throw new Error('Storage unavailable');
+            }
+            return [makeChapter('Recovered Chapter')];
+          },
+          putChapter: async () => true,
+          deleteChapter: async () => true,
+          saveChaptersOrder: async () => true,
+          clearChapters: async () => true,
+          listHistoryPoints: async () => [],
+        }),
+      }),
+    };
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[makeComponentPlayer()]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="save_chronicle"
+        loaders={loaders}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('alert'));
+      assert.ok(screen.getByText(/Could not load Save Chronicle chapters/i));
+    });
+
+    const htmlBtn = screen.getByRole('button', {
+      name: /Export Save Chronicle HTML/i,
+    }) as HTMLButtonElement;
+    assert.equal(htmlBtn.disabled, true);
+
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+      assert.equal(htmlBtn.disabled, false);
+    });
+    assert.equal(storageCalls, 2);
+  });
+
+  test('finances dynamic import failure blocks Finances tab with Retry without blocking Squad, and recovers on Retry', async () => {
+    let financesAttempts = 0;
+    const loaders: Partial<ShareReportLoaders> = {
+      loadFinances: async () => {
+        financesAttempts += 1;
+        if (financesAttempts === 1) {
+          throw new Error('Finances chunk failed');
+        }
+        return import('../utils/clubFinances');
+      },
+    };
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[makeComponentPlayer()]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="finances"
+        loaders={loaders}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('alert'));
+      assert.ok(screen.getByText(/Could not load Finances report data/i));
+    });
+
+    const financesCsvBtn = screen.getByRole('button', {
+      name: /Download Finances CSV/i,
+    }) as HTMLButtonElement;
+    assert.equal(financesCsvBtn.disabled, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Squad' }));
+    assert.equal(screen.queryByRole('alert'), null);
+    assert.equal(
+      (screen.getByRole('button', { name: /Download Squad CSV/i }) as HTMLButtonElement).disabled,
+      false,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finances' }));
+    fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+      assert.equal(
+        (screen.getByRole('button', { name: /Download Finances CSV/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+    assert.equal(financesAttempts, 2);
+  });
+
+  test('switching kind mid-load cancels stale load cleanly and reloads when returning to that kind', async () => {
+    const firstTactics = createDeferred<typeof import('../utils/pitchTacticHelpers')>();
+    const secondTactics = createDeferred<typeof import('../utils/pitchTacticHelpers')>();
+    let callCount = 0;
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={makeComponentSquad()}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="tactics"
+        loaders={{
+          loadTactics: () => {
+            callCount += 1;
+            return callCount === 1 ? firstTactics.promise : secondTactics.promise;
+          },
+        }}
+      />,
+    );
+
+    assert.equal(callCount, 1);
+    assert.ok(screen.getByText(/Loading Tactics report/i));
+
+    // Switch away before first load settles
+    fireEvent.click(screen.getByRole('button', { name: 'Squad' }));
+    assert.equal(screen.queryByText(/Loading Tactics report/i), null);
+
+    // Resolve stale first load while on Squad — must be ignored by cancellation guard
+    const realTactics = await import('../utils/pitchTacticHelpers');
+    firstTactics.resolve(realTactics);
+    await Promise.resolve();
+
+    // Switch back to Tactics — should start a fresh load instead of getting stuck
+    fireEvent.click(screen.getByRole('button', { name: 'Tactics' }));
+    await waitFor(() => {
+      assert.equal(callCount, 2);
+    });
+    assert.equal(
+      (screen.getByRole('button', { name: /Share tactic pitch link/i }) as HTMLButtonElement)
+        .disabled,
+      true,
+    );
+
+    secondTactics.resolve(realTactics);
+    await waitFor(() => {
+      assert.equal(
+        (screen.getByRole('button', { name: /Share tactic pitch link/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+  });
+
+  test('chronicleExport dynamic import rejection in HTML/Markdown export is caught and reports error toast', async () => {
+    const toasts: Array<{ msg: string; tone?: string }> = [];
+
+    render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Ajax"
+        saveDate="18/05/2027"
+        players={[makeComponentPlayer()]}
+        staff={[]}
+        matches={[makeMatch()]}
+        initialKind="season_recap"
+        onToast={(msg, tone) => toasts.push({ msg, tone })}
+        loaders={{
+          loadChronicleExport: async () => {
+            throw new Error('Export chunk failed');
+          },
+        }}
+      />,
+    );
+
+    const htmlBtn = screen.getByRole('button', {
+      name: /Export Season Recap HTML/i,
+    }) as HTMLButtonElement;
+    await waitFor(() => {
+      assert.equal(htmlBtn.disabled, false);
+    });
+
+    fireEvent.click(htmlBtn);
+    await waitFor(() => {
+      assert.ok(
+        toasts.some(
+          (t) =>
+            t.tone === 'error' && /Could not prepare the Season Recap HTML export/i.test(t.msg),
+        ),
+      );
+    });
+    assert.equal(htmlBtn.disabled, false);
+  });
+
+  test('R387: disables shortlist export/share buttons and shows guidance when shortlist has zero targets after builder resolves', async () => {
+    const labels = [
+      /Download Shortlist CSV/i,
+      /Save Shortlist PNG/i,
+      /Print \/ PDF Shortlist/i,
+      /Share shortlist link/i,
+    ];
+    const assertButtonsDisabled = (disabled: boolean) => {
+      for (const pattern of labels) {
+        const btn = screen.getByRole('button', { name: pattern }) as HTMLButtonElement;
+        assert.equal(btn.disabled, disabled);
+      }
+    };
+
+    const view1 = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Arsenal FC"
+        saveDate="14 Dec 2026"
+        players={[]}
+        staff={[]}
+        matches={[]}
+        shortlists={[
+          {
+            id: 'sl-empty',
+            name: 'Winter Watchlist',
+            description: 'Empty list',
+            playerIds: [],
+            createdAt: '2026-12-14',
+          },
+        ]}
+        trackedTargets={[]}
+        initialKind="shortlist"
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Winter Watchlist \(0 targets\)/));
+      assert.ok(screen.getByText(/No saved shortlists or recruitment targets yet/));
+    });
+    assertButtonsDisabled(true);
+    view1.unmount();
+
+    const view2 = render(
+      <ShareReportModal
+        isOpen
+        onClose={() => {}}
+        clubName="Arsenal FC"
+        saveDate="14 Dec 2026"
+        players={[]}
+        staff={[]}
+        matches={[]}
+        shortlists={[]}
+        trackedTargets={[
+          {
+            uid: 1001,
+            name: 'Nico Williams',
+            age: 24,
+            nationality: 'ESP',
+            primaryPosition: 'AML',
+            currentClub: 'Athletic Club',
+            isFreeAgent: false,
+            contractExpiryMonths: 18,
+            expires: 'Jun 2028',
+            transferValue: 58_000_000,
+            demandedWageEur: 180_000,
+            attributes: { pace: 18, acceleration: 18, dribbling: 17 },
+          },
+        ]}
+        initialKind="shortlist"
+      />,
+    );
+
+    await waitFor(() => {
+      assertButtonsDisabled(false);
+    });
+    assert.equal(screen.queryByText(/No saved shortlists or recruitment targets yet/), null);
+    view2.unmount();
+  });
+});

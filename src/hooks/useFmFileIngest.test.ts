@@ -2670,3 +2670,54 @@ test('R495: local fallback decode reports phone transport, resolved reason, canc
     }
   }
 });
+
+test('R503: squad-view parse failure, image read error, and unsupported file drop emit error feedback toasts alongside setChatError', async () => {
+  __resetFeedbackBusForTests();
+  const toasts: FeedbackMessage[] = [];
+  const unsubscribe = subscribeFeedback((msg) => {
+    toasts.push(msg);
+  });
+
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingest = useFmFileIngest(
+      makeOptions(captured, {
+        deps: {
+          imageCompression: {
+            compressImageFile: async () => {
+              throw new Error('Corrupt PNG stream');
+            },
+          },
+        },
+      }),
+    );
+
+    // 1. Squad-view parse error
+    const brokenCsv = makeFile('broken-squad.csv', 'text/csv');
+    Object.defineProperty(brokenCsv, 'text', {
+      value: async () => {
+        throw new Error('Failed to decode CSV');
+      },
+    });
+    await ingest([brokenCsv]);
+    assert.equal(captured.errors.at(-1), 'Could not parse broken-squad.csv.');
+    assert.equal(toasts.at(-1)?.tone, 'error');
+    assert.equal(toasts.at(-1)?.text, 'Could not parse broken-squad.csv.');
+
+    // 2. Image read error
+    const brokenPng = makeFile('tactics.png', 'image/png');
+    await ingest([brokenPng]);
+    assert.equal(captured.errors.at(-1), 'Could not read image tactics.png.');
+    assert.equal(toasts.at(-1)?.tone, 'error');
+    assert.equal(toasts.at(-1)?.text, 'Could not read image tactics.png.');
+
+    // 3. Unsupported file drop
+    await ingest([makeFile('manual.pdf', 'application/pdf')]);
+    assert.match(captured.errors.at(-1) ?? '', /Unsupported file "manual\.pdf"/);
+    assert.equal(toasts.at(-1)?.tone, 'error');
+    assert.match(toasts.at(-1)?.text ?? '', /Unsupported file "manual\.pdf"/);
+  } finally {
+    unsubscribe();
+    __resetFeedbackBusForTests();
+  }
+});

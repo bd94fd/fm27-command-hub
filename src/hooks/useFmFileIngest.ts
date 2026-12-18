@@ -893,7 +893,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             showExportGuide: true,
             canRetrySameFile: false,
           });
-          setChatError(`Could not parse ${file.name}.`);
+          const parseErrorMsg = `Could not parse ${file.name}.`;
+          setChatError(parseErrorMsg);
+          emitFeedback({ tone: 'error', text: parseErrorMsg });
         }
       } else if (fileKind === 'image') {
         try {
@@ -915,7 +917,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             showExportGuide: false,
             canRetrySameFile: false,
           });
-          setChatError(`Could not read image ${file.name}.`);
+          const imageErrorMsg = `Could not read image ${file.name}.`;
+          setChatError(imageErrorMsg);
+          emitFeedback({ tone: 'error', text: imageErrorMsg });
         }
       } else {
         setFailedNonFmImport?.({
@@ -924,9 +928,9 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           showExportGuide: false,
           canRetrySameFile: false,
         });
-        setChatError(
-          `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
-        );
+        const unsupportedErrorMsg = `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`;
+        setChatError(unsupportedErrorMsg);
+        emitFeedback({ tone: 'error', text: unsupportedErrorMsg });
       }
     }
   };

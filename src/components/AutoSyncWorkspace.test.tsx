@@ -1292,4 +1292,196 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       assert.equal(screen.queryByRole('alert'), null);
     });
   });
+
+  test('R503: Journey tab gates SaveChroniclePanel until a real save or sample club is loaded', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydratedSave = makeComponentHydratedSave({ updatedSquad: squad });
+
+    const { container, rerender } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        clubName="Awaiting .fm Save"
+        currentSaveDate="--"
+        panel="journey"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    // Wait for Journey lazy panel to settle
+    await waitFor(() => {
+      assert.ok(container.querySelector('#hub-panel-journey'));
+    });
+
+    assert.equal(screen.queryByRole('button', { name: /Add Chapter/i }), null);
+    assert.equal(screen.queryByRole('button', { name: /Start First Chapter/i }), null);
+
+    // Loading a real save restores SaveChroniclePanel
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={squad}
+        clubName="KVV Zelzate"
+        currentSaveDate="11/08/2027"
+        hydratedFmSave={hydratedSave}
+        panel="journey"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(
+        screen.queryByRole('button', { name: /Add Chapter/i }) ||
+          screen.queryByRole('button', { name: /Start First Chapter/i }),
+      );
+    });
+  });
+
+  test('R503: recoverable offline_fallback preserves payload with Retry Live AI + Dismiss; non-retryable hides Retry Live AI', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydratedSave = makeComponentHydratedSave({ updatedSquad: squad });
+
+    let tacticalChatCalls = 0;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/fm27/tactical-chat')) {
+        tacticalChatCalls += 1;
+        if (tacticalChatCalls === 1) {
+          return new Response(JSON.stringify({ error: 'Upstream 503' }), {
+            status: 503,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        if (tacticalChatCalls === 2) {
+          return new Response(
+            JSON.stringify({
+              reply: 'Live AI recovered and reviewed your press.',
+              tacticalVerdict: 'Keep compact 4-3-3',
+              suggestedPrompts: [],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ code: 'AI_KEY_MISSING', error: 'API key missing' }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const { container } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={hydratedSave}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const textarea = container.querySelector('#analyst-chat-input') as HTMLTextAreaElement;
+      assert.ok(textarea);
+      fireEvent.change(textarea, { target: { value: 'Check our high press shape' } });
+      fireEvent.submit(textarea.closest('form')!);
+
+      // Recoverable 503 fallback renders Retry Live AI + Dismiss buttons
+      const retryBtn = await screen.findByRole('button', { name: /Retry Live AI/i });
+      assert.ok(retryBtn.className.includes('min-h-[44px]'));
+      assert.ok(screen.getByRole('button', { name: 'Dismiss fallback notice' }));
+
+      // Clicking Retry Live AI re-dispatches and succeeds
+      fireEvent.click(retryBtn);
+      await waitFor(() => {
+        assert.equal(tacticalChatCalls, 2);
+      });
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
+      });
+
+      // Non-retryable AI_KEY_MISSING renders fallback notice WITHOUT Retry Live AI button
+      fireEvent.change(textarea, { target: { value: 'Suggest a rotation plan' } });
+      fireEvent.submit(textarea.closest('form')!);
+
+      const dismissBtn = await screen.findByRole('button', { name: 'Dismiss fallback notice' });
+      assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
+
+      fireEvent.click(dismissBtn);
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('button', { name: 'Dismiss fallback notice' }), null);
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('R503: hoisted InlineAiErrorBanner renders across non-Analyst Hub sub-tabs without duplicating in onboarding, and empty quality sub-tab offers Import .fm Save', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    __resetFeedbackBusForTests();
+    const toasts: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      toasts.push(msg);
+    });
+
+    try {
+      const { container, rerender } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="finances"
+          developerDiagnosticsEnabled
+          onAddMatch={() => {}}
+        />,
+      );
+
+      // Drop an unsupported file onto the workspace while on Finances sub-tab
+      const dropZone = container.querySelector('[data-surface="elevated"]') as HTMLElement;
+      assert.ok(dropZone);
+      const badFile = new harness.window.File(['x'], 'notes.pdf', { type: 'application/pdf' });
+      fireEvent.drop(dropZone, { dataTransfer: { files: [badFile] } });
+
+      const alerts = await screen.findAllByRole('alert');
+      assert.equal(alerts.length, 1);
+      assert.match(alerts[0]?.textContent ?? '', /Unsupported file "notes\.pdf"/);
+      assert.equal(toasts.at(-1)?.tone, 'error');
+
+      // Switching back to Analyst onboarding must still render only a single alert (no duplication)
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          developerDiagnosticsEnabled
+          onAddMatch={() => {}}
+        />,
+      );
+      assert.equal(screen.getAllByRole('alert').length, 1);
+
+      // Dismiss and switch to quality sub-tab -> direct Import .fm Save button exists
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }));
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="quality"
+          developerDiagnosticsEnabled
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const importBtn = await screen.findByRole('button', { name: 'Import .fm Save' });
+      assert.ok(importBtn.className.includes('min-h-[44px]'));
+    } finally {
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
+  });
 });
