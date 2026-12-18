@@ -460,7 +460,7 @@ function normalizeLocaleNumericString(
     if (commaCount > 1) {
       return compact.replace(/,/g, '');
     }
-    if (/^[+-]?[1-9]\d{0,2},\d{3}$/.test(compact)) {
+    if ((mode === 'integer' || mode === 'auto') && /^[+-]?[1-9]\d{0,2},\d{3}$/.test(compact)) {
       return compact.replace(',', '');
     }
     return compact.replace(',', '.');
@@ -570,7 +570,7 @@ export function parseWageToWeekly(
   if (!match) return undefined;
 
   const suffix = (match[2] || '').toLowerCase();
-  const base = toNumber(match[1], suffix ? 'auto' : 'integer');
+  const base = toNumber(match[1], suffix ? 'decimal' : 'integer');
   if (base === undefined || base < 0) return undefined;
 
   const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
@@ -608,7 +608,7 @@ export function parseTransferValueToAmount(raw: string | undefined): number | un
   const parsedAmounts: number[] = [];
   for (const m of tokenMatches.slice(0, 2)) {
     const suffix = (m[2] || '').toLowerCase();
-    const base = toNumber(m[1], suffix ? 'auto' : 'integer');
+    const base = toNumber(m[1], suffix ? 'decimal' : 'integer');
     if (base === undefined || base < 0) continue;
     const multiplier = suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
     parsedAmounts.push(Math.round(base * multiplier));
