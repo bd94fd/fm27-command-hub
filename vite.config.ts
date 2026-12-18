@@ -534,9 +534,10 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:SetPiecesAndTraining|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx|utils[\\/]fmfSetPieceExporter\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:SetPiecesAndTraining|SetPieceImportAuditDrawer|MatchPrepCard|MatchdayCompanionView|PlayVsInstructionsCard|LastMatchTacticBlueprintCard)\.tsx|utils[\\/]fmfSetPieceExporter\.ts)$/.test(
                       moduleId,
-                    )
+                    ) ||
+                    /[\\/]node_modules[\\/]fzstd[\\/]/.test(moduleId)
                   ) {
                     return 'lazy-tactics-subtabs';
                   }

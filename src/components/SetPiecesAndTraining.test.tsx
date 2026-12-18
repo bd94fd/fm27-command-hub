@@ -10,9 +10,12 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
+import { serializeSetPieceRoutineFmf } from '../utils/fmfSetPieceExporter';
+import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
 import type { PlayerRecord } from '../types/fm27';
 
 function makePlayer(
@@ -212,5 +215,91 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Penalties' }));
     assert.ok(screen.getByText(/Penalty Taker Ladder/));
     assert.ok(screen.getAllByText(/Branco van den Boomen/).length >= 1);
+  });
+
+  test('R447: imports a valid FMF v8 routine and renders the slide-over Squad Audit drawer with Match/Gap badges', async () => {
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        saveDate="17/12/2026"
+        upcomingFixtures={[]}
+        clubName="AFC Ajax"
+      />,
+    );
+
+    // Import Routine (.fmf) button is rendered alongside Export All Pack (.fmf)
+    assert.ok(screen.getByRole('button', { name: /Import Routine \(\.fmf\)/i }));
+    assert.ok(screen.getByRole('button', { name: /Export All Pack \(\.fmf\)/i }));
+
+    const fileInput = screen.getByLabelText(
+      /Import FM27 set-piece routine file/i,
+    ) as HTMLInputElement;
+    assert.equal(fileInput.getAttribute('accept'), '.acspr,.dcspr,.afkspr,.dfkspr,.tispr,.fmf');
+
+    const cornerRoutine = buildDynamicSetPieceRoutines(SAMPLE_SQUAD).routines.find(
+      (r) => r.category === 'attacking_corners',
+    );
+    assert.ok(cornerRoutine);
+    const exported = serializeSetPieceRoutineFmf(cornerRoutine, 'AFC Ajax');
+
+    const mockFile = {
+      name: 'near-post-overload.acspr',
+      size: exported.bytes.byteLength,
+      arrayBuffer: async () => exported.bytes.slice().buffer,
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+
+    const dialog = await waitFor(() =>
+      screen.getByRole('dialog', { name: /Imported Routine Audit/i }),
+    );
+
+    assert.ok(dialog.textContent?.includes('near-post-overload.acspr'));
+    assert.ok(dialog.textContent?.includes('FMF v8 · Rev 60'));
+    assert.ok(dialog.textContent?.includes('Attacking Corners'));
+    assert.ok(dialog.textContent?.includes('ATTACK_CORNER_ROUTINE_TYPE_HANDLER'));
+    assert.ok(dialog.textContent?.includes('Slots Matched'));
+    assert.ok(screen.getAllByText('Match').length >= 1);
+
+    // Close drawer via Close Audit button
+    fireEvent.click(screen.getByRole('button', { name: 'Close Audit' }));
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('dialog', { name: /Imported Routine Audit/i }), null);
+    });
+  });
+
+  test('R447: shows a clear inline error state in the audit drawer when an invalid/corrupted FMF file is imported', async () => {
+    render(
+      <SetPiecesAndTraining
+        players={SAMPLE_SQUAD}
+        saveDate="17/12/2026"
+        upcomingFixtures={[]}
+        clubName="AFC Ajax"
+      />,
+    );
+
+    const fileInput = screen.getByLabelText(
+      /Import FM27 set-piece routine file/i,
+    ) as HTMLInputElement;
+    const corrupted = new Uint8Array(64).fill(0xde);
+    const badFile = {
+      name: 'broken-routine.acspr',
+      size: corrupted.byteLength,
+      arrayBuffer: async () => corrupted.buffer,
+    } as unknown as File;
+
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+    await waitFor(() => {
+      assert.ok(screen.getByRole('alert'));
+    });
+
+    assert.ok(screen.getByText('broken-routine.acspr'));
+    assert.ok(screen.getByText(/Unable to decode FMF v8 routine/i));
+    assert.ok(screen.getByText(/magic mismatch/i));
+    assert.ok(screen.getByRole('button', { name: /Choose Another File/i }));
+
+    // Main Set Pieces view remains intact behind the drawer
+    assert.ok(screen.getByRole('button', { name: 'Corners' }));
   });
 });
