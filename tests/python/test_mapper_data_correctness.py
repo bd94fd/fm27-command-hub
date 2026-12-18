@@ -625,5 +625,196 @@ class TestContractClauses01410(unittest.TestCase):
         self.assertEqual(by_label["Sell-On Fee %"]["percentage"], 25)
 
 
+class TestR468CompactDivisionBenchmarks(unittest.TestCase):
+    def tearDown(self) -> None:
+        mapper.step_close()
+
+    def test_compact_benchmarks_parity_with_iter_division_players_fast(self) -> None:
+        """Compact per-club benchmark index must match direct _compute_division_benchmarks medians exactly."""
+        import fm_fmsave_adapter as adapter
+
+        # 10 benchmark attributes in BENCHMARK_ATTR_FIELDS order:
+        # (pace, acceleration, stamina, passing, finishing, tackling, decisions, jumping_reach, reflexes, handling)
+        fake_players = [
+            (101, 0, 4000, (11, 12, 13, 12, 4, 8, 13, 14, 16, 15), "GK"),
+            (101, 1, 8000, (14, 13, 15, 12, 7, 16, 13, 15, 3, 2), "DC"),
+            (102, 2, 12000, (13, 14, 16, 17, 11, 12, 15, 11, 2, 2), "MC"),
+            (102, 3, 16000, (17, 18, 14, 12, 18, 6, 14, 13, 2, 2), "ST"),
+            # Club 999 outside division (must be ignored when filtering div_uids={101, 102})
+            (999, 3, 99000, (20, 20, 20, 20, 20, 20, 20, 20, 20, 20), "ST"),
+        ]
+        compact_index: dict[int, bytearray] = {}
+        direct_iter_rows = []
+        for cid, pg_idx, wage, attrs, pos_code in fake_players:
+            compact_index.setdefault(cid, bytearray()).extend(
+                adapter.COMPACT_BENCHMARK_RECORD_STRUCT.pack(pg_idx, wage, *attrs)
+            )
+            if cid in {101, 102}:
+                direct_iter_rows.append(
+                    SimpleNamespace(
+                        uid=cid * 10 + pg_idx,
+                        club_uid=cid,
+                        natural_positions=[pos_code],
+                        position=pos_code,
+                        contract=SimpleNamespace(wage=wage),
+                        attributes=SimpleNamespace(
+                            pace=attrs[0],
+                            acceleration=attrs[1],
+                            stamina=attrs[2],
+                            passing=attrs[3],
+                            finishing=attrs[4],
+                            tackling=attrs[5],
+                            decisions=attrs[6],
+                            jumping_reach=attrs[7],
+                            reflexes=attrs[8],
+                            handling=attrs[9],
+                        ),
+                    )
+                )
+
+        orig_iter_div = mapper._fmsave_adapter.iter_division_players_fast
+        try:
+            mapper._fmsave_adapter.iter_division_players_fast = lambda _save, _div_uids, **_kw: direct_iter_rows
+            fake_save = SimpleNamespace(clubs=lambda: [])
+            from_compact = mapper._compute_division_benchmarks(
+                fake_save, 101, {101, 102}, "Test League", "club_and_division",
+                compact_index=compact_index,
+            )
+            from_direct = mapper._compute_division_benchmarks(
+                fake_save, 101, {101, 102}, "Test League", "club_and_division",
+                compact_index=None,
+            )
+            self.assertEqual(from_compact, from_direct)
+            self.assertEqual(from_compact["clubCount"], 2)
+            self.assertEqual(from_compact["byPositionGroup"]["GK"]["sampleSize"], 1)
+            self.assertEqual(from_compact["byPositionGroup"]["GK"]["medianWeeklyWage"], 4000)
+            self.assertEqual(from_compact["byPositionGroup"]["FWD"]["medianWeeklyWage"], 16000)
+        finally:
+            mapper._fmsave_adapter.iter_division_players_fast = orig_iter_div
+
+    def test_stage4_step_league_table_uses_compact_index_without_opening_gamedb_and_clears_state(self) -> None:
+        """Deferred Stage 4 benchmarks must not reopen game_db or call player_records when compact index exists."""
+        import fm_fmsave_adapter as adapter
+
+        opened_sections: list[str] = []
+        player_records_calls = 0
+
+        class _GuardCtx:
+            def section(self, name: str):
+                opened_sections.append(name)
+                raise AssertionError(f"game_db should not be opened in Stage 4 (tried {name})")
+
+            def player_records(self):
+                nonlocal player_records_calls
+                player_records_calls += 1
+                raise AssertionError("player_records() should not be called in Stage 4")
+
+        compact_rec_101 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.pack(
+            1, 8000, 14, 13, 15, 14, 12, 11, 16, 15, 7, 13
+        )
+        compact_rec_102 = adapter.COMPACT_BENCHMARK_RECORD_STRUCT.pack(
+            2, 12000, 13, 14, 16, 15, 17, 16, 12, 11, 11, 15
+        )
+        compact_index = {
+            101: bytearray(compact_rec_101),
+            102: bytearray(compact_rec_102),
+        }
+
+        row_101 = SimpleNamespace(
+            club_uid=101,
+            club_name="Club A",
+            team_slot=0,
+            team_id=1010,
+            position=1,
+            played=10,
+            won=7,
+            drawn=2,
+            lost=1,
+            goals_for=20,
+            goals_against=8,
+            goal_difference=12,
+            points=23,
+        )
+        row_102 = SimpleNamespace(
+            club_uid=102,
+            club_name="Club B",
+            team_slot=0,
+            team_id=1020,
+            position=2,
+            played=10,
+            won=6,
+            drawn=2,
+            lost=2,
+            goals_for=18,
+            goals_against=10,
+            goal_difference=8,
+            points=20,
+        )
+        fake_lt = SimpleNamespace(
+            competition_id=50,
+            competition_name="First Division",
+            club_count=2,
+            rows=[row_101, row_102],
+        )
+
+        orig_fast_lt = mapper._extract_club_league_table_and_rules_fast
+        orig_evict_span = mapper._evict_finished_span_phase_cache
+        orig_evict_player = mapper._evict_finished_player_phase_cache
+        evict_player_calls = 0
+        try:
+            mapper._extract_club_league_table_and_rules_fast = lambda _s, _c: (
+                fake_lt,
+                row_101,
+                {},
+            )
+            mapper._evict_finished_span_phase_cache = lambda _s: None
+
+            def _track_evict(_s):
+                nonlocal evict_player_calls
+                evict_player_calls += 1
+
+            mapper._evict_finished_player_phase_cache = _track_evict
+            mapper._STATE.update(
+                {
+                    "save": SimpleNamespace(_context=_GuardCtx(), clubs=lambda: []),
+                    "club_uid": 101,
+                    "club_division_id": 50,
+                    "import_scope": "club_and_division",
+                    "fast_sync": False,
+                    "defer_division_benchmarks": True,
+                    "compact_club_benchmarks": compact_index,
+                    "competition_rules": {},
+                    "division_benchmarks": None,
+                    "comp_name_by_id": {50: "First Division"},
+                    "played_matches": [],
+                    "upcoming_fixtures": [],
+                }
+            )
+
+            mapper.step_league_table()
+
+            self.assertEqual(opened_sections, [])
+            self.assertEqual(player_records_calls, 0)
+            self.assertEqual(evict_player_calls, 0)
+            self.assertIsNone(mapper._STATE.get("compact_club_benchmarks"))
+            self.assertFalse(mapper._STATE.get("defer_division_benchmarks"))
+            bm = mapper._STATE.get("division_benchmarks")
+            self.assertIsNotNone(bm)
+            self.assertEqual(bm["clubCount"], 2)
+            self.assertEqual(bm["byPositionGroup"]["DEF"]["sampleSize"], 1)
+            self.assertEqual(bm["byPositionGroup"]["DEF"]["medianWeeklyWage"], 8000)
+            self.assertEqual(bm["byPositionGroup"]["MID"]["medianWeeklyWage"], 12000)
+            self.assertEqual(bm["competitionName"], "First Division")
+
+            # Verify step_close() also clears compact_club_benchmarks
+            mapper._STATE["compact_club_benchmarks"] = {101: bytearray(compact_rec_101)}
+            mapper.step_close()
+            self.assertIsNone(mapper._STATE.get("compact_club_benchmarks"))
+        finally:
+            mapper._extract_club_league_table_and_rules_fast = orig_fast_lt
+            mapper._evict_finished_span_phase_cache = orig_evict_span
+            mapper._evict_finished_player_phase_cache = orig_evict_player
+
+
 if __name__ == "__main__":
     unittest.main()

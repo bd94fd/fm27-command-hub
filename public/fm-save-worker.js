@@ -68,9 +68,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=75', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=75', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=75', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=76', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=76', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=76', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -221,9 +221,21 @@ function safeUnmount(instance) {
 }
 
 self.onmessage = async (event) => {
-  const { type, file, buffer, fileName, requestId, clubHint, scope, origin, fastSync, layoutBase } =
-    event.data || {};
+  const {
+    type,
+    file,
+    buffer,
+    fileName,
+    requestId,
+    clubHint,
+    scope,
+    origin,
+    fastSync,
+    layoutBase,
+    includeDeepForensics,
+  } = event.data || {};
   const useFastSync = Boolean(fastSync);
+  const useDeepForensics = Boolean(includeDeepForensics);
   const reply = (payload) => self.postMessage({ ...payload, requestId });
 
   if (type === 'warmup') {
@@ -597,6 +609,19 @@ self.onmessage = async (event) => {
         await yieldTick();
         mapperModule.step_4_3_season_history(false);
       }
+
+      activeStep = 'Scanning archive metadata';
+      reply({
+        type: 'stage',
+        stage: 'parse',
+        stageCode: 'binary_forensics',
+        step: 'Step 4 of 4 · Finishing save metadata',
+        elapsedSec: elapsedSec(),
+        label: `Finishing save metadata (${elapsedSec()}s)…`,
+        technicalDetail: `Stage 4/4: step_4_5_binary_forensics (deep=${useDeepForensics}) (${elapsedSec()}s)`,
+      });
+      await yieldTick();
+      mapperModule.step_4_5_binary_forensics(useDeepForensics);
 
       const parsed = attachRuntimeMeta(JSON.parse(mapperModule.step_finalize()));
 

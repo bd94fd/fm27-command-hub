@@ -207,6 +207,8 @@ export interface DecodeFmSaveOptions {
   clubHint?: string;
   scope?: FmImportScope;
   fastSync?: boolean;
+  /** Opt-in deep forensics scan (50-pass squad UID sweep on large humans sections for Calibration Lab) */
+  includeDeepForensics?: boolean;
   /** Optional remembered layout base hint ('27.0' | '27.1' | '27.2') for fast server decode routing */
   layoutBase?: '27.0' | '27.1' | '27.2';
   /** Internal/testing override: skip server probe and go straight to browser Pyodide */
@@ -1473,6 +1475,7 @@ export function decodeFmSaveInBrowserWorker(
     clubHint?: string;
     scope?: FmImportScope;
     fastSync?: boolean;
+    includeDeepForensics?: boolean;
     layoutBase?: '27.0' | '27.1' | '27.2';
     onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
     benchmarkId?: string;
@@ -1494,6 +1497,7 @@ export function decodeFmSaveInBrowserWorker(
   const clubHint = options.clubHint || '';
   const scope: FmImportScope = options.scope || 'managed_club_only';
   const fastSync = Boolean(options.fastSync);
+  const includeDeepForensics = Boolean(options.includeDeepForensics);
   const layoutBase = options.layoutBase;
   const usesCustomWorker = typeof options.workerFactory === 'function';
   const getNow = options.now ?? Date.now;
@@ -1741,6 +1745,7 @@ export function decodeFmSaveInBrowserWorker(
       clubHint,
       scope,
       fastSync,
+      includeDeepForensics,
       layoutBase,
     });
   });
@@ -1779,6 +1784,7 @@ export async function decodeFmSaveWithServerFirst(
         clubHint?: string;
         scope?: FmImportScope;
         fastSync?: boolean;
+        includeDeepForensics?: boolean;
         layoutBase?: '27.0' | '27.1' | '27.2';
         onCheckpoint?: (checkpoint: { stage: string; payload: DecodedFmSavePayload }) => void;
         benchmarkId?: string;
@@ -1895,6 +1901,7 @@ export async function decodeFmSaveWithServerFirst(
     clubHint,
     scope,
     fastSync: fallbackFastSync,
+    includeDeepForensics: options.includeDeepForensics,
     layoutBase: options.layoutBase,
     onCheckpoint: options.onCheckpoint,
     benchmarkId: options.benchmarkId,

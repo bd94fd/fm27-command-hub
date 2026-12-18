@@ -555,22 +555,26 @@ test('R228: decodeFmSaveWithServerFirst posts directly to /decode-save/init with
 
 test('R302: decodeFmSaveWithServerFirst forwards options.layoutBase to browserFallback', async () => {
   let receivedLayoutBase: '27.0' | '27.1' | '27.2' | undefined;
+  let receivedIncludeDeepForensics: boolean | undefined;
   const result = await decodeFmSaveWithServerFirst(
     makeValidFmBlob(10),
     undefined,
     {
       forceBrowserWorker: true,
       layoutBase: '27.1',
+      includeDeepForensics: true,
     },
     {
       browserFallback: async (_file, _onProgress, opts) => {
         receivedLayoutBase = opts.layoutBase;
+        receivedIncludeDeepForensics = opts.includeDeepForensics;
         return makeDecodedPayload('Layout Override Club');
       },
     },
   );
 
   assert.equal(receivedLayoutBase, '27.1');
+  assert.equal(receivedIncludeDeepForensics, true);
   assert.equal(result.meta.clubName, 'Layout Override Club');
 });
 

@@ -725,6 +725,263 @@ class TestExpiringMarketScan(unittest.TestCase):
         self.assertEqual(sum(1 for t in bounded if t["marketCohort"] == "release_clause"), 108)
         self.assertEqual(sum(1 for t in bounded if t["marketCohort"] == "surplus_pool"), 108)
 
+    def test_r468_shared_contract_index_coalesces_scans_reuses_pindex_and_evicts_cleanly(self) -> None:
+        """Shared contract index scans game_db once across players, staff, and market, batches monotonic_fn, and evicts."""
+        clock = date(2027, 1, 15)
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(2048)
+        rec_offsets = [64, 192, 320, 448]
+        team_off = 8
+        # pos 0 (uid 601, pindex 0): expiring external player (team 7001)
+        # pos 1 (uid 602, pindex 1): own-club player (team 1001)
+        # pos 2 (uid 603, pindex 2): loan-in candidate (team 7002, contract team_id=1001)
+        # pos 3 (uid 604, pindex 3): free agent (team 0)
+        struct.pack_into("<I", buf, rec_offsets[0] + team_off, 7001)
+        struct.pack_into("<I", buf, rec_offsets[1] + team_off, 1001)
+        struct.pack_into("<I", buf, rec_offsets[2] + team_off, 7002)
+        struct.pack_into("<I", buf, rec_offsets[3] + team_off, 0)
+
+        def _write_contract(chain_off: int, pindex: int, team_id: int, wage: int, end_dt: date) -> None:
+            tail_off = chain_off - 32
+            buf[tail_off + 0] = 0xAA
+            struct.pack_into("<I", buf, tail_off + 1, 0x11223344)
+            buf[tail_off + 5] = 0
+            buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(end_dt)
+            buf[chain_off : chain_off + 4] = tag
+            struct.pack_into("<I", buf, chain_off + 4, pindex + 1)
+            struct.pack_into("<I", buf, chain_off + 8, team_id)
+            struct.pack_into("<I", buf, chain_off + 12, wage)
+
+        _write_contract(120, 0, 7001, 20_000, date(2027, 6, 30))
+        _write_contract(248, 1, 1001, 15_000, date(2028, 6, 30))
+        _write_contract(376, 2, 1001, 18_000, date(2027, 6, 30))
+
+        # Count raw tag scans via re.compile(re.escape(tag)).finditer(...)
+        import re as _re
+        find_calls = {"count": 0}
+        orig_compile = _re.compile
+        tag_pattern = _re.escape(tag)
+
+        class _CountingPattern:
+            def __init__(self, real_pat):
+                self._real = real_pat
+
+            def finditer(self, *args, **kwargs):
+                find_calls["count"] += 1
+                return self._real.finditer(*args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._real, name)
+
+        def _counting_compile(pattern, *args, **kwargs):
+            compiled = orig_compile(pattern, *args, **kwargs)
+            if pattern == tag_pattern:
+                return _CountingPattern(compiled)
+            return compiled
+
+        tracked_db = bytes(buf)
+        pindex_map = {0: 0, 1: 1, 2: 2, 3: 3}
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=[0, 1, 2, 3],
+            position_by_pindex=pindex_map,
+            uids=[601, 602, 603, 604],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            wage_max=5_000_000,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+        decoded_by_off = {
+            rec_offsets[0]: _make_player_obj(601, "Expiring Target", club_uid=70, team_id=7001, wage=20_000, contract_end=date(2027, 6, 30)),
+            rec_offsets[1]: _make_player_obj(602, "Club Starter", club_uid=10, team_id=1001, wage=15_000, contract_end=date(2028, 6, 30)),
+            rec_offsets[2]: _make_player_obj(603, "Loan Target", club_uid=10, team_id=7002, wage=18_000, contract_end=date(2027, 6, 30)),
+            rec_offsets[3]: _make_player_obj(604, "Free Agent", is_free_agent=True),
+        }
+        our_club = types.SimpleNamespace(
+            uid=10,
+            division_uid=500,
+            reputation=6500,
+            teams=[types.SimpleNamespace(team_id=1001, is_first_team=True)],
+        )
+
+        class _FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                return decoded_by_off[off], None
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                game_date=clock,
+                section_schemas={"game_db": None},
+                build="27.2.0+2531741",
+                file_name="test.fm",
+            )
+
+            @contextmanager
+            def section(self, _name):
+                yield tracked_db
+
+            def club_index(self):
+                return types.SimpleNamespace(
+                    club_by_uid={10: our_club},
+                    team_to_club={1001: our_club},
+                )
+
+            def player_records(self):
+                return pr
+
+            def name_pools(self):
+                return None
+
+        fake_save = types.SimpleNamespace(_context=_FakeCtx())
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = object
+        fake_layouts_mod.PersonBlockLayout = object
+        fake_layouts_mod.StaffContractLayout = object
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(layout=contract_layout)
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: _FakeDecoder()
+
+        with (
+            mock.patch.dict(
+                sys.modules,
+                {
+                    "fmsave._layouts": fake_layouts_mod,
+                    "fmsave._save": fake_save_mod,
+                    "fmsave.readers.player_scan": fake_pscan_mod,
+                    "fmsave.readers.players": fake_players_mod,
+                },
+            ),
+            mock.patch.object(_re, "compile", side_effect=_counting_compile),
+        ):
+            # 1. Verify _resolve_pindex_to_pos reuses position_by_pindex directly (identity check)
+            self.assertIs(adapter._resolve_pindex_to_pos(pr, frozenset()), pindex_map)
+
+            # 2. Full Sync shared state: build_shared_contract_index scans once, market scan consumes it with 0 extra scans
+            shared_state: dict[str, object] = {
+                "club_team_ids": {1001},
+                "club_reputation": 6500,
+                "fast_sync": False,
+                "game_db_buf": tracked_db,
+            }
+            shared_idx = adapter.build_shared_contract_index(
+                tracked_db,
+                club_uid=10,
+                club_team_ids={1001},
+                club_index=fake_save._context.club_index(),
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=clock,
+                state=shared_state,
+                fast_sync=False,
+            )
+            self.assertIsNotNone(shared_idx)
+            self.assertIs(shared_state.get("shared_contract_index"), shared_idx)
+            self.assertTrue(shared_idx["has_market_scan"])
+            self.assertIn(248, shared_idx["club_loan_tag_offsets"])
+            self.assertIn(376, shared_idx["club_loan_tag_offsets"])
+            finds_after_index = find_calls["count"]
+            self.assertGreater(finds_after_index, 0)
+
+            monotonic_calls = {"count": 0}
+
+            def _counting_monotonic() -> float:
+                monotonic_calls["count"] += 1
+                return 100.0
+
+            market_shared = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state=shared_state,
+                squad_uids={602, 603},
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=360,
+                monotonic_fn=_counting_monotonic,
+            )
+            # Zero additional tag scans during market scan when shared_contract_index is populated!
+            self.assertEqual(find_calls["count"], finds_after_index)
+            # Batched monotonic check: t0 + at most 1 check per 256 items
+            self.assertLessEqual(monotonic_calls["count"], 4)
+
+            # 3. Standalone fallback (empty state without prebuilt index) yields identical market results
+            market_standalone = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state={"club_team_ids": {1001}, "club_reputation": 6500},
+                squad_uids={602, 603},
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=360,
+            )
+            self.assertEqual([t["uid"] for t in market_shared], [t["uid"] for t in market_standalone])
+            self.assertEqual([t["uid"] for t in market_shared], [604, 601])
+
+            # 4. Fast Sync skips collecting expiring market candidates
+            fast_state: dict[str, object] = {
+                "club_team_ids": {1001},
+                "fast_sync": True,
+                "game_db_buf": tracked_db,
+            }
+            idx_fast = adapter.build_shared_contract_index(
+                tracked_db,
+                club_uid=10,
+                club_team_ids={1001},
+                club_index=fake_save._context.club_index(),
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=clock,
+                state=fast_state,
+                fast_sync=True,
+            )
+            self.assertIsNotNone(idx_fast)
+            self.assertFalse(idx_fast["has_market_scan"])
+            self.assertEqual(idx_fast["market_expiring"], {})
+            self.assertEqual(idx_fast["market_non_expiring"], {})
+
+            # 5. Eviction in step_3_4_market_scan_and_release_gamedb() and step_close()
+            mapper.step_close()
+            mapper._STATE["save"] = types.SimpleNamespace(shortlist=lambda: [], market_scan_candidates=lambda: [])
+            mapper._STATE["club_uid"] = 10
+            mapper._STATE["game_date"] = clock
+            mapper._STATE["club_team_ids"] = {1001}
+            mapper._STATE["shared_contract_index"] = idx_fast
+            mapper.step_3_4_market_scan_and_release_gamedb(fast_sync=True)
+            self.assertIsNone(mapper._STATE.get("shared_contract_index"))
+
+            mapper._STATE["shared_contract_index"] = idx_fast
+            mapper.step_close()
+            self.assertIsNone(mapper._STATE.get("shared_contract_index"))
+
 
 if __name__ == "__main__":
     unittest.main()
