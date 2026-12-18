@@ -22,12 +22,8 @@ import { buildTacticsReportData } from '../utils/pitchTacticHelpers';
 import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
 import { buildShareableShortlistOptions } from '../utils/shortlistShareBuilder';
 import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAwards';
-import {
-  listChronicleChapters,
-  listSaveHistoryPoints,
-  type ChronicleChapter,
-  type SaveHistoryPoint,
-} from '../services/saveCache';
+import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
+import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import { enrichChronicleChapters } from '../utils/saveChronicle';
 import {
   buildChronicleExportFilename,
@@ -137,6 +133,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   onToast,
 }) => {
   const { currencySymbol } = useCurrency();
+  const chronicleStorage = useChronicleStorage();
   const [kind, setKind] = useState<ReportKind>(initialKind);
   const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
@@ -165,18 +162,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       });
     }
     if (kind === 'save_chronicle') {
-      void Promise.all([listChronicleChapters(clubName), listSaveHistoryPoints()]).then(
-        ([loadedChapters, loadedSnapshots]) => {
-          if (cancelled) return;
-          setChronicleChapters(loadedChapters);
-          setChronicleSnapshots(loadedSnapshots);
-        },
-      );
+      void Promise.all([
+        chronicleStorage.listChapters(clubName),
+        chronicleStorage.listHistoryPoints(),
+      ]).then(([loadedChapters, loadedSnapshots]) => {
+        if (cancelled) return;
+        setChronicleChapters(loadedChapters);
+        setChronicleSnapshots(loadedSnapshots);
+      });
     }
     return () => {
       cancelled = true;
     };
-  }, [isOpen, kind, clubName, seasonRecapBuilder]);
+  }, [isOpen, kind, clubName, seasonRecapBuilder, chronicleStorage]);
 
   const resolvedInputCurrency = useMemo(
     () =>

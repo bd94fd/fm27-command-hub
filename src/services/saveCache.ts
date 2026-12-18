@@ -714,8 +714,9 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
 }
 
 /**
- * Clears BOTH cached decoded save payloads (including cached AI Journey Briefings)
- * and all stored SaveHistoryPoint snapshots from IndexedDB.
+ * Clears cached decoded save payloads (including cached AI Journey Briefings),
+ * all stored SaveHistoryPoint snapshots, and all Save Chronicle chapters from
+ * IndexedDB in a single readwrite transaction.
  */
 export async function clearAllSaveCache(): Promise<boolean> {
   const db = await openSaveCacheDb();
@@ -733,9 +734,16 @@ export async function clearAllSaveCache(): Promise<boolean> {
       resolve(ok);
     };
     try {
-      const tx = db.transaction([SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE], 'readwrite');
+      const includeChronicle = hasChronicleStore(db);
+      const storeNames = includeChronicle
+        ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
+        : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
+      const tx = db.transaction(storeNames, 'readwrite');
       tx.objectStore(SAVE_CACHE_STORE).clear();
       tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
+      if (includeChronicle) {
+        tx.objectStore(CHRONICLE_CHAPTERS_STORE).clear();
+      }
       tx.oncomplete = () => finish(true);
       tx.onerror = () => finish(false);
       tx.onabort = () => finish(false);
@@ -1035,6 +1043,203 @@ export async function deleteChronicleChapter(id: string): Promise<boolean> {
       finish(false);
     }
   });
+}
+
+function sortAllChronicleChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
+  return [...chapters].sort((a, b) => {
+    const scopeCmp = a.clubScope.localeCompare(b.clubScope);
+    if (scopeCmp !== 0) return scopeCmp;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
+async function listAllChronicleChaptersFromDb(db: IDBDatabase): Promise<ChronicleChapter[]> {
+  if (!hasChronicleStore(db)) return [];
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (items: ChronicleChapter[]) => {
+      if (settled) return;
+      settled = true;
+      resolve(sortAllChronicleChapters(items));
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
+      const req = tx.objectStore(CHRONICLE_CHAPTERS_STORE).getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
+        finish(rows.filter((row) => row && typeof row.id === 'string' && row.id.trim().length > 0));
+      };
+      req.onerror = () => finish([]);
+      tx.onabort = () => finish([]);
+    } catch {
+      finish([]);
+    }
+  });
+}
+
+async function replaceChronicleChaptersOnce(
+  db: IDBDatabase,
+  chapters: ReadonlyArray<ChronicleChapter>,
+): Promise<{ ok: boolean; quotaExceeded: boolean }> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean, quotaExceeded: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok, quotaExceeded });
+    };
+    try {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      store.clear();
+      for (const chapter of chapters) {
+        const normalized: ChronicleChapter = {
+          ...chapter,
+          clubScope: normalizeChronicleClubScope(chapter.clubScope),
+          updatedAt: chapter.updatedAt || new Date().toISOString(),
+        };
+        store.put(normalized, normalized.id);
+      }
+      tx.oncomplete = () => finish(true, false);
+      tx.onerror = () => finish(false, isQuotaError(tx.error));
+      tx.onabort = () => finish(false, isQuotaError(tx.error));
+    } catch (err) {
+      finish(false, isQuotaError(err));
+    }
+  });
+}
+
+async function replaceChronicleChaptersInDb(
+  db: IDBDatabase,
+  chapters: ReadonlyArray<ChronicleChapter>,
+  priorChapters: ReadonlyArray<ChronicleChapter>,
+): Promise<boolean> {
+  const first = await replaceChronicleChaptersOnce(db, chapters);
+  if (first.ok) return true;
+  if (first.quotaExceeded) {
+    const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
+    if (evicted > 0) {
+      const retry = await replaceChronicleChaptersOnce(db, chapters);
+      if (retry.ok) return true;
+    }
+  }
+  if (priorChapters.length > 0) {
+    const remaining = await listAllChronicleChaptersFromDb(db);
+    if (remaining.length === 0) {
+      await replaceChronicleChaptersOnce(db, priorChapters);
+    }
+  }
+  return false;
+}
+
+/**
+ * Lists all stored Save Chronicle chapters across all club scopes, sorted
+ * deterministically by clubScope, sortOrder, and createdAt.
+ */
+export async function listAllChronicleChapters(): Promise<ChronicleChapter[]> {
+  const db = await openSaveCacheDb();
+  if (!db) return [];
+  try {
+    return await listAllChronicleChaptersFromDb(db);
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
+/**
+ * Replaces all stored Save Chronicle chapters inside a single IndexedDB
+ * readwrite transaction (clearing existing entries first, even when `chapters`
+ * is empty, with automatic 1-shot QuotaExceededError eviction of cached saves
+ * and prior-state rollback on failure).
+ */
+export async function replaceChronicleChapters(
+  chapters: ReadonlyArray<ChronicleChapter>,
+): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db) return false;
+  try {
+    if (!hasChronicleStore(db)) return false;
+    const priorChapters = await listAllChronicleChaptersFromDb(db);
+    return await replaceChronicleChaptersInDb(db, chapters, priorChapters);
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+  }
+}
+
+/**
+ * Atomically replaces both `snapshot_history` and `chronicle_chapters` inside a
+ * single `openSaveCacheDb()` lifecycle, rolling back both stores if either
+ * write fails. Used by `commitFmStateBackup` to preserve single-DB-open backup
+ * restores with cross-store rollback safety.
+ */
+export async function replaceSaveHistoryAndChronicleChapters(
+  points: ReadonlyArray<SaveHistoryPoint>,
+  chapters: ReadonlyArray<ChronicleChapter>,
+): Promise<boolean> {
+  const db = await openSaveCacheDb();
+  if (!db) {
+    return points.length === 0 && chapters.length === 0;
+  }
+  try {
+    const priorPoints = await listSaveHistoryPointsFromDb(db);
+    const chronicleStoreAvailable = hasChronicleStore(db);
+    const priorChapters = chronicleStoreAvailable ? await listAllChronicleChaptersFromDb(db) : [];
+
+    const historyWriteRequired = points.length > 0 || priorPoints.length > 0;
+    const chronicleWriteRequired = chapters.length > 0 || priorChapters.length > 0;
+
+    if (chronicleWriteRequired && !chronicleStoreAvailable) {
+      return chapters.length === 0;
+    }
+
+    if (historyWriteRequired) {
+      const firstHistory = await replaceSaveHistoryPointsOnce(db, points);
+      let historyOk = firstHistory.ok;
+      if (!historyOk && firstHistory.quotaExceeded) {
+        const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
+        if (evicted > 0) {
+          const retry = await replaceSaveHistoryPointsOnce(db, points);
+          historyOk = retry.ok;
+        }
+      }
+      if (!historyOk) {
+        if (priorPoints.length > 0) {
+          const remaining = await listSaveHistoryPointsFromDb(db);
+          if (remaining.length === 0) {
+            await replaceSaveHistoryPointsOnce(db, priorPoints);
+          }
+        }
+        return false;
+      }
+    }
+
+    if (chronicleWriteRequired) {
+      const chronicleOk = await replaceChronicleChaptersInDb(db, chapters, priorChapters);
+      if (!chronicleOk) {
+        if (historyWriteRequired) {
+          await replaceSaveHistoryPointsOnce(db, priorPoints);
+        }
+        return false;
+      }
+    }
+
+    return true;
+  } finally {
+    try {
+      db.close();
+    } catch {
+      // ignore close errors
+    }
+  }
 }
 
 export async function clearChronicleChapters(clubName?: string): Promise<boolean> {

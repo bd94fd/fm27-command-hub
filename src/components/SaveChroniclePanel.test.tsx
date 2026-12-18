@@ -18,11 +18,13 @@ import {
   CHRONICLE_CHAPTERS_CLUB_INDEX,
   CHRONICLE_CHAPTERS_STORE,
   createSaveHistoryPoint,
+  listAllChronicleChapters,
   SAVE_CACHE_STORE,
   SNAPSHOT_HISTORY_STORE,
   type ChronicleChapter,
   type SaveHistoryPoint,
 } from '../services/saveCache';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
@@ -355,6 +357,126 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     await waitFor(() => {
       assert.ok(toasts.some((t) => /Season Recap HTML saved/i.test(t)));
       assert.ok(toasts.some((t) => /Save Chronicle Markdown saved/i.test(t)));
+    });
+  });
+
+  test('R424: Demo Mode isolates SaveChroniclePanel and ShareReportModal in memory, never writes IndexedDB, and clears on sessionResetNonce change', async () => {
+    const realChapter: ChronicleChapter = {
+      id: 'real-idb-ch-1',
+      clubScope: 'ajax',
+      title: 'Real IndexedDB Chapter',
+      kicker: '2026/27',
+      pullQuote: 'Real club quote',
+      body: 'Real club story',
+      startDate: '01/08/2026',
+      endDate: '18/05/2027',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2027-05-18T10:00:00.000Z',
+    };
+    restoreDb = installInMemoryChronicleDb([realChapter], []);
+
+    const { rerender } = render(
+      <WorkspaceSessionProvider isDemoMode clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="demo-1"
+        />
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          staff={[]}
+          matches={[makeMatch()]}
+          initialKind="save_chronicle"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Demo Mode starts empty and never exposes real IndexedDB chapters
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Start First Chapter/i));
+    });
+    assert.equal(screen.queryByText('Real IndexedDB Chapter'), null);
+
+    // Create two demo chapters, edit title, reorder, and delete one
+    fireEvent.click(screen.getByText(/Start First Chapter/i));
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText(/^Title$/i));
+    });
+    const titleInput = screen.getByLabelText(/^Title$/i) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: 'Demo First Era' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Chapter/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText('Demo First Era'));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Add Chapter/i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText(/2 Chapters/i));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Move .* up/i }));
+
+    // Re-open ShareReportModal in same Demo Mode session to confirm it reads in-memory demo chapters
+    rerender(
+      <WorkspaceSessionProvider isDemoMode clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="demo-1"
+        />
+        <ShareReportModal
+          isOpen
+          onClose={() => {}}
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          staff={[]}
+          matches={[makeMatch()]}
+          initialKind="save_chronicle"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/2 chapters/i));
+    });
+
+    // Delete one demo chapter
+    fireEvent.click(screen.getByRole('button', { name: /Delete /i }));
+    await waitFor(() => {
+      assert.ok(screen.getByText(/1 Chapter/i));
+    });
+
+    // IndexedDB must still contain ONLY the untouched real chapter
+    const idbChapters = await listAllChronicleChapters();
+    assert.deepEqual(
+      idbChapters.map((c) => c.id),
+      ['real-idb-ch-1'],
+    );
+
+    // Changing sessionResetNonce clears Demo Mode chapters cleanly
+    rerender(
+      <WorkspaceSessionProvider isDemoMode clubKey="club:ajax" sessionResetNonce={2}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="demo-2"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Start First Chapter/i));
     });
   });
 });

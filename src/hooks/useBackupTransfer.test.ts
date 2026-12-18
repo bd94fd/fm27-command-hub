@@ -1421,3 +1421,113 @@ test('R381: empty in-memory snapshot falls back to stored JSON and derives filen
   assert.equal(resolveBackupSaveDate('not-json', '11/08/2027'), '11/08/2027');
   assert.equal(resolveBackupSaveDate('{"saveDate":"  "}', '11/08/2027'), '11/08/2027');
 });
+
+test('R424: runBackupExport includes Chronicle chapters and stagePendingBackupRestore populates current and incoming chapter counts', async () => {
+  const downloads: Array<{ json: string; fileName: string }> = [];
+  const sampleChapter = {
+    id: 'ch-r424-1',
+    clubScope: 'ajax',
+    title: 'Title Charge',
+    kicker: '2026/27',
+    pullQuote: 'Unbeaten away.',
+    body: 'Won 12 straight.',
+    startDate: '01/08/2026',
+    endDate: '18/05/2027',
+    sortOrder: 0,
+    createdAt: '2026-08-01T10:00:00.000Z',
+    updatedAt: '2027-05-18T10:00:00.000Z',
+  };
+  const activeSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    clubName: 'Ajax',
+    saveDate: '18/05/2027',
+    players: [
+      {
+        id: 'p1',
+        number: 9,
+        name: 'Brian Brobbey',
+        age: 24,
+        position: 'STC',
+        ability: 4,
+        potential: 4.5,
+        wagePw: 32_000,
+        expires: '30/06/2029',
+        marketValue: 28_000_000,
+        nation: 'Netherlands',
+        personality: 'Resolute',
+        status: 'Starter',
+        ipRole: 'AF',
+        oopRole: 'PF',
+        condition: 95,
+        morale: 'Superb',
+        apps: '30',
+        minutes: 2500,
+        goals: 24,
+        xG: 19.2,
+        xGPer90: 0.69,
+        assists: 5,
+        xA: 3.1,
+        xAPer90: 0.11,
+        drbPer90: 1.5,
+        prPassesPer90: 1.8,
+        hdrPct: 62,
+        intPer90: 0.2,
+        tckPct: 45,
+        rating: 7.52,
+        notes: '',
+        attributes: {},
+      },
+    ],
+  };
+
+  const exportedOk = await runBackupExport(activeSnapshot, () => {}, {
+    loadSaveHistory: async () => [],
+    loadChronicleChapters: async () => [sampleChapter],
+    loadTrackedTargets: () => [],
+    loadCompanionStores: () => ({}),
+    downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+  });
+  assert.equal(exportedOk, true);
+  assert.equal(downloads.length, 1);
+  const exportedPayload = JSON.parse(downloads[0].json) as {
+    chronicleChapters?: Array<{ id: string; title: string }>;
+  };
+  assert.equal(exportedPayload.chronicleChapters?.length, 1);
+  assert.equal(exportedPayload.chronicleChapters?.[0]?.title, 'Title Charge');
+
+  const pending = await stagePendingBackupRestore(
+    {
+      state: {
+        version: 1,
+        lastSyncedAt: '2027-05-18T12:00:00.000Z',
+        ...activeSnapshot,
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+      chronicleChapters: [sampleChapter, { ...sampleChapter, id: 'ch-r424-2', sortOrder: 1 }],
+    },
+    activeSnapshot,
+    { clubName: 'Ajax', trackedTargetsCount: 0 },
+    {
+      listSaveHistoryPoints: async () => [],
+      listAllChronicleChapters: async () => [sampleChapter],
+      readCurrentCompanionStoresSummary: () => ({
+        transferPlanMoves: 0,
+        contractDecisions: 0,
+        customPlaybooks: 0,
+        hasCustomDna: false,
+        analystChatTurns: 0,
+        agentQuotes: 0,
+        progressionSnapshots: 0,
+        matchdayChecklists: 0,
+        shortlistFilterPresets: 0,
+        importedScoutingTargets: 0,
+        mentoringPlans: 0,
+      }),
+      summarizeCompanionStores: () => undefined,
+    },
+  );
+
+  assert.equal(pending.currentSummary.chronicleChaptersCount, 1);
+  assert.equal(pending.incomingSummary.chronicleChaptersCount, 2);
+});
