@@ -609,6 +609,7 @@ export function clearAllCompanionStores(
 export function replaceCompanionStores(
   stores: CompanionStoresBackup | undefined,
   storage: StorageLike | null = resolveBrowserStorage(),
+  options?: { silentCrossTab?: boolean },
 ): boolean {
   if (!storage) return false;
   const previous = new Map<string, string | null>();
@@ -629,8 +630,10 @@ export function replaceCompanionStores(
         storage.removeItem(entry.storageKey);
       }
     }
-    for (const entry of COMPANION_STORE_REGISTRY) {
-      publishCrossTabUpdate(entry.id);
+    if (!options?.silentCrossTab) {
+      for (const entry of COMPANION_STORE_REGISTRY) {
+        publishCrossTabUpdate(entry.id);
+      }
     }
     return true;
   } catch (err) {

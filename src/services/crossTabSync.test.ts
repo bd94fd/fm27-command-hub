@@ -29,6 +29,7 @@ import {
   type SaveRevisionConflict,
 } from './fmStorage.ts';
 import { COMPANION_STORE_REGISTRY, replaceCompanionStores } from './companionStores.ts';
+import { commitFmStateBackup } from './fmBackup.ts';
 import { loadPlanMoves, savePlanMoves } from './transferPlan.ts';
 import { readContractPlan, writeContractDecision } from './contractPlan.ts';
 import { loadClubChatHistory, saveClubChatHistory } from './chatStorage.ts';
@@ -1354,6 +1355,243 @@ test('R423: Demo Mode stays isolated from cross-tab clear broadcasts', async () 
     assert.equal(conflictCalls, 0, 'Demo Mode must not raise conflicts on cross-tab clear');
   } finally {
     harness.unmount();
+    env.restore();
+  }
+});
+
+test('R427: failed backup restore emits zero forward BroadcastChannel messages and publishes rollback invalidations that converge peer tabs within 100ms', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // Seed Club Alpha across campaign, trackedTargets, and a companion store
+    assert.equal(
+      await savePersistedFmState(
+        makeSnapshot({ activeShape: '4-3-3 DM Wide', nextFixture: 'vs Alpha' }),
+      ),
+      true,
+    );
+    assert.equal(saveTrackedScoutTargets([{ uid: 1, name: 'Alpha Target' } as never]), true);
+    assert.equal(
+      replaceCompanionStores({
+        clubDnaWeights: {
+          physicalIntensity: 40,
+          technicalSecurity: 30,
+          tacticalDiscipline: 20,
+          aerialDominance: 10,
+        },
+      }),
+      true,
+    );
+
+    // Default callers without silentCrossTab must still broadcast
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(
+      env.bcHub.postedMessages.length >= 2 + COMPANION_STORE_REGISTRY.length,
+      'default writers must preserve BroadcastChannel notifications when silentCrossTab is omitted',
+    );
+
+    // Mount a clean peer tab synced to Club Alpha (rev 1)
+    let peerSnapshot = makeSnapshot({ activeShape: '4-3-3 DM Wide', nextFixture: 'vs Alpha' });
+    const peerExternalSyncs: ExternalSyncInfo[] = [];
+    const peerCompanionHits: string[] = [];
+    const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
+      peerCompanionHits.push('clubDnaWeights');
+    });
+    const unsubTracked = subscribeCrossTabStore('trackedTargets', () => {
+      peerCompanionHits.push('trackedTargets');
+    });
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        peerSnapshot = makeSnapshot({
+          activeShape: saved.activeShape,
+          nextFixture: saved.nextFixture,
+        });
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalSync: (info: ExternalSyncInfo) => peerExternalSyncs.push(info),
+    };
+    harness.renderHook({ ...handlers, snapshot: peerSnapshot });
+    harness.renderHook({ ...handlers, snapshot: peerSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Clear posted messages and intercept companion store write to fail mid-restore
+    env.bcHub.postedMessages.length = 0;
+    const mockStorage = env.mockWindow.localStorage as Storage;
+    const baseSetItem = mockStorage.setItem;
+    let postedDuringForwardWrites = -1;
+    let failCompanionWrite = true;
+    mockStorage.setItem = (key: string, val: string) => {
+      if (failCompanionWrite && key === 'fm27_club_dna_weights_v3') {
+        // Capture how many BroadcastChannel messages were posted BEFORE the failure
+        postedDuringForwardWrites = env.bcHub.postedMessages.length;
+        failCompanionWrite = false;
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      baseSetItem(key, val);
+    };
+
+    const result = await commitFmStateBackup({
+      state: {
+        ...makeSnapshot({ activeShape: '3-4-2-1', nextFixture: 'vs Beta Rejected' }),
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2026-12-17T12:00:00.000Z',
+      },
+      trackedScoutTargets: [{ uid: 2, name: 'Beta Target' } as never],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {
+        clubDnaWeights: {
+          physicalIntensity: 10,
+          technicalSecurity: 10,
+          tacticalDiscipline: 40,
+          aerialDominance: 40,
+        },
+      },
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'storage_write_failed');
+    assert.equal(
+      postedDuringForwardWrites,
+      0,
+      'failed restore must emit zero forward BroadcastChannel messages before failure',
+    );
+
+    // Rollback invalidations must be emitted for campaign, trackedTargets, and all 14 companion stores
+    const posted = env.bcHub.postedMessages as CrossTabSyncMessage[];
+    const postedIds = new Set(posted.map((m) => m.storeId));
+    assert.equal(postedIds.has('campaign'), true);
+    assert.equal(postedIds.has('trackedTargets'), true);
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(postedIds.has(entry.id), true, `rollback must invalidate ${entry.id}`);
+    }
+    const campaignRollbackMsg = posted.find((m) => m.storeId === 'campaign');
+    assert.ok(campaignRollbackMsg);
+    assert.ok(
+      campaignRollbackMsg.revision >= 3,
+      'rollback campaign invalidation must carry a fresh revision higher than the attempted write',
+    );
+
+    // Simulate a peer tab that observed Club Beta mid-flight (rev 2), then receives the rollback
+    // BroadcastChannel messages from the restoring tab within the 100ms window
+    const midFlightBeta: FmHubPersistedState = {
+      ...makeSnapshot({ activeShape: '3-4-2-1', nextFixture: 'vs Beta Rejected' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-17T12:00:00.000Z',
+      syncRevision: 2,
+    };
+    const alphaRaw = env.localMap.get(FM27_STORAGE_KEY)!;
+    const alphaIdb = env.idbStore.get(FM27_STORAGE_KEY);
+    // Briefly simulate peer reading mid-flight Beta at rev 2
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(midFlightBeta));
+    env.idbStore.set(FM27_STORAGE_KEY, midFlightBeta);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 2,
+      sourceTabId: 'tab-restorer',
+      syncedAt: midFlightBeta.lastSyncedAt,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Beta Rejected');
+
+    // Now restore storage to rolled-back Alpha and deliver the rollback messages immediately (<100ms)
+    env.localMap.set(FM27_STORAGE_KEY, alphaRaw);
+    env.idbStore.set(FM27_STORAGE_KEY, alphaIdb);
+    for (const msg of posted) {
+      env.bcHub.broadcastFromPeer({ ...msg, sourceTabId: 'tab-restorer' });
+    }
+    await new Promise((r) => setTimeout(r, 25));
+
+    assert.equal(
+      peerSnapshot.nextFixture,
+      'vs Alpha',
+      'peer tab must converge back to prior club after rollback invalidation even within 100ms',
+    );
+    assert.ok(peerCompanionHits.includes('trackedTargets'));
+    assert.ok(peerCompanionHits.includes('clubDnaWeights'));
+
+    unsubDna();
+    unsubTracked();
+  } finally {
+    console.warn = originalWarn;
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R427: successful backup restore emits one coordinated cross-tab batch across campaign, trackedTargets, and all 14 companion stores only after all steps succeed', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  try {
+    await savePersistedFmState(
+      makeSnapshot({ activeShape: '4-3-3 DM Wide', nextFixture: 'vs Alpha' }),
+    );
+    env.bcHub.postedMessages.length = 0;
+
+    let messagesPostedDuringWrites = 0;
+    const mockStorage = env.mockWindow.localStorage as Storage;
+    const baseSetItem = mockStorage.setItem;
+    mockStorage.setItem = (key: string, val: string) => {
+      if (env.bcHub.postedMessages.length > 0) {
+        messagesPostedDuringWrites += 1;
+      }
+      baseSetItem(key, val);
+    };
+
+    const result = await commitFmStateBackup({
+      state: {
+        ...makeSnapshot({ activeShape: '4-2-3-1 DM AM Wide', nextFixture: 'vs Restored Club' }),
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2026-12-17T13:00:00.000Z',
+      },
+      trackedScoutTargets: [{ uid: 55, name: 'Restored Target' } as never],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {
+        clubDnaWeights: {
+          physicalIntensity: 35,
+          technicalSecurity: 25,
+          tacticalDiscipline: 25,
+          aerialDominance: 15,
+        },
+      },
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.persisted, true);
+    assert.equal(
+      messagesPostedDuringWrites,
+      0,
+      'zero BroadcastChannel messages may be posted while localStorage writes are still in progress',
+    );
+
+    const posted = env.bcHub.postedMessages as CrossTabSyncMessage[];
+    assert.equal(
+      posted.length,
+      2 + COMPANION_STORE_REGISTRY.length,
+      'successful restore must broadcast exactly once per coordinated store',
+    );
+    const postedIds = new Set(posted.map((m) => m.storeId));
+    assert.equal(postedIds.has('campaign'), true);
+    assert.equal(postedIds.has('trackedTargets'), true);
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(postedIds.has(entry.id), true, `batch must include ${entry.id}`);
+    }
+    assert.equal(loadPersistedFmState()?.nextFixture, 'vs Restored Club');
+    assert.deepEqual(
+      loadTrackedScoutTargets().map((t) => t.name),
+      ['Restored Target'],
+    );
+  } finally {
     env.restore();
   }
 });

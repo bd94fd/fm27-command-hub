@@ -18,6 +18,7 @@ import {
   replaceCompanionStores,
   type CompanionStoresBackup,
 } from './companionStores';
+import { publishCrossTabUpdate, type CrossTabStoreId } from './crossTabSync';
 import {
   clearPersistedFmStateFromIndexedDb,
   FM27_STORAGE_KEY,
@@ -26,6 +27,7 @@ import {
   loadPersistedFmStateFromIndexedDb,
   loadTrackedScoutTargets,
   migratePersistedState,
+  readStoredCampaignRevision,
   savePersistedFmState,
   savePersistedFmStateToIndexedDb,
   saveTrackedScoutTargets,
@@ -311,14 +313,17 @@ export async function commitFmStateBackup(
 ): Promise<CommitFmStateBackupResult> {
   const storage = resolveLocalStorage();
   const normalizedChapters = normalizeChronicleChapters(backup.chronicleChapters);
+  const allCompanionStoreIds: CrossTabStoreId[] = COMPANION_STORE_REGISTRY.map((entry) => entry.id);
   let previousCoreLocalRaw: string | null = null;
   let previousTrackedRaw: string | null = null;
+  let previousCoreRevision = 0;
   const previousCompanionRaw = new Map<string, string | null>();
 
   if (storage) {
     try {
       previousCoreLocalRaw = storage.getItem(FM27_STORAGE_KEY);
       previousTrackedRaw = storage.getItem(FM27_TRACKED_TARGETS_KEY);
+      previousCoreRevision = readStoredCampaignRevision(storage).revision;
       for (const entry of COMPANION_STORE_REGISTRY) {
         previousCompanionRaw.set(entry.storageKey, storage.getItem(entry.storageKey));
       }
@@ -358,29 +363,63 @@ export async function commitFmStateBackup(
     }
   };
 
+  const publishRollbackInvalidations = (
+    mutatedStores: ReadonlyArray<CrossTabStoreId>,
+    attemptedCoreRevision: number,
+  ): void => {
+    const rollbackCampaignRevision = Math.max(previousCoreRevision, attemptedCoreRevision) + 1;
+    for (const storeId of mutatedStores) {
+      if (storeId === 'campaign') {
+        if (previousCoreLocalRaw === null && previousCoreIdb === null) {
+          publishCrossTabUpdate('campaign', { revision: 0, action: 'clear' });
+        } else {
+          publishCrossTabUpdate('campaign', { revision: rollbackCampaignRevision });
+        }
+      } else {
+        publishCrossTabUpdate(storeId);
+      }
+    }
+  };
+
   let persisted = false;
   try {
-    persisted = await savePersistedFmState(backup.state, { force: true });
+    persisted = await savePersistedFmState(backup.state, { force: true, silentCrossTab: true });
   } catch (err) {
     console.warn('Failed to persist core state during backup restore:', err);
     persisted = false;
   }
+  const attemptedCoreRevision = Math.max(
+    previousCoreRevision + 1,
+    readStoredCampaignRevision(storage).revision,
+  );
   if (!persisted) {
+    await rollbackCoreState();
+    publishRollbackInvalidations(['campaign'], attemptedCoreRevision);
     return makeFailedCommitResult(backup);
   }
 
   if (storage) {
-    const trackedOk = saveTrackedScoutTargets(backup.trackedScoutTargets);
+    const trackedOk = saveTrackedScoutTargets(backup.trackedScoutTargets, storage, {
+      silentCrossTab: true,
+    });
     if (!trackedOk) {
-      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
       await rollbackCoreState();
+      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+      publishRollbackInvalidations(['campaign', 'trackedTargets'], attemptedCoreRevision);
       return makeFailedCommitResult(backup);
     }
 
-    const companionOk = replaceCompanionStores(backup.companionStores);
+    const companionOk = replaceCompanionStores(backup.companionStores, storage, {
+      silentCrossTab: true,
+    });
     if (!companionOk) {
-      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
       await rollbackCoreState();
+      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+      rollbackCompanionStores();
+      publishRollbackInvalidations(
+        ['campaign', 'trackedTargets', ...allCompanionStoreIds],
+        attemptedCoreRevision,
+      );
       return makeFailedCommitResult(backup);
     }
   }
@@ -398,10 +437,28 @@ export async function commitFmStateBackup(
   }
 
   if (!idbExtrasOk) {
-    rollbackCompanionStores();
-    restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
     await rollbackCoreState();
+    restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+    rollbackCompanionStores();
+    publishRollbackInvalidations(
+      storage ? ['campaign', 'trackedTargets', ...allCompanionStoreIds] : ['campaign'],
+      attemptedCoreRevision,
+    );
     return makeFailedCommitResult(backup);
+  }
+
+  const committedMeta = readStoredCampaignRevision(storage);
+  if (committedMeta.revision > 0) {
+    publishCrossTabUpdate('campaign', {
+      revision: committedMeta.revision,
+      syncedAt: committedMeta.syncedAt ?? undefined,
+    });
+  } else {
+    publishCrossTabUpdate('campaign');
+  }
+  publishCrossTabUpdate('trackedTargets');
+  for (const storeId of allCompanionStoreIds) {
+    publishCrossTabUpdate(storeId);
   }
 
   return {

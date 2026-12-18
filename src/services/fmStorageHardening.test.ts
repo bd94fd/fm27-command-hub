@@ -2511,3 +2511,625 @@ test('R420: stranded higher-revision localStorageCompacted shell recovers full I
     }
   }
 });
+
+test('R427: mid-write failure restoring non-empty saveHistory restores prior history, core state, tracked targets, and all 14 companion stores', async () => {
+  const storageMap = new Map<string, string>();
+  const coreIdbStore = new Map<string, unknown>();
+  const historyStore = new Map<string, unknown>();
+  const cacheStore = new Map<string, unknown>();
+  const chronicleStore = new Map<string, unknown>();
+  let failOnSecondHistoryPut = false;
+
+  const controllableIdb = {
+    open: (dbName: string) => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: {
+            contains: (name: string) =>
+              dbName === 'fm27_command_hub_idb'
+                ? name === 'hub_state'
+                : name === SAVE_CACHE_STORE ||
+                  name === SNAPSHOT_HISTORY_STORE ||
+                  name === 'chronicle_chapters',
+          },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: (storeNames: string | string[]) => {
+            const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+            const tx: Record<string, unknown> = {
+              error: null,
+              objectStore: (name: string) => {
+                if (dbName === 'fm27_command_hub_idb') {
+                  return {
+                    put: (val: unknown, key: string) => {
+                      coreIdbStore.set(key, val);
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                    get: (key: string) => {
+                      const getReq: Record<string, unknown> = {};
+                      queueMicrotask(() => {
+                        getReq.result = coreIdbStore.get(key);
+                        if (typeof getReq.onsuccess === 'function')
+                          (getReq.onsuccess as () => void)();
+                      });
+                      return getReq;
+                    },
+                    delete: (key: string) => {
+                      coreIdbStore.delete(key);
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                  };
+                }
+
+                const targetMap =
+                  name === SNAPSHOT_HISTORY_STORE
+                    ? historyStore
+                    : name === 'chronicle_chapters'
+                      ? chronicleStore
+                      : cacheStore;
+                let putCount = 0;
+                let scheduled = false;
+                let failed = false;
+                const scheduleEnd = () => {
+                  if (scheduled) return;
+                  scheduled = true;
+                  queueMicrotask(() => {
+                    if (failed) {
+                      tx.error = new Error('Simulated mid-write history failure');
+                      if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                      return;
+                    }
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                };
+
+                return {
+                  clear: () => {
+                    targetMap.clear();
+                    scheduleEnd();
+                  },
+                  put: (val: unknown, key: string) => {
+                    putCount += 1;
+                    if (
+                      names.includes(SNAPSHOT_HISTORY_STORE) &&
+                      failOnSecondHistoryPut &&
+                      putCount === 2
+                    ) {
+                      // Leave the 1st incoming entry in targetMap so remaining.length === 1 !== 0
+                      failed = true;
+                      failOnSecondHistoryPut = false;
+                      scheduleEnd();
+                      return;
+                    }
+                    targetMap.set(key, val);
+                    scheduleEnd();
+                  },
+                  getAll: () => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = Array.from(targetMap.values());
+                      if (typeof getReq.onsuccess === 'function')
+                        (getReq.onsuccess as () => void)();
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                    return getReq;
+                  },
+                  indexNames: { contains: () => false },
+                };
+              },
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => storageMap.set(key, val),
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  const prevIndexedDb = (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: controllableIdb,
+  };
+  (globalThis as unknown as { indexedDB: unknown }).indexedDB = controllableIdb;
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(
+      await savePersistedFmState({
+        saveDate: '10/08/2027',
+        nextFixture: 'vs Alpha Rival',
+        leagueStandingSub: '#1',
+        wageSpend: '£1.0M',
+        balance: '£10.0M',
+        clubName: 'Club Alpha',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      }),
+      true,
+    );
+    assert.equal(
+      saveTrackedScoutTargets([{ uid: 101, name: 'Alpha Target' } as unknown as RecruitmentTarget]),
+      true,
+    );
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      storageMap.set(entry.storageKey, JSON.stringify({ club: 'Alpha', store: entry.id }));
+    }
+
+    const alphaPoint1 = createSaveHistoryPoint({
+      saveName: 'alpha_1.fm',
+      inGameDate: '10/08/2027',
+      clubName: 'Club Alpha',
+      players: [],
+    });
+    const alphaPoint2 = createSaveHistoryPoint({
+      saveName: 'alpha_2.fm',
+      inGameDate: '20/08/2027',
+      clubName: 'Club Alpha',
+      players: [],
+    });
+    assert.equal(await putSaveHistoryPoint(alphaPoint1), true);
+    assert.equal(await putSaveHistoryPoint(alphaPoint2), true);
+
+    const beforeCoreRaw = storageMap.get(FM27_STORAGE_KEY);
+    const beforeTrackedRaw = storageMap.get(FM27_TRACKED_TARGETS_KEY);
+    const beforeCompanions = new Map(
+      COMPANION_STORE_REGISTRY.map((entry) => [entry.storageKey, storageMap.get(entry.storageKey)]),
+    );
+
+    const betaPoint1 = createSaveHistoryPoint({
+      saveName: 'beta_1.fm',
+      inGameDate: '01/09/2027',
+      clubName: 'Club Beta',
+      players: [],
+    });
+    const betaPoint2 = createSaveHistoryPoint({
+      saveName: 'beta_2.fm',
+      inGameDate: '15/09/2027',
+      clubName: 'Club Beta',
+      players: [],
+    });
+
+    failOnSecondHistoryPut = true;
+    const res = await commitFmStateBackup({
+      state: {
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2027-09-15T12:00:00.000Z',
+        saveDate: '15/09/2027',
+        nextFixture: 'vs Beta Rival',
+        leagueStandingSub: '#5',
+        wageSpend: '£2.5M',
+        balance: '£25.0M',
+        clubName: 'Club Beta',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      },
+      trackedScoutTargets: [{ uid: 202, name: 'Beta Target' } as unknown as RecruitmentTarget],
+      saveHistory: [betaPoint1, betaPoint2],
+      chronicleChapters: [],
+      companionStores: {},
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.persisted, false);
+    assert.equal(res.error, 'storage_write_failed');
+    assert.equal(storageMap.get(FM27_STORAGE_KEY), beforeCoreRaw);
+    assert.equal(storageMap.get(FM27_TRACKED_TARGETS_KEY), beforeTrackedRaw);
+    assert.equal((await loadPersistedFmStateFromIndexedDb())?.clubName, 'Club Alpha');
+
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(
+        storageMap.get(entry.storageKey),
+        beforeCompanions.get(entry.storageKey),
+        `companion store ${entry.id} must be restored intact`,
+      );
+    }
+
+    const restoredHistory = await listSaveHistoryPoints();
+    assert.deepEqual(
+      restoredHistory.map((p) => p.cacheKey).sort(),
+      [alphaPoint1.cacheKey, alphaPoint2.cacheKey].sort(),
+      'prior Save Journey history must be fully restored even when partial write left non-empty incoming entries',
+    );
+  } finally {
+    failOnSecondHistoryPut = false;
+    console.warn = originalWarn;
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+    if (prevIndexedDb === undefined) {
+      delete (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as unknown as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R427: companion QuotaExceededError after larger incoming core write rolls back core state first to free quota and restores all 14 companion stores', async () => {
+  const storageMap = new Map<string, string>();
+  const coreIdbStore = new Map<string, unknown>();
+  let quotaBytes = Number.POSITIVE_INFINITY;
+  const totalBytes = (): number => {
+    let sum = 0;
+    for (const [k, v] of storageMap.entries()) sum += k.length + v.length;
+    return sum;
+  };
+
+  const quotaStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      const prev = storageMap.get(key);
+      const prevSize = prev === undefined ? 0 : key.length + prev.length;
+      const nextTotal = totalBytes() - prevSize + key.length + val.length;
+      if (nextTotal > quotaBytes) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const mockIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  coreIdbStore.set(key, val);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = coreIdbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  coreIdbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: quotaStorage,
+    indexedDB: mockIdb,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // Seed compact Club Alpha core state + tracked targets + all 14 companion stores
+    assert.equal(
+      await savePersistedFmState({
+        saveDate: '10/08/2027',
+        nextFixture: 'vs Alpha Rival',
+        leagueStandingSub: '#1',
+        wageSpend: '£1.0M',
+        balance: '£10.0M',
+        clubName: 'Club Alpha',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      }),
+      true,
+    );
+    assert.equal(
+      saveTrackedScoutTargets([{ uid: 101, name: 'Alpha Target' } as unknown as RecruitmentTarget]),
+      true,
+    );
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      quotaStorage.setItem(
+        entry.storageKey,
+        JSON.stringify({ club: 'Alpha', store: entry.id, pad: 'a'.repeat(180) }),
+      );
+    }
+
+    const alphaBytes = totalBytes();
+    const beforeCoreRaw = storageMap.get(FM27_STORAGE_KEY);
+    const beforeTrackedRaw = storageMap.get(FM27_TRACKED_TARGETS_KEY);
+    const beforeCompanions = new Map(
+      COMPANION_STORE_REGISTRY.map((entry) => [entry.storageKey, storageMap.get(entry.storageKey)]),
+    );
+
+    // Build a much larger Club Beta core state (~6 KB) and set quota so Club Beta core +
+    // tracked targets + partial companions fit, but the last companion store throws QuotaExceededError
+    // AND replaceCompanionStores's internal rollback cannot fit Club Alpha's companions until core is rolled back first.
+    const largePlayers = Array.from({ length: 40 }, (_, i) => ({
+      id: `beta-p-${i}`,
+      name: `Beta Player ${i} ${'X'.repeat(80)}`,
+      position: 'MC',
+      age: 23,
+    })) as unknown as FmHubPersistedState['players'];
+
+    // Measure incoming core state delta so quota triggers mid-companion write
+    const estimatedIncomingCoreBytes = JSON.stringify(largePlayers).length + 600;
+    quotaBytes = alphaBytes + estimatedIncomingCoreBytes - 400;
+
+    const incomingCompanions: Record<string, unknown> = {
+      chatHistory: {
+        version: 1,
+        clubs: {
+          club_beta: {
+            clubName: 'Club Beta',
+            updatedAt: '2027-09-01T00:00:00.000Z',
+            turns: [
+              {
+                id: 't1',
+                role: 'user',
+                content: 'B'.repeat(400),
+                timestamp: '2027-09-01T00:00:00.000Z',
+              },
+            ],
+          },
+        },
+      },
+      clubDnaWeights: {
+        physicalIntensity: 25,
+        technicalSecurity: 25,
+        tacticalDiscipline: 25,
+        aerialDominance: 25,
+      },
+      shortlistAgentQuotes: {
+        'beta-1': {
+          playerName: 'Beta Quote',
+          askingPriceText: '£5M',
+          demandedWageText: '£20K',
+          notes: 'B'.repeat(600),
+          updatedAt: '2027-09-01T00:00:00.000Z',
+        },
+      },
+      progressionArchive: Array.from({ length: 8 }, (_, idx) => ({
+        clubName: 'Club Beta',
+        saveDate: `0${idx + 1}/09/2027`,
+        capturedAt: `2027-09-0${idx + 1}T00:00:00.000Z`,
+        players: [{ name: `Beta Prog ${idx}`, rating: 7.2, notes: 'B'.repeat(120) }],
+      })),
+    };
+
+    const res = await commitFmStateBackup({
+      state: {
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2027-09-01T12:00:00.000Z',
+        saveDate: '01/09/2027',
+        nextFixture: 'vs Beta Rival',
+        leagueStandingSub: '#4',
+        wageSpend: '£2.0M',
+        balance: '£20.0M',
+        clubName: 'Club Beta',
+        players: largePlayers,
+        matches: [],
+        hydratedFmSave: null,
+      },
+      trackedScoutTargets: [{ uid: 202, name: 'Beta Target' } as unknown as RecruitmentTarget],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: incomingCompanions as never,
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.persisted, false);
+    assert.equal(res.error, 'storage_write_failed');
+    assert.equal(storageMap.get(FM27_STORAGE_KEY), beforeCoreRaw);
+    assert.equal(storageMap.get(FM27_TRACKED_TARGETS_KEY), beforeTrackedRaw);
+    assert.equal((await loadPersistedFmStateFromIndexedDb())?.clubName, 'Club Alpha');
+
+    for (const entry of COMPANION_STORE_REGISTRY) {
+      assert.equal(
+        storageMap.get(entry.storageKey),
+        beforeCompanions.get(entry.storageKey),
+        `companion store ${entry.id} must be restored after core rollback frees quota`,
+      );
+    }
+  } finally {
+    quotaBytes = Number.POSITIVE_INFINITY;
+    console.warn = originalWarn;
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R427: core persist failure runs rollbackCoreState and restores both FM27_STORAGE_KEY and IndexedDB core state', async () => {
+  const storageMap = new Map<string, string>();
+  const coreIdbStore = new Map<string, unknown>();
+  let failIncomingCoreWrite = false;
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => {
+      if (failIncomingCoreWrite && key === FM27_STORAGE_KEY && val.includes('Club Beta')) {
+        // Simulate a failed core write that clears FM27_STORAGE_KEY before failing
+        storageMap.delete(FM27_STORAGE_KEY);
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      storageMap.set(key, val);
+    },
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const mockIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  const rec = val as { clubName?: string } | null;
+                  if (
+                    failIncomingCoreWrite &&
+                    key === FM27_STORAGE_KEY &&
+                    rec?.clubName === 'Club Beta'
+                  ) {
+                    coreIdbStore.delete(FM27_STORAGE_KEY);
+                    queueMicrotask(() => {
+                      if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
+                    });
+                    return;
+                  }
+                  coreIdbStore.set(key, val);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = coreIdbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  coreIdbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: mockIdb,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(
+      await savePersistedFmState({
+        saveDate: '10/08/2027',
+        nextFixture: 'vs Alpha Rival',
+        leagueStandingSub: '#1',
+        wageSpend: '£1.0M',
+        balance: '£10.0M',
+        clubName: 'Club Alpha',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      }),
+      true,
+    );
+
+    const beforeCoreRaw = storageMap.get(FM27_STORAGE_KEY);
+    assert.ok(beforeCoreRaw);
+
+    failIncomingCoreWrite = true;
+    const res = await commitFmStateBackup({
+      state: {
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2027-09-01T12:00:00.000Z',
+        saveDate: '01/09/2027',
+        nextFixture: 'vs Beta Rival',
+        leagueStandingSub: '#4',
+        wageSpend: '£2.0M',
+        balance: '£20.0M',
+        clubName: 'Club Beta',
+        players: [],
+        matches: [],
+        hydratedFmSave: null,
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {},
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.persisted, false);
+    assert.equal(res.error, 'storage_write_failed');
+    assert.equal(
+      storageMap.get(FM27_STORAGE_KEY),
+      beforeCoreRaw,
+      'rollbackCoreState must restore FM27_STORAGE_KEY when savePersistedFmState returns false',
+    );
+    assert.equal(
+      (await loadPersistedFmStateFromIndexedDb())?.clubName,
+      'Club Alpha',
+      'rollbackCoreState must restore IndexedDB core state when savePersistedFmState returns false',
+    );
+  } finally {
+    failIncomingCoreWrite = false;
+    console.warn = originalWarn;
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});

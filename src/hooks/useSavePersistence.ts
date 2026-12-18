@@ -481,12 +481,13 @@ export function useSavePersistence({
             readSyncRevision(latest),
             readStoredCampaignRevision().revision,
           );
-          if (latestRev > 0 && latestRev <= knownRevisionRef.current) return;
+          const effectiveRev = Math.max(latestRev, message.revision);
+          if (effectiveRev > 0 && effectiveRev <= knownRevisionRef.current) return;
           if (hasUnsavedEditsRef.current) {
-            pauseForConflict(latestRev, latest.lastSyncedAt, 'newer_revision');
+            pauseForConflict(effectiveRev, latest.lastSyncedAt, 'newer_revision');
             return;
           }
-          knownRevisionRef.current = Math.max(knownRevisionRef.current, latestRev);
+          knownRevisionRef.current = Math.max(knownRevisionRef.current, effectiveRev);
           clearedExternallyRef.current = false;
           pendingRestoreSkipRef.current = true;
           callbacksRef.current.onRestore(latest);
