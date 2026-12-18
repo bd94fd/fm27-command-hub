@@ -1187,3 +1187,226 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
     }
   }
 });
+
+test('R439: onColdStartSettled fires once per cold start across empty, dual-storage restore, and IndexedDB failure', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const createRunner = () => {
+    const hooks: Array<
+      | { kind: 'ref'; current: unknown }
+      | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+      | { kind: 'effect'; entry: EffectEntry }
+    > = [];
+    const internals = (
+      React as unknown as {
+        __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+      }
+    ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+    const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+      if (!a || !b || a.length !== b.length) return false;
+      return a.every((v, i) => Object.is(v, b[i]));
+    };
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const prev = internals.H;
+        internals.H = {
+          useRef<T>(initial: T): { current: T } {
+            const idx = cursor++;
+            if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+            return hooks[idx] as { current: T };
+          },
+          useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+            }
+          },
+        };
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const hook of hooks) {
+          if (hook?.kind === 'effect' && typeof hook.entry.cleanup === 'function') {
+            hook.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  const localMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  let failIdbOpen = false;
+
+  const mockIndexedDB = {
+    open() {
+      const req: Record<string, unknown> = { result: null, error: null };
+      queueMicrotask(() => {
+        if (failIdbOpen) {
+          req.error = new Error('IDB unavailable');
+          if (typeof req.onerror === 'function') (req.onerror as () => void)();
+          return;
+        }
+        const db = {
+          objectStoreNames: { contains: () => true },
+          transaction: () => ({
+            objectStore: () => ({
+              get: (key: string) => {
+                const getReq: Record<string, unknown> = {};
+                queueMicrotask(() => {
+                  getReq.result = idbStore.get(key);
+                  if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                });
+                return getReq;
+              },
+            }),
+          }),
+          close: () => {},
+        };
+        req.result = db;
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: mockIndexedDB,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  const savedCampaign: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-15T12:00:00.000Z',
+    saveDate: '15/01/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  try {
+    // 1. Empty cold start -> settles once with false
+    const emptyCalls: boolean[] = [];
+    const emptyRunner = createRunner();
+    emptyRunner.render({
+      snapshot: empty(),
+      onRestore: () => {},
+      onColdStartSettled: (hasExisting) => emptyCalls.push(hasExisting),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onPersistFailed: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(emptyCalls, [false]);
+    emptyRunner.unmount();
+
+    // 2. Both localStorage and IndexedDB restore -> still settles once with true
+    localMap.set(FM27_STORAGE_KEY, JSON.stringify(savedCampaign));
+    idbStore.set(FM27_STORAGE_KEY, {
+      ...savedCampaign,
+      lastSyncedAt: '2026-12-16T12:00:00.000Z',
+    });
+    const dualCalls: boolean[] = [];
+    let restoreCount = 0;
+    const dualRunner = createRunner();
+    dualRunner.render({
+      snapshot: empty(),
+      onRestore: () => {
+        restoreCount += 1;
+      },
+      onColdStartSettled: (hasExisting) => dualCalls.push(hasExisting),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onPersistFailed: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(restoreCount, 2, 'both localStorage and IndexedDB should restore');
+    assert.deepEqual(dualCalls, [true], 'onColdStartSettled must fire once');
+    dualRunner.unmount();
+
+    // 3. IndexedDB failure on empty storage -> still settles once with false
+    localMap.clear();
+    idbStore.clear();
+    failIdbOpen = true;
+    const errCalls: boolean[] = [];
+    const errRunner = createRunner();
+    errRunner.render({
+      snapshot: empty(),
+      onRestore: () => {},
+      onColdStartSettled: (hasExisting) => errCalls.push(hasExisting),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onPersistFailed: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(errCalls, [false]);
+    errRunner.unmount();
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

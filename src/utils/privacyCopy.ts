@@ -13,7 +13,7 @@ export const PRIVACY_COPY = {
   usageSignalsSubline: 'Section and feature names only',
   sentLabel: 'Sent:',
   sentSummary:
-    'section views, feature counts, app version, page speed metrics, and redacted error reports (cookieless, memory-only; plus optional analytics when configured).',
+    'section views, feature counts, coarse return buckets, app version, page speed metrics, and redacted error reports (cookieless, memory-only; plus optional analytics when configured).',
   neverSentLabel: 'Never sent:',
   neverSentSummary:
     '.fm save files, club or player names, wages, prompts, cookies, or device IDs in usage signals or error reports. AI Analyst prompts and optional Server Decode uploads are sent only when you run them.',

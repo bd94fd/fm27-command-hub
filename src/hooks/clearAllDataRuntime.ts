@@ -5,6 +5,7 @@
 
 import { clearPersistedFmState } from '../services/fmStorage';
 import { feedback, type FeedbackTone } from '../utils/feedbackBus';
+import { clearReturnSignals } from '../utils/returnSignals';
 
 export interface ClearAllDataOptions {
   /** Autosave has to be paused while the wipe runs, or it writes the old state back. */
@@ -149,6 +150,7 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await (clearRecentViews ? clearRecentViews() : clearRecentViewsDefault());
     await (clearBuildMemory ? clearBuildMemory() : clearFm27BuildMemory());
   }
+  clearReturnSignals();
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
   await clearPersisted();
 }

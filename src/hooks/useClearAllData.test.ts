@@ -18,6 +18,7 @@ import {
   writeViewPreference,
 } from '../utils/viewPreferences.ts';
 import { FM27_BUILD_MEMORY_STORAGE_KEY, saveFm27BuildMemory } from '../utils/fm27BuildMemory.ts';
+import { RETURN_SIGNAL_STORAGE_KEY } from '../utils/returnSignals.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -245,6 +246,10 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
     assert.ok(mockLocalStorage.getItem(RECENT_VIEWS_KEY));
     assert.ok(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY));
 
+    // 4b. Seed coarse return-signal bucket storage (must be wiped on Clear All Data)
+    mockLocalStorage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-10|3');
+    assert.ok(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY));
+
     // 5. Seed the 5 global device preference keys (must survive reset)
     const globalPrefs: Record<string, string> = {
       fm27_usage_signals_v1: '{"sessions":4}',
@@ -293,10 +298,11 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
       );
     }
 
-    // Device-local view preferences, recent views, and build memory removed
+    // Device-local view preferences, recent views, build memory, and return signals removed
     assert.equal(mockLocalStorage.getItem(VIEW_PREFS_KEY), null);
     assert.equal(mockLocalStorage.getItem(RECENT_VIEWS_KEY), null);
     assert.equal(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY), null);
+    assert.equal(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
 
     // Binary dictionary reset to seed state (custom user_confirmed mapping removed)
     const rawDict = mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);

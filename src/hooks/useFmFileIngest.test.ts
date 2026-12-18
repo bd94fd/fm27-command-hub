@@ -27,6 +27,10 @@ import {
   USAGE_PREFERENCE_STORAGE_KEY,
   type UsageStorage,
 } from '../utils/usageSignals.ts';
+import {
+  resetReturnSignalsStateForTests,
+  RETURN_SIGNAL_STORAGE_KEY,
+} from '../utils/returnSignals.ts';
 
 /**
  * The intake reacts to what the user drops before it decodes anything, so the
@@ -2203,4 +2207,190 @@ test('R384: 0-player squad view export leaves existing squad, clubName, saveDate
   assert.deepEqual(dateUpdates, []);
   assert.deepEqual(metaUpdates, []);
   assert.equal(feedbackMessages.at(-1)?.tone, 'error');
+});
+
+test('R439: fm_save_imported emits is_repeat_sync, is_cache_hit, and from_demo and respects opt-out and ?share=', async () => {
+  const store = new Map<string, string>();
+  const storage: UsageStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: storage, location: { search: '' } },
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  resetReturnSignalsStateForTests();
+
+  const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  await initTelemetry(
+    { posthogKey: 'phc_r439_ingest_key' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          posthogEvents.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  const decodedPayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'zelzate_first.fm',
+      gameDateIso: '2027-01-15',
+      gameDateDmy: '15/01/2027',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      balance: 200_000,
+      fmsaveVersion: '0.18.6',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Keeper', position: 'GK', attributes: { reflexes: 14 } }],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    warnings: [],
+    extractionWarnings: [],
+  } as unknown as DecodedFmSavePayload;
+
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+
+  const makeReaderDeps = (cachedPayload: DecodedFmSavePayload | null) => ({
+    fmSaveReader: {
+      decodeFmSaveFile: async () => decodedPayload,
+      cancelFmSaveDecode: () => {},
+      createUploadController,
+      warmBrowserDecoder: () => {},
+      prevalidateFmSaveFile: async () => {},
+    },
+    saveFileFingerprint: {
+      computeSaveFileFingerprint: async () => 'fp-r439-save-1',
+    },
+    saveCache: {
+      getCachedDecodedSavePayload: async <T>() => cachedPayload as T | null,
+      putCachedDecodedSavePayload: async () => true,
+    },
+    fm27BuildMemory: {
+      recordFm27BuildRun: () => null,
+    },
+  });
+
+  try {
+    const captured = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+
+    // 1. Fresh .fm import while in Demo Mode -> is_repeat_sync: false, is_cache_hit: false, from_demo: true
+    const firstIngest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        isDemoMode: true,
+        deps: makeReaderDeps(null),
+      }),
+    );
+    await firstIngest([makeFile('zelzate_first.fm')]);
+
+    const firstImportEvents = posthogEvents.filter((e) => e.event === 'fm_save_imported');
+    assert.equal(firstImportEvents.length, 1);
+    assert.deepEqual(firstImportEvents[0].properties, {
+      transport: 'phone',
+      warning_count: 0,
+      is_repeat_sync: false,
+      is_cache_hit: false,
+      from_demo: true,
+    });
+    assert.match(
+      store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+      /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|1$/,
+    );
+
+    // 2. Repeat cache-hit .fm import outside Demo Mode -> is_repeat_sync: true, is_cache_hit: true, from_demo: false
+    const secondIngest = useFmFileIngest(
+      makeOptions(captured, {
+        decodeTarget: 'local',
+        isDemoMode: false,
+        deps: makeReaderDeps(decodedPayload),
+      }),
+    );
+    await secondIngest([makeFile('zelzate_first.fm')]);
+
+    const secondImportEvents = posthogEvents.filter((e) => e.event === 'fm_save_imported');
+    assert.equal(secondImportEvents.length, 2);
+    assert.deepEqual(secondImportEvents[1].properties, {
+      transport: 'phone',
+      warning_count: 0,
+      is_repeat_sync: true,
+      is_cache_hit: true,
+      from_demo: false,
+    });
+    assert.match(
+      store.get(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+      /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|2$/,
+    );
+
+    // 3. Opted out -> emits zero fm_save_imported events and does not write fm27_return_signals_v1
+    store.delete(RETURN_SIGNAL_STORAGE_KEY);
+    setUsageSignalsEnabled(false, storage);
+    await secondIngest([makeFile('zelzate_opted_out.fm')]);
+    assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 2);
+    assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY), undefined);
+
+    // 4. ?share= active -> emits zero fm_save_imported events and does not write fm27_return_signals_v1
+    setUsageSignalsEnabled(true, storage);
+    Object.defineProperty(globalThis, 'window', {
+      value: { localStorage: storage, location: { search: '?share=demo-link' } },
+      configurable: true,
+      writable: true,
+    });
+    await secondIngest([makeFile('zelzate_share.fm')]);
+    assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 2);
+    assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY), undefined);
+  } finally {
+    resetReturnSignalsStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
 });

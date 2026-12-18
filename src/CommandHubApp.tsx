@@ -611,6 +611,9 @@ export function CommandHubApp() {
     snapshot: snapshotToPersist,
     isDemoMode,
     onRestore: applyPersistedSnapshot,
+    onColdStartSettled: (hasExistingSave) => {
+      void import('./utils/returnSignals').then((m) => m.trackSessionStarted({ hasExistingSave }));
+    },
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => {
       setIsRestoredFromMemory(true);

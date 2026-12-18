@@ -52,8 +52,19 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `autocapture: false`, `capture_pageview: false`, `capture_pageleave: false`,
   `enable_heatmaps: false`, `disable_session_recording: true`) via the
   no-external bundle (`posthog-js/dist/module.no-external`). Only explicit
-  allowlisted events passed to `captureEvent()` are sent, and toggling Usage
-  signals off immediately calls `posthog.opt_out_capturing()`.
+  allowlisted events passed to `captureEvent()` are sent (including a single
+  cold-start `session_started` event with coarse on-device return buckets —
+  `is_returning_user`, `has_existing_save`, `days_since_last_visit_bucket`,
+  `days_since_first_visit_bucket`, and `save_sync_count_bucket` — plus
+  `is_repeat_sync`, `is_cache_hit`, and `from_demo` booleans on
+  `fm_save_imported`), and toggling Usage signals off immediately calls
+  `posthog.opt_out_capturing()`. To compute those coarse buckets without
+  cookies or identifiers, `src/utils/telemetry.ts` stores only coarse UTC
+  calendar dates (first visit day, last visit day) and an integer save-sync
+  count in `localStorage` under `fm27_return_signals_v1` while
+  `isUsageSignalsEnabled()` is `true` and outside `?share=` sessions; raw
+  dates and counts never leave the browser, and **Clear all data** deletes the
+  key.
 - **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
   gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
   DNT/GPC is active, Sentry is never loaded or initialized.
@@ -83,7 +94,10 @@ without collecting the screen's data. See `docs/security-review.md`.
 
 `src/utils/usageSignals.ts` keeps a small in-memory queue. It sends at most 20
 events, waits about five seconds, and also flushes when the page is hidden or
-closed. Nothing is written to localStorage except the on/off preference.
+closed. First-party usage signals write only the on/off preference to
+`localStorage`; optional return-bucket metadata (`fm27_return_signals_v1`)
+stores only coarse UTC calendar dates and an integer save-sync count locally
+while usage signals are enabled and is wiped by **Clear all data**.
 
 The endpoint is `POST /api/fm27/usage`. The server validates the version, name
 and every value again with `server/usageSignals.ts`, drops unknown fields, and

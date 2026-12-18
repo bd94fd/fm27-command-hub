@@ -24,6 +24,15 @@ import {
   USAGE_QUEUE_LIMIT,
   type UsageStorage,
 } from './usageSignals.ts';
+import {
+  bucketDaysSince,
+  bucketSaveSyncCount,
+  clearReturnSignals,
+  resetReturnSignalsStateForTests,
+  RETURN_SIGNAL_STORAGE_KEY,
+  trackFmSaveImported,
+  trackSessionStarted,
+} from './returnSignals.ts';
 
 class FakeStorage implements UsageStorage {
   private readonly values = new Map<string, string>();
@@ -77,9 +86,11 @@ describe('telemetry', () => {
     installStorage(storage);
     resetUsageSignalStateForTests();
     resetTelemetryStateForTests();
+    resetReturnSignalsStateForTests();
   });
 
   afterEach(() => {
+    resetReturnSignalsStateForTests();
     resetTelemetryStateForTests();
     resetUsageSignalStateForTests();
     if (originalLocalStorage) {
@@ -1171,5 +1182,224 @@ describe('telemetry', () => {
     assert.match(mainSource, /installUsageSignalTelemetryBridge\(\);/);
     const topLevelBeforeRoot = mainSource.slice(0, mainSource.indexOf('function RootEntry'));
     assert.doesNotMatch(topLevelBeforeRoot, /installUsageSignalTelemetryBridge\(\)/);
+  });
+
+  test('R439: bucketDaysSince and bucketSaveSyncCount map inputs to bounded categorical buckets', () => {
+    assert.equal(bucketDaysSince(null), 'first_visit');
+    assert.equal(bucketDaysSince(-5), '0d');
+    assert.equal(bucketDaysSince(0), '0d');
+    assert.equal(bucketDaysSince(1), '1d');
+    assert.equal(bucketDaysSince(2), '2_3d');
+    assert.equal(bucketDaysSince(3), '2_3d');
+    assert.equal(bucketDaysSince(4), '4_7d');
+    assert.equal(bucketDaysSince(7), '4_7d');
+    assert.equal(bucketDaysSince(8), '8_14d');
+    assert.equal(bucketDaysSince(14), '8_14d');
+    assert.equal(bucketDaysSince(15), '15_30d');
+    assert.equal(bucketDaysSince(30), '15_30d');
+    assert.equal(bucketDaysSince(31), '31d_plus');
+
+    assert.equal(bucketSaveSyncCount(0), '0');
+    assert.equal(bucketSaveSyncCount(1), '1');
+    assert.equal(bucketSaveSyncCount(2), '2_3');
+    assert.equal(bucketSaveSyncCount(3), '2_3');
+    assert.equal(bucketSaveSyncCount(4), '4_9');
+    assert.equal(bucketSaveSyncCount(9), '4_9');
+    assert.equal(bucketSaveSyncCount(10), '10_plus');
+    assert.equal(bucketSaveSyncCount(42), '10_plus');
+  });
+
+  test('R439: trackSessionStarted emits coarse return buckets once per page load and updates local date-only record', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r439_return_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const day1 = new Date('2026-12-01T14:35:00.000Z');
+    assert.equal(trackSessionStarted({ hasExistingSave: false, now: day1, storage }), true);
+    // Duplicate call in same page load is suppressed
+    assert.equal(trackSessionStarted({ hasExistingSave: true, now: day1, storage }), false);
+
+    assert.equal(captured.length, 1);
+    assert.deepEqual(captured[0], {
+      event: 'session_started',
+      properties: {
+        is_returning_user: false,
+        has_existing_save: false,
+        days_since_last_visit_bucket: 'first_visit',
+        days_since_first_visit_bucket: '0d',
+        save_sync_count_bucket: '0',
+      },
+    });
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-01|0');
+
+    // Record two save imports on day 1 and day 4
+    assert.equal(
+      trackFmSaveImported({
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: true,
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(
+      trackFmSaveImported({
+        transport: 'server',
+        warningCount: 2,
+        isCacheHit: false,
+        fromDemo: false,
+        now: new Date('2026-12-05T09:00:00.000Z'),
+        storage,
+      }),
+      true,
+    );
+    assert.deepEqual(captured[1], {
+      event: 'fm_save_imported',
+      properties: {
+        transport: 'phone',
+        warning_count: 0,
+        is_repeat_sync: false,
+        is_cache_hit: false,
+        from_demo: true,
+      },
+    });
+    assert.deepEqual(captured[2], {
+      event: 'fm_save_imported',
+      properties: {
+        transport: 'server',
+        warning_count: 2,
+        is_repeat_sync: true,
+        is_cache_hit: false,
+        from_demo: false,
+      },
+    });
+
+    // Simulate a new page load 5 days after the last visit (9 days after first visit)
+    resetReturnSignalsStateForTests();
+    assert.equal(
+      trackSessionStarted({
+        hasExistingSave: true,
+        now: new Date('2026-12-10T18:00:00.000Z'),
+        storage,
+      }),
+      true,
+    );
+    assert.deepEqual(captured[3], {
+      event: 'session_started',
+      properties: {
+        is_returning_user: true,
+        has_existing_save: true,
+        days_since_last_visit_bucket: '4_7d',
+        days_since_first_visit_bucket: '8_14d',
+        save_sync_count_bucket: '2_3',
+      },
+    });
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-10|2');
+
+    // Clock skew (stored dates in the future) clamps safely to 0d and malformed storage resets cleanly
+    resetReturnSignalsStateForTests();
+    storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-20|2026-12-25|4');
+    assert.equal(
+      trackSessionStarted({
+        hasExistingSave: true,
+        now: new Date('2026-12-10T18:00:00.000Z'),
+        storage,
+      }),
+      true,
+    );
+    assert.equal(captured[4].properties?.days_since_last_visit_bucket, '0d');
+    assert.equal(captured[4].properties?.days_since_first_visit_bucket, '0d');
+    assert.equal(captured[4].properties?.save_sync_count_bucket, '4_9');
+
+    // Clear resets stored bucket state so next load starts fresh
+    assert.equal(clearReturnSignals(storage), true);
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    resetReturnSignalsStateForTests();
+    assert.equal(
+      trackSessionStarted({
+        hasExistingSave: false,
+        now: new Date('2026-12-11T10:00:00.000Z'),
+        storage,
+      }),
+      true,
+    );
+    assert.equal(captured[5].properties?.is_returning_user, false);
+    assert.equal(captured[5].properties?.days_since_last_visit_bucket, 'first_visit');
+  });
+
+  test('R439: return signals perform zero storage writes and emit zero events when opted out, DNT/GPC enabled, or ?share= active', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r439_privacy_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    // 1. Manual opt-out
+    setUsageSignalsEnabled(false, storage);
+    assert.equal(trackSessionStarted({ hasExistingSave: true, storage }), false);
+    assert.equal(
+      trackFmSaveImported({
+        transport: 'phone',
+        warningCount: 0,
+        isCacheHit: true,
+        fromDemo: false,
+        storage,
+      }),
+      false,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.deepEqual(captured, []);
+
+    // 2. DNT enabled
+    setUsageSignalsEnabled(true, storage);
+    setNavigator({ doNotTrack: '1' });
+    assert.equal(trackSessionStarted({ hasExistingSave: true, storage }), false);
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.deepEqual(captured, []);
+
+    // 3. GPC enabled
+    setNavigator({ globalPrivacyControl: true });
+    assert.equal(trackSessionStarted({ hasExistingSave: true, storage }), false);
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.deepEqual(captured, []);
+
+    // 4. ?share= active
+    setNavigator({});
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: { search: '?share=encoded-snapshot' }, localStorage: storage },
+      configurable: true,
+      writable: true,
+    });
+    assert.equal(trackSessionStarted({ hasExistingSave: true, storage }), false);
+    assert.equal(
+      trackFmSaveImported({
+        transport: 'server',
+        warningCount: 0,
+        isCacheHit: false,
+        fromDemo: false,
+        storage,
+      }),
+      false,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.deepEqual(captured, []);
   });
 });
