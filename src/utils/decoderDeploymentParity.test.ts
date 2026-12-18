@@ -37,12 +37,49 @@ function extractNoCacheStaticFiles(serverSource: string): Set<string> {
   return new Set([...blockMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]));
 }
 
+function extractWorkboxGlobPatterns(viteConfigSource: string): string[] {
+  const blockMatch = viteConfigSource.match(/globPatterns:\s*\[([\s\S]*?)\]/);
+  if (!blockMatch) {
+    return [];
+  }
+  return [...blockMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]);
+}
+
 function extractWorkboxGlobIgnores(viteConfigSource: string): Set<string> {
   const blockMatch = viteConfigSource.match(/globIgnores:\s*\[([\s\S]*?)\]/);
   if (!blockMatch) {
     return new Set();
   }
   return new Set([...blockMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1]));
+}
+
+function hasIgnoreVersionQueryParam(viteConfigSource: string): boolean {
+  const blockMatch = viteConfigSource.match(/ignoreURLParametersMatching:\s*\[([\s\S]*?)\]/);
+  if (!blockMatch) {
+    return false;
+  }
+  const regexLiterals = [...blockMatch[1].matchAll(/\/([^/\n]+)\/([gimsuy]*)/g)];
+  return regexLiterals.some((m) => {
+    try {
+      return new RegExp(m[1], m[2]).test('v');
+    } catch {
+      return false;
+    }
+  });
+}
+
+function globPatternsMatchExtension(patterns: string[], ext: string): boolean {
+  const cleanExt = ext.replace(/^\./, '').toLowerCase();
+  return patterns.some((pattern) => {
+    const braceMatch = pattern.match(/\.\{([^}]+)\}$/);
+    if (braceMatch) {
+      return braceMatch[1]
+        .split(',')
+        .map((part) => part.trim().toLowerCase())
+        .includes(cleanExt);
+    }
+    return pattern.toLowerCase().endsWith(`.${cleanExt}`);
+  });
 }
 
 function extractRuntimeAssetsPatterns(viteConfigSource: string): RegExp[] {
@@ -84,15 +121,36 @@ function auditDecoderDeploymentParity(inputs: {
   const spaRewriteRegex = spaRewrite ? new RegExp(`^${spaRewrite.source}$`) : null;
 
   const noCacheStaticFiles = extractNoCacheStaticFiles(inputs.serverSource);
+  const globPatterns = extractWorkboxGlobPatterns(inputs.viteConfigSource);
   const globIgnores = extractWorkboxGlobIgnores(inputs.viteConfigSource);
+  const ignoresVersionParam = hasIgnoreVersionQueryParam(inputs.viteConfigSource);
   const runtimeAssetsPatterns = extractRuntimeAssetsPatterns(inputs.viteConfigSource);
   const compactPythonTargets = extractCompactDistPythonTargets(inputs.viteConfigSource);
 
   if (!spaRewriteRegex) {
     errors.push('vercel.json: missing SPA catch-all rewrite targeting /index.html');
   }
+  if (!ignoresVersionParam) {
+    errors.push(
+      'vite.config.ts: Workbox ignoreURLParametersMatching must match v so ?v= decoder requests hit precache',
+    );
+  }
   if (runtimeAssetsPatterns.length === 0) {
     errors.push('vite.config.ts: missing fm-runtime-assets runtimeCaching urlPattern');
+  }
+
+  const compactIdx = inputs.viteConfigSource.indexOf("name: 'compact-dist-python'");
+  const minifyIdx = inputs.viteConfigSource.indexOf("name: 'minify-dist-worker'");
+  const pwaIdx = inputs.viteConfigSource.indexOf('VitePWA(');
+  if (compactIdx === -1 || pwaIdx === -1 || compactIdx > pwaIdx) {
+    errors.push(
+      'vite.config.ts: compact-dist-python plugin must be registered before VitePWA so precache hashes match compacted dist/*.py bytes',
+    );
+  }
+  if (minifyIdx === -1 || pwaIdx === -1 || minifyIdx > pwaIdx) {
+    errors.push(
+      'vite.config.ts: minify-dist-worker plugin must be registered before VitePWA so precache hashes match minified dist/fm-save-worker.js bytes',
+    );
   }
 
   for (const asset of allDecoderAssets) {
@@ -119,8 +177,15 @@ function auditDecoderDeploymentParity(inputs: {
       errors.push(`server.ts: NO_CACHE_STATIC_FILES is missing ${asset}`);
     }
 
-    if (!globIgnores.has(`**/${asset}`)) {
-      errors.push(`vite.config.ts: Workbox globIgnores is missing **/${asset}`);
+    const assetExt = path.extname(asset);
+    if (!globPatternsMatchExtension(globPatterns, assetExt)) {
+      errors.push(`vite.config.ts: Workbox globPatterns does not include ${assetExt} for ${asset}`);
+    }
+
+    if (globIgnores.has(`**/${asset}`) || globIgnores.has(asset)) {
+      errors.push(
+        `vite.config.ts: Workbox globIgnores must not exclude ${asset} from atomic PWA precache`,
+      );
     }
 
     if (
@@ -199,15 +264,32 @@ test('R303: parity audit fails when any decoder .py or .js asset is omitted from
     ),
   );
 
-  // 4. Omitted from vite.config.ts globIgnores
+  // 4. Decoder script excluded via vite.config.ts globIgnores or .py omitted from globPatterns
   assert.ok(
     auditDecoderDeploymentParity({
       ...base,
       viteConfigSource: base.viteConfigSource.replace(
-        "            '**/fm_fmsave_adapter.py',\n",
+        "globIgnores: ['**/__pycache__/**', '**/*.pyc'],",
+        "globIgnores: ['**/fm_fmsave_adapter.py', '**/__pycache__/**', '**/*.pyc'],",
+      ),
+    }).some((err) => err.includes('globIgnores must not exclude fm_fmsave_adapter.py')),
+  );
+
+  assert.ok(
+    auditDecoderDeploymentParity({
+      ...base,
+      viteConfigSource: base.viteConfigSource.replace(',py}', '}'),
+    }).some((err) => err.includes('globPatterns does not include .py for fm_fmsave_adapter.py')),
+  );
+
+  assert.ok(
+    auditDecoderDeploymentParity({
+      ...base,
+      viteConfigSource: base.viteConfigSource.replace(
+        'ignoreURLParametersMatching: [/^v$/],\n',
         '',
       ),
-    }).some((err) => err.includes('globIgnores is missing **/fm_fmsave_adapter.py')),
+    }).some((err) => err.includes('ignoreURLParametersMatching must match v')),
   );
 
   // 5. Omitted from vite.config.ts runtimeCaching
@@ -234,8 +316,8 @@ test('R303: parity audit fails when any decoder .py or .js asset is omitted from
   });
   assert.equal(
     extraPyErrors.length,
-    6,
-    `Expected 6 parity errors for unconfigured .py script, got: ${extraPyErrors.join('; ')}`,
+    5,
+    `Expected 5 parity errors for unconfigured .py script, got: ${extraPyErrors.join('; ')}`,
   );
 
   // 8. Worker .js entrypoint omitted from vercel.json rewrite exclusions
