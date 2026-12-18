@@ -10,9 +10,13 @@
 
 import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { captureEvent } from './telemetry';
-import { isUsageSignalsEnabled } from './usageSignals';
+import {
+  clearReturnSignals,
+  isUsageSignalsEnabled,
+  RETURN_SIGNAL_STORAGE_KEY,
+} from './usageSignals';
 
-export const RETURN_SIGNAL_STORAGE_KEY = 'fm27_return_signals_v1';
+export { clearReturnSignals, RETURN_SIGNAL_STORAGE_KEY };
 
 export type DaysSinceVisitBucket =
   'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
@@ -85,15 +89,6 @@ function touchReturnSignals(
     // Blocked or full storage must never interrupt session or import flow.
   }
   return [today, first, last, count];
-}
-
-export function clearReturnSignals(storage: StorageLike | null = resolveBrowserStorage()): boolean {
-  try {
-    storage?.removeItem(RETURN_SIGNAL_STORAGE_KEY);
-    return Boolean(storage);
-  } catch {
-    return false;
-  }
 }
 
 export type SquadViewFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';

@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=77"
+MAPPER_CACHE_BUSTER = "?v=78"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -8374,7 +8374,7 @@ def _extract_next_opponent_scout(
         outfield_attrs = {"sampleSize": len(selected_outfield)}
         for grp_name, _py_keys in _OPPONENT_OUTFIELD_ATTR_GROUPS:
             combined = [v for _, gvals in selected_outfield for v in gvals.get(grp_name, ())]
-            outfield_attrs[grp_name] = round(sum(combined) / len(combined), 1) if combined else 0.0
+            outfield_attrs[grp_name] = round(sum(combined) / len(combined), 1) if combined else None
 
     if truncated:
         _STATE["warnings"].append(

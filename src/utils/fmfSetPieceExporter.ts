@@ -1365,6 +1365,26 @@ export function serializeSetPiecePackFmf(
   };
 }
 
+export interface DecodedFmfRoutineEntry {
+  entryName: string;
+  category: SetPieceCategoryKey;
+  categoryLabel: string;
+  extension: SetPieceFmfExtension;
+  title: string;
+  deliveryLabel: string;
+  takerFootLabel: string;
+  frequency: number;
+  frequencyLabel: string;
+  routine: FmfRev60RoutineData;
+  slots: DecodedFmfRoutineSlot[];
+}
+
+export interface DecodedFmfRoutineEntryError {
+  entryName: string;
+  extension: string;
+  message: string;
+}
+
 export interface DecodedFmfV8Archive {
   version: number;
   revision: number;
@@ -1382,6 +1402,90 @@ export interface DecodedFmfV8Archive {
   slots: DecodedFmfRoutineSlot[];
   isPack: boolean;
   entryCount: number;
+  routines: DecodedFmfRoutineEntry[];
+  entryErrors: DecodedFmfRoutineEntryError[];
+}
+
+/**
+ * Maps low-level FMF archive, Zstandard, and binary stream parser errors into
+ * plain-English manager-facing messages with clear recovery guidance.
+ */
+export function formatFmfImportError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const normalized = raw.trim().toLowerCase();
+
+  if (!normalized) {
+    return 'Could not read this set-piece file. Make sure it is a valid FM27 routine or pack exported from Football Manager.';
+  }
+
+  if (
+    normalized.includes('file size exceeds') ||
+    (normalized.includes('exceeds') && normalized.includes('mib'))
+  ) {
+    return 'This file is too large to import as a set-piece routine. Export a standard set-piece file from Football Manager and try again.';
+  }
+
+  if (
+    normalized.includes('unsupported fmf version') ||
+    normalized.includes('unsupported set-piece stream revision') ||
+    normalized.includes('unsupported _data/details.aom version')
+  ) {
+    return 'This set-piece file uses an unsupported Football Manager format version. Export the routine from FM27 and try again.';
+  }
+
+  if (normalized.includes('unsupported fmf routine handler')) {
+    return 'This Football Manager file is not a supported set-piece routine or pack. Choose a corners, free-kick, throw-in, or set-piece pack file.';
+  }
+
+  if (
+    normalized.includes('missing _data/details.aom') ||
+    normalized.includes('_data/details.aom')
+  ) {
+    return 'This file is missing required Football Manager set-piece details. Export the routine again from Football Manager.';
+  }
+
+  if (normalized.includes('no set-piece routine payload')) {
+    return 'No set-piece routines were found inside this file. Choose a file that contains at least one exported routine.';
+  }
+
+  if (
+    normalized.includes('zstandard') ||
+    normalized.includes('zstd') ||
+    normalized.includes('declared fcs') ||
+    normalized.includes('block type') ||
+    normalized.includes('block size') ||
+    normalized.includes('concatenated frames') ||
+    normalized.includes('content checksum') ||
+    normalized.includes('reserved header')
+  ) {
+    return 'This set-piece file could not be unpacked because its compressed data is damaged. Export a fresh copy from Football Manager.';
+  }
+
+  if (normalized.includes('magic mismatch') || normalized.includes('stream prefix mismatch')) {
+    return 'This file is not a recognised FM27 set-piece routine. Choose a routine or pack exported from Football Manager.';
+  }
+
+  if (normalized.includes('group id') || normalized.includes('invalid group')) {
+    return 'This set-piece file contains invalid role assignments and could not be read. Export a fresh copy from Football Manager.';
+  }
+
+  if (
+    normalized.includes('too short') ||
+    normalized.includes('truncated') ||
+    normalized.includes('out of bounds') ||
+    normalized.includes('raw size mismatch') ||
+    normalized.includes('invalid body offset') ||
+    normalized.includes('trailing header') ||
+    normalized.includes('unexpected trailing bytes') ||
+    normalized.includes('sentinel mismatch') ||
+    normalized.includes('directory nesting') ||
+    normalized.includes('exceeds limit') ||
+    normalized.includes('exceeds cap')
+  ) {
+    return 'This set-piece file appears to be incomplete or corrupted. Export it again from Football Manager and try again.';
+  }
+
+  return 'Could not read this set-piece file. Make sure it is a valid FM27 routine or pack exported from Football Manager.';
 }
 
 function candidateCategoriesForExtension(extension: string, entryName = ''): SetPieceCategoryKey[] {
@@ -1453,6 +1557,60 @@ function readArchiveChunk(
   return decoded;
 }
 
+function decodeArchiveRoutineEntry(
+  bytes: Uint8Array,
+  bodyStart: number,
+  trailingHeaderStart: number,
+  entry: TocFileEntry,
+  mappedCategory: SetPieceCategoryKey | undefined,
+): DecodedFmfRoutineEntry {
+  const payloadBytes = readArchiveChunk(bytes, bodyStart, trailingHeaderStart, entry);
+
+  let resolvedCategory: SetPieceCategoryKey;
+  let routine: FmfRev60RoutineData;
+  if (mappedCategory) {
+    resolvedCategory = mappedCategory;
+    routine = decodeRev60RoutineStream(payloadBytes, resolvedCategory);
+  } else {
+    const candidates = candidateCategoriesForExtension(entry.extension, entry.name);
+    let decodedRoutine: FmfRev60RoutineData | null = null;
+    let decodedCategory: SetPieceCategoryKey = candidates[0];
+    let lastError: unknown = null;
+    for (const candidate of candidates) {
+      try {
+        decodedRoutine = decodeRev60RoutineStream(payloadBytes, candidate);
+        decodedCategory = candidate;
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!decodedRoutine) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error('Invalid FMF v8 archive: unable to decode set-piece routine stream');
+    }
+    resolvedCategory = decodedCategory;
+    routine = decodedRoutine;
+  }
+
+  const spec = SP_CATEGORY_SPECS[resolvedCategory];
+  const slots = expandRev60Slots(routine);
+  return {
+    entryName: entry.name,
+    category: resolvedCategory,
+    categoryLabel: spec.label,
+    extension: spec.extension,
+    title: routine.name || entry.name || spec.label,
+    deliveryLabel: formatRev60DeliveryLabel(routine),
+    takerFootLabel: formatRev60TakerFootLabel(routine),
+    frequency: routine.frequency,
+    frequencyLabel: formatRev60FrequencyLabel(routine.frequency),
+    routine,
+    slots,
+  };
+}
+
 /**
  * Parses and validates a standard FM27 FMF v8 set-piece archive (compressed or
  * raw-block Zstandard frames) offline in the browser.
@@ -1516,7 +1674,7 @@ export function parseFmfV8Archive(bytes: Uint8Array): DecodedFmfV8Archive {
     throw new Error(`Unsupported FMF routine handler: ${details.handler}`);
   }
 
-  // Locate first non-image routine entry in root folder
+  // Locate all non-image routine entries in root folder
   const routineEntries = rootFolder.files.filter(
     (f) => f.name !== 'image' && f.extension.toLowerCase() !== '.aom',
   );
@@ -1524,57 +1682,62 @@ export function parseFmfV8Archive(bytes: Uint8Array): DecodedFmfV8Archive {
     throw new Error('Invalid FMF v8 archive: no set-piece routine payload found');
   }
 
-  const primaryEntry = routineEntries[0];
-  const payloadBytes = readArchiveChunk(bytes, bodyStart, trailingHeaderStart, primaryEntry);
+  const routines: DecodedFmfRoutineEntry[] = [];
+  const entryErrors: DecodedFmfRoutineEntryError[] = [];
+  let firstRawError: unknown = null;
 
-  let resolvedCategory: SetPieceCategoryKey;
-  let routine: FmfRev60RoutineData;
-  if (mappedCategory) {
-    resolvedCategory = mappedCategory;
-    routine = decodeRev60RoutineStream(payloadBytes, resolvedCategory);
-  } else {
-    const candidates = candidateCategoriesForExtension(primaryEntry.extension, primaryEntry.name);
-    let decodedRoutine: FmfRev60RoutineData | null = null;
-    let decodedCategory: SetPieceCategoryKey = candidates[0];
-    let lastError: unknown = null;
-    for (const candidate of candidates) {
-      try {
-        decodedRoutine = decodeRev60RoutineStream(payloadBytes, candidate);
-        decodedCategory = candidate;
-        break;
-      } catch (error) {
-        lastError = error;
+  for (const entry of routineEntries) {
+    try {
+      const decodedEntry = decodeArchiveRoutineEntry(
+        bytes,
+        bodyStart,
+        trailingHeaderStart,
+        entry,
+        mappedCategory,
+      );
+      routines.push(decodedEntry);
+    } catch (error) {
+      if (!isPack && routineEntries.length === 1) {
+        throw error;
       }
+      if (!firstRawError) {
+        firstRawError = error;
+      }
+      entryErrors.push({
+        entryName: entry.name,
+        extension: entry.extension,
+        message: formatFmfImportError(error),
+      });
     }
-    if (!decodedRoutine) {
-      throw lastError instanceof Error
-        ? lastError
-        : new Error('Invalid FMF v8 archive: unable to decode set-piece routine stream');
-    }
-    resolvedCategory = decodedCategory;
-    routine = decodedRoutine;
   }
 
-  const spec = SP_CATEGORY_SPECS[resolvedCategory];
-  const slots = expandRev60Slots(routine);
+  if (routines.length === 0) {
+    throw firstRawError instanceof Error
+      ? firstRawError
+      : new Error('Invalid FMF v8 archive: unable to decode set-piece routine stream');
+  }
+
+  const primary = routines[0];
 
   return {
     version: FMF_V8_VERSION,
     revision: FMF_REV60_STREAM_REVISION,
     handler: details.handler,
-    category: resolvedCategory,
-    categoryLabel: spec.label,
-    extension: spec.extension,
-    title: details.title || routine.name || rootFolder.name,
+    category: primary.category,
+    categoryLabel: primary.categoryLabel,
+    extension: primary.extension,
+    title: details.title || primary.routine.name || rootFolder.name,
     description: details.description,
-    deliveryLabel: formatRev60DeliveryLabel(routine),
-    takerFootLabel: formatRev60TakerFootLabel(routine),
-    frequency: routine.frequency,
-    frequencyLabel: formatRev60FrequencyLabel(routine.frequency),
-    routine,
-    slots,
+    deliveryLabel: primary.deliveryLabel,
+    takerFootLabel: primary.takerFootLabel,
+    frequency: primary.frequency,
+    frequencyLabel: primary.frequencyLabel,
+    routine: primary.routine,
+    slots: primary.slots,
     isPack,
     entryCount: routineEntries.length,
+    routines,
+    entryErrors,
   };
 }
 
@@ -1588,6 +1751,22 @@ export interface ImportedRoutineAuditRow {
   fitReason: string;
 }
 
+export interface ImportedRoutineEntryAudit {
+  entryName: string;
+  category: SetPieceCategoryKey;
+  categoryLabel: string;
+  extension: SetPieceFmfExtension;
+  title: string;
+  deliveryLabel: string;
+  takerFootLabel: string;
+  frequency: number;
+  frequencyLabel: string;
+  matchedCount: number;
+  gapCount: number;
+  totalSlots: number;
+  rows: ImportedRoutineAuditRow[];
+}
+
 export interface ImportedRoutineAuditResult {
   archive: DecodedFmfV8Archive;
   filename: string;
@@ -1595,39 +1774,57 @@ export interface ImportedRoutineAuditResult {
   gapCount: number;
   totalSlots: number;
   rows: ImportedRoutineAuditRow[];
+  routines: ImportedRoutineEntryAudit[];
+  entryErrors: DecodedFmfRoutineEntryError[];
+  totalMatchedCount: number;
+  totalGapCount: number;
+  totalPackSlots: number;
 }
 
-/**
- * Audits a decoded FMF v8 routine against the current squad's calibrated
- * visible-attribute specialists (read-only, zero raw CA/PA).
- */
-export function auditImportedFmfRoutine(
-  archive: DecodedFmfV8Archive,
-  players: PlayerRecord[],
-  filename: string,
-): ImportedRoutineAuditResult {
-  const summary = buildDynamicSetPieceRoutines(players);
-  const groupCursors = new Map<number, number>();
-  const nextIndex = (groupId: number, poolLen: number): number => {
-    const current = groupCursors.get(groupId) ?? 0;
-    groupCursors.set(groupId, current + 1);
-    return poolLen > 0 ? current % poolLen : 0;
+function normalizeAssignedPlayerKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function auditSingleRoutineSlots(
+  slots: DecodedFmfRoutineSlot[],
+  category: SetPieceCategoryKey,
+  summary: ReturnType<typeof buildDynamicSetPieceRoutines>,
+): ImportedRoutineAuditRow[] {
+  const assignedPlayers = new Set<string>();
+
+  const pickNextAvailable = <T extends { name: string }>(
+    pool: readonly T[],
+  ): { pick: T | null; exhaustedPool: boolean } => {
+    if (pool.length === 0) {
+      return { pick: null, exhaustedPool: false };
+    }
+    for (const candidate of pool) {
+      const key = normalizeAssignedPlayerKey(candidate.name);
+      if (!assignedPlayers.has(key)) {
+        assignedPlayers.add(key);
+        return { pick: candidate, exhaustedPool: false };
+      }
+    }
+    return { pick: null, exhaustedPool: true };
   };
 
-  const rows: ImportedRoutineAuditRow[] = archive.slots.map((slot) => {
-    // Select specialist pool by role group strictly using visible 1-20 attributes
+  return slots.map((slot) => {
+    // Select specialist pool by role group strictly using visible 1-20 attributes.
+    // Assignment tracking is shared across the entire routine so no player fills
+    // two simultaneous slots, including shared pools (0/6 aerial, 3/7 recovery).
     if (slot.groupId === 0 || slot.groupId === 6) {
-      const pool = summary.aerialThreats;
-      const pick = pool[nextIndex(slot.groupId, pool.length)];
+      const { pick, exhaustedPool } = pickNextAvailable(summary.aerialThreats);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
           roleGroup: slot.groupLabel,
           instruction: slot.instruction,
           specialistName: 'Unassigned',
-          visibleMetrics: 'No aerial specialist',
+          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No aerial specialist',
           status: 'gap',
-          fitReason: 'No outfield aerial threat available in squad',
+          fitReason: exhaustedPool
+            ? 'All eligible aerial specialists are already assigned to other slots in this routine'
+            : 'No outfield aerial threat available in squad',
         };
       }
       const avg = (pick.jumpingReach + pick.heading) / 2;
@@ -1644,17 +1841,18 @@ export function auditImportedFmfRoutine(
     }
 
     if (slot.groupId === 3 || slot.groupId === 7) {
-      const pool = summary.recoveryDefenders;
-      const pick = pool[nextIndex(slot.groupId, pool.length)];
+      const { pick, exhaustedPool } = pickNextAvailable(summary.recoveryDefenders);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
           roleGroup: slot.groupLabel,
           instruction: slot.instruction,
           specialistName: 'Unassigned',
-          visibleMetrics: 'No recovery defender',
+          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No recovery defender',
           status: 'gap',
-          fitReason: 'No recovery defender available in squad',
+          fitReason: exhaustedPool
+            ? 'All eligible recovery defenders are already assigned to other slots in this routine'
+            : 'No recovery defender available in squad',
         };
       }
       const avg = (pick.pace + pick.acceleration) / 2;
@@ -1671,17 +1869,18 @@ export function auditImportedFmfRoutine(
     }
 
     if (slot.groupId === 4) {
-      const pool = summary.defensiveMarkers;
-      const pick = pool[nextIndex(slot.groupId, pool.length)];
+      const { pick, exhaustedPool } = pickNextAvailable(summary.defensiveMarkers);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
           roleGroup: slot.groupLabel,
           instruction: slot.instruction,
           specialistName: 'Unassigned',
-          visibleMetrics: 'No marker',
+          visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No marker',
           status: 'gap',
-          fitReason: 'No defensive marker available in squad',
+          fitReason: exhaustedPool
+            ? 'All eligible defensive markers are already assigned to other slots in this routine'
+            : 'No defensive marker available in squad',
         };
       }
       const avg = (pick.marking + pick.positioning) / 2;
@@ -1698,12 +1897,8 @@ export function auditImportedFmfRoutine(
     }
 
     if (slot.groupId === 5) {
-      if (
-        archive.category === 'attacking_throw_ins' ||
-        archive.category === 'defending_throw_ins'
-      ) {
-        const pool = summary.longThrowTakers;
-        const pick = pool[nextIndex(slot.groupId, pool.length)];
+      if (category === 'attacking_throw_ins' || category === 'defending_throw_ins') {
+        const { pick, exhaustedPool } = pickNextAvailable(summary.longThrowTakers);
         if (pick) {
           const isMatch = pick.longThrows >= 14;
           return {
@@ -1716,9 +1911,21 @@ export function auditImportedFmfRoutine(
             fitReason: isMatch ? 'Long-throw specialist (LTh >= 14)' : 'Limited long throw (< 14)',
           };
         }
+        if (exhaustedPool) {
+          return {
+            slotCode: slot.slotCode,
+            roleGroup: slot.groupLabel,
+            instruction: slot.instruction,
+            specialistName: 'Unassigned',
+            visibleMetrics: 'Squad depth shortage',
+            status: 'gap',
+            fitReason:
+              'All eligible long-throw specialists are already assigned to other slots in this routine',
+          };
+        }
       }
-      const pool = [...summary.rightFootTakers, ...summary.leftFootTakers];
-      const pick = pool[nextIndex(slot.groupId, pool.length)];
+      const deliveryPool = [...summary.rightFootTakers, ...summary.leftFootTakers];
+      const { pick, exhaustedPool } = pickNextAvailable(deliveryPool);
       if (pick) {
         const avg = (pick.corners + pick.crossing) / 2;
         const isMatch = avg >= 14;
@@ -1734,20 +1941,35 @@ export function auditImportedFmfRoutine(
             : 'Delivery attribute gap (< 14)',
         };
       }
+      return {
+        slotCode: slot.slotCode,
+        roleGroup: slot.groupLabel,
+        instruction: slot.instruction,
+        specialistName: 'Unassigned',
+        visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No delivery specialist',
+        status: 'gap',
+        fitReason: exhaustedPool
+          ? 'All eligible set-piece takers are already assigned to other slots in this routine'
+          : 'No delivery specialist available in squad',
+      };
     }
 
     // Group 1 (Box Threat) / Group 2 (Creator): use direct/wide FK technical specialists
-    const techPool = slot.groupId === 1 ? summary.directFreeKickTakers : summary.wideFreeKickTakers;
-    const pick = techPool[nextIndex(slot.groupId, techPool.length)];
+    const techPool: ReadonlyArray<
+      (typeof summary.directFreeKickTakers)[number] | (typeof summary.wideFreeKickTakers)[number]
+    > = slot.groupId === 1 ? summary.directFreeKickTakers : summary.wideFreeKickTakers;
+    const { pick, exhaustedPool } = pickNextAvailable(techPool);
     if (!pick) {
       return {
         slotCode: slot.slotCode,
         roleGroup: slot.groupLabel,
         instruction: slot.instruction,
         specialistName: 'Unassigned',
-        visibleMetrics: 'No technical specialist',
+        visibleMetrics: exhaustedPool ? 'Squad depth shortage' : 'No technical specialist',
         status: 'gap',
-        fitReason: 'No squad specialist available for this slot',
+        fitReason: exhaustedPool
+          ? 'All eligible technical specialists are already assigned to other slots in this routine'
+          : 'No squad specialist available for this slot',
       };
     }
     if ('longShots' in pick) {
@@ -1775,15 +1997,73 @@ export function auditImportedFmfRoutine(
       fitReason: isMatch ? 'Strong creator fit (>= 14)' : 'Creator attribute gap (< 14)',
     };
   });
+}
 
-  const matchedCount = rows.filter((r) => r.status === 'match').length;
+/**
+ * Audits a decoded FMF v8 routine (or multi-routine pack) against the current
+ * squad's calibrated visible-attribute specialists (read-only, zero raw CA/PA).
+ */
+export function auditImportedFmfRoutine(
+  archive: DecodedFmfV8Archive,
+  players: PlayerRecord[],
+  filename: string,
+): ImportedRoutineAuditResult {
+  const summary = buildDynamicSetPieceRoutines(players);
+  const sourceEntries: DecodedFmfRoutineEntry[] =
+    archive.routines && archive.routines.length > 0
+      ? archive.routines
+      : [
+          {
+            entryName: archive.title || archive.categoryLabel,
+            category: archive.category,
+            categoryLabel: archive.categoryLabel,
+            extension: archive.extension,
+            title: archive.title,
+            deliveryLabel: archive.deliveryLabel,
+            takerFootLabel: archive.takerFootLabel,
+            frequency: archive.frequency,
+            frequencyLabel: archive.frequencyLabel,
+            routine: archive.routine,
+            slots: archive.slots,
+          },
+        ];
+
+  const routines: ImportedRoutineEntryAudit[] = sourceEntries.map((entry) => {
+    const rows = auditSingleRoutineSlots(entry.slots, entry.category, summary);
+    const matchedCount = rows.filter((r) => r.status === 'match').length;
+    return {
+      entryName: entry.entryName,
+      category: entry.category,
+      categoryLabel: entry.categoryLabel,
+      extension: entry.extension,
+      title: entry.title,
+      deliveryLabel: entry.deliveryLabel,
+      takerFootLabel: entry.takerFootLabel,
+      frequency: entry.frequency,
+      frequencyLabel: entry.frequencyLabel,
+      matchedCount,
+      gapCount: rows.length - matchedCount,
+      totalSlots: rows.length,
+      rows,
+    };
+  });
+
+  const primary = routines[0];
+  const totalMatchedCount = routines.reduce((acc, item) => acc + item.matchedCount, 0);
+  const totalPackSlots = routines.reduce((acc, item) => acc + item.totalSlots, 0);
+
   return {
     archive,
     filename,
-    matchedCount,
-    gapCount: rows.length - matchedCount,
-    totalSlots: rows.length,
-    rows,
+    matchedCount: primary?.matchedCount ?? 0,
+    gapCount: primary?.gapCount ?? 0,
+    totalSlots: primary?.totalSlots ?? 0,
+    rows: primary?.rows ?? [],
+    routines,
+    entryErrors: archive.entryErrors ?? [],
+    totalMatchedCount,
+    totalGapCount: totalPackSlots - totalMatchedCount,
+    totalPackSlots,
   };
 }
 
