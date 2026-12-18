@@ -187,6 +187,16 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
   assert.match(
     workflow,
+    /^concurrency:\s*\n\s+group:\s*auto-merge-main\s*\n\s+cancel-in-progress:\s*false\s*$/m,
+    'auto-merge.yml must serialize runs on main using concurrency group auto-merge-main with cancel-in-progress: false',
+  );
+  assert.match(
+    workflow,
+    /^\s+timeout-minutes:\s*5\s*$/m,
+    'auto-merge.yml must keep timeout-minutes: 5',
+  );
+  assert.match(
+    workflow,
     /GH_TOKEN:\s*\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/,
     'auto-merge.yml must pass GITHUB_TOKEN via GH_TOKEN env var',
   );
@@ -231,14 +241,30 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     /if\s*\[\s*-z\s*"\$PR_NUMBER"\s*\];\s*then[\s\S]*exit 0/,
     'auto-merge.yml must exit 0 cleanly when no matching open non-draft PR is found',
   );
+  const viewCmd =
+    'gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeable,mergeStateStatus,headRefOid';
+  const updateBranchCmd = 'gh pr update-branch "$PR_NUMBER" --repo "$REPO"';
   const mergeCmd =
     'gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"';
   const dispatchCmd = 'gh workflow run ci.yml --repo "$REPO" --ref main';
+  const viewIndex = runBlock.indexOf(viewCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const dispatchIndex = runBlock.indexOf(dispatchCmd);
   assert.ok(
+    viewIndex !== -1,
+    'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
+  );
+  assert.ok(
+    runBlock.includes(updateBranchCmd),
+    'auto-merge.yml must update BEHIND branches via gh pr update-branch',
+  );
+  assert.ok(
     mergeIndex !== -1,
     'auto-merge.yml must directly squash-merge with --match-head-commit',
+  );
+  assert.ok(
+    viewIndex < mergeIndex,
+    'auto-merge.yml must check PR mergeability before calling gh pr merge',
   );
   assert.ok(
     dispatchIndex !== -1,
@@ -252,6 +278,186 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     runBlock,
     /--auto\b/,
     'auto-merge.yml must not use --auto so non-required checks like Vercel cannot block merging',
+  );
+});
+
+test('auto-merge workflow script handles mergeability polling, conflicts, behind branches, head changes, and clean merges', () => {
+  const workflow = read('.github/workflows/auto-merge.yml');
+  const runBlockMatch = workflow.match(/run:\s*\|\n([\s\S]*)$/);
+  assert.ok(runBlockMatch, 'auto-merge.yml must define a run script block');
+  const script = runBlockMatch[1]
+    .split('\n')
+    .map((line) => line.replace(/^ {10}/, ''))
+    .join('\n');
+
+  const HEAD_SHA = '1111111111111111111111111111111111111111';
+  const REPO = 'bd94fd/fm27-command-hub';
+
+  function runScenario(options: {
+    views: Array<{ mergeable: string; mergeStateStatus: string; headRefOid: string }>;
+    updateBranchExitCode?: number;
+  }) {
+    const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-auto-merge-'));
+    try {
+      const binDir = path.join(tempRoot, 'bin');
+      mkdirSync(binDir, { recursive: true });
+      const logFile = path.join(tempRoot, 'gh.log');
+      const summaryFile = path.join(tempRoot, 'step-summary.md');
+      const counterFile = path.join(tempRoot, 'view-count');
+      const viewsFile = path.join(tempRoot, 'views.json');
+      writeFileSync(counterFile, '0');
+      writeFileSync(viewsFile, JSON.stringify(options.views));
+      writeFileSync(summaryFile, '');
+      writeFileSync(logFile, '');
+
+      const fakeGh = `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "${logFile}"
+if [ "$1" = "api" ]; then
+  cat <<'EOF'
+[{"number":605,"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"${HEAD_SHA}","repo":{"full_name":"${REPO}"}}}]
+EOF
+  exit 0
+fi
+if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
+  idx="$(cat "${counterFile}")"
+  next=$((idx + 1))
+  printf '%s' "$next" > "${counterFile}"
+  jq -c --argjson i "$idx" '.[$i] // .[-1]' "${viewsFile}"
+  exit 0
+fi
+if [ "$1" = "pr" ] && [ "$2" = "update-branch" ]; then
+  exit ${options.updateBranchExitCode ?? 0}
+fi
+exit 0
+`;
+      writeFileSync(path.join(binDir, 'gh'), fakeGh, { mode: 0o755 });
+      writeFileSync(path.join(binDir, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+
+      const result = spawnSync('bash', ['-c', script], {
+        env: {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH ?? ''}`,
+          REPO,
+          HEAD_SHA,
+          GITHUB_STEP_SUMMARY: summaryFile,
+        },
+        encoding: 'utf8',
+      });
+
+      const ghCalls = readFileSync(logFile, 'utf8')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const summary = readFileSync(summaryFile, 'utf8');
+      const viewCount = Number(readFileSync(counterFile, 'utf8'));
+
+      return { result, ghCalls, summary, viewCount };
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN merges and dispatches CI
+  const cleanAfterPoll = runScenario({
+    views: [
+      { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
+      { mergeable: 'MERGEABLE', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
+      { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA },
+    ],
+  });
+  assert.equal(cleanAfterPoll.result.status, 0, cleanAfterPoll.result.stderr);
+  assert.equal(cleanAfterPoll.viewCount, 3);
+  assert.ok(
+    cleanAfterPoll.ghCalls.includes(
+      `pr merge 605 --repo ${REPO} --squash --match-head-commit ${HEAD_SHA}`,
+    ),
+    'clean PR after polling must run gh pr merge',
+  );
+  assert.ok(
+    cleanAfterPoll.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
+    'clean PR after polling must dispatch ci.yml on main',
+  );
+
+  // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging
+  const conflicting = runScenario({
+    views: [{ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(conflicting.result.status, 0, conflicting.result.stderr);
+  assert.match(conflicting.result.stdout, /::notice::/);
+  assert.match(conflicting.summary, /CONFLICTING/);
+  assert.ok(
+    !conflicting.ghCalls.some((call) => call.startsWith('pr merge')),
+    'conflicting PR must not call gh pr merge',
+  );
+
+  // 3. BEHIND + MERGEABLE updates branch, writes step summary, exits 0 without merging
+  const behind = runScenario({
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(behind.result.status, 0, behind.result.stderr);
+  assert.match(behind.result.stdout, /::notice::/);
+  assert.match(behind.summary, /BEHIND/);
+  assert.ok(
+    behind.ghCalls.includes(`pr update-branch 605 --repo ${REPO}`),
+    'behind PR must call gh pr update-branch',
+  );
+  assert.ok(
+    !behind.ghCalls.some((call) => call.startsWith('pr merge')),
+    'behind PR must not call gh pr merge before CI re-verifies',
+  );
+
+  // 4. BEHIND + MERGEABLE with failing update-branch still exits 0 with notice and summary
+  const behindUpdateFailed = runScenario({
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
+    updateBranchExitCode: 1,
+  });
+  assert.equal(behindUpdateFailed.result.status, 0, behindUpdateFailed.result.stderr);
+  assert.match(behindUpdateFailed.result.stdout, /::notice::/);
+  assert.match(behindUpdateFailed.summary, /automatic branch update did not succeed/);
+
+  // 5. Head commit replaced during polling exits 0 with notice without merging
+  const headChanged = runScenario({
+    views: [
+      { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
+      {
+        mergeable: 'MERGEABLE',
+        mergeStateStatus: 'CLEAN',
+        headRefOid: '2222222222222222222222222222222222222222',
+      },
+    ],
+  });
+  assert.equal(headChanged.result.status, 0, headChanged.result.stderr);
+  assert.match(headChanged.result.stdout, /::notice::/);
+  assert.match(headChanged.summary, /head commit changed/);
+  assert.ok(
+    !headChanged.ghCalls.some((call) => call.startsWith('pr merge')),
+    'PR whose head changed during polling must not call gh pr merge',
+  );
+
+  // 6. Persistent UNKNOWN exhausts 5 attempts, emits notice, writes summary, exits 0
+  const stuckUnknown = runScenario({
+    views: [{ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(stuckUnknown.result.status, 0, stuckUnknown.result.stderr);
+  assert.equal(stuckUnknown.viewCount, 5);
+  assert.match(stuckUnknown.result.stdout, /::notice::/);
+  assert.match(stuckUnknown.summary, /UNKNOWN/);
+  assert.ok(
+    !stuckUnknown.ghCalls.some((call) => call.startsWith('pr merge')),
+    'PR remaining UNKNOWN must not call gh pr merge',
+  );
+
+  // 7. BLOCKED state emits notice, writes summary, exits 0 without merging
+  const blocked = runScenario({
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(blocked.result.status, 0, blocked.result.stderr);
+  assert.match(blocked.result.stdout, /::notice::/);
+  assert.match(blocked.summary, /BLOCKED/);
+  assert.ok(
+    !blocked.ghCalls.some((call) => call.startsWith('pr merge')),
+    'blocked PR must not call gh pr merge',
   );
 });
 
