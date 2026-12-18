@@ -637,6 +637,52 @@ test('render.yaml aligns PostHog hosts to EU and declares all required telemetry
   }
 });
 
+test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while keeping render.yaml synced', () => {
+  const renderYaml = read('render.yaml');
+  const buildFilterMatch = renderYaml.match(
+    /^\s{4}buildFilter:\n\s{6}ignoredPaths:\n((?:\s{8}-\s+.+\n)+)/m,
+  );
+  assert.ok(
+    buildFilterMatch,
+    'render.yaml must define a buildFilter.ignoredPaths list under the web service',
+  );
+
+  const ignoredPaths = buildFilterMatch[1]
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.replace(/^-\s+/, '').replace(/^["']|["']$/g, ''));
+
+  const expectedIgnoredPaths = [
+    'docs/**',
+    'scripts/**',
+    'tests/**',
+    'evals/**',
+    '.github/**',
+    '.agents/**',
+    '.agent/**',
+    '.devcontainer/**',
+    '.githooks/**',
+    'src/test/**',
+    '**/*.test.ts',
+    '**/*.test.tsx',
+    '**/*.md',
+    'vercel.json',
+  ];
+
+  for (const expectedPath of expectedIgnoredPaths) {
+    assert.ok(
+      ignoredPaths.includes(expectedPath),
+      `render.yaml buildFilter.ignoredPaths must include ${expectedPath}`,
+    );
+  }
+
+  assert.ok(
+    !ignoredPaths.includes('render.yaml'),
+    'render.yaml must stay out of buildFilter.ignoredPaths so future Blueprint updates still sync',
+  );
+});
+
 test('check-peer-deps-contract passes on the repository and fails when --legacy-peer-deps is added to active files', () => {
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'check-peer-deps-contract.mjs');
 
