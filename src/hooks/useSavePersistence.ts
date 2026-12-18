@@ -13,6 +13,7 @@ import {
   type FmHubPersistedState,
   type SavePersistedFmStateOptions,
   type SaveRevisionConflict,
+  type SaveRevisionConflictReason,
 } from '../services/fmStorage';
 import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
@@ -119,6 +120,7 @@ export interface SavePersistenceOptions {
   onPersistFailed?: (reason: string) => void;
   onConflict?: (conflict: CrossTabConflict | null) => void;
   onExternalSync?: (info: ExternalSyncInfo) => void;
+  onExternalClear?: () => void;
 }
 
 export interface SavePersistence {
@@ -163,6 +165,7 @@ export function useSavePersistence({
   onPersistFailed,
   onConflict,
   onExternalSync,
+  onExternalClear,
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
   const autosavePausedRef = useRef(false);
@@ -177,6 +180,7 @@ export function useSavePersistence({
   const persistFailureNotifiedRef = useRef(false);
   const knownRevisionRef = useRef(0);
   const hasUnsavedEditsRef = useRef(false);
+  const clearedExternallyRef = useRef(false);
   const pendingTimerRef = useRef<number | null>(null);
   const latestSnapshotRef = useRef(snapshot);
   latestSnapshotRef.current = snapshot;
@@ -188,6 +192,7 @@ export function useSavePersistence({
     onPersistFailed,
     onConflict,
     onExternalSync,
+    onExternalClear,
   });
   callbacksRef.current = {
     onRestore,
@@ -196,6 +201,7 @@ export function useSavePersistence({
     onPersistFailed,
     onConflict,
     onExternalSync,
+    onExternalClear,
   };
 
   const clearPendingTimer = useCallback(() => {
@@ -221,17 +227,33 @@ export function useSavePersistence({
         ? revision
         : readStoredCampaignRevision().revision;
     hasUnsavedEditsRef.current = false;
+    clearedExternallyRef.current = false;
     callbacksRef.current.onConflict?.(null);
   }, []);
+
+  const applyExternalClear = useCallback(
+    (forceNotify = false) => {
+      const hadLocalState =
+        knownRevisionRef.current > 0 || hasPersistableContent(latestSnapshotRef.current);
+      const shouldNotify = forceNotify || (!clearedExternallyRef.current && hadLocalState);
+      clearPendingTimer();
+      knownRevisionRef.current = 0;
+      hasUnsavedEditsRef.current = false;
+      autosavePausedRef.current = false;
+      clearedExternallyRef.current = true;
+      callbacksRef.current.onConflict?.(null);
+      if (shouldNotify) {
+        callbacksRef.current.onExternalClear?.();
+      }
+    },
+    [clearPendingTimer],
+  );
 
   const loadLatestFromStorage = useCallback(async (): Promise<boolean> => {
     clearPendingTimer();
     const latest = await readLatestPersistedCampaign();
     if (!latest) {
-      knownRevisionRef.current = readStoredCampaignRevision().revision;
-      hasUnsavedEditsRef.current = false;
-      autosavePausedRef.current = false;
-      callbacksRef.current.onConflict?.(null);
+      applyExternalClear(true);
       return false;
     }
     knownRevisionRef.current = Math.max(
@@ -240,11 +262,12 @@ export function useSavePersistence({
     );
     hasUnsavedEditsRef.current = false;
     autosavePausedRef.current = false;
+    clearedExternallyRef.current = false;
     pendingRestoreSkipRef.current = true;
     callbacksRef.current.onConflict?.(null);
     callbacksRef.current.onRestore(latest);
     return true;
-  }, [clearPendingTimer]);
+  }, [applyExternalClear, clearPendingTimer]);
 
   const recordPersisted = useCallback(() => {
     knownRevisionRef.current = Math.max(
@@ -252,17 +275,23 @@ export function useSavePersistence({
       readStoredCampaignRevision().revision,
     );
     hasUnsavedEditsRef.current = false;
+    clearedExternallyRef.current = false;
     callbacksRef.current.onPersisted();
   }, []);
 
   const pauseForConflict = useCallback(
-    (storedRevision: number, storedSyncedAt: string | null) => {
+    (
+      storedRevision: number,
+      storedSyncedAt: string | null,
+      reason: SaveRevisionConflictReason = 'newer_revision',
+    ) => {
       autosavePausedRef.current = true;
       clearPendingTimer();
       callbacksRef.current.onConflict?.({
         expectedRevision: knownRevisionRef.current,
         storedRevision,
         storedSyncedAt,
+        reason,
       });
     },
     [clearPendingTimer],
@@ -272,8 +301,10 @@ export function useSavePersistence({
     clearPendingTimer();
     if (isDemoModeRef.current) return false;
     autosavePausedRef.current = false;
+    clearedExternallyRef.current = false;
     callbacksRef.current.onConflict?.(null);
     return persistSnapshotWithFeedback(latestSnapshotRef.current, {
+      expectedRevision: knownRevisionRef.current,
       force: true,
       onPersisted: recordPersisted,
       onPersistFailed: (reason) => callbacksRef.current.onPersistFailed?.(reason),
@@ -339,28 +370,85 @@ export function useSavePersistence({
       unsubscribe = subscribeCrossTabStore('campaign', (message) => {
         if (!active || autosaveGateRef.current || isDemoModeRef.current) return;
         const storedMeta = readStoredCampaignRevision();
+        const isExplicitClear = message.action === 'clear';
+        const isCleared = isExplicitClear || (message.revision === 0 && storedMeta.revision === 0);
+
+        if (isCleared) {
+          if (hasUnsavedEditsRef.current) {
+            pauseForConflict(0, null, 'storage_cleared');
+            return;
+          }
+          if (isExplicitClear && storedMeta.revision === 0) {
+            applyExternalClear();
+            return;
+          }
+          clearPendingTimer();
+          void readLatestPersistedCampaign().then((latest) => {
+            if (!active || isDemoModeRef.current) return;
+            if (!latest) {
+              if (hasUnsavedEditsRef.current) {
+                pauseForConflict(0, null, 'storage_cleared');
+                return;
+              }
+              applyExternalClear();
+              return;
+            }
+            const latestRev = Math.max(
+              readSyncRevision(latest),
+              readStoredCampaignRevision().revision,
+            );
+            if (latestRev > 0 && latestRev <= knownRevisionRef.current) return;
+            if (hasUnsavedEditsRef.current) {
+              pauseForConflict(latestRev, latest.lastSyncedAt, 'newer_revision');
+              return;
+            }
+            knownRevisionRef.current = Math.max(knownRevisionRef.current, latestRev);
+            clearedExternallyRef.current = false;
+            pendingRestoreSkipRef.current = true;
+            callbacksRef.current.onRestore(latest);
+            callbacksRef.current.onExternalSync?.({
+              revision: knownRevisionRef.current,
+              syncedAt: latest.lastSyncedAt,
+            });
+          });
+          return;
+        }
+
         const incomingRevision = Math.max(message.revision, storedMeta.revision);
         if (incomingRevision > 0 && incomingRevision <= knownRevisionRef.current) {
           return;
         }
 
         if (hasUnsavedEditsRef.current) {
-          pauseForConflict(incomingRevision, storedMeta.syncedAt ?? message.syncedAt);
+          pauseForConflict(
+            incomingRevision,
+            storedMeta.syncedAt ?? message.syncedAt,
+            'newer_revision',
+          );
           return;
         }
 
         void readLatestPersistedCampaign().then((latest) => {
-          if (!active || !latest || isDemoModeRef.current) return;
+          if (!active || isDemoModeRef.current) return;
+          if (!latest) {
+            if (hasUnsavedEditsRef.current) {
+              pauseForConflict(0, null, 'storage_cleared');
+              return;
+            }
+            applyExternalClear();
+            return;
+          }
           const latestRev = Math.max(
             readSyncRevision(latest),
             readStoredCampaignRevision().revision,
           );
           if (latestRev > 0 && latestRev <= knownRevisionRef.current) return;
           if (hasUnsavedEditsRef.current) {
-            pauseForConflict(latestRev, latest.lastSyncedAt);
+            pauseForConflict(latestRev, latest.lastSyncedAt, 'newer_revision');
             return;
           }
           knownRevisionRef.current = Math.max(knownRevisionRef.current, latestRev);
+          clearedExternallyRef.current = false;
           pendingRestoreSkipRef.current = true;
           callbacksRef.current.onRestore(latest);
           callbacksRef.current.onExternalSync?.({
@@ -374,7 +462,7 @@ export function useSavePersistence({
       active = false;
       unsubscribe?.();
     };
-  }, [pauseForConflict]);
+  }, [applyExternalClear, clearPendingTimer, pauseForConflict]);
 
   // Debounced so a burst of edits does not stringify the whole save on every
   // keystroke; flushed immediately when the tab is hidden or unloaded.
@@ -392,6 +480,7 @@ export function useSavePersistence({
     if (autosaveGateRef.current || autosavePausedRef.current) return;
     if (!hasPersistableContent(snapshot)) return;
 
+    clearedExternallyRef.current = false;
     hasUnsavedEditsRef.current = true;
 
     let cancelled = false;
