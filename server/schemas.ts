@@ -253,43 +253,54 @@ export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
 
 export const TACTICAL_CHAT_SCHEMA: Schema = buildTacticalChatSchema();
 
-export const MATCH_DEBRIEF_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    headlineVerdict: {
-      type: Type.STRING,
-      description: '1-sentence post-match tactical headline verdict',
+export function buildMatchDebriefSchema(options?: {
+  hasTacticContext?: boolean;
+  activeBuild?: string | null;
+}): Schema {
+  const hasTacticContext = options?.hasTacticContext ?? true;
+  const patchLabel = resolveFm27PatchLabel(options?.activeBuild);
+  return {
+    type: Type.OBJECT,
+    properties: {
+      headlineVerdict: {
+        type: Type.STRING,
+        description: '1-sentence post-match tactical headline verdict',
+      },
+      xgAndExecutionAudit: {
+        type: Type.STRING,
+        description: 'Concise xG, shot quality, possession, and clinicality comparison',
+      },
+      primaryTacticalFlaws: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '2-3 specific tactical or transition flaws detected from the match metrics',
+      },
+      subOptimalRoleCombinations: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: hasTacticContext
+          ? `2-3 FM27 ${patchLabel} Dual-Phase IP/OOP role pairing warnings or improvements`
+          : '2-3 metric-grounded phase or structural observations without inventing formations or specific IP/OOP role names',
+      },
+      inGameAdjustmentRecommendations: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '3 actionable in-game tactical adjustments for the next fixture',
+      },
+      sourceCitations: SOURCE_CITATIONS_SCHEMA,
     },
-    xgAndExecutionAudit: {
-      type: Type.STRING,
-      description: 'Concise xG, shot quality, possession, and clinicality comparison',
-    },
-    primaryTacticalFlaws: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '2-3 specific tactical or transition flaws detected from the match metrics',
-    },
-    subOptimalRoleCombinations: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '2-3 FM27 Dual-Phase IP/OOP role pairing warnings or improvements',
-    },
-    inGameAdjustmentRecommendations: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '3 actionable in-game tactical adjustments for the next fixture',
-    },
-    sourceCitations: SOURCE_CITATIONS_SCHEMA,
-  },
-  required: [
-    'headlineVerdict',
-    'xgAndExecutionAudit',
-    'primaryTacticalFlaws',
-    'subOptimalRoleCombinations',
-    'inGameAdjustmentRecommendations',
-    'sourceCitations',
-  ],
-};
+    required: [
+      'headlineVerdict',
+      'xgAndExecutionAudit',
+      'primaryTacticalFlaws',
+      'subOptimalRoleCombinations',
+      'inGameAdjustmentRecommendations',
+      'sourceCitations',
+    ],
+  };
+}
+
+export const MATCH_DEBRIEF_SCHEMA: Schema = buildMatchDebriefSchema();
 
 export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
   const patchLabel = resolveFm27PatchLabel(activeBuild);

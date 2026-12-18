@@ -795,6 +795,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         onAddMatch(newMatch);
       }
 
+      const roleRepairWarnings = data.issues.filter((issue) =>
+        /^dropped (?:retired FM24|OOP-only|IP-only) (?:ipRole|oopRole)\b/i.test(issue),
+      );
+      const mergedAccuracyWarnings = Array.from(
+        new Set([...(data.accuracyWarnings ?? []), ...roleRepairWarnings]),
+      );
+
       const assistantTurn: ChatTurnPayload = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
@@ -808,9 +815,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         chronicleOutcomeMetric: data.chronicleOutcomeMetric || 'Updated',
         eventNumber: assignedEventNum,
         playerUpdatesApplied: appliedPlayerNames,
-        ...(data.accuracyWarnings && data.accuracyWarnings.length > 0
-          ? { accuracyWarnings: data.accuracyWarnings }
-          : {}),
+        ...(mergedAccuracyWarnings.length > 0 ? { accuracyWarnings: mergedAccuracyWarnings } : {}),
       };
 
       updateTurnsForClub(targetClubKey, (prev) => [...prev, assistantTurn]);

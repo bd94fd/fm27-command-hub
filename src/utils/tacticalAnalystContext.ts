@@ -2207,31 +2207,62 @@ export function buildConversationTranscript(
       };
     }
 
-    const parts: string[] = [];
-    if (t.screenDetected) {
-      parts.push(`[Detected Context: ${t.screenDetected} | In-Game Date: ${t.inGameDate || '--'}]`);
-    }
-    if (t.analysisMarkdown) {
-      parts.push(t.analysisMarkdown);
-    }
+    const header = t.screenDetected
+      ? `[Detected Context: ${t.screenDetected} | In-Game Date: ${t.inGameDate || '--'}]`
+      : '';
+    const body = t.analysisMarkdown ? t.analysisMarkdown.trim() : '';
+    const tailParts: string[] = [];
     if (t.sourceCitations && t.sourceCitations.length > 0) {
-      parts.push(`Sources: ${t.sourceCitations.join('; ')}`);
+      tailParts.push(`Sources: ${t.sourceCitations.join('; ')}`);
     }
     if (t.immediateClicks && t.immediateClicks.length > 0) {
-      parts.push(
+      tailParts.push(
         `3 Immediate Clicks Recommended:\n${t.immediateClicks
           .map((c, idx) => `${idx + 1}. ${c}`)
           .join('\n')}`,
       );
     }
     if (t.playerUpdatesApplied && t.playerUpdatesApplied.length > 0) {
-      parts.push(`[Squad DB Updated: ${t.playerUpdatesApplied.slice(0, 10).join(', ')}]`);
+      tailParts.push(`[Squad DB Updated: ${t.playerUpdatesApplied.slice(0, 10).join(', ')}]`);
     }
 
+    const parts = [header, body, ...tailParts].filter((part) => part.length > 0);
     const combined = parts.join('\n\n').trim();
+    const MAX_ASSISTANT_TURN_CHARS = 5500;
+    if (combined.length <= MAX_ASSISTANT_TURN_CHARS) {
+      return {
+        role: 'assistant',
+        text: combined,
+      };
+    }
+
+    const tail = tailParts.join('\n\n');
+    const prefixParts = header ? [header] : [];
+    const suffixParts = tail ? [tail] : [];
+    const fixedOverhead =
+      [...prefixParts, ...suffixParts].join('\n\n').length +
+      (prefixParts.length > 0 ? 2 : 0) +
+      (suffixParts.length > 0 ? 2 : 0);
+    const bodyBudget = MAX_ASSISTANT_TURN_CHARS - fixedOverhead;
+    if (body && bodyBudget > 16) {
+      const trimmedBody = `${body.slice(0, bodyBudget - 1).trimEnd()}…`;
+      const assembled = [...prefixParts, trimmedBody, ...suffixParts].join('\n\n').trim();
+      return {
+        role: 'assistant',
+        text:
+          assembled.length <= MAX_ASSISTANT_TURN_CHARS
+            ? assembled
+            : `${assembled.slice(0, MAX_ASSISTANT_TURN_CHARS - 1)}…`,
+      };
+    }
+
+    const fallbackWithoutBody = [...prefixParts, ...suffixParts].join('\n\n').trim();
     return {
       role: 'assistant',
-      text: combined.length > 5500 ? `${combined.slice(0, 5500)}…` : combined,
+      text:
+        fallbackWithoutBody.length > 0 && fallbackWithoutBody.length <= MAX_ASSISTANT_TURN_CHARS
+          ? fallbackWithoutBody
+          : `${combined.slice(0, MAX_ASSISTANT_TURN_CHARS - 1)}…`,
     };
   });
 }

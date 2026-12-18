@@ -59,6 +59,9 @@ export default class Fm27AnalystProvider {
     if (vars.persona !== undefined) {
       payload.persona = vars.persona;
     }
+    if (vars.currencySymbol !== undefined) {
+      payload.currencySymbol = vars.currencySymbol;
+    }
 
     const headers = { 'Content-Type': 'application/json' };
     if (process.env.HUB_ACCESS_TOKEN) {

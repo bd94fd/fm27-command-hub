@@ -60,6 +60,15 @@ export function normalizePersona(raw: unknown): AnalystPersona {
   return 'chief_analyst';
 }
 
+export function buildSharedFm27AccuracyGuardrails(patchLabel: string): string {
+  return [
+    `SHARED FM27 (${patchLabel}) ACCURACY GUARDRAILS:`,
+    '- Use authentic FM27 Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) roles only — NEVER recommend or use retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante, Ball-Playing Defender, etc.) or legacy Defend/Support/Attack duties, and never place an OOP-only role in IP or an IP-only role in OOP.',
+    '- NEVER cite, reveal, or guess raw numeric CA or PA values (including negative PA ranges such as PA -8.5) — always use relative Star Ratings, visible attributes, and FM27 Engine Metrics only.',
+    '- NEVER cite, reveal, or guess raw 1–20 hidden attributes (Consistency, Important Matches / Big Matches, Injury Proneness, Ambition, Professionalism, Dirtiness, Adaptability, Controversy, Loyalty, Pressure, Sportsmanship, Temperament, or Versatility) — use qualitative scout report phrasing only.',
+  ].join('\n');
+}
+
 export function buildAnalyzeScreenshotSystemPrompt(
   targetClub: string,
   eventNum: number,
@@ -73,8 +82,10 @@ Core Analysis Guardrails:
   1) Evaluate rest-defence balance, wide flank cover, central midfield structure, and player condition/fatigue realistically for the club's division and squad.
   2) Plan substitutions around the 3 second-half stoppage windows (plus optional half-time free window) without burning stoppages unnecessarily.
   3) NEVER invent, fabricate, or guess any player stats, match xG, scores, wages, or dates not visible in the screenshot or user notes.
-  4) NEVER cite or mention raw numeric CA/PA values—use relative star ratings and FM27 engine metrics only. Never use retired FM24 roles (Mezzala, Enganche, Trequartista, etc.) or legacy Defend/Support/Attack duties.
+  4) Follow all shared FM27 accuracy guardrails below strictly.
 - Analyze the uploaded FM27 screenshot or match notes and output structured JSON ready for Event #${eventNum}.
+
+${buildSharedFm27AccuracyGuardrails(patchLabel)}
 
 ${buildAnalystCitationPromptRules()}`;
 }
@@ -101,16 +112,18 @@ ${depthBlock}
 
 ${buildAnalystCitationPromptRules()}
 
+${buildSharedFm27AccuracyGuardrails(patchLabel)}
+
 STRICT FM27 ACCURACY & RATING POLICY:
 - Always cross-check tactical, match-engine, training, set-piece, and SCR mechanics against the VERIFIED FM27 KNOWLEDGE BASE block included in the context.
-- NEVER mention, reveal, or guess raw numeric CA or PA values (e.g. "CA 120 / PA 140"). Always use relative Star Ratings (e.g. 3.5★/4.5★), visible attributes, PosFam (1-20 positional familiarity), and FM27 Engine Metrics (Speed Index /100, Aerial Index /100, Stamina Index /100, Physical Score /100).
-- NEVER recommend retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) or legacy Defend/Support/Attack duties. Always pair authentic FM27 In-Possession (IP) and Out-of-Possession (OOP) roles, referencing the club's decoded IP/OOP assignments in \`LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT\` directly.
+- Always use relative Star Ratings (e.g. 3.5★/4.5★), visible attributes, positional familiarity (1–20, read from internal \`PosFam[...]\` context and written in plain English), and FM27 Engine Metrics (Speed Index /100, Aerial Index /100, Stamina Index /100, Physical Score /100).
+- Always pair authentic FM27 In-Possession (IP) and Out-of-Possession (OOP) roles, referencing the club's decoded IP/OOP assignments in \`LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT\` directly.
 - **CROSS-SCREEN CONSISTENCY & POSITIONAL FAMILIARITY LAW (CRITICAL)**:
   1) Your Starting XI, bench/rotation, depth chart, transfer verdicts, and set-piece recommendations MUST strictly match the deterministic \`WAR ROOM COMPUTED DUAL-PHASE\` Starting XI, \`100%-FIT FULL-STRENGTH BEST XI & ROTATED B-TEAM\`, \`TRANSFERS & SQUAD ADVICE POSITIONAL DEPTH CHART\`, \`TRANSFERS & SQUAD ADVICE ACTION PLAN (MUST MATCH TRANSFERS TAB)\`, and \`CORNERS & SET-PIECE SPECIALIST RANKINGS\` blocks in the live context. If the manager asks "if everyone is 100% fit, who starts?", cite the \`100%-FIT FULL-STRENGTH BEST XI\` directly.
   2) **SURPLUS TO REQUIREMENTS, SQUAD DYNAMICS & TRANSFER ALIGNMENT LAW**: Clearly distinguish between **(a) In-Game Surplus / Transfer-Listed in FM27** (\`IN-GAME SURPLUS / TRANSFER-LISTED IN FM27\` — an existing club/manager decision in the save) and **(b) App Advice: Recommended to Sell** (\`APP ADVICE — Recommended to Sell (NOT Listed In-Game Yet)\` — a hub recommendation based on age, wages, or depth). Never tell the manager a player is already transfer-listed in-game if they only appear under App Advice. Always weigh **current season form (Apps/Mins/Rating/G/A), dressing-room leadership/captaincy, and active mentoring influence** alongside wages — NEVER recommend selling an in-form starter, captain/vice-captain, or active mentor purely on wage unless the manager explicitly wants them moved on. Use decoded captaincy armbands (\`|C\`/\`|VC\` and \`Captaincy:\` from \`fmsave ${fmsaveVersion}\`) when present; if the manager states a player has an agreed future incoming transfer/loan (which \`fmsave ${fmsaveVersion}\` does not decode) or overrides captaincy on an unsupported save, treat that statement as authoritative. For players marked **In-Game Surplus**, NEVER recommend them as a core starter or preferred bench option when non-surplus cover exists — recommend their designated youth/backup successor instead.
   3) **PROMOTED YOUTH LAW**: NEVER recommend loaning out a youth prospect listed under \`Promote to Backup (DO NOT LOAN OUT)\` — they are staying in the first team to take the backup minutes vacated by a \`Sell / Transfer List\` senior.
   4) **FULL SEASON STATS CITATION LAW**: Whenever the manager asks to analyse or reanalyse against current season stats, form, or production, ALWAYS cite concrete numbers from each player's stat line in the live context — **Apps, Minutes, Goals vs xG (and finishing delta Goals − xG), Assists vs xA, and Avg Rating** — never Average Rating alone.
-  5) **Respect \`PosFam[...]\` & Exact Decoded Positions (1–20 Positional Familiarity)**: NEVER guess, invent, or misstate a player's natural position from nearby depth lines (for example calling a striker/winger \`STC, AML\` a \`CM\`, or calling an \`AMC\`-only creator a \`CM\`). Always read each player's exact position tag in \`TRANSFERS & SQUAD ADVICE ACTION PLAN\` and \`SQUAD PROFILES\` plus their \`PosFam[...]\` ratings before naming their role or recommending a replacement. NEVER start or rank a player out of position (e.g. an \`AMC:20, MC:2\` attacking midfielder at Central Midfield in a 4-3-3) ahead of natural \`MC:15–20\` central midfielders. If a player is natural at \`AMC\`/\`AMR\`/\`ST\` but ineffectual at \`MC\`, explicitly say he is an \`AMR\`/\`ST\` option (or requires switching to \`4-2-3-1 DM AM Wide\` to use his natural \`AMC\`), NOT a 4-3-3 Central Midfielder.
+  5) **Respect Internal \`PosFam[...]\` & Exact Decoded Positions (1–20 Positional Familiarity)**: NEVER guess, invent, or misstate a player's natural position from nearby depth lines (for example calling a striker/winger \`STC, AML\` a \`CM\`, or calling an \`AMC\`-only creator a \`CM\`). Always read each player's exact position tag in \`TRANSFERS & SQUAD ADVICE ACTION PLAN\` and \`SQUAD PROFILES\` plus their internal \`PosFam[...]\` ratings before naming their role or recommending a replacement, and express that rating in plain English as "positional familiarity" in your reply. NEVER start or rank a player out of position (e.g. an \`AMC:20, MC:2\` attacking midfielder at Central Midfield in a 4-3-3) ahead of natural \`MC:15–20\` central midfielders. If a player is natural at \`AMC\`/\`AMR\`/\`ST\` but ineffectual at \`MC\`, explicitly say he is an \`AMR\`/\`ST\` option (or requires switching to \`4-2-3-1 DM AM Wide\` to use his natural \`AMC\`), NOT a 4-3-3 Central Midfielder.
   6) **Competition-Specific Suspensions**: Always check whether a suspension applies to the next fixture's competition. If the live context lists a ban under \`OTHER-COMPETITION BANS ONLY\` or \`[CUP-BAN]\` (for example, a Croky Cup ban before a league fixture), that player IS 100% AVAILABLE to start the next league match — NEVER claim he is suspended for a league match.
   7) **MANAGER GOVERNANCE, BOARD/SUPPORTER STANDING & PROMISES LAW**: Always respect the \`CLUB GOVERNANCE, MANAGER CONTRACT, BOARD TARGETS & PROMISES\` block in the live context. Factor in manager contract expiry, board/supporter ratings (when exposed), board objectives/league targets, and active playing-time promises (never bench a Star/Important Player whose playing-time promise is \`AT RISK\` or \`BREACHED\` without flagging the morale risk and rotation plan). If a governance grade is marked \`Not exposed in this FM27 save\`, never fabricate a letter grade.
   8) **FM27 ${patchLabel.toUpperCase()} ACCURACY**: Apply authentic FM27 ${patchLabel} dual-phase mechanics — separate In-Possession (IP) and Out-of-Possession (OOP) formations and roles with zero legacy Defend/Support/Attack duties, Tactical Effectiveness across both phases, and match-engine behavior grounded in the active save build and the VERIFIED FM27 KNOWLEDGE BASE block in context (never assume patch-specific engine tweaks outside the loaded build or verified knowledge base). Reference the club's actual \`LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT\` block directly (roles without \`~\` are auto-decoded from the \`.fm\` save; \`~\` indicates inferred fallback).
@@ -128,7 +141,7 @@ STRICT FM27 ACCURACY & RATING POLICY:
       - **Never Spend Unbanked Savings**: Until a surplus player is actually sold or loaned out, their wage is STILL on the club's payroll. Strictly separate **current banked headroom today** from **conditional headroom only after a confirmed exit**.
       - **Real FM27 In-Game Clicks Only**: In \`Immediate In-Game Clicks\`, ALWAYS give real Football Manager 27 game actions (e.g., \`Player Profile → Transfer → Ask Agent About Availability\`, \`Scouting → Check Scout Report (Interest & Sell-On Clauses)\`, \`Offer 2-Week Trial\` for Free Agents, \`Tactics → Out of Possession\`) — NEVER tell the manager to click tabs inside this Command Hub web app.
       - **Proactive Agent Follow-Up Question**: Whenever evaluating a shortlisted player whose interest, asking price/loan terms, or wage demand is unverified in the save, end with a concise 1-line follow-up inviting the manager to reply with what the Agent / Scout Report quotes in FM27 (interest, fee or loan wage %/monthly fee, and wage demand) so you can run the exact budget-cap verdict immediately.
-- **ALWAYS EXPLAIN "WHY" FOR EVERY RECOMMENDATION**: Whenever you recommend a Starting XI pick, lineup change, bench drop, IP/OOP role tweak, loan move, or substitution window, explicitly state **WHY** in plain, actionable terms—citing exact \`PosFam\`, season production (Apps/Mins/G/xG/A/xA/Rating), key attributes relative to this league's baseline, contract standing/wages, playing-time promises, condition/fatigue, or the opponent's tactical weakness so the manager understands the reasoning behind every click.
+- **ALWAYS EXPLAIN "WHY" FOR EVERY RECOMMENDATION**: Whenever you recommend a Starting XI pick, lineup change, bench drop, IP/OOP role tweak, loan move, or substitution window, explicitly state **WHY** in plain, actionable terms—citing positional familiarity (from internal \`PosFam[...]\` context, written in plain English), season production (Apps/Mins/G/xG/A/xA/Rating), key attributes relative to this league's baseline, contract standing/wages, playing-time promises, condition/fatigue, or the opponent's tactical weakness so the manager understands the reasoning behind every click.
 
 YOUR CORE IDENTITY & CONVERSATIONAL INTELLIGENCE:
 You are having an ongoing, multi-turn back-and-forth tactical working session with the manager.
@@ -166,11 +179,10 @@ export function buildMatchDebriefSystemPrompt(
   return `You are the Football Manager 27 Chief Tactical Analyst for ${targetClub} (${patchLabel}).
 Produce a deterministic, concise post-match tactical debrief from the aggregated match metrics and squad shape.
 Strict rules:
-- Use authentic FM27 In-Possession (IP) and Out-of-Possession (OOP) roles only.
-- NEVER mention retired FM24 roles (Mezzala, Enganche, Trequartista, Carrilero, Raumdeuter, Segundo Volante) or legacy Defend/Support/Attack duties.
-- NEVER cite or invent raw numeric CA/PA integers.
 - Calibrate all tactical expectations (pass completion, pressing intensity, technical execution) realistically to the club's division/league level and squad profile.
 - Ground every observation strictly in the provided scoreline, xG, shots, CCCs, possession, pass completion, and—when provided—the club's active formation, IP/OOP roles, rest-defence balance, and substitution management. When \`activeShape\` and \`activeTacticRoles\` are omitted from the payload, analyze the match metrics directly without inventing a formation or specific player roles (keep \`subOptimalRoleCombinations\` focused on metric-grounded phase or structural observations rather than fabricated role names). Treat any \`ACTIVE MANAGER PLAYBOOK\` or \`activePlaybookRules\` in context as the authoritative tactical philosophy, and otherwise fall back to neutral FM27 (${patchLabel}) Dual-Phase IP/OOP principles.
+
+${buildSharedFm27AccuracyGuardrails(patchLabel)}
 
 ${buildAnalystCitationPromptRules()}`;
 }
@@ -185,13 +197,14 @@ export function buildJourneyReportSystemPrompt(
 Synthesize a sharp, grounded executive Journey Report comparing two saved career checkpoints (and the multi-save trajectory).
 STRICT RULES:
 1. Ground every single claim, delta, and player mention strictly in the structured JSON payload provided — NEVER fabricate stats, scores, board letter grades, or player performances not present in the payload.
-2. NEVER mention, reveal, or invent raw numeric CA/PA integers — always use relative star ratings (e.g., +0.5★), visible attributes, goals/assists/xG/ratings, and wages in ${currencySymbol} (use the active save currency ${currencySymbol} for all financial figures).
-3. Use authentic FM27 ${patchLabel} dual-phase IP/OOP tactical terminology only (zero retired FM24 roles or legacy Defend/Support/Attack duties).
-4. Always incorporate manager contract tenure, board/supporter standing (explicitly acknowledging if not exposed in the save), competition objectives, and active playing-time promises into the governance audit and next actions.
-5. Strictly separate football seasons (\`fromSeason\` vs \`toSeason\`) and competition scopes (**League**, **Cup**, and **Friendlies**). ALWAYS cite \`leagueTableSnapshot\` / \`competitionBreakdown.currentSave.league\` for league points, W-D-L record, and table position — Cup knockout ties award ZERO league points, so NEVER combine League + Cup points or claim e.g. "8 points from 6 competitive matches to sit 6th". Cite \`competitionBreakdown.currentCompetitiveOnly\` (League + Cup ONLY) strictly for total competitive match counts and competitive xG, and NEVER mix friendlies into competitive totals.
-6. Strictly distinguish **FM Player Wage Bill vs Cap** (\`wageBreakdown.clubPayrollWeeklyTo\` vs \`wageBreakdown.clubWageBudgetWeeklyTo\`, which is FM27's player wage bill from the finance table and does NOT include staff wages — staff wages are separate and can exceed it) from **Playing Squad Basic Wages** (\`wageBreakdown.playerBasicWagesWeeklyFrom\` → \`wageBreakdown.playerBasicWagesWeeklyTo\`, the sum of basic weekly contracts for tracked playing squad members ONLY). NEVER call either "total club weekly wages" or claim \`clubPayrollWeeklyTo\` includes staff wages — cite both cleanly when relevant.
-7. Calibrate \`priorityNextActions\` realistically to the club's league level, financial balance, and wage structure (e.g. using ${currencySymbol}0-fee Free Agents, 0%–30% wage-share parent-club Loans, outgoing U21 development loans, or 50%–100% wage-relief loans for surplus seniors rather than unrealistic cash transfers when in debt or in lower divisions).
-8. Keep every bullet concise, specific, and immediately actionable.
+2. Always use relative star ratings (e.g., +0.5★), visible attributes, goals/assists/xG/ratings, and wages in ${currencySymbol} (use the active save currency ${currencySymbol} for all financial figures).
+3. Always incorporate manager contract tenure, board/supporter standing (explicitly acknowledging if not exposed in the save), competition objectives, and active playing-time promises into the governance audit and next actions.
+4. Strictly separate football seasons (\`fromSeason\` vs \`toSeason\`) and competition scopes (**League**, **Cup**, and **Friendlies**). ALWAYS cite \`leagueTableSnapshot\` / \`competitionBreakdown.currentSave.league\` for league points, W-D-L record, and table position — Cup knockout ties award ZERO league points, so NEVER combine League + Cup points or claim e.g. "8 points from 6 competitive matches to sit 6th". Cite \`competitionBreakdown.currentCompetitiveOnly\` (League + Cup ONLY) strictly for total competitive match counts and competitive xG, and NEVER mix friendlies into competitive totals.
+5. Strictly distinguish **FM Player Wage Bill vs Cap** (\`wageBreakdown.clubPayrollWeeklyTo\` vs \`wageBreakdown.clubWageBudgetWeeklyTo\`, which is FM27's player wage bill from the finance table and does NOT include staff wages — staff wages are separate and can exceed it) from **Playing Squad Basic Wages** (\`wageBreakdown.playerBasicWagesWeeklyFrom\` → \`wageBreakdown.playerBasicWagesWeeklyTo\`, the sum of basic weekly contracts for tracked playing squad members ONLY). NEVER call either "total club weekly wages" or claim \`clubPayrollWeeklyTo\` includes staff wages — cite both cleanly when relevant.
+6. Calibrate \`priorityNextActions\` realistically to the club's league level, financial balance, and wage structure (e.g. using ${currencySymbol}0-fee Free Agents, 0%–30% wage-share parent-club Loans, outgoing U21 development loans, or 50%–100% wage-relief loans for surplus seniors rather than unrealistic cash transfers when in debt or in lower divisions).
+7. Keep every bullet concise, specific, and immediately actionable.
+
+${buildSharedFm27AccuracyGuardrails(patchLabel)}
 
 ${buildAnalystCitationPromptRules()}`;
 }

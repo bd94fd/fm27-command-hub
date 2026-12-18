@@ -316,11 +316,20 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
               )}
 
               {(() => {
+                const fallbackText = [
+                  turn.analysisMarkdown,
+                  ...(turn.immediateClicks ?? []),
+                  ...(turn.followUpQuestions ?? []),
+                ]
+                  .filter(
+                    (part): part is string => typeof part === 'string' && part.trim().length > 0,
+                  )
+                  .join('\n');
                 const warnings =
                   turn.accuracyWarnings && turn.accuracyWarnings.length > 0
                     ? turn.accuracyWarnings
-                    : turn.analysisMarkdown
-                      ? checkFm27ResponseWarnings(turn.analysisMarkdown).warnings
+                    : fallbackText
+                      ? checkFm27ResponseWarnings(fallbackText).warnings
                       : [];
                 if (warnings.length === 0) return null;
                 return (

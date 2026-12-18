@@ -22,8 +22,8 @@ import {
 import {
   ANALYZE_SCREENSHOT_SCHEMA,
   buildJourneyReportSchema,
+  buildMatchDebriefSchema,
   buildTacticalChatSchema,
-  MATCH_DEBRIEF_SCHEMA,
 } from '../schemas.ts';
 import {
   MAX_CLUB_NAME_CHARS,
@@ -457,6 +457,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const eventNum = nextEventNumber || 1;
         const targetClub = clubName && clubName !== '--' ? clubName : 'the manager’s club';
         const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
+        const resolvedCurrencySymbol = sanitizeCurrencySymbol(currencySymbol);
 
         const systemPrompt = buildTacticalChatSystemPrompt({
           targetClub,
@@ -465,7 +466,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           liveAppContext,
           activeBuild: resolvedBuild,
           fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
-          currencySymbol: sanitizeCurrencySymbol(currencySymbol),
+          currencySymbol: resolvedCurrencySymbol,
         });
 
         const contents: Array<{
@@ -558,6 +559,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         attachServerAccuracyWarnings(payload, {
           route: '/api/fm27/tactical-chat',
           requestId: res.locals.requestId as string | undefined,
+          expectedCurrencySymbol: resolvedCurrencySymbol,
         });
         return res.json(payload);
       } catch (error: unknown) {
@@ -665,7 +667,10 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             config: {
               systemInstruction: systemPrompt,
               responseMimeType: 'application/json',
-              responseSchema: MATCH_DEBRIEF_SCHEMA,
+              responseSchema: buildMatchDebriefSchema({
+                hasTacticContext,
+                activeBuild: resolvedBuild,
+              }),
             },
           },
           {
@@ -741,10 +746,11 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
         const resolvedBuild = sanitizeOptionalBuildField(body.activeBuild);
+        const resolvedCurrencySymbol = sanitizeCurrencySymbol(body.currencySymbol);
         const patchLabel = resolveFm27PatchLabel(resolvedBuild);
         const systemPrompt = buildJourneyReportSystemPrompt(targetClub, {
           activeBuild: resolvedBuild,
-          currencySymbol: sanitizeCurrencySymbol(body.currencySymbol),
+          currencySymbol: resolvedCurrencySymbol,
         });
         const compactPayload = compactJourneySummaryPayload(
           journeySummary,
@@ -816,6 +822,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         attachServerAccuracyWarnings(normalizedBriefing, {
           route: '/api/fm27/journey-report',
           requestId: res.locals.requestId as string | undefined,
+          expectedCurrencySymbol: resolvedCurrencySymbol,
         });
         const journeyPayload: Record<string, unknown> = {
           ...normalizedBriefing,

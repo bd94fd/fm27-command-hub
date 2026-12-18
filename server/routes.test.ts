@@ -3915,4 +3915,177 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.ok(captured[0].systemInstruction.includes('fmsave 0.18.6'));
     assert.ok(captured[0].schemaStr.includes('Patch 27.2.0'));
   });
+
+  it('R492: all 4 prompt builders forbid raw 1-20 hidden attributes, PosFam contradiction is resolved, dynamic match-debrief schema follows hasTacticContext, and currency leaks warn on tactical-chat & journey-report', async () => {
+    const {
+      buildAnalyzeScreenshotSystemPrompt,
+      buildJourneyReportSystemPrompt,
+      buildMatchDebriefSystemPrompt,
+      buildTacticalChatSystemPrompt,
+    } = await import('./prompts.ts');
+    const { buildMatchDebriefSchema, MATCH_DEBRIEF_SCHEMA } = await import('./schemas.ts');
+
+    // 1. All 4 prompt builders include the shared hidden 1-20 attribute prohibition
+    const prompts = [
+      buildAnalyzeScreenshotSystemPrompt('KVV Zelzate', 1),
+      buildTacticalChatSystemPrompt({ targetClub: 'KVV Zelzate' }),
+      buildMatchDebriefSystemPrompt('KVV Zelzate'),
+      buildJourneyReportSystemPrompt('KVV Zelzate'),
+    ];
+    for (const prompt of prompts) {
+      assert.match(prompt, /hidden attributes/i);
+      assert.match(prompt, /Consistency/);
+      assert.match(prompt, /Injury Proneness/);
+      assert.match(prompt, /Important Matches/);
+    }
+
+    // Tactical chat prompt never instructs outputting or citing the PosFam shorthand token
+    const chatPrompt = prompts[1];
+    assert.doesNotMatch(chatPrompt, /citing exact `PosFam`/i);
+    assert.match(chatPrompt, /NEVER echo internal context shorthand tokens[^.\n]*`PosFam`/);
+    assert.match(chatPrompt, /positional familiarity/i);
+
+    // 2. Dynamic buildMatchDebriefSchema adapts subOptimalRoleCombinations.description to hasTacticContext
+    const withoutTacticSchema = buildMatchDebriefSchema({ hasTacticContext: false });
+    const withTacticSchema = buildMatchDebriefSchema({ hasTacticContext: true });
+    const withoutDesc = String(
+      withoutTacticSchema.properties?.subOptimalRoleCombinations?.description ?? '',
+    );
+    const withDesc = String(
+      withTacticSchema.properties?.subOptimalRoleCombinations?.description ?? '',
+    );
+    assert.match(withoutDesc, /metric-grounded/i);
+    assert.match(withoutDesc, /without inventing/i);
+    assert.match(withDesc, /Dual-Phase IP\/OOP role pairing/i);
+    assert.equal(
+      MATCH_DEBRIEF_SCHEMA.properties?.subOptimalRoleCombinations?.description,
+      withDesc,
+    );
+
+    // 3. Route verification: match-debrief dynamic schema + tactical-chat & journey-report currency warnings
+    const capturedSchemas: Array<{ path: string; subOptDesc: string }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    let nextReply: Record<string, unknown> = {};
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({
+            models: [{ name: 'models/gemini-3.5-flash-lite' }],
+          }),
+          generateContent: (async (params: {
+            config?: {
+              responseSchema?: {
+                properties?: { subOptimalRoleCombinations?: { description?: string } };
+              };
+            };
+          }) => {
+            const subOptDesc = String(
+              params.config?.responseSchema?.properties?.subOptimalRoleCombinations?.description ??
+                '',
+            );
+            capturedSchemas.push({ path: 'call', subOptDesc });
+            return { text: JSON.stringify(nextReply) };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    // 3a. match-debrief without tactic context
+    nextReply = {
+      headlineVerdict: 'Tight 1-1 draw.',
+      xgAndExecutionAudit: 'xG 1.2 vs 1.1.',
+      primaryTacticalFlaws: ['Low shot volume in second half.'],
+      subOptimalRoleCombinations: ['Transition phase conceded 0.6 xG after 70m.'],
+      inGameAdjustmentRecommendations: ['Manage late-game tempo.'],
+      sourceCitations: ['Matchday · Match Log'],
+    };
+    const noTacticRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        matchSummary: { opponent: 'KVK Ninove', score: '1 - 1', result: 'D' },
+      }),
+    });
+    assert.equal(noTacticRes.status, 200);
+    assert.match(capturedSchemas[0].subOptDesc, /without inventing/i);
+
+    // 3b. match-debrief with tactic context
+    const withTacticRes = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        activeShape: '4-3-3 DM Wide',
+        matchSummary: { opponent: 'KVK Ninove', score: '1 - 1', result: 'D' },
+      }),
+    });
+    assert.equal(withTacticRes.status, 200);
+    assert.match(capturedSchemas[1].subOptDesc, /Dual-Phase IP\/OOP role pairing/i);
+
+    // 3c. tactical-chat flags foreign currency symbol when currencySymbol is EUR
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    try {
+      nextReply = {
+        screenDetected: 'Finance Check',
+        inGameDate: '12/10/2027',
+        analysisMarkdown: 'SC Freiburg has £14.2M available in the transfer budget.',
+        immediateClicks: ['Check club finances.'],
+        sourceCitations: ['Hub · Finances'],
+        followUpQuestions: ['Should we extend Merlin Röhl?'],
+        isMatchResult: false,
+      };
+      const chatRes = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: 'Check our budget',
+          clubName: 'SC Freiburg',
+          currencySymbol: '€',
+        }),
+      });
+      assert.equal(chatRes.status, 200);
+      const chatBody = (await chatRes.json()) as { accuracyWarnings?: string[] };
+      assert.ok(
+        chatBody.accuracyWarnings?.some((w) => w.includes('foreign currency symbol "£"')),
+        `Expected currency warning on tactical-chat, got ${JSON.stringify(chatBody.accuracyWarnings)}`,
+      );
+
+      // 3d. journey-report flags foreign currency symbol when currencySymbol is USD
+      nextReply = {
+        headline: 'Strong progression.',
+        journeyArc: 'Balance improved to £9.4M over two months.',
+        whatImproved: ['Wage discipline'],
+        whatWorsened: ['Shot conversion'],
+        thingsToNote: ['MLS window opens'],
+        tacticalEvolution: 'Stable 4-2-3-1.',
+        governanceAndPromisesAudit: 'Board satisfied.',
+        priorityNextActions: ['Renew key starters'],
+        sourceCitations: ['Hub · Journey'],
+      };
+      const journeyRes = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'Seattle Sounders FC',
+          currencySymbol: '$',
+          journeySummary: { fromDate: '01/01/2028', toDate: '04/03/2028' },
+        }),
+      });
+      assert.equal(journeyRes.status, 200);
+      const journeyBody = (await journeyRes.json()) as { accuracyWarnings?: string[] };
+      assert.ok(
+        journeyBody.accuracyWarnings?.some((w) => w.includes('foreign currency symbol "£"')),
+        `Expected currency warning on journey-report, got ${JSON.stringify(journeyBody.accuracyWarnings)}`,
+      );
+    } finally {
+      console.warn = originalWarn;
+    }
+  });
 });

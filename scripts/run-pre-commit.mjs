@@ -22,6 +22,7 @@ const OXLINT_EXACT_FILES = new Set([
   'vite.config.ts',
   'public/fm-save-worker.js',
   'evals/analyst/fm27-provider.mjs',
+  'evals/analyst/fm27-guardrail-assert.mjs',
 ]);
 const PRETTIER_EXACT_FILES = new Set([
   'package.json',
@@ -31,6 +32,7 @@ const PRETTIER_EXACT_FILES = new Set([
   'vite.config.ts',
   'public/fm-save-worker.js',
   'evals/analyst/fm27-provider.mjs',
+  'evals/analyst/fm27-guardrail-assert.mjs',
 ]);
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',

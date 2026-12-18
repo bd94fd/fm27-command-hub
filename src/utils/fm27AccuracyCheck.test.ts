@@ -13,16 +13,17 @@ import {
   RETIRED_FM24_ROLES,
 } from './fm27AccuracyCheck.ts';
 import { attachServerAccuracyWarnings } from '../../server/accuracyValidator.ts';
+import assertFm27AccuracyGuardrails from '../../evals/analyst/fm27-guardrail-assert.mjs';
 import { formatStepTimingLabel, shouldDefaultFastSync } from './fmSaveUiHelpers.ts';
 
-test('checkFm27ResponseWarnings flags all 26 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
+test('checkFm27ResponseWarnings flags all 27 retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
   const clean = checkFm27ResponseWarnings(
     'Use a Channel Midfielder IP paired with a Tracking Winger OOP and a Central Outlet Centre Forward. Keep him starting to anchor build-up play.',
   );
   assert.equal(clean.passed, true);
   assert.deepEqual(clean.warnings, []);
 
-  assert.equal(RETIRED_FM24_ROLES.length, 26);
+  assert.equal(RETIRED_FM24_ROLES.length, 27);
   for (const retiredRole of RETIRED_FM24_ROLES) {
     const check = checkFm27ResponseWarnings(`Deploy him as a ${retiredRole} on the flank.`);
     assert.equal(check.passed, false, `Expected "${retiredRole}" to be flagged`);
@@ -39,7 +40,7 @@ test('checkFm27ResponseWarnings flags all 26 retired FM24 roles, legacy duties, 
   assert.ok(bad.warnings.some((w) => w.includes('raw numeric CA/PA')));
 });
 
-test('R225/R441: evals/analyst/promptfooconfig.yaml not-regex guardrails parse cleanly with js-yaml and catch CA/PA, hidden attributes, and all RETIRED_FM24_ROLES', () => {
+test('R225/R441/R492: evals/analyst/promptfooconfig.yaml delegates to shared JS guardrail assertion + metadata.accuracyWarnings and catches CA/PA, hidden attributes, and all RETIRED_FM24_ROLES', () => {
   const yamlPath = path.resolve(process.cwd(), 'evals/analyst/promptfooconfig.yaml');
   const yamlSource = readFileSync(yamlPath, 'utf8');
   const parsed = parseYaml(yamlSource) as {
@@ -48,83 +49,64 @@ test('R225/R441: evals/analyst/promptfooconfig.yaml not-regex guardrails parse c
     };
   };
 
-  const notRegexValues = (parsed?.defaultTest?.assert ?? [])
-    .filter((item) => item?.type === 'not-regex')
-    .map((item) => {
-      assert.equal(
-        typeof item.value,
-        'string',
-        'Expected not-regex assertion value to be a string',
-      );
-      return item.value as string;
-    });
+  const defaultAsserts = parsed?.defaultTest?.assert ?? [];
+  const jsAsserts = defaultAsserts
+    .filter((item) => item?.type === 'javascript')
+    .map((item) => String(item.value ?? ''));
 
-  assert.equal(
-    notRegexValues.length,
-    3,
-    `Expected 3 defaultTest.assert not-regex guardrails, found ${notRegexValues.length}`,
-  );
-
-  const caPaPattern = notRegexValues.find((value) => value.includes('current ability'));
-  const hiddenPattern = notRegexValues.find((value) => value.includes('onsistency'));
-  const retiredRolePattern = notRegexValues.find((value) => value.includes('Mezzala'));
-
-  assert.ok(caPaPattern, 'Could not locate CA/PA not-regex assertion in promptfooconfig.yaml');
   assert.ok(
-    hiddenPattern,
-    'Could not locate hidden-attribute not-regex assertion in promptfooconfig.yaml',
+    jsAsserts.some((v) => v.includes('file://./fm27-guardrail-assert.mjs')),
+    'Expected promptfooconfig.yaml defaultTest.assert to reference file://./fm27-guardrail-assert.mjs',
   );
   assert.ok(
-    retiredRolePattern,
-    'Could not locate retired-role not-regex assertion in promptfooconfig.yaml',
+    jsAsserts.some((v) => v.includes('accuracyWarnings')),
+    'Expected promptfooconfig.yaml defaultTest.assert to gate on metadata.accuracyWarnings',
   );
 
-  // Compile directly from parsed YAML with zero manual backslash unescaping.
-  const caPaRegex = new RegExp(caPaPattern);
   for (const sample of [
     'His CA 145 makes him a key starter.',
     'PA: 162 ceiling for a teenager.',
     'Estimated current ability = 140 in this division.',
     'Scout projects potential ability: 175.',
+    'PA -8.5 wonderkid ceiling.',
+    '145 CA / 162 PA profile.',
   ]) {
     assert.equal(
-      caPaRegex.test(sample),
-      true,
-      `promptfooconfig.yaml CA/PA not-regex missed: "${sample}"`,
+      assertFm27AccuracyGuardrails(sample, { vars: {} }).pass,
+      false,
+      `shared guardrail assertion missed CA/PA sample: "${sample}"`,
     );
   }
 
-  const hiddenRegex = new RegExp(hiddenPattern);
   for (const sample of [
     'Consistency: 14',
     'Consistency: 15',
     'Important Matches = 16',
+    'Big Matches: 15',
     'Injury Proneness: 15',
     'Ambition: 18',
     'Professionalism 17',
     'Dirtiness: 13',
+    'Adaptability 16',
   ]) {
     assert.equal(
-      hiddenRegex.test(sample),
-      true,
-      `promptfooconfig.yaml hidden-attribute not-regex missed: "${sample}"`,
+      assertFm27AccuracyGuardrails(sample, { vars: {} }).pass,
+      false,
+      `shared guardrail assertion missed hidden-attribute sample: "${sample}"`,
     );
   }
 
-  const retiredRoleRegex = new RegExp(retiredRolePattern);
   for (const role of RETIRED_FM24_ROLES) {
     assert.equal(
-      retiredRoleRegex.test(`Deploy him as a ${role} in possession.`),
-      true,
-      `promptfooconfig.yaml not-regex is missing retired FM24 role: "${role}"`,
+      assertFm27AccuracyGuardrails(`Deploy him as a ${role} in possession.`, { vars: {} }).pass,
+      false,
+      `shared guardrail assertion missed retired FM24 role: "${role}"`,
     );
   }
 
   const cleanSample =
     'Start René Vanden Borre (4.0★) at Goalkeeper and pair a Channel Midfielder IP with a Tracking Winger OOP.';
-  assert.equal(caPaRegex.test(cleanSample), false);
-  assert.equal(hiddenRegex.test(cleanSample), false);
-  assert.equal(retiredRoleRegex.test(cleanSample), false);
+  assert.equal(assertFm27AccuracyGuardrails(cleanSample, { vars: {} }).pass, true);
 
   const guardSource = readFileSync(
     path.resolve(process.cwd(), 'src/utils/fm27AccuracyCheck.ts'),
@@ -391,4 +373,97 @@ test('R444: checkFm27ResponseWarnings catches spelled-out CA/PA, all 13 hidden a
   assert.equal(isIpOnlyFm27Role('Tracking Winger'), false);
   assert.equal(isIpOnlyFm27Role('Press'), false);
   assert.equal(isIpOnlyFm27Role('Winger'), false);
+});
+
+test('R492: closes Markdown, bare-verb, unhyphenated role, negative PA, reversed CA/PA, dash duty, and big-matches bypasses while passing clean prose and shortlist Pa codes', () => {
+  // 14 bypass samples that must fail
+  const bypassSamples = [
+    'Deploy him as a **Mezzala** in the right half-space.',
+    'Try an *Inverted Wing-Back* or `Segundo Volante` at DM.',
+    'Use an __Enganche__ behind the striker.',
+    'He was dropped to the bench, so start him as a Mezzala.',
+    'We replaced the injured winger with an Inverted Winger.',
+    'Avoid conceding counters by deploying a Ball-Winning Midfielder.',
+    'After being eliminated from the cup, switch to a Regista.',
+    'Play him as an Inverted Wing Back or Ball Winning Midfielder.',
+    'Start your centre-back as a Ball-Playing Defender.',
+    'Wonderkid has PA -8.5 potential ceiling.',
+    'His 145 CA and 162 PA stand out in this division.',
+    'Set the full-back to Wing-Back - Support and DM - Defend.',
+    'Watch his big matches: 16 rating in finals.',
+    'Use **Holding Full-Back** (IP) and **Inside Forward** OOP.',
+  ];
+  assert.equal(bypassSamples.length, 14);
+  for (const sample of bypassSamples) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected R492 bypass sample to fail: "${sample}"`);
+    assert.ok(check.warnings.length > 0);
+  }
+
+  // 7 clean prose & shortlist samples that must pass with zero warnings
+  const cleanSamples = [
+    'Focus on attack transitions down the right flank.',
+    'Our midfield relies on support from the full-backs.',
+    'Shortlist target: Lucas Peeters (MC, Pa=14, Sta=15, Wr=14).',
+    'Decoded passing attribute Pa: 15 stands out for this tier.',
+    'He thrives under pressure 1 on 1 against aggressive pressers.',
+    'Club loyalty 5-year testimonial plan keeps morale high.',
+    'Monitor his consistency 3 fixtures in a row before rotating.',
+  ];
+  assert.equal(cleanSamples.length, 7);
+  for (const sample of cleanSamples) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected clean sample to pass: "${sample}" -> ${JSON.stringify(check.warnings)}`,
+    );
+    assert.deepEqual(check.warnings, []);
+  }
+
+  // Optional active-save currency validation
+  const eurLeak = checkFm27ResponseWarnings('SC Freiburg has £14.2M and $500K in reserve.', {
+    expectedCurrencySymbol: '€',
+  });
+  assert.equal(eurLeak.passed, false);
+  assert.ok(eurLeak.warnings.some((w) => w.includes('"£"')));
+  assert.ok(eurLeak.warnings.some((w) => w.includes('"$"')));
+
+  const eurClean = checkFm27ResponseWarnings('SC Freiburg has €14.2M and €68K/wk wage headroom.', {
+    expectedCurrencySymbol: '€',
+  });
+  assert.equal(eurClean.passed, true);
+
+  // Structured playerUpdates phase-swap & currency validation in attachServerAccuracyWarnings
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const swappedPayload: Record<string, unknown> = {
+      analysisMarkdown: 'Updated tactical roles for the next match using €1.2M budget.',
+      playerUpdates: [
+        {
+          name: 'Nathan Kaninda',
+          ipRole: 'Tracking Winger',
+          oopRole: 'Inside Forward',
+          notes: 'Role test',
+        },
+        {
+          name: 'Liam De Vos',
+          ipRole: 'Ball Playing Defender',
+          notes: 'Retired FM24 unhyphenated role test',
+        },
+      ],
+    };
+    const warnings = attachServerAccuracyWarnings(swappedPayload, {
+      route: '/api/fm27/tactical-chat',
+      expectedCurrencySymbol: '$',
+    });
+    assert.ok(warnings.some((w) => w.includes('ipRole "Tracking Winger"')));
+    assert.ok(warnings.some((w) => w.includes('oopRole "Inside Forward"')));
+    assert.ok(warnings.some((w) => w.includes('Ball Playing Defender')));
+    assert.ok(warnings.some((w) => w.includes('foreign currency symbol "€"')));
+    assert.deepEqual(swappedPayload.accuracyWarnings, warnings);
+  } finally {
+    console.warn = originalWarn;
+  }
 });
