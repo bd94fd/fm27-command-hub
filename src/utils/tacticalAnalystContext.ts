@@ -113,7 +113,7 @@ import {
   formatShortContractExpiry,
   hasPlayerMatchStats,
 } from './squadViewHelpers';
-import { analyzePlayerCard } from './playerCardAnalysis';
+import { getBestIpRoleFitForPlayer } from './playerCardAnalysis';
 import { readValidAttribute } from './attributeValidity';
 
 export function formatCompactPositionRatings(player: PlayerRecord): string {
@@ -1950,10 +1950,10 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const profiledSquad = orderedSquadPool.slice(0, SQUAD_PROFILE_LIMIT);
 
   // Best Fit % must be the number the UI shows on the player card, so it is read from the exact
-  // selector behind PlayerDetailModal.tsx rather than re-scored here.
+  // lightweight IP role-fit helper matching PlayerDetailModal.tsx without full card analysis.
   const bestFitById = new Map<string, number>();
   for (const p of profiledSquad) {
-    const best = analyzePlayerCard(p, players).bestIpRole;
+    const best = getBestIpRoleFitForPlayer(p);
     if (best) bestFitById.set(p.id, best.fitPct);
   }
 

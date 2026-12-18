@@ -317,6 +317,7 @@ const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 function decodeHtmlEntities(text: string): string {
+  if (text.indexOf('&') === -1) return text;
   return text.replace(
     /&(?:#(\d+)|#x([0-9a-f]+)|([a-zA-Z][a-zA-Z0-9]+));/gi,
     (match, dec: string | undefined, hex: string | undefined, named: string | undefined) => {
@@ -348,24 +349,46 @@ function decodeHtmlEntities(text: string): string {
   );
 }
 
+const HTML_TR_RE = /<tr[\s\S]*?<\/tr>/gi;
+const HTML_CELL_INNER_RE = /<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi;
+const HTML_TAG_RE = /<[^>]+>/g;
+const ANY_WHITESPACE_RE = /\s/;
+const MULTI_WHITESPACE_RE = /\s+/g;
+
 /**
  * Parses FM27 Ctrl+P HTML table exports (<table><tr><th>/<td>...) into a 2D matrix.
  */
 export function parseHtmlTableRows(html: string): string[][] {
   const rows: string[][] = [];
-  const trMatches = html.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+  HTML_TR_RE.lastIndex = 0;
+  let trMatch: RegExpExecArray | null;
 
-  for (const tr of trMatches) {
-    const cellMatches = tr.match(/<t[hd][^>]*>[\s\S]*?<\/t[hd]>/gi) || [];
-    if (cellMatches.length === 0) continue;
+  while ((trMatch = HTML_TR_RE.exec(html)) !== null) {
+    const tr = trMatch[0];
+    const cells: string[] = [];
+    let hasNonEmpty = false;
+    HTML_CELL_INNER_RE.lastIndex = 0;
+    let cellMatch: RegExpExecArray | null;
 
-    const cells = cellMatches.map((cell) =>
-      decodeHtmlEntities(cell.replace(/<[^>]+>/g, ' '))
-        .replace(/\s+/g, ' ')
-        .trim(),
-    );
+    while ((cellMatch = HTML_CELL_INNER_RE.exec(tr)) !== null) {
+      let cell = cellMatch[1];
+      if (cell.indexOf('<') !== -1) {
+        cell = cell.replace(HTML_TAG_RE, ' ');
+      }
+      if (cell.indexOf('&') !== -1) {
+        cell = decodeHtmlEntities(cell);
+      }
+      cell = cell.trim();
+      if (cell.length > 0) {
+        if (ANY_WHITESPACE_RE.test(cell)) {
+          cell = cell.replace(MULTI_WHITESPACE_RE, ' ');
+        }
+        hasNonEmpty = true;
+      }
+      cells.push(cell);
+    }
 
-    if (cells.some((c) => c.length > 0)) {
+    if (hasNonEmpty) {
       rows.push(cells);
     }
   }
@@ -459,7 +482,50 @@ function normalizeLocaleNumericString(
 
 function toNumber(val: string | undefined, mode: NumericParseMode = 'auto'): number | undefined {
   if (!val) return undefined;
-  const normalized = normalizeLocaleNumericString(val, mode);
+  const trimmed = val.trim();
+  const len = trimmed.length;
+  if (len === 0) return undefined;
+
+  if (len === 1) {
+    const c0 = trimmed.charCodeAt(0);
+    if (c0 >= 48 && c0 <= 57) return c0 - 48;
+    if (c0 === 45 || c0 === 0x2014) return undefined;
+  } else if (len === 2) {
+    const c0 = trimmed.charCodeAt(0);
+    const c1 = trimmed.charCodeAt(1);
+    if (c0 >= 48 && c0 <= 57 && c1 >= 48 && c1 <= 57) {
+      return (c0 - 48) * 10 + (c1 - 48);
+    }
+  }
+
+  // Fast path for plain ASCII integers (all modes) and plain ASCII decimals (`mode === 'decimal'`).
+  // Any locale-formatted input (e.g. European thousands separators like "1.200" in 'integer'/'auto'
+  // mode, commas, currency symbols, internal spaces) falls back to `normalizeLocaleNumericString`.
+  const first = trimmed.charCodeAt(0);
+  const start = first === 43 || first === 45 ? 1 : 0;
+  if (start < len) {
+    const firstDigit = trimmed.charCodeAt(start);
+    if (firstDigit >= 48 && firstDigit <= 57) {
+      let dotCount = 0;
+      let isPlainAscii = true;
+      for (let i = start + 1; i < len; i++) {
+        const ch = trimmed.charCodeAt(i);
+        if (ch >= 48 && ch <= 57) continue;
+        if (ch === 46 && mode === 'decimal' && dotCount === 0) {
+          dotCount = 1;
+          continue;
+        }
+        isPlainAscii = false;
+        break;
+      }
+      if (isPlainAscii) {
+        const num = Number(trimmed);
+        return Number.isFinite(num) ? num : undefined;
+      }
+    }
+  }
+
+  const normalized = normalizeLocaleNumericString(trimmed, mode);
   if (!normalized) return undefined;
   const num = Number(normalized);
   return Number.isFinite(num) ? num : undefined;

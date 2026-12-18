@@ -27,6 +27,21 @@ export interface WeightedAttributeFitOptions {
 }
 
 /**
+ * Fast arithmetic rounding to 1 decimal place matching `Number(value.toFixed(1))`
+ * across IEEE 754 binary64 inputs. Falls back to `toFixed(1)` only when `value * 10`
+ * lands within an epsilon of a `.5` midpoint where binary64 representation can differ
+ * from exact decimal half-up rounding.
+ */
+export function roundToOneDecimal(value: number): number {
+  const scaled = value * 10;
+  const frac = scaled - Math.floor(scaled);
+  if (frac === 0.5 || Math.abs(frac - 0.5) < 1e-12) {
+    return Number(value.toFixed(1));
+  }
+  return Math.round(scaled) / 10;
+}
+
+/**
  * Computes a 0–100 weighted attribute fit score on the FM27 1–20 attribute scale
  * using canonical 3:1 (primary : secondary) weights.
  *
@@ -69,5 +84,5 @@ export function computeWeightedAttributeFit(
 
   if (weight === 0) return null;
   const avg = total / weight;
-  return Number((((avg - 1) / 19) * 100).toFixed(1));
+  return roundToOneDecimal(((avg - 1) / 19) * 100);
 }

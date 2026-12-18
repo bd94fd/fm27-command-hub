@@ -75,7 +75,7 @@ const SELECTOR_PROBES: SelectorProbe[] = [
     uiFile: 'src/components/PlayerDetailModal.tsx',
     uiSelectors: ['analyzePlayerCard'],
     analystFile: 'src/utils/tacticalAnalystContext.ts',
-    analystSelectors: ['analyzePlayerCard'],
+    analystSelectors: ['getBestIpRoleFitForPlayer'],
   },
   {
     label: 'Meta current and potential score',

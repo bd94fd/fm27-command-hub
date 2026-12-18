@@ -8,6 +8,7 @@ import {
   recommendTrainingFromEffectiveness,
   scoreTouchlineRole,
 } from './dualPhaseRoleEngine.ts';
+import { roundToOneDecimal } from './roleAttributeFit.ts';
 
 const RETIRED_FM24_ROLE_RE =
   /\b(mezzala|enganche|trequartista|carrilero|raumdeuter|segundo volante)\b/i;
@@ -403,4 +404,20 @@ test('evaluateDualPhaseRoles resolves standard and compound FM position strings 
   const stScore = scoreTouchlineRole(stRole, wingBack);
   assert.equal(stScore?.eligible, true);
   assert.equal(stScore?.positionRating, 15);
+});
+
+test('R470: roundToOneDecimal matches Number(x.toFixed(1)) across all FM27 attribute averages and dual-phase familiarity multipliers', () => {
+  for (let weight = 1; weight <= 40; weight++) {
+    for (let total = weight; total <= 20 * weight; total++) {
+      const raw = ((total / weight - 1) / 19) * 100;
+      assert.equal(roundToOneDecimal(raw), Number(raw.toFixed(1)));
+    }
+  }
+  for (let fit10 = 0; fit10 <= 1000; fit10++) {
+    const fit = fit10 / 10;
+    for (let rating = 1; rating <= 20; rating++) {
+      const raw = fit * (0.6 + (0.4 * rating) / 20);
+      assert.equal(roundToOneDecimal(raw), Number(raw.toFixed(1)));
+    }
+  }
 });

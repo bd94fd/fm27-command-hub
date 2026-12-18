@@ -5,6 +5,7 @@ import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { buildSquadTransferAudit } from './transferAudit';
 import { evaluateInGameShortlist } from './shortlistAdviceEngine';
+import { applyAgentQuotesToTargets, type ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
 
 function makeSquadPlayer(
   overrides: Omit<Partial<PlayerRecord>, 'attributes'> & {
@@ -1051,4 +1052,153 @@ test('R407: evaluateInGameShortlist produces zero £ characters for EUR and USD 
     assert.ok(allStrings.includes(`${symbol}0 Free Transfer`));
     assert.ok(allStrings.includes(`${symbol}0 Pre-Contract`));
   }
+});
+
+test('R470: applyAgentQuotesToTargets preserves unchanged target references and evaluateInGameShortlist caches per target with full context invalidation', () => {
+  const squad = [
+    makeSquadPlayer({ id: 'gk1', name: 'Keeper One', position: 'GK', wagePw: 1200 }),
+    makeSquadPlayer({ id: 'cb1', name: 'Centre Back', position: 'D (C)', wagePw: 1400 }),
+    makeSquadPlayer({ id: 'st1', name: 'Striker One', position: 'ST', wagePw: 1800 }),
+  ];
+  const audit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 2_000_000,
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 30_000,
+  });
+
+  const targetA = makeShortlistTarget({
+    uid: 7001,
+    name: 'Target Alpha',
+    age: 22,
+    primaryPosition: 'ST',
+    positionRatings: { ST: 19 },
+    transferValue: 400_000,
+    transferValueState: 'ok',
+    demandedWageEur: 1500,
+    isFreeAgent: false,
+    isLoanCandidate: false,
+  });
+  const targetB = makeShortlistTarget({
+    uid: 7002,
+    name: 'Target Beta',
+    age: 22,
+    primaryPosition: 'DC',
+    positionRatings: { DC: 19 },
+    transferValue: 400_000,
+    transferValueState: 'ok',
+    demandedWageEur: 1500,
+    isFreeAgent: false,
+    isLoanCandidate: false,
+  });
+  const baseTargets = [targetA, targetB];
+
+  // Dismiss-only quote does not change budget fields -> preserves exact target references
+  const dismissOnlyQuotes: ShortlistAgentQuoteMap = {
+    '7001': {
+      targetUid: 7001,
+      interest: 'not_interested',
+      dismissReason: 'unwilling',
+      quotedFee: null,
+      quotedWagePw: null,
+      dealType: 'permanent',
+      notes: 'Dismissed',
+      updatedAt: '2026-12-18T00:00:00Z',
+    },
+  };
+  const afterDismiss = applyAgentQuotesToTargets(baseTargets, dismissOnlyQuotes);
+  assert.equal(afterDismiss[0], targetA, 'Dismiss-only quote must preserve targetA reference');
+  assert.equal(afterDismiss[1], targetB, 'Unquoted target must preserve targetB reference');
+
+  // Fee/wage quote changes only targetA -> clones targetA, preserves targetB
+  const feeQuotes: ShortlistAgentQuoteMap = {
+    '7001': {
+      targetUid: 7001,
+      interest: 'interested',
+      quotedFee: 250_000,
+      quotedWagePw: 2200,
+      dealType: 'permanent',
+      notes: 'Agent quote',
+      updatedAt: '2026-12-18T00:00:00Z',
+    },
+  };
+  const afterFeeQuote = applyAgentQuotesToTargets(baseTargets, feeQuotes);
+  assert.notEqual(afterFeeQuote[0], targetA);
+  assert.equal(afterFeeQuote[0].transferValue, 250_000);
+  assert.equal(afterFeeQuote[0].demandedWageEur, 2200);
+  assert.equal(afterFeeQuote[1], targetB, 'Unchanged targetB must preserve exact reference');
+
+  // WeakMap per-target cache reuses unchanged targetB advice while recomputing changed targetA
+  const dnaA = {
+    physicalIntensity: 35,
+    technicalSecurity: 25,
+    tacticalDiscipline: 25,
+    aerialDominance: 15,
+  };
+  const firstRun = evaluateInGameShortlist({
+    shortlistTargets: baseTargets,
+    squadPlayers: squad,
+    audit,
+    clubDnaWeights: dnaA,
+    transferBudgetRemaining: 1_500_000,
+  });
+  const secondRun = evaluateInGameShortlist({
+    shortlistTargets: afterFeeQuote,
+    squadPlayers: squad,
+    audit,
+    clubDnaWeights: { ...dnaA },
+    transferBudgetRemaining: 1_500_000,
+  });
+
+  const firstB = firstRun.items.find((i) => i.target.uid === 7002);
+  const secondB = secondRun.items.find((i) => i.target.uid === 7002);
+  const firstA = firstRun.items.find((i) => i.target.uid === 7001);
+  const secondA = secondRun.items.find((i) => i.target.uid === 7001);
+  assert.ok(firstB && secondB && firstA && secondA);
+  assert.equal(secondB, firstB, 'Unchanged targetB must reuse cached ShortlistTargetAdvice');
+  assert.notEqual(secondA, firstA, 'Edited targetA must recompute ShortlistTargetAdvice');
+
+  // Context invalidation: changing clubDnaWeights, transferBudgetRemaining, or audit recomputes
+  const dnaChangedRun = evaluateInGameShortlist({
+    shortlistTargets: afterFeeQuote,
+    squadPlayers: squad,
+    audit,
+    clubDnaWeights: { ...dnaA, physicalIntensity: 60, technicalSecurity: 15 },
+    transferBudgetRemaining: 1_500_000,
+  });
+  assert.notEqual(
+    dnaChangedRun.items.find((i) => i.target.uid === 7002),
+    secondB,
+    'Changing clubDnaWeights must invalidate cached advice',
+  );
+
+  const budgetChangedRun = evaluateInGameShortlist({
+    shortlistTargets: afterFeeQuote,
+    squadPlayers: squad,
+    audit,
+    clubDnaWeights: dnaA,
+    transferBudgetRemaining: 50_000,
+  });
+  assert.notEqual(
+    budgetChangedRun.items.find((i) => i.target.uid === 7002),
+    secondB,
+    'Changing transferBudgetRemaining must invalidate cached advice',
+  );
+
+  const audit2 = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 2_000_000,
+    wagePayrollWeekly: 10_000,
+    wageBudgetWeekly: 30_000,
+  });
+  const auditChangedRun = evaluateInGameShortlist({
+    shortlistTargets: afterFeeQuote,
+    squadPlayers: squad,
+    audit: audit2,
+    clubDnaWeights: dnaA,
+    transferBudgetRemaining: 1_500_000,
+  });
+  assert.notEqual(
+    auditChangedRun.items.find((i) => i.target.uid === 7002),
+    secondB,
+    'Changing audit reference must invalidate cached advice',
+  );
 });

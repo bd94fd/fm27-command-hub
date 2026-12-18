@@ -3426,3 +3426,62 @@ test('R445: buildLiveTacticalAnalystContext emits zero £ symbols on EUR and USD
     }
   }
 });
+
+test('R470: buildLiveTacticalAnalystContext profiles squad Best Fit % without reading Club DNA localStorage', () => {
+  const origLocalStorage = globalThis.localStorage;
+  const readKeys: string[] = [];
+  const spyStorage = {
+    getItem: (key: string) => {
+      readKeys.push(key);
+      return null;
+    },
+    setItem: () => {},
+    removeItem: () => {},
+    clear: () => {},
+    key: () => null,
+    length: 0,
+  } as unknown as Storage;
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: spyStorage,
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const ctx = buildLiveTacticalAnalystContext({
+      clubName: 'FC Test',
+      managerName: 'Coach Test',
+      saveDate: '15/09/2027',
+      nextFixture: 'vs Rival FC (H)',
+      leagueStandingSub: '4th · 12 pts',
+      wageSpend: '£10,000 p/w',
+      balance: '£1,000,000',
+      players: samplePlayers,
+      matches: [],
+      hydratedFmSave: null,
+      staff: [],
+      userQuery: 'How is our squad balance?',
+    });
+    assert.equal(
+      readKeys.includes('fm27_club_dna_weights_v3'),
+      false,
+      `Expected zero Club DNA localStorage reads from squad profiling, got keys: ${readKeys.join(', ')}`,
+    );
+    for (const p of samplePlayers) {
+      const expectedFit = analyzePlayerCard(p, samplePlayers).bestIpRole?.fitPct;
+      if (expectedFit !== undefined) {
+        assert.ok(
+          ctx.includes(`${expectedFit}%`),
+          `Expected context to contain Best Fit ${expectedFit}% for ${p.name}`,
+        );
+      }
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: origLocalStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+});

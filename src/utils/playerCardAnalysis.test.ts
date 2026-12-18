@@ -9,6 +9,7 @@ import {
   evaluatePhysicalVerdict,
   evaluateSeasonProduction,
   evaluateSquadDepth,
+  getBestIpRoleFitForPlayer,
   getPrimaryPositionCode,
   getRealShirtNumber,
   rankRolesForPlayer,
@@ -416,5 +417,75 @@ test('R419: getPrimaryPositionCode parses FM position strings cleanly without un
     const result = getPrimaryPositionCode(input);
     assert.equal(result, expected, `Expected "${input}" -> "${expected}", got "${result}"`);
     assert.ok(!result.includes('(') && !result.includes(')'), `Unclosed paren in "${result}"`);
+  }
+});
+
+test('R470: getBestIpRoleFitForPlayer matches analyzePlayerCard().bestIpRole across positionRatings, sparse ratings, compound positions, GKs, preset ipRole, and empty attributes', () => {
+  const cases: PlayerRecord[] = [
+    makePlayer({
+      id: 'r470-full-ratings',
+      position: 'M (C)',
+      positionRatings: { MC: 20, DM: 16, AMC: 15 },
+      ipRole: '',
+    }),
+    makePlayer({
+      id: 'r470-sparse-ratings',
+      position: 'AM (RLC), ST (C)',
+      secondaryPositions: ['M (R)'],
+      positionRatings: undefined,
+      ipRole: '',
+    }),
+    makePlayer({
+      id: 'r470-compound-wb',
+      position: 'D/WB (L)',
+      secondaryPositions: ['M (L)'],
+      positionRatings: { DL: 18, WBL: 19 },
+      ipRole: '',
+    }),
+    makePlayer({
+      id: 'r470-gk',
+      position: 'GK',
+      positionRatings: { GK: 20 },
+      attributes: {
+        ...makePlayer().attributes,
+        reflexes: 16,
+        handling: 15,
+        commandOfArea: 14,
+        aerialReach: 15,
+        oneOnOnes: 14,
+        kicking: 13,
+      },
+      ipRole: '',
+    }),
+    makePlayer({
+      id: 'r470-preset-iprole-match',
+      position: 'M (C)',
+      positionRatings: { MC: 20, DM: 18 },
+      ipRole: 'Deep-Lying Playmaker',
+    }),
+    makePlayer({
+      id: 'r470-preset-iprole-mismatch',
+      position: 'D (C)',
+      positionRatings: { DC: 20 },
+      ipRole: 'Centre Forward',
+    }),
+    makePlayer({
+      id: 'r470-empty-attrs',
+      position: 'ST (C)',
+      positionRatings: undefined,
+      attributes: {} as PlayerRecord['attributes'],
+      ipRole: '',
+    }),
+  ];
+
+  for (const player of cases) {
+    const full = analyzePlayerCard(player, cases).bestIpRole;
+    const fast = getBestIpRoleFitForPlayer(player);
+    assert.equal(
+      fast?.role.name ?? null,
+      full?.role.name ?? null,
+      `role mismatch for ${player.id}`,
+    );
+    assert.equal(fast?.fitPct ?? null, full?.fitPct ?? null, `fitPct mismatch for ${player.id}`);
   }
 });
