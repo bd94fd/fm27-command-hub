@@ -351,4 +351,125 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.match(text, /Resolute/i);
     assert.doesNotMatch(text, /\b(currentAbility|potentialAbility|CA\s*\d|PA\s*\d)\b/i);
   });
+
+  test('R449: renders Lifecycle Alerts (Mentor Succession, Low Minutes, Dropped From Group), Kept from Save badge, and clipboard checklist export', async () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-modric',
+        uid: 901,
+        name: 'L. Modric',
+        position: 'MC',
+        age: 34,
+        contractExpiryMonths: 4,
+        minutes: 1400,
+        personality: 'Model Citizen',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 18,
+          leadership: 17,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-diallo',
+        uid: 902,
+        name: 'M. Diallo',
+        position: 'AMR',
+        age: 19,
+        minutes: 110,
+        ability: 2.0,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 14,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-nyoni',
+        uid: 903,
+        name: 'T. Nyoni',
+        position: 'MC',
+        age: 18,
+        minutes: 620,
+        ability: 2.0,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 14,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-ndiaye',
+        uid: 904,
+        name: 'T. Ndiaye',
+        position: 'DC',
+        age: 18,
+        minutes: 550,
+        ability: 2.0,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 13,
+        },
+      }),
+    ];
+
+    // First save load records active group membership including T. Ndiaye
+    const load1 = render(
+      <MentoringOptimizerCard
+        players={squad}
+        clubName="Lifecycle FC"
+        saveDate="2026-12-01"
+        existingGroups={[
+          { groupNumber: 1, label: 'Group 1', members: ['L. Modric', 'M. Diallo', 'T. Nyoni'] },
+          { groupNumber: 2, label: 'Group 2', members: ['T. Ndiaye'] },
+        ]}
+      />,
+    );
+    load1.unmount();
+
+    // Newer save reload drops T. Ndiaye from active groups
+    let copiedText = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          copiedText = text;
+        },
+      },
+    });
+
+    render(
+      <MentoringOptimizerCard
+        players={squad}
+        clubName="Lifecycle FC"
+        saveDate="2026-12-15"
+        existingGroups={[
+          { groupNumber: 1, label: 'Group 1', members: ['L. Modric', 'M. Diallo', 'T. Nyoni'] },
+        ]}
+      />,
+    );
+
+    const bodyText = document.body.textContent || '';
+    assert.match(bodyText, /Lifecycle Alerts \(3\)/i);
+    assert.match(bodyText, /Mentor Succession/i);
+    assert.match(bodyText, /Age 33\+ · <6m/i);
+    assert.match(bodyText, /L\. Modric/i);
+    assert.match(bodyText, /Low Minutes/i);
+    assert.match(bodyText, /Under 15%/i);
+    assert.match(bodyText, /M\. Diallo/i);
+    assert.match(bodyText, /Dropped From Group/i);
+    assert.match(bodyText, /Was in Group 2/i);
+    assert.match(bodyText, /T\. Ndiaye/i);
+    assert.match(bodyText, /Kept from Save/i);
+    assert.match(bodyText, /3 players · Trio valid/i);
+    assert.match(bodyText, /No Det slip risk/i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Copy plan/i }));
+    await Promise.resolve();
+    assert.match(copiedText, /FM27 Mentoring Plan — Lifecycle FC/);
+    assert.match(copiedText, /3 players, Trio valid/);
+  });
 });

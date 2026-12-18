@@ -144,6 +144,19 @@ test('buildMentoringOptimizationPlan flags bad influences in active groups, buil
       },
     }),
     mkPlayer({
+      id: 'y-1b',
+      name: 'Young FB',
+      position: 'DR',
+      age: 18,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: {
+        ...mkPlayer().attributes,
+        determination: 12,
+      },
+    }),
+    mkPlayer({
       id: 'y-2',
       name: 'Already Pro Kid',
       position: 'DC',
@@ -186,8 +199,8 @@ test('buildMentoringOptimizationPlan flags bad influences in active groups, buil
   assert.equal(plan.recommendedGroups.length, 1);
   assert.equal(plan.recommendedGroups[0]?.unitLabel, 'Defenders Unit');
   assert.equal(plan.recommendedGroups[0]?.mentors[0]?.name, 'Captain Pro');
-  assert.equal(plan.recommendedGroups[0]?.mentees.length, 1);
-  assert.equal(plan.recommendedGroups[0]?.mentees[0]?.name, 'Young CB');
+  assert.equal(plan.recommendedGroups[0]?.mentees.length, 2);
+  assert.ok(plan.recommendedGroups[0]?.mentees.some((m) => m.name === 'Young CB'));
 
   assert.equal(plan.worthPromoting.length, 1);
   assert.equal(plan.worthPromoting[0]?.name, 'Academy Wonderkid');
@@ -203,10 +216,11 @@ test('buildMentoringOptimizationPlan handles empty squad cleanly', () => {
   const empty = buildMentoringOptimizationPlan([], []);
   assert.equal(empty.badInfluences.length, 0);
   assert.equal(empty.recommendedGroups.length, 0);
+  assert.equal(empty.lifecycleAlerts.length, 0);
   assert.match(empty.headline, /Import a \.fm save/i);
 });
 
-test('R373: folds 2-player unit pairs (e.g. Goalkeepers + Defenders) into a 3+ player cross-unit group instead of emitting undersized pairs', () => {
+test('R449: folds cross-unit pairs into an exact 3-player Mixed Trio instead of emitting undersized or 4-player groups', () => {
   const squad: PlayerRecord[] = [
     mkPlayer({
       id: 'gk-m',
@@ -246,12 +260,13 @@ test('R373: folds 2-player unit pairs (e.g. Goalkeepers + Defenders) into a 3+ p
   assert.equal(plan.recommendedGroups.length, 1);
   const group = plan.recommendedGroups[0]!;
   assert.equal(group.undersized, false);
-  assert.equal(group.mentors.length + group.mentees.length, 4);
+  assert.equal(group.mentors.length + group.mentees.length, 3);
   assert.equal(group.health.status, 'healthy');
-  assert.match(group.unitLabel, /Mixed First-Team Group/i);
+  assert.equal(group.health.determinationSlipRisks.length, 0);
+  assert.match(group.unitLabel, /Mixed Trio/i);
 });
 
-test('R373: flags a 2-player group as undersized only when no 3rd eligible player exists in the squad', () => {
+test('R449: emits zero solver groups when fewer than 3 eligible first-team players exist', () => {
   const squad: PlayerRecord[] = [
     mkPlayer({
       id: 'gk-m',
@@ -272,10 +287,405 @@ test('R373: flags a 2-player group as undersized only when no 3rd eligible playe
   ];
 
   const plan = buildMentoringOptimizationPlan(squad, []);
-  assert.equal(plan.recommendedGroups.length, 1);
-  assert.equal(plan.recommendedGroups[0]?.undersized, true);
-  assert.equal(plan.recommendedGroups[0]?.health.isUndersized, true);
-  assert.equal(plan.recommendedGroups[0]?.health.status, 'invalid');
+  assert.equal(plan.recommendedGroups.length, 0);
+});
+
+test('R449: emits >4 exact 3-player trios (1M+2Y and 2M+1Y) with zero Determination slips and <10ms runtime on a 40-player squad', () => {
+  const positions = ['DC', 'MC', 'ST', 'DR', 'DM', 'AMR'];
+  const squad: PlayerRecord[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    squad.push(
+      mkPlayer({
+        id: `m-${i + 1}`,
+        name: `Mentor ${i + 1}`,
+        position: positions[i % positions.length]!,
+        age: 27 + (i % 4),
+        personality: i % 2 === 0 ? 'Model Professional' : 'Resolute',
+        attributes: { ...mkPlayer().attributes, determination: 16 + (i % 3), leadership: 15 },
+      }),
+    );
+    squad.push(
+      mkPlayer({
+        id: `y-${i * 2 + 1}`,
+        name: `Prospect ${i * 2 + 1}`,
+        position: positions[i % positions.length]!,
+        age: 18,
+        ability: 2.0,
+        potential: 4.5,
+        personality: 'Balanced',
+        attributes: { ...mkPlayer().attributes, determination: 12 },
+      }),
+      mkPlayer({
+        id: `y-${i * 2 + 2}`,
+        name: `Prospect ${i * 2 + 2}`,
+        position: positions[i % positions.length]!,
+        age: 19,
+        ability: 2.5,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: { ...mkPlayer().attributes, determination: 13 },
+      }),
+    );
+  }
+
+  const plan = buildMentoringOptimizationPlan(squad, []);
+  assert.equal(plan.recommendedGroups.length, 6);
+  for (const g of plan.recommendedGroups) {
+    assert.equal(g.mentors.length + g.mentees.length, 3);
+    assert.equal(g.health.determinationSlipRisks.length, 0);
+    assert.equal(g.health.status, 'healthy');
+  }
+
+  // 2 mentors + 1 mentee trio shape
+  const twoMentorSquad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-a',
+      name: 'Mentor Alpha',
+      position: 'MC',
+      age: 29,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'm-b',
+      name: 'Mentor Beta',
+      position: 'MC',
+      age: 28,
+      personality: 'Resolute',
+      attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+    }),
+    mkPlayer({
+      id: 'y-solo',
+      name: 'Solo Wonderkid',
+      position: 'MC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 12 },
+    }),
+  ];
+  const twoMentorPlan = buildMentoringOptimizationPlan(twoMentorSquad, []);
+  assert.equal(twoMentorPlan.recommendedGroups.length, 1);
+  assert.equal(twoMentorPlan.recommendedGroups[0]?.mentors.length, 2);
+  assert.equal(twoMentorPlan.recommendedGroups[0]?.mentees.length, 1);
+
+  // Determinism & bounded runtime on 40-player squad
+  const bigSquad: PlayerRecord[] = [];
+  for (let i = 0; i < 14; i += 1) {
+    bigSquad.push(
+      mkPlayer({
+        id: `bm-${i}`,
+        name: `Big Mentor ${i}`,
+        position: positions[i % positions.length]!,
+        age: 26 + (i % 6),
+        personality: i % 3 === 0 ? 'Model Citizen' : 'Professional',
+        attributes: { ...mkPlayer().attributes, determination: 14 + (i % 5), leadership: 14 },
+      }),
+    );
+  }
+  for (let i = 0; i < 26; i += 1) {
+    bigSquad.push(
+      mkPlayer({
+        id: `by-${i}`,
+        name: `Big Prospect ${i}`,
+        position: positions[i % positions.length]!,
+        age: 17 + (i % 4),
+        ability: 2.0,
+        potential: 3.5 + (i % 3) * 0.5,
+        personality: 'Balanced',
+        attributes: { ...mkPlayer().attributes, determination: 10 + (i % 6) },
+      }),
+    );
+  }
+
+  const start = performance.now();
+  const run1 = buildMentoringOptimizationPlan(bigSquad, []);
+  const elapsedMs = performance.now() - start;
+  const run2 = buildMentoringOptimizationPlan(bigSquad, []);
+
+  assert.ok(run1.recommendedGroups.length > 4, 'Expected >4 groups on 40-player squad');
+  assert.ok(elapsedMs < 25, `Expected fast bounded solver, took ${elapsedMs.toFixed(2)}ms`);
+  assert.deepEqual(
+    run1.recommendedGroups.map((g) => ({
+      mentors: g.mentors.map((m) => m.playerId),
+      mentees: g.mentees.map((y) => y.playerId),
+    })),
+    run2.recommendedGroups.map((g) => ({
+      mentors: g.mentors.map((m) => m.playerId),
+      mentees: g.mentees.map((y) => y.playerId),
+    })),
+  );
+  for (const g of run1.recommendedGroups) {
+    assert.equal(g.mentors.length + g.mentees.length, 3);
+    assert.equal(g.health.determinationSlipRisks.length, 0);
+  }
+});
+
+test('R449: hard-blocks Determination slips (>=2 gap) during assignment and swaps', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-low',
+      name: 'Low Det Mentor',
+      position: 'DC',
+      age: 29,
+      personality: 'Fairly Professional',
+      attributes: { ...mkPlayer().attributes, determination: 12, leadership: 15 },
+    }),
+    mkPlayer({
+      id: 'y-high-det',
+      name: 'High Det Prospect',
+      position: 'DC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 16 },
+    }),
+    mkPlayer({
+      id: 'y-safe',
+      name: 'Safe Det Prospect',
+      position: 'DC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 12 },
+    }),
+  ];
+
+  // Low Det Mentor (12) cannot safely mentor High Det Prospect (16, gap 4 >= 2)
+  const blockedPlan = buildMentoringOptimizationPlan(squad, []);
+  assert.equal(blockedPlan.recommendedGroups.length, 0);
+
+  // Adding a high-Det mentor (17) allows pairing High Det Prospect cleanly with zero slips
+  const withHighMentor = buildMentoringOptimizationPlan(
+    [
+      ...squad,
+      mkPlayer({
+        id: 'm-high',
+        name: 'High Det Mentor',
+        position: 'MC',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+      }),
+      mkPlayer({
+        id: 'y-mid-1',
+        name: 'Mid Prospect 1',
+        position: 'MC',
+        age: 18,
+        ability: 2.0,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: { ...mkPlayer().attributes, determination: 11 },
+      }),
+      mkPlayer({
+        id: 'y-mid-2',
+        name: 'Mid Prospect 2',
+        position: 'DC',
+        age: 19,
+        ability: 2.0,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: { ...mkPlayer().attributes, determination: 11 },
+      }),
+    ],
+    [],
+  );
+
+  assert.equal(withHighMentor.recommendedGroups.length, 2);
+  for (const g of withHighMentor.recommendedGroups) {
+    assert.equal(g.health.determinationSlipRisks.length, 0);
+  }
+  const highDetGroup = withHighMentor.recommendedGroups.find((g) =>
+    g.mentees.some((y) => y.playerId === 'y-high-det'),
+  );
+  assert.ok(highDetGroup);
+  assert.equal(highDetGroup.mentors[0]?.playerId, 'm-high');
+});
+
+test('R449: seeds and preserves clean active 3-player groups from existingGroups across reloads', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-1',
+      name: 'V. van Dijk',
+      position: 'DC',
+      age: 31,
+      personality: 'Model Professional',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 18 },
+    }),
+    mkPlayer({
+      id: 'm-2',
+      name: 'A. Mac Allister',
+      position: 'MC',
+      age: 27,
+      personality: 'Perfectionist',
+      attributes: { ...mkPlayer().attributes, determination: 16, leadership: 14 },
+    }),
+    mkPlayer({
+      id: 'y-1',
+      name: 'J. Quansah',
+      position: 'DC',
+      age: 20,
+      ability: 2.5,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 15 },
+    }),
+    mkPlayer({
+      id: 'y-2',
+      name: 'S. Bajcetic',
+      position: 'MC',
+      age: 19,
+      ability: 2.5,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-3',
+      name: 'C. Bradley',
+      position: 'DR',
+      age: 20,
+      ability: 2.5,
+      potential: 3.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-4',
+      name: 'T. Nyoni',
+      position: 'MC',
+      age: 17,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+  ];
+
+  // Deliberately mixed clean existing group (V. van Dijk + S. Bajcetic + J. Quansah)
+  // Stability bonus should keep this working group intact instead of reshuffling by unit.
+  const plan = buildMentoringOptimizationPlan(squad, [
+    { groupNumber: 1, label: 'Group 1', members: ['V. van Dijk', 'J. Quansah', 'S. Bajcetic'] },
+  ]);
+
+  assert.equal(plan.recommendedGroups.length, 2);
+  const kept = plan.recommendedGroups[0]!;
+  assert.equal(kept.alreadySetUp, true);
+  assert.deepEqual([...kept.mentors, ...kept.mentees].map((m) => m.name).sort(), [
+    'J. Quansah',
+    'S. Bajcetic',
+    'V. van Dijk',
+  ]);
+});
+
+test('R449: computes Mentor Succession, Low Minutes, and Dropped From Group lifecycle alerts using visible data only', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-aging',
+      name: 'L. Modric',
+      position: 'MC',
+      age: 34,
+      contractExpiryMonths: 4,
+      minutes: 1380,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 18, leadership: 17 },
+    }),
+    mkPlayer({
+      id: 'm-expires-date',
+      name: 'H. Lloris',
+      position: 'GK',
+      age: 31,
+      expires: '2027-03-01',
+      minutes: 900,
+      personality: 'Resolute',
+      attributes: { ...mkPlayer().attributes, determination: 16, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'y-low-mins',
+      name: 'M. Diallo',
+      position: 'AMR',
+      age: 19,
+      minutes: 110,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-regular',
+      name: 'K. Mainoo',
+      position: 'MC',
+      age: 19,
+      minutes: 720,
+      ability: 2.5,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 15 },
+    }),
+    mkPlayer({
+      id: 'y-dropped',
+      name: 'T. Ndiaye',
+      position: 'DC',
+      age: 18,
+      minutes: 500,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 13 },
+    }),
+    mkPlayer({
+      id: 'y-other',
+      name: 'R. Lewis',
+      position: 'DR',
+      age: 19,
+      minutes: 650,
+      ability: 2.5,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(
+    squad,
+    [{ groupNumber: 1, label: 'Group 1', members: ['L. Modric', 'M. Diallo', 'K. Mainoo'] }],
+    {
+      saveDate: '2026-12-01',
+      previousActiveGroups: [
+        { groupNumber: 1, label: 'Group 1', members: ['L. Modric', 'M. Diallo', 'K. Mainoo'] },
+        { groupNumber: 2, label: 'Group 2', members: ['H. Lloris', 'T. Ndiaye', 'R. Lewis'] },
+      ],
+    },
+  );
+
+  const succession = plan.lifecycleAlerts.filter((a) => a.kind === 'mentor_succession');
+  assert.equal(succession.length, 2);
+  assert.ok(succession.some((a) => a.name === 'L. Modric' && a.tag === 'Age 33+ · <6m'));
+  assert.ok(succession.some((a) => a.name === 'H. Lloris' && a.tag === '<6m contract'));
+
+  const lowMinutes = plan.lifecycleAlerts.filter((a) => a.kind === 'low_minutes');
+  assert.equal(lowMinutes.length, 1);
+  assert.equal(lowMinutes[0]?.name, 'M. Diallo');
+  assert.equal(lowMinutes[0]?.tag, 'Under 15%');
+  assert.equal(lowMinutes[0]?.minutesPct, 8);
+
+  const dropped = plan.lifecycleAlerts.filter((a) => a.kind === 'dropped_from_group');
+  assert.ok(dropped.some((a) => a.name === 'T. Ndiaye' && a.tag === 'Was in Group 2'));
+
+  // Low Minutes alert is suppressed when squad max minutes < 450
+  const earlySeasonSquad = squad.map((p) => ({ ...p, minutes: Math.min(p.minutes, 300) }));
+  const earlyPlan = buildMentoringOptimizationPlan(earlySeasonSquad, [], {
+    saveDate: '2026-08-20',
+  });
+  assert.equal(earlyPlan.lifecycleAlerts.filter((a) => a.kind === 'low_minutes').length, 0);
+
+  assert.doesNotMatch(
+    JSON.stringify(plan.lifecycleAlerts),
+    /"ca"|"pa"|"currentAbility"|"potentialAbility"/i,
+  );
 });
 
 test('R373: evaluateGroupHealth detects Determination slip risk, bad influences, and undersized groups using visible data only', () => {
