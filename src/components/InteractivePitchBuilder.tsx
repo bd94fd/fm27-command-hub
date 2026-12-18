@@ -2057,12 +2057,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
         {/* Visual Pitch */}
         <div className="lg:col-span-7 space-y-2">
-          {/* 4-Mode Semantic Pitch Lens Radiogroup directly above the grass (md+ desktop; mobile uses toolbar MobileViewLensPicker) */}
+          {/* Merged Pitch View Lens Radiogroup + 3-Stage Game-Phase Bar + Avg XI Fit (single row on md+; mobile uses toolbar MobileViewLensPicker for lens) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="radiogroup"
               aria-label="Pitch view lens"
-              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 flex-1 min-w-[240px] sm:flex-initial sm:min-w-[280px]"
+              className="hidden md:grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 min-w-[240px] shrink-0"
             >
               {pitchLensTabs.map((lens, index) => {
                 const active = pitchLens === lens.id;
@@ -2089,35 +2089,35 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 );
               })}
             </div>
-            <span className="text-micro font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+
+            <div
+              role="group"
+              aria-label="Game phase stage"
+              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 w-full md:w-auto md:shrink-0"
+            >
+              {GAME_PHASE_STAGES.map((stage) => {
+                const active = gamePhaseStage === stage.id;
+                return (
+                  <ToggleButton
+                    key={stage.id}
+                    pressed={active}
+                    onClick={() => setGamePhaseStage(stage.id)}
+                    className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                      active
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
+                        : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {stage.label}
+                  </ToggleButton>
+                );
+              })}
+            </div>
+
+            <span className="type-meta font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0 md:ml-auto">
               Avg XI Fit:{' '}
               <strong className="text-emerald-600 dark:text-emerald-400">{activeAvgFit}%</strong>
             </span>
-          </div>
-
-          {/* Compact 3-Stage Game-Phase Selector directly above the pitch canvas */}
-          <div
-            role="group"
-            aria-label="Game phase stage"
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800"
-          >
-            {GAME_PHASE_STAGES.map((stage) => {
-              const active = gamePhaseStage === stage.id;
-              return (
-                <ToggleButton
-                  key={stage.id}
-                  pressed={active}
-                  onClick={() => setGamePhaseStage(stage.id)}
-                  className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
-                    active
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
-                      : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                  }`}
-                >
-                  {stage.label}
-                </ToggleButton>
-              );
-            })}
           </div>
 
           {/* Slim Swap Mode Status Banner */}

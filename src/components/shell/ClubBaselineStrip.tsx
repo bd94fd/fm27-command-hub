@@ -95,7 +95,7 @@ export function ClubBaselineStrip({
             ? `Demo Mode · Sample Club · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
             : `Live save data · FM27 ${VERIFIED_FM27_PATCH_LABEL}`
         }
-        className="min-h-[44px] px-4 py-2 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
+        className="min-h-[44px] desktop-shell:min-h-8 px-4 py-1.5 surface-recessed border rounded-xl flex items-start xl:items-center justify-between gap-4 text-xs"
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-slate-600 dark:text-slate-400 min-w-0">
           <div className="flex items-center gap-2 min-w-0 max-w-full">
