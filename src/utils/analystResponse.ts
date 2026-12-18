@@ -1,5 +1,5 @@
 import type { PlayerRecord } from '../types/fm27';
-import { isRetiredFm24Role } from './fm27AccuracyCheck';
+import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
 
 export const ANALYST_SQUAD_STATUSES = [
   'Starter',
@@ -91,6 +91,8 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
   if (ipRole) {
     if (isRetiredFm24Role(ipRole)) {
       issues.push(`dropped retired FM24 ipRole "${ipRole}" for ${name}`);
+    } else if (isOopOnlyFm27Role(ipRole)) {
+      issues.push(`dropped OOP-only ipRole "${ipRole}" for ${name}`);
     } else {
       update.ipRole = ipRole;
     }
@@ -98,6 +100,8 @@ function parsePlayerUpdate(value: unknown, issues: string[]): AnalystPlayerUpdat
   if (oopRole) {
     if (isRetiredFm24Role(oopRole)) {
       issues.push(`dropped retired FM24 oopRole "${oopRole}" for ${name}`);
+    } else if (isIpOnlyFm27Role(oopRole)) {
+      issues.push(`dropped IP-only oopRole "${oopRole}" for ${name}`);
     } else {
       update.oopRole = oopRole;
     }

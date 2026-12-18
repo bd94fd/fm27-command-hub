@@ -79,16 +79,14 @@ test('useSquadDeltaUpdates applyPlayerUpdates guards empty input and dynamically
     squad = typeof next === 'function' ? next(squad) : next;
   };
 
-  const { result, unmount, act, env } = renderHook(() =>
+  const { result, unmount, act } = renderHook(() =>
     useSquadDeltaUpdates({ players: squad, setPlayers }),
   );
   t.after(unmount);
 
-  // Empty array should be a no-op
-  act(() => {
-    result.current.applyPlayerUpdates([]);
-  });
-  await env.flushMicrotasks(6);
+  // Empty array should be a no-op and return []
+  const emptyMatched = await act(async () => result.current.applyPlayerUpdates([]));
+  assert.deepEqual(emptyMatched, []);
   assert.equal(setCalls, 0);
 
   await import('../utils/tacticalAnalystContext.ts');
@@ -98,14 +96,25 @@ test('useSquadDeltaUpdates applyPlayerUpdates guards empty input and dynamically
       name: 'Sam Midfielder',
       goalsAdded: 2,
     } as unknown as PlayerAutoUpdate,
+    {
+      name: 'Ghost Striker',
+      goalsAdded: 1,
+    } as unknown as PlayerAutoUpdate,
   ];
-  await act(async () => {
-    result.current.applyPlayerUpdates(updates);
-    await env.flushMicrotasks(12);
-  });
+  const matched = await act(async () => result.current.applyPlayerUpdates(updates));
 
+  assert.deepEqual(matched, ['Sam Midfielder']);
   assert.equal(setCalls, 1);
   assert.equal(squad[0]?.goals, 3);
+
+  // Fully unmatched updates return [] and do not call setPlayers
+  const unmatched = await act(async () =>
+    result.current.applyPlayerUpdates([
+      { name: 'Unknown Player', goalsAdded: 1 } as unknown as PlayerAutoUpdate,
+    ]),
+  );
+  assert.deepEqual(unmatched, []);
+  assert.equal(setCalls, 1);
 });
 
 test('R384: useSquadDeltaUpdates commits zero-overlap replacements and upserts with undo rollback', async (t) => {

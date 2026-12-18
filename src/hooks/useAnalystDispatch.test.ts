@@ -1696,3 +1696,50 @@ test('R443: offline failover forwards attachedImageCount and priorTurnsForHistor
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R444: useAnalystDispatch awaits onApplyPlayerUpdates and reports only matched squad names', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          screenDetected: 'Match Summary',
+          inGameDate: '15/08/2027',
+          analysisMarkdown: 'Strong win away from home.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          isMatchResult: false,
+          chronicleTitle: 'Away Win',
+          chronicleOutcomeMetric: '2-0 W',
+          sourceCitations: [],
+          playerUpdates: [
+            { name: 'Nathan Kaninda', notes: 'Scored the opener', goalsAdded: 1 },
+            { name: 'Unmatched Ghost', notes: 'Not in squad', goalsAdded: 1 },
+          ],
+          matchFields: null,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+
+    const captured: ChatTurnPayload[] = [];
+    const dispatch = useAnalystDispatch(
+      makeOptions(captured, {
+        onApplyPlayerUpdates: async (updates) =>
+          updates.filter((u) => u.name === 'Nathan Kaninda').map((u) => u.name),
+      }),
+    );
+
+    const outcome = await dispatch({
+      promptText: 'Log the match performance',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome.status, 'completed');
+    const assistantTurn = captured.find((t) => t.role === 'assistant');
+    assert.ok(assistantTurn);
+    assert.deepEqual(assistantTurn.playerUpdatesApplied, ['Nathan Kaninda']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

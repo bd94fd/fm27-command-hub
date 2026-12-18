@@ -36,18 +36,19 @@ export const RETIRED_FM24_ROLES = [
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
+  /\bon\s+(Defend|Support|Attack)\b/i,
   /\((Defend|Support|Attack)\)/i,
-  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W)\s*-\s*(De|Su|At)\b/,
+  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM)\s*-\s*(De|Su|At)\b/,
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: RegExp[] = [
-  /\bCA\s*[:=]?\s*\d{2,3}\b/i,
-  /\bPA\s*[:=]?\s*\d{2,3}\b/i,
+  /\b(?:CA|current\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*\d{2,3}\b/i,
+  /\b(?:PA|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*\d{2,3}\b/i,
   /\bCA\s*\d{2,3}\s*\/\s*PA\s*\d{2,3}\b/i,
 ];
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:consistency|important matches|injury proneness|ambition|professionalism|dirtiness)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*\d{1,2}(?:\s*\/\s*20)?\b/i,
+  /\b(?:consistency|important matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|\s*[-–]\s*\d|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
 ];
 
 const OOP_ONLY_FM27_ROLES = [
@@ -113,6 +114,23 @@ const IP_ONLY_FM27_ROLES = [
   'Target Forward',
 ] as const;
 
+function normalizeRoleForPhaseLookup(role: string | null | undefined): string {
+  if (typeof role !== 'string') return '';
+  return role
+    .trim()
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+const OOP_ONLY_FM27_ROLE_SET = new Set<string>(
+  OOP_ONLY_FM27_ROLES.map((role) => normalizeRoleForPhaseLookup(role)),
+);
+
+const IP_ONLY_FM27_ROLE_SET = new Set<string>(
+  IP_ONLY_FM27_ROLES.map((role) => normalizeRoleForPhaseLookup(role)),
+);
+
 function escapeRegexLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -176,13 +194,39 @@ const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
 
 function splitIntoClauses(text: string): string[] {
   return text
-    .split(/(?:\r?\n|[.!?;])+/)
+    .split(/(?:\r?\n|[!?;]+|\.+(?=\s|$))+/)
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
 }
 
 function isNegativeContextClause(clause: string): boolean {
   return NEGATIVE_CONTEXT_PATTERNS.some((pattern) => pattern.test(clause));
+}
+
+function findRetiredFm24RolesInClauses(
+  positiveClauses: readonly string[],
+): Array<(typeof RETIRED_FM24_ROLES)[number]> {
+  const found: Array<(typeof RETIRED_FM24_ROLES)[number]> = [];
+  for (const { role: retired, proseRegexes } of RETIRED_FM24_ROLE_MATCHERS) {
+    if (positiveClauses.some((clause) => proseRegexes.some((re) => re.test(clause)))) {
+      found.push(retired);
+    }
+  }
+  return found;
+}
+
+/**
+ * Finds retired FM24 role names mentioned in positive-context prose clauses,
+ * respecting the `Anchor` verb guard and negative-context clause filtering.
+ */
+export function findRetiredFm24RolesInProse(
+  text: string,
+): Array<(typeof RETIRED_FM24_ROLES)[number]> {
+  const safeText = text || '';
+  const positiveClauses = splitIntoClauses(safeText).filter(
+    (clause) => !isNegativeContextClause(clause),
+  );
+  return findRetiredFm24RolesInClauses(positiveClauses);
 }
 
 /**
@@ -193,6 +237,24 @@ export function isRetiredFm24Role(role: string | null | undefined): boolean {
   const trimmed = typeof role === 'string' ? role.trim() : '';
   if (!trimmed) return false;
   return RETIRED_FM24_ROLE_MATCHERS.some(({ roleRegex }) => roleRegex.test(trimmed));
+}
+
+/**
+ * Returns true if the role string matches an Out-of-Possession-only FM27 role.
+ * Shared roles and custom shorthands (e.g. "Press") return false.
+ */
+export function isOopOnlyFm27Role(role: string | null | undefined): boolean {
+  const normalized = normalizeRoleForPhaseLookup(role);
+  return normalized.length > 0 && OOP_ONLY_FM27_ROLE_SET.has(normalized);
+}
+
+/**
+ * Returns true if the role string matches an In-Possession-only FM27 role.
+ * Shared roles and custom shorthands (e.g. "Press") return false.
+ */
+export function isIpOnlyFm27Role(role: string | null | undefined): boolean {
+  const normalized = normalizeRoleForPhaseLookup(role);
+  return normalized.length > 0 && IP_ONLY_FM27_ROLE_SET.has(normalized);
 }
 
 export interface Fm27ResponseWarningCheck {
@@ -206,12 +268,10 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
   const clauses = splitIntoClauses(safeText);
   const positiveClauses = clauses.filter((clause) => !isNegativeContextClause(clause));
 
-  for (const { role: retired, proseRegexes } of RETIRED_FM24_ROLE_MATCHERS) {
-    if (positiveClauses.some((clause) => proseRegexes.some((re) => re.test(clause)))) {
-      warnings.push(
-        `Mentioned retired FM24 role "${retired}" — use an authentic FM27 IP/OOP role instead.`,
-      );
-    }
+  for (const retired of findRetiredFm24RolesInClauses(positiveClauses)) {
+    warnings.push(
+      `Mentioned retired FM24 role "${retired}" — use an authentic FM27 IP/OOP role instead.`,
+    );
   }
 
   let dutyFlagged = false;

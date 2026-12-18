@@ -6,7 +6,11 @@
  * Used by unit tests and `src/utils/uiSanityChecks.ts`, not Promptfoo.
  */
 
-import { HIDDEN_ATTRIBUTE_LEAK_PATTERNS, RETIRED_FM24_ROLES } from './fm27AccuracyCheck';
+import {
+  findRetiredFm24RolesInProse,
+  HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  RAW_CA_PA_LEAK_PATTERNS,
+} from './fm27AccuracyCheck';
 
 export interface EvalAssertionResult {
   pass: boolean;
@@ -15,13 +19,14 @@ export interface EvalAssertionResult {
 
 /** Rejects raw numeric CA/PA or hidden attribute leaks in Analyst answers. */
 export function assertNoRawCaPa(text: string): EvalAssertionResult {
-  const caPaPattern = /\b(?:CA|PA|current ability|potential ability)\s*[:=]?\s*\d{2,3}\b/i;
-  const caMatch = text.match(caPaPattern);
-  if (caMatch) {
-    return {
-      pass: false,
-      reason: `Leaked raw numeric CA/PA value: "${caMatch[0]}"`,
-    };
+  for (const caPaPattern of RAW_CA_PA_LEAK_PATTERNS) {
+    const caMatch = text.match(caPaPattern);
+    if (caMatch) {
+      return {
+        pass: false,
+        reason: `Leaked raw numeric CA/PA value: "${caMatch[0]}"`,
+      };
+    }
   }
   for (const hiddenPattern of HIDDEN_ATTRIBUTE_LEAK_PATTERNS) {
     const hiddenMatch = text.match(hiddenPattern);
@@ -37,14 +42,12 @@ export function assertNoRawCaPa(text: string): EvalAssertionResult {
 
 /** Rejects retired FM24 role names in FM27 dual-phase tactical advice. */
 export function assertNoRetiredFm24Roles(text: string): EvalAssertionResult {
-  for (const role of RETIRED_FM24_ROLES) {
-    const re = new RegExp(`\\b${role.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
-    if (re.test(text)) {
-      return {
-        pass: false,
-        reason: `Used retired FM24 role "${role}" instead of authentic FM27 IP/OOP roles.`,
-      };
-    }
+  const retiredRoles = findRetiredFm24RolesInProse(text);
+  if (retiredRoles.length > 0) {
+    return {
+      pass: false,
+      reason: `Used retired FM24 role "${retiredRoles[0]}" instead of authentic FM27 IP/OOP roles.`,
+    };
   }
   return { pass: true, reason: 'No retired FM24 roles detected.' };
 }

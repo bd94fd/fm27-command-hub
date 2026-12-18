@@ -100,7 +100,9 @@ export interface AnalystDispatchOptions {
   nextEventNum: number;
   nextFixture?: string;
   onAddMatch: (match: MatchLogEntry) => void;
-  onApplyPlayerUpdates?: (updates: ExtendedPlayerAutoUpdate[]) => void;
+  onApplyPlayerUpdates?: (
+    updates: ExtendedPlayerAutoUpdate[],
+  ) => Promise<string[]> | string[] | void;
   onBulkMergePlayers?: (
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
@@ -713,9 +715,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
 
       const appliedPlayerNames: string[] = [...bulkUpdatedPlayerNames];
       if (data.playerUpdates.length > 0 && onApplyPlayerUpdates) {
-        onApplyPlayerUpdates(data.playerUpdates);
-        for (const pu of data.playerUpdates) {
-          if (!appliedPlayerNames.includes(pu.name)) appliedPlayerNames.push(pu.name);
+        const matchedNames = await onApplyPlayerUpdates(data.playerUpdates);
+        if (Array.isArray(matchedNames)) {
+          for (const name of matchedNames) {
+            if (name && !appliedPlayerNames.includes(name)) {
+              appliedPlayerNames.push(name);
+            }
+          }
         }
       }
 

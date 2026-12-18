@@ -5,7 +5,10 @@ import test from 'node:test';
 import { load as parseYaml } from 'js-yaml';
 import {
   checkFm27ResponseWarnings,
+  findRetiredFm24RolesInProse,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
+  isIpOnlyFm27Role,
+  isOopOnlyFm27Role,
   isRetiredFm24Role,
   RETIRED_FM24_ROLES,
 } from './fm27AccuracyCheck.ts';
@@ -135,7 +138,11 @@ test('R225/R441: evals/analyst/promptfooconfig.yaml not-regex guardrails parse c
   );
   assert.match(
     evalSource,
-    /import\s*\{[^}]*RETIRED_FM24_ROLES[^}]*\}\s*from\s*'\.\/fm27AccuracyCheck'/,
+    /import\s*\{[^}]*findRetiredFm24RolesInProse[^}]*\}\s*from\s*'\.\/fm27AccuracyCheck'/,
+  );
+  assert.match(
+    evalSource,
+    /import\s*\{[^}]*RAW_CA_PA_LEAK_PATTERNS[^}]*\}\s*from\s*'\.\/fm27AccuracyCheck'/,
   );
   assert.match(
     evalSource,
@@ -282,4 +289,106 @@ test('R284: checkFm27ResponseWarnings respects clause-level negative context, fl
   assert.match(matchArchiveSrc, /accuracyWarnings/);
   assert.match(matchCardSrc, /debrief\.accuracyWarnings/);
   assert.match(snapshotSrc, /aiBriefing\.accuracyWarnings/);
+});
+
+test('R444: checkFm27ResponseWarnings catches spelled-out CA/PA, all 13 hidden attributes, legacy duties, preserves 27.2.1 clauses, and guards prose false positives', () => {
+  // Spelled-out CA/PA with optional is/of/at/:/=
+  for (const sample of [
+    'His Current Ability is 138 for this division.',
+    'Current Ability of 142 makes him a starter.',
+    'Current Ability at 130 right now.',
+    'Current Ability: 145',
+    'Current Ability = 140',
+    'Potential Ability is 168.',
+    'Potential Ability of 172.',
+    'Potential Ability at 165.',
+    'Potential Ability: 175',
+    'Potential Ability = 160',
+  ]) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected CA/PA leak to be flagged: "${sample}"`);
+    assert.ok(check.warnings.some((w) => w.includes('raw numeric CA/PA')));
+  }
+
+  // All 13 hidden attributes
+  for (const sample of [
+    'Consistency: 14',
+    'Important Matches = 16',
+    'Injury Proneness is 15',
+    'Ambition of 17',
+    'Professionalism at 18',
+    'Dirtiness 13/20',
+    'Adaptability: 14',
+    'Controversy is 12',
+    'Loyalty of 18',
+    'Pressure: 16',
+    'Sportsmanship = 15',
+    'Temperament at 11',
+    'Versatility 17/20',
+  ]) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected hidden attribute leak to be flagged: "${sample}"`);
+    assert.ok(check.warnings.some((w) => w.includes('hidden attribute')));
+  }
+
+  // Normal match prose must NOT trigger false hidden-attribute warnings
+  for (const prose of [
+    'He escaped pressure 2 times in the first half.',
+    'Passing consistency 100% in the final third.',
+    'Squad pressing consistency 85% across 90 minutes.',
+    'High pressure 15% above league average.',
+    'Sustained pressure 10 minutes before the opener.',
+    'High pressure 4-3-3 shape pinned them back.',
+    'Under pressure 1.5 xG conceded.',
+  ]) {
+    const check = checkFm27ResponseWarnings(prose);
+    assert.equal(
+      check.passed,
+      true,
+      `Expected clean match prose not to trigger warnings: "${prose}" -> ${JSON.stringify(check.warnings)}`,
+    );
+  }
+
+  // Extended legacy FM24 duty patterns
+  for (const sample of [
+    'Play him on Defend at the base of midfield.',
+    'Set the full-back on Support for balance.',
+    'Push the winger on Attack.',
+    'Pair a ST-At with a CF-Su.',
+    'Use a DLP-De alongside a BBM-Su and BWM-De.',
+    'Run an AP-At behind the striker.',
+  ]) {
+    const check = checkFm27ResponseWarnings(sample);
+    assert.equal(check.passed, false, `Expected legacy duty to be flagged: "${sample}"`);
+    assert.ok(check.warnings.some((w) => w.includes('legacy FM24 duty')));
+  }
+
+  // Version numbers like 27.2.1 must not break negative-context clause splitting
+  const versionClause = checkFm27ResponseWarnings(
+    'In FM 27.2.1, Mezzala and Segundo Volante are retired and do not exist. Use Channel Midfielder IP instead.',
+  );
+  assert.equal(versionClause.passed, true);
+  assert.deepEqual(versionClause.warnings, []);
+
+  // Shared retired-role prose finder respects verb guard and negative context
+  assert.deepEqual(findRetiredFm24RolesInProse('Keep him holding to anchor build-up play.'), []);
+  assert.deepEqual(
+    findRetiredFm24RolesInProse('In FM 27.2.1, Anchor does not exist as a role.'),
+    [],
+  );
+  assert.deepEqual(findRetiredFm24RolesInProse('Deploy him as an anchor in midfield.'), ['Anchor']);
+  assert.deepEqual(findRetiredFm24RolesInProse('Use an Anchor at DM.'), ['Anchor']);
+
+  // Phase role helpers
+  assert.equal(isOopOnlyFm27Role('Tracking Winger'), true);
+  assert.equal(isOopOnlyFm27Role('  Tracking Winger (TW)  '), true);
+  assert.equal(isOopOnlyFm27Role('Inside Forward'), false);
+  assert.equal(isOopOnlyFm27Role('Press'), false);
+  assert.equal(isOopOnlyFm27Role('Winger'), false);
+
+  assert.equal(isIpOnlyFm27Role('Inside Forward'), true);
+  assert.equal(isIpOnlyFm27Role('Inside Forward (IF)'), true);
+  assert.equal(isIpOnlyFm27Role('Tracking Winger'), false);
+  assert.equal(isIpOnlyFm27Role('Press'), false);
+  assert.equal(isIpOnlyFm27Role('Winger'), false);
 });
