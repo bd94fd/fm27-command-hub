@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DECODE_TARGET_STORAGE_KEY,
+  clearDecodeTarget,
   defaultDecodeTarget,
   isMobileUserAgent,
   resolveDecodeTarget,
@@ -31,4 +33,25 @@ test('local prewarm is skipped on server/offline/data-saver/slow or low-memory p
   assert.equal(shouldPrewarmLocalDecoder({ ...base, effectiveType: '2g' }), false);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 2 }), false);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 8 }), true);
+});
+
+test('R485: clearDecodeTarget removes stored preference safely and handles missing or throwing storage', () => {
+  const store = new Map<string, string>([[DECODE_TARGET_STORAGE_KEY, 'server']]);
+  const removed = clearDecodeTarget({
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+  });
+  assert.equal(removed, true);
+  assert.equal(store.has(DECODE_TARGET_STORAGE_KEY), false);
+
+  assert.equal(clearDecodeTarget(null), false);
+  assert.equal(
+    clearDecodeTarget({
+      removeItem: () => {
+        throw new Error('SecurityError');
+      },
+    }),
+    false,
+  );
 });

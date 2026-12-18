@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
+import { emitFeedback } from '../utils/feedbackBus';
 import type {
   BackupComparisonSummary,
   BackupCommitGuards,
@@ -47,16 +48,100 @@ export const BACKUP_IMPORT_ERROR_MESSAGES: Record<BackupImportErrorCode, string>
   invalid_schema: 'This file does not match the FM27 Command Hub backup format.',
   storage_write_failed:
     'Could not restore campaign because browser storage is full or blocked. Your previous campaign remains intact.',
+  runtime_load_failed: 'Could not load the backup tools. Check your connection and try again.',
 };
 
 export function getBackupImportErrorMessage(reason: BackupImportErrorCode): string {
   return BACKUP_IMPORT_ERROR_MESSAGES[reason];
 }
 
-type LazyBackupController = Pick<
+export type LazyBackupController = Pick<
   BackupTransfer,
   'exportBackup' | 'importBackup' | 'confirmPendingRestore' | 'cancelPendingRestore'
 >;
+
+export interface LazyBackupControllerBridgeDeps {
+  loadController: () => Promise<LazyBackupController>;
+  onImportFailed: () => (reason: BackupImportErrorCode) => void;
+  notifyFeedback?: typeof emitFeedback;
+}
+
+/**
+ * Caches the lazy backup runtime controller for the session while evicting
+ * rejected chunk-load promises so later attempts can retry cleanly.
+ */
+export function createLazyBackupControllerBridge({
+  loadController,
+  onImportFailed,
+  notifyFeedback = emitFeedback,
+}: LazyBackupControllerBridgeDeps) {
+  let controllerPromise: Promise<LazyBackupController> | null = null;
+
+  const ensureController = (): Promise<LazyBackupController> => {
+    if (!controllerPromise) {
+      const pending = Promise.resolve()
+        .then(() => loadController())
+        .catch((err) => {
+          if (controllerPromise === pending) {
+            controllerPromise = null;
+          }
+          throw err;
+        });
+      controllerPromise = pending;
+    }
+    return controllerPromise;
+  };
+
+  const exportBackup = async (): Promise<void> => {
+    let controller: LazyBackupController;
+    try {
+      controller = await ensureController();
+    } catch (err) {
+      console.warn('Failed to load FM27 backup runtime for export:', err);
+      notifyFeedback({
+        text: 'Could not export campaign backup. Please try again.',
+        tone: 'error',
+      });
+      return;
+    }
+    await controller.exportBackup();
+  };
+
+  const importBackup = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const syntheticEvent = {
+      target: { files: [file], value: '' },
+    } as unknown as ChangeEvent<HTMLInputElement>;
+    void ensureController().then(
+      (controller) => controller.importBackup(syntheticEvent),
+      (err) => {
+        console.warn('Failed to load FM27 backup runtime for import:', err);
+        onImportFailed()('runtime_load_failed');
+      },
+    );
+  };
+
+  const confirmPendingRestore = async (): Promise<void> => {
+    let controller: LazyBackupController;
+    try {
+      controller = await ensureController();
+    } catch (err) {
+      console.warn('Failed to load FM27 backup runtime for restore:', err);
+      onImportFailed()('runtime_load_failed');
+      return;
+    }
+    await controller.confirmPendingRestore();
+  };
+
+  return {
+    ensureController,
+    exportBackup,
+    importBackup,
+    confirmPendingRestore,
+  };
+}
 
 /**
  * Campaign backup out and back in. Defers loading the backup transfer runtime
@@ -108,43 +193,34 @@ export function useBackupTransfer({
     pendingRestore,
   };
 
-  const controllerPromiseRef = useRef<Promise<LazyBackupController> | null>(null);
-  const ensureController = useCallback(() => {
-    if (!controllerPromiseRef.current) {
-      controllerPromiseRef.current = import('./backupTransferRuntime').then(
-        ({ createBackupTransferController }) =>
+  const [bridge] = useState(() =>
+    createLazyBackupControllerBridge({
+      loadController: () =>
+        import('./backupTransferRuntime').then(({ createBackupTransferController }) =>
           createBackupTransferController(depsRef, {
             setIsExporting,
             setIsImporting,
             setPendingRestore,
           }),
-      );
-    }
-    return controllerPromiseRef.current;
-  }, []);
+        ),
+      onImportFailed: () => depsRef.current.onImportFailed,
+    }),
+  );
 
   const exportBackup = useCallback(async () => {
-    const controller = await ensureController();
-    await controller.exportBackup();
-  }, [ensureController]);
+    await bridge.exportBackup();
+  }, [bridge]);
 
   const importBackup = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      if (!file) return;
-      const syntheticEvent = {
-        target: { files: [file], value: '' },
-      } as unknown as ChangeEvent<HTMLInputElement>;
-      void ensureController().then((controller) => controller.importBackup(syntheticEvent));
+      bridge.importBackup(event);
     },
-    [ensureController],
+    [bridge],
   );
 
   const confirmPendingRestore = useCallback(async () => {
-    const controller = await ensureController();
-    await controller.confirmPendingRestore();
-  }, [ensureController]);
+    await bridge.confirmPendingRestore();
+  }, [bridge]);
 
   const cancelPendingRestoreModal = useCallback(() => {
     setPendingRestore(null);

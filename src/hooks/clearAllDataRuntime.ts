@@ -4,7 +4,9 @@
  */
 
 import { clearPersistedFmState } from '../services/fmStorage';
+import { clearDecodeTarget } from '../utils/decodeTarget';
 import { feedback, type FeedbackTone } from '../utils/feedbackBus';
+import { clearFirstTasksDismissed } from '../utils/onboardingCopy';
 import { clearReturnSignals } from '../utils/returnSignals';
 
 export interface ClearAllDataOptions {
@@ -24,7 +26,6 @@ export interface ClearAllDataDeps {
   clearChatHistory?: () => Promise<void> | void;
   clearCompanionStores?: () => Promise<void> | void | boolean;
   clearTacticOverrides?: () => Promise<void> | void;
-  resetBinaryDictionary?: () => Promise<void> | void;
   clearViewPrefs?: () => Promise<void> | void | boolean;
   clearRecentViews?: () => Promise<void> | void | boolean;
   clearBuildMemory?: () => Promise<void> | void | boolean;
@@ -36,11 +37,7 @@ export interface ClearAllDataDeps {
     ]
   >;
   loadCompanionAndOverrideModules?: () => Promise<
-    [
-      { clearAllCompanionStores: () => boolean },
-      { clearTacticRoleOverrides: () => unknown },
-      { resetFm27BinaryDictionary: () => unknown },
-    ]
+    [{ clearAllCompanionStores: () => boolean }, { clearTacticRoleOverrides: () => unknown }]
   >;
   loadLocalPrefModules?: () => Promise<
     [
@@ -60,7 +57,6 @@ export type ClearBrowserStorageDeps = Pick<
   | 'clearChatHistory'
   | 'clearCompanionStores'
   | 'clearTacticOverrides'
-  | 'resetBinaryDictionary'
   | 'clearViewPrefs'
   | 'clearRecentViews'
   | 'clearBuildMemory'
@@ -76,8 +72,8 @@ export type ClearBrowserStorageDeps = Pick<
  * Shared storage teardown used by both `useClearAllData` and `AppErrorBoundaryFallback`.
  * Pauses autosave when callbacks are available, wipes persisted state, progression
  * history, chat history, cached saves, all registered companion stores, tactic
- * role overrides, and resets the binary dictionary, then clears persisted state
- * once more to catch any late IndexedDB write.
+ * role overrides, onboarding dismissal, and decode target preference, then clears
+ * persisted state once more to catch any late IndexedDB write.
  */
 export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {}): Promise<void> {
   const {
@@ -89,7 +85,6 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     clearChatHistory,
     clearCompanionStores,
     clearTacticOverrides,
-    resetBinaryDictionary,
     clearViewPrefs,
     clearRecentViews,
     clearBuildMemory,
@@ -103,7 +98,6 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
       Promise.all([
         import('../services/companionStores'),
         import('../utils/fm27TacticRoleInference'),
-        import('../utils/fm27BinaryDictionary'),
       ]),
     loadLocalPrefModules = () =>
       Promise.all([import('../utils/viewPreferences'), import('../utils/fm27BuildMemory')]),
@@ -123,19 +117,14 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
     await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
   }
-  if (clearCompanionStores && clearTacticOverrides && resetBinaryDictionary) {
+  if (clearCompanionStores && clearTacticOverrides) {
     await clearCompanionStores();
     await clearTacticOverrides();
-    await resetBinaryDictionary();
   } else {
-    const [
-      { clearAllCompanionStores },
-      { clearTacticRoleOverrides },
-      { resetFm27BinaryDictionary },
-    ] = await loadCompanionAndOverrideModules();
+    const [{ clearAllCompanionStores }, { clearTacticRoleOverrides }] =
+      await loadCompanionAndOverrideModules();
     await (clearCompanionStores ? clearCompanionStores() : clearAllCompanionStores());
     await (clearTacticOverrides ? clearTacticOverrides() : clearTacticRoleOverrides());
-    await (resetBinaryDictionary ? resetBinaryDictionary() : resetFm27BinaryDictionary());
   }
   if (clearViewPrefs && clearRecentViews && clearBuildMemory) {
     await clearViewPrefs();
@@ -151,6 +140,8 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await (clearBuildMemory ? clearBuildMemory() : clearFm27BuildMemory());
   }
   clearReturnSignals();
+  clearFirstTasksDismissed();
+  clearDecodeTarget();
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
   await clearPersisted();
 }

@@ -1,6 +1,20 @@
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+
 export type DecodeTarget = 'local' | 'server';
 
 export const DECODE_TARGET_STORAGE_KEY = 'fm27_decode_target_v1';
+
+export function clearDecodeTarget(
+  storage: Pick<StorageLike, 'removeItem'> | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.removeItem(DECODE_TARGET_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function isMobileUserAgent(userAgent: string | undefined | null): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent || '');

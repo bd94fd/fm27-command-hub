@@ -2938,13 +2938,14 @@ test('Large .fm hardening: Render OOM 507 fallback, orphan sweep, hidden-tab wat
   // 5. Squad table resets the mobile DOM cap whenever search/filters change
   assert.match(squadTableSrc, /setVisibleRowLimit\(35\)/);
 
-  // 6. Workbox: worker/mapper/patcher are not precached and use NetworkFirst
+  // 6. Workbox: worker/mapper/patcher are precached with ?v= matching and use CacheFirst
   assert.match(viteSrc, /globIgnores/);
+  assert.match(viteSrc, /ignoreURLParametersMatching:\s*\[\s*\/\^v\$\/\s*\]/);
   assert.ok(viteSrc.includes('fm-save-worker\\.js'));
   assert.ok(viteSrc.includes('fm-save-mapper\\.py'));
   assert.ok(viteSrc.includes('fm_fmsave_adapter\\.py'));
   assert.ok(viteSrc.includes('fm_layout_patcher\\.py'));
-  assert.match(viteSrc, /handler: 'NetworkFirst'/);
+  assert.match(viteSrc, /handler: 'CacheFirst'/);
 
   // 7. HTTP 507 from the job poll triggers an immediate browser fallback
   const mockUploadId = '33333333-4444-4555-8666-777777777777';

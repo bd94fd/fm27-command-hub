@@ -136,9 +136,18 @@ export function writeContractDecision(
   } else {
     current[rowKey] = decision;
   }
+  const nextClubs: Record<string, ContractPlanDecisions> = { ...storedPlan.clubs };
+  delete nextClubs[clubKey];
+  if (Object.keys(current).length > 0) {
+    nextClubs[clubKey] = current;
+  }
+  const boundedClubs: Record<string, ContractPlanDecisions> = {};
+  for (const [key, decisions] of Object.entries(nextClubs).slice(-CONTRACT_PLAN_MAX_CLUBS)) {
+    boundedClubs[key] = decisions;
+  }
   const next: StoredPlan = {
     v: 1,
-    clubs: { ...storedPlan.clubs, [clubKey]: current },
+    clubs: boundedClubs,
   };
   const write = writeJsonStorage(CONTRACT_PLAN_STORAGE_KEY, next, storage);
   if (write.ok && !isMemoryStorage(storage)) {

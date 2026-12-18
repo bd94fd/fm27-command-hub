@@ -983,6 +983,7 @@ export async function savePersistedFmState(
         idbStateRecord,
         state.hydratedFmSave ?? null,
         () => buildPayload().hydratedFmSave,
+        Boolean(options?.force),
       )
     : Promise.resolve(false);
 
@@ -1139,10 +1140,40 @@ function evictCachedIdbConnection(expectedPromise?: Promise<IDBDatabase | null>)
   }
 }
 
+function isInvalidStateError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { name?: string }).name === 'InvalidStateError';
+}
+
+async function runWithFm27IndexedDb<T>(
+  operation: (db: IDBDatabase) => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  const db = await openFm27IndexedDb();
+  if (!db) return fallback;
+  try {
+    return await operation(db);
+  } catch (err) {
+    evictCachedIdbConnection();
+    if (!isInvalidStateError(err)) {
+      return fallback;
+    }
+    const retryDb = await openFm27IndexedDb();
+    if (!retryDb) return fallback;
+    try {
+      return await operation(retryDb);
+    } catch {
+      evictCachedIdbConnection();
+      return fallback;
+    }
+  }
+}
+
 interface QueuedIdbWrite {
   stateRecord: FmHubPersistedState;
   hydratedRef: HydratedSaveState | null;
   buildHydratedForIdb?: () => HydratedSaveState | null;
+  forceHydratedWrite?: boolean;
 }
 
 // Latest-wins serialized IndexedDB write queue so rapid UI state changes never
@@ -1158,9 +1189,20 @@ function enqueueIndexedDbStateWrite(
   stateRecord: FmHubPersistedState,
   hydratedRef: HydratedSaveState | null,
   buildHydratedForIdb?: () => HydratedSaveState | null,
+  forceHydratedWrite = false,
 ): Promise<boolean> {
   const gen = idbWriteGeneration;
-  queuedIdbWrite = { stateRecord, hydratedRef, buildHydratedForIdb };
+  const mergedForceHydratedWrite =
+    Boolean(forceHydratedWrite) ||
+    (queuedIdbWrite !== null &&
+      queuedIdbPayloadGeneration === gen &&
+      Boolean(queuedIdbWrite.forceHydratedWrite));
+  queuedIdbWrite = {
+    stateRecord,
+    hydratedRef,
+    buildHydratedForIdb,
+    forceHydratedWrite: mergedForceHydratedWrite,
+  };
   queuedIdbPayloadGeneration = gen;
   return new Promise<boolean>((resolve) => {
     queuedIdbWaiters.push(resolve);
@@ -1180,11 +1222,17 @@ function enqueueIndexedDbStateWrite(
           for (const w of waiters) w(false);
           continue;
         }
-        const ok = await saveSplitFmStateToIndexedDb(
-          nextWrite.stateRecord,
-          nextWrite.hydratedRef,
-          nextWrite.buildHydratedForIdb,
-        );
+        let ok = false;
+        try {
+          ok = await saveSplitFmStateToIndexedDb(
+            nextWrite.stateRecord,
+            nextWrite.hydratedRef,
+            nextWrite.buildHydratedForIdb,
+            Boolean(nextWrite.forceHydratedWrite),
+          );
+        } catch {
+          ok = false;
+        }
         for (const w of waiters) w(ok);
       }
     };
@@ -1213,7 +1261,24 @@ function openFm27IndexedDb(): Promise<IDBDatabase | null> {
   if (cachedIdbPromise) {
     return cachedIdbPromise;
   }
+
+  let evicted = false;
+  let settled = false;
+  let openPromiseRef: Promise<IDBDatabase | null> | undefined;
+  const evictThisOpen = () => {
+    evicted = true;
+    evictCachedIdbConnection(openPromiseRef);
+  };
+
   const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) return;
+      settled = true;
+      if (!db) {
+        evictThisOpen();
+      }
+      resolve(db);
+    };
     try {
       const req = factory.open(IDB_DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -1224,9 +1289,17 @@ function openFm27IndexedDb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => {
         const db = req.result;
+        if (settled) {
+          try {
+            db?.close();
+          } catch {
+            // ignore close errors on late opens
+          }
+          return;
+        }
         if (db) {
           db.onversionchange = () => {
-            evictCachedIdbConnection(openPromise);
+            evictThisOpen();
             try {
               db.close();
             } catch {
@@ -1234,25 +1307,29 @@ function openFm27IndexedDb(): Promise<IDBDatabase | null> {
             }
           };
           db.onclose = () => {
-            evictCachedIdbConnection(openPromise);
+            evictThisOpen();
           };
         }
-        resolve(db);
+        finish(db ?? null);
       };
       req.onerror = () => {
-        evictCachedIdbConnection(openPromise);
-        resolve(null);
+        evictThisOpen();
+        finish(null);
       };
       req.onblocked = () => {
-        evictCachedIdbConnection(openPromise);
-        resolve(null);
+        evictThisOpen();
+        finish(null);
       };
     } catch {
-      evictCachedIdbConnection(openPromise);
-      resolve(null);
+      evictThisOpen();
+      finish(null);
     }
   });
-  cachedIdbPromise = openPromise;
+
+  openPromiseRef = openPromise;
+  if (!evicted) {
+    cachedIdbPromise = openPromise;
+  }
   return openPromise;
 }
 
@@ -1260,11 +1337,12 @@ async function saveSplitFmStateToIndexedDb(
   stateRecord: FmHubPersistedState,
   hydratedRef: HydratedSaveState | null,
   buildHydratedForIdb?: () => HydratedSaveState | null,
+  forceHydratedWrite = false,
 ): Promise<boolean> {
-  const db = await openFm27IndexedDb();
-  if (!db) return false;
   const hydratedChanged =
-    lastPersistedHydratedRef === undefined || hydratedRef !== lastPersistedHydratedRef;
+    forceHydratedWrite ||
+    lastPersistedHydratedRef === undefined ||
+    hydratedRef !== lastPersistedHydratedRef;
   const hydratedToWrite = hydratedChanged
     ? hydratedRef
       ? buildHydratedForIdb
@@ -1275,35 +1353,48 @@ async function saveSplitFmStateToIndexedDb(
   const recordWithoutInlineHydrated: FmHubPersistedState =
     stateRecord.hydratedFmSave !== null ? { ...stateRecord, hydratedFmSave: null } : stateRecord;
 
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (ok: boolean) => {
-      if (settled) return;
-      settled = true;
-      if (ok && hydratedChanged) {
-        lastPersistedHydratedRef = hydratedRef;
-      }
-      resolve(ok);
-    };
-    try {
-      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(IDB_STORE_NAME);
-      store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
-      if (hydratedChanged) {
-        if (hydratedToWrite) {
-          store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
-        } else {
-          store.delete(FM27_HYDRATED_SAVE_KEY);
+  const ok = await runWithFm27IndexedDb(
+    (db) =>
+      new Promise<boolean>((resolve, reject) => {
+        let settled = false;
+        const finish = (didCommit: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (didCommit && hydratedChanged) {
+            lastPersistedHydratedRef = hydratedRef;
+          }
+          resolve(didCommit);
+        };
+        try {
+          const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(IDB_STORE_NAME);
+          store.put(recordWithoutInlineHydrated, FM27_STORAGE_KEY);
+          if (hydratedChanged) {
+            if (hydratedToWrite) {
+              store.put(hydratedToWrite, FM27_HYDRATED_SAVE_KEY);
+            } else {
+              store.delete(FM27_HYDRATED_SAVE_KEY);
+            }
+          }
+          tx.oncomplete = () => finish(true);
+          tx.onerror = () => finish(false);
+          tx.onabort = () => finish(false);
+        } catch (err) {
+          if (isInvalidStateError(err)) {
+            settled = true;
+            reject(err);
+            return;
+          }
+          evictCachedIdbConnection();
+          finish(false);
         }
-      }
-      tx.oncomplete = () => finish(true);
-      tx.onerror = () => finish(false);
-      tx.onabort = () => finish(false);
-    } catch {
-      evictCachedIdbConnection();
-      finish(false);
-    }
-  });
+      }),
+    false,
+  );
+  if (!ok && forceHydratedWrite) {
+    lastPersistedHydratedRef = undefined;
+  }
+  return ok;
 }
 
 export async function savePersistedFmStateToIndexedDb(
@@ -1313,92 +1404,106 @@ export async function savePersistedFmStateToIndexedDb(
 }
 
 export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersistedState | null> {
-  const db = await openFm27IndexedDb();
-  if (!db) return null;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (val: FmHubPersistedState | null) => {
-      if (settled) return;
-      settled = true;
-      resolve(val);
-    };
-    try {
-      const tx = db.transaction(IDB_STORE_NAME, 'readonly');
-      const store = tx.objectStore(IDB_STORE_NAME);
-      const stateReq = store.get(FM27_STORAGE_KEY);
-      const hydratedReq = store.get(FM27_HYDRATED_SAVE_KEY);
+  return runWithFm27IndexedDb(
+    (db) =>
+      new Promise<FmHubPersistedState | null>((resolve, reject) => {
+        let settled = false;
+        const finish = (val: FmHubPersistedState | null) => {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+        try {
+          const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+          const store = tx.objectStore(IDB_STORE_NAME);
+          const stateReq = store.get(FM27_STORAGE_KEY);
+          const hydratedReq = store.get(FM27_HYDRATED_SAVE_KEY);
 
-      let stateDone = false;
-      let hydratedDone = false;
-      let rawState: unknown = undefined;
-      let rawHydrated: unknown = undefined;
+          let stateDone = false;
+          let hydratedDone = false;
+          let rawState: unknown = undefined;
+          let rawHydrated: unknown = undefined;
 
-      const tryComplete = () => {
-        if (!stateDone || !hydratedDone) return;
-        if (!rawState || typeof rawState !== 'object') {
+          const tryComplete = () => {
+            if (!stateDone || !hydratedDone) return;
+            if (!rawState || typeof rawState !== 'object') {
+              finish(null);
+              return;
+            }
+            const mergedRecord =
+              rawHydrated !== undefined && rawHydrated !== null
+                ? { ...(rawState as Record<string, unknown>), hydratedFmSave: rawHydrated }
+                : rawState;
+            const migrated = migratePersistedState(mergedRecord);
+            if (migrated) {
+              lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
+            }
+            finish(migrated);
+          };
+
+          stateReq.onsuccess = () => {
+            stateDone = true;
+            rawState = stateReq.result;
+            tryComplete();
+          };
+          hydratedReq.onsuccess = () => {
+            hydratedDone = true;
+            rawHydrated = hydratedReq.result;
+            tryComplete();
+          };
+          stateReq.onerror = () => finish(null);
+          hydratedReq.onerror = () => {
+            hydratedDone = true;
+            rawHydrated = undefined;
+            tryComplete();
+          };
+          tx.onabort = () => finish(null);
+        } catch (err) {
+          if (isInvalidStateError(err)) {
+            settled = true;
+            reject(err);
+            return;
+          }
+          evictCachedIdbConnection();
           finish(null);
-          return;
         }
-        const mergedRecord =
-          rawHydrated !== undefined && rawHydrated !== null
-            ? { ...(rawState as Record<string, unknown>), hydratedFmSave: rawHydrated }
-            : rawState;
-        const migrated = migratePersistedState(mergedRecord);
-        if (migrated) {
-          lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
-        }
-        finish(migrated);
-      };
-
-      stateReq.onsuccess = () => {
-        stateDone = true;
-        rawState = stateReq.result;
-        tryComplete();
-      };
-      hydratedReq.onsuccess = () => {
-        hydratedDone = true;
-        rawHydrated = hydratedReq.result;
-        tryComplete();
-      };
-      stateReq.onerror = () => finish(null);
-      hydratedReq.onerror = () => {
-        hydratedDone = true;
-        rawHydrated = undefined;
-        tryComplete();
-      };
-      tx.onabort = () => finish(null);
-    } catch {
-      evictCachedIdbConnection();
-      finish(null);
-    }
-  });
+      }),
+    null,
+  );
 }
 
 export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
   await cancelAndDrainQueuedIdbWrites();
-  const db = await openFm27IndexedDb();
   lastPersistedHydratedRef = undefined;
-  if (!db) return;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      resolve();
-    };
-    try {
-      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
-      const store = tx.objectStore(IDB_STORE_NAME);
-      store.delete(FM27_STORAGE_KEY);
-      store.delete(FM27_HYDRATED_SAVE_KEY);
-      tx.oncomplete = () => finish();
-      tx.onerror = () => finish();
-      tx.onabort = () => finish();
-    } catch {
-      evictCachedIdbConnection();
-      finish();
-    }
-  });
+  await runWithFm27IndexedDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        try {
+          const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(IDB_STORE_NAME);
+          store.delete(FM27_STORAGE_KEY);
+          store.delete(FM27_HYDRATED_SAVE_KEY);
+          tx.oncomplete = () => finish();
+          tx.onerror = () => finish();
+          tx.onabort = () => finish();
+        } catch (err) {
+          if (isInvalidStateError(err)) {
+            settled = true;
+            reject(err);
+            return;
+          }
+          evictCachedIdbConnection();
+          finish();
+        }
+      }),
+    undefined,
+  );
 }
 
 /**

@@ -18,6 +18,11 @@ import {
   writeViewPreference,
 } from '../utils/viewPreferences.ts';
 import { FM27_BUILD_MEMORY_STORAGE_KEY, saveFm27BuildMemory } from '../utils/fm27BuildMemory.ts';
+import { DECODE_TARGET_STORAGE_KEY } from '../utils/decodeTarget.ts';
+import {
+  FM27_FIRST_TASKS_DISMISSED_KEY,
+  persistFirstTasksDismissed,
+} from '../utils/onboardingCopy.ts';
 import { RETURN_SIGNAL_STORAGE_KEY } from '../utils/returnSignals.ts';
 import {
   __resetFeedbackBusForTests,
@@ -246,16 +251,19 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
     assert.ok(mockLocalStorage.getItem(RECENT_VIEWS_KEY));
     assert.ok(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY));
 
-    // 4b. Seed coarse return-signal bucket storage (must be wiped on Clear All Data)
+    // 4b. Seed coarse return-signal, onboarding dismissal, and decode target keys (must be wiped)
     mockLocalStorage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-10|3');
+    persistFirstTasksDismissed(mockLocalStorage);
+    mockLocalStorage.setItem(DECODE_TARGET_STORAGE_KEY, 'server');
     assert.ok(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY));
+    assert.equal(mockLocalStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), '1');
+    assert.equal(mockLocalStorage.getItem(DECODE_TARGET_STORAGE_KEY), 'server');
 
-    // 5. Seed the 5 global device preference keys (must survive reset)
+    // 5. Seed the 4 global device preference keys (must survive reset)
     const globalPrefs: Record<string, string> = {
       fm27_usage_signals_v1: '{"sessions":4}',
       fm27_developer_diagnostics_v1: 'true',
       fm27_pwa_install_dismissed_v1: '1',
-      fm27_decode_target_v1: 'device',
       fm27_hub_access_token_v1: 'local-token-xyz',
     };
     for (const [key, value] of Object.entries(globalPrefs)) {
@@ -288,9 +296,8 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
       assert.equal(mockLocalStorage.getItem(key), null, `Expected core key ${key} to be cleared`);
     }
 
-    // All non-dictionary companion store keys removed (including tactic overrides & squad custom columns)
+    // All companion store keys removed (including binary dictionary, tactic overrides & squad custom columns)
     for (const entry of COMPANION_STORE_REGISTRY) {
-      if (entry.storageKey === FM27_DICTIONARY_STORAGE_KEY) continue;
       assert.equal(
         mockLocalStorage.getItem(entry.storageKey),
         null,
@@ -298,24 +305,30 @@ test('runClearAllData wipes all canonical campaign, companion, override, and dev
       );
     }
 
-    // Device-local view preferences, recent views, build memory, and return signals removed
+    // Device-local view preferences, recent views, build memory, return signals, onboarding dismissal, and decode target removed
     assert.equal(mockLocalStorage.getItem(VIEW_PREFS_KEY), null);
     assert.equal(mockLocalStorage.getItem(RECENT_VIEWS_KEY), null);
     assert.equal(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY), null);
     assert.equal(mockLocalStorage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.equal(mockLocalStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), null);
+    assert.equal(mockLocalStorage.getItem(DECODE_TARGET_STORAGE_KEY), null);
 
-    // Binary dictionary reset to seed state (custom user_confirmed mapping removed)
-    const rawDict = mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
-    assert.ok(rawDict, 'Expected binary dictionary to be reset to seed state');
-    assert.doesNotMatch(rawDict, /custom-role-bits-999/);
+    // Binary dictionary key is deleted without rewriting; loadFm27BinaryDictionary falls back to seed
+    assert.equal(mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), null);
     const resetDict = loadFm27BinaryDictionary();
     const seedDict = createSeedFm27BinaryDictionary();
     assert.equal(
       Object.keys(resetDict.roleMappings).length,
       Object.keys(seedDict.roleMappings).length,
     );
+    assert.equal(
+      Object.values(resetDict.roleMappings).some(
+        (entry) => entry.roleBits === 'custom-role-bits-999',
+      ),
+      false,
+    );
 
-    // All 5 global device preference keys survived untouched
+    // All 4 global device preference keys survived untouched
     for (const [key, expectedValue] of Object.entries(globalPrefs)) {
       assert.equal(
         mockLocalStorage.getItem(key),
@@ -373,5 +386,82 @@ test('runClearAllData resumes autosave and reports an error when companion/overr
     assert.match(errors[0] ?? '', /Could not clear saved data/i);
   } finally {
     console.warn = originalWarn;
+  }
+});
+
+test('R485: runClearAllData performs no localStorage.setItem writes and emits no quota warning when storage is full or read-only', async () => {
+  __resetFeedbackBusForTests();
+  const feedbackEvents: FeedbackMessage[] = [];
+  const off = subscribeFeedback((m) => feedbackEvents.push(m));
+
+  const store = new Map<string, string>([
+    [FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(createSeedFm27BinaryDictionary())],
+    [FM27_FIRST_TASKS_DISMISSED_KEY, '1'],
+    [DECODE_TARGET_STORAGE_KEY, 'server'],
+  ]);
+  let setItemCalls = 0;
+  const readOnlyFullStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: () => {
+      setItemCalls += 1;
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    clear: () => {
+      store.clear();
+    },
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    get length() {
+      return store.size;
+    },
+  };
+
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: readOnlyFullStorage },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const ok = await runClearAllData(
+      {
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onCleared: () => {},
+        onResetNonce: () => {},
+        showToast: () => {},
+      },
+      {
+        scheduleResume: (fn) => fn(),
+      },
+    );
+
+    assert.equal(ok, true);
+    assert.equal(setItemCalls, 0, 'clearAllBrowserStorage must not write to localStorage');
+    assert.equal(
+      feedbackEvents.length,
+      0,
+      'no quota warning toast should be emitted during a wipe',
+    );
+    assert.equal(readOnlyFullStorage.getItem(FM27_DICTIONARY_STORAGE_KEY), null);
+    assert.equal(readOnlyFullStorage.getItem(FM27_FIRST_TASKS_DISMISSED_KEY), null);
+    assert.equal(readOnlyFullStorage.getItem(DECODE_TARGET_STORAGE_KEY), null);
+  } finally {
+    off();
+    if (previousWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        value: previousWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
   }
 });
