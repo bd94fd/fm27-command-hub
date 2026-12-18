@@ -72,7 +72,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
               aria-expanded={expanded}
               aria-label={expanded ? 'Hide action plan details' : 'Show action plan details'}
               onClick={() => setExpanded((prev) => !prev)}
-              className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
@@ -81,7 +81,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
             <button
               type="button"
               onClick={() => onAskAnalyst(plan.analystPrompt)}
-              className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 px-3 py-1 text-xs font-semibold text-emerald-300 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Ask Analyst</span>
@@ -135,7 +135,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                   <button
                     type="button"
                     onClick={onOpenMatrix}
-                    className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-2.5 type-meta font-semibold text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-800/70 hover:bg-slate-800 px-3 type-meta font-semibold text-emerald-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                   >
                     Open Matrix
                   </button>
@@ -180,7 +180,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`renew-${call.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(call.member)}
-                      className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{call.member.name}</span>{' '}
@@ -196,7 +196,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`upgrade-${call.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(call.member)}
-                      className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{call.member.name}</span>{' '}
@@ -223,7 +223,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
                       key={`pay-${item.member.id}`}
                       type="button"
                       onClick={() => onSelectStaff(item.member)}
-                      className="w-full min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 hover:bg-slate-800/70 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 hover:bg-slate-800/70 px-2.5 py-1.5 text-left text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-semibold text-white">{item.member.name}</span>{' '}

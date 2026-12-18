@@ -175,7 +175,7 @@ test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad to
 
   const compareView = readSrc('src/components/squad/SquadCompareView.tsx');
   assert.match(compareView, /<MobileViewLensPicker\b/);
-  assert.match(compareView, /hidden md:grid grid-cols-3/);
+  assert.match(compareView, /hidden desktop-shell:grid grid-cols-3/);
 
   const pitchBuilder = readSrc('src/components/InteractivePitchBuilder.tsx');
   assert.match(pitchBuilder, /<MobileViewLensPicker\b/);

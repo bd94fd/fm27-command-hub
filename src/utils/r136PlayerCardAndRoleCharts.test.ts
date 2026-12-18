@@ -211,8 +211,8 @@ test('R136/R187: MobilePlayerCard, SquadCardsList, EngineTab & SelectionCompareD
   assert.match(squadCards, /useIsMobileViewport/);
 
   const dock = readSrc('src/components/recruitment/SelectionCompareDock.tsx');
-  assert.match(dock, /hidden md:block/);
-  assert.match(dock, /md:hidden/);
+  assert.match(dock, /hidden desktop-shell:block/);
+  assert.match(dock, /desktop-shell:hidden/);
   assert.match(dock, /formatCompactPlayerSurname/);
 
   const engineTab = readSrc('src/components/player-detail/EngineTab.tsx');

@@ -59,6 +59,7 @@ import {
 } from '../design/statusTokens';
 import { evaluateDualPhaseRoles } from '../utils/dualPhaseRoleEngine';
 import { useRovingTablist } from '../hooks/useRovingTablist';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 
 const AttributesTab = lazy(() =>
   import('./player-detail/AttributesTab').then((m) => ({
@@ -145,6 +146,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   onAddToShortlist,
 }) => {
   const { currencySymbol } = useCurrency();
+  const isCompactViewport = useIsMobileViewport('compact');
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
   const detailTablist = useRovingTablist<DetailTab>({
     items: DETAIL_TAB_ORDER,
@@ -633,6 +635,24 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         }
       : null;
 
+  const statusPillStrip = (
+    <StatusPillOverflow
+      pills={headerPills}
+      maxVisible={STATUS_PILL_CAPS.modalHeader}
+      mobileMaxVisible={2}
+      mobileTwoRow
+      desktopSingleRow
+      popoverAriaLabel="Additional player status"
+      size="sm"
+      leadingSlot={
+        <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200 whitespace-nowrap shrink-0">
+          {player.position}
+        </span>
+      }
+      trailingSlot={metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null}
+    />
+  );
+
   return (
     <MobileSheetFrame
       isOpen={Boolean(player)}
@@ -719,21 +739,9 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         </div>
       }
       headerBottom={
-        <StatusPillOverflow
-          pills={headerPills}
-          maxVisible={STATUS_PILL_CAPS.modalHeader}
-          mobileMaxVisible={2}
-          mobileTwoRow
-          desktopSingleRow
-          popoverAriaLabel="Additional player status"
-          size="sm"
-          leadingSlot={
-            <span className="rounded-md bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs font-mono font-semibold text-slate-200 whitespace-nowrap shrink-0">
-              {player.position}
-            </span>
-          }
-          trailingSlot={metaEval.metaScore !== null ? <MetaRatingBadge player={player} /> : null}
-        />
+        isCompactViewport ? undefined : (
+          <div className="hidden desktop-shell:block">{statusPillStrip}</div>
+        )
       }
       subHeader={
         <div className="relative border-b border-slate-800 bg-slate-950/60">
@@ -741,7 +749,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             {...detailTablist.getTablistProps()}
             ref={tabStripRef}
             onScroll={updateTabScrollFade}
-            className="grid grid-cols-5 sm:flex sm:gap-1 sm:overflow-x-auto px-1 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar sm:snap-x"
+            className="flex gap-1 overflow-x-auto px-2 sm:px-5 scroll-pl-3 sm:scroll-pl-5 pt-1 no-scrollbar snap-x"
           >
             {(
               [
@@ -762,7 +770,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 <button
                   key={t.id}
                   {...detailTablist.getTabProps(t.id, index)}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] w-full sm:w-auto min-w-0 inline-flex sm:shrink-0 sm:snap-start items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap border-b-2 px-0.5 sm:px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 snap-start inline-flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap border-b-2 px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
                     activeTab === t.id
                       ? 'border-emerald-400 text-emerald-300'
                       : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -796,7 +804,10 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         </div>
       }
     >
-      {/* Mobile-only & short-viewport 44px quick action bar (status pills live in the unified header StatusPillOverflow) */}
+      {/* Compact-viewport status pills move into scrollable body to keep fixed sheet chrome < 40% */}
+      {isCompactViewport && <div className="desktop-shell:hidden">{statusPillStrip}</div>}
+
+      {/* Mobile-only & short-viewport 44px quick action bar */}
       <div className="sm:hidden short-viewport:block rounded-xl border surface-recessed p-3">
         <PlayerQuickActionBar
           player={player}
