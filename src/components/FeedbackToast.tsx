@@ -55,17 +55,35 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
   useEffect(() => {
     if (!message) {
       clearTimer();
+      remainingRef.current = 0;
       idRef.current = null;
       return;
     }
     idRef.current = message.id;
     setPaused(false);
+    if (message.durationMs === null) {
+      clearTimer();
+      remainingRef.current = 0;
+      return;
+    }
     startTimer(message.durationMs);
     return clearTimer;
   }, [message, startTimer, clearTimer]);
 
+  useEffect(() => {
+    if (!message) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      clearTimer();
+      onDismiss(message.id);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [message, clearTimer, onDismiss]);
+
   const pause = (event?: React.PointerEvent<HTMLDivElement> | React.FocusEvent<HTMLDivElement>) => {
     if (event && 'pointerType' in event && event.pointerType === 'touch') return;
+    if (!message || message.durationMs === null) return;
     if (timerRef.current === null) return;
     const elapsed = Date.now() - startedAtRef.current;
     remainingRef.current = Math.max(1000, remainingRef.current - elapsed);
@@ -77,7 +95,7 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
     event?: React.PointerEvent<HTMLDivElement> | React.FocusEvent<HTMLDivElement>,
   ) => {
     if (event && 'pointerType' in event && event.pointerType === 'touch') return;
-    if (!message) return;
+    if (!message || message.durationMs === null) return;
     setPaused(false);
     startTimer(remainingRef.current || message.durationMs);
   };

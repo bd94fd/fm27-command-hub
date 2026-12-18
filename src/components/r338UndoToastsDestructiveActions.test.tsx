@@ -42,7 +42,6 @@ import {
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
-  UNDO_DURATION_MS,
   type FeedbackMessage,
 } from '../utils/feedbackBus';
 import { solveBestXi } from '../utils/bestXiSolver';
@@ -261,7 +260,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const undoMsg = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(undoMsg, 'Expected feedback.undo toast after deleting preset');
-      assert.equal(undoMsg.durationMs, UNDO_DURATION_MS);
+      assert.equal(undoMsg.durationMs, null);
       assert.match(undoMsg.text, /U23 Midfielders/);
 
       // Trigger Undo twice quickly; preset, active selection, and storage must restore once
@@ -409,7 +408,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const loadUndo = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(loadUndo, 'Expected feedback.undo toast after Load from Save');
-      assert.equal(loadUndo.durationMs, UNDO_DURATION_MS);
+      assert.equal(loadUndo.durationMs, null);
 
       await act(async () => {
         await loadUndo.action?.run();
@@ -433,7 +432,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const resetUndo = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(resetUndo, 'Expected feedback.undo toast after Reset to Defaults');
-      assert.equal(resetUndo.durationMs, UNDO_DURATION_MS);
+      assert.equal(resetUndo.durationMs, null);
 
       await act(async () => {
         await resetUndo.action?.run();
@@ -489,7 +488,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const undoMsg = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(undoMsg, 'Expected feedback.undo toast after resetting role locks');
-      assert.equal(undoMsg.durationMs, UNDO_DURATION_MS);
+      assert.equal(undoMsg.durationMs, null);
 
       await act(async () => {
         await undoMsg.action?.run();
@@ -591,7 +590,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const undoMsg = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(undoMsg, 'Expected feedback.undo toast after resetting matchday checklist');
-      assert.equal(undoMsg.durationMs, UNDO_DURATION_MS);
+      assert.equal(undoMsg.durationMs, null);
 
       await act(async () => {
         await undoMsg.action?.run();
@@ -642,7 +641,7 @@ describe('R338 undo toasts for all four destructive actions', () => {
 
       const undoMsg = messages.find((m) => m.action?.label === 'Undo');
       assert.ok(undoMsg, 'Expected feedback.undo toast in standalone MatchdayCompanionView');
-      assert.equal(undoMsg.durationMs, UNDO_DURATION_MS);
+      assert.equal(undoMsg.durationMs, null);
 
       await act(async () => {
         await undoMsg.action?.run();

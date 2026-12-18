@@ -173,7 +173,7 @@ test('deleteCaseWithUndo removes case, emits 10s info undo toast, and restores e
     assert.deepEqual(state, next);
     assert.equal(received.length, 1);
     assert.equal(received[0]?.tone, 'info');
-    assert.equal(received[0]?.durationMs, 10_000);
+    assert.equal(received[0]?.durationMs, null);
     assert.ok(received[0]?.action);
 
     received[0]!.action!.run();
@@ -210,7 +210,7 @@ test('deleteShortlistWithUndo removes list, emits 10s undo toast, and restores e
     );
     assert.equal(received.length, 1);
     assert.equal(received[0]?.tone, 'info');
-    assert.equal(received[0]?.durationMs, 10_000);
+    assert.equal(received[0]?.durationMs, null);
     assert.match(received[0]?.text ?? '', /Winter Targets/);
 
     received[0]!.action!.run();
@@ -240,7 +240,7 @@ test('removePlayerFromShortlistWithUndo and removePlayersFromShortlistWithUndo r
     });
     assert.deepEqual(state[0].playerIds, ['101', '303']);
     assert.equal(received[0]?.tone, 'info');
-    assert.equal(received[0]?.durationMs, 10_000);
+    assert.equal(received[0]?.durationMs, null);
     received[0]!.action!.run();
     assert.deepEqual(state, previous);
 
@@ -258,7 +258,7 @@ test('removePlayerFromShortlistWithUndo and removePlayersFromShortlistWithUndo r
     assert.deepEqual(state[0].playerIds, ['202']);
     assert.equal(received.length, 2);
     assert.match(received[1]?.text ?? '', /Removed 2 players from "Priority CMs"/);
-    assert.equal(received[1]?.durationMs, 10_000);
+    assert.equal(received[1]?.durationMs, null);
     received[1]!.action!.run();
     assert.deepEqual(state, previous);
 
@@ -314,7 +314,7 @@ test('setTargetsTrackedBulkWithUndo pins/unpins targets, persists, and restores 
       });
       assert.equal(state.length, 0);
       assert.equal(received[1]?.tone, 'info');
-      assert.equal(received[1]?.durationMs, 10_000);
+      assert.equal(received[1]?.durationMs, null);
       assert.match(received[1]?.text ?? '', /Unpinned 2 targets/);
 
       // Undo restores both targets in memory and localStorage
