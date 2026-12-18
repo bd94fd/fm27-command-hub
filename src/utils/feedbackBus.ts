@@ -9,7 +9,7 @@ export interface FeedbackMessage {
   id: number;
   tone: FeedbackTone;
   text: string;
-  durationMs: number;
+  durationMs: number | null;
   action?: FeedbackAction;
 }
 
@@ -22,9 +22,6 @@ const TONE_DURATION_MS: Record<FeedbackTone, number> = {
   info: 6000,
   error: 9000,
 };
-
-/** An undo toast has to outlive the user's surprise at what just happened. */
-export const UNDO_DURATION_MS = 10000;
 
 /** Cooldown window during which repeated storage warnings for the same store are suppressed. */
 export const STORAGE_WARNING_COOLDOWN_MS = 10000;
@@ -56,8 +53,12 @@ export function formatStorageWriteWarning(
   return `${featureLabel} could not be saved because ${reason}. Changes will not persist after reload.`;
 }
 
-export function feedbackDuration(tone: FeedbackTone, hasAction: boolean): number {
-  return hasAction ? Math.max(UNDO_DURATION_MS, TONE_DURATION_MS[tone]) : TONE_DURATION_MS[tone];
+/**
+ * Actionable toasts (such as Undo) persist (`null`) until activated, dismissed,
+ * or replaced, avoiding a timed control limit (WCAG 2.2 SC 2.2.1).
+ */
+export function feedbackDuration(tone: FeedbackTone, hasAction: boolean): number | null {
+  return hasAction ? null : TONE_DURATION_MS[tone];
 }
 
 export function emitFeedback(input: {

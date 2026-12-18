@@ -11,7 +11,6 @@ import {
   feedback,
   feedbackDuration,
   subscribeFeedback,
-  UNDO_DURATION_MS,
   type FeedbackMessage,
 } from './feedbackBus';
 import { runClearAllData } from '../hooks/clearAllDataRuntime';
@@ -50,10 +49,18 @@ test('tone drives styling and screen-reader urgency', () => {
   assert.equal(feedback.undo('Removed file', () => {}).tone, 'info');
 });
 
-test('errors stay up longer than confirmations, and undo longer than both', () => {
-  assert.ok(feedbackDuration('error', false) > feedbackDuration('success', false));
-  assert.equal(feedbackDuration('info', true), UNDO_DURATION_MS);
-  assert.ok(UNDO_DURATION_MS >= 10000);
+test('errors stay up longer than confirmations, and actionable undo toasts persist until dismissed', () => {
+  const errorDuration = feedbackDuration('error', false);
+  const infoDuration = feedbackDuration('info', false);
+  const successDuration = feedbackDuration('success', false);
+  assert.equal(typeof errorDuration, 'number');
+  assert.equal(typeof infoDuration, 'number');
+  assert.equal(typeof successDuration, 'number');
+  assert.ok((errorDuration as number) > (successDuration as number));
+  assert.equal(feedbackDuration('info', true), null);
+  assert.equal(feedbackDuration('success', true), null);
+  assert.equal(feedbackDuration('error', true), null);
+  assert.equal(feedback.undo('Removed file', () => {}).durationMs, null);
 });
 
 test('undo action is carried through untouched and runs on demand', async () => {

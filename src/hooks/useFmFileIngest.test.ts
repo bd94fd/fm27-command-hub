@@ -2139,7 +2139,7 @@ test('R384: zero-overlap replacement emits 10s Undo toast and restores both squa
 
     const undoToast = feedbackMessages.at(-1);
     assert.equal(undoToast?.tone, 'info');
-    assert.equal(undoToast?.durationMs, 10000);
+    assert.equal(undoToast?.durationMs, null);
     assert.equal(undoToast?.action?.label, 'Undo');
     assert.match(undoToast?.text ?? '', /Replaced 3 players with 2 players/);
     assert.equal(attached.length, 2);
