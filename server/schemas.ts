@@ -1,5 +1,5 @@
 import { Type, type Schema } from '@google/genai';
-import { VERIFIED_FM27_PATCH_BASELINE_LABEL } from '../src/utils/fm27SaveCompatibility.ts';
+import { resolveFm27PatchLabel } from '../src/utils/fm27SaveCompatibility.ts';
 
 const SOURCE_CITATIONS_SCHEMA: Schema = {
   type: Type.ARRAY,
@@ -119,134 +119,139 @@ export const ANALYZE_SCREENSHOT_SCHEMA: Schema = {
   ],
 };
 
-export const TACTICAL_CHAT_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    screenDetected: {
-      type: Type.STRING,
-      description:
-        'Concise label of what you analyzed on this turn (e.g. "Tactical Follow-Up: Flank Overload & Role Pairing", "Live .fm Save Full Club Audit", "Data Hub Match Report", etc.)',
-    },
-    inGameDate: {
-      type: Type.STRING,
-      description: 'In-game date in DD/MM/YYYY format (or "--" if not yet loaded)',
-    },
-    analysisMarkdown: {
-      type: Type.STRING,
-      description: `Clever, context-aware Markdown response directly answering the manager’s question or auditing the save/screenshot using FM27 ${VERIFIED_FM27_PATCH_BASELINE_LABEL} Dual-Phase IP/OOP mechanics, the club’s active tactic (plus any active manager playbook in context), and the live squad/fixture data without fabricating any missing numbers.`,
-    },
-    immediateClicks: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        '3 concrete in-game clicks/actions tailored to this exact turn. Do NOT prefix items with "1.", "2.", "3." because the UI renders them in a numbered list.',
-    },
-    sourceCitations: SOURCE_CITATIONS_SCHEMA,
-    followUpQuestions: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        '3 smart, context-aware follow-up questions or tactical scenarios the manager can click next to continue this conversation',
-    },
-    chronicleTitle: {
-      type: Type.STRING,
-      description: 'Optional concise headline title for this tactical turn',
-    },
-    chronicleOutcomeMetric: {
-      type: Type.STRING,
-      description: 'Optional one-line key outcome or tactical summary',
-    },
-    isMatchResult: {
-      type: Type.BOOLEAN,
-      description:
-        'True ONLY if this submission reports a newly completed match result not already in the Match Log',
-    },
-    matchFields: {
-      type: Type.OBJECT,
-      properties: {
-        competition: { type: Type.STRING },
-        opponent: { type: Type.STRING },
-        venue: { type: Type.STRING },
-        result: { type: Type.STRING },
-        score: { type: Type.STRING },
-        xGFor: { type: Type.NUMBER },
-        xGAgainst: { type: Type.NUMBER },
-        possession: { type: Type.NUMBER },
-        passCompletion: { type: Type.NUMBER },
-        shotsFor: { type: Type.STRING },
-        shotsAgainst: { type: Type.STRING },
-        cccFor: { type: Type.NUMBER },
-        cccAgainst: { type: Type.NUMBER },
-        goalTimeline: { type: Type.STRING },
-        potm: { type: Type.STRING },
-        defensiveWatchpoints: { type: Type.STRING },
-        tacticalAudit: { type: Type.STRING },
+export function buildTacticalChatSchema(activeBuild?: string | null): Schema {
+  const patchLabel = resolveFm27PatchLabel(activeBuild);
+  return {
+    type: Type.OBJECT,
+    properties: {
+      screenDetected: {
+        type: Type.STRING,
+        description:
+          'Concise label of what you analyzed on this turn (e.g. "Tactical Follow-Up: Flank Overload & Role Pairing", "Live .fm Save Full Club Audit", "Data Hub Match Report", etc.)',
       },
-    },
-    playerUpdates: {
-      type: Type.ARRAY,
-      description:
-        'ONLY populate when the manager explicitly asks to update/save a player role, status, or note, OR when a newly uploaded screenshot reports fresh match stats/roles. Leave EMPTY [] for pure Q&A, player comparisons, hypothetical fitness questions, or tactical discussions.',
-      items: {
+      inGameDate: {
+        type: Type.STRING,
+        description: 'In-game date in DD/MM/YYYY format (or "--" if not yet loaded)',
+      },
+      analysisMarkdown: {
+        type: Type.STRING,
+        description: `Clever, context-aware Markdown response directly answering the manager’s question or auditing the save/screenshot using FM27 ${patchLabel} Dual-Phase IP/OOP mechanics, the club’s active tactic (plus any active manager playbook in context), and the live squad/fixture data without fabricating any missing numbers.`,
+      },
+      immediateClicks: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '3 concrete in-game clicks/actions tailored to this exact turn. Do NOT prefix items with "1.", "2.", "3." because the UI renders them in a numbered list.',
+      },
+      sourceCitations: SOURCE_CITATIONS_SCHEMA,
+      followUpQuestions: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '3 smart, context-aware follow-up questions or tactical scenarios the manager can click next to continue this conversation',
+      },
+      chronicleTitle: {
+        type: Type.STRING,
+        description: 'Optional concise headline title for this tactical turn',
+      },
+      chronicleOutcomeMetric: {
+        type: Type.STRING,
+        description: 'Optional one-line key outcome or tactical summary',
+      },
+      isMatchResult: {
+        type: Type.BOOLEAN,
+        description:
+          'True ONLY if this submission reports a newly completed match result not already in the Match Log',
+      },
+      matchFields: {
         type: Type.OBJECT,
         properties: {
-          name: {
-            type: Type.STRING,
-            description: 'Exact player name from the squad',
-          },
-          ipRole: {
-            type: Type.STRING,
-            description: 'Updated In-Possession (IP) role if changed or recommended',
-          },
-          oopRole: {
-            type: Type.STRING,
-            description: 'Updated Out-of-Possession (OOP) role if changed or recommended',
-          },
-          status: {
-            type: Type.STRING,
-            description:
-              'Updated squad status if changed: Starter, Rotation, Youth, Surplus, or Injured',
-          },
-          condition: {
-            type: Type.NUMBER,
-            description: 'Updated condition percentage (1-100) if explicitly reported',
-          },
-          rating: {
-            type: Type.NUMBER,
-            description: 'Updated or latest match rating if explicitly shown',
-          },
-          goalsAdded: {
-            type: Type.NUMBER,
-            description: 'Goals scored in a new match to add to total',
-          },
-          assistsAdded: {
-            type: Type.NUMBER,
-            description: 'Assists in a new match to add to total',
-          },
-          minutesAdded: {
-            type: Type.NUMBER,
-            description: 'Minutes played in a new match to add to total',
-          },
-          notes: {
-            type: Type.STRING,
-            description:
-              'Updated tactical, role, scouting, mentoring, or medical report note for this player',
-          },
+          competition: { type: Type.STRING },
+          opponent: { type: Type.STRING },
+          venue: { type: Type.STRING },
+          result: { type: Type.STRING },
+          score: { type: Type.STRING },
+          xGFor: { type: Type.NUMBER },
+          xGAgainst: { type: Type.NUMBER },
+          possession: { type: Type.NUMBER },
+          passCompletion: { type: Type.NUMBER },
+          shotsFor: { type: Type.STRING },
+          shotsAgainst: { type: Type.STRING },
+          cccFor: { type: Type.NUMBER },
+          cccAgainst: { type: Type.NUMBER },
+          goalTimeline: { type: Type.STRING },
+          potm: { type: Type.STRING },
+          defensiveWatchpoints: { type: Type.STRING },
+          tacticalAudit: { type: Type.STRING },
         },
-        required: ['name', 'notes'],
+      },
+      playerUpdates: {
+        type: Type.ARRAY,
+        description:
+          'ONLY populate when the manager explicitly asks to update/save a player role, status, or note, OR when a newly uploaded screenshot reports fresh match stats/roles. Leave EMPTY [] for pure Q&A, player comparisons, hypothetical fitness questions, or tactical discussions.',
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            name: {
+              type: Type.STRING,
+              description: 'Exact player name from the squad',
+            },
+            ipRole: {
+              type: Type.STRING,
+              description: 'Updated In-Possession (IP) role if changed or recommended',
+            },
+            oopRole: {
+              type: Type.STRING,
+              description: 'Updated Out-of-Possession (OOP) role if changed or recommended',
+            },
+            status: {
+              type: Type.STRING,
+              description:
+                'Updated squad status if changed: Starter, Rotation, Youth, Surplus, or Injured',
+            },
+            condition: {
+              type: Type.NUMBER,
+              description: 'Updated condition percentage (1-100) if explicitly reported',
+            },
+            rating: {
+              type: Type.NUMBER,
+              description: 'Updated or latest match rating if explicitly shown',
+            },
+            goalsAdded: {
+              type: Type.NUMBER,
+              description: 'Goals scored in a new match to add to total',
+            },
+            assistsAdded: {
+              type: Type.NUMBER,
+              description: 'Assists in a new match to add to total',
+            },
+            minutesAdded: {
+              type: Type.NUMBER,
+              description: 'Minutes played in a new match to add to total',
+            },
+            notes: {
+              type: Type.STRING,
+              description:
+                'Updated tactical, role, scouting, mentoring, or medical report note for this player',
+            },
+          },
+          required: ['name', 'notes'],
+        },
       },
     },
-  },
-  required: [
-    'screenDetected',
-    'inGameDate',
-    'analysisMarkdown',
-    'immediateClicks',
-    'sourceCitations',
-    'followUpQuestions',
-    'isMatchResult',
-  ],
-};
+    required: [
+      'screenDetected',
+      'inGameDate',
+      'analysisMarkdown',
+      'immediateClicks',
+      'sourceCitations',
+      'followUpQuestions',
+      'isMatchResult',
+    ],
+  };
+}
+
+export const TACTICAL_CHAT_SCHEMA: Schema = buildTacticalChatSchema();
 
 export const MATCH_DEBRIEF_SCHEMA: Schema = {
   type: Type.OBJECT,
@@ -286,61 +291,66 @@ export const MATCH_DEBRIEF_SCHEMA: Schema = {
   ],
 };
 
-export const JOURNEY_REPORT_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    headline: {
-      type: Type.STRING,
-      description: 'Sharp 1-sentence executive headline summarizing the save-to-save journey arc',
+export function buildJourneyReportSchema(activeBuild?: string | null): Schema {
+  const patchLabel = resolveFm27PatchLabel(activeBuild);
+  return {
+    type: Type.OBJECT,
+    properties: {
+      headline: {
+        type: Type.STRING,
+        description: 'Sharp 1-sentence executive headline summarizing the save-to-save journey arc',
+      },
+      journeyArc: {
+        type: Type.STRING,
+        description:
+          'Concise executive paragraph capturing how the club evolved between the two save dates across results, xG, finances, squad, and tactics',
+      },
+      whatImproved: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '3-5 concrete improvements backed by exact numbers/player names from the snapshot delta',
+      },
+      whatWorsened: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '2-4 concrete regressions, warning signs, or dips backed by exact numbers/player names',
+      },
+      thingsToNote: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '3-4 notable tactical shifts, contract cliffs, squad turnover, or breakout trends',
+      },
+      tacticalEvolution: {
+        type: Type.STRING,
+        description: `FM27 ${patchLabel} Dual-Phase IP/OOP tactical reflection referencing the club tactic, formation, xG trend, and role balance`,
+      },
+      governanceAndPromisesAudit: {
+        type: Type.STRING,
+        description:
+          'Assessment of manager contract tenure, board/supporter standing (only if exposed), objectives, and active playing-time promises',
+      },
+      priorityNextActions: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '3-4 prioritized in-game actions to take next based on the journey trajectory',
+      },
+      sourceCitations: SOURCE_CITATIONS_SCHEMA,
     },
-    journeyArc: {
-      type: Type.STRING,
-      description:
-        'Concise executive paragraph capturing how the club evolved between the two save dates across results, xG, finances, squad, and tactics',
-    },
-    whatImproved: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        '3-5 concrete improvements backed by exact numbers/player names from the snapshot delta',
-    },
-    whatWorsened: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        '2-4 concrete regressions, warning signs, or dips backed by exact numbers/player names',
-    },
-    thingsToNote: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description:
-        '3-4 notable tactical shifts, contract cliffs, squad turnover, or breakout trends',
-    },
-    tacticalEvolution: {
-      type: Type.STRING,
-      description: `FM27 ${VERIFIED_FM27_PATCH_BASELINE_LABEL} Dual-Phase IP/OOP tactical reflection referencing the club tactic, formation, xG trend, and role balance`,
-    },
-    governanceAndPromisesAudit: {
-      type: Type.STRING,
-      description:
-        'Assessment of manager contract tenure, board/supporter standing (only if exposed), objectives, and active playing-time promises',
-    },
-    priorityNextActions: {
-      type: Type.ARRAY,
-      items: { type: Type.STRING },
-      description: '3-4 prioritized in-game actions to take next based on the journey trajectory',
-    },
-    sourceCitations: SOURCE_CITATIONS_SCHEMA,
-  },
-  required: [
-    'headline',
-    'journeyArc',
-    'whatImproved',
-    'whatWorsened',
-    'thingsToNote',
-    'tacticalEvolution',
-    'governanceAndPromisesAudit',
-    'priorityNextActions',
-    'sourceCitations',
-  ],
-};
+    required: [
+      'headline',
+      'journeyArc',
+      'whatImproved',
+      'whatWorsened',
+      'thingsToNote',
+      'tacticalEvolution',
+      'governanceAndPromisesAudit',
+      'priorityNextActions',
+      'sourceCitations',
+    ],
+  };
+}
+
+export const JOURNEY_REPORT_SCHEMA: Schema = buildJourneyReportSchema();

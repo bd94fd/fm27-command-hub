@@ -2630,6 +2630,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               <SaveSnapshotDiffPanel
                 refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
                 liveMatches={matches}
+                activeBuild={
+                  hydratedFmSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
+                  hydratedFmSave?.decodedPayload?.meta?.build ??
+                  null
+                }
                 onJourneyReportChange={onJourneyReportChange}
                 onAskAnalyst={(prompt) => {
                   setMobileHubView('chat');

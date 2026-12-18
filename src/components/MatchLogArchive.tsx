@@ -173,8 +173,12 @@ interface MatchLogArchiveProps {
   liveSaveFileName?: string | null;
   clubName?: string;
   saveDate?: string;
-  activeShape?: string;
+  activeShape?: string | null;
   activeTacticSummary?: string | null;
+  activeBuild?: string | null;
+  divisionLevel?: string | null;
+  squadProfileSummary?: string | null;
+  activePlaybookRules?: string | null;
   onRequestImport?: () => void;
   onTrySampleClub?: () => void;
   isLoadingSampleClub?: boolean;
@@ -193,8 +197,12 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   liveSaveFileName,
   clubName,
   saveDate,
-  activeShape = '4-3-3 DM Wide',
+  activeShape = null,
   activeTacticSummary = null,
+  activeBuild = null,
+  divisionLevel = null,
+  squadProfileSummary = null,
+  activePlaybookRules = null,
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
@@ -254,14 +262,33 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
     captureEvent('ai_match_debrief_requested', {
       has_tactic_summary: Boolean(activeTacticSummary),
     });
+    const normalizedShape = typeof activeShape === 'string' ? activeShape.trim() : '';
+    const normalizedTacticSummary =
+      typeof activeTacticSummary === 'string' ? activeTacticSummary.trim() : '';
+    const normalizedBuild =
+      typeof activeBuild === 'string' &&
+      activeBuild.trim().length > 0 &&
+      !/^unknown$/i.test(activeBuild.trim())
+        ? activeBuild.trim()
+        : '';
+    const normalizedDivisionLevel = typeof divisionLevel === 'string' ? divisionLevel.trim() : '';
+    const normalizedSquadProfile =
+      typeof squadProfileSummary === 'string' ? squadProfileSummary.trim() : '';
+    const normalizedPlaybookRules =
+      typeof activePlaybookRules === 'string' ? activePlaybookRules.trim() : '';
+
     try {
       const res = await hubAuthFetch('/api/fm27/match-debrief', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           clubName: clubName || 'Managed Club',
-          activeShape,
-          activeTacticSummary: activeTacticSummary || undefined,
+          ...(normalizedShape ? { activeShape: normalizedShape } : {}),
+          ...(normalizedTacticSummary ? { activeTacticSummary: normalizedTacticSummary } : {}),
+          ...(normalizedBuild ? { activeBuild: normalizedBuild } : {}),
+          ...(normalizedDivisionLevel ? { divisionLevel: normalizedDivisionLevel } : {}),
+          ...(normalizedSquadProfile ? { squadProfileSummary: normalizedSquadProfile } : {}),
+          ...(normalizedPlaybookRules ? { activePlaybookRules: normalizedPlaybookRules } : {}),
           matchSummary: {
             date: m.date,
             competition: m.competition,

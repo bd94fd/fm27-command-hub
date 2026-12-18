@@ -1595,21 +1595,59 @@ test('R357: AppMainContent passes frozen EMPTY_ARRAY for undefined jobVacancies 
   );
   assert.equal(tacticMemo3?.computeCount, 2);
 
-  // Falling back to default activeShape summary recomputes when activeShape changes
+  // R446: Omitting both liveLastMatchTactic and customSlots returns null instead of fabricating 4-3-3 roles
   const matchesProps4 = extractMatchesProps(
     matchesHarness.render({
       ...matchesBaseProps,
       liveLastMatchTactic: null,
       customSlots: [],
       activeShape: '4-3-3 DM Wide',
+      hydratedFmSave: {
+        ...matchesBaseProps.hydratedFmSave,
+        decodedPayload: {
+          meta: {
+            clubName: 'KVV Zelzate',
+            build: '27.2.1+2511875',
+          },
+          leagueStanding: {
+            competitionName: 'Eerste Nationale',
+            position: 4,
+            totalTeams: 16,
+            points: 22,
+            played: 12,
+          },
+          tactics: [],
+        },
+      } as unknown as AppMainContentProps['hydratedFmSave'],
+      players: [
+        {
+          id: 'p1',
+          name: 'Starter One',
+          position: 'MC',
+          age: 24,
+          ability: 3.5,
+          potential: 4.0,
+          status: 'Starter',
+        },
+        {
+          id: 'p2',
+          name: 'Injured Two',
+          position: 'DC',
+          age: 28,
+          ability: 3.0,
+          potential: 3.0,
+          status: 'Injured',
+        },
+      ] as unknown as AppMainContentProps['players'],
     }),
   );
-  assert.equal(
-    matchesProps4?.activeTacticSummary,
-    '4-3-3 DM Wide (No-Nonsense GK, Full-Backs, Centre-Back + Ball-Playing CB, Defensive Midfielder, Box-to-Box CM + Channel CM, Winger + Inside Forward / Tracking Wingers OOP, Channel Forward)',
+  assert.equal(matchesProps4?.activeTacticSummary, null);
+  assert.equal(matchesProps4?.activeShape, undefined);
+  assert.equal(matchesProps4?.activeBuild, '27.2.1+2511875');
+  assert.match(String(matchesProps4?.divisionLevel ?? ''), /Eerste Nationale \(4\/16\)/);
+  assert.match(
+    String(matchesProps4?.squadProfileSummary ?? ''),
+    /2 squad players, avg age 26\.0, avg 3\.3★, 1 injured/,
   );
-  const tacticMemo4 = matchesHarness.findMemo(
-    (v) => typeof v === 'string' && v.startsWith('4-3-3 DM Wide (No-Nonsense GK'),
-  );
-  assert.equal(tacticMemo4?.computeCount, 3);
+  assert.match(String(matchesProps4?.activePlaybookRules ?? ''), /\[ACTIVE MANAGER PLAYBOOK:/);
 });

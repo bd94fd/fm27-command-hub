@@ -25,6 +25,9 @@ const MATCH_DEBRIEF_TRIM_PRIORITY = [
   'match.events',
   'match.notes',
   'match.thingsToNote',
+  'activePlaybookRules',
+  'squadProfileSummary',
+  'divisionLevel',
   'match',
   'activeTacticRoles',
 ] as const;

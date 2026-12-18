@@ -351,3 +351,39 @@ test('R286: analyst system prompts and secondary prompt builders use neutral act
     assert.doesNotMatch(src, /Club Rules #1/i, `${relPath} must not hardcode Club Rules #1-#6`);
   }
 });
+
+test('R446: journey prompt excludes staff wages from clubPayrollWeeklyTo, chat prompt is build-neutral, and schemas reflect supplied activeBuild', async () => {
+  const { buildJourneyReportSchema, buildTacticalChatSchema } =
+    await import('../../server/schemas');
+
+  // 1. Journey report prompt states clubPayrollWeeklyTo excludes staff wages (matches saveJourneyReport.ts)
+  const journeyPrompt = buildJourneyReportSystemPrompt('KVV Zelzate', { activeBuild: '27.2.1' });
+  assert.match(journeyPrompt, /clubPayrollWeeklyTo/);
+  assert.match(journeyPrompt, /does NOT include staff wages/i);
+  assert.doesNotMatch(journeyPrompt, /includes players, staff, and club commitments/i);
+
+  // 2. Tactical chat prompt removes unconditional 27.1.0 engine notes and stays build-neutral
+  const chatPrompt = buildTacticalChatSystemPrompt({
+    targetClub: 'KVV Zelzate',
+    activeBuild: '27.2.0',
+    fmsaveVersion: '0.18.6',
+  });
+  assert.ok(chatPrompt.includes('Patch 27.2.0'));
+  assert.ok(chatPrompt.includes('fmsave 0.18.6'));
+  assert.doesNotMatch(chatPrompt, /heightened pressing aggression on the \*Holding Full-Back\*/i);
+  assert.doesNotMatch(chatPrompt, /re-tuned wide OOP pressing/i);
+  assert.doesNotMatch(chatPrompt, /reduced minor body-push fouls/i);
+
+  // 3. Match debrief prompt handles omitted activeShape/activeTacticRoles without inventing roles
+  const debriefPrompt = buildMatchDebriefSystemPrompt('KVV Zelzate', { activeBuild: '27.2.0' });
+  assert.match(debriefPrompt, /without inventing a formation or specific player roles/i);
+  assert.ok(debriefPrompt.includes('Patch 27.2.0'));
+
+  // 4. Schemas dynamically reflect supplied activeBuild rather than hardcoding static patch baseline
+  const dynamicChatSchema = JSON.stringify(buildTacticalChatSchema('27.2.0'));
+  const dynamicJourneySchema = JSON.stringify(buildJourneyReportSchema('27.2.0'));
+  assert.ok(dynamicChatSchema.includes('Patch 27.2.0'));
+  assert.ok(dynamicJourneySchema.includes('Patch 27.2.0'));
+  assert.doesNotMatch(dynamicChatSchema, /27\.1\.0/);
+  assert.doesNotMatch(dynamicJourneySchema, /27\.1\.0/);
+});

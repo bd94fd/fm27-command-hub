@@ -204,4 +204,48 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R446: omits activeShape/activeTacticSummary when tactic data is absent and forwards activeBuild, division, squad, and playbook context', async () => {
+    const hydrated = makeComponentHydratedSave();
+    const singleMatch = hydrated.updatedMatches.slice(0, 1);
+    harness.fetchStub.respondJson('/api/fm27/match-debrief', {
+      headlineVerdict: 'Solid away point.',
+      xgAndExecutionAudit: 'xG 1.2 vs 1.1.',
+      primaryTacticalFlaws: ['Slow buildup on turnovers.'],
+      subOptimalRoleCombinations: [],
+      inGameAdjustmentRecommendations: ['Keep midfield compact after 70m.'],
+    });
+
+    render(
+      <MatchLogArchive
+        matches={singleMatch}
+        clubName="KVV Zelzate"
+        saveDate={hydrated.saveDateLabel}
+        importCoverage="full_save"
+        activeBuild="27.2.1+2511875"
+        divisionLevel="Eerste Nationale (4/16) | 22 pts from 12 played"
+        squadProfileSummary="23 squad players, avg age 23.4, avg 3.2★"
+        activePlaybookRules="[ACTIVE MANAGER PLAYBOOK: High-Press Youth Developer (Template)]"
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+    await waitFor(() => {
+      assert.ok(harness.fetchStub.calls.some((c) => c.url.includes('/api/fm27/match-debrief')));
+    });
+    const call = harness.fetchStub.calls.find((c) => c.url.includes('/api/fm27/match-debrief'));
+    assert.ok(call);
+    const body = JSON.parse(String(call.init?.body ?? '{}')) as Record<string, unknown>;
+    assert.equal('activeShape' in body, false, 'must not inject default 4-3-3 DM Wide');
+    assert.equal('activeTacticSummary' in body, false);
+    assert.equal(body.activeBuild, '27.2.1+2511875');
+    assert.equal(body.divisionLevel, 'Eerste Nationale (4/16) | 22 pts from 12 played');
+    assert.equal(body.squadProfileSummary, '23 squad players, avg age 23.4, avg 3.2★');
+    assert.equal(
+      body.activePlaybookRules,
+      '[ACTIVE MANAGER PLAYBOOK: High-Press Youth Developer (Template)]',
+    );
+  });
 });

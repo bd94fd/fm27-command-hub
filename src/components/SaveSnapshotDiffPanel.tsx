@@ -58,6 +58,8 @@ interface SaveSnapshotDiffPanelProps {
   refreshToken: string;
   /** Optional live matches from the current save (used to compute League/Cup/Friendly split even for legacy cached snapshots) */
   liveMatches?: MatchLogEntry[];
+  /** Optional FM27 save build string (e.g. "27.2.1+2511875") forwarded to AI Journey Briefing */
+  activeBuild?: string | null;
   /** Optional callback notifying parent of the active DeepJourneyReport (for Analyst Chat context) */
   onJourneyReportChange?: (report: DeepJourneyReport | null) => void;
   /** Optional 1-tap handoff to discuss the Save-to-Save Journey directly in Tactical Analyst Chat */
@@ -76,6 +78,7 @@ type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition'
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   refreshToken,
   liveMatches = [],
+  activeBuild = null,
   onJourneyReportChange,
   onAskAnalyst,
   onRequestImport,
@@ -175,6 +178,12 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         trigger,
         force_refresh: Boolean(forceRefresh),
       });
+      const normalizedActiveBuild =
+        typeof activeBuild === 'string' &&
+        activeBuild.trim().length > 0 &&
+        !/^unknown$/i.test(activeBuild.trim())
+          ? activeBuild.trim()
+          : undefined;
       try {
         const res = await hubAuthFetch('/api/fm27/journey-report', {
           method: 'POST',
@@ -183,6 +192,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             clubName: journey.clubName,
             journeySummary: journey.aiPayload,
             currencySymbol,
+            ...(normalizedActiveBuild ? { activeBuild: normalizedActiveBuild } : {}),
           }),
         });
         const parsed = await parseJsonApiResponse<{
@@ -272,7 +282,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiLoading(false);
       }
     },
-    [journey, fromSnapshot, toSnapshot, currencySymbol],
+    [journey, fromSnapshot, toSnapshot, currencySymbol, activeBuild],
   );
 
   // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs

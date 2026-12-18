@@ -415,4 +415,24 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const body = JSON.parse(String(journeyCall.init?.body ?? '{}')) as Record<string, unknown>;
     assert.equal(body.currencySymbol, '€');
   });
+
+  test('R446: includes activeBuild in /api/fm27/journey-report POST body when provided', async () => {
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    render(
+      <CurrencyProvider currencySymbol="€">
+        <SaveSnapshotDiffPanel refreshToken="r446-build-journey" activeBuild="27.2.1+2511875" />
+      </CurrencyProvider>,
+    );
+
+    await screen.findByText('Strong promotion push');
+    const journeyCall = harness.fetchStub.calls.find((c) =>
+      c.url.includes('/api/fm27/journey-report'),
+    );
+    assert.ok(journeyCall, 'Expected POST /api/fm27/journey-report request');
+    const body = JSON.parse(String(journeyCall.init?.body ?? '{}')) as Record<string, unknown>;
+    assert.equal(body.activeBuild, '27.2.1+2511875');
+    assert.equal(body.currencySymbol, '€');
+  });
 });

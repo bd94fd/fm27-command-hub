@@ -473,6 +473,22 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         latestHydratedSave?.balanceLabel,
         latestHydratedSave?.wageComplianceLabel,
       );
+      const rawActiveBuild =
+        latestHydratedSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
+        latestHydratedSave?.decodedPayload?.meta?.build;
+      const resolvedActiveBuild =
+        typeof rawActiveBuild === 'string' &&
+        rawActiveBuild.trim().length > 0 &&
+        !/^unknown$/i.test(rawActiveBuild.trim())
+          ? rawActiveBuild.trim()
+          : undefined;
+      const rawFmsaveVersion = latestHydratedSave?.decodedPayload?.meta?.fmsaveVersion;
+      const resolvedFmsaveVersion =
+        typeof rawFmsaveVersion === 'string' &&
+        rawFmsaveVersion.trim().length > 0 &&
+        !/^unknown$/i.test(rawFmsaveVersion.trim())
+          ? rawFmsaveVersion.trim()
+          : undefined;
 
       const requestPayload = {
         message: finalPrompt,
@@ -485,6 +501,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         currentSaveDate: effectiveSaveDate,
         clubName: effectiveClubName !== '--' ? effectiveClubName : undefined,
         currencySymbol: resolvedCurrencySymbol,
+        ...(resolvedActiveBuild ? { activeBuild: resolvedActiveBuild } : {}),
+        ...(resolvedFmsaveVersion ? { fmsaveVersion: resolvedFmsaveVersion } : {}),
       };
 
       const { validation: preFlightValidation } = runPreFlightAnalystValidation(

@@ -7,7 +7,7 @@
  * everything down; nothing here reaches back into it.
  */
 
-import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import {
   mapSolvedSlotToBucketCode,
@@ -48,6 +48,11 @@ import { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import { resolveImportCoverage } from '../../utils/sectionLabels';
 import { MISSING_VALUE } from '../../utils/formatting';
 import type { ClubFinancialInput, ClubLeagueContextInput } from '../../utils/transferAudit';
+import {
+  getActivePlaybookMeta,
+  readPersonalPlaybookStore,
+  subscribePersonalPlaybookUpdates,
+} from '../../utils/personalPlaybookMeta';
 
 export function mergeRecruitmentTargets(
   ...lists: ReadonlyArray<readonly RecruitmentTarget[] | null | undefined>
@@ -474,7 +479,7 @@ export function AppMainContent(props: AppMainContentProps) {
     return merged;
   }, [hydratedRecruitmentTargets, importedScoutingTargets]);
 
-  const activeTacticSummary = useMemo<string>(() => {
+  const activeTacticSummary = useMemo<string | null>(() => {
     if (liveLastMatchTactic && liveLastMatchTactic.starters.length > 0) {
       const slotList = liveLastMatchTactic.starters
         .map((s) => {
@@ -508,8 +513,117 @@ export function AppMainContent(props: AppMainContentProps) {
     if (customSlots.length > 0) {
       return `${activeShape}: ${customSlots.map((c) => `${c.slotId} (${c.ipRole} IP / ${c.oopRole} OOP)`).join(', ')}`;
     }
-    return `${activeShape} (No-Nonsense GK, Full-Backs, Centre-Back + Ball-Playing CB, Defensive Midfielder, Box-to-Box CM + Channel CM, Winger + Inside Forward / Tracking Wingers OOP, Channel Forward)`;
+    return null;
   }, [liveLastMatchTactic, customSlots, activeShape]);
+
+  const activeSaveBuild = useMemo<string | null>(() => {
+    const raw =
+      hydratedFmSave?.decodedPayload?.meta?.patchCompatibility?.detectedBuild ??
+      hydratedFmSave?.decodedPayload?.meta?.build;
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    return trimmed && !/^unknown$/i.test(trimmed) ? trimmed : null;
+  }, [hydratedFmSave]);
+
+  const matchDebriefDivisionLevel = useMemo<string | null>(() => {
+    const parts: string[] = [];
+    if (leagueCompetitionName) {
+      const posPart =
+        leaguePosition !== null && leagueTotalClubs !== null
+          ? ` (${leaguePosition}/${leagueTotalClubs})`
+          : leaguePosition !== null
+            ? ` (#${leaguePosition})`
+            : '';
+      parts.push(`${leagueCompetitionName}${posPart}`);
+    } else if (
+      leagueStandingSub &&
+      leagueStandingSub !== '--' &&
+      leagueStandingSub !== MISSING_VALUE
+    ) {
+      parts.push(leagueStandingSub.trim());
+    }
+    if (leaguePoints !== null && leaguePlayed !== null) {
+      parts.push(`${leaguePoints} pts from ${leaguePlayed} played`);
+    }
+    if (boardObjectiveSummary) {
+      parts.push(`Objective: ${boardObjectiveSummary}`);
+    }
+    const joined = parts.join(' | ').trim();
+    return joined ? joined.slice(0, 280) : null;
+  }, [
+    leagueCompetitionName,
+    leaguePosition,
+    leagueTotalClubs,
+    leaguePoints,
+    leaguePlayed,
+    boardObjectiveSummary,
+    leagueStandingSub,
+  ]);
+
+  const matchDebriefSquadProfile = useMemo<string | null>(() => {
+    if (players.length === 0) return null;
+    const ages = players
+      .map((p) => p.age)
+      .filter((a) => typeof a === 'number' && Number.isFinite(a) && a > 0);
+    const avgAge =
+      ages.length > 0 ? (ages.reduce((sum, a) => sum + a, 0) / ages.length).toFixed(1) : null;
+    const ratings = players
+      .map((p) => p.ability)
+      .filter((s): s is number => typeof s === 'number' && Number.isFinite(s) && s > 0);
+    const avgStars =
+      ratings.length > 0
+        ? (ratings.reduce((sum, s) => sum + s, 0) / ratings.length).toFixed(1)
+        : null;
+    const injuredCount = players.filter((p) => p.status === 'Injured').length;
+    const parts = [`${players.length} squad players`];
+    if (avgAge) parts.push(`avg age ${avgAge}`);
+    if (avgStars) parts.push(`avg ${avgStars}★`);
+    if (injuredCount > 0) parts.push(`${injuredCount} injured`);
+    return parts.join(', ').slice(0, 400);
+  }, [players]);
+
+  const syncPlaybookSummary = useMemo<string | null>(() => {
+    const store = readPersonalPlaybookStore();
+    const custom = store.customPlaybooks.find((p) => p.id === store.activePlaybookId);
+    if (custom) {
+      const lines = [
+        `[ACTIVE MANAGER PLAYBOOK: ${custom.name} (Custom)]`,
+        `Preferred Shape: ${custom.preferredShape}`,
+      ];
+      if (custom.playingStyle) lines.push(`Playing Style: ${custom.playingStyle}`);
+      if (custom.nonNegotiables.length > 0) {
+        lines.push(`Non-Negotiables: ${custom.nonNegotiables.slice(0, 4).join(' | ')}`);
+      }
+      return lines.join('\n').slice(0, 600);
+    }
+    const meta = getActivePlaybookMeta(store);
+    return meta ? `[ACTIVE MANAGER PLAYBOOK: ${meta.name} (Template)]` : null;
+  }, []);
+
+  const [loadedPlaybookRules, setLoadedPlaybookRules] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'matches') return;
+    let active = true;
+    const refreshPlaybook = () => {
+      void import('../../utils/personalPlaybook')
+        .then(({ formatActivePlaybookForAnalyst, getActivePlaybook }) => {
+          if (!active) return;
+          setLoadedPlaybookRules(formatActivePlaybookForAnalyst(getActivePlaybook(), 600));
+        })
+        .catch(() => {
+          // Keep synchronous summary fallback if lazy chunk fails to load
+        });
+    };
+    refreshPlaybook();
+    const unsub = subscribePersonalPlaybookUpdates(refreshPlaybook);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [activeTab]);
+
+  const matchDebriefPlaybookRules = loadedPlaybookRules ?? syncPlaybookSummary;
 
   return (
     <main
@@ -855,9 +969,13 @@ export function AppMainContent(props: AppMainContentProps) {
                 activeShape={
                   liveLastMatchTactic?.inPossessionFormation ||
                   hydratedFmSave?.decodedPayload?.tactics?.[0]?.inPossessionFormation ||
-                  activeShape
+                  (customSlots.length > 0 ? activeShape : undefined)
                 }
                 activeTacticSummary={activeTacticSummary}
+                activeBuild={activeSaveBuild}
+                divisionLevel={matchDebriefDivisionLevel}
+                squadProfileSummary={matchDebriefSquadProfile}
+                activePlaybookRules={matchDebriefPlaybookRules}
               />
             </Suspense>
           </AppErrorBoundary>
