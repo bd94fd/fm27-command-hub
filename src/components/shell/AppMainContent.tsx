@@ -170,6 +170,7 @@ export interface AppMainContentProps {
   onClearExternalFmFile: () => void;
   onToggleMobileDetails: () => void;
   onSelectPlayer: (player: PlayerRecord | null) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
   onSelectStaff: (staff: StaffRecord | null) => void;
   onBusyStateChange: ComponentProps<typeof AutoSyncWorkspace>['onBusyStateChange'];
   onAddMatch: ComponentProps<typeof AutoSyncWorkspace>['onAddMatch'];
@@ -285,6 +286,7 @@ export function AppMainContent(props: AppMainContentProps) {
     onClearExternalFmFile,
     onToggleMobileDetails: _onToggleMobileDetails,
     onSelectPlayer,
+    onFindSimilar,
     onSelectStaff,
     onBusyStateChange,
     onAddMatch,
@@ -915,6 +917,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 onRemoveFromShortlist={onRemoveFromShortlist}
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
+                onFindSimilar={onFindSimilar}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />

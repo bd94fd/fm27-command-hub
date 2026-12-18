@@ -30,6 +30,7 @@ interface ContractExpiryCentreProps {
   summary: ContractCentreSummary;
   onSetDecision: (rowKey: string, decision: ContractDecision | null) => void;
   onSelectPlayer?: (playerId: string) => void;
+  onFindSimilar?: (playerId: string) => void;
   onClearAll: () => void;
   embedded?: boolean;
 }
@@ -65,6 +66,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
   summary,
   onSetDecision,
   onSelectPlayer,
+  onFindSimilar,
   onClearAll,
   embedded = false,
 }) => {
@@ -335,40 +337,54 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                       {row.recommendation}
                     </p>
 
-                    <div
-                      role="group"
-                      aria-label={`Plan for ${row.name}`}
-                      className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} desktop-shell:inline-flex items-center gap-1.5 shrink-0`}
-                    >
-                      {DECISION_LABELS.filter((option) =>
-                        isContractDecisionAllowed(row.kind, option.id),
-                      ).map((option) => {
-                        const isActive = activeDecision === option.id;
-                        const isSuggested =
-                          activeDecision === null && row.suggestedDecision === option.id;
-                        return (
+                    <div className="flex flex-col gap-1.5 desktop-shell:flex-row desktop-shell:items-center shrink-0">
+                      <div
+                        role="group"
+                        aria-label={`Plan for ${row.name}`}
+                        className={`grid ${row.kind === 'staff' ? 'grid-cols-2' : 'grid-cols-3'} desktop-shell:inline-flex items-center gap-1.5 shrink-0`}
+                      >
+                        {DECISION_LABELS.filter((option) =>
+                          isContractDecisionAllowed(row.kind, option.id),
+                        ).map((option) => {
+                          const isActive = activeDecision === option.id;
+                          const isSuggested =
+                            activeDecision === null && row.suggestedDecision === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
+                              className={`min-h-11 desktop-shell:min-h-8 rounded-lg px-3 desktop-shell:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                isActive
+                                  ? `border ${option.active}`
+                                  : isSuggested
+                                    ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                                    : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {option.label}
+                              {row.suggestedDecision === option.id && (
+                                <span className="ml-1 type-meta" aria-hidden="true">
+                                  •
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {row.kind === 'player' &&
+                        onFindSimilar &&
+                        (activeDecision === 'sell' || activeDecision === 'release') && (
                           <button
-                            key={option.id}
                             type="button"
-                            aria-pressed={isActive}
-                            onClick={() => onSetDecision(row.key, isActive ? null : option.id)}
-                            className={`min-h-11 desktop-shell:min-h-8 rounded-lg px-3 desktop-shell:px-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                              isActive
-                                ? `border ${option.active}`
-                                : isSuggested
-                                  ? 'border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
-                                  : 'border border-transparent bg-slate-100/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800'
-                            }`}
+                            onClick={() => onFindSimilar(row.id)}
+                            aria-label={`Find similar replacements for ${row.name}`}
+                            className="min-h-11 desktop-shell:min-h-8 shrink-0 rounded-lg border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 px-3 desktop-shell:px-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            {option.label}
-                            {row.suggestedDecision === option.id && (
-                              <span className="ml-1 type-meta" aria-hidden="true">
-                                •
-                              </span>
-                            )}
+                            Find Similar
                           </button>
-                        );
-                      })}
+                        )}
                     </div>
                   </li>
                 );

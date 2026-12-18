@@ -24,7 +24,7 @@ import { resolveClubKey } from './utils/clubKey';
 import { formatWeeklyWage, resolveCurrencySymbol } from './utils/formatting';
 import { EMPTY_CLUB_META } from './data/squadData';
 import { VERIFIED_FM27_PATCH_LABEL } from './data/fm27PatchVersion';
-import { MatchLogEntry } from './types/fm27';
+import { MatchLogEntry, PlayerRecord } from './types/fm27';
 import { parsePwaLaunchParams, usePwaLifecycle } from './hooks/usePwaLifecycle';
 import { useMobileKeyboard } from './hooks/useMobileKeyboard';
 import { useAppNavigation, type ActiveTab } from './hooks/useAppNavigation';
@@ -37,6 +37,9 @@ import {
 } from './utils/mobileSwipeNav';
 import type { HubPanel, TacticsPanel } from './utils/navigationUrl';
 import { useOverlayState } from './hooks/useOverlayState';
+import { useOverlayShortlistAudit } from './hooks/useOverlayShortlistAudit';
+import { mergeRecruitmentTargets } from './components/shell/AppMainContent';
+import type { ShortlistTargetAdvice } from './utils/shortlistAdviceEngine';
 import { useAnalystHandoff } from './hooks/useAnalystHandoff';
 import { useCampaignSummaries } from './hooks/useCampaignSummaries';
 import { useLiveGovernance } from './hooks/useLiveGovernance';
@@ -87,6 +90,9 @@ import { registerHubTokenRequester, storeHubToken } from './utils/hubAuth';
 const PwaStatusBanners = lazy(() =>
   import('./components/PwaStatusBanners').then((m) => ({ default: m.PwaStatusBanners })),
 );
+
+const EMPTY_RECRUITMENT_TARGETS: RecruitmentTarget[] = [];
+const EMPTY_SHORTLIST_UPGRADES: ShortlistTargetAdvice[] = [];
 
 const USAGE_SECTION_BY_TAB: Record<ActiveTab, UsageSection> = {
   sync: 'hub',
@@ -140,6 +146,12 @@ export function CommandHubApp() {
     setSelectedPlayer,
     selectedStaff,
     setSelectedStaff,
+    findSimilarPlayer,
+    setFindSimilarPlayer,
+    selectedShortlistTarget,
+    setSelectedShortlistTarget,
+    compareReplacement,
+    setCompareReplacement,
     anyOverlayOpen: anyManagedOverlayOpen,
     closeAll,
   } = useOverlayState();
@@ -1008,6 +1020,62 @@ export function CommandHubApp() {
   const handleAddPlayersToShortlist = recruitment.addPlayersToShortlist;
   const handleRemovePlayerFromShortlist = recruitment.removePlayerFromShortlist;
   const handleRemovePlayersFromShortlist = recruitment.removePlayersFromShortlist;
+  const hydratedRecruitmentTargets =
+    hydratedFmSave?.recruitmentTargets ??
+    hydratedFmSave?.decodedPayload?.recruitmentTargets ??
+    EMPTY_RECRUITMENT_TARGETS;
+
+  const overlayCandidateTargets = useMemo<RecruitmentTarget[]>(() => {
+    const merged = mergeRecruitmentTargets(
+      trackedTargets,
+      hydratedRecruitmentTargets,
+      importedScoutingTargets,
+    );
+    return merged.length === 0 ? EMPTY_RECRUITMENT_TARGETS : merged;
+  }, [trackedTargets, hydratedRecruitmentTargets, importedScoutingTargets]);
+
+  const overlayShortlistAudit = useOverlayShortlistAudit({
+    enabled: Boolean(selectedPlayer || findSimilarPlayer || selectedShortlistTarget),
+    players,
+    candidateTargets: overlayCandidateTargets,
+    hydratedFmSave,
+    liveGovernance,
+    liveLastMatchTactic,
+    saveDate,
+  });
+
+  const overlayShortlistAdviceByUid = useMemo(() => {
+    const map = new Map<number, ShortlistTargetAdvice>();
+    if (!overlayShortlistAudit) return map;
+    for (const item of overlayShortlistAudit.items) {
+      map.set(item.target.uid, item);
+    }
+    return map;
+  }, [overlayShortlistAudit]);
+
+  const selectedPlayerShortlistUpgrades = useMemo(
+    () =>
+      selectedPlayer
+        ? (overlayShortlistAudit?.bySquadPlayerId[selectedPlayer.id] ?? EMPTY_SHORTLIST_UPGRADES)
+        : EMPTY_SHORTLIST_UPGRADES,
+    [selectedPlayer, overlayShortlistAudit],
+  );
+
+  const handleOpenShortlistTarget = useCallback(
+    (target: RecruitmentTarget) => {
+      setSelectedPlayer(null);
+      setSelectedShortlistTarget(target);
+    },
+    [setSelectedPlayer, setSelectedShortlistTarget],
+  );
+
+  const handleCompareReplacement = useCallback(
+    (target: RecruitmentTarget, departingPlayer: PlayerRecord) => {
+      setCompareReplacement({ target, departingPlayer });
+    },
+    [setCompareReplacement],
+  );
+
   const handleToggleTrackTarget = recruitment.toggleTrackTarget;
   const handleSetTargetsTrackedBulk = recruitment.setTargetsTrackedBulk;
   const handleToggleTrackPlayerFromModal = recruitment.toggleTrackPlayerFromModal;
@@ -1300,6 +1368,7 @@ export function CommandHubApp() {
               }}
               onToggleMobileDetails={() => setShowMobileDetails((v) => !v)}
               onSelectPlayer={setSelectedPlayer}
+              onFindSimilar={setFindSimilarPlayer}
               onSelectStaff={setSelectedStaff}
               onBusyStateChange={setWorkspaceBusy}
               onAddMatch={handleAddMatch}
@@ -1363,6 +1432,19 @@ export function CommandHubApp() {
               calibrationLabTab={calibrationLabTab}
               selectedPlayer={selectedPlayer}
               selectedStaff={selectedStaff}
+              shortlistUpgrades={selectedPlayerShortlistUpgrades}
+              onOpenShortlistTarget={handleOpenShortlistTarget}
+              onFindSimilar={setFindSimilarPlayer}
+              findSimilarPlayer={findSimilarPlayer}
+              onCloseFindSimilar={() => setFindSimilarPlayer(null)}
+              similarCandidates={overlayCandidateTargets}
+              shortlistAdviceByUid={overlayShortlistAdviceByUid}
+              selectedShortlistTarget={selectedShortlistTarget}
+              onCloseShortlistTarget={() => setSelectedShortlistTarget(null)}
+              compareReplacement={compareReplacement}
+              onCompareReplacement={handleCompareReplacement}
+              onCloseCompareReplacement={() => setCompareReplacement(null)}
+              onToggleTrackTarget={handleToggleTrackTarget}
               feedbackMessage={feedbackMessage}
               confirmResetPending={confirmResetPending}
               resetStatusMessage={resetStatusMessage}
