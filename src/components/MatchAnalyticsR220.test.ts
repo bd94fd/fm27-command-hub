@@ -358,3 +358,8 @@ test('R240: MatchLogArchive wires filteredMatches, includeFriendlies, scopeLabel
     /<MatchXgMomentumChart[\s\S]*?controlledVenue=\{venueFilter\}[\s\S]*?controlledFormation=\{effectiveFormationFilter\}/,
   );
 });
+
+test('R488: MatchLogArchive does not mount RollingXgTrendChart when matches is empty', () => {
+  const archive = read('src/components/MatchLogArchive.tsx');
+  assert.match(archive, /const shouldMountTrends =\s*matches\.length === 0\s*\?\s*false/);
+});

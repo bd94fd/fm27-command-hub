@@ -59,6 +59,28 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     });
   });
 
+  test('R488: defaults clean first-time desktop load to On this device with zero warning banner when server decoding is unavailable', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: false });
+
+    render(
+      <AutoSyncWorkspace matches={[]} players={[]} currentSaveDate="--" onAddMatch={() => {}} />,
+    );
+
+    await waitFor(() => {
+      assert.ok(
+        harness.fetchStub.calls.some((call) => call.url.includes('/api/fm27/decode-status')),
+      );
+    });
+
+    await waitFor(() => {
+      const localBtn = screen.getByRole('button', { name: 'On this device' });
+      assert.equal(localBtn.getAttribute('aria-pressed'), 'true');
+    });
+
+    assert.equal(screen.queryByRole('status'), null);
+    assert.ok(screen.getByText('Ask your FM27 Tactical Analyst'));
+  });
+
   test('handles structured squad CSV file selection and merges parsed players', async () => {
     harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
     const mergedBatches: ParsedPlayerDelta[][] = [];

@@ -474,7 +474,12 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   // thousands of nodes in the DOM and blocks the main thread on a phone.
   const isMobileViewport = useIsMobileViewport('compact');
   const [mobileSection, setMobileSection] = useState<'matches' | 'trends'>('matches');
-  const shouldMountTrends = matches.length < 2 ? !isMobileViewport : mobileSection === 'trends';
+  const shouldMountTrends =
+    matches.length === 0
+      ? false
+      : matches.length < 2
+        ? !isMobileViewport
+        : mobileSection === 'trends';
   useInnerTabSwipe(['matches', 'trends'] as const, mobileSection, setMobileSection);
   useEffect(() => {
     setShowMobileSummary(false);

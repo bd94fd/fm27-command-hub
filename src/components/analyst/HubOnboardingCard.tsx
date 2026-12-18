@@ -82,7 +82,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const needsServerUnavailableWarning =
     decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
-  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsServerWarning);
+  const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
 
   useEffect(() => {
     if (!isVisible || mobileHubView !== 'chat') return;
@@ -94,10 +94,10 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   }, [decodeTarget, isVisible, mobileHubView, onboardingSurface, viewportClass]);
 
   useEffect(() => {
-    if (needsServerWarning) {
+    if (needsOfflineWarning) {
       setIsOptionsOpen(true);
     }
-  }, [needsServerWarning]);
+  }, [needsOfflineWarning]);
 
   const activeDecodeSummary = `${
     decodeTarget === 'local' ? localDecodeLabel : 'Server backup'

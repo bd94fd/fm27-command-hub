@@ -21,7 +21,7 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
   assert.match(header, /aria-controls="mobile-more-sheet"/);
   assert.match(header, /aria-label="Mobile sections"/);
   assert.match(home, /Ask Analyst/);
-  assert.match(home, /CANONICAL_LABELS\.knowledgeBase/);
+  assert.match(home, /FM27 Playbook/);
   assert.match(home, /Share &amp; Export/);
   assert.match(home, /buildTodayAdminTiles/);
 });
