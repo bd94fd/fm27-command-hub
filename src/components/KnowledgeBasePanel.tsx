@@ -597,7 +597,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     How Ratings &amp; Scores Work
                   </span>
                   <span className="type-meta font-normal text-slate-400 group-open:hidden">
-                    Tap to read guide
+                    Open guide
                   </span>
                   <span className="type-meta font-normal text-slate-400 hidden group-open:inline">
                     Hide guide

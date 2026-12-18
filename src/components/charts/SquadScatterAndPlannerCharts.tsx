@@ -1024,7 +1024,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                 })()
               ) : (
                 <div className="rounded-lg border surface-recessed px-3 py-1.5 type-meta text-slate-400">
-                  Tap any marker to inspect player or target details &amp; quadrant verdict, or
+                  Select any marker to inspect player or target details &amp; quadrant verdict, or
                   switch to Ranked List.
                 </div>
               )}

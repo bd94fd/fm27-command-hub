@@ -27,6 +27,7 @@ export interface ShortlistSwitcherStripProps {
   onSelectList: (listId: string) => void;
   onCreateShortlist?: (name: string, description: string) => void;
   onDeleteShortlist?: (id: string) => void;
+  embedded?: boolean;
 }
 
 export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
@@ -39,6 +40,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   onSelectList,
   onCreateShortlist,
   onDeleteShortlist,
+  embedded = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const [isCreating, setIsCreating] = useState(false);
@@ -60,7 +62,9 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
       <div
         role="region"
         aria-label="Shortlist switcher"
-        className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"
+        className={`flex items-center overflow-x-auto no-scrollbar ${
+          embedded ? 'gap-1.5 pb-0' : 'gap-2 pb-1'
+        }`}
       >
         <button
           type="button"

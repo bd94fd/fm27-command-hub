@@ -224,7 +224,7 @@ test('R240: MatchdayXgPulseRibbon and RollingXgTrendChart render scopeLabel and 
   assert.match(scopedPulseHtml, /2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\)/);
   assert.match(
     scopedPulseHtml,
-    /Last 3 fixtures in 2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) — tap a bar/,
+    /Last 3 fixtures in 2026\/27 · Friendlies Only · Home · 4-3-3 DM Wide \(3 GP\) — select a bar/,
   );
   assert.match(scopedPulseHtml, /Preseason Gamma/);
 

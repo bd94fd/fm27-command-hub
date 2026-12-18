@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   GitCompare,
+  Info,
   MessageSquare,
   RotateCcw,
   SlidersHorizontal,
@@ -252,6 +253,23 @@ function squadPlayerToCsvRow(player: PlayerRecord, clubName?: string): Shortlist
 }
 
 const EMPTY_AGENT_QUOTES: ShortlistAgentQuoteMap = {};
+
+export function splitFeeLabel(feeLabel: string): {
+  primary: string;
+  qualifier: string | null;
+} {
+  const trimmed = feeLabel.trim();
+  const parenStart = trimmed.indexOf(' (');
+  if (parenStart > 0 && trimmed.endsWith(')')) {
+    const primary = trimmed.slice(0, parenStart).trim();
+    const rawQualifier = trimmed.slice(parenStart + 2, -1).trim();
+    if (primary && rawQualifier) {
+      const qualifier = rawQualifier.charAt(0).toUpperCase() + rawQualifier.slice(1);
+      return { primary, qualifier };
+    }
+  }
+  return { primary: trimmed, qualifier: null };
+}
 
 export const ShortlistView: React.FC<ShortlistViewProps> = ({
   shortlistAudit,
@@ -1350,141 +1368,196 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   );
 
   return (
-    <div className="space-y-3">
-      {/* Custom Shortlist Switcher Strip */}
-      <ShortlistSwitcherStrip
-        inGameCount={inGameItems.length}
-        expiringMarketCount={expiringMarketItems.length}
-        releaseClausesCount={releaseClauseItems.length}
-        surplusPoolCount={surplusPoolItems.length}
-        shortlists={shortlists}
-        activeListId={effectiveListId}
-        onSelectList={handleSelectList}
-        onCreateShortlist={onCreateShortlist}
-        onDeleteShortlist={onDeleteShortlist ? handleDeleteShortlistClick : undefined}
-      />
+    <div className="space-y-2">
+      {/* Consolidated Shortlist Switcher + Compact Header Band */}
+      <div className="surface-elevated rounded-xl px-3 py-2 space-y-1.5">
+        <ShortlistSwitcherStrip
+          embedded
+          inGameCount={inGameItems.length}
+          expiringMarketCount={expiringMarketItems.length}
+          releaseClausesCount={releaseClauseItems.length}
+          surplusPoolCount={surplusPoolItems.length}
+          shortlists={shortlists}
+          activeListId={effectiveListId}
+          onSelectList={handleSelectList}
+          onCreateShortlist={onCreateShortlist}
+          onDeleteShortlist={onDeleteShortlist ? handleDeleteShortlistClick : undefined}
+        />
 
-      {/* Header Strip */}
-      <div className="surface-elevated rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          {activeCustomShortlist ? (
-            <>
-              <SectionHeading
-                level={2}
-                scale="section"
-                className="text-white flex items-center gap-1.5"
-              >
-                <Bookmark className="h-4 w-4 text-emerald-400" />
-                {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
-              </SectionHeading>
-              <p className="type-body text-slate-400 mt-0.5">
-                {activeCustomShortlist.description ||
-                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'}
-              </p>
-            </>
-          ) : isMarketScanView ? (
-            <>
-              <SectionHeading
-                level={2}
-                scale="section"
-                className="text-white flex flex-wrap items-center gap-2"
-              >
-                <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                {activeMarketCohortLabel} ({activeSourceItems.length})
-                {activeTierCounts.actionable > 0 && (
-                  <StatusBadge tone="positive" className="font-mono">
-                    {activeTierCounts.actionable} Budget-Ready Moves
-                  </StatusBadge>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            {activeCustomShortlist ? (
+              <>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-white flex items-center gap-1.5 min-w-0"
+                  >
+                    <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {activeCustomShortlist.name} ({activeCustomShortlist.playerIds.length})
+                    </span>
+                  </SectionHeading>
+                  {!isMobileViewport && (
+                    <span
+                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
+                      title={
+                        activeCustomShortlist.description ||
+                        'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'
+                      }
+                    >
+                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">
+                        {activeCustomShortlist.description ||
+                          'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {isMobileViewport && (
+                  <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+                    {activeCustomShortlist.description ||
+                      'Custom shortlist saved in your command hub'}
+                  </p>
                 )}
-              </SectionHeading>
-              <p className="type-body text-slate-400 mt-1">
-                Scanned from your .fm save · Relative stars &amp; visible attributes only
-              </p>
-            </>
-          ) : (
-            <>
-              <SectionHeading
-                level={2}
-                scale="section"
-                className="text-white flex flex-wrap items-center gap-1.5"
-              >
-                <Bookmark className="h-4 w-4 text-emerald-400" />
-                Your In-Game FM27 Shortlist ({inGameItems.length})
-                {activeTierCounts.actionable > 0 && (
-                  <StatusBadge tone="positive" className="font-mono">
-                    {activeTierCounts.actionable} Budget-Ready Moves
-                  </StatusBadge>
+              </>
+            ) : isMarketScanView ? (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-white flex flex-wrap items-center gap-2"
+                  >
+                    <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span>
+                      {activeMarketCohortLabel} ({activeSourceItems.length})
+                    </span>
+                    {activeTierCounts.actionable > 0 && (
+                      <StatusBadge tone="positive" className="font-mono">
+                        {activeTierCounts.actionable} Budget-Ready Moves
+                      </StatusBadge>
+                    )}
+                  </SectionHeading>
+                  {!isMobileViewport && (
+                    <span
+                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
+                      title="Scanned from your .fm save · Relative stars & visible attributes only"
+                    >
+                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">
+                        Scanned from your .fm save · Relative stars &amp; visible attributes only
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {isMobileViewport && (
+                  <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+                    Scanned from your .fm save · Relative stars &amp; visible attributes only
+                  </p>
                 )}
-              </SectionHeading>
-              <p className="type-body text-slate-400 mt-0.5">
-                Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades,
-                Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under your Strict Club
-                Budget Gate.
-              </p>
-            </>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onImportScoutingTargets && (
-            <>
-              <input
-                ref={scoutingImportInputRef}
-                type="file"
-                accept=".html,.htm,.csv,.rtf,.txt"
-                multiple
-                disabled={isImportingScouting}
-                onChange={handleScoutingFilesSelected}
-                className="sr-only"
-                aria-label="Import scouting view files"
-              />
-              <button
-                type="button"
-                disabled={isImportingScouting}
-                aria-busy={isImportingScouting}
-                onClick={() => scoutingImportInputRef.current?.click()}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
-                title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
-              >
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isImportingScouting ? 'Importing…' : 'Import Scouting View'}</span>
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            disabled={
-              activeCustomShortlist
-                ? !customListEntries.some((entry) => entry.advice || entry.player)
-                : filteredItems.length === 0
-            }
-            onClick={handleExportActiveCsv}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Export CSV
-          </button>
-          {activeCustomShortlist ? (
-            onDeleteShortlist && (
-              <button
-                type="button"
-                onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete List
-              </button>
-            )
-          ) : (
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <SectionHeading
+                    level={2}
+                    scale="card"
+                    className="text-white flex flex-wrap items-center gap-1.5"
+                  >
+                    <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                    <span>Your In-Game FM27 Shortlist ({inGameItems.length})</span>
+                    {activeTierCounts.actionable > 0 && (
+                      <StatusBadge tone="positive" className="font-mono">
+                        {activeTierCounts.actionable} Budget-Ready Moves
+                      </StatusBadge>
+                    )}
+                  </SectionHeading>
+                  {!isMobileViewport && (
+                    <span
+                      className="hidden desktop-shell:inline-flex items-center text-slate-400 hover:text-slate-200 transition cursor-help shrink-0"
+                      title="Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team Upgrades, Immediate Gaps, Cheaper Backups & Future U23 Succession under your Strict Club Budget Gate."
+                    >
+                      <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">
+                        Pulled strictly from your .fm save shortlist · Ranked by Direct First-Team
+                        Upgrades, Immediate Gaps, Cheaper Backups &amp; Future U23 Succession under
+                        your Strict Club Budget Gate.
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {isMobileViewport && (
+                  <p className="desktop-shell:hidden type-meta text-slate-400 truncate mt-0.5">
+                    Pulled strictly from your .fm save shortlist · Strict Club Budget Gate
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onImportScoutingTargets && (
+              <>
+                <input
+                  ref={scoutingImportInputRef}
+                  type="file"
+                  accept=".html,.htm,.csv,.rtf,.txt"
+                  multiple
+                  disabled={isImportingScouting}
+                  onChange={handleScoutingFilesSelected}
+                  className="sr-only"
+                  aria-label="Import scouting view files"
+                />
+                <button
+                  type="button"
+                  disabled={isImportingScouting}
+                  aria-busy={isImportingScouting}
+                  onClick={() => scoutingImportInputRef.current?.click()}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-200 transition cursor-pointer"
+                  title="Import FM27 scouting view exports (.html, .csv, .rtf) directly into Shortlists without touching your managed squad"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{isImportingScouting ? 'Importing…' : 'Import Scouting View'}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              disabled={activeSourceItems.length === 0 || !onAskAnalyst}
-              onClick={handleAskAnalystCompareShortlist}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+              disabled={
+                activeCustomShortlist
+                  ? !customListEntries.some((entry) => entry.advice || entry.player)
+                  : filteredItems.length === 0
+              }
+              onClick={handleExportActiveCsv}
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
             >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              Ask Analyst to Rank Shortlist
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
             </button>
-          )}
+            {activeCustomShortlist ? (
+              onDeleteShortlist && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteShortlistClick(activeCustomShortlist.id)}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete List
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                disabled={activeSourceItems.length === 0 || !onAskAnalyst}
+                onClick={handleAskAnalystCompareShortlist}
+                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition cursor-pointer"
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                Ask Analyst to Rank Shortlist
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1846,7 +1919,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         <>
           {/* Unified Compact Toolbar: Search + Position + Filters + Sort + Single-Row Scrollable Tier Chips */}
           {activeSourceItems.length > 0 && (
-            <div className="surface-elevated rounded-xl p-3 space-y-2">
+            <div className="space-y-1.5">
               <CompactListToolbar
                 search={search}
                 onSearchChange={setSearch}
@@ -1865,6 +1938,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 activeChip={tierFilter}
                 onChipChange={setTierFilter}
                 chipsAriaLabel="Filter shortlist by recommendation tier"
+                chipLayout="single-row"
                 extraControl={renderToolbarFilterControls({
                   positionAriaLabel: 'Filter shortlist by position',
                   hiddenCount: hiddenInGameCount,
@@ -2089,6 +2163,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           : ''
                       }`
                     : MISSING_VALUE;
+                const { primary: feePrimary, qualifier: feeQualifier } = splitFeeLabel(
+                  item.budget.feeLabel,
+                );
+                const roleFitSummary = `${item.ipRoleFitPct}% · ${item.bestIpRole}`;
 
                 const quote = agentQuotes[String(target.uid)] ?? null;
                 const quoteBadge = quote ? formatAgentQuoteBadge(quote, currencySymbol) : null;
@@ -2274,25 +2352,39 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <div className="hidden desktop-shell:grid desktop-shell:grid-cols-2 gap-x-3 gap-y-2 surface-recessed rounded-lg p-3 text-xs">
                           <div className="min-w-0">
                             <div className="type-label text-slate-400 truncate">FM27 Role Fit</div>
-                            <div className="mt-0.5 font-semibold text-emerald-300 truncate">
-                              {item.ipRoleFitPct}% · {item.bestIpRole}
+                            <div
+                              className="mt-0.5 font-semibold text-emerald-300 truncate"
+                              title={roleFitSummary}
+                            >
+                              {roleFitSummary}
                             </div>
                           </div>
                           <div className="min-w-0">
                             <div className="type-label text-slate-400 truncate">Personality</div>
-                            <div className="mt-0.5 font-semibold text-sky-200 truncate">
+                            <div
+                              className="mt-0.5 font-semibold text-sky-200 truncate"
+                              title={item.character.personalityLabel}
+                            >
                               {item.character.personalityLabel}
                             </div>
                           </div>
-                          <div className="min-w-0">
+                          <div className="min-w-0" title={item.budget.feeLabel}>
                             <div className="type-label text-slate-400 truncate">Deal / Fee</div>
                             <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 truncate">
-                              {item.budget.feeLabel}
+                              {feePrimary}
                             </div>
+                            {feeQualifier && (
+                              <div className="type-meta text-slate-400 leading-tight">
+                                {feeQualifier}
+                              </div>
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="type-label text-slate-400 truncate">Wage vs Squad</div>
-                            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate">
+                            <div
+                              className="mt-0.5 font-mono text-xs font-semibold text-amber-300 truncate"
+                              title={wageLabel}
+                            >
                               {wageLabel}
                             </div>
                           </div>
@@ -2325,7 +2417,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <div className="type-meta space-y-1 sm:border-t sm:border-slate-800/70 sm:pt-2">
                       <div className="font-semibold text-slate-100 flex items-center gap-1">
                         <Sparkles className="h-3 w-3 text-emerald-400 shrink-0" />
-                        <span className="truncate">{item.headline}</span>
+                        <span className="truncate" title={item.headline}>
+                          {item.headline}
+                        </span>
                       </div>
                       {!isMobileViewport && (
                         <p className="hidden desktop-shell:line-clamp-2 text-slate-300 leading-snug">

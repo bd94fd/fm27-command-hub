@@ -188,7 +188,7 @@ export const SquadAdviceView: React.FC<SquadAdviceViewProps> = ({
                     </div>
                     {!isMobileViewport && (
                       <div className="type-meta text-emerald-400 mt-0.5">
-                        Tap for full Player Card →
+                        Open full Player Card →
                       </div>
                     )}
                   </button>
