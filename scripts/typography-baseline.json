@@ -2,7 +2,6 @@
   "description": "R235/R366 legacy sub-12px typography token ratchet caps (text-micro, text-2xs, text-3xs). Decrease counts as files migrate to 12px type-label / type-meta; never increase and never leave stale slack.",
   "files": {
     "src/components/calibration/CalibrationGovernanceTab.tsx": 5,
-    "src/components/CommandPaletteModal.tsx": 8,
     "src/components/DetailEntitySwitcherBar.tsx": 4,
     "src/components/form/FormField.tsx": 1,
     "src/components/InlineAiErrorBanner.tsx": 1,
@@ -16,14 +15,7 @@
     "src/components/MobileMoreSheet.tsx": 11,
     "src/components/pitch/PitchPositionCoverSheet.tsx": 6,
     "src/components/PitchBenchRail.tsx": 5,
-    "src/components/PitchInspectStrip.tsx": 17,
-    "src/components/playbook/PersonalPlaybookManager.tsx": 8,
-    "src/components/player-detail/AttributesTab.tsx": 14,
-    "src/components/player-detail/ContractTab.tsx": 12,
-    "src/components/player-detail/EngineTab.tsx": 4,
-    "src/components/player-detail/RolesTab.tsx": 3,
     "src/components/PlayVsInstructionsCard.tsx": 4,
-    "src/components/ShareReportModal.tsx": 6,
     "src/components/TacticalWarRoom.tsx": 7
   }
 }

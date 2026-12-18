@@ -171,7 +171,7 @@ export function AnchoredListboxPicker<
                       level={3}
                       scale="card"
                       id={headingId}
-                      className={`text-sm font-bold text-white${mobileHeaderIcon ? ' flex items-center gap-1.5' : ''}`}
+                      className={`text-white${mobileHeaderIcon ? ' flex items-center gap-1.5' : ''}`}
                     >
                       {mobileHeaderIcon}
                       {dialogTitle}

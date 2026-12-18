@@ -115,6 +115,28 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   assert.equal(btn2xs.violations.length, 1);
   assert.match(btn2xs.violations[0], /<button> uses sub-12px typography token/);
 
+  // Verify the AST scanner also rejects non-pitch <select>, <input>, and <a> with sub-12px tokens (R475)
+  const selectMicro = scanSourceTypography(
+    'src/components/FakeSelect.tsx',
+    'export const Fake = () => <select className="text-micro"><option>A</option></select>;',
+  );
+  assert.equal(selectMicro.violations.length, 1);
+  assert.match(selectMicro.violations[0], /<select> uses sub-12px typography token/);
+
+  const input2xs = scanSourceTypography(
+    'src/components/FakeInput.tsx',
+    'export const Fake = () => <input type="text" className="text-2xs" />;',
+  );
+  assert.equal(input2xs.violations.length, 1);
+  assert.match(input2xs.violations[0], /<input> uses sub-12px typography token/);
+
+  const linkMicro = scanSourceTypography(
+    'src/components/FakeLink.tsx',
+    'export const Fake = () => <a href="#x" className="text-micro">Details</a>;',
+  );
+  assert.equal(linkMicro.violations.length, 1);
+  assert.match(linkMicro.violations[0], /<a> uses sub-12px typography token/);
+
   // Verify pitch canvas files remain exempt for compact pitch-marker buttons
   const pitchBtn = scanSourceTypography(
     'src/components/InteractivePitchBuilder.tsx',
@@ -231,6 +253,15 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     'src/components/KnowledgeBasePanel.tsx',
     'src/components/FeedbackToast.tsx',
     'src/components/shell/BackgroundSyncPill.tsx',
+    // R475 Top 8 desktop overlays
+    'src/components/CommandPaletteModal.tsx',
+    'src/components/playbook/PersonalPlaybookManager.tsx',
+    'src/components/ShareReportModal.tsx',
+    'src/components/player-detail/AttributesTab.tsx',
+    'src/components/player-detail/ContractTab.tsx',
+    'src/components/player-detail/EngineTab.tsx',
+    'src/components/player-detail/RolesTab.tsx',
+    'src/components/PitchInspectStrip.tsx',
   ]) {
     assert.equal(
       baseline.files[migrated] ?? 0,

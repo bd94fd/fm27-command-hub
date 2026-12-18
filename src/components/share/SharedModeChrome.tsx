@@ -44,7 +44,7 @@ export const SharedModeChrome: React.FC<SharedModeChromeProps> = ({
           >
             Shared report · read only
           </StatusBadge>
-          <SectionHeading level={1} className="text-2xl font-bold tracking-tight text-white">
+          <SectionHeading level={1} className="text-white">
             {club}
           </SectionHeading>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">

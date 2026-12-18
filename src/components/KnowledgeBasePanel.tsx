@@ -24,6 +24,7 @@ import {
   type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
 import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
+import { SectionHeading } from './ui/SectionHeading';
 import { PlayerRecord } from '../types/fm27';
 import {
   isBuildAtOrAfter,
@@ -346,9 +347,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 <BookOpen className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-white">
+                <SectionHeading level={2} scale="section" className="text-white">
                   FM27 Knowledge Hub &amp; Dual-Phase Encyclopedia
-                </h2>
+                </SectionHeading>
                 <p className="text-xs text-slate-400">
                   {activeCompatibility
                     ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`

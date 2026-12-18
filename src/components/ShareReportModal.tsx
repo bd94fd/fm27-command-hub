@@ -877,7 +877,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <Download className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="min-w-0">
                 Download {REPORT_LABELS[kind]} CSV
-                <span className="block text-micro font-normal text-slate-400">
+                <span className="block type-meta font-normal text-slate-400">
                   Spreadsheet file ({buildReportFileName(kind, context, 'csv')})
                 </span>
               </span>
@@ -891,7 +891,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="min-w-0">
                 {busy === 'png' ? 'Building PNG…' : `Save ${REPORT_LABELS[kind]} PNG`}
-                <span className="block text-micro font-normal text-slate-400">
+                <span className="block type-meta font-normal text-slate-400">
                   1080 × 1350 card for chat or posts
                 </span>
               </span>
@@ -905,7 +905,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <Printer className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="min-w-0">
                 Print / PDF {REPORT_LABELS[kind]}
-                <span className="block text-micro font-normal text-slate-400">
+                <span className="block type-meta font-normal text-slate-400">
                   A4 sheet with the {REPORT_LABELS[kind].toLowerCase()} card &amp; table
                 </span>
               </span>
@@ -919,7 +919,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
               <span className="min-w-0">
                 {busy === 'link' ? 'Preparing link…' : linkMeta.buttonLabel}
-                <span className="block text-micro font-normal text-slate-400">
+                <span className="block type-meta font-normal text-slate-400">
                   {linkMeta.buttonHint}
                 </span>
               </span>
@@ -939,7 +939,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
               height={225}
               className="w-[120px] sm:w-[160px] rounded-xl border border-slate-700 bg-slate-900 shrink-0"
             />
-            <div className="min-w-0 space-y-1 text-micro text-slate-400">
+            <div className="min-w-0 space-y-1 type-meta text-slate-400">
               <p className="text-sm font-semibold text-slate-200">
                 {cardModel.clubName} · {cardModel.title}
               </p>
@@ -997,7 +997,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             </div>
           )}
 
-          <ul className="space-y-1 text-micro text-slate-300 list-disc pl-4">
+          <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
             {shareContents.map((line) => (
               <li key={line}>{line}</li>
             ))}

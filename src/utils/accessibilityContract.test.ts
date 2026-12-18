@@ -627,8 +627,12 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
     'Use heading-section / heading-card instead of removed type-section-title / type-card-title utilities',
   );
 
-  const { SectionHeading, resolveSectionHeadingScale } =
-    await import('../components/ui/SectionHeading');
+  const {
+    SectionHeading,
+    resolveSectionHeadingScale,
+    sanitizeSectionHeadingClassName,
+    isForbiddenSectionHeadingClassToken,
+  } = await import('../components/ui/SectionHeading');
   assert.equal(resolveSectionHeadingScale(1), 'page');
   assert.equal(resolveSectionHeadingScale(2), 'section');
   assert.equal(resolveSectionHeadingScale(2, 'card'), 'card');
@@ -640,20 +644,99 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
   assert.equal(resolveSectionHeadingScale(3), 'card');
   assert.equal(resolveSectionHeadingScale(4), 'eyebrow');
 
+  assert.equal(
+    sanitizeSectionHeadingClassName(
+      'type-label text-sm sm:text-base md:text-lg text-2xl text-[14px] heading-eyebrow text-slate-300 truncate sm:not-sr-only mt-0.5',
+    ),
+    'text-slate-300 truncate sm:not-sr-only mt-0.5',
+  );
+
   const h2Markup = renderToStaticMarkup(
     React.createElement(SectionHeading, { level: 2, scale: 'section' }, 'Section Title'),
   );
   assert.match(h2Markup, /<h2 class="heading-section">Section Title<\/h2>/);
+
+  const hardenedMarkup = renderToStaticMarkup(
+    React.createElement(
+      SectionHeading,
+      { level: 2, scale: 'card', className: 'type-label text-sm text-white truncate' },
+      'Card Title',
+    ),
+  );
+  assert.match(hardenedMarkup, /<h2 class="heading-card text-white truncate">Card Title<\/h2>/);
+
+  // R475 static check: reject any <SectionHeading className=...> passing font-size or typography-role overrides
+  const { parseSync } = await import('oxc-parser');
+  const overrideViolations: string[] = [];
+  const walkAst = (node: unknown, visit: (n: Record<string, unknown>) => void) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walkAst(item, visit);
+      return;
+    }
+    const rec = node as Record<string, unknown>;
+    if (typeof rec.type === 'string') visit(rec);
+    for (const key of Object.keys(rec)) {
+      if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+      if (rec[key] && typeof rec[key] === 'object') walkAst(rec[key], visit);
+    }
+  };
+  const scanForSectionHeadingOverrides = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanForSectionHeadingOverrides(full);
+        continue;
+      }
+      if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
+      const rel = full.replace(/\\/g, '/');
+      const src = read(rel);
+      if (!src.includes('SectionHeading')) continue;
+      const parsed = parseSync(rel, src);
+      walkAst(parsed.program, (node) => {
+        if (node.type !== 'JSXOpeningElement') return;
+        const nameNode = node.name as Record<string, unknown> | undefined;
+        if (nameNode?.type !== 'JSXIdentifier' || nameNode.name !== 'SectionHeading') return;
+        const attrs = (node.attributes as Array<Record<string, unknown>> | undefined) ?? [];
+        for (const attr of attrs) {
+          if (attr.type !== 'JSXAttribute' || !attr.value) continue;
+          const propName = (attr.name as Record<string, unknown> | undefined)?.name;
+          if (propName !== 'className') continue;
+          const literals: string[] = [];
+          walkAst(attr.value, (strNode) => {
+            if (strNode.type === 'Literal' && typeof strNode.value === 'string') {
+              literals.push(strNode.value);
+            } else if (strNode.type === 'TemplateElement') {
+              const val = strNode.value as { cooked?: string; raw?: string } | undefined;
+              literals.push(val?.cooked ?? val?.raw ?? '');
+            }
+          });
+          const forbidden = literals
+            .join(' ')
+            .split(/\s+/)
+            .filter((token) => token.length > 0 && isForbiddenSectionHeadingClassToken(token));
+          if (forbidden.length > 0) {
+            const start = typeof node.start === 'number' ? node.start : 0;
+            const line = src.slice(0, start).split('\n').length;
+            overrideViolations.push(
+              `${rel}:${line}: <SectionHeading> className must not pass font-size/typography-role override(s): ${forbidden.join(', ')}`,
+            );
+          }
+        }
+      });
+    }
+  };
+  scanForSectionHeadingOverrides('src');
+  assert.deepEqual(overrideViolations, []);
 });
 
 test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
   const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
-    'src/components/AppErrorBoundary.tsx': 1,
-    'src/components/AutoSyncWorkspace.tsx': 4,
+    'src/components/AutoSyncWorkspace.tsx': 3,
     'src/components/ClubGovernanceBanner.tsx': 1,
     'src/components/DataQualityPanel.tsx': 4,
     'src/components/Fm27BinaryCalibrationLab.tsx': 9,
-    'src/components/KnowledgeBasePanel.tsx': 3,
+    'src/components/KnowledgeBasePanel.tsx': 2,
     'src/components/LastMatchTacticBlueprintCard.tsx': 1,
     'src/components/MatchdayCompanionView.tsx': 1,
     'src/components/MetricInfoPopover.tsx': 2,
@@ -671,7 +754,6 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/meta/MetaRatingBadge.tsx': 5,
     'src/components/mobile/QuickCompareSheet.tsx': 2,
     'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
-    'src/components/playbook/PersonalPlaybookManager.tsx': 2,
     'src/components/player-detail/OverviewTab.tsx': 1,
     'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
     'src/components/recruitment/FilteredEmptyState.tsx': 1,
@@ -684,6 +766,7 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
   };
 
   const violations: string[] = [];
+  const seenFiles = new Set<string>();
   const walk = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
@@ -694,17 +777,28 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
       if (!entry.name.endsWith('.tsx') || entry.name.includes('.test.')) continue;
       const rel = full.replace(/\\/g, '/');
       if (rel === 'src/components/ui/SectionHeading.tsx') continue;
+      seenFiles.add(rel);
       const src = read(rel);
       const count = (src.match(/<h[1-4]\b/g) ?? []).length;
-      const cap = LEGACY_RAW_HEADING_CAPS[rel] ?? 0;
+      const hasCap = Object.prototype.hasOwnProperty.call(LEGACY_RAW_HEADING_CAPS, rel);
+      const cap = hasCap ? LEGACY_RAW_HEADING_CAPS[rel] : 0;
       if (count > cap) {
         violations.push(
           `${rel}: has ${count} raw <h1-h4> element(s) (cap ${cap}) — use <SectionHeading> from src/components/ui/SectionHeading.tsx instead`,
+        );
+      } else if (hasCap && cap > count) {
+        violations.push(
+          `${rel}: LEGACY_RAW_HEADING_CAPS entry (${cap}) exceeds actual raw <h1-h4> count (${count}) — tighten or remove stale slack`,
         );
       }
     }
   };
   walk('src/components');
+  for (const rel of Object.keys(LEGACY_RAW_HEADING_CAPS)) {
+    if (!seenFiles.has(rel)) {
+      violations.push(`${rel}: stale LEGACY_RAW_HEADING_CAPS entry for missing component file`);
+    }
+  }
   assert.deepEqual(violations, []);
 });
 

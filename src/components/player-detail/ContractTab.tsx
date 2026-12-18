@@ -62,7 +62,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               Season Production
             </SectionHeading>
             {analysis.seasonProduction.hasPlayed && player.statsSource && (
-              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-2xs text-slate-300">
+              <span className="rounded-md bg-slate-800 px-2 py-0.5 type-meta text-slate-300">
                 {player.statsSource}
               </span>
             )}
@@ -123,7 +123,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
               </div>
               {(analysis.seasonProduction.finishingNote ||
                 analysis.seasonProduction.creationNote) && (
-                <div className="pt-2 border-t border-slate-800 space-y-1 text-micro text-emerald-300">
+                <div className="pt-2 border-t border-slate-800 space-y-1 type-meta text-emerald-300">
                   {analysis.seasonProduction.finishingNote && (
                     <div>• {analysis.seasonProduction.finishingNote}</div>
                   )}
@@ -223,7 +223,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
             </span>
           </div>
           {analysis.contractStanding.promiseMismatch && (
-            <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-micro text-amber-200">
+            <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 type-meta text-amber-200">
               {analysis.contractStanding.promiseMismatch}
             </div>
           )}
@@ -250,7 +250,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                 Contract Clauses &amp; Match Bonuses
               </SectionHeading>
               {player.contractDetails?.promisedPlayingTime && (
-                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 text-micro font-semibold text-sky-300">
+                <span className="rounded-md bg-sky-500/15 border border-sky-500/35 px-2 py-0.5 type-meta font-semibold text-sky-300">
                   Promised: {player.contractDetails.promisedPlayingTime}
                 </span>
               )}
@@ -258,7 +258,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                <div className="text-2xs uppercase text-slate-400">Optional Club Extension</div>
+                <div className="type-label text-slate-400">Optional Club Extension</div>
                 <div className="mt-0.5 font-mono font-semibold text-slate-100">
                   {player.contractDetails?.optionalExtensionYears
                     ? `+${player.contractDetails.optionalExtensionYears} year${player.contractDetails.optionalExtensionYears === 1 ? '' : 's'} (Club Option)`
@@ -266,7 +266,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                 </div>
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                <div className="text-2xs uppercase text-slate-400">Release Clauses</div>
+                <div className="type-label text-slate-400">Release Clauses</div>
                 {partitioned.releaseClauses.length > 0 ? (
                   <div className="mt-0.5 space-y-0.5">
                     {partitioned.releaseClauses.map((rc, idx) => (
@@ -280,7 +280,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                 )}
               </div>
               <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-                <div className="text-2xs uppercase text-slate-400">Match Bonuses</div>
+                <div className="type-label text-slate-400">Match Bonuses</div>
                 <div className="mt-0.5 space-y-0.5 font-mono text-slate-200">
                   {partitioned.bonuses.appearanceFee ? (
                     <div>
@@ -323,14 +323,14 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
 
             {partitioned.otherClauses.length > 0 && (
               <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-1.5">
-                <div className="text-2xs uppercase text-slate-400">
+                <div className="type-label text-slate-400">
                   Wage, Extension &amp; Sell-On Clauses
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {partitioned.otherClauses.map((clause, idx) => (
                     <span
                       key={`${clause.category}-${clause.label}-${idx}`}
-                      className={`rounded-md border px-2 py-0.5 font-mono text-micro ${
+                      className={`rounded-md border px-2 py-0.5 font-mono type-meta ${
                         clause.category === 'wage_rise' || clause.category === 'sell_on'
                           ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
                           : clause.category === 'extension'
@@ -347,10 +347,8 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
 
             {contractNotes.length > 0 && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-1 text-amber-200">
-                <div className="text-2xs font-bold uppercase tracking-wider text-amber-300">
-                  Contract Notes
-                </div>
-                <ul className="list-disc pl-4 space-y-0.5 text-micro">
+                <div className="type-label font-bold text-amber-300">Contract Notes</div>
+                <ul className="list-disc pl-4 space-y-0.5 type-meta">
                   {contractNotes.map((note, idx) => (
                     <li key={idx}>{note}</li>
                   ))}
@@ -379,7 +377,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                     {h.season}{' '}
                     <span className="font-sans font-normal text-slate-300">· {h.club}</span>
                   </div>
-                  <div className="text-micro font-mono text-slate-400 tabular-nums">
+                  <div className="type-meta font-mono text-slate-400 tabular-nums">
                     {h.apps} apps · {h.goals}G · {h.assists}A
                   </div>
                 </div>

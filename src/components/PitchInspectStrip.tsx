@@ -95,7 +95,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
       <div className="flex lg:hidden flex-col gap-1.5">
         <div className="flex items-center justify-between gap-1.5 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300 shrink-0">
+            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-mono font-bold text-emerald-300 shrink-0 whitespace-nowrap">
               {slot.label}
             </span>
             <span
@@ -107,7 +107,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
           </div>
           {player && (
             <span
-              className={`rounded-md px-1.5 py-0.5 font-mono text-2xs font-bold tabular-nums border shrink-0 ${fitToneClass}`}
+              className={`rounded-md px-1.5 py-0.5 font-mono type-meta font-bold tabular-nums border shrink-0 whitespace-nowrap ${fitToneClass}`}
             >
               {slot.combinedFitPct}% Fit
             </span>
@@ -158,7 +158,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
       <div className="hidden lg:flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 text-2xs font-mono font-bold text-emerald-300">
+            <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-1.5 py-0.5 type-meta font-mono font-bold text-emerald-300 whitespace-nowrap">
               {slot.label}
             </span>
             <span
@@ -168,7 +168,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
               {player ? player.name : 'Unassigned Slot'}
             </span>
             {player && (
-              <span className="font-mono text-micro font-bold text-amber-400 tabular-nums shrink-0">
+              <span className="font-mono type-meta font-bold text-amber-400 tabular-nums shrink-0 whitespace-nowrap">
                 {(player.ability || 0).toFixed(1)}★
                 <span className="text-slate-500 font-normal">
                   /{(player.potential || 0).toFixed(1)}★
@@ -178,17 +178,19 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
           </div>
 
           {player && dur && (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-micro">
-              <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-2xs text-slate-300">
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 type-meta">
+              <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta text-slate-300 whitespace-nowrap">
                 {player.position}
               </span>
               <span
-                className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${durToneClass}`}
+                className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold whitespace-nowrap ${durToneClass}`}
               >
                 {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
               </span>
               {dur.sharpness !== null && (
-                <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>
+                <span className="font-mono type-meta text-slate-400 whitespace-nowrap">
+                  Sharp {dur.sharpness}%
+                </span>
               )}
             </div>
           )}
@@ -212,23 +214,25 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
       >
         {/* Mobile Expanded Durability & Star Rating Tags */}
         {player && dur && (
-          <div className="lg:hidden flex flex-wrap items-center gap-1.5 text-micro pt-1 border-t border-slate-800/80">
-            <span className="font-mono text-micro font-bold text-amber-400 tabular-nums shrink-0">
+          <div className="lg:hidden flex flex-wrap items-center gap-1.5 type-meta pt-1 border-t border-slate-800/80">
+            <span className="font-mono type-meta font-bold text-amber-400 tabular-nums shrink-0 whitespace-nowrap">
               {(player.ability || 0).toFixed(1)}★
               <span className="text-slate-500 font-normal">
                 /{(player.potential || 0).toFixed(1)}★
               </span>
             </span>
-            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-2xs text-slate-300">
+            <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta text-slate-300 whitespace-nowrap">
               {player.position}
             </span>
             <span
-              className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold ${durToneClass}`}
+              className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold whitespace-nowrap ${durToneClass}`}
             >
               {dur.label} · Sta {dur.stamina ?? '--'} / NF {dur.naturalFitness ?? '--'}
             </span>
             {dur.sharpness !== null && (
-              <span className="font-mono text-2xs text-slate-400">Sharp {dur.sharpness}%</span>
+              <span className="font-mono type-meta text-slate-400 whitespace-nowrap">
+                Sharp {dur.sharpness}%
+              </span>
             )}
           </div>
         )}
@@ -236,7 +240,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
         {/* Dual-Phase IP & OOP Role Grid */}
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-emerald-400">
+            <div className="flex items-center justify-between gap-1 type-label font-mono text-emerald-400">
               <span>In Possession</span>
               {player && <span className="font-bold tabular-nums">{slot.ipFitPct}%</span>}
             </div>
@@ -246,7 +250,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
           </div>
 
           <div className="rounded-lg border border-sky-500/30 bg-sky-950/20 px-2.5 py-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1 text-2xs font-mono uppercase tracking-wider text-sky-400">
+            <div className="flex items-center justify-between gap-1 type-label font-mono text-sky-400">
               <span>Out of Poss.</span>
               {player && <span className="font-bold tabular-nums">{slot.oopFitPct}%</span>}
             </div>
@@ -285,7 +289,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
         {/* Plain-English Rest Defence Job */}
         {restNode && (
           <div
-            className={`rounded-lg border px-2.5 py-1.5 text-micro leading-snug ${restToneClass}`}
+            className={`rounded-lg border px-2.5 py-1.5 type-meta leading-snug ${restToneClass}`}
           >
             <div className="flex items-center gap-1.5 font-bold">
               <Shield className="w-3 h-3 shrink-0" />
@@ -299,7 +303,7 @@ export const PitchInspectStrip: React.FC<PitchInspectStripProps> = ({
 
         {/* Natural Position / Warning Callout */}
         {hasWarning && (
-          <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 text-micro text-amber-200 flex items-start gap-1.5">
+          <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-2.5 py-1.5 type-meta text-amber-200 flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
             <span>
               {slot.warnings.length > 0

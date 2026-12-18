@@ -253,11 +253,7 @@ function OverlayErrorDialog({
             <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
               <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
             </div>
-            <SectionHeading
-              level={2}
-              id={titleId}
-              className="text-base md:text-lg font-bold text-white tracking-tight"
-            >
+            <SectionHeading level={2} id={titleId} className="text-white">
               {label} could not load
             </SectionHeading>
           </div>

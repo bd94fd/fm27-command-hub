@@ -9,7 +9,7 @@ export const SVG_CHART_FILES = new Set([
 ]);
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
-const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label', 'button']);
+const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label', 'button', 'select', 'input', 'a']);
 const SUB12_TOKEN_RX =
   /\b(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover):)*text-(?:3xs|2xs|micro)\b/g;
 const TEXT_3XS_RX =

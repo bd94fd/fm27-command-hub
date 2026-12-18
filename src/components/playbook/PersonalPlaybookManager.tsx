@@ -13,6 +13,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
+import { SectionHeading } from '../ui/SectionHeading';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
 import {
@@ -175,11 +176,13 @@ export const PersonalPlaybookManager: React.FC = () => {
       <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-3.5 space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-0.5">
-            <div className="inline-flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-emerald-400">
+            <div className="inline-flex items-center gap-1.5 type-label font-bold text-emerald-400">
               <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Active for App &amp; AI Analyst
             </div>
-            <h3 className="text-sm sm:text-base font-bold text-white">{activePlaybook.name}</h3>
+            <SectionHeading level={3} scale="card" className="text-white">
+              {activePlaybook.name}
+            </SectionHeading>
             <p className="text-xs text-slate-300 leading-relaxed">{activePlaybook.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -204,7 +207,7 @@ export const PersonalPlaybookManager: React.FC = () => {
 
         {/* Playbook Switcher Pills */}
         <div className="space-y-1.5">
-          <div className="text-2xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="type-label text-slate-400">
             Switch Active Playbook ({allPlaybooks.length})
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -224,7 +227,7 @@ export const PersonalPlaybookManager: React.FC = () => {
                 >
                   {isActive && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
                   <span>{pb.name}</span>
-                  <span className="text-2xs">
+                  <span className="type-meta">
                     {pb.source === 'custom' ? '· Custom' : '· Template'}
                   </span>
                 </button>
@@ -379,9 +382,7 @@ export const PersonalPlaybookManager: React.FC = () => {
       {/* Active Playbook Philosophy Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
-          <div className="text-2xs font-bold uppercase tracking-wider text-emerald-400">
-            Preferred Shape &amp; Style
-          </div>
+          <div className="type-label font-bold text-emerald-400">Preferred Shape &amp; Style</div>
           <div className="text-xs font-mono font-bold text-white">
             {activePlaybook.preferredShape}
           </div>
@@ -391,9 +392,7 @@ export const PersonalPlaybookManager: React.FC = () => {
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
-          <div className="text-2xs font-bold uppercase tracking-wider text-sky-400">
-            Club Aims &amp; Recruitment
-          </div>
+          <div className="type-label font-bold text-sky-400">Club Aims &amp; Recruitment</div>
           <p className="text-xs text-slate-200 leading-relaxed">
             {activePlaybook.clubAims || 'No club aims set yet.'}
           </p>
@@ -408,7 +407,7 @@ export const PersonalPlaybookManager: React.FC = () => {
       {/* Non-Negotiables */}
       {activePlaybook.nonNegotiables.length > 0 && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2">
-          <div className="text-2xs font-bold uppercase tracking-wider text-amber-300">
+          <div className="type-label font-bold text-amber-300">
             Non-Negotiable Rules Sent to AI Analyst
           </div>
           <ul className="space-y-1.5 text-xs text-slate-200">
@@ -430,14 +429,16 @@ export const PersonalPlaybookManager: React.FC = () => {
               key={rule.id}
               className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2"
             >
-              <div className="flex items-center justify-between gap-2 text-2xs text-slate-400">
+              <div className="flex items-center justify-between gap-2 type-meta text-slate-400">
                 <span>{rule.section || 'Playbook Law'}</span>
                 <span className="font-mono text-emerald-400 font-semibold">{rule.tag}</span>
               </div>
-              <h4 className="text-xs font-bold text-white">{rule.title}</h4>
+              <SectionHeading level={4} scale="eyebrow" className="text-white">
+                {rule.title}
+              </SectionHeading>
               <p className="type-body text-slate-300 leading-relaxed">{rule.summary}</p>
               {rule.inGameSetting && (
-                <div className="pt-2 border-t border-slate-800 text-2xs font-mono text-emerald-300">
+                <div className="pt-2 border-t border-slate-800 type-meta font-mono text-emerald-300">
                   {rule.inGameSetting}
                 </div>
               )}
