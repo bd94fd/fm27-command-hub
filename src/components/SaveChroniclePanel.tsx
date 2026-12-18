@@ -25,7 +25,11 @@ import {
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { SemanticTone } from '../design/statusTokens';
 import { useCurrency } from '../context/CurrencyContext';
-import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
+import {
+  normalizeChronicleClubScope,
+  type ChronicleChapter,
+  type SaveHistoryPoint,
+} from '../services/saveCache';
 import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import {
   createDraftChronicleChapter,
@@ -106,8 +110,14 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       chronicleStorage.listHistoryPoints(),
     ]);
     if (requestId !== loadRequestIdRef.current) return;
+    const targetClubScope = normalizeChronicleClubScope(clubName);
+    const scopedSnapshots = chronicleStorage.isDemoMode
+      ? []
+      : loadedSnapshots.filter(
+          (snap) => normalizeChronicleClubScope(snap.clubName || '') === targetClubScope,
+        );
     setChapters(loadedChapters);
-    setSnapshots(loadedSnapshots);
+    setSnapshots(scopedSnapshots);
     setSelectedId((prev) => {
       if (prev && loadedChapters.some((c) => c.id === prev)) return prev;
       return loadedChapters[0]?.id ?? '';
@@ -242,6 +252,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleDeleteChapter = async (id: string) => {
+    const previousChapters = effectiveChapters.map((c) => ({ ...c }));
+    const deletedChapter = previousChapters.find((c) => c.id === id);
+    const previousOrderIds = previousChapters.map((c) => c.id);
+    const previousSelectedId = selectedId;
+
     const ok = await chronicleStorage.deleteChapter(id);
     if (!ok) {
       feedback.error('Could not delete chapter from browser storage.');
@@ -252,14 +267,56 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (selectedId === id) {
       setSelectedId(remaining[0]?.id ?? '');
     }
-    feedback.success('Chapter removed from Save Chronicle.');
+    if (!deletedChapter) {
+      feedback.success('Chapter removed from Save Chronicle.');
+      return;
+    }
+    const chapterLabel = deletedChapter.title.trim() || 'Untitled Chapter';
+    let undone = false;
+    feedback.undo(`Removed chapter "${chapterLabel}" from Save Chronicle.`, async () => {
+      if (undone) return;
+      undone = true;
+      const restored = await chronicleStorage.putChapter(deletedChapter);
+      if (!restored) {
+        feedback.error('Could not restore chapter in browser storage.');
+        return;
+      }
+      const reordered = await chronicleStorage.saveChaptersOrder(clubName, previousOrderIds);
+      if (!reordered) {
+        feedback.error('Chapter restored, but original order could not be saved.');
+      }
+      setChapters((prev) => {
+        const byId = new Map(prev.map((c) => [c.id, c]));
+        byId.set(deletedChapter.id, deletedChapter);
+        const ordered: ChronicleChapter[] = [];
+        for (const orderId of previousOrderIds) {
+          const found = byId.get(orderId);
+          if (found) {
+            ordered.push(found);
+            byId.delete(orderId);
+          }
+        }
+        for (const extra of byId.values()) {
+          ordered.push(extra);
+        }
+        return ordered.map((c, index) => ({ ...c, sortOrder: index }));
+      });
+      setSelectedId(previousSelectedId);
+    });
   };
 
   const handleMoveChapter = async (id: string, direction: -1 | 1) => {
     const idx = chapters.findIndex((c) => c.id === id);
     const targetIdx = idx + direction;
     if (idx < 0 || targetIdx < 0 || targetIdx >= chapters.length) return;
-    const reordered = [...chapters];
+    let baseChapters = chapters;
+    if (draft && dirtyRef.current) {
+      const saved = await persistChapter(draft);
+      if (!saved) return;
+      const savedDraft: ChronicleChapter = { ...draft, updatedAt: new Date().toISOString() };
+      baseChapters = chapters.map((c) => (c.id === savedDraft.id ? savedDraft : c));
+    }
+    const reordered = [...baseChapters];
     const [moved] = reordered.splice(idx, 1);
     reordered.splice(targetIdx, 0, moved);
     const withOrder = reordered.map((c, index) => ({ ...c, sortOrder: index }));
@@ -282,7 +339,52 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     setSaveState('dirty');
   };
 
+  const dateValidation = useMemo(() => {
+    if (!draft) {
+      return {
+        startError: null as string | null,
+        endError: null as string | null,
+        rangeError: null as string | null,
+      };
+    }
+    const startRaw = draft.startDate.trim();
+    const endRaw = draft.endDate.trim();
+    const startMs = startRaw ? parseSaveDateMs(startRaw) : 0;
+    const endMs = endRaw ? parseSaveDateMs(endRaw) : 0;
+    const startError =
+      startRaw && startMs === 0 ? 'Use DD/MM/YYYY or YYYY-MM-DD (e.g. 01/08/2026).' : null;
+    const endError =
+      endRaw && endMs === 0 ? 'Use DD/MM/YYYY or YYYY-MM-DD (e.g. 18/05/2027).' : null;
+    const rangeError =
+      !startError && !endError && startMs > 0 && endMs > 0 && startMs > endMs
+        ? 'Start date must be on or before end date.'
+        : null;
+    return { startError, endError, rangeError };
+  }, [draft]);
+
+  const startDateInvalid = Boolean(dateValidation.startError || dateValidation.rangeError);
+  const endDateInvalid = Boolean(dateValidation.endError || dateValidation.rangeError);
+  const startDateDescribedBy =
+    [
+      dateValidation.startError ? 'chronicle-chapter-start-error' : null,
+      dateValidation.rangeError ? 'chronicle-chapter-date-range-error' : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
+  const endDateDescribedBy =
+    [
+      dateValidation.endError ? 'chronicle-chapter-end-error' : null,
+      dateValidation.rangeError ? 'chronicle-chapter-date-range-error' : null,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined;
+
+  const canExport = enrichedChapters.length > 0 || recapReport.hasData;
+  const exportDisabledTitle =
+    'Add a chapter or load a save with squad or match data to export a chronicle.';
+
   const handleExportHtml = () => {
+    if (!canExport) return;
     const html = buildSaveChronicleHtml({
       clubName,
       saveDate,
@@ -300,6 +402,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleExportMarkdown = () => {
+    if (!canExport) return;
     const markdown = buildSaveChronicleMarkdown({
       clubName,
       saveDate,
@@ -345,7 +448,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           <button
             type="button"
             onClick={handleExportHtml}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={!canExport}
+            title={canExport ? undefined : exportDisabledTitle}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" aria-hidden="true" />
             <span>Export Chronicle HTML</span>
@@ -353,7 +458,9 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
           <button
             type="button"
             onClick={handleExportMarkdown}
-            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={!canExport}
+            title={canExport ? undefined : exportDisabledTitle}
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-sky-500/60 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <FileText
               className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400"
@@ -380,7 +487,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               Chapters stay in local browser storage and never modify your .fm save.{' '}
               {snapshots.length <= 1
                 ? 'You can draft your first chapter now and export a recap even with a single synced snapshot.'
-                : `You have ${snapshots.length} cached snapshots ready to auto-enrich milestones and transfers.`}
+                : `You have ${snapshots.length} saved checkpoints ready to track milestones and transfers.`}
             </p>
           </div>
           <button
@@ -490,7 +597,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
             })}
           </div>
 
-          {/* Right Column: Chapter Editor & Auto-Enriched Milestones (58%) */}
+          {/* Right Column: Chapter Editor & Save Milestones (58%) */}
           {draft && selectedEnriched && (
             <div className="lg:col-span-7 space-y-3">
               {/* Chapter Editor Form */}
@@ -571,45 +678,86 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label
-                      htmlFor="chronicle-chapter-start"
-                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
-                    >
-                      Start Date
-                    </label>
-                    <input
-                      id="chronicle-chapter-start"
-                      type="text"
-                      value={draft.startDate}
-                      onChange={(e) => updateDraftField('startDate', e.target.value)}
-                      onBlur={() => {
-                        if (dirtyRef.current) void persistChapter(draft);
-                      }}
-                      placeholder="DD/MM/YYYY or YYYY-MM-DD"
-                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-sky-500"
-                    />
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="chronicle-chapter-start"
+                        className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                      >
+                        Start Date
+                      </label>
+                      <input
+                        id="chronicle-chapter-start"
+                        type="text"
+                        value={draft.startDate}
+                        aria-invalid={startDateInvalid ? 'true' : undefined}
+                        aria-describedby={startDateDescribedBy}
+                        onChange={(e) => updateDraftField('startDate', e.target.value)}
+                        onBlur={() => {
+                          if (dirtyRef.current) void persistChapter(draft);
+                        }}
+                        placeholder="DD/MM/YYYY or YYYY-MM-DD"
+                        className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none ${
+                          startDateInvalid
+                            ? 'border-rose-500 dark:border-rose-400 focus:border-rose-500'
+                            : 'border-slate-300 dark:border-slate-700 focus:border-sky-500'
+                        }`}
+                      />
+                      {dateValidation.startError && (
+                        <p
+                          id="chronicle-chapter-start-error"
+                          role="alert"
+                          className="mt-1 text-xs text-rose-700 dark:text-rose-300"
+                        >
+                          {dateValidation.startError}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="chronicle-chapter-end"
+                        className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                      >
+                        End Date
+                      </label>
+                      <input
+                        id="chronicle-chapter-end"
+                        type="text"
+                        value={draft.endDate}
+                        aria-invalid={endDateInvalid ? 'true' : undefined}
+                        aria-describedby={endDateDescribedBy}
+                        onChange={(e) => updateDraftField('endDate', e.target.value)}
+                        onBlur={() => {
+                          if (dirtyRef.current) void persistChapter(draft);
+                        }}
+                        placeholder="DD/MM/YYYY or YYYY-MM-DD"
+                        className={`w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none ${
+                          endDateInvalid
+                            ? 'border-rose-500 dark:border-rose-400 focus:border-rose-500'
+                            : 'border-slate-300 dark:border-slate-700 focus:border-sky-500'
+                        }`}
+                      />
+                      {dateValidation.endError && (
+                        <p
+                          id="chronicle-chapter-end-error"
+                          role="alert"
+                          className="mt-1 text-xs text-rose-700 dark:text-rose-300"
+                        >
+                          {dateValidation.endError}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <label
-                      htmlFor="chronicle-chapter-end"
-                      className="block type-label uppercase text-slate-600 dark:text-slate-400 mb-1"
+                  {dateValidation.rangeError && (
+                    <p
+                      id="chronicle-chapter-date-range-error"
+                      role="alert"
+                      className="text-xs text-rose-700 dark:text-rose-300"
                     >
-                      End Date
-                    </label>
-                    <input
-                      id="chronicle-chapter-end"
-                      type="text"
-                      value={draft.endDate}
-                      onChange={(e) => updateDraftField('endDate', e.target.value)}
-                      onBlur={() => {
-                        if (dirtyRef.current) void persistChapter(draft);
-                      }}
-                      placeholder="DD/MM/YYYY or YYYY-MM-DD"
-                      className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:border-sky-500"
-                    />
-                  </div>
+                      {dateValidation.rangeError}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -653,7 +801,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 </div>
               </div>
 
-              {/* Read-only Auto-Enriched Save Milestones Card */}
+              {/* Read-only Save Milestones Card */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -666,12 +814,12 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                       scale="eyebrow"
                       className="text-sky-700 dark:text-sky-300"
                     >
-                      Auto-Enriched Save Milestones
+                      Save Milestones
                     </SectionHeading>
                   </div>
                   <span className="font-mono type-meta text-slate-500 dark:text-slate-400">
                     {selectedEnriched.latestSnapshotDate
-                      ? `Cached Snapshot · ${selectedEnriched.latestSnapshotDate}`
+                      ? `Saved Snapshot · ${selectedEnriched.latestSnapshotDate}`
                       : 'No snapshot matched in range'}
                   </span>
                 </div>

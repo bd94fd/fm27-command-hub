@@ -30,6 +30,11 @@ import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
 import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
 import { resetUsageSignalStateForTests } from '../utils/usageSignals';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -100,6 +105,7 @@ function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
 function installInMemoryChronicleDb(
   initialChapters: ChronicleChapter[] = [],
   initialSnapshots: SaveHistoryPoint[] = [],
+  options: { failPut?: () => boolean } = {},
 ): () => void {
   const stores = new Map<string, Map<string, unknown>>([
     [SAVE_CACHE_STORE, new Map()],
@@ -132,7 +138,14 @@ function installInMemoryChronicleDb(
     return req as unknown as IDBRequest<T>;
   }
 
-  function makeStore(name: string) {
+  function makeStore(
+    name: string,
+    tx?: {
+      error: DOMException | null;
+      failed?: boolean;
+      onerror: ((ev: Event) => void) | null;
+    },
+  ) {
     const map = stores.get(name)!;
     return {
       indexNames: { contains: () => true },
@@ -141,6 +154,14 @@ function installInMemoryChronicleDb(
       getAll: () => makeReq(() => [...map.values()].map((v) => structuredClone(v))),
       put: (val: unknown, key?: string) =>
         makeReq(() => {
+          if (options.failPut?.()) {
+            const err = new DOMException('Simulated write failure', 'QuotaExceededError');
+            if (tx) {
+              tx.error = err;
+              tx.failed = true;
+            }
+            throw err;
+          }
           const rec = val as Record<string, unknown>;
           const k = String(key ?? rec.id ?? rec.cacheKey ?? rec.key ?? '');
           map.set(k, structuredClone(val));
@@ -178,12 +199,19 @@ function installInMemoryChronicleDb(
     transaction: () => {
       const tx = {
         error: null as DOMException | null,
+        failed: false,
         oncomplete: null as ((ev: Event) => void) | null,
         onerror: null as ((ev: Event) => void) | null,
         onabort: null as ((ev: Event) => void) | null,
-        objectStore: (n: string) => makeStore(n),
+        objectStore: (n: string) => makeStore(n, tx),
       };
-      setTimeout(() => tx.oncomplete?.({ target: tx } as unknown as Event), 0);
+      setTimeout(() => {
+        if (tx.failed) {
+          tx.onerror?.({ target: tx } as unknown as Event);
+        } else {
+          tx.oncomplete?.({ target: tx } as unknown as Event);
+        }
+      }, 0);
       return tx;
     },
     close: () => {},
@@ -537,5 +565,382 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       resetTelemetryStateForTests();
       resetUsageSignalStateForTests();
     }
+  });
+
+  test('R454: filters snapshots to active club outside Demo Mode and uses plain Football Manager copy', async () => {
+    const otherClubSnap1 = createSaveHistoryPoint({
+      saveName: 'other_1.fm',
+      inGameDate: '01/08/2025',
+      clubName: 'Feyenoord',
+      leaguePosition: 2,
+      balanceNum: 8_000_000,
+      players: [makePlayer({ uid: 2001, name: 'Other Player' })],
+    });
+    const otherClubSnap2 = createSaveHistoryPoint({
+      saveName: 'other_2.fm',
+      inGameDate: '15/01/2026',
+      clubName: 'Feyenoord',
+      leaguePosition: 1,
+      balanceNum: 12_000_000,
+      players: [makePlayer({ uid: 2001, name: 'Other Player' })],
+    });
+    const ajaxSnap1 = createSaveHistoryPoint({
+      saveName: 'ajax_1.fm',
+      inGameDate: '01/08/2026',
+      clubName: 'Ajax',
+      leaguePosition: 5,
+      balanceNum: 10_000_000,
+      players: [makePlayer({ uid: 1001, name: 'Brian Brobbey' })],
+    });
+    const ajaxSnap2 = createSaveHistoryPoint({
+      saveName: 'ajax_2.fm',
+      inGameDate: '18/05/2027',
+      clubName: 'Ajax',
+      leaguePosition: 1,
+      points: 78,
+      balanceNum: 24_000_000,
+      players: [
+        makePlayer({ uid: 1001, name: 'Brian Brobbey' }),
+        makePlayer({ uid: 1002, name: 'Mika Godts', ability: 4.5 }),
+      ],
+    });
+    restoreDb = installInMemoryChronicleDb(
+      [],
+      [otherClubSnap1, otherClubSnap2, ajaxSnap1, ajaxSnap2],
+    );
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r454-club-scope"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/2 saved checkpoints/i));
+    });
+    const emptyText = document.body.textContent ?? '';
+    assert.doesNotMatch(emptyText, /4 saved checkpoints/i);
+    assert.doesNotMatch(emptyText, /cached snapshots/i);
+    assert.doesNotMatch(emptyText, /auto-enrich/i);
+
+    // Default start date should come from Ajax's earliest snapshot (01/08/2026), not Feyenoord's (01/08/2025)
+    fireEvent.click(screen.getByText(/Start First Chapter/i));
+    await waitFor(() => {
+      const startInput = screen.getByLabelText('Start Date') as HTMLInputElement;
+      assert.equal(startInput.value, '01/08/2026');
+    });
+
+    assert.ok(screen.getByRole('heading', { level: 3, name: 'Save Milestones' }));
+    assert.ok(screen.getByText('Saved Snapshot · 18/05/2027'));
+    const editorText = document.body.textContent ?? '';
+    assert.doesNotMatch(editorText, /Auto-Enriched/i);
+    assert.doesNotMatch(editorText, /Cached Snapshot/i);
+  });
+
+  test('R454: flushes unsaved edits before reordering chapters and aborts reorder if persistence fails', async () => {
+    const ch1: ChronicleChapter = {
+      id: 'ch-1',
+      clubScope: 'ajax',
+      title: 'Chapter One',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: 'Initial body',
+      startDate: '01/08/2026',
+      endDate: '31/12/2026',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'ch-2',
+      clubScope: 'ajax',
+      title: 'Chapter Two',
+      kicker: '2027/28',
+      pullQuote: '',
+      body: 'Second body',
+      startDate: '01/01/2027',
+      endDate: '18/05/2027',
+      sortOrder: 1,
+      createdAt: '2027-01-01T10:00:00.000Z',
+      updatedAt: '2027-01-01T10:00:00.000Z',
+    };
+
+    let shouldFailPut = false;
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], [], {
+      failPut: () => shouldFailPut,
+    });
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r454-reorder"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'Chapter One');
+    });
+
+    // Edit title without saving or blurring, then move Chapter One down
+    const titleInput = screen.getByLabelText('Title') as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: 'Chapter One — Edited' } });
+    fireEvent.click(screen.getByRole('button', { name: /Move Chapter One — Edited down/i }));
+
+    await waitFor(async () => {
+      const stored = await listAllChronicleChapters();
+      const sorted = [...stored].sort((a, b) => a.sortOrder - b.sortOrder);
+      assert.deepEqual(
+        sorted.map((c) => c.title),
+        ['Chapter Two', 'Chapter One — Edited'],
+      );
+    });
+    assert.equal(
+      (screen.getByLabelText('Title') as HTMLInputElement).value,
+      'Chapter One — Edited',
+    );
+
+    // Now simulate a storage write failure and verify reorder aborts while keeping dirty draft
+    shouldFailPut = true;
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Chapter One — Unsaved Fail' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Move Chapter One — Unsaved Fail up/i }));
+
+    await waitFor(() => {
+      assert.ok(screen.getByText('Unsaved'));
+    });
+    assert.equal(
+      (screen.getByLabelText('Title') as HTMLInputElement).value,
+      'Chapter One — Unsaved Fail',
+    );
+    const afterFail = (await listAllChronicleChapters()).sort((a, b) => a.sortOrder - b.sortOrder);
+    assert.deepEqual(
+      afterFail.map((c) => c.id),
+      ['ch-2', 'ch-1'],
+    );
+  });
+
+  test('R454: deleting a chapter emits feedback.undo and Undo restores chapter edits and original order', async () => {
+    __resetFeedbackBusForTests();
+    const messages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      messages.push(msg);
+    });
+
+    const ch1: ChronicleChapter = {
+      id: 'ch-undo-1',
+      clubScope: 'ajax',
+      title: 'First Era',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: 'Original notes',
+      startDate: '01/08/2026',
+      endDate: '31/12/2026',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      id: 'ch-undo-2',
+      clubScope: 'ajax',
+      title: 'Second Era',
+      kicker: '2027/28',
+      pullQuote: '',
+      body: 'Second notes',
+      startDate: '01/01/2027',
+      endDate: '18/05/2027',
+      sortOrder: 1,
+      createdAt: '2027-01-01T10:00:00.000Z',
+      updatedAt: '2027-01-01T10:00:00.000Z',
+    };
+
+    restoreDb = installInMemoryChronicleDb([ch1, ch2], []);
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r454-undo"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.equal((screen.getByLabelText('Title') as HTMLInputElement).value, 'First Era');
+      });
+
+      // Make an unsaved edit before deleting
+      fireEvent.change(screen.getByLabelText('Title'), {
+        target: { value: 'First Era — Unsaved' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Delete First Era — Unsaved/i }));
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/1 Chapter/i));
+      });
+
+      const undoMsg = messages.find((m) => m.action?.label === 'Undo');
+      assert.ok(undoMsg?.action, 'Expected feedback.undo action after deleting chapter');
+      assert.match(undoMsg.text, /First Era — Unsaved/);
+
+      await undoMsg.action.run();
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/2 Chapters/i));
+        assert.equal(
+          (screen.getByLabelText('Title') as HTMLInputElement).value,
+          'First Era — Unsaved',
+        );
+      });
+
+      const restored = (await listAllChronicleChapters()).sort((a, b) => a.sortOrder - b.sortOrder);
+      assert.deepEqual(
+        restored.map((c) => ({ id: c.id, title: c.title })),
+        [
+          { id: 'ch-undo-1', title: 'First Era — Unsaved' },
+          { id: 'ch-undo-2', title: 'Second Era' },
+        ],
+      );
+    } finally {
+      unsubscribe();
+      __resetFeedbackBusForTests();
+    }
+  });
+
+  test('R454: validates start and end dates inline with aria-invalid and aria-describedby while allowing blank dates', async () => {
+    const ch: ChronicleChapter = {
+      id: 'ch-date-1',
+      clubScope: 'ajax',
+      title: 'Date Check Era',
+      kicker: '2026/27',
+      pullQuote: '',
+      body: '',
+      startDate: '01/08/2026',
+      endDate: '18/05/2027',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+    restoreDb = installInMemoryChronicleDb([ch], []);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r454-dates"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByLabelText('Start Date'));
+    });
+
+    const startInput = screen.getByLabelText('Start Date') as HTMLInputElement;
+    const endInput = screen.getByLabelText('End Date') as HTMLInputElement;
+
+    // Initially valid
+    assert.equal(startInput.getAttribute('aria-invalid'), null);
+    assert.equal(endInput.getAttribute('aria-invalid'), null);
+
+    // Invalid start date shows error and stays visible on blur
+    fireEvent.change(startInput, { target: { value: 'not-a-date' } });
+    fireEvent.blur(startInput);
+    await waitFor(() => {
+      assert.ok(screen.getByText('Saved'));
+      assert.equal(startInput.getAttribute('aria-invalid'), 'true');
+      assert.equal(startInput.getAttribute('aria-describedby'), 'chronicle-chapter-start-error');
+      assert.ok(screen.getByText(/Use DD\/MM\/YYYY or YYYY-MM-DD/i));
+    });
+    assert.equal(startInput.value, 'not-a-date');
+
+    // Inverted range (start > end) marks both inputs invalid with range error
+    fireEvent.change(startInput, { target: { value: '18/05/2027' } });
+    fireEvent.change(endInput, { target: { value: '01/08/2026' } });
+    await waitFor(() => {
+      assert.equal(startInput.getAttribute('aria-invalid'), 'true');
+      assert.equal(endInput.getAttribute('aria-invalid'), 'true');
+      assert.equal(
+        startInput.getAttribute('aria-describedby'),
+        'chronicle-chapter-date-range-error',
+      );
+      assert.equal(endInput.getAttribute('aria-describedby'), 'chronicle-chapter-date-range-error');
+      assert.ok(screen.getByText(/Start date must be on or before end date/i));
+    });
+
+    // Blank dates remain valid for open-ended ranges
+    fireEvent.change(startInput, { target: { value: '' } });
+    fireEvent.change(endInput, { target: { value: '' } });
+    await waitFor(() => {
+      assert.equal(startInput.getAttribute('aria-invalid'), null);
+      assert.equal(endInput.getAttribute('aria-invalid'), null);
+      assert.equal(startInput.getAttribute('aria-describedby'), null);
+      assert.equal(endInput.getAttribute('aria-describedby'), null);
+    });
+  });
+
+  test('R454: disables HTML and Markdown exports when no chapters or save recap data exist', async () => {
+    restoreDb = installInMemoryChronicleDb([], []);
+    let objectUrlCalls = 0;
+    URL.createObjectURL = () => {
+      objectUrlCalls += 1;
+      return 'blob:unexpected';
+    };
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="--"
+          players={[]}
+          matches={[]}
+          refreshToken="r454-empty-export"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    await waitFor(() => {
+      assert.ok(screen.getByText(/Start First Chapter/i));
+    });
+
+    const htmlBtn = screen.getByRole('button', {
+      name: /Export Chronicle HTML/i,
+    }) as HTMLButtonElement;
+    const mdBtn = screen.getByRole('button', { name: /Export Markdown/i }) as HTMLButtonElement;
+
+    assert.equal(htmlBtn.disabled, true);
+    assert.equal(mdBtn.disabled, true);
+    assert.ok(htmlBtn.title.length > 0);
+    assert.ok(mdBtn.title.length > 0);
+
+    fireEvent.click(htmlBtn);
+    fireEvent.click(mdBtn);
+    assert.equal(objectUrlCalls, 0);
+
+    // Adding a chapter enables both export buttons
+    fireEvent.click(screen.getByText(/Start First Chapter/i));
+    await waitFor(() => {
+      assert.equal(htmlBtn.disabled, false);
+      assert.equal(mdBtn.disabled, false);
+      assert.equal(htmlBtn.title, '');
+      assert.equal(mdBtn.title, '');
+    });
   });
 });
