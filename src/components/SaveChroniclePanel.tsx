@@ -41,6 +41,7 @@ import {
 import { buildSeasonRecapReport, type SeasonRecapLeagueSnapshot } from '../utils/seasonRecapAwards';
 import { downloadTextFile } from '../utils/reportDelivery';
 import { feedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { MISSING_VALUE } from '../utils/formatting';
 import { parseSaveDateMs } from '../utils/saveJourneyTimeline';
 import { SectionHeading } from './ui/SectionHeading';
@@ -291,6 +292,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const filename = buildChronicleExportFilename(clubName, saveDate, 'save-chronicle', 'html');
     const ok = downloadTextFile(filename, html, 'text/html');
     if (ok) {
+      captureEvent('report_exported', { report_kind: 'save_chronicle', format: 'html' });
       feedback.success('Save Chronicle HTML exported.');
     } else {
       feedback.error('Could not export the Save Chronicle HTML in this browser.');
@@ -307,6 +309,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     const filename = buildChronicleExportFilename(clubName, saveDate, 'save-chronicle', 'md');
     const ok = downloadTextFile(filename, markdown, 'text/markdown');
     if (ok) {
+      captureEvent('report_exported', { report_kind: 'save_chronicle', format: 'markdown' });
       feedback.success('Save Chronicle Markdown exported.');
     } else {
       feedback.error('Could not export the Save Chronicle Markdown in this browser.');

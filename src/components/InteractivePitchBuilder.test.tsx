@@ -18,6 +18,8 @@ import { makeComponentSquad } from '../test/componentFixtures';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import type { PersistedCustomSlot } from '../services/fmStorage';
 import { InteractivePitchBuilder } from './InteractivePitchBuilder';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
 interface HarnessStateSnapshot {
   shape: FormationPresetKey;
@@ -347,5 +349,73 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       assert.equal(latest.customSlots.length, 11);
       assert.equal(screen.queryByText(/Cleared 11 custom slots/i), null);
     });
+  });
+
+  test('R440: emits tactics telemetry for slot update, slot swap, Best XI preview, Best XI apply, and slot reset with zero player or club identifiers', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r440_tactics' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+      // 1. Update slot player
+      fireEvent.click(getPitchTileBySlotPrefix(harness.document, 'ST'));
+      const playerSelect = harness.document.getElementById('ip-slot-player') as HTMLSelectElement;
+      fireEvent.change(playerSelect, { target: { value: 'mc-2' } });
+
+      // 2. Swap two slots via Swap mode
+      fireEvent.click(screen.getByRole('button', { name: /Swap/i }));
+      fireEvent.click(getPitchTileBySlotPrefix(harness.document, 'ST'));
+      fireEvent.click(getPitchTileBySlotPrefix(harness.document, 'LW'));
+
+      // 3. Open Setup -> Preview Best XI -> Apply Best XI -> Reset Slots
+      fireEvent.click(screen.getByRole('button', { name: /Setup/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Best XI/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Apply Best XI to Custom' }));
+      fireEvent.click(screen.getByRole('button', { name: /Reset Slots/i }));
+
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'tactics_slots_reset'));
+      });
+
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event === 'tactics_slot_updated' &&
+            e.properties?.has_player_change === true &&
+            e.properties?.has_role_change === false,
+        ),
+      );
+      assert.ok(events.some((e) => e.event === 'tactics_slots_swapped'));
+      assert.ok(events.some((e) => e.event === 'tactics_best_xi_previewed'));
+      assert.ok(
+        events.some(
+          (e) => e.event === 'tactics_best_xi_applied' && e.properties?.filled_slot_count === 11,
+        ),
+      );
+      assert.ok(
+        events.some(
+          (e) => e.event === 'tactics_slots_reset' && e.properties?.cleared_slot_count === 11,
+        ),
+      );
+
+      const serialized = JSON.stringify(events);
+      assert.doesNotMatch(serialized, /mc-2|Wouters|Zelzate|Peeters/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

@@ -21,6 +21,8 @@ import {
   type SaveHistoryPoint,
 } from '../services/saveCache';
 import { SaveSnapshotDiffPanel } from './SaveSnapshotDiffPanel';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
 /**
  * Minimal deterministic in-memory IndexedDB stub supporting the `saveCache.ts`
@@ -316,5 +318,81 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
     assert.equal(baselineSelect.value, older.cacheKey);
     assert.equal(comparisonSelect.value, newer.cacheKey);
+  });
+
+  test('R440: emits AI Journey Briefing auto and manual trigger telemetry on completion and failure with zero PII', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r440_journey' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const [older, newer] = makeComponentSaveHistoryPoints();
+      restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+      render(<SaveSnapshotDiffPanel refreshToken="r440-journey" />);
+
+      // Auto-triggered briefing settles on mount
+      await screen.findByText('Strong promotion push');
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'ai_journey_briefing_completed'));
+      });
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event === 'ai_journey_briefing_requested' &&
+            e.properties?.trigger === 'auto' &&
+            e.properties?.force_refresh === true,
+        ),
+      );
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event === 'ai_journey_briefing_completed' &&
+            e.properties?.trigger === 'auto' &&
+            e.properties?.action_count === 1,
+        ),
+      );
+
+      // Manual refresh triggers manual flag and records safe HTTP 500 failure
+      events.length = 0;
+      harness.fetchStub.reset();
+      harness.fetchStub.respondJson(
+        '/api/fm27/journey-report',
+        { error: 'Internal failure for KVV Zelzate' },
+        { status: 500 },
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Refresh Briefing/i }));
+
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'ai_journey_briefing_failed'));
+      });
+      assert.deepEqual(events, [
+        {
+          event: 'ai_journey_briefing_requested',
+          properties: { trigger: 'manual', force_refresh: true },
+        },
+        {
+          event: 'ai_journey_briefing_failed',
+          properties: { trigger: 'manual', reason: 'server_error', http_status: 500 },
+        },
+      ]);
+
+      const serialized = JSON.stringify(events);
+      assert.doesNotMatch(serialized, /Zelzate|Peeters|De Smet|Internal failure/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

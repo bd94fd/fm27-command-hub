@@ -120,14 +120,13 @@ export function trackOnboardingViewed(options: TrackOnboardingViewedOptions): bo
   if (options.viewportClass !== 'mobile' && options.viewportClass !== 'desktop') return false;
 
   onboardingViewedInSession = true;
-  const properties: Record<string, string> = {
+  captureEvent('onboarding_viewed', {
     surface: options.surface,
     viewport_class: options.viewportClass,
-  };
-  if (options.decodeTarget === 'local' || options.decodeTarget === 'server') {
-    properties.decode_target = options.decodeTarget;
-  }
-  captureEvent('onboarding_viewed', properties);
+    ...(options.decodeTarget === 'local' || options.decodeTarget === 'server'
+      ? { decode_target: options.decodeTarget }
+      : {}),
+  });
   return true;
 }
 

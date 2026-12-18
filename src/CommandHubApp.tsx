@@ -657,6 +657,7 @@ export function CommandHubApp() {
     if (loadingSampleClubRef.current) return;
     loadingSampleClubRef.current = true;
     setIsLoadingSampleClub(true);
+    captureEvent('sample_club_load_started');
     try {
       demoExitRequestIdRef.current += 1;
       persistence.cancelPendingRestore();
@@ -664,6 +665,7 @@ export function CommandHubApp() {
         await import('./data/sampleClubFixture');
       const fixture = await loadSampleClubFixture();
       enterDemoMode(campaignFromSampleClub(fixture));
+      captureEvent('sample_club_loaded', { player_count: fixture.players.length });
       importedScoutingTargetsRef.current = [];
       setImportedScoutingTargets([]);
       resetTransientWorkspaceState();
@@ -674,6 +676,7 @@ export function CommandHubApp() {
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
     } catch (err) {
+      captureEvent('sample_club_load_failed');
       console.warn('Failed to load sample club fixture:', err);
       emitFeedback({
         text: 'Could not load the sample club right now. Please try again.',
@@ -695,6 +698,7 @@ export function CommandHubApp() {
   }, [exitDemoMode, resetTransientWorkspaceState, setTrackedTargets]);
 
   const handleExitDemoForRealImport = useCallback(() => {
+    captureEvent('sample_club_exited', { reason: 'real_import' });
     demoExitRequestIdRef.current += 1;
     persistence.cancelPendingRestore();
     clearDemoModeWorkspace();
@@ -702,6 +706,7 @@ export function CommandHubApp() {
   }, [clearDemoModeWorkspace, persistence]);
 
   const handleExitDemoMode = useCallback(() => {
+    captureEvent('sample_club_exited', { reason: 'manual' });
     const exitId = ++demoExitRequestIdRef.current;
     persistence.pauseAutosave();
     clearDemoModeWorkspace();

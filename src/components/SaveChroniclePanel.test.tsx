@@ -28,6 +28,8 @@ import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
 import { SaveChroniclePanel } from './SaveChroniclePanel';
 import { SeasonRecapAwardsCard } from './SeasonRecapAwardsCard';
 import { REPORT_HINTS, ShareReportModal } from './ShareReportModal';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 
 function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
   return {
@@ -478,5 +480,62 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     await waitFor(() => {
       assert.ok(screen.getByText(/Start First Chapter/i));
     });
+  });
+
+  test('R440: direct HTML and Markdown chronicle exports emit report_exported with report_kind save_chronicle and zero PII', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r440_chronicle' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:chronicle-test';
+    URL.revokeObjectURL = () => {};
+
+    const restoreIdb = installInMemoryChronicleDb([], []);
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="18/05/2027"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r440-export"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Export Chronicle HTML/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Export Markdown/i }));
+
+      assert.deepEqual(events, [
+        { event: 'report_exported', properties: { report_kind: 'save_chronicle', format: 'html' } },
+        {
+          event: 'report_exported',
+          properties: { report_kind: 'save_chronicle', format: 'markdown' },
+        },
+      ]);
+
+      const serialized = JSON.stringify(events);
+      assert.doesNotMatch(serialized, /Ajax|Brobbey/i);
+    } finally {
+      restoreIdb();
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

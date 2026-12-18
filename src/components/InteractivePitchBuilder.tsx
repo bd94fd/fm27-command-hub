@@ -31,6 +31,7 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { ActiveSuspensionRecord, DeepTacticRecord, RecruitmentTarget } from '../types/fmSave';
 import { IN_POSSESSION_ROLES, OUT_OF_POSSESSION_ROLES } from '../utils/fm27RoleMatcher';
+import { captureEvent } from '../utils/telemetry';
 import {
   type BestXiResult,
   buildLineupFromSavedTactic,
@@ -1023,6 +1024,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     setUndoResetDraft(null);
     setUndoSwapDraft(null);
     onChangeCustomSlots(next);
+    captureEvent('tactics_slot_updated', {
+      has_player_change: patch.playerId !== undefined,
+      has_role_change: patch.ipRole !== undefined || patch.oopRole !== undefined,
+    });
     if (effectiveLineupMode === 'best') {
       setLineupMode(savedTacticLineup ? 'save' : 'custom');
     }
@@ -1053,6 +1058,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       summary,
     });
     onChangeCustomSlots(nextSlots);
+    captureEvent('tactics_slots_swapped');
     setSelectedSlotId(targetSlotId);
     setSwapSourceSlotId(null);
     setSwapMode(false);
@@ -1076,6 +1082,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   };
 
   const handlePreviewBestXi = () => {
+    captureEvent('tactics_best_xi_previewed');
     setLineupMode('best');
   };
 
@@ -1089,6 +1096,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     setUndoResetDraft(null);
     setUndoSwapDraft(null);
     onChangeCustomSlots(applied);
+    captureEvent('tactics_best_xi_applied', {
+      filled_slot_count: applied.filter((s) => Boolean(s.playerId)).length,
+    });
     setLineupMode(savedTacticLineup ? 'save' : 'custom');
   };
 
@@ -1105,6 +1115,9 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     });
     setUndoSwapDraft(null);
     onChangeCustomSlots([]);
+    captureEvent('tactics_slots_reset', {
+      cleared_slot_count: customSlots.length,
+    });
   };
 
   const handleUndoResetSlots = () => {
