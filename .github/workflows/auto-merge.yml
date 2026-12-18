@@ -6,6 +6,7 @@ on:
     types: [completed]
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -57,3 +58,4 @@ jobs:
           fi
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+          gh workflow run ci.yml --repo "$REPO" --ref main

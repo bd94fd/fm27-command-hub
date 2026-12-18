@@ -96,8 +96,25 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
   );
 });
 
-test('ci.yml restricts real-save-regression self-hosted runner job to trusted push events', () => {
+test('ci.yml supports workflow_dispatch, scopes concurrency cancellation to PRs, and restricts real-save-regression to main', () => {
   const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /^\s+workflow_dispatch:\s*$/m, 'ci.yml must support workflow_dispatch');
+  assert.match(
+    ci,
+    /^\s+cancel-in-progress:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*\}\}\s*$/m,
+    'ci.yml must scope concurrency cancel-in-progress to pull_request events so main runs queue',
+  );
+
+  const [, roadmapJob = ''] = ci.split(/^  roadmap:\s*$/m);
+  assert.ok(roadmapJob.length > 0, 'ci.yml must define the roadmap job');
+  const roadmapIfMatch = roadmapJob.match(/^\s+if:\s*(.+)$/m);
+  assert.ok(roadmapIfMatch, 'roadmap job must declare an if condition');
+  assert.match(
+    roadmapIfMatch[1],
+    /github\.event_name\s*==\s*'pull_request'/,
+    "roadmap job must remain restricted to github.event_name == 'pull_request'",
+  );
+
   const [, realSaveJob = ''] = ci.split(/^  real-save-regression:\s*$/m);
   assert.ok(realSaveJob.length > 0, 'ci.yml must define the real-save-regression job');
 
@@ -107,8 +124,8 @@ test('ci.yml restricts real-save-regression self-hosted runner job to trusted pu
 
   assert.match(
     condition,
-    /github\.event_name\s*==\s*'push'/,
-    "real-save-regression must require github.event_name == 'push' so untrusted pull requests cannot run on the self-hosted runner",
+    /\(github\.event_name\s*==\s*'push'\s*\|\|\s*\(github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\)\)/,
+    'real-save-regression must only run on push or workflow_dispatch targeting refs/heads/main so untrusted pull requests cannot run on the self-hosted runner',
   );
   assert.match(
     condition,
@@ -127,7 +144,7 @@ test('ci.yml restricts real-save-regression self-hosted runner job to trusted pu
   );
 });
 
-test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs after CI succeeds', () => {
+test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs after CI succeeds and dispatches CI on main', () => {
   const ci = read('.github/workflows/ci.yml');
   assert.match(ci, /^name:\s*CI\s*$/m, 'ci.yml must keep exact workflow name CI');
   assert.match(
@@ -146,6 +163,7 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     /actions\/checkout/,
     'auto-merge.yml must never check out untrusted PR code',
   );
+  assert.match(workflow, /actions:\s*write/, 'auto-merge.yml must declare actions: write');
   assert.match(workflow, /contents:\s*write/, 'auto-merge.yml must declare contents: write');
   assert.match(
     workflow,
@@ -213,10 +231,22 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     /if\s*\[\s*-z\s*"\$PR_NUMBER"\s*\];\s*then[\s\S]*exit 0/,
     'auto-merge.yml must exit 0 cleanly when no matching open non-draft PR is found',
   );
-  assert.match(
-    runBlock,
-    /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --squash --match-head-commit "\$HEAD_SHA"/,
+  const mergeCmd =
+    'gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"';
+  const dispatchCmd = 'gh workflow run ci.yml --repo "$REPO" --ref main';
+  const mergeIndex = runBlock.indexOf(mergeCmd);
+  const dispatchIndex = runBlock.indexOf(dispatchCmd);
+  assert.ok(
+    mergeIndex !== -1,
     'auto-merge.yml must directly squash-merge with --match-head-commit',
+  );
+  assert.ok(
+    dispatchIndex !== -1,
+    'auto-merge.yml must dispatch ci.yml on main after squash-merging',
+  );
+  assert.ok(
+    dispatchIndex > mergeIndex,
+    'auto-merge.yml must dispatch ci.yml only after gh pr merge succeeds',
   );
   assert.doesNotMatch(
     runBlock,
