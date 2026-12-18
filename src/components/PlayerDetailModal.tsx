@@ -805,7 +805,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       }
     >
       {/* Compact-viewport status pills move into scrollable body to keep fixed sheet chrome < 40% */}
-      <div className="desktop-shell:hidden">{statusPillStrip}</div>
+      {isCompactViewport && <div className="desktop-shell:hidden">{statusPillStrip}</div>}
 
       {/* Mobile-only & short-viewport 44px quick action bar */}
       <div className="sm:hidden short-viewport:block rounded-xl border surface-recessed p-3">

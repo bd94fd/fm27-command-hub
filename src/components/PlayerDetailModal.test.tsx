@@ -194,7 +194,7 @@ describe('PlayerDetailModal interactive component tests', () => {
     assert.equal(closeCalls, 1);
   });
 
-  test('R325: renders compact two-row mobile header, 5-column tab strip, Durability badge in sublabel, KpiTile title tooltips, and 44px mobile controls', () => {
+  test('R325/R472: renders compact two-row mobile header, scrollable 5-tab strip, Durability badge in sublabel, KpiTile title tooltips, and 44px mobile controls', () => {
     harness.cleanup();
     harness = createComponentTestHarness({ width: 390, height: 844 });
 
@@ -214,18 +214,22 @@ describe('PlayerDetailModal interactive component tests', () => {
       />,
     );
 
-    // 5-column equal-width mobile tab strip with 44px tab buttons
+    // Horizontally scrollable mobile tab strip with 44px shrink-0 tab buttons (R472)
     const tablist = screen.getByRole('tablist', { name: 'Player profile sections' });
     assert.ok(
-      tablist.className.includes('grid-cols-5'),
-      'Expected mobile tab strip to use grid-cols-5',
+      tablist.className.includes('overflow-x-auto') && tablist.className.includes('flex'),
+      'Expected mobile tab strip to use horizontally scrollable flex layout',
+    );
+    assert.ok(
+      !tablist.className.includes('grid-cols-5'),
+      'Expected mobile tab strip not to force grid-cols-5 clipping',
     );
     const tabs = screen.getAllByRole('tab');
     assert.equal(tabs.length, 5);
     for (const tab of tabs) {
       assert.ok(
-        tab.className.includes('min-h-[44px]'),
-        'Expected each tab to enforce min-h-[44px]',
+        tab.className.includes('min-h-[44px]') && tab.className.includes('shrink-0'),
+        'Expected each tab to enforce min-h-[44px] and shrink-0',
       );
     }
 
