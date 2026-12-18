@@ -42,25 +42,26 @@ import {
   normalizeMatchdayCompanionState,
   type PersistedMatchdayCompanionState,
 } from '../utils/matchdayCompanionState';
-import type { ShortlistFilterPreset } from '../utils/shortlistFilterPresets';
+import { isRecord } from '../utils/storeSchemaGuards';
+import {
+  normalizeShortlistFilterPresets as normalizeShortlistFilterPresetsStore,
+  type ShortlistFilterPreset,
+} from '../utils/shortlistFilterPresetsSchema';
 import type { RecruitmentTarget } from '../types/fmSave';
-import type {
-  AttributeFilterRule,
-  NumericRangeFilter,
-  PlayerAttributeFilterKey,
-  RoleMatchMode,
-} from '../utils/playerFilterPredicates';
-import type {
-  ShortlistFilterKey,
-  ShortlistNumericRangeFilters,
-} from '../utils/shortlistFilterEngine';
-import type { StoredTacticRoleOverrides } from '../utils/fm27TacticRoleInference';
-import type {
-  PersistedColumnMap,
-  SquadColumnId,
-  SquadViewPresetId,
-} from '../utils/squadViewHelpers';
-import type { Fm27BinaryDictionary } from '../utils/fm27BinaryDictionary';
+import {
+  normalizeTacticRoleOverrides as normalizeTacticRoleOverridesStore,
+  type StoredTacticRoleOverrides,
+} from '../utils/tacticRoleOverridesSchema';
+import {
+  normalizeSquadCustomColumns as normalizeSquadCustomColumnsStore,
+  type PersistedColumnMap,
+} from '../utils/squadCustomColumnsSchema';
+import {
+  DEFAULT_FM27_DICTIONARY_BUILD,
+  DICT_MAP_KEYS,
+  normalizeFm27BinaryDictionary as normalizeFm27BinaryDictionaryStore,
+  type Fm27BinaryDictionary,
+} from '../utils/fm27BinaryDictionarySchema';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -193,16 +194,6 @@ export interface CompanionStoresSummary {
   binaryDictionaryMappings: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readCleanString(value: unknown, fallback: string, maxLen: number): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
-}
-
 function normalizeChatHistory(raw: unknown): PersistedChatHistoryPayload | undefined {
   const normalized = normalizeChatHistoryStore(raw);
   return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
@@ -255,88 +246,8 @@ function normalizeMatchdayCompanion(raw: unknown): PersistedMatchdayCompanionSta
   return normalized;
 }
 
-function normalizeShortlistRange(raw: unknown): NumericRangeFilter {
-  if (!isRecord(raw)) return { min: null, max: null };
-  return {
-    min: typeof raw.min === 'number' && Number.isFinite(raw.min) ? raw.min : null,
-    max: typeof raw.max === 'number' && Number.isFinite(raw.max) ? raw.max : null,
-  };
-}
-
-function normalizeShortlistRanges(raw: unknown): ShortlistNumericRangeFilters {
-  const rec = isRecord(raw) ? raw : {};
-  return {
-    age: normalizeShortlistRange(rec.age),
-    wage: normalizeShortlistRange(rec.wage),
-    fee: normalizeShortlistRange(rec.fee),
-    expiryMonths: normalizeShortlistRange(rec.expiryMonths),
-    heightCm: normalizeShortlistRange(rec.heightCm),
-    releaseClause: normalizeShortlistRange(rec.releaseClause),
-  };
-}
-
 function normalizeShortlistFilterPresets(raw: unknown): ShortlistFilterPreset[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const presets: ShortlistFilterPreset[] = [];
-  for (const entry of raw) {
-    if (!isRecord(entry)) continue;
-    const id = readCleanString(entry.id, '', 80);
-    const name = readCleanString(entry.name, '', 80);
-    if (!id || !name) continue;
-    const roleMatchMode: RoleMatchMode = entry.roleMatchMode === 'assigned' ? 'assigned' : 'fit';
-    const roleFitMinPct =
-      typeof entry.roleFitMinPct === 'number' && Number.isFinite(entry.roleFitMinPct)
-        ? Math.max(1, Math.min(100, Math.round(entry.roleFitMinPct)))
-        : 75;
-    const preferredFoot =
-      entry.preferredFoot === 'Left' ||
-      entry.preferredFoot === 'Right' ||
-      entry.preferredFoot === 'Either'
-        ? entry.preferredFoot
-        : 'ALL';
-    const nationality = readCleanString(entry.nationality, '', 60);
-    const hasReleaseClause = entry.hasReleaseClause === true;
-    const attributeRules: AttributeFilterRule[] = [];
-    if (Array.isArray(entry.attributeRules)) {
-      for (let i = 0; i < entry.attributeRules.length && attributeRules.length < 30; i += 1) {
-        const rule = entry.attributeRules[i];
-        if (!isRecord(rule)) continue;
-        if (typeof rule.key !== 'string' || !rule.key.startsWith('attr_')) continue;
-        attributeRules.push({
-          id: readCleanString(rule.id, `preset-attr-${i}`, 64),
-          key: rule.key as PlayerAttributeFilterKey,
-          min: typeof rule.min === 'number' && Number.isFinite(rule.min) ? rule.min : null,
-          max: typeof rule.max === 'number' && Number.isFinite(rule.max) ? rule.max : null,
-        });
-      }
-    }
-    presets.push({
-      id,
-      name,
-      tierFilter:
-        typeof entry.tierFilter === 'string' && entry.tierFilter.trim()
-          ? (entry.tierFilter.trim() as ShortlistFilterKey)
-          : undefined,
-      posFilter:
-        typeof entry.posFilter === 'string' && entry.posFilter.trim()
-          ? entry.posFilter.trim()
-          : undefined,
-      ranges: normalizeShortlistRanges(entry.ranges),
-      preferredFoot,
-      nationality,
-      hasReleaseClause,
-      ipRole: readCleanString(entry.ipRole, 'ALL', 80),
-      oopRole: readCleanString(entry.oopRole, 'ALL', 80),
-      roleMatchMode,
-      roleFitMinPct,
-      attributeRules,
-      createdAt:
-        typeof entry.createdAt === 'string' && entry.createdAt.trim()
-          ? entry.createdAt.trim().slice(0, 40)
-          : new Date(0).toISOString(),
-    });
-    if (presets.length >= 50) break;
-  }
+  const presets = normalizeShortlistFilterPresetsStore(raw, new Date(0).toISOString());
   return presets.length > 0 ? presets : undefined;
 }
 
@@ -354,94 +265,27 @@ function normalizeMentoringPlan(raw: unknown): StoredMentoringPlan | undefined {
   return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
 }
 
-const SQUAD_PRESET_IDS = new Set([
-  'overview',
-  'durability',
-  'stats',
-  'physical',
-  'attributes',
-  'contracts',
-]);
-
-const DICT_MAP_KEYS = [
-  'roleMappings',
-  'teamInstructionMappings',
-  'styleCodeMappings',
-  'playerInstructionMappings',
-  'governanceOffsetRules',
-] as const;
-
 function normalizeTacticRoleOverrides(raw: unknown): StoredTacticRoleOverrides | undefined {
-  if (!isRecord(raw)) return undefined;
-  const bySlot: StoredTacticRoleOverrides['bySlot'] = {};
-  if (isRecord(raw.bySlot)) {
-    for (const [k, v] of Object.entries(raw.bySlot)) {
-      if (!k.trim() || !isRecord(v)) continue;
-      const ipRole = readCleanString(v.ipRole, '', 80);
-      const oopRole = readCleanString(v.oopRole, '', 80);
-      if (ipRole || oopRole) {
-        bySlot[k] = { ...(ipRole ? { ipRole } : {}), ...(oopRole ? { oopRole } : {}) };
-      }
-    }
-  }
-  const byFingerprint: StoredTacticRoleOverrides['byFingerprint'] = {};
-  if (isRecord(raw.byFingerprint)) {
-    for (const [k, v] of Object.entries(raw.byFingerprint)) {
-      const role = k.trim() ? readCleanString(v, '', 80) : '';
-      if (role) byFingerprint[k] = role;
-    }
-  }
-  return Object.keys(bySlot).length || Object.keys(byFingerprint).length
-    ? { bySlot, byFingerprint }
+  const normalized = normalizeTacticRoleOverridesStore(raw);
+  return Object.keys(normalized.bySlot).length > 0 ||
+    Object.keys(normalized.byFingerprint).length > 0
+    ? normalized
     : undefined;
 }
 
 function normalizeSquadCustomColumns(raw: unknown): PersistedColumnMap | undefined {
-  if (!isRecord(raw)) return undefined;
-  const out: PersistedColumnMap = {};
-  for (const [k, list] of Object.entries(raw)) {
-    if (!SQUAD_PRESET_IDS.has(k) || !Array.isArray(list)) continue;
-    const valid = list.filter(
-      (id): id is SquadColumnId =>
-        typeof id === 'string' && id.trim().length > 0 && id.length <= 32,
-    );
-    if (valid.length) out[k as SquadViewPresetId] = valid;
-  }
-  return Object.keys(out).length ? out : undefined;
+  const normalized = normalizeSquadCustomColumnsStore(raw);
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
 function normalizeBinaryDictionary(raw: unknown): Fm27BinaryDictionary | undefined {
   if (!isRecord(raw)) return undefined;
-  const maps: Record<string, Record<string, unknown>> = {};
-  let total = 0;
-  for (const key of DICT_MAP_KEYS) {
-    const clean: Record<string, unknown> = {};
-    const src = raw[key];
-    if (isRecord(src)) {
-      for (const [k, v] of Object.entries(src)) {
-        if (k.trim() && isRecord(v)) clean[k] = v;
-      }
-    }
-    maps[key] = clean;
-    total += Object.keys(clean).length;
-  }
-  if (!total) return undefined;
-  return {
-    schemaVersion:
-      typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion)
-        ? raw.schemaVersion
-        : 1,
-    fmBuild: readCleanString(raw.fmBuild, '27.2.1', 40),
-    updatedAtIso: readCleanString(raw.updatedAtIso, new Date(0).toISOString(), 40),
-    roleMappings: maps.roleMappings as Fm27BinaryDictionary['roleMappings'],
-    teamInstructionMappings:
-      maps.teamInstructionMappings as Fm27BinaryDictionary['teamInstructionMappings'],
-    styleCodeMappings: maps.styleCodeMappings as Fm27BinaryDictionary['styleCodeMappings'],
-    playerInstructionMappings:
-      maps.playerInstructionMappings as Fm27BinaryDictionary['playerInstructionMappings'],
-    governanceOffsetRules:
-      maps.governanceOffsetRules as Fm27BinaryDictionary['governanceOffsetRules'],
-  };
+  const normalized = normalizeFm27BinaryDictionaryStore(raw, {
+    fallbackFmBuild: DEFAULT_FM27_DICTIONARY_BUILD,
+    fallbackUpdatedAtIso: new Date(0).toISOString(),
+  });
+  const total = DICT_MAP_KEYS.reduce((sum, key) => sum + Object.keys(normalized[key]).length, 0);
+  return total > 0 ? normalized : undefined;
 }
 
 /**

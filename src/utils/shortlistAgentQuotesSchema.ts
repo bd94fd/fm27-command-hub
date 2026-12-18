@@ -8,6 +8,8 @@
  * backups (`companionStores.ts`) without pulling analysis engines into backup chunks.
  */
 
+import { isRecord } from './storeSchemaGuards';
+
 export const SHORTLIST_AGENT_QUOTES_KEY = 'fm27_shortlist_agent_quotes_v1';
 export const MAX_AGENT_QUOTE_NOTES_LENGTH = 180;
 export const MAX_AGENT_QUOTE_UPDATED_AT_LENGTH = 24;
@@ -48,10 +50,6 @@ const VALID_DISMISS_REASON = new Set<AgentQuoteDismissReason>([
   'signed_elsewhere',
   'other',
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function parseOptionalNonNegInt(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {

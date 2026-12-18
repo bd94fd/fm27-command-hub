@@ -22,11 +22,24 @@ import { SHORTLIST_AGENT_QUOTES_KEY } from '../utils/shortlistAgentQuotes.ts';
 import { DNA_STORAGE_KEY } from '../utils/clubDnaEngine.ts';
 import { FM27_PROGRESSION_ARCHIVE_KEY } from '../utils/progressionDiff.ts';
 import { FM27_MATCHDAY_COMPANION_KEY } from '../utils/matchdayCompanionState.ts';
-import { SHORTLIST_FILTER_PRESETS_STORAGE_KEY } from '../utils/shortlistFilterPresets.ts';
+import {
+  SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
+  loadShortlistFilterPresets,
+} from '../utils/shortlistFilterPresets.ts';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from './fmStorage.ts';
 import { MENTORING_PLAN_STORAGE_KEY } from './mentoringPlan.ts';
-import { TACTIC_ROLE_OVERRIDES_STORAGE_KEY } from '../utils/fm27TacticRoleInference.ts';
-import { COLUMN_PREFS_STORAGE_KEY } from '../utils/squadViewHelpers.ts';
+import {
+  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
+  loadTacticRoleOverrides,
+} from '../utils/fm27TacticRoleInference.ts';
+import {
+  COLUMN_PREFS_STORAGE_KEY,
+  SQUAD_COLUMNS,
+  SQUAD_COLUMN_IDS,
+  SQUAD_VIEW_PRESETS,
+  SQUAD_VIEW_PRESET_IDS,
+  loadPersistedSquadColumns,
+} from '../utils/squadViewHelpers.ts';
 import {
   FM27_DICTIONARY_STORAGE_KEY,
   createSeedFm27BinaryDictionary,
@@ -966,4 +979,124 @@ test('R426: normalizeCompanionStoresBackup sanitizes malformed tacticRoleOverrid
     }).binaryDictionary,
     undefined,
   );
+});
+
+test('R459: SQUAD_COLUMN_IDS and SQUAD_VIEW_PRESET_IDS stay in exact parity with squadViewHelpers', () => {
+  assert.deepEqual([...SQUAD_COLUMN_IDS], Object.keys(SQUAD_COLUMNS));
+  assert.deepEqual(
+    [...SQUAD_VIEW_PRESET_IDS],
+    SQUAD_VIEW_PRESETS.map((preset) => preset.id),
+  );
+});
+
+test('R459: live loaders and normalizeCompanionStoresBackup produce identical output for all four extracted stores', () => {
+  const longText = 'x'.repeat(120);
+  const rawShortlistPresets = [
+    ...Array.from({ length: 55 }, (_, idx) => ({
+      id: idx === 0 ? `  ${longText}  ` : `preset-${idx}`,
+      name: idx === 0 ? `  ${longText}  ` : `Preset ${idx}`,
+      tierFilter: idx === 0 ? '  PRIORITY  ' : '   ',
+      posFilter: idx === 0 ? '  DM  ' : '',
+      ranges: {
+        age: { min: 18, max: Number.NaN },
+        wage: { min: 'bad', max: 25000 },
+        heightCm: { min: 180, max: 198 },
+      },
+      preferredFoot: idx === 0 ? 'Left' : 'INVALID',
+      nationality: idx === 0 ? `  ${'France'.repeat(15)}  ` : 42,
+      hasReleaseClause: idx === 0,
+      ipRole: idx === 0 ? `  ${longText}  ` : '   ',
+      oopRole: idx === 0 ? '  Holding Midfielder  ' : null,
+      roleMatchMode: idx === 0 ? 'assigned' : 'unknown',
+      roleFitMinPct: idx === 0 ? 150 : -5,
+      attributeRules: Array.from({ length: 35 }, (__, ruleIdx) => ({
+        id: ruleIdx === 0 ? `  ${longText}  ` : '',
+        key: ruleIdx === 1 ? 'invalid_key' : 'attr_passing',
+        min: 12,
+        max: Number.POSITIVE_INFINITY,
+      })),
+      createdAt: '2027-02-14T12:00:00.000Z',
+    })),
+    { id: '   ', name: 'Dropped' },
+    null,
+  ];
+
+  const rawSquadColumns = {
+    overview: ['pos', 'not_a_real_column', '', 123, 'rating'],
+    unknownPreset: ['pos', 'age'],
+    stats: ['fakeCol'],
+    contracts: ['wage', 'expiry'],
+  };
+
+  const rawTacticRoleOverrides = {
+    bySlot: {
+      '': { ipRole: 'Ignored' },
+      'bad-val': null,
+      'empty-val': { ipRole: '   ', oopRole: '' },
+      'tactic#0::1': { ipRole: `  ${longText}  `, oopRole: 42 },
+      'tactic#0::2': { oopRole: '  Holding Midfielder  ' },
+    },
+    byFingerprint: {
+      '': 'Ignored',
+      'DR::ip::fp1': `  ${longText}  `,
+      'DR::oop::fp2': '   ',
+      'MC::ip::fp3': 99,
+    },
+  };
+
+  const rawBinaryDictionary = {
+    schemaVersion: 1,
+    fmBuild: '  27.3.0  ',
+    updatedAtIso: '  2027-03-01T09:00:00.000Z  ',
+    roleMappings: {
+      '': { key: 'bad' },
+      invalid: 'not-object',
+      'MC::ip::r:1': { key: 'MC::ip::r:1', roleName: 'Box-to-Box Midfielder' },
+    },
+    teamInstructionMappings: 'bad',
+    styleCodeMappings: {
+      '1': { styleCode: 1, styleName: 'Gegenpress' },
+      badArr: [],
+    },
+  };
+
+  const storage = createMemoryStorage({
+    [SHORTLIST_FILTER_PRESETS_STORAGE_KEY]: JSON.stringify(rawShortlistPresets),
+    [COLUMN_PREFS_STORAGE_KEY]: JSON.stringify(rawSquadColumns),
+    [TACTIC_ROLE_OVERRIDES_STORAGE_KEY]: JSON.stringify(rawTacticRoleOverrides),
+    [FM27_DICTIONARY_STORAGE_KEY]: JSON.stringify(rawBinaryDictionary),
+  });
+
+  const backup = normalizeCompanionStoresBackup({
+    shortlistFilterPresets: rawShortlistPresets,
+    squadCustomColumns: rawSquadColumns,
+    tacticRoleOverrides: rawTacticRoleOverrides,
+    binaryDictionary: rawBinaryDictionary,
+  });
+
+  const liveShortlistPresets = loadShortlistFilterPresets(storage);
+  assert.deepEqual(backup.shortlistFilterPresets, liveShortlistPresets);
+  assert.equal(liveShortlistPresets.length, 50);
+  assert.equal(liveShortlistPresets[0].id.length, 80);
+  assert.equal(liveShortlistPresets[0].name.length, 80);
+  assert.equal(liveShortlistPresets[0].attributeRules.length, 30);
+
+  const liveSquadColumns = loadPersistedSquadColumns(storage);
+  assert.deepEqual(backup.squadCustomColumns, liveSquadColumns);
+  assert.deepEqual(liveSquadColumns, {
+    overview: ['pos', 'rating'],
+    contracts: ['wage', 'expiry'],
+  });
+
+  const liveOverrides = loadTacticRoleOverrides(storage);
+  assert.deepEqual(backup.tacticRoleOverrides, liveOverrides);
+  assert.equal(liveOverrides.bySlot['tactic#0::1']?.ipRole?.length, 80);
+  assert.equal(liveOverrides.byFingerprint['DR::ip::fp1']?.length, 80);
+
+  const liveDict = loadFm27BinaryDictionary(storage);
+  assert.deepEqual(backup.binaryDictionary, liveDict);
+  assert.equal(liveDict.fmBuild, '27.3.0');
+  assert.equal(liveDict.updatedAtIso, '2027-03-01T09:00:00.000Z');
+  assert.deepEqual(Object.keys(liveDict.roleMappings), ['MC::ip::r:1']);
+  assert.deepEqual(Object.keys(liveDict.styleCodeMappings), ['1']);
 });

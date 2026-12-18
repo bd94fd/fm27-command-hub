@@ -9,6 +9,7 @@
  */
 
 import { parseFmDate } from './fmDate';
+import { isRecord } from './storeSchemaGuards';
 
 export const FM27_PROGRESSION_ARCHIVE_KEY = 'fm27_command_hub_progression_archive_v1';
 export const MAX_PROGRESSION_SNAPSHOTS = 120;
@@ -60,10 +61,6 @@ export interface ProgressionSnapshot {
 }
 
 const VALID_VALUE_STATES = new Set<ShortlistTargetValueState>(['ok', 'capped', 'unset', 'zero']);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function parseNullableFiniteNumber(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
