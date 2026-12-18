@@ -306,6 +306,76 @@ describe('telemetry', () => {
     assert.ok(capturedOptions.before_send(cleanEvent));
   });
 
+  test('R453: PostHog before_send scrubs $referrer and drops events on ?share= links, and captureException never queues or sends in ?share= mode', async () => {
+    let capturedPostHogOptions: PostHogInitOptions | undefined;
+    const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    const mockLocation = { pathname: '/hub', search: '?share=readonly_token_123' };
+
+    Object.defineProperty(globalThis, 'window', {
+      value: { location: mockLocation },
+      configurable: true,
+      writable: true,
+    });
+
+    // Pre-init crash during ?share= mode must NOT be queued for later flush
+    captureException(new Error('pre-init share crash'), { scope: 'SharedView' });
+
+    const result = await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_share_guard_key',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: (_key, options) => {
+            capturedPostHogOptions = options;
+          },
+        }),
+      },
+    );
+
+    assert.deepEqual(result, { sentry: true, posthog: true });
+    assert.ok(capturedPostHogOptions?.before_send);
+
+    // Post-init crash during ?share= mode must NOT be sent
+    captureException(new Error('post-init share crash'), { scope: 'SharedView' });
+    assert.equal(sentryCalls.length, 0);
+
+    // PostHog before_send must drop events while ?share= is active
+    const shareEvent = {
+      event: 'section_viewed',
+      properties: {
+        section: 'squad',
+        $current_url: 'https://hub.example.com/?share=readonly_token_123#top',
+        $referrer:
+          'https://mail.example.com/Users/bob/career.fm/?share=readonly_token_123&token=abc#ref',
+      },
+    };
+    assert.equal(capturedPostHogOptions.before_send(shareEvent), null);
+
+    // Leaving ?share= mode -> PostHog before_send allows events and strips query/hash from both $current_url and $referrer
+    mockLocation.search = '';
+    const scrubbed = capturedPostHogOptions.before_send(shareEvent);
+    assert.ok(scrubbed);
+    assert.equal(scrubbed.properties?.$current_url, 'https://hub.example.com/');
+    const scrubbedReferrer = String(scrubbed.properties?.$referrer ?? '');
+    assert.doesNotMatch(scrubbedReferrer, /\?share=/);
+    assert.doesNotMatch(scrubbedReferrer, /#ref/);
+    assert.doesNotMatch(scrubbedReferrer, /\/Users\/bob/);
+    assert.doesNotMatch(scrubbedReferrer, /career\.fm/);
+    assert.equal(scrubbedReferrer, 'https://mail.example.com/<user>/<save-file>/');
+
+    // Leaving ?share= mode -> captureException works normally (and still never flushed the earlier share crash)
+    captureException(new Error('normal hub crash'), { scope: 'Squad' });
+    assert.equal(sentryCalls.length, 1);
+  });
+
   test('initTelemetry skips Sentry loading and initialization when usage signals are disabled or DNT/GPC is active', async () => {
     let sentryLoads = 0;
     let sentryInitCalls = 0;

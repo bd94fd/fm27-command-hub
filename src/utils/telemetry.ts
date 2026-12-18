@@ -17,6 +17,7 @@ import {
   type UsageSection,
   type UsageTransport,
 } from '../types/usageSignals';
+import { parseShareToken } from '../hooks/useShareSummary';
 import {
   normalizeErrorDetails,
   redactSensitiveText,
@@ -525,24 +526,34 @@ function clearQueuedExceptions(): void {
   queuedExceptions = [];
 }
 
+function isShareLinkSession(): boolean {
+  return typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
+}
+
 function filterSentryEventByPrivacy<T>(event: T): T | null {
-  return isUsageSignalsEnabled() ? event : null;
+  return isUsageSignalsEnabled() && !isShareLinkSession() ? event : null;
 }
 
 function filterPostHogEventForPrivacy<T extends PostHogEventLike>(event: T): T | null {
-  if (!isUsageSignalsEnabled()) return null;
-  if (!event || typeof event !== 'object') return event;
-  const props = event.properties;
-  if (props && typeof props === 'object' && typeof props.$current_url === 'string') {
+  try {
+    if (!isUsageSignalsEnabled() || isShareLinkSession()) return null;
+    if (!event || typeof event !== 'object') return event;
+    const props = event.properties;
+    if (!props || typeof props !== 'object') return event;
+    const hasCurrentUrl = typeof props.$current_url === 'string';
+    const hasReferrer = typeof props.$referrer === 'string';
+    if (!hasCurrentUrl && !hasReferrer) return event;
     return {
       ...event,
       properties: {
         ...props,
-        $current_url: sanitizeErrorPath(props.$current_url, 300, ''),
+        ...(hasCurrentUrl ? { $current_url: sanitizeErrorPath(props.$current_url, 300, '') } : {}),
+        ...(hasReferrer ? { $referrer: sanitizeErrorPath(props.$referrer, 300, '') } : {}),
       },
     };
+  } catch {
+    return null;
   }
-  return event;
 }
 
 function buildSanitizedSentryPayload(
@@ -679,7 +690,7 @@ export function installUsageSignalTelemetryBridge(): () => void {
  * items immediately on opt-out or when Sentry is unconfigured.
  */
 export function captureException(error: unknown, context?: CaptureExceptionContext): void {
-  if (!isUsageSignalsEnabled()) return;
+  if (!isUsageSignalsEnabled() || isShareLinkSession()) return;
   if (!sentryInitialized) {
     if (sentryUnavailable) return;
     ensurePreferenceSubscription();

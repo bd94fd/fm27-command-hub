@@ -189,12 +189,13 @@ describe('AppErrorBoundary Sentry capture', () => {
     assert.equal(fetchUrls.length, 0);
     assert.equal(getLastErrorReport()?.scope, 'Squad Analytics');
 
-    // Share-link mode -> no /api/fm27/client-error POST even when usage signals are on
+    // Share-link mode -> no Sentry call and no /api/fm27/client-error POST even when usage signals are on
     clearLastErrorReport();
     setUsageSignalsEnabled(true);
     mockLocation.search = '?share=token123';
     boundary.componentDidCatch(new Error('share link crash'), { componentStack: '\n  at Share' });
     await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(sentryCalls.length, 0);
     assert.equal(fetchUrls.length, 0);
     assert.equal(getLastErrorReport()?.scope, 'Squad Analytics');
 
@@ -204,7 +205,7 @@ describe('AppErrorBoundary Sentry capture', () => {
       boundary.componentDidCatch(new Error('throwing sentry'), { componentStack: '\n  at Squad' }),
     );
     await new Promise((resolve) => setTimeout(resolve, 25));
-    assert.equal(sentryCalls.length, 2);
+    assert.equal(sentryCalls.length, 1);
     assert.equal(fetchUrls.length, 1);
     assert.match(fetchUrls[0], /\/api\/fm27\/client-error$/);
   });
