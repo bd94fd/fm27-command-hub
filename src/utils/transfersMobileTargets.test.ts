@@ -74,7 +74,7 @@ test('R473: PlayerFilterControls raises filter inputs, selects, and buttons to 4
 test('R473: ContractExpiryCentre player-name buttons enforce 44px mobile min-width alongside min-h-11', () => {
   assert.match(
     contractExpiryCentreSource,
-    /min-h-11 min-w-\[44px\] desktop-shell:min-h-7 desktop-shell:min-w-0/,
+    /min-h-11 desktop-shell:min-h-7 min-w-\[44px\] desktop-shell:min-w-0/,
   );
 });
 
