@@ -611,20 +611,50 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     if (files.length === 0 || !onImportScoutingTargets || isImportingScouting) return;
     setIsImportingScouting(true);
     try {
-      const {
-        parseFmStructuredExport,
-        mapParsedPlayersToRecruitmentTargets,
-        mergeRecruitmentTargetsByName,
-      } = await import('../../utils/fmFileImporter');
+      const [
+        {
+          parseFmStructuredExport,
+          mapParsedPlayersToRecruitmentTargets,
+          mergeRecruitmentTargetsByName,
+        },
+        { trackImportStarted },
+        { trackFeatureOpen },
+        { captureEvent },
+        { resolveSquadViewFileFormat, trackSquadViewImported },
+      ] = await Promise.all([
+        import('../../utils/fmFileImporter'),
+        import('../../utils/activationFunnel'),
+        import('../../utils/usageSignals'),
+        import('../../utils/telemetry'),
+        import('../../utils/returnSignals'),
+      ]);
       let mergedTargets: RecruitmentTarget[] = [];
       const failedFiles: Array<{ name: string; reason: string }> = [];
+      const parsedFileSummaries: Array<{
+        fileFormat: ReturnType<typeof resolveSquadViewFileFormat>;
+        playerCount: number;
+        attributeCoverageCount: number;
+        hasWages: boolean;
+      }> = [];
       for (const file of files) {
+        const fileFormat = resolveSquadViewFileFormat(file.name);
+        trackImportStarted({
+          fileKind: 'squad_view',
+          entryPoint: 'file_ingest',
+          isRetry: false,
+        });
         try {
           const text = await file.text();
           const parsed = parseFmStructuredExport(text, file.name);
           if (parsed.parsedPlayers.length === 0) {
+            const failureReason =
+              parsed.validation.status === 'missing_columns' ? 'missing_columns' : 'no_player_rows';
+            captureEvent('squad_view_import_failed', {
+              file_format: fileFormat,
+              failure_reason: failureReason,
+            });
             const reason =
-              parsed.validation.status === 'missing_columns'
+              failureReason === 'missing_columns'
                 ? 'missing required columns'
                 : 'no player rows found';
             failedFiles.push({ name: file.name, reason });
@@ -633,8 +663,18 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           const mapped = mapParsedPlayersToRecruitmentTargets(parsed.parsedPlayers, {
             referenceDate: parsed.detectedDate,
           });
+          parsedFileSummaries.push({
+            fileFormat,
+            playerCount: mapped.length,
+            attributeCoverageCount: parsed.attributeCoverageCount,
+            hasWages: parsed.hasWagesSynced,
+          });
           mergedTargets = mergeRecruitmentTargetsByName(mergedTargets, mapped);
         } catch {
+          captureEvent('squad_view_import_failed', {
+            file_format: fileFormat,
+            failure_reason: 'parse_error',
+          });
           failedFiles.push({ name: file.name, reason: 'could not be read' });
         }
       }
@@ -655,6 +695,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         importResult === false ||
         (typeof importResult === 'object' && importResult !== null && !importResult.ok);
       if (persistFailed) {
+        for (const summary of parsedFileSummaries) {
+          captureEvent('squad_view_import_failed', {
+            file_format: summary.fileFormat,
+            failure_reason: 'storage_quota',
+          });
+        }
         emitStorageQuotaWarning({
           storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
           featureLabel: 'Imported scouting targets',
@@ -664,6 +710,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               : undefined,
         });
         return;
+      }
+      trackFeatureOpen('squad_view_import');
+      for (const summary of parsedFileSummaries) {
+        trackSquadViewImported({
+          fileFormat: summary.fileFormat,
+          playerCount: summary.playerCount,
+          attributeCoverageCount: summary.attributeCoverageCount,
+          hasWages: summary.hasWages,
+          fromDemo: isDemoMode,
+          destination: 'recruitment_shortlist',
+        });
       }
       const label = mergedTargets.length === 1 ? '1 target' : `${mergedTargets.length} targets`;
       const suffix = failedFiles.length > 0 ? ` Skipped: ${formatFailures()}.` : '';

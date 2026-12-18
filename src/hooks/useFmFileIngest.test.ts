@@ -7,9 +7,13 @@ import {
   resolveFailedFmImportFallbackModes,
   useFmFileIngest,
   type FailedFmImportState,
+  type FailedNonFmImportState,
   type FmFileIngestOptions,
 } from './useFmFileIngest.ts';
-import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog.ts';
+import {
+  findProhibitedPlayerCopyTerms,
+  SAVE_IMPORT_ERROR_COPY,
+} from '../utils/playerCopyCatalog.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -1290,6 +1294,9 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
       player_count: 2,
       attribute_coverage_count: 4,
       has_wages: true,
+      is_repeat_sync: false,
+      from_demo: false,
+      destination: 'managed_squad',
     });
     assert.equal(importedEvents[1].properties?.has_wages, false);
 
@@ -2373,6 +2380,275 @@ test('R439: fm_save_imported emits is_repeat_sync, is_cache_hit, and from_demo a
     await secondIngest([makeFile('zelzate_share.fm')]);
     assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_imported').length, 2);
     assert.equal(store.get(RETURN_SIGNAL_STORAGE_KEY), undefined);
+  } finally {
+    resetReturnSignalsStateForTests();
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
+});
+
+test('R495: local fallback decode reports phone transport, resolved reason, cancelled_by_user, isolated analyst errors, and shortlist quota/non-FM recovery state', async () => {
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+  const store = new Map<string, string>();
+  const storage: UsageStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+    removeItem: (key) => {
+      store.delete(key);
+    },
+  };
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage,
+    configurable: true,
+    writable: true,
+  });
+  Reflect.deleteProperty(globalThis, 'window');
+  Object.defineProperty(globalThis, 'navigator', {
+    value: {},
+    configurable: true,
+    writable: true,
+  });
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  resetReturnSignalsStateForTests();
+  setUsageSignalsEnabled(true, storage);
+
+  const posthogEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  await initTelemetry(
+    { posthogKey: 'phc_r495_ingest_key' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          posthogEvents.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  const { createUploadController } = await import('../services/fmSaveReader.ts');
+
+  const syntheticDecodedPayload = {
+    meta: {
+      game: 'FM27',
+      build: '27.2.0',
+      knownBuild: true,
+      saveName: 'fallback_ok.fm',
+      clubUid: 4165,
+      clubName: 'KVV Zelzate',
+      managerName: 'Coach Test',
+      balance: 200_000,
+      gameDateDmy: '18/12/2026',
+      gameDateIso: '2026-12-18',
+      fmsaveVersion: '0.18.6',
+      fastSync: false,
+    },
+    players: [{ uid: 1, name: 'Alex Mercer', position: 'ST (C)', attributes: { finishing: 15 } }],
+    playedMatches: [],
+    upcomingFixtures: [],
+    tactics: [],
+    activeInjuries: [],
+    mentoring: [],
+    warnings: [],
+    extractionWarnings: [],
+  } as unknown as DecodedFmSavePayload;
+
+  try {
+    // 1. Server -> local browser_worker fallback success reports transport: 'phone'
+    takeQueuedUsageSignals();
+    const captured1 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const rollbacks: string[] = [];
+    const failedFm: Array<FailedFmImportState | null> = [];
+    const ingestFallbackOk = useFmFileIngest(
+      makeOptions(captured1, {
+        decodeTarget: 'server',
+        messageInput: '',
+        onApplyDecodedFmSave: async () =>
+          ({
+            analystPromptContext: 'ctx',
+          }) as unknown as Awaited<
+            ReturnType<NonNullable<FmFileIngestOptions['onApplyDecodedFmSave']>>
+          >,
+        onRollbackInterimSave: (reason) => {
+          rollbacks.push(reason ?? 'unknown');
+        },
+        setFailedFmImport: (value) => {
+          failedFm.push(typeof value === 'function' ? null : value);
+        },
+        // 2. Post-import dispatchToAnalyst failure is isolated from decode catch block
+        dispatchToAnalyst: async () => {
+          throw new Error('Analyst network timeout');
+        },
+        deps: {
+          fmSaveReader: {
+            decodeFmSaveFile: async (_file, onProgress) => {
+              onProgress?.({
+                stage: 'parse',
+                step: 'Reading squad',
+                progressPct: 50,
+                label: 'Fallback on device',
+                transport: 'browser_worker',
+              });
+              return syntheticDecodedPayload;
+            },
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            warmBrowserDecoder: () => {},
+            prevalidateFmSaveFile: async () => {},
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => null,
+          },
+          fm27BuildMemory: {
+            recordFm27BuildRun: () => null,
+          },
+        },
+      }),
+    );
+
+    await ingestFallbackOk([makeFile('fallback_ok.fm')]);
+    const imported = posthogEvents.filter((e) => e.event === 'fm_save_imported');
+    assert.equal(imported.length, 1);
+    assert.equal(imported[0].properties?.transport, 'phone');
+    const saveFeatureSignal = takeQueuedUsageSignals().find((s) => s.feature === 'save_import');
+    assert.equal(saveFeatureSignal?.transport, 'phone');
+    // dispatchToAnalyst threw, yet fm_save_import_failed was NOT emitted and save was NOT rolled back
+    assert.equal(posthogEvents.filter((e) => e.event === 'fm_save_import_failed').length, 0);
+    assert.equal(rollbacks.length, 0);
+    assert.equal(failedFm.filter(Boolean).length, 0);
+
+    // 3. Server -> local browser_worker fallback failure emits transport: 'phone' + resolved.code
+    const captured2 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingestFallbackFail = useFmFileIngest(
+      makeOptions(captured2, {
+        decodeTarget: 'server',
+        deps: {
+          fmSaveReader: {
+            decodeFmSaveFile: async (_file, onProgress) => {
+              onProgress?.({
+                stage: 'parse',
+                step: 'Reading squad',
+                progressPct: 25,
+                label: 'Fallback on device',
+                transport: 'browser_worker',
+              });
+              throw new Error('RangeError: out of memory allocating buffer');
+            },
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            warmBrowserDecoder: () => {},
+            prevalidateFmSaveFile: async () => {},
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => null,
+          },
+        },
+      }),
+    );
+    await ingestFallbackFail([makeFile('fallback_oom.fm')]);
+    const fmFailedAfterOom = posthogEvents.filter((e) => e.event === 'fm_save_import_failed');
+    assert.equal(fmFailedAfterOom.length, 1);
+    assert.deepEqual(fmFailedAfterOom[0].properties, {
+      transport: 'phone',
+      reason: 'out_of_memory',
+    });
+
+    // 4. CANCELLED_BY_USER emits fm_save_import_failed with reason: 'cancelled_by_user'
+    const captured3 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const ingestCancel = useFmFileIngest(
+      makeOptions(captured3, {
+        decodeTarget: 'local',
+        deps: {
+          fmSaveReader: {
+            decodeFmSaveFile: async () => {
+              throw new Error('CANCELLED_BY_USER');
+            },
+            cancelFmSaveDecode: () => {},
+            createUploadController,
+            warmBrowserDecoder: () => {},
+            prevalidateFmSaveFile: async () => {},
+          },
+          saveFileFingerprint: {
+            computeSaveFileFingerprint: async () => null,
+          },
+        },
+      }),
+    );
+    await ingestCancel([makeFile('cancelled.fm')]);
+    const fmFailedAfterCancel = posthogEvents.filter((e) => e.event === 'fm_save_import_failed');
+    assert.equal(fmFailedAfterCancel.length, 2);
+    assert.deepEqual(fmFailedAfterCancel[1].properties, {
+      transport: 'phone',
+      reason: 'cancelled_by_user',
+    });
+
+    // 5. Shortlist storage_quota failure emits squad_view_import_failed + sets retryable recovery state with plain copy
+    const captured4 = { errors: [] as Array<string | null>, offline: [] as Array<File | null> };
+    const nonFmStates: Array<FailedNonFmImportState | null> = [];
+    const ingestQuota = useFmFileIngest(
+      makeOptions(captured4, {
+        exportDestination: 'recruitment_shortlist',
+        onImportScoutingTargets: () => ({ ok: false, quotaExceeded: true, unavailable: false }),
+        setFailedNonFmImport: (value) => {
+          nonFmStates.push(typeof value === 'function' ? null : value);
+        },
+      }),
+    );
+    const validShortlistCsv = new File(
+      [
+        'Name,Pos,Club,Wage p/w,Pac,Sta,Pas,Fin\nAlex Mercer,ST (C),KVV Zelzate,"£1,200 p/w",14,13,11,15',
+      ],
+      'targets.csv',
+      { type: 'text/csv' },
+    );
+    await ingestQuota([validShortlistCsv]);
+    const quotaFail = posthogEvents.filter((e) => e.event === 'squad_view_import_failed').at(-1);
+    assert.deepEqual(quotaFail?.properties, {
+      file_format: 'csv',
+      failure_reason: 'storage_quota',
+    });
+    const lastQuotaState = nonFmStates.at(-1);
+    assert.equal(lastQuotaState?.kind, 'shortlist_quota');
+    assert.equal(lastQuotaState?.canRetrySameFile, true);
+    const quotaErrorText = captured4.errors.filter(Boolean).at(-1) ?? '';
+    assert.ok(quotaErrorText.length > 0);
+    assert.equal(findProhibitedPlayerCopyTerms(quotaErrorText).length, 0);
+
+    // 6. Unsupported file drop & squad-view parse_error populate structured non-FM recovery state
+    await ingestQuota([makeFile('notes.pdf', 'application/pdf')]);
+    assert.equal(nonFmStates.at(-1)?.kind, 'unsupported_file');
+    assert.equal(nonFmStates.at(-1)?.showExportGuide, false);
+
+    const brokenCsv = makeFile('broken.csv', 'text/csv');
+    Object.defineProperty(brokenCsv, 'text', {
+      value: async () => {
+        throw new Error('Stream read error');
+      },
+    });
+    await ingestQuota([brokenCsv]);
+    assert.equal(nonFmStates.at(-1)?.kind, 'squad_view_parse');
+    assert.equal(nonFmStates.at(-1)?.showExportGuide, true);
   } finally {
     resetReturnSignalsStateForTests();
     resetTelemetryStateForTests();

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
@@ -138,6 +138,8 @@ export interface LoadLatestFromStorageOptions {
 }
 
 export interface SavePersistence {
+  /** True once cold-start storage restore has settled, failed, or been cancelled. */
+  isColdStartHydrated: boolean;
   /** Stops an in-flight IndexedDB read from applying over a save the user just cleared. */
   cancelPendingRestore: () => void;
   pauseAutosave: () => void;
@@ -182,8 +184,12 @@ export function useSavePersistence({
   onExternalClear,
   onColdStartSettled,
 }: SavePersistenceOptions): SavePersistence {
+  const [isColdStartHydrated, setIsColdStartHydrated] = useState(false);
   const restoreCancelledRef = useRef(false);
   const restoreRequestIdRef = useRef(0);
+  const coldStartSettledRef = useRef(false);
+  const coldStartHadSavedRef = useRef(false);
+  const isMountedRef = useRef(true);
   const autosavePausedRef = useRef(false);
   const isDemoModeRef = useRef(isDemoMode);
   isDemoModeRef.current = isDemoMode;
@@ -221,10 +227,20 @@ export function useSavePersistence({
     }
   }, []);
 
+  const settleColdStart = useCallback((hasExistingSave: boolean) => {
+    if (coldStartSettledRef.current) return;
+    coldStartSettledRef.current = true;
+    if (isMountedRef.current) {
+      setIsColdStartHydrated(true);
+    }
+    callbacksRef.current.onColdStartSettled?.(hasExistingSave);
+  }, []);
+
   const cancelPendingRestore = useCallback(() => {
     restoreCancelledRef.current = true;
     restoreRequestIdRef.current += 1;
-  }, []);
+    settleColdStart(coldStartHadSavedRef.current);
+  }, [settleColdStart]);
   const pauseAutosave = useCallback(() => {
     autosavePausedRef.current = true;
     clearPendingTimer();
@@ -347,10 +363,14 @@ export function useSavePersistence({
   }, [clearPendingTimer, recordPersisted]);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    let effectActive = true;
     restoreCancelledRef.current = false;
     const mountRequestId = ++restoreRequestIdRef.current;
     const saved = loadPersistedFmState();
-    if (saved && hasPersistedContent(saved)) {
+    const hasLocalSaved = hasPersistedContent(saved);
+    coldStartHadSavedRef.current = hasLocalSaved;
+    if (saved && hasLocalSaved) {
       knownRevisionRef.current = readSyncRevision(saved);
       callbacksRef.current.onRestore(saved);
     }
@@ -369,8 +389,9 @@ export function useSavePersistence({
       })
       .then((activeSnapshot) => {
         autosaveGateRef.current = false;
+        if (!effectActive) return;
+        settleColdStart(hasPersistedContent(activeSnapshot));
         if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
-        callbacksRef.current.onColdStartSettled?.(hasPersistedContent(activeSnapshot));
         void Promise.all([
           import('../services/saveCache'),
           import('../utils/saveJourneyTimeline'),
@@ -393,15 +414,17 @@ export function useSavePersistence({
       })
       .catch(() => {
         autosaveGateRef.current = false;
-        if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
-        callbacksRef.current.onColdStartSettled?.(hasPersistedContent(saved));
+        if (!effectActive) return;
+        settleColdStart(hasLocalSaved);
       });
 
     return () => {
+      effectActive = false;
+      isMountedRef.current = false;
       restoreCancelledRef.current = true;
       restoreRequestIdRef.current += 1;
     };
-  }, []);
+  }, [settleColdStart]);
 
   // Cross-tab invalidation listener: rehydrate clean idle tabs without echo
   // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
@@ -608,6 +631,7 @@ export function useSavePersistence({
   }, [snapshot, isDemoMode, clearPendingTimer, recordPersisted]);
 
   return {
+    isColdStartHydrated,
     cancelPendingRestore,
     pauseAutosave,
     resumeAutosave,

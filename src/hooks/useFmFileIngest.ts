@@ -48,7 +48,18 @@ export type FmImportFallbackMode = 'local' | 'fast_sync';
 export type StructuredExportDestination = 'managed_squad' | 'recruitment_shortlist';
 export type ImportFileKind = 'fm_save' | 'squad_view' | 'image' | 'unsupported';
 export type SquadViewFileFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
-export type SquadViewFailureReason = 'missing_columns' | 'no_player_rows' | 'parse_error';
+export type SquadViewFailureReason =
+  'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
+export type NonFmImportFailureKind =
+  'unsupported_file' | 'squad_view_format' | 'squad_view_parse' | 'shortlist_quota';
+
+export interface FailedNonFmImportState {
+  kind: NonFmImportFailureKind;
+  file?: File;
+  exportDestination?: StructuredExportDestination;
+  showExportGuide: boolean;
+  canRetrySameFile: boolean;
+}
 
 export function classifyImportFileKind(file: Pick<File, 'name' | 'type'>): ImportFileKind {
   const lower = file.name.toLowerCase();
@@ -186,6 +197,7 @@ export interface FmFileIngestOptions {
   setClubCoreReadyDuringDecode: React.Dispatch<React.SetStateAction<boolean>>;
   setExtractionWarnings: React.Dispatch<React.SetStateAction<string[]>>;
   setFailedFmImport?: React.Dispatch<React.SetStateAction<FailedFmImportState | null>>;
+  setFailedNonFmImport?: React.Dispatch<React.SetStateAction<FailedNonFmImportState | null>>;
   setFmDecodeStage: React.Dispatch<React.SetStateAction<FmSaveProgressStage | null>>;
   setLastStepTimingsMs: React.Dispatch<React.SetStateAction<Record<string, number>>>;
   setOfflineServerRouteFile: React.Dispatch<React.SetStateAction<File | null>>;
@@ -234,6 +246,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
     setFailedFmImport,
+    setFailedNonFmImport,
     setFmDecodeStage,
     setLastStepTimingsMs,
     setOfflineServerRouteFile,
@@ -257,6 +270,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     setChatFallbackNotice(null);
     setOfflineServerRouteFile(null);
     setFailedFmImport?.(null);
+    setFailedNonFmImport?.(null);
     const routeTarget: DecodeTarget = options.forceLocal ? 'local' : decodeTarget;
     const effectiveDestination: StructuredExportDestination =
       options.exportDestination ?? exportDestination;
@@ -304,6 +318,12 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         let fallbackLocalRan = false;
         let isCacheHit = false;
         const fromDemo = Boolean(isDemoMode);
+        let pendingDispatch: {
+          syncPrompt: string;
+          decodedEntry: AttachedFmFile;
+          freshJourney: DeepJourneyReport | null | undefined;
+          transport: 'phone' | 'server';
+        } | null = null;
         try {
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
@@ -541,11 +561,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             import('../utils/returnSignals'),
           ]);
           recordFm27BuildRun(decoded);
+          const effectiveTransport =
+            routeTarget === 'server' && !fallbackLocalRan ? 'server' : 'phone';
           trackFeatureOpen('save_import', {
-            transport: routeTarget === 'server' ? 'server' : 'phone',
+            transport: effectiveTransport,
           });
           trackFmSaveImported({
-            transport: routeTarget === 'server' ? 'server' : 'phone',
+            transport: effectiveTransport,
             warningCount: nonFatalWarnings.length,
             isCacheHit,
             fromDemo,
@@ -567,16 +589,15 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           };
 
           if (!messageInput.trim()) {
-            ingestStage = 'dispatch';
             const syncPrompt = freshJourney
               ? `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Compare this save against my previous checkpoint (${freshJourney.fromDate} [${freshJourney.fromSeason}] -> ${freshJourney.toDate} [${freshJourney.toSeason}]) — summarize my Save-to-Save Career Journey (what improved, what worsened, League vs Cup vs Friendlies progression separately, squad/finances, governance/promises) and give me our next-match plan.`
               : `I just imported my live .fm save file ${file.name} (${decoded.meta.clubName} · ${decoded.meta.gameDateDmy || 'Live'}). Give me a concise tactical audit of our squad, League vs Cup vs Friendlies results separately, finances, governance/promises, and next-match plan.`;
-            await dispatchToAnalyst({
-              promptText: syncPrompt,
-              imagesToSend: [],
-              fmFilesToSend: [decodedEntry],
-              journeyReportOverride: freshJourney,
-            });
+            pendingDispatch = {
+              syncPrompt,
+              decodedEntry,
+              freshJourney,
+              transport: effectiveTransport,
+            };
           } else {
             setAttachedFmFiles((prev) => [...prev, decodedEntry]);
           }
@@ -587,20 +608,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           setFmDecodeStage(null);
           setClubCoreReadyDuringDecode(false);
           onBackgroundSyncStatusChange?.(null);
+          const effectiveTransport =
+            routeTarget === 'server' && !fallbackLocalRan ? 'server' : 'phone';
           if (err instanceof Error && err.message === 'CANCELLED_BY_USER') {
+            captureEvent('fm_save_import_failed', {
+              transport: effectiveTransport,
+              reason: 'cancelled_by_user',
+            });
             onRollbackInterimSave?.('cancel');
             return;
           }
-          const transport = routeTarget === 'server' ? 'server' : 'phone';
-          captureEvent('fm_save_import_failed', {
-            transport,
-          });
-          captureException(err, {
-            transport,
-            stage: ingestStage,
-            fileType: 'fm',
-          });
-          onRollbackInterimSave?.('error');
           const rawMessage = err instanceof Error ? err.message : '';
           const rawTechnicalDetail =
             err &&
@@ -610,6 +627,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               ? (err as { technicalDetail: string }).technicalDetail
               : undefined;
           const resolved = resolveSaveImportErrorCopy(rawMessage, rawTechnicalDetail);
+          captureEvent('fm_save_import_failed', {
+            transport: effectiveTransport,
+            reason: resolved.code,
+          });
+          captureException(err, {
+            transport: effectiveTransport,
+            stage: ingestStage,
+            fileType: 'fm',
+          });
+          onRollbackInterimSave?.('error');
           setFailedFmImport?.({
             file,
             decodeTarget: routeTarget,
@@ -629,21 +656,46 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             text: resolved.message,
           });
         }
+        if (pendingDispatch) {
+          try {
+            await dispatchToAnalyst({
+              promptText: pendingDispatch.syncPrompt,
+              imagesToSend: [],
+              fmFilesToSend: [pendingDispatch.decodedEntry],
+              journeyReportOverride: pendingDispatch.freshJourney,
+            });
+          } catch (dispatchErr: unknown) {
+            captureException(dispatchErr, {
+              transport: pendingDispatch.transport,
+              stage: 'dispatch',
+              fileType: 'fm',
+            });
+          }
+        }
       } else if (fileKind === 'squad_view') {
         const fileFormat = resolveSquadViewFileFormat(lower);
         try {
-          const [text, { parseFmStructuredExport, mapParsedPlayersToRecruitmentTargets }] =
-            await Promise.all([file.text(), import('../utils/fmFileImporter')]);
+          const [
+            text,
+            { parseFmStructuredExport, mapParsedPlayersToRecruitmentTargets },
+            { trackSquadViewImported },
+          ] = await Promise.all([
+            file.text(),
+            import('../utils/fmFileImporter'),
+            import('../utils/returnSignals'),
+          ]);
           const parsed = parseFmStructuredExport(text, file.name);
 
           const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
           const trackSquadViewSuccess = (playerCount: number) => {
             trackFeatureOpen('squad_view_import');
-            captureEvent('squad_view_imported', {
-              file_format: fileFormat,
-              player_count: playerCount,
-              attribute_coverage_count: parsed.attributeCoverageCount,
-              has_wages: parsed.hasWagesSynced,
+            trackSquadViewImported({
+              fileFormat,
+              playerCount,
+              attributeCoverageCount: parsed.attributeCoverageCount,
+              hasWages: parsed.hasWagesSynced,
+              fromDemo: Boolean(isDemoMode),
+              destination: effectiveDestination,
             });
           };
           const reportEmptySquadView = () => {
@@ -652,6 +704,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             captureEvent('squad_view_import_failed', {
               file_format: fileFormat,
               failure_reason: failureReason,
+            });
+            setFailedNonFmImport?.({
+              kind: 'squad_view_format',
+              file,
+              exportDestination: effectiveDestination,
+              showExportGuide: true,
+              canRetrySameFile: false,
             });
             const headersHint =
               parsed.validation.detectedHeaders.length > 0
@@ -684,6 +743,20 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               importResult === false ||
               (typeof importResult === 'object' && importResult !== null && !importResult.ok);
             if (persistFailed) {
+              captureEvent('squad_view_import_failed', {
+                file_format: fileFormat,
+                failure_reason: 'storage_quota',
+              });
+              setFailedNonFmImport?.({
+                kind: 'shortlist_quota',
+                file,
+                exportDestination: 'recruitment_shortlist',
+                showExportGuide: false,
+                canRetrySameFile: true,
+              });
+              setChatError(
+                `Browser storage is full, so ${file.name} could not be saved to the Recruitment Shortlist. Free some space or export a backup, then retry.`,
+              );
               emitStorageQuotaWarning({
                 storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
                 featureLabel: 'Imported scouting targets',
@@ -813,6 +886,13 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'export_import',
             fileType: fileFormat,
           });
+          setFailedNonFmImport?.({
+            kind: 'squad_view_parse',
+            file,
+            exportDestination: effectiveDestination,
+            showExportGuide: true,
+            canRetrySameFile: false,
+          });
           setChatError(`Could not parse ${file.name}.`);
         }
       } else if (fileKind === 'image') {
@@ -829,9 +909,21 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             stage: 'image_import',
             fileType: 'image',
           });
+          setFailedNonFmImport?.({
+            kind: 'unsupported_file',
+            file,
+            showExportGuide: false,
+            canRetrySameFile: false,
+          });
           setChatError(`Could not read image ${file.name}.`);
         }
       } else {
+        setFailedNonFmImport?.({
+          kind: 'unsupported_file',
+          file,
+          showExportGuide: false,
+          canRetrySameFile: false,
+        });
         setChatError(
           `Unsupported file "${file.name}". Drop a .fm save, exported squad view (.html, .rtf, .csv), or screenshot image.`,
         );

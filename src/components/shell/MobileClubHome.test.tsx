@@ -355,4 +355,134 @@ describe('MobileClubHome interactive component tests', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R495: isColdStartHydrated={false} gates onboarding_viewed on MobileClubHome and HubOnboardingCard until hydration settles', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r495_hydration_gate_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      // 1. MobileClubHome with isColdStartHydrated=false suppresses onboarding_viewed even while hasSave=false
+      const mobileHome = render(
+        <MobileClubHome
+          clubName="Awaiting .fm Save"
+          saveDate="--"
+          hasSave={false}
+          isColdStartHydrated={false}
+          hydrated={null}
+          players={[]}
+          matches={[]}
+          staff={[]}
+          leagueRecordLabel="--"
+          leagueStandingSub="--"
+          nextFixture="--"
+          balance="--"
+          wageSpend="--"
+          activeShape="4-3-3 DM Wide"
+          onOpenSection={() => {}}
+          onSelectPlayer={() => {}}
+          onAskAnalystPrompt={() => {}}
+          onQuickSync={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          onOpenShare={() => {}}
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+
+      // When a persisted save restores before/as hydration finishes (hasSave=true), onboarding_viewed never fires
+      mobileHome.rerender(
+        <MobileClubHome
+          clubName="KVV Zelzate"
+          saveDate="14/03/2027"
+          hasSave={true}
+          isColdStartHydrated={true}
+          hydrated={makeComponentHydratedSave()}
+          players={makeComponentSquad()}
+          matches={[makeComponentMatch()]}
+          staff={[makeComponentStaff()]}
+          leagueRecordLabel="2nd · 48 pts"
+          leagueStandingSub="Challenger Pro League"
+          nextFixture="vs Lommel SK (H)"
+          balance="£2.4M"
+          wageSpend="£18.5K/wk"
+          activeShape="4-3-3 DM Wide"
+          onOpenSection={() => {}}
+          onSelectPlayer={() => {}}
+          onAskAnalystPrompt={() => {}}
+          onQuickSync={() => {}}
+          onOpenKnowledgeBase={() => {}}
+          onOpenShare={() => {}}
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+      mobileHome.unmount();
+
+      // 2. HubOnboardingCard stays silent while isColdStartHydrated=false, then emits once when hydrated with no save
+      const card = render(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          isColdStartHydrated={false}
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+
+      card.rerender(
+        <HubOnboardingCard
+          mobileHubView="chat"
+          welcomeFileInputRef={{ current: null }}
+          onWelcomeImportClick={() => {}}
+          onFilesSelected={() => {}}
+          decodeTarget="local"
+          onChangeDecodeTarget={() => {}}
+          localDecodeLabel="On this phone"
+          isDeviceOnline
+          fastSync={false}
+          onToggleFastSync={() => {}}
+          isVisible
+          isColdStartHydrated={true}
+          onboardingSurface="mobile_onboarding_guide"
+          viewportClass="mobile"
+        />,
+      );
+      assert.deepEqual(captured, [
+        {
+          event: 'onboarding_viewed',
+          properties: {
+            surface: 'mobile_onboarding_guide',
+            viewport_class: 'mobile',
+            decode_target: 'local',
+          },
+        },
+      ]);
+      card.unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
 });

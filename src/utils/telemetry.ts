@@ -63,9 +63,24 @@ type ImportFileKindValue = 'fm_save' | 'squad_view';
 type DaysSinceVisitBucketValue =
   'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
 type SaveSyncCountBucketValue = '0' | '1' | '2_3' | '4_9' | '10_plus';
-type FmSaveFailureReasonValue = 'offline_server_route';
+type FmSaveFailureReasonValue =
+  | 'not_fm_save'
+  | 'unsupported_game'
+  | 'corrupt_save'
+  | 'out_of_memory'
+  | 'memfs_limit'
+  | 'worker_init_failed'
+  | 'server_unauthorized'
+  | 'server_timeout'
+  | 'server_unreachable'
+  | 'unknown_error'
+  | 'offline_server_route'
+  | 'cancelled_by_user';
 type SquadViewFormatValue = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
-type SquadViewFailureReasonValue = 'missing_columns' | 'no_player_rows' | 'parse_error';
+type SquadViewDestinationValue = 'managed_squad' | 'recruitment_shortlist';
+type SquadViewFailureReasonValue =
+  'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
+type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
 type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
 type ReportKindValue =
   | 'squad'
@@ -136,8 +151,12 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
     'file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch',
   ),
   K: E('fm_save|squad_view'),
-  U: E('offline_server_route'),
-  W: E('missing_columns|no_player_rows|parse_error'),
+  U: E(
+    'not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user',
+  ),
+  W: E('missing_columns|no_player_rows|parse_error|storage_quota'),
+  D2: E('managed_squad|recruitment_shortlist'),
+  PO: E('accepted|dismissed|unavailable'),
   M: E('MANUAL|FM_SAVE|BASELINE|CHAT'),
   N: E('squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle'),
   X: E('html|markdown|csv|png|print'),
@@ -156,10 +175,10 @@ const CATALOG_SPEC = [
   'feature_opened:feature=F,transport=T,app_version=v',
   'onboarding_viewed:surface=O,viewport_class=V,decode_target=L',
   'import_started:entry_point=P,file_kind=K,is_retry=b',
-  'session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B',
+  'session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B,is_pwa_standalone=b',
   'fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b',
   'fm_save_import_failed:transport=T,reason=U',
-  'squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b',
+  'squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b,is_repeat_sync=b,from_demo=b,destination=D2',
   'squad_view_import_failed:file_format=Q,failure_reason=W',
   'all_data_cleared:',
   'campaign_backup_exported:',
@@ -201,6 +220,10 @@ const CATALOG_SPEC = [
   'compare_tray_player_removed:tray_count=i',
   'compare_tray_full_rejected:tray_count=i',
   'compare_tray_cleared:cleared_count=i',
+  'pwa_install_prompt_available:',
+  'pwa_install_prompt_outcome:outcome=PO',
+  'pwa_app_installed:',
+  'pwa_install_banner_dismissed:',
 ];
 
 export type AnalyticsEventProperties = {
@@ -222,6 +245,7 @@ export type AnalyticsEventProperties = {
     days_since_last_visit_bucket: DaysSinceVisitBucketValue;
     days_since_first_visit_bucket: DaysSinceVisitBucketValue;
     save_sync_count_bucket: SaveSyncCountBucketValue;
+    is_pwa_standalone?: boolean;
   };
   fm_save_imported: {
     transport: UsageTransport;
@@ -239,6 +263,9 @@ export type AnalyticsEventProperties = {
     player_count: number;
     attribute_coverage_count: number;
     has_wages: boolean;
+    is_repeat_sync?: boolean;
+    from_demo?: boolean;
+    destination?: SquadViewDestinationValue;
   };
   squad_view_import_failed: {
     file_format: SquadViewFormatValue;
@@ -333,6 +360,10 @@ export type AnalyticsEventProperties = {
   compare_tray_player_removed: { tray_count: number };
   compare_tray_full_rejected: { tray_count: number };
   compare_tray_cleared: { cleared_count: number };
+  pwa_install_prompt_available: Record<string, never>;
+  pwa_install_prompt_outcome: { outcome: PwaInstallPromptOutcomeValue };
+  pwa_app_installed: Record<string, never>;
+  pwa_install_banner_dismissed: Record<string, never>;
 };
 
 export type AnalyticsEventName = keyof AnalyticsEventProperties;
