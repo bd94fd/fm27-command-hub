@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BACKUP_IMPORT_ERROR_MESSAGES,
+  createLazyBackupControllerBridge,
   getBackupImportErrorMessage,
   type BackupFileReaderLike,
   type BackupImportErrorCode,
   type CommitFmStateBackupResult,
+  type LazyBackupController,
   type ParsedFmStateBackup,
   type PendingBackupRestore,
 } from './useBackupTransfer.ts';
@@ -386,6 +388,7 @@ test('getBackupImportErrorMessage returns distinct plain-language messages for e
     'invalid_json',
     'invalid_schema',
     'storage_write_failed',
+    'runtime_load_failed',
   ];
   const messages = codes.map((code) => getBackupImportErrorMessage(code));
   assert.equal(new Set(messages).size, codes.length);
@@ -1698,5 +1701,97 @@ test('R469: runBackupExport skips JSON.parse for default in-memory export while 
     assert.equal(customDownloads[0]?.fileName, 'fm27-hub-backup-01-09-2027.json');
   } finally {
     JSON.parse = origParse;
+  }
+});
+
+test('R485: createLazyBackupControllerBridge evicts rejected chunk promises, retries cleanly, and handles load errors without unhandled rejections', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  try {
+    let loadAttempts = 0;
+    let exportCalls = 0;
+    let importCalls = 0;
+    let confirmCalls = 0;
+    const failedReasons: BackupImportErrorCode[] = [];
+    const notices: Array<{ text: string; tone?: string }> = [];
+
+    const stubController: LazyBackupController = {
+      exportBackup: async () => {
+        exportCalls += 1;
+      },
+      importBackup: () => {
+        importCalls += 1;
+      },
+      confirmPendingRestore: async () => {
+        confirmCalls += 1;
+      },
+      cancelPendingRestore: () => {},
+    };
+
+    let shouldFail = true;
+    const bridge = createLazyBackupControllerBridge({
+      loadController: async () => {
+        loadAttempts += 1;
+        if (shouldFail) {
+          throw new Error('Chunk load failed');
+        }
+        return stubController;
+      },
+      onImportFailed: () => (reason) => {
+        failedReasons.push(reason);
+      },
+      notifyFeedback: (input) => {
+        notices.push(input);
+        return {
+          id: notices.length,
+          tone: input.tone ?? 'info',
+          text: input.text,
+          durationMs: 5000,
+        };
+      },
+    });
+
+    // 1. Concurrent export + confirm during a single failed load share one load attempt and report errors cleanly.
+    await Promise.all([bridge.exportBackup(), bridge.confirmPendingRestore()]);
+    assert.equal(loadAttempts, 1);
+    assert.equal(exportCalls, 0);
+    assert.equal(confirmCalls, 0);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0]?.tone, 'error');
+    assert.match(notices[0]?.text ?? '', /Could not export campaign backup/i);
+    assert.deepEqual(failedReasons, ['runtime_load_failed']);
+
+    // 2. importBackup catches chunk rejection without unhandled promise rejection and clears input value.
+    const fakeFile = new Blob(['{}']);
+    const event = {
+      target: { files: [fakeFile], value: 'backup.json' },
+    } as unknown as Parameters<typeof bridge.importBackup>[0];
+    bridge.importBackup(event);
+    assert.equal(event.target.value, '');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(loadAttempts, 2);
+    assert.equal(importCalls, 0);
+    assert.deepEqual(failedReasons, ['runtime_load_failed', 'runtime_load_failed']);
+
+    // 3. Once the network recovers, the evicted promise retries, succeeds, and stays cached for the session.
+    shouldFail = false;
+    await bridge.exportBackup();
+    await bridge.confirmPendingRestore();
+    bridge.importBackup({
+      target: { files: [fakeFile], value: 'backup.json' },
+    } as unknown as Parameters<typeof bridge.importBackup>[0]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    assert.equal(
+      loadAttempts,
+      3,
+      'successful runtime load must stay cached for subsequent actions',
+    );
+    assert.equal(exportCalls, 1);
+    assert.equal(confirmCalls, 1);
+    assert.equal(importCalls, 1);
+  } finally {
+    console.warn = originalWarn;
   }
 });
