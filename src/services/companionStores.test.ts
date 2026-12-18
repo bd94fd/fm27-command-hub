@@ -1051,6 +1051,8 @@ test('R459: live loaders and normalizeCompanionStoresBackup produce identical ou
     roleMappings: {
       '': { key: 'bad' },
       invalid: 'not-object',
+      'MC::ip::r:blank-role': { key: 'MC::ip::r:blank-role', roleName: '   ' },
+      'MC::ip::r:blank-key': { key: '', roleName: 'Missing Key' },
       'MC::ip::r:1': { key: 'MC::ip::r:1', roleName: 'Box-to-Box Midfielder' },
     },
     teamInstructionMappings: 'bad',

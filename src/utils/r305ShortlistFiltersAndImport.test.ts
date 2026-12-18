@@ -294,6 +294,45 @@ test('R305: shortlistFilterPresets supports save, load, rename, delete, and malf
   assert.deepEqual(loadShortlistFilterPresets(storage), []);
 });
 
+test('R459: createShortlistFilterPreset and renameShortlistFilterPreset truncate oversized names consistently with schema normalization', () => {
+  const storage = makeMemoryStorage();
+  const oversizedCreateName = `  ${'A'.repeat(84)}  `;
+  const created = createShortlistFilterPreset([], {
+    name: oversizedCreateName,
+    ranges: {},
+    ipRole: 'ALL',
+    oopRole: 'ALL',
+    roleMatchMode: 'fit',
+    roleFitMinPct: 75,
+    attributeRules: [],
+  });
+
+  assert.equal(created.preset.name.length, 80);
+  assert.equal(created.preset.name, 'A'.repeat(80));
+  assert.equal(created.next[0].name, 'A'.repeat(80));
+
+  saveShortlistFilterPresets(created.next, storage);
+  const reloaded = loadShortlistFilterPresets(storage);
+  assert.equal(reloaded.length, 1);
+  assert.equal(reloaded[0].name, created.preset.name);
+
+  const oversizedRename = `  ${'B'.repeat(96)}  `;
+  const renamed = renameShortlistFilterPreset(reloaded, reloaded[0].id, oversizedRename);
+  assert.equal(renamed[0].name.length, 80);
+  assert.equal(renamed[0].name, 'B'.repeat(80));
+
+  const blankCreate = createShortlistFilterPreset([], {
+    name: '    ',
+    ranges: {},
+    ipRole: 'ALL',
+    oopRole: 'ALL',
+    roleMatchMode: 'fit',
+    roleFitMinPct: 75,
+    attributeRules: [],
+  });
+  assert.equal(blankCreate.preset.name, 'Saved Filter');
+});
+
 test('R305: shortlistFilterEngine filters ranges, IP/OOP roles, attributes, custom players, unset imported fields, and near misses', () => {
   const idealTarget = makeTarget({
     uid: 101,

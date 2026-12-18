@@ -1235,7 +1235,7 @@ export function previewDictionaryMerge(
   };
   try {
     const parsed = JSON.parse(rawJson) as Partial<Fm27BinaryDictionary>;
-    if (!parsed || typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return { valid: false, error: 'JSON root must be an object.', stats: emptyStats };
     }
     if (typeof parsed.schemaVersion !== 'number' || parsed.schemaVersion < 1) {
@@ -1247,28 +1247,11 @@ export function previewDictionaryMerge(
     }
 
     const incoming: Fm27BinaryDictionary = {
+      ...normalizeFm27BinaryDictionary(parsed, {
+        fallbackFmBuild: current.fmBuild,
+        fallbackUpdatedAtIso: new Date().toISOString(),
+      }),
       schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
-      fmBuild: typeof parsed.fmBuild === 'string' ? parsed.fmBuild : current.fmBuild,
-      updatedAtIso:
-        typeof parsed.updatedAtIso === 'string' ? parsed.updatedAtIso : new Date().toISOString(),
-      roleMappings:
-        parsed.roleMappings && typeof parsed.roleMappings === 'object' ? parsed.roleMappings : {},
-      teamInstructionMappings:
-        parsed.teamInstructionMappings && typeof parsed.teamInstructionMappings === 'object'
-          ? parsed.teamInstructionMappings
-          : {},
-      styleCodeMappings:
-        parsed.styleCodeMappings && typeof parsed.styleCodeMappings === 'object'
-          ? parsed.styleCodeMappings
-          : {},
-      playerInstructionMappings:
-        parsed.playerInstructionMappings && typeof parsed.playerInstructionMappings === 'object'
-          ? parsed.playerInstructionMappings
-          : {},
-      governanceOffsetRules:
-        parsed.governanceOffsetRules && typeof parsed.governanceOffsetRules === 'object'
-          ? parsed.governanceOffsetRules
-          : {},
     };
 
     const conflictKeys: string[] = [];
@@ -1335,6 +1318,15 @@ export function applyDictionaryMerge(
   incoming: Fm27BinaryDictionary,
   overwriteConflicts = false,
 ): Fm27BinaryDictionary {
+  const normalizedCurrent = normalizeFm27BinaryDictionary(current, {
+    fallbackFmBuild: current.fmBuild || VERIFIED_FM27_PATCH,
+    fallbackUpdatedAtIso: current.updatedAtIso,
+  });
+  const normalizedIncoming = normalizeFm27BinaryDictionary(incoming, {
+    fallbackFmBuild: normalizedCurrent.fmBuild,
+    fallbackUpdatedAtIso: incoming.updatedAtIso,
+  });
+
   const mergeRecord = <T extends { provenance?: DictionaryProvenance }>(
     base: Record<string, T>,
     inc: Record<string, T>,
@@ -1353,21 +1345,24 @@ export function applyDictionaryMerge(
 
   return saveFm27BinaryDictionary({
     schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
-    fmBuild: current.fmBuild || incoming.fmBuild,
+    fmBuild: normalizedCurrent.fmBuild || normalizedIncoming.fmBuild,
     updatedAtIso: new Date().toISOString(),
-    roleMappings: mergeRecord(current.roleMappings, incoming.roleMappings),
+    roleMappings: mergeRecord(normalizedCurrent.roleMappings, normalizedIncoming.roleMappings),
     teamInstructionMappings: mergeRecord(
-      current.teamInstructionMappings,
-      incoming.teamInstructionMappings,
+      normalizedCurrent.teamInstructionMappings,
+      normalizedIncoming.teamInstructionMappings,
     ),
-    styleCodeMappings: mergeRecord(current.styleCodeMappings, incoming.styleCodeMappings),
+    styleCodeMappings: mergeRecord(
+      normalizedCurrent.styleCodeMappings,
+      normalizedIncoming.styleCodeMappings,
+    ),
     playerInstructionMappings: mergeRecord(
-      current.playerInstructionMappings,
-      incoming.playerInstructionMappings,
+      normalizedCurrent.playerInstructionMappings,
+      normalizedIncoming.playerInstructionMappings,
     ),
     governanceOffsetRules: mergeRecord(
-      current.governanceOffsetRules,
-      incoming.governanceOffsetRules,
+      normalizedCurrent.governanceOffsetRules,
+      normalizedIncoming.governanceOffsetRules,
     ),
   });
 }

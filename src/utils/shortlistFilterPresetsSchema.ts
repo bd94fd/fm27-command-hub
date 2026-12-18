@@ -82,6 +82,10 @@ export function normalizeShortlistNationality(raw: unknown): string {
   return readCleanString(raw, '', MAX_SHORTLIST_PRESET_NATIONALITY_LENGTH);
 }
 
+export function normalizeShortlistPresetName(raw: unknown, fallback = ''): string {
+  return readCleanString(raw, fallback, MAX_SHORTLIST_PRESET_NAME_LENGTH);
+}
+
 export function normalizeShortlistFilterPresets(
   raw: unknown,
   fallbackCreatedAt?: string,
@@ -92,7 +96,7 @@ export function normalizeShortlistFilterPresets(
   for (const entry of raw) {
     if (!isRecord(entry)) continue;
     const id = readCleanString(entry.id, '', MAX_SHORTLIST_PRESET_ID_LENGTH);
-    const name = readCleanString(entry.name, '', MAX_SHORTLIST_PRESET_NAME_LENGTH);
+    const name = normalizeShortlistPresetName(entry.name);
     if (!id || !name) continue;
     const roleMatchMode: RoleMatchMode = entry.roleMatchMode === 'assigned' ? 'assigned' : 'fit';
     const roleFitMinPct =

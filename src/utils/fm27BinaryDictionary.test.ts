@@ -724,3 +724,122 @@ test('getSlotPositionBucket covers all 10 buckets, SW, side-specific codes, and 
   assert.equal(getSlotPositionBucket(''), 'MC');
   assert.equal(getSlotPositionBucket('UNKNOWN'), 'MC');
 });
+
+test('R459: normalizeFm27BinaryDictionary, previewDictionaryMerge, and applyDictionaryMerge filter malformed entries consistently', () => {
+  installMemoryStorage();
+  const base = resetFm27BinaryDictionary();
+
+  const malformedPayload = {
+    schemaVersion: 1,
+    fmBuild: '27.2.1',
+    updatedAtIso: '2027-03-01T10:00:00.000Z',
+    roleMappings: {
+      'MC::ip::r:valid': {
+        key: 'MC::ip::r:valid',
+        positionBucket: 'MC',
+        phase: 'ip',
+        roleBits: '001101',
+        trailBits: '10',
+        roleCoreSignature: 'r:001101|t:10',
+        roleName: 'Channel Midfielder',
+        provenance: 'diff_calibrated',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      'MC::ip::r:missing-role': {
+        key: 'MC::ip::r:missing-role',
+        roleName: '   ',
+      },
+      'MC::ip::r:missing-key': {
+        key: '',
+        roleName: 'Ghost Role',
+      },
+      'MC::ip::r:garbage': { foo: 'bar' },
+    },
+    teamInstructionMappings: {
+      ti_2_5: {
+        key: 'ti_2_5',
+        byteIndex: 2,
+        matchType: 'exact_value',
+        matchValue: 5,
+        phase: 'in_possession',
+        category: 'Passing Directness',
+        label: 'Shorter Passing',
+        provenance: 'diff_calibrated',
+        updatedAtIso: '2027-03-01T10:00:00.000Z',
+      },
+      ti_bad_idx: {
+        key: 'ti_bad_idx',
+        byteIndex: 99,
+        matchType: 'exact_value',
+        matchValue: 1,
+        phase: 'in_possession',
+        category: 'Tempo',
+        label: 'Invalid Byte',
+      },
+      ti_missing_label: {
+        key: 'ti_missing_label',
+        byteIndex: 3,
+        matchType: 'exact_value',
+        matchValue: 1,
+        label: '  ',
+      },
+    },
+    styleCodeMappings: {
+      '9': { styleCode: 9, styleName: 'Gegenpress' },
+      bad: { styleCode: 'not-a-number', styleName: 'Broken' },
+      blank: { styleCode: 10, styleName: '' },
+    },
+    playerInstructionMappings: {
+      'ip::0b.4.1.0.0': { key: 'ip::0b.4.1.0.0', label: 'Take More Risks' },
+      'ip::bad': { key: 'ip::bad', label: '' },
+    },
+    governanceOffsetRules: {
+      'gov-ok': {
+        id: 'gov-ok',
+        targetField: 'board_confidence',
+        section: 'humans',
+        anchorLabel: 'manager_name',
+        relOffset: 12,
+        encoding: 'u8_percent_0_100',
+      },
+      'gov-neg': {
+        id: 'gov-neg',
+        section: 'humans',
+        anchorLabel: 'manager_name',
+        relOffset: -1,
+      },
+      'gov-missing-id': {
+        id: '',
+        section: 'humans',
+        anchorLabel: 'manager_name',
+        relOffset: 4,
+      },
+    },
+  };
+
+  const preview = previewDictionaryMerge(base, JSON.stringify(malformedPayload));
+  assert.equal(preview.valid, true);
+  assert.equal(preview.stats.newRoles, 1);
+  assert.equal(preview.stats.newTeamInstructions, 1);
+  assert.equal(preview.stats.newStyleCodes, 1);
+  assert.equal(preview.stats.newPlayerInstructions, 1);
+  assert.equal(preview.stats.newGovernanceRules, 1);
+  assert.deepEqual(Object.keys(preview.incoming!.roleMappings), ['MC::ip::r:valid']);
+  assert.deepEqual(Object.keys(preview.incoming!.teamInstructionMappings), ['ti_2_5']);
+  assert.deepEqual(Object.keys(preview.incoming!.styleCodeMappings), ['9']);
+  assert.deepEqual(Object.keys(preview.incoming!.playerInstructionMappings), ['ip::0b.4.1.0.0']);
+  assert.deepEqual(Object.keys(preview.incoming!.governanceOffsetRules), ['gov-ok']);
+
+  // Direct applyDictionaryMerge with unnormalized malformed payload must also filter them out
+  const merged = applyDictionaryMerge(base, malformedPayload as unknown as typeof base, false);
+  assert.deepEqual(Object.keys(merged.roleMappings), ['MC::ip::r:valid']);
+  assert.deepEqual(Object.keys(merged.teamInstructionMappings), ['ti_2_5']);
+  assert.deepEqual(Object.keys(merged.styleCodeMappings), ['9']);
+  assert.deepEqual(Object.keys(merged.playerInstructionMappings), ['ip::0b.4.1.0.0']);
+  assert.deepEqual(Object.keys(merged.governanceOffsetRules), ['gov-ok']);
+
+  // Persisted storage reload must match merged output with zero malformed entries
+  const reloaded = loadFm27BinaryDictionary();
+  assert.deepEqual(Object.keys(reloaded.roleMappings), ['MC::ip::r:valid']);
+  assert.equal(countDictionaryMappings(reloaded).total, 5);
+});
