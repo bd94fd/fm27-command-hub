@@ -159,10 +159,14 @@ test('R246: MobileSectionBanner, AnalystLevelPicker, and AppHeader prevent sub-3
 });
 
 test('R246: MobileViewLensPicker eliminates stacked mobile tablists and Squad toolbar stacks cleanly on < sm', () => {
+  const sharedPicker = readSrc('src/components/AnchoredListboxPicker.tsx');
+  assert.match(sharedPicker, /MobileSheetFrame/);
+  assert.match(sharedPicker, /useAnchoredPopover/);
+  assert.match(sharedPicker, /SectionHeading/);
+  assert.match(sharedPicker, /min-h-\[44px\]/);
+
   const lensPicker = readSrc('src/components/mobile/MobileViewLensPicker.tsx');
-  assert.match(lensPicker, /MobileSheetFrame/);
-  assert.match(lensPicker, /useAnchoredPopover/);
-  assert.match(lensPicker, /SectionHeading/);
+  assert.match(lensPicker, /<AnchoredListboxPicker\b/);
   assert.match(lensPicker, /min-h-\[44px\]/);
 
   const analyticsView = readSrc('src/components/squad/SquadAnalyticsView.tsx');

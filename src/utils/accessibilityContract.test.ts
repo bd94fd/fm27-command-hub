@@ -145,26 +145,36 @@ test('R151/R325: MetricInfoPopover trigger meets 44px minimum touch size on touc
   );
 });
 
-test('AnalystLevelPicker and MetricInfoPopover reuse MobileSheetFrame on mobile and useAnchoredPopover on desktop', () => {
-  const picker = read('src/components/analyst/AnalystLevelPicker.tsx');
+test('AnchoredListboxPicker, AnalystLevelPicker, MobileViewLensPicker, and MetricInfoPopover reuse MobileSheetFrame on mobile and useAnchoredPopover on desktop', () => {
+  const sharedPicker = read('src/components/AnchoredListboxPicker.tsx');
+  const analystPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
+  const lensPicker = read('src/components/mobile/MobileViewLensPicker.tsx');
   const popover = read('src/components/MetricInfoPopover.tsx');
 
-  for (const src of [picker, popover]) {
+  for (const src of [sharedPicker, popover]) {
     assert.match(src, /<MobileSheetFrame/);
     assert.match(src, /zIndexClass="z-\[80\]"/);
     assert.match(src, /useAnchoredPopover\(/);
     assert.match(src, /isNarrow/);
     assert.match(src, /tabIndex=\{-1\}/);
-    assert.match(src, /aria-controls=\{open \? dialogId : undefined\}/);
     assert.match(src, /aria-labelledby=\{headingId\}/);
     assert.match(src, /ariaLabelledBy=\{headingId\}/);
-    assert.match(src, /aria-expanded=\{open\}/);
-    assert.match(src, /aria-haspopup="dialog"/);
   }
 
-  assert.doesNotMatch(picker, /aria-haspopup="listbox"/);
-  assert.match(picker, /handleListboxKeyDown\(/);
-  assert.match(picker, /getOptionTabIndex\(/);
+  for (const src of [analystPicker, lensPicker]) {
+    assert.match(src, /<AnchoredListboxPicker\b/);
+    assert.match(src, /aria-controls=\{open \? dialogId : undefined\}/);
+    assert.match(src, /aria-expanded=\{open\}/);
+    assert.match(src, /aria-haspopup="dialog"/);
+    assert.doesNotMatch(src, /aria-haspopup="listbox"/);
+  }
+
+  assert.match(popover, /aria-controls=\{open \? dialogId : undefined\}/);
+  assert.match(popover, /aria-expanded=\{open\}/);
+  assert.match(popover, /aria-haspopup="dialog"/);
+
+  assert.match(sharedPicker, /handleListboxKeyDown\(/);
+  assert.match(sharedPicker, /getOptionTabIndex\(/);
 });
 
 test('WCAG 2.2: MetaRatingBadge portalled popover shares focus management, MobileSheetFrame, and SC 1.4.13 hoverable grace timer', () => {
@@ -656,7 +666,6 @@ test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading
     'src/components/SharedReportView.tsx': 4,
     'src/components/StaffDetailModal.tsx': 1,
     'src/components/analyst/AnalystChatFeed.tsx': 3,
-    'src/components/analyst/AnalystLevelPicker.tsx': 2,
     'src/components/analyst/NextMatchBriefingCard.tsx': 1,
     'src/components/calibration/CalibrationGovernanceTab.tsx': 4,
     'src/components/meta/MetaRatingBadge.tsx': 5,
