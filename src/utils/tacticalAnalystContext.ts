@@ -1,5 +1,10 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
-import { buildFixtureRunInSummary } from './fixtureRunIn';
+import {
+  buildFixtureRunInSummary,
+  formatMatchPrepContextForAnalyst,
+  isMatchPrepQuery,
+} from './fixtureRunIn';
+import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
@@ -68,7 +73,11 @@ import {
 } from './fm27SaveCompatibility';
 import { formatActivePlaybookForAnalyst, getActivePlaybook } from './personalPlaybook';
 import { FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
-import { formatAgentQuotesForAnalyst, readShortlistAgentQuotes } from './shortlistAgentQuotes';
+import {
+  applyAgentQuotesToTargets,
+  formatAgentQuotesForAnalyst,
+  readShortlistAgentQuotes,
+} from './shortlistAgentQuotes';
 import {
   buildCashflowLedgerSummary,
   buildSponsorshipPanelRows,
@@ -1619,14 +1628,25 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const inGameShortlist: RecruitmentTarget[] = decoded?.recruitmentTargets || [];
   const effectiveShortlistTargets: RecruitmentTarget[] =
     inGameShortlist.length > 0 ? inGameShortlist : trackedTargets;
-  const activeOffersLine = formatActiveTransferOffersSummary(decoded?.activeTransferOffers);
+  const storedAgentQuotes = readShortlistAgentQuotes(state.storage);
+  const activeOffersLine = formatActiveTransferOffersSummary(
+    decoded?.activeTransferOffers,
+    currencySymbol,
+  );
   if (effectiveShortlistTargets.length > 0 || recruitmentCases.length > 0 || activeOffersLine) {
+    const quotedShortlistTargets =
+      effectiveShortlistTargets.length > 0
+        ? applyAgentQuotesToTargets(effectiveShortlistTargets, storedAgentQuotes)
+        : effectiveShortlistTargets;
+    const clubDnaWeights =
+      effectiveShortlistTargets.length > 0 ? loadPersistedClubDnaWeights(state.storage) : undefined;
     const shortlistAudit = evaluateInGameShortlist({
-      shortlistTargets: effectiveShortlistTargets,
+      shortlistTargets: quotedShortlistTargets,
       squadPlayers: players,
       audit: transferAudit,
       divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
       lastMatchTactic: lastTactic ?? null,
+      clubDnaWeights,
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
     });
     const shortlistBlock = buildShortlistAnalystBlock({
@@ -1635,6 +1655,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       userQuery: state.userQuery,
       recentHistory: state.recentHistory,
       currencySymbol,
+      agentQuotes: storedAgentQuotes,
     });
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({
@@ -1642,6 +1663,27 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       tier: shortlistBlock.tier,
       fullText: `${shortlistBlock.fullText}${offersSuffix}`,
       compactText: appendOptionalCompactSuffix(shortlistBlock.compactText, offersSuffix),
+    });
+  }
+
+  // 6b. Match Prep: Next Opponent Scout & 8-Match Fixture Run-In (R491)
+  const managedXiForMatchPrep = effectiveWarRoomXi
+    .map((slot) => slot.player)
+    .filter((p): p is PlayerRecord => Boolean(p));
+  const matchPrepFormatted = formatMatchPrepContextForAnalyst({
+    upcomingFixtures: decoded?.upcomingFixtures ?? null,
+    leagueStanding: decoded?.leagueStanding ?? null,
+    nextOpponentScout: decoded?.nextOpponentScout ?? null,
+    managedXiPlayers:
+      managedXiForMatchPrep.length > 0 ? managedXiForMatchPrep : players.slice(0, 11),
+    isFastSync: Boolean(hydratedFmSave?.fastSync ?? decoded?.fastSync ?? decoded?.meta?.fastSync),
+  });
+  if (matchPrepFormatted) {
+    blocks.push({
+      id: 'match_prep_context',
+      tier: isMatchPrepQuery(state.userQuery) ? 'P0' : 'P1',
+      fullText: matchPrepFormatted.fullText,
+      compactText: matchPrepFormatted.compactText,
     });
   }
 
@@ -2137,9 +2179,8 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     compactText: formatActivePlaybookForAnalyst(activePlaybook, 240),
   });
 
-  // Verified FM27 Agent Quotes (R142 / R286): 0 chars when empty; promoted to P1 so
+  // Verified FM27 Agent Quotes (R142 / R286 / R491): 0 chars when empty; promoted to P1 so
   // manager-logged interest, deal type, and quoted wage/fee survive the 10k soft cap.
-  const storedAgentQuotes = readShortlistAgentQuotes();
   const agentQuotesBlock = formatAgentQuotesForAnalyst(
     effectiveShortlistTargets,
     storedAgentQuotes,

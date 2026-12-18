@@ -18,6 +18,7 @@ import { formatAge, formatNation } from './squadViewHelpers';
 import { formatAnalystMatchOutcomeSuffix } from './matchScopeHelpers';
 import { formatContractClauseSummary } from './recruitmentHelpers';
 import { formatClubFacilitiesSummary } from './clubGovernanceAndTactics';
+import { formatMatchPrepContextForAnalyst } from './fixtureRunIn';
 import type {
   ActiveSuspensionRecord,
   CompetitionRegistrationRules,
@@ -192,7 +193,7 @@ export function buildAnalystSaveContext({
       : '- Baseline synced directly from .fm save.';
 
   const runwayLine = financialRunway
-    ? `Financial Runway: ${financialRunway.status} (${financialRunway.runwayMonths} months remaining · Monthly Burn: £${Math.round(financialRunway.monthlyBurnRate).toLocaleString()}/mo)`
+    ? `Financial Runway: ${financialRunway.status} (${financialRunway.runwayMonths} months remaining · Monthly Burn: ${currencySymbol}${Math.round(financialRunway.monthlyBurnRate).toLocaleString()}/mo)`
     : '';
 
   const facilitiesLine = decoded.facilities
@@ -210,6 +211,7 @@ export function buildAnalystSaveContext({
 
   const sponsorshipRows = buildSponsorshipPanelRows(
     filterUsableSponsorshipDeals(decoded.sponsorships) ?? [],
+    currencySymbol,
   );
   const sponsorshipLine =
     sponsorshipRows.length > 0
@@ -263,10 +265,10 @@ export function buildAnalystSaveContext({
               typeof t.transferValue === 'number' &&
               t.transferValue > 0 &&
               t.transferValueState !== 'capped'
-                ? ` · Val £${t.transferValue.toLocaleString()}`
+                ? ` · Val ${currencySymbol}${t.transferValue.toLocaleString()}`
                 : '';
             const persStr = t.personality ? ` · ${t.personality}` : '';
-            return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${formatNation(t.nationality)}): ${clubStr}${valStr} · Wage ~£${(t.currentWagePw ?? t.demandedWageEur ?? 0).toLocaleString()}/wk${persStr}`;
+            return `- ${t.name} (${t.primaryPosition}, Age ${formatAge(t.age)}, ${formatNation(t.nationality)}): ${clubStr}${valStr} · Wage ~${currencySymbol}${(t.currentWagePw ?? t.demandedWageEur ?? 0).toLocaleString()}/wk${persStr}`;
           })
           .join('\n')}\n`
       : '';
@@ -289,7 +291,7 @@ export function buildAnalystSaveContext({
         parts.push(`${rc.type} ${formatClubMoney(rc.amount, currencySymbol)}`);
       }
       for (const oc of cd.otherClauses || []) {
-        parts.push(formatContractClauseSummary(oc));
+        parts.push(formatContractClauseSummary(oc, currencySymbol));
       }
       return parts.length > 0 ? `- ${p.name}: ${parts.join(' · ')}` : null;
     })
@@ -301,6 +303,15 @@ export function buildAnalystSaveContext({
       : '';
 
   const usedFastSync = Boolean(decoded.fastSync ?? decoded.meta?.fastSync ?? false);
+
+  const matchPrepSummary = formatMatchPrepContextForAnalyst({
+    upcomingFixtures: decoded.upcomingFixtures,
+    leagueStanding: decoded.leagueStanding ?? null,
+    nextOpponentScout: decoded.nextOpponentScout ?? null,
+    managedXiPlayers: null,
+    isFastSync: usedFastSync,
+  });
+  const matchPrepBlock = matchPrepSummary ? `\n${matchPrepSummary.compactText}\n` : '';
 
   const dataQualityBlock = formatSaveDataQualityForAnalyst(buildSaveDataQualityReport(decoded));
 
@@ -325,7 +336,7 @@ ${playedLines || 'None found'}
 
 === UPCOMING SCHEDULE FROM CURRENT IN-GAME DATE (${saveDateLabel}) ===
 ${upcomingLines || 'None found'}
-
+${matchPrepBlock}
 === ACTIVE INJURIES ===
 ${injuryLines}
 

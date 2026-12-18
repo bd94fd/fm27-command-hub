@@ -9,6 +9,8 @@ import {
   buildFixtureRunInSummary,
   computeManagedXiOutfieldProfile,
   FIXTURE_CONGESTION_DAYS,
+  formatMatchPrepContextForAnalyst,
+  isMatchPrepQuery,
   MAX_FIXTURE_RUN_IN_ITEMS,
 } from './fixtureRunIn';
 import { hasUpcomingFixtureCongestion } from './tacticalAnalystContext';
@@ -329,5 +331,126 @@ describe('R448 buildFixtureRunInSummary selector', () => {
       attributes: {},
     };
     assert.equal(computeManagedXiOutfieldProfile([emptySparse]), null);
+  });
+
+  test('R491: formatMatchPrepContextForAnalyst formats opponent scout, 6-group comparison, 8-match run-in, and Fast Sync fallback cleanly', () => {
+    assert.equal(formatMatchPrepContextForAnalyst({}), null);
+
+    const hydrated = makeComponentHydratedSave();
+    const fixtures: UpcomingFixtureRecord[] = [
+      {
+        dateIso: '2027-03-14',
+        dateDmy: '14/03/2027',
+        opponent: 'Liverpool',
+        opponentClubUid: 101,
+        competition: 'Premier League',
+        venue: 'A',
+      },
+      {
+        dateIso: '2027-03-17',
+        dateDmy: '17/03/2027',
+        opponent: 'Chelsea',
+        opponentClubUid: 102,
+        competition: 'Premier League',
+        venue: 'H',
+      },
+      {
+        dateIso: '2027-03-21',
+        dateDmy: '21/03/2027',
+        opponent: 'Everton',
+        opponentClubUid: 103,
+        competition: 'Premier League',
+        venue: 'A',
+      },
+    ];
+
+    const fullResult = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: fixtures,
+      leagueStanding: { competitionName: 'Premier League', totalTeams: 20, rows: SAMPLE_ROWS },
+      nextOpponentScout: {
+        clubUid: 101,
+        clubName: 'Liverpool',
+        last5Results: [
+          {
+            dateIso: '2027-03-07',
+            dateDmy: '07/03/2027',
+            competition: 'Premier League',
+            opponent: 'Arsenal',
+            venue: 'H',
+            result: 'W',
+            score: '2-1',
+          },
+          {
+            dateIso: '2027-03-01',
+            dateDmy: '01/03/2027',
+            competition: 'Premier League',
+            opponent: 'Fulham',
+            venue: 'A',
+            result: 'D',
+            score: '1-1',
+          },
+        ],
+        absences: [
+          {
+            playerUid: 901,
+            playerName: 'Virgil Sentinel',
+            position: 'DC',
+            kind: 'injured',
+            detail: 'Hamstring',
+            expectedReturn: '22/03/2027',
+          },
+          {
+            playerUid: 902,
+            playerName: 'Alexis Anchor',
+            position: 'DM',
+            kind: 'suspended',
+            detail: '1m ban',
+            expectedReturn: null,
+          },
+        ],
+        outfieldAttributes: {
+          pace: 15.2,
+          passing: 14.8,
+          defending: 14.5,
+          aerial: 13.9,
+          physical: 14.7,
+          mental: 15.1,
+          sampleSize: 10,
+        },
+        source: 'full_sync',
+      },
+      managedXiPlayers: hydrated.updatedSquad.slice(0, 11),
+      isFastSync: false,
+    });
+
+    assert.ok(fullResult);
+    assert.equal(fullResult.hasOpponentScout, true);
+    assert.equal(fullResult.hasRunIn, true);
+    assert.ok(fullResult.compactText.length < fullResult.fullText.length);
+    assert.match(fullResult.fullText, /Opponent Last 5 \(Liverpool\): WD \(4\/6 pts\)/);
+    assert.match(fullResult.fullText, /Virgil Sentinel \[DC, injured\]/);
+    assert.match(fullResult.fullText, /Alexis Anchor \[DM, suspended\]/);
+    assert.match(fullResult.fullText, /Outfield 6-Group Comparison/);
+    assert.match(fullResult.fullText, /Pace .*Passing .*Defending .*Aerial .*Physical .*Mental/);
+    assert.match(fullResult.fullText, /Congested \(<=4d rest\): 2/);
+    assert.match(fullResult.fullText, /Top-4: 2/);
+    assert.match(fullResult.fullText, /Avg Opp PPG:/);
+
+    const fastSyncResult = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: fixtures,
+      leagueStanding: { competitionName: 'Premier League', totalTeams: 20, rows: SAMPLE_ROWS },
+      nextOpponentScout: null,
+      managedXiPlayers: hydrated.updatedSquad.slice(0, 11),
+      isFastSync: true,
+    });
+    assert.ok(fastSyncResult);
+    assert.equal(fastSyncResult.hasOpponentScout, false);
+    assert.match(fastSyncResult.fullText, /Unavailable in Fast Sync mode/);
+    assert.ok(fastSyncResult.compactText.length < fastSyncResult.fullText.length);
+
+    assert.equal(isMatchPrepQuery('Prepare for our next opponent and fixture congestion'), true);
+    assert.equal(isMatchPrepQuery('Show our 8-match run-in rest days'), true);
+    assert.equal(isMatchPrepQuery('Who should we sign on a free transfer?'), false);
+    assert.equal(isMatchPrepQuery(''), false);
   });
 });

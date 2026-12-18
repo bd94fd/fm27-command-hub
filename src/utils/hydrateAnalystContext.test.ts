@@ -279,3 +279,138 @@ test('contract clauses travel in their own appendix', () => {
   assert.match(prompt, /=== CONTRACT CLAUSES IN SAVE \(1 PLAYERS\) ===/);
   assert.match(prompt, /- René Vanden Borre: PT: Star Player · Club Opt \+1y · Relegation £250K/);
 });
+
+test('R491: buildAnalystSaveContext threads EUR and USD currency symbols across burn, sponsorships, shortlist, and clauses with zero £ leaks', () => {
+  for (const sym of ['€', '$'] as const) {
+    const richDecoded = {
+      ...decoded,
+      sponsorships: [
+        {
+          name: 'Main Kit Partner',
+          type: 'Kit',
+          annualValue: 180000,
+          start: '01/07/2026',
+          expires: '30/06/2029',
+        },
+      ],
+      players: [
+        {
+          name: 'René Vanden Borre',
+          contractDetails: {
+            promisedPlayingTime: 'Star Player',
+            releaseClauses: [{ type: 'Relegation', amount: 250000 }],
+            otherClauses: [
+              {
+                category: 'wage_rise',
+                label: 'Yearly Wage Rise',
+                amount: 1200,
+                percentage: null,
+                triggerCount: null,
+              },
+            ],
+          },
+        },
+      ],
+    } as unknown as DecodedFmSavePayload;
+
+    const common = {
+      ...baseInput(),
+      decoded: richDecoded,
+      balanceLabel: `${sym}500,000`,
+      wageComplianceLabel: `${sym}8,000/wk (under ${sym}10,000/wk)`,
+      financialRunway: {
+        currentBalance: 500000,
+        status: 'Healthy' as const,
+        runwayMonths: 14,
+        monthlyBurnRate: 35000,
+      },
+      recruitmentTargets: [
+        {
+          uid: 301,
+          name: 'Target Euro',
+          primaryPosition: 'ST',
+          age: 22,
+          nationality: 'Belgium',
+          currentClub: 'Gent',
+          expires: '30 Jun 2027',
+          currentWagePw: 900,
+          transferValue: 500000,
+          transferValueState: 'exact',
+        },
+      ] as unknown as RecruitmentTarget[],
+    };
+
+    // 1. Explicit currencySymbol
+    const explicitPrompt = buildAnalystSaveContext({ ...common, currencySymbol: sym });
+    assert.equal(explicitPrompt.includes('£'), false, `Explicit ${sym} prompt leaked £`);
+    assert.ok(explicitPrompt.includes(`Monthly Burn: ${sym}35,000/mo`));
+    assert.ok(explicitPrompt.includes(`Main Kit Partner ${sym}180K/yr`));
+    assert.ok(explicitPrompt.includes(`Val ${sym}500,000`));
+    assert.ok(explicitPrompt.includes(`Wage ~${sym}900/wk`));
+    assert.ok(explicitPrompt.includes(`Yearly Wage Rise (${sym}1,200/wk)`));
+
+    // 2. Inferred from balanceLabel when explicit currencySymbol is omitted
+    const inferredPrompt = buildAnalystSaveContext(common);
+    assert.equal(inferredPrompt.includes('£'), false, `Inferred ${sym} prompt leaked £`);
+    assert.ok(inferredPrompt.includes(`Monthly Burn: ${sym}35,000/mo`));
+    assert.ok(inferredPrompt.includes(`Yearly Wage Rise (${sym}1,200/wk)`));
+  }
+});
+
+test('R491: buildAnalystSaveContext emits concise opponent scout and run-in summary and handles Fast Sync cleanly', () => {
+  const fullSyncDecoded = {
+    ...decoded,
+    nextOpponentScout: {
+      clubUid: 200,
+      clubName: 'Anderlecht',
+      last5Results: [
+        {
+          dateIso: '2027-02-10',
+          dateDmy: '10/02/2027',
+          competition: 'Jupiler Pro League',
+          opponent: 'Genk',
+          venue: 'H' as const,
+          result: 'W' as const,
+          score: '2-0',
+        },
+      ],
+      absences: [
+        {
+          playerUid: 55,
+          playerName: 'Jan Striker',
+          position: 'ST',
+          kind: 'injured' as const,
+          detail: 'Ankle',
+          expectedReturn: '01/03/2027',
+        },
+      ],
+      outfieldAttributes: {
+        pace: 14.1,
+        passing: 13.8,
+        defending: 13.2,
+        aerial: 12.9,
+        physical: 13.6,
+        mental: 14.0,
+        sampleSize: 10,
+      },
+      source: 'full_sync' as const,
+    },
+  } as unknown as DecodedFmSavePayload;
+
+  const fullPrompt = buildAnalystSaveContext({ ...baseInput(), decoded: fullSyncDecoded });
+  assert.match(fullPrompt, /=== MATCH PREP: OPPONENT & RUN-IN ===/);
+  assert.match(fullPrompt, /Anderlecht Last 5: W \(3\/3pts\)/);
+  assert.match(fullPrompt, /Jan Striker\(ST,inj\)/);
+  assert.match(fullPrompt, /Opp Outfield: Pac 14\.1/);
+  assert.match(fullPrompt, /Run-In \(1m\):/);
+
+  const fastSyncPrompt = buildAnalystSaveContext({
+    ...baseInput(),
+    decoded: {
+      ...decoded,
+      fastSync: true,
+      nextOpponentScout: null,
+    } as unknown as DecodedFmSavePayload,
+  });
+  assert.match(fastSyncPrompt, /Opponent Scout \(Anderlecht\): Fast Sync/);
+});

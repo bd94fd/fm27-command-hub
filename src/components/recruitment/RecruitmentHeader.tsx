@@ -93,7 +93,10 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   const { currencySymbol } = useCurrency();
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
-  const activeOffersSummary = formatActiveTransferOffersSummary(activeTransferOffers);
+  const activeOffersSummary = formatActiveTransferOffersSummary(
+    activeTransferOffers,
+    currencySymbol,
+  );
   const projectedWageRoom = buildProjectedWageRoomSummary({
     players,
     saveDate,

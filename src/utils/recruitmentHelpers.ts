@@ -7,6 +7,7 @@ import {
 } from './fm27RoleMatcher';
 import { formatNation } from './squadViewHelpers';
 import { classifyPositionGroup } from './positionGroup';
+import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 
 export type ScoutPositionGroup = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 
@@ -505,6 +506,7 @@ export interface PartitionedContractTerms {
  */
 export function formatContractClauseSummary(
   clause: NonNullable<NonNullable<PlayerRecord['contractDetails']>['otherClauses']>[number],
+  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
 ): string {
   const details: string[] = [];
   if (typeof clause.percentage === 'number' && clause.percentage > 0) {
@@ -512,7 +514,7 @@ export function formatContractClauseSummary(
   }
   if (typeof clause.amount === 'number' && clause.amount > 0) {
     const suffix = clause.category === 'wage_rise' ? '/wk' : '';
-    details.push(`£${clause.amount.toLocaleString()}${suffix}`);
+    details.push(`${currencySymbol}${clause.amount.toLocaleString()}${suffix}`);
   }
   if (typeof clause.triggerCount === 'number' && clause.triggerCount > 0) {
     const unit = clause.label.toLowerCase().includes('cap')

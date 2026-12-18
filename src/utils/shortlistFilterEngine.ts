@@ -37,32 +37,19 @@ import {
   type ShortlistRecommendationTier,
   type ShortlistTargetAdvice,
 } from './shortlistAdviceEngine';
-import type { ShortlistAgentQuote, ShortlistAgentQuoteMap } from './shortlistAgentQuotes';
+import {
+  getShortlistUnavailableReason,
+  isShortlistTargetUnavailableOrDismissed,
+  type ShortlistAgentQuoteMap,
+  type ShortlistUnavailableReason,
+} from './shortlistAgentQuotes';
 import type { PositionBucketCode } from './transferAudit';
 
-export type ShortlistUnavailableReason = 'not_for_sale' | 'not_interested' | 'dismissed';
-
-/**
- * Classifies whether a shortlist target should be excluded from active scouting views
- * by default: capped/not-for-sale valuation, `not_interested` agent quote, or explicit
- * dismissal reason.
- */
-export function getShortlistUnavailableReason(
-  target: Pick<RecruitmentTarget, 'transferValueState'>,
-  quote?: ShortlistAgentQuote | null,
-): ShortlistUnavailableReason | null {
-  if (quote?.dismissReason) return 'dismissed';
-  if (quote?.interest === 'not_interested') return 'not_interested';
-  if (target.transferValueState === 'capped') return 'not_for_sale';
-  return null;
-}
-
-export function isShortlistTargetUnavailableOrDismissed(
-  target: Pick<RecruitmentTarget, 'transferValueState'>,
-  quote?: ShortlistAgentQuote | null,
-): boolean {
-  return getShortlistUnavailableReason(target, quote) !== null;
-}
+export {
+  getShortlistUnavailableReason,
+  isShortlistTargetUnavailableOrDismissed,
+  type ShortlistUnavailableReason,
+};
 
 export type ShortlistFilterKey =
   | 'ALL'

@@ -681,3 +681,112 @@ test('R445: buildShortlistAnalystBlock formats expectedWagePw with active EUR/US
   });
   assert.ok(defaultBlock.fullText.includes('£550/wk'));
 });
+
+test('R491: buildShortlistAnalystBlock excludes not_interested and dismissed targets from actionable upgrade/gap-filler and focused lists', () => {
+  const squad = [
+    makeSquadPlayer(0, { position: 'GK', ability: 3.0, wagePw: 600 }),
+    makeSquadPlayer(1, { position: 'MC', ability: 2.0, wagePw: 700 }),
+    makeSquadPlayer(2, { position: 'ST', ability: 3.0, wagePw: 800 }),
+  ];
+  const targets: RecruitmentTarget[] = [
+    makeShortlistTarget(8801, 'Unwilling UpgradeMid', {
+      primaryPosition: 'MC',
+      demandedWageEur: 450,
+      attributes: {
+        pace: 15,
+        stamina: 17,
+        jumpingReach: 13,
+        passing: 16,
+        finishing: 12,
+        tackling: 15,
+        decisions: 16,
+        workRate: 16,
+      },
+    }),
+    makeShortlistTarget(8802, 'Dismissed GapWing', {
+      primaryPosition: 'AMR',
+      demandedWageEur: 400,
+      attributes: {
+        pace: 16,
+        stamina: 15,
+        jumpingReach: 11,
+        passing: 14,
+        finishing: 14,
+        tackling: 10,
+        decisions: 14,
+        workRate: 15,
+      },
+    }),
+    makeShortlistTarget(8803, 'Willing ReadyWing', {
+      primaryPosition: 'AML',
+      demandedWageEur: 420,
+      attributes: {
+        pace: 15,
+        stamina: 15,
+        jumpingReach: 11,
+        passing: 14,
+        finishing: 13,
+        tackling: 10,
+        decisions: 14,
+        workRate: 15,
+      },
+    }),
+  ];
+
+  const audit = buildSquadTransferAudit(squad, '15/09/2027', {
+    balanceNum: 250_000,
+    balanceLabel: '£250K',
+    wagePayrollWeekly: 2100,
+    wageBudgetWeekly: 5000,
+    wageSpendLabel: '£2.1K/wk',
+  });
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: targets,
+    squadPlayers: squad,
+    audit,
+    transferBudgetRemaining: 250_000,
+  });
+
+  const agentQuotes = {
+    '8801': {
+      targetUid: 8801,
+      interest: 'not_interested' as const,
+      dealType: 'free' as const,
+      quotedWagePw: 450,
+      quotedFee: 0,
+      updatedAt: '2027-09-15',
+    },
+    '8802': {
+      targetUid: 8802,
+      interest: 'interested' as const,
+      dealType: 'free' as const,
+      quotedWagePw: 400,
+      quotedFee: 0,
+      dismissReason: 'too_expensive' as const,
+      dismissedAt: '2027-09-15',
+      updatedAt: '2027-09-15',
+    },
+  };
+
+  const standard = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'How is our squad balance?',
+    agentQuotes,
+  });
+  assert.equal(standard.fullText.includes('Unwilling UpgradeMid'), false);
+  assert.equal(standard.fullText.includes('Dismissed GapWing'), false);
+  assert.ok(standard.fullText.includes('Willing ReadyWing'));
+  assert.ok(standard.fullText.includes('1 BUDGET-READY'));
+
+  const focused = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Who should I sign from my shortlist?',
+    agentQuotes,
+  });
+  assert.equal(focused.fullText.includes('Unwilling UpgradeMid'), false);
+  assert.equal(focused.fullText.includes('Dismissed GapWing'), false);
+  assert.ok(focused.fullText.includes('Willing ReadyWing'));
+  assert.match(focused.fullText, /2 shortlisted targets excluded as Not Interested\/Dismissed/);
+});
