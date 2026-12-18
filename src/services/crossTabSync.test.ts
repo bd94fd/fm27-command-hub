@@ -1476,9 +1476,15 @@ test('R427: failed backup restore emits zero forward BroadcastChannel messages a
     }
     const campaignRollbackMsg = posted.find((m) => m.storeId === 'campaign');
     assert.ok(campaignRollbackMsg);
-    assert.ok(
-      campaignRollbackMsg.revision >= 3,
-      'rollback campaign invalidation must carry a fresh revision higher than the attempted write',
+    assert.equal(
+      campaignRollbackMsg.action,
+      'rollback',
+      'rollback campaign invalidation must emit explicit rollback action',
+    );
+    assert.equal(
+      campaignRollbackMsg.revision,
+      1,
+      'rollback campaign invalidation must carry the true restored previousCoreRevision',
     );
 
     // Simulate a peer tab that observed Club Beta mid-flight (rev 2), then receives the rollback
@@ -1579,12 +1585,14 @@ test('R427: successful backup restore emits one coordinated cross-tab batch acro
     const posted = env.bcHub.postedMessages as CrossTabSyncMessage[];
     assert.equal(
       posted.length,
-      2 + COMPANION_STORE_REGISTRY.length,
-      'successful restore must broadcast exactly once per coordinated store',
+      4 + COMPANION_STORE_REGISTRY.length,
+      'successful restore must broadcast exactly once per coordinated store (including IDB stores)',
     );
     const postedIds = new Set(posted.map((m) => m.storeId));
     assert.equal(postedIds.has('campaign'), true);
     assert.equal(postedIds.has('trackedTargets'), true);
+    assert.equal(postedIds.has('snapshotHistory'), true);
+    assert.equal(postedIds.has('chronicleChapters'), true);
     for (const entry of COMPANION_STORE_REGISTRY) {
       assert.equal(postedIds.has(entry.id), true, `batch must include ${entry.id}`);
     }
@@ -1809,6 +1817,295 @@ test('R483: forceKeepLocal rewrites IndexedDB hydratedFmSave after external clea
     assert.equal(reloadedNullHydrated?.hydratedFmSave, null);
   } finally {
     harness.unmount();
+    env.restore();
+  }
+});
+
+test('R487: clean sibling tab applies rev+1 and rev+2 saves after rollback while dirty sibling tab raises conflict banner', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const harness = createHookHarness();
+  try {
+    // Seed initial Campaign Alpha at rev 1
+    const alphaSnapshot = makeSnapshot({
+      clubName: 'Club Alpha',
+      activeShape: '4-3-3 DM Wide',
+      nextFixture: 'vs Alpha R1',
+    });
+    assert.equal(await savePersistedFmState(alphaSnapshot), true);
+    assert.equal(readStoredCampaignRevision().revision, 1);
+
+    let peerSnapshot = makeSnapshot({ nextFixture: 'vs Boot' });
+    let lastConflict: SaveRevisionConflict | null = null;
+    const handlers = {
+      onRestore: (state: FmHubPersistedState) => {
+        peerSnapshot = { ...peerSnapshot, nextFixture: state.nextFixture };
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onConflict: (c: SaveRevisionConflict | null) => {
+        if (c) lastConflict = c;
+      },
+    };
+    harness.renderHook({ ...handlers, snapshot: peerSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Alpha R1');
+
+    // Peer briefly observes mid-flight Beta at rev 2, then Tab A rolls back to rev 1
+    const alphaRaw = env.localMap.get(FM27_STORAGE_KEY)!;
+    const alphaMeta = env.localMap.get('fm27_command_hub_state_meta_v1')!;
+    const alphaIdb = env.idbStore.get(FM27_STORAGE_KEY);
+    const midFlightBeta: FmHubPersistedState = {
+      ...makeSnapshot({ nextFixture: 'vs Beta MidFlight' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-18T10:00:00.000Z',
+      syncRevision: 2,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(midFlightBeta));
+    env.idbStore.set(FM27_STORAGE_KEY, midFlightBeta);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 2,
+      sourceTabId: 'tab-restorer',
+      syncedAt: midFlightBeta.lastSyncedAt,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Beta MidFlight');
+
+    // Roll storage back to rev 1 and broadcast explicit rollback action at rev 1
+    env.localMap.set(FM27_STORAGE_KEY, alphaRaw);
+    env.localMap.set('fm27_command_hub_state_meta_v1', alphaMeta);
+    env.idbStore.set(FM27_STORAGE_KEY, alphaIdb);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 1,
+      sourceTabId: 'tab-restorer',
+      syncedAt: '2026-12-18T10:01:00.000Z',
+      action: 'rollback',
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Alpha R1');
+
+    // Next save at previousCoreRevision + 1 (rev 2) must apply immediately
+    const saveRev2: FmHubPersistedState = {
+      ...makeSnapshot({ nextFixture: 'vs Alpha R2' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-18T10:02:00.000Z',
+      syncRevision: 2,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(saveRev2));
+    env.localMap.set(
+      'fm27_command_hub_state_meta_v1',
+      JSON.stringify({
+        syncRevision: 2,
+        lastSyncedAt: saveRev2.lastSyncedAt,
+        payloadLength: JSON.stringify(saveRev2).length,
+      }),
+    );
+    env.idbStore.set(FM27_STORAGE_KEY, saveRev2);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 2,
+      sourceTabId: 'tab-restorer',
+      syncedAt: saveRev2.lastSyncedAt,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Alpha R2');
+
+    // Next save at previousCoreRevision + 2 (rev 3) must also apply immediately
+    const saveRev3: FmHubPersistedState = {
+      ...makeSnapshot({ nextFixture: 'vs Alpha R3' }),
+      version: 1,
+      schemaVersion: 3,
+      lastSyncedAt: '2026-12-18T10:03:00.000Z',
+      syncRevision: 3,
+    };
+    env.localMap.set(FM27_STORAGE_KEY, JSON.stringify(saveRev3));
+    env.localMap.set(
+      'fm27_command_hub_state_meta_v1',
+      JSON.stringify({
+        syncRevision: 3,
+        lastSyncedAt: saveRev3.lastSyncedAt,
+        payloadLength: JSON.stringify(saveRev3).length,
+      }),
+    );
+    env.idbStore.set(FM27_STORAGE_KEY, saveRev3);
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 3,
+      sourceTabId: 'tab-restorer',
+      syncedAt: saveRev3.lastSyncedAt,
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(peerSnapshot.nextFixture, 'vs Alpha R3');
+
+    // Commit the restored R3 snapshot so pendingRestoreSkipRef clears (as React does on onRestore),
+    // then render a dirty local edit and deliver a rollback message.
+    harness.renderHook({ ...handlers, snapshot: peerSnapshot });
+    peerSnapshot = { ...peerSnapshot, nextFixture: 'vs Local Unsaved Edit' };
+    harness.renderHook({ ...handlers, snapshot: peerSnapshot });
+    env.bcHub.broadcastFromPeer({
+      storeId: 'campaign',
+      revision: 1,
+      sourceTabId: 'tab-restorer',
+      syncedAt: '2026-12-18T10:04:00.000Z',
+      action: 'rollback',
+    });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(
+      peerSnapshot.nextFixture,
+      'vs Local Unsaved Edit',
+      'dirty sibling tab must not overwrite local edits on rollback',
+    );
+    assert.ok(lastConflict, 'dirty sibling tab must surface conflict banner on rollback');
+  } finally {
+    harness.unmount();
+    env.restore();
+  }
+});
+
+test('R487: commitFmStateBackup frees newly written localStorage keys before restoring core, meta, trackedTargets, and companion keys', async () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: true, withIdb: true });
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // Seed Campaign A core + trackedTargets + chatHistory
+    const alphaSnapshot = makeSnapshot({ clubName: 'Club Alpha', nextFixture: 'vs Alpha' });
+    assert.equal(await savePersistedFmState(alphaSnapshot), true);
+    env.localMap.set(FM27_TRACKED_TARGETS_KEY, JSON.stringify([{ uid: 1, name: 'Alpha Target' }]));
+    env.localMap.set(
+      'fm27_command_hub_chat_history_v1',
+      JSON.stringify([{ id: 'a1', role: 'user', text: 'Alpha chat', timestamp: '10:00' }]),
+    );
+    const beforeSnapshot = new Map(env.localMap);
+
+    // Track exact order of removeItem vs setItem once companion write triggers rollback
+    const ops: Array<{ op: 'remove' | 'set'; key: string }> = [];
+    let recordingRollback = false;
+    let failCompanionOnce = true;
+    const mockStorage = env.mockWindow.localStorage as Storage;
+    const baseSetItem = mockStorage.setItem;
+    const baseRemoveItem = mockStorage.removeItem;
+    mockStorage.setItem = (key: string, val: string) => {
+      if (failCompanionOnce && key === 'fm27_club_dna_weights_v3') {
+        failCompanionOnce = false;
+        recordingRollback = true;
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      if (recordingRollback) ops.push({ op: 'set', key });
+      baseSetItem(key, val);
+    };
+    mockStorage.removeItem = (key: string) => {
+      if (recordingRollback) ops.push({ op: 'remove', key });
+      baseRemoveItem(key);
+    };
+
+    const res = await commitFmStateBackup({
+      state: {
+        ...makeSnapshot({ clubName: 'Club Beta', nextFixture: 'vs Beta' }),
+        version: 1,
+        schemaVersion: 3,
+        lastSyncedAt: '2026-12-18T11:00:00.000Z',
+      },
+      trackedScoutTargets: [{ uid: 2, name: 'Beta Target' } as never],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {
+        personalPlaybook: {
+          activePlaybookId: 'pb-b',
+          customPlaybooks: [],
+        },
+        clubDnaWeights: {
+          physicalIntensity: 25,
+          technicalSecurity: 25,
+          tacticalDiscipline: 25,
+          aerialDominance: 25,
+        },
+      },
+      backupFormatVersion: 3,
+    });
+
+    assert.equal(res.ok, false);
+    // In fmBackup's two-phase rollback (after replaceCompanionStores's own rollback),
+    // FM27_STORAGE_KEY, FM27_STORAGE_META_KEY, and FM27_TRACKED_TARGETS_KEY must be removed
+    // BEFORE any of them are written back via setItem.
+    const firstCoreSetIdx = ops.findIndex(
+      (entry) =>
+        entry.op === 'set' &&
+        (entry.key === FM27_STORAGE_KEY ||
+          entry.key === 'fm27_command_hub_state_meta_v1' ||
+          entry.key === FM27_TRACKED_TARGETS_KEY),
+    );
+    const coreRemoveIdx = ops.findIndex(
+      (entry) => entry.op === 'remove' && entry.key === FM27_STORAGE_KEY,
+    );
+    const metaRemoveIdx = ops.findIndex(
+      (entry) => entry.op === 'remove' && entry.key === 'fm27_command_hub_state_meta_v1',
+    );
+    const trackedRemoveIdx = ops.findIndex(
+      (entry) => entry.op === 'remove' && entry.key === FM27_TRACKED_TARGETS_KEY,
+    );
+    assert.ok(coreRemoveIdx >= 0 && coreRemoveIdx < firstCoreSetIdx);
+    assert.ok(metaRemoveIdx >= 0 && metaRemoveIdx < firstCoreSetIdx);
+    assert.ok(trackedRemoveIdx >= 0 && trackedRemoveIdx < firstCoreSetIdx);
+    assert.deepEqual(Object.fromEntries(env.localMap), Object.fromEntries(beforeSnapshot));
+  } finally {
+    console.warn = originalWarn;
+    env.restore();
+  }
+});
+
+test('R487: snapshotHistory and chronicleChapters support BroadcastChannel and localStorage beacon fallback without duplicate reloads', async () => {
+  const { CROSS_TAB_IDB_BEACON_KEYS } = await import('./crossTabSync.ts');
+  const env = createMockBrowserEnv({ withBroadcastChannel: false, withIdb: false });
+  try {
+    const receivedSnapshots: CrossTabSyncMessage[] = [];
+    const receivedChronicle: CrossTabSyncMessage[] = [];
+    const unsubSnap = subscribeCrossTabStore('snapshotHistory', (msg) =>
+      receivedSnapshots.push(msg),
+    );
+    const unsubChron = subscribeCrossTabStore('chronicleChapters', (msg) =>
+      receivedChronicle.push(msg),
+    );
+
+    // Without BroadcastChannel, publishing writes lightweight metadata-only beacons to localStorage
+    const snapMsg = publishCrossTabUpdate('snapshotHistory');
+    const chronMsg = publishCrossTabUpdate('chronicleChapters');
+    const snapBeaconRaw = env.localMap.get(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory);
+    const chronBeaconRaw = env.localMap.get(CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters);
+    assert.ok(snapBeaconRaw);
+    assert.ok(chronBeaconRaw);
+    assert.equal(JSON.parse(snapBeaconRaw).storeId, 'snapshotHistory');
+    assert.equal(JSON.parse(chronBeaconRaw).storeId, 'chronicleChapters');
+
+    // Simulate sibling tab receiving the storage beacon event (different sourceTabId)
+    const externalSnap = JSON.stringify({ ...snapMsg, sourceTabId: 'tab-remote-a' });
+    const externalChron = JSON.stringify({ ...chronMsg, sourceTabId: 'tab-remote-a' });
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+      newValue: externalSnap,
+    });
+    // Re-delivering the exact same beacon payload must deduplicate cleanly
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+      newValue: externalSnap,
+    });
+    env.dispatchWinEvent('storage', {
+      key: CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
+      newValue: externalChron,
+    });
+
+    assert.equal(receivedSnapshots.length, 1);
+    assert.equal(receivedSnapshots[0]?.storeId, 'snapshotHistory');
+    assert.equal(receivedChronicle.length, 1);
+    assert.equal(receivedChronicle[0]?.storeId, 'chronicleChapters');
+
+    unsubSnap();
+    unsubChron();
+  } finally {
     env.restore();
   }
 });

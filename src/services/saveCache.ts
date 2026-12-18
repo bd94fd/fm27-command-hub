@@ -45,6 +45,7 @@ import {
 
 import { normalizeDecoderVersionTag, WORKER_CACHE_BUSTER } from '../utils/decoderVersion';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
+import { publishCrossTabUpdate } from './crossTabSync';
 
 export const MAX_SNAPSHOT_POINTS = 60;
 export const DECODED_CACHE_SCHEMA_VERSION = `r15-${normalizeDecoderVersionTag(
@@ -508,7 +509,14 @@ export async function putSaveHistoryPointsBatch(
   points: ReadonlyArray<SaveHistoryPoint>,
 ): Promise<boolean> {
   if (points.length === 0) return true;
-  return runWithSaveCacheDb((db) => writeSaveHistoryPointsWithQuotaRetry(db, points), false);
+  const ok = await runWithSaveCacheDb(
+    (db) => writeSaveHistoryPointsWithQuotaRetry(db, points),
+    false,
+  );
+  if (ok) {
+    publishCrossTabUpdate('snapshotHistory');
+  }
+  return ok;
 }
 
 /**
@@ -519,10 +527,15 @@ export async function putSaveHistoryPointsBatch(
 export async function putSaveHistoryPointAndList(
   point: SaveHistoryPoint,
 ): Promise<SaveHistoryPoint[]> {
-  return runWithSaveCacheDb(async (db) => {
-    await writeSaveHistoryPointsWithQuotaRetry(db, [point]);
+  let wrote = false;
+  const items = await runWithSaveCacheDb(async (db) => {
+    wrote = await writeSaveHistoryPointsWithQuotaRetry(db, [point]);
     return listSaveHistoryPointsFromDb(db);
   }, []);
+  if (wrote) {
+    publishCrossTabUpdate('snapshotHistory');
+  }
+  return items;
 }
 
 async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[]> {
@@ -575,14 +588,14 @@ export async function listSaveHistoryPoints(): Promise<SaveHistoryPoint[]> {
  * Deletes a single cached SaveHistoryPoint snapshot by cacheKey.
  */
 export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean> {
-  return runWithSaveCacheDb(
+  const ok = await runWithSaveCacheDb(
     (db) =>
       new Promise<boolean>((resolve, reject) => {
         let settled = false;
-        const finish = (ok: boolean) => {
+        const finish = (deleted: boolean) => {
           if (settled) return;
           settled = true;
-          resolve(ok);
+          resolve(deleted);
         };
         try {
           const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
@@ -601,20 +614,24 @@ export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean>
       }),
     false,
   );
+  if (ok) {
+    publishCrossTabUpdate('snapshotHistory');
+  }
+  return ok;
 }
 
 /**
  * Clears all stored SaveHistoryPoint snapshots from IndexedDB so the user can test fresh.
  */
 export async function clearSaveHistoryPoints(): Promise<boolean> {
-  return runWithSaveCacheDb(
+  const ok = await runWithSaveCacheDb(
     (db) =>
       new Promise<boolean>((resolve, reject) => {
         let settled = false;
-        const finish = (ok: boolean) => {
+        const finish = (cleared: boolean) => {
           if (settled) return;
           settled = true;
-          resolve(ok);
+          resolve(cleared);
         };
         try {
           const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
@@ -633,6 +650,10 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
       }),
     false,
   );
+  if (ok) {
+    publishCrossTabUpdate('snapshotHistory', { revision: 0, action: 'clear' });
+  }
+  return ok;
 }
 
 /**
@@ -641,14 +662,15 @@ export async function clearSaveHistoryPoints(): Promise<boolean> {
  * IndexedDB in a single readwrite transaction.
  */
 export async function clearAllSaveCache(): Promise<boolean> {
-  return runWithSaveCacheDb(
+  let clearedChronicle = false;
+  const ok = await runWithSaveCacheDb(
     (db) =>
       new Promise<boolean>((resolve, reject) => {
         let settled = false;
-        const finish = (ok: boolean) => {
+        const finish = (cleared: boolean) => {
           if (settled) return;
           settled = true;
-          resolve(ok);
+          resolve(cleared);
         };
         try {
           const includeChronicle = hasChronicleStore(db);
@@ -661,7 +683,10 @@ export async function clearAllSaveCache(): Promise<boolean> {
           if (includeChronicle) {
             tx.objectStore(CHRONICLE_CHAPTERS_STORE).clear();
           }
-          tx.oncomplete = () => finish(true);
+          tx.oncomplete = () => {
+            clearedChronicle = includeChronicle;
+            finish(true);
+          };
           tx.onerror = () => finish(false);
           tx.onabort = () => finish(false);
         } catch (err) {
@@ -675,6 +700,13 @@ export async function clearAllSaveCache(): Promise<boolean> {
       }),
     false,
   );
+  if (ok) {
+    publishCrossTabUpdate('snapshotHistory', { revision: 0, action: 'clear' });
+    if (clearedChronicle) {
+      publishCrossTabUpdate('chronicleChapters', { revision: 0, action: 'clear' });
+    }
+  }
+  return ok;
 }
 
 export interface SaveCacheStats {
@@ -915,14 +947,14 @@ export async function putChronicleChapter(chapter: ChronicleChapter): Promise<bo
     clubScope: normalizeChronicleClubScope(chapter.clubScope),
     updatedAt: chapter.updatedAt || new Date().toISOString(),
   };
-  return runWithSaveCacheDb((db) => {
+  const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      const finish = (ok: boolean) => {
+      const finish = (saved: boolean) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        resolve(saved);
       };
       try {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
@@ -940,6 +972,10 @@ export async function putChronicleChapter(chapter: ChronicleChapter): Promise<bo
       }
     });
   }, false);
+  if (ok) {
+    publishCrossTabUpdate('chronicleChapters');
+  }
+  return ok;
 }
 
 export async function saveChronicleChaptersOrder(
@@ -950,14 +986,15 @@ export async function saveChronicleChaptersOrder(
   const orderMap = new Map<string, number>();
   orderedIds.forEach((id, index) => orderMap.set(id, index));
 
-  return runWithSaveCacheDb((db) => {
+  let committed = false;
+  const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(true);
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      const finish = (ok: boolean) => {
+      const finish = (saved: boolean) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        resolve(saved);
       };
       try {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
@@ -996,7 +1033,10 @@ export async function saveChronicleChaptersOrder(
           applyOrder(rows);
         };
         readReq.onerror = () => finish(false);
-        tx.oncomplete = () => finish(true);
+        tx.oncomplete = () => {
+          committed = true;
+          finish(true);
+        };
         tx.onerror = () => finish(false);
         tx.onabort = () => finish(false);
       } catch (err) {
@@ -1009,17 +1049,21 @@ export async function saveChronicleChaptersOrder(
       }
     });
   }, true);
+  if (ok && committed) {
+    publishCrossTabUpdate('chronicleChapters');
+  }
+  return ok;
 }
 
 export async function deleteChronicleChapter(id: string): Promise<boolean> {
-  return runWithSaveCacheDb((db) => {
+  const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      const finish = (ok: boolean) => {
+      const finish = (deleted: boolean) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        resolve(deleted);
       };
       try {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
@@ -1037,6 +1081,10 @@ export async function deleteChronicleChapter(id: string): Promise<boolean> {
       }
     });
   }, false);
+  if (ok) {
+    publishCrossTabUpdate('chronicleChapters');
+  }
+  return ok;
 }
 
 function sortAllChronicleChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
@@ -1150,12 +1198,14 @@ export async function listAllChronicleChapters(): Promise<ChronicleChapter[]> {
 export async function replaceSaveHistoryAndChronicleChapters(
   points: ReadonlyArray<SaveHistoryPoint>,
   chapters: ReadonlyArray<ChronicleChapter>,
+  options?: { silentCrossTab?: boolean },
 ): Promise<boolean> {
   const initialDb = await openSaveCacheDb();
   if (!initialDb) {
     return points.length === 0 && chapters.length === 0;
   }
-  return runWithSaveCacheDb(async (db) => {
+  let chronicleStoreReplaced = false;
+  const ok = await runWithSaveCacheDb(async (db) => {
     const chronicleStoreAvailable = hasChronicleStore(db);
     if (chapters.length > 0 && !chronicleStoreAvailable) {
       return false;
@@ -1166,9 +1216,16 @@ export async function replaceSaveHistoryAndChronicleChapters(
       chapters,
       chronicleStoreAvailable,
     );
-    if (first.ok) return true;
+    if (first.ok) {
+      chronicleStoreReplaced = chronicleStoreAvailable;
+      return true;
+    }
     if (first.quotaExceeded) {
-      const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
+      // Evict only rebuildable parsed_saves entries so a failed retry never
+      // wipes prior snapshot_history rows.
+      const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES, {
+        preserveHistory: true,
+      });
       if (evicted > 0) {
         const retry = await replaceSaveHistoryAndChronicleOnce(
           db,
@@ -1176,23 +1233,39 @@ export async function replaceSaveHistoryAndChronicleChapters(
           chapters,
           chronicleStoreAvailable,
         );
-        return retry.ok;
+        if (retry.ok) {
+          chronicleStoreReplaced = chronicleStoreAvailable;
+          return true;
+        }
       }
     }
     return false;
   }, false);
+  if (ok && !options?.silentCrossTab) {
+    publishCrossTabUpdate(
+      'snapshotHistory',
+      points.length === 0 ? { revision: 0, action: 'clear' } : undefined,
+    );
+    if (chronicleStoreReplaced) {
+      publishCrossTabUpdate(
+        'chronicleChapters',
+        chapters.length === 0 ? { revision: 0, action: 'clear' } : undefined,
+      );
+    }
+  }
+  return ok;
 }
 
 export async function clearChronicleChapters(clubName?: string): Promise<boolean> {
   const scope = clubName ? normalizeChronicleClubScope(clubName) : null;
-  return runWithSaveCacheDb((db) => {
+  const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
     return new Promise<boolean>((resolve, reject) => {
       let settled = false;
-      const finish = (ok: boolean) => {
+      const finish = (cleared: boolean) => {
         if (settled) return;
         settled = true;
-        resolve(ok);
+        resolve(cleared);
       };
       try {
         const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
@@ -1249,4 +1322,11 @@ export async function clearChronicleChapters(clubName?: string): Promise<boolean
       }
     });
   }, false);
+  if (ok) {
+    publishCrossTabUpdate(
+      'chronicleChapters',
+      scope ? undefined : { revision: 0, action: 'clear' },
+    );
+  }
+  return ok;
 }

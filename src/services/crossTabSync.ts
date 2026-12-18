@@ -13,9 +13,12 @@
 
 import type { CompanionStoreId } from './companionStores';
 
-export type CrossTabStoreId = 'campaign' | 'trackedTargets' | CompanionStoreId;
+export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters';
 
-export type CrossTabSyncAction = 'update' | 'clear';
+export type CrossTabStoreId =
+  'campaign' | 'trackedTargets' | CompanionStoreId | IndexedDbCrossTabStoreId;
+
+export type CrossTabSyncAction = 'update' | 'clear' | 'rollback';
 
 export interface CrossTabSyncMessage {
   storeId: CrossTabStoreId;
@@ -50,7 +53,27 @@ export const CROSS_TAB_STORAGE_KEY_TO_STORE_ID: Readonly<Record<string, CrossTab
   fm27_binary_dictionary_v1: 'binaryDictionary',
 };
 
-const VALID_STORE_IDS = new Set<string>(Object.values(CROSS_TAB_STORAGE_KEY_TO_STORE_ID));
+export const CROSS_TAB_IDB_BEACON_KEYS: Readonly<Record<IndexedDbCrossTabStoreId, string>> = {
+  snapshotHistory: 'fm27_cross_tab_beacon_snapshot_history_v1',
+  chronicleChapters: 'fm27_cross_tab_beacon_chronicle_chapters_v1',
+};
+
+const CROSS_TAB_BEACON_KEY_TO_STORE_ID: Readonly<Record<string, IndexedDbCrossTabStoreId>> = {
+  [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory]: 'snapshotHistory',
+  [CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters]: 'chronicleChapters',
+};
+
+const LOCAL_STORAGE_STORE_IDS = new Set<string>(Object.values(CROSS_TAB_STORAGE_KEY_TO_STORE_ID));
+
+const VALID_STORE_IDS = new Set<string>([
+  ...LOCAL_STORAGE_STORE_IDS,
+  'snapshotHistory',
+  'chronicleChapters',
+]);
+
+function isIndexedDbStoreId(storeId: CrossTabStoreId): storeId is IndexedDbCrossTabStoreId {
+  return storeId === 'snapshotHistory' || storeId === 'chronicleChapters';
+}
 
 export type CrossTabSyncListener = (message: CrossTabSyncMessage) => void;
 
@@ -138,8 +161,8 @@ function parseSyncMessage(raw: unknown): CrossTabSyncMessage | null {
         ? candidate.syncedAt
         : new Date().toISOString(),
   };
-  if (candidate.action === 'clear') {
-    parsed.action = 'clear';
+  if (candidate.action === 'clear' || candidate.action === 'rollback') {
+    parsed.action = candidate.action;
   }
   return parsed;
 }
@@ -161,12 +184,20 @@ function dispatchExternalMessage(message: CrossTabSyncMessage): void {
   if (message.action === 'clear') {
     localRevisionByStore.set(message.storeId, 0);
     lastDeliveredKeyByStore.delete(message.storeId);
+  } else if (message.action === 'rollback') {
+    localRevisionByStore.set(message.storeId, message.revision);
   } else if (message.revision > prevRev) {
     localRevisionByStore.set(message.storeId, message.revision);
   }
 
   // Deduplicate when both BroadcastChannel and window `storage` fire for the same write.
-  if (message.revision > 0) {
+  if (message.action === 'rollback') {
+    const dedupeKey = `rollback:${message.revision}:${message.syncedAt}`;
+    if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) {
+      return;
+    }
+    lastDeliveredKeyByStore.set(message.storeId, dedupeKey);
+  } else if (message.revision > 0) {
     const dedupeKey = `${message.revision}:${message.syncedAt}`;
     if (lastDeliveredKeyByStore.get(message.storeId) === dedupeKey) {
       return;
@@ -257,7 +288,10 @@ function handleWindowStorageEvent(event: StorageEvent): void {
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
   if (event.key === null) {
-    const targets = allStoreListeners.size > 0 ? VALID_STORE_IDS : storeListeners.keys();
+    const targets =
+      allStoreListeners.size > 0
+        ? LOCAL_STORAGE_STORE_IDS
+        : [...storeListeners.keys()].filter((id) => LOCAL_STORAGE_STORE_IDS.has(id));
     for (const rawStoreId of targets) {
       const storeId = rawStoreId as CrossTabStoreId;
       const lastClearAt = lastChannelClearAtByStore.get(storeId);
@@ -269,6 +303,22 @@ function handleWindowStorageEvent(event: StorageEvent): void {
         syncedAt: nowIso,
         action: 'clear',
       });
+    }
+    return;
+  }
+
+  const beaconStoreId = CROSS_TAB_BEACON_KEY_TO_STORE_ID[event.key];
+  if (beaconStoreId) {
+    if (!event.newValue) return;
+    const lastChannelAt = lastChannelDeliveryAtByStore.get(beaconStoreId);
+    if (lastChannelAt !== undefined && now - lastChannelAt < 100) return;
+    try {
+      const parsed = parseSyncMessage(JSON.parse(event.newValue));
+      if (parsed && parsed.storeId === beaconStoreId) {
+        dispatchExternalMessage(parsed);
+      }
+    } catch {
+      // Ignore malformed beacon payloads
     }
     return;
   }
@@ -393,13 +443,17 @@ export function publishCrossTabUpdate(
   options?: { revision?: number; syncedAt?: string; action?: CrossTabSyncAction },
 ): CrossTabSyncMessage {
   const isClear = options?.action === 'clear';
+  const isRollback = options?.action === 'rollback';
   const prevRev = localRevisionByStore.get(storeId) ?? 0;
-  const revision = isClear
-    ? toRevision(options?.revision, 0)
-    : toRevision(options?.revision, prevRev + 1);
+  const revision =
+    isClear || isRollback
+      ? toRevision(options?.revision, 0)
+      : toRevision(options?.revision, prevRev + 1);
 
   if (isClear) {
     localRevisionByStore.set(storeId, 0);
+  } else if (isRollback) {
+    localRevisionByStore.set(storeId, revision);
   } else if (revision > prevRev) {
     localRevisionByStore.set(storeId, revision);
   }
@@ -409,20 +463,35 @@ export function publishCrossTabUpdate(
     revision,
     sourceTabId: getCrossTabId(),
     syncedAt: options?.syncedAt ?? new Date().toISOString(),
-    ...(isClear ? { action: 'clear' as const } : {}),
+    ...(isClear ? { action: 'clear' as const } : isRollback ? { action: 'rollback' as const } : {}),
   };
 
+  let postedViaChannel = false;
   const hadListeners = hasAnyListeners();
   const channel = ensureChannel();
   if (channel) {
     try {
       channel.postMessage(message);
+      postedViaChannel = true;
     } catch {
-      // BroadcastChannel closed or unavailable; native `storage` event still notifies other tabs.
+      // BroadcastChannel closed or unavailable; native `storage` event or beacon notifies other tabs.
     } finally {
       if (!hadListeners) {
         closeActiveChannel();
       }
+    }
+  }
+
+  if (
+    !postedViaChannel &&
+    isIndexedDbStoreId(storeId) &&
+    typeof window !== 'undefined' &&
+    typeof window.addEventListener === 'function'
+  ) {
+    try {
+      window.localStorage?.setItem(CROSS_TAB_IDB_BEACON_KEYS[storeId], JSON.stringify(message));
+    } catch {
+      // Best-effort beacon write; never fail IndexedDB callers on storage errors.
     }
   }
 

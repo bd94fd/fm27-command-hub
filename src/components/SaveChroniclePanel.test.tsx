@@ -1127,4 +1127,200 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.equal(statusBadge.textContent?.trim(), 'Saved');
     });
   });
+
+  test('R487: SaveChroniclePanel reloads on external chronicleChapters invalidation, protects unsaved drafts, and isolates Demo Mode', async () => {
+    const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
+      await import('../services/crossTabSync');
+    const { putChronicleChapter } = await import('../services/saveCache');
+    resetCrossTabSyncForTests('tab-chronicle-ui-b');
+
+    const ch1: ChronicleChapter = {
+      id: 'ch-sync-1',
+      clubScope: 'ajax',
+      kicker: 'Chapter 1',
+      title: 'Original Chapter Title',
+      startDate: '15/09/2026',
+      endDate: '15/09/2026',
+      pullQuote: '',
+      body: 'Initial text',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+    restoreDb = installInMemoryChronicleDb([ch1], []);
+
+    const emitExternalChronicleUpdate = (revision: number) => {
+      const StorageEventCtor = harness.window.StorageEvent;
+      harness.window.dispatchEvent(
+        new StorageEventCtor('storage', {
+          key: CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
+          newValue: JSON.stringify({
+            storeId: 'chronicleChapters',
+            revision,
+            sourceTabId: 'tab-remote-editor',
+            syncedAt: new Date(Date.now() + revision * 1000).toISOString(),
+          }),
+        }),
+      );
+    };
+
+    try {
+      const { unmount } = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="15/09/2026"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r487-live"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        const input = harness.document.getElementById(
+          'chronicle-chapter-title',
+        ) as HTMLInputElement | null;
+        assert.equal(input?.value, 'Original Chapter Title');
+      });
+
+      // External tab updates the chapter in IndexedDB and broadcasts invalidation
+      await putChronicleChapter({ ...ch1, title: 'Updated From Sibling Tab' });
+      emitExternalChronicleUpdate(1);
+
+      await waitFor(() => {
+        const input = harness.document.getElementById(
+          'chronicle-chapter-title',
+        ) as HTMLInputElement | null;
+        assert.equal(input?.value, 'Updated From Sibling Tab');
+      });
+
+      // Dirty draft protection: user starts editing locally, then another external update arrives
+      const titleInput = harness.document.getElementById(
+        'chronicle-chapter-title',
+      ) as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: 'Unsaved Local Draft Title' } });
+      await putChronicleChapter({ ...ch1, title: 'Competing Remote Title' });
+      emitExternalChronicleUpdate(2);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.equal(
+        titleInput.value,
+        'Unsaved Local Draft Title',
+        'external invalidation must not discard an unsaved chapter draft',
+      );
+      unmount();
+
+      // Demo Mode tab ignores external invalidations completely
+      render(
+        <WorkspaceSessionProvider isDemoMode={true} clubKey="club:ajax" sessionResetNonce={2}>
+          <SaveChroniclePanel
+            clubName="Ajax"
+            saveDate="15/09/2026"
+            players={[makePlayer()]}
+            matches={[makeMatch()]}
+            refreshToken="r487-demo"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Start First Chapter/i));
+      });
+      emitExternalChronicleUpdate(3);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.ok(
+        screen.getByText(/Start First Chapter/i),
+        'Demo Mode must stay isolated from external IndexedDB chronicle invalidations',
+      );
+    } finally {
+      resetCrossTabSyncForTests();
+    }
+  });
+
+  test('R487: ShareReportModal refreshes Save Chronicle chapters on external invalidation when not in Demo Mode', async () => {
+    const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
+      await import('../services/crossTabSync');
+    const { putChronicleChapter } = await import('../services/saveCache');
+    resetCrossTabSyncForTests('tab-share-modal-b');
+
+    const ch1: ChronicleChapter = {
+      id: 'ch-share-1',
+      clubScope: 'ajax',
+      kicker: 'Chapter 1',
+      title: 'Initial Share Chapter',
+      startDate: '15/09/2026',
+      endDate: '15/09/2026',
+      pullQuote: '',
+      body: 'Body 1',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+    const ch2: ChronicleChapter = {
+      ...ch1,
+      id: 'ch-share-2',
+      kicker: 'Chapter 2',
+      title: 'Added In Sibling Tab',
+      sortOrder: 1,
+    };
+    restoreDb = installInMemoryChronicleDb([ch1], []);
+
+    const downloadedContents: string[] = [];
+    const origCreateObjectURLForTest = URL.createObjectURL;
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+      if (blob instanceof Blob) {
+        void blob.text().then((txt) => downloadedContents.push(txt));
+      }
+      return 'blob:mock-r487';
+    };
+
+    try {
+      render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+          <ShareReportModal
+            isOpen={true}
+            onClose={() => {}}
+            clubName="Ajax"
+            saveDate="15/09/2026"
+            players={[makePlayer()]}
+            staff={[]}
+            matches={[makeMatch()]}
+            initialKind="save_chronicle"
+          />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Export Save Chronicle Markdown/i));
+      });
+
+      await putChronicleChapter(ch2);
+      const StorageEventCtor = harness.window.StorageEvent;
+      harness.window.dispatchEvent(
+        new StorageEventCtor('storage', {
+          key: CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
+          newValue: JSON.stringify({
+            storeId: 'chronicleChapters',
+            revision: 1,
+            sourceTabId: 'tab-remote-share',
+            syncedAt: new Date().toISOString(),
+          }),
+        }),
+      );
+
+      // Wait briefly for the modal's cross-tab reload to settle, then export Markdown
+      await new Promise((r) => setTimeout(r, 40));
+      fireEvent.click(screen.getByText(/Export Save Chronicle Markdown/i));
+
+      await waitFor(() => {
+        assert.ok(
+          downloadedContents.some((txt) => txt.includes('Added In Sibling Tab')),
+          'ShareReportModal export must include chapter added in sibling tab without reopening modal',
+        );
+      });
+    } finally {
+      URL.createObjectURL = origCreateObjectURLForTest;
+      resetCrossTabSyncForTests();
+    }
+  });
 });

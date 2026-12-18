@@ -135,9 +135,13 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
   aiBriefingRef.current = aiBriefing;
 
+  const loadRequestIdRef = useRef<number>(0);
+
   const loadSnapshots = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     const items = await listSaveHistoryPoints();
+    if (requestId !== loadRequestIdRef.current) return;
     setSnapshots(items);
     const topKey = items[0]?.cacheKey ?? '';
     const hasNewTopSnapshot = Boolean(topKey && topKey !== latestSeenTopKeyRef.current);
@@ -170,6 +174,23 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   useEffect(() => {
     void loadSnapshots();
   }, [loadSnapshots, refreshToken]);
+
+  useEffect(() => {
+    if (isDemoMode) return;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (!active) return;
+      unsubscribe = subscribeCrossTabStore('snapshotHistory', () => {
+        if (!active) return;
+        void loadSnapshots();
+      });
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [isDemoMode, loadSnapshots]);
 
   const fromSnapshot = useMemo(
     () => snapshots.find((s) => s.cacheKey === fromKey) ?? null,
