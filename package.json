@@ -60,7 +60,8 @@
     "probe:persistence-resilience": "node --import tsx scripts/probe-persistence-resilience.mjs",
     "probe:config-baselines": "node scripts/probe-config-baselines.mjs",
     "probe:kb-build-sync": "node --import tsx scripts/probe-kb-build-sync.mjs",
-    "probe:visual-hierarchy": "node scripts/probe-visual-hierarchy.mjs"
+    "probe:visual-hierarchy": "node scripts/probe-visual-hierarchy.mjs",
+    "posthog:sync": "node scripts/sync-posthog-dashboards.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.11.0",
