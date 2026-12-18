@@ -23,7 +23,13 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../utils/feedbackBus';
-import { SAVE_IMPORT_ERROR_COPY } from '../utils/playerCopyCatalog';
+import {
+  PROHIBITED_PLAYER_COPY_PATTERNS,
+  SAVE_IMPORT_ERROR_COPY,
+} from '../utils/playerCopyCatalog';
+import { resetActivationFunnelStateForTests } from '../utils/activationFunnel';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { AutoSyncWorkspace } from './AutoSyncWorkspace';
 import { FinanceScenarioPanel } from './FinanceScenarioPanel';
 import { HubFinancesPanel } from './analyst/HubFinancesPanel';
@@ -1165,5 +1171,125 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.equal(onboardingGuide.open, true);
     assert.equal(scrolled, 1);
     assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+  });
+
+  test('R495: AutoSyncWorkspace gates onboarding_viewed until isColdStartHydrated becomes true', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetActivationFunnelStateForTests();
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r495_autosync_hydration_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const { rerender, unmount } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          isColdStartHydrated={false}
+          onAddMatch={() => {}}
+        />,
+      );
+      await harness.flushMicrotasks(5);
+      assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 0);
+
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={[]}
+          currentSaveDate="--"
+          panel="analyst"
+          isColdStartHydrated={true}
+          onAddMatch={() => {}}
+        />,
+      );
+      await waitFor(() => {
+        assert.equal(captured.filter((e) => e.event === 'onboarding_viewed').length, 1);
+      });
+      unmount();
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+
+  test('R495: unsupported file drop and squad-view parse_error render actionable recovery CTAs with touch targets and plain copy, and clear on dismiss', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const fileInput = screen.getByLabelText(
+      'Import .fm save file or squad view export',
+    ) as HTMLInputElement;
+
+    // 1. Unsupported file -> Choose another file CTA with >=44px mobile touch target and plain copy
+    const unsupportedFile = new harness.window.File(['hello'], 'notes.pdf', {
+      type: 'application/pdf',
+    });
+    fireEvent.change(fileInput, { target: { files: [unsupportedFile] } });
+
+    const chooseBtn1 = await screen.findByRole('button', { name: 'Choose another file' });
+    assert.ok(chooseBtn1.className.includes('min-h-[44px]'));
+    const unsupportedAlert = screen.getByRole('alert');
+    for (const { pattern } of PROHIBITED_PLAYER_COPY_PATTERNS) {
+      assert.equal(pattern.test(unsupportedAlert.textContent ?? ''), false);
+    }
+
+    let pickerClicks = 0;
+    fileInput.click = () => {
+      pickerClicks += 1;
+    };
+    fireEvent.click(chooseBtn1);
+    assert.equal(pickerClicks, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }));
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+    });
+
+    // 2. Squad-view parse_error -> Choose another file + View export guide CTAs with touch targets and wrapping
+    const unreadableCsv = new harness.window.File(['x'], 'corrupt-view.csv', { type: 'text/csv' });
+    Object.defineProperty(unreadableCsv, 'text', {
+      value: async () => {
+        throw new Error('Disk I/O failure');
+      },
+    });
+    fireEvent.change(fileInput, { target: { files: [unreadableCsv] } });
+
+    const chooseBtn2 = await screen.findByRole('button', { name: 'Choose another file' });
+    const guideBtn = screen.getByRole('button', { name: 'View export guide' });
+    assert.ok(chooseBtn2.className.includes('min-h-[44px]'));
+    assert.ok(guideBtn.className.includes('min-h-[44px]'));
+    assert.ok(guideBtn.className.includes('whitespace-normal'));
+    const parseAlert = screen.getByRole('alert');
+    for (const { pattern } of PROHIBITED_PLAYER_COPY_PATTERNS) {
+      assert.equal(pattern.test(parseAlert.textContent ?? ''), false);
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }));
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('alert'), null);
+    });
   });
 });

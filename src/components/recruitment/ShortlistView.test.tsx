@@ -10,8 +10,16 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   type ComponentTestHarness,
 } from '../../test/domTestHarness';
+import { resetActivationFunnelStateForTests } from '../../utils/activationFunnel';
+import {
+  RETURN_SIGNAL_STORAGE_KEY,
+  resetReturnSignalsStateForTests,
+} from '../../utils/returnSignals';
+import { initTelemetry, resetTelemetryStateForTests } from '../../utils/telemetry';
+import { resetUsageSignalStateForTests, takeQueuedUsageSignals } from '../../utils/usageSignals';
 import { makeComponentPlayer } from '../../test/componentFixtures';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
 import type { ShortlistRecord } from '../../types/fm27';
@@ -712,5 +720,142 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     assert.ok(headlineEl, 'expected headline span with title attribute');
     assert.ok(container.querySelector('[title="84% · Deep-Lying Playmaker"]'));
     assert.ok(container.querySelector('[title="Resolute"]'));
+  });
+
+  test('R495: handleScoutingFilesSelected emits import_started, feature_opened, squad_view_imported, and squad_view_import_failed including storage_quota', async () => {
+    resetUsageSignalStateForTests();
+    resetTelemetryStateForTests();
+    resetReturnSignalsStateForTests();
+    resetActivationFunnelStateForTests();
+    __resetFeedbackBusForTests();
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r495_shortlist_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    let persistShouldSucceed = true;
+    const fx = buildFixtures();
+
+    try {
+      const { container } = render(
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={fx.audit}
+            trackedTargets={[]}
+            clubName="KVV Zelzate"
+            onImportScoutingTargets={() => persistShouldSucceed}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>,
+      );
+
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+      assert.ok(fileInput, 'Expected hidden scouting view file input');
+
+      // 1. Successful scouting CSV import -> emits import_started, feature_opened, squad_view_imported, increments save_sync_count
+      takeQueuedUsageSignals();
+      const validScoutingCsv = new harness.window.File(
+        ['Name,Pos,Club,Pac,Sta,Pas,Fin\nLuka Modric,M (C),AC Milan,11,13,18,12'],
+        'scouting-ok.csv',
+        { type: 'text/csv' },
+      );
+      fireEvent.change(fileInput, { target: { files: [validScoutingCsv] } });
+
+      await waitFor(() => {
+        assert.ok(captured.some((e) => e.event === 'squad_view_imported'));
+      });
+
+      assert.ok(
+        captured.some(
+          (e) => e.event === 'import_started' && e.properties?.file_kind === 'squad_view',
+        ),
+      );
+      const importedEvt = captured.find((e) => e.event === 'squad_view_imported');
+      assert.deepEqual(importedEvt?.properties, {
+        file_format: 'csv',
+        player_count: 1,
+        attribute_coverage_count: 4,
+        has_wages: false,
+        is_repeat_sync: false,
+        from_demo: false,
+        destination: 'recruitment_shortlist',
+      });
+      const featureSignal = takeQueuedUsageSignals().find((s) => s.feature === 'squad_view_import');
+      assert.equal(featureSignal?.feature, 'squad_view_import');
+      assert.match(
+        harness.window.localStorage.getItem(RETURN_SIGNAL_STORAGE_KEY) ?? '',
+        /^\d{4}-\d{2}-\d{2}\|\d{4}-\d{2}-\d{2}\|1$/,
+      );
+
+      // 2. Missing columns CSV -> emits squad_view_import_failed with failure_reason: 'missing_columns'
+      const badHeadersCsv = new harness.window.File(
+        ['Club,Date\nArsenal,01/07/2027'],
+        'scouting-missing.csv',
+        { type: 'text/csv' },
+      );
+      fireEvent.change(fileInput, { target: { files: [badHeadersCsv] } });
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'squad_view_import_failed' &&
+              e.properties?.failure_reason === 'missing_columns',
+          ),
+        );
+      });
+
+      // 3. Persistence failure (returns false) -> emits squad_view_import_failed with failure_reason: 'storage_quota'
+      persistShouldSucceed = false;
+      fireEvent.change(fileInput, { target: { files: [validScoutingCsv] } });
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'squad_view_import_failed' &&
+              e.properties?.failure_reason === 'storage_quota',
+          ),
+        );
+      });
+
+      // 4. Unreadable file -> emits squad_view_import_failed with failure_reason: 'parse_error'
+      const brokenCsv = new harness.window.File(['x'], 'scouting-broken.csv', {
+        type: 'text/csv',
+      });
+      Object.defineProperty(brokenCsv, 'text', {
+        value: async () => {
+          throw new Error('Read failed');
+        },
+      });
+      fireEvent.change(fileInput, { target: { files: [brokenCsv] } });
+      await waitFor(() => {
+        assert.ok(
+          captured.some(
+            (e) =>
+              e.event === 'squad_view_import_failed' &&
+              e.properties?.failure_reason === 'parse_error',
+          ),
+        );
+      });
+    } finally {
+      resetActivationFunnelStateForTests();
+      resetReturnSignalsStateForTests();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+      __resetFeedbackBusForTests();
+    }
   });
 });

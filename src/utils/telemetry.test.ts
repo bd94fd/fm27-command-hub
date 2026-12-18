@@ -37,6 +37,7 @@ import {
   RETURN_SIGNAL_STORAGE_KEY,
   trackFmSaveImported,
   trackSessionStarted,
+  trackSquadViewImported,
 } from './returnSignals.ts';
 
 class FakeStorage implements UsageStorage {
@@ -1315,6 +1316,7 @@ describe('telemetry', () => {
         days_since_last_visit_bucket: 'first_visit',
         days_since_first_visit_bucket: '0d',
         save_sync_count_bucket: '0',
+        is_pwa_standalone: false,
       },
     });
     assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-01|0');
@@ -1381,6 +1383,7 @@ describe('telemetry', () => {
         days_since_last_visit_bucket: '4_7d',
         days_since_first_visit_bucket: '8_14d',
         save_sync_count_bucket: '2_3',
+        is_pwa_standalone: false,
       },
     });
     assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-10|2');
@@ -1802,5 +1805,179 @@ describe('telemetry', () => {
       appSource,
       /handleExitDemoMode[\s\S]*?captureEvent\('sample_club_exited',\s*\{\s*reason:\s*'manual'\s*\}\)/,
     );
+  });
+
+  test('R495: fm_save_import_failed and squad_view_import_failed allow-lists accept all classified reasons and reject invalid ones', () => {
+    const fmReasons = [
+      'not_fm_save',
+      'unsupported_game',
+      'corrupt_save',
+      'out_of_memory',
+      'memfs_limit',
+      'worker_init_failed',
+      'server_unauthorized',
+      'server_timeout',
+      'server_unreachable',
+      'unknown_error',
+      'offline_server_route',
+      'cancelled_by_user',
+    ] as const;
+
+    for (const reason of fmReasons) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('fm_save_import_failed', {
+          transport: 'phone',
+          reason,
+          file_name: 'secret.fm',
+        }),
+        { transport: 'phone', reason },
+      );
+    }
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('fm_save_import_failed', {
+        transport: 'server',
+        reason: 'raw_stack_trace',
+      }),
+      { transport: 'server' },
+    );
+
+    for (const failureReason of [
+      'missing_columns',
+      'no_player_rows',
+      'parse_error',
+      'storage_quota',
+    ] as const) {
+      assert.deepEqual(
+        sanitizeAnalyticsProperties('squad_view_import_failed', {
+          file_format: 'csv',
+          failure_reason: failureReason,
+        }),
+        { file_format: 'csv', failure_reason: failureReason },
+      );
+    }
+  });
+
+  test('R495: trackSessionStarted records is_pwa_standalone and trackSquadViewImported increments save_sync_count', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r495_return_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const day1 = new Date('2026-12-18T10:00:00.000Z');
+    assert.equal(
+      trackSessionStarted({ hasExistingSave: true, isPwaStandalone: true, now: day1, storage }),
+      true,
+    );
+    assert.equal(captured[0].event, 'session_started');
+    assert.equal(captured[0].properties?.is_pwa_standalone, true);
+
+    assert.equal(
+      trackSquadViewImported({
+        fileFormat: 'csv',
+        playerCount: 18,
+        attributeCoverageCount: 30,
+        hasWages: true,
+        fromDemo: true,
+        destination: 'managed_squad',
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-18|2026-12-18|1');
+    assert.deepEqual(captured[1], {
+      event: 'squad_view_imported',
+      properties: {
+        file_format: 'csv',
+        player_count: 18,
+        attribute_coverage_count: 30,
+        has_wages: true,
+        is_repeat_sync: false,
+        from_demo: true,
+        destination: 'managed_squad',
+      },
+    });
+
+    assert.equal(
+      trackSquadViewImported({
+        fileFormat: 'html',
+        playerCount: 5,
+        attributeCoverageCount: 12,
+        hasWages: false,
+        fromDemo: false,
+        destination: 'recruitment_shortlist',
+        now: day1,
+        storage,
+      }),
+      true,
+    );
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-18|2026-12-18|2');
+    assert.equal(captured[2].properties?.is_repeat_sync, true);
+    assert.equal(captured[2].properties?.destination, 'recruitment_shortlist');
+  });
+
+  test('R495: PWA install lifecycle events are allow-listed, strip PII, and honor opt-out', async () => {
+    assert.equal(isAllowListedAnalyticsEvent('pwa_install_prompt_available'), true);
+    assert.equal(isAllowListedAnalyticsEvent('pwa_install_prompt_outcome'), true);
+    assert.equal(isAllowListedAnalyticsEvent('pwa_app_installed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('pwa_install_banner_dismissed'), true);
+
+    assert.equal(
+      sanitizeAnalyticsProperties('pwa_install_prompt_available', { user_agent: 'secret' }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('pwa_install_prompt_outcome', {
+        outcome: 'accepted',
+        platform: 'android',
+      }),
+      { outcome: 'accepted' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('pwa_install_prompt_outcome', { outcome: 'invalid' }),
+      undefined,
+    );
+
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r495_pwa_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    captureEvent('pwa_install_prompt_available');
+    captureEvent('pwa_install_prompt_outcome', { outcome: 'dismissed' });
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_install_banner_dismissed');
+    assert.deepEqual(
+      captured.map((entry) => entry.event),
+      [
+        'pwa_install_prompt_available',
+        'pwa_install_prompt_outcome',
+        'pwa_app_installed',
+        'pwa_install_banner_dismissed',
+      ],
+    );
+
+    setUsageSignalsEnabled(false, storage);
+    captureEvent('pwa_install_prompt_available');
+    captureEvent('pwa_install_prompt_outcome', { outcome: 'accepted' });
+    captureEvent('pwa_app_installed');
+    captureEvent('pwa_install_banner_dismissed');
+    assert.equal(captured.length, 4);
   });
 });

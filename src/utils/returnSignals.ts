@@ -96,8 +96,31 @@ export function clearReturnSignals(storage: StorageLike | null = resolveBrowserS
   }
 }
 
+export type SquadViewFormat = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
+export type SquadViewDestination = 'managed_squad' | 'recruitment_shortlist';
+
+export function resolveSquadViewFileFormat(fileName: string): SquadViewFormat {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.csv')) return 'csv';
+  if (lower.endsWith('.html')) return 'html';
+  if (lower.endsWith('.htm')) return 'htm';
+  if (lower.endsWith('.rtf')) return 'rtf';
+  return 'txt';
+}
+
+function detectPwaStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav =
+    typeof navigator !== 'undefined' ? (navigator as Navigator & { standalone?: boolean }) : null;
+  const mediaStandalone =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  return Boolean(mediaStandalone || nav?.standalone);
+}
+
 export function trackSessionStarted(options: {
   hasExistingSave: boolean;
+  isPwaStandalone?: boolean;
   now?: Date;
   storage?: StorageLike | null;
 }): boolean {
@@ -105,6 +128,8 @@ export function trackSessionStarted(options: {
   const t = touchReturnSignals(false, options.now, options.storage);
   if (!t) return false;
   const [today, first, last, count] = t;
+  const isPwaStandalone =
+    typeof options.isPwaStandalone === 'boolean' ? options.isPwaStandalone : detectPwaStandalone();
   sessionStartedTracked = true;
   captureEvent('session_started', {
     is_returning_user: first !== null,
@@ -112,6 +137,7 @@ export function trackSessionStarted(options: {
     days_since_last_visit_bucket: bucketDaysSince(last ? daysBetween(last, today) : null),
     days_since_first_visit_bucket: bucketDaysSince(first ? daysBetween(first, today) : 0),
     save_sync_count_bucket: bucketSaveSyncCount(count),
+    is_pwa_standalone: isPwaStandalone,
   });
   return true;
 }
@@ -132,6 +158,30 @@ export function trackFmSaveImported(options: {
     is_repeat_sync: t[3] > 0 || options.isCacheHit,
     is_cache_hit: options.isCacheHit,
     from_demo: options.fromDemo,
+  });
+  return true;
+}
+
+export function trackSquadViewImported(options: {
+  fileFormat: SquadViewFormat;
+  playerCount: number;
+  attributeCoverageCount: number;
+  hasWages: boolean;
+  fromDemo: boolean;
+  destination: SquadViewDestination;
+  now?: Date;
+  storage?: StorageLike | null;
+}): boolean {
+  const t = touchReturnSignals(true, options.now, options.storage);
+  if (!t) return false;
+  captureEvent('squad_view_imported', {
+    file_format: options.fileFormat,
+    player_count: options.playerCount,
+    attribute_coverage_count: options.attributeCoverageCount,
+    has_wages: options.hasWages,
+    is_repeat_sync: t[3] > 0,
+    from_demo: options.fromDemo,
+    destination: options.destination,
   });
   return true;
 }

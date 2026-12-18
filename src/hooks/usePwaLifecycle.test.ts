@@ -12,6 +12,8 @@ import {
   shouldShowUpdatePrompt,
   usePwaLifecycle,
 } from './usePwaLifecycle.ts';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry.ts';
+import { resetUsageSignalStateForTests, setUsageSignalsEnabled } from '../utils/usageSignals.ts';
 
 test('parsePwaLaunchParams parses Android PWA shortcuts and open-fm actions', () => {
   assert.deepEqual(parsePwaLaunchParams(''), {
@@ -480,4 +482,67 @@ test('runtime: usePwaLifecycle checkForUpdate returns unavailable when serviceWo
 
   const outcome = await act(async () => result.current.checkForUpdate());
   assert.equal(outcome, 'unavailable');
+});
+
+test('R495: usePwaLifecycle emits allow-listed PWA install lifecycle telemetry and honors usage-signals opt-out', async (t) => {
+  const env = createDomTestEnv({ onLine: true });
+  t.after(env.cleanup);
+
+  resetUsageSignalStateForTests();
+  resetTelemetryStateForTests();
+  setUsageSignalsEnabled(true, env.window.localStorage);
+
+  const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  await initTelemetry(
+    { posthogKey: 'phc_r495_pwa_hook' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          captured.push({ event, properties });
+        },
+      }),
+    },
+  );
+  t.after(() => {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+  });
+
+  const { result, unmount, act } = renderHook(() => usePwaLifecycle(), { env });
+  t.after(unmount);
+
+  const promptEvent = new env.window.Event('beforeinstallprompt');
+  Object.assign(promptEvent, {
+    prompt: async () => {},
+    userChoice: Promise.resolve({ outcome: 'accepted' as const, platform: 'web' }),
+  });
+
+  act(() => {
+    env.window.dispatchEvent(promptEvent);
+  });
+  await act(async () => {
+    const outcome = await result.current.promptInstall();
+    assert.equal(outcome, 'accepted');
+  });
+  act(() => {
+    env.window.dispatchEvent(new env.window.Event('appinstalled'));
+    result.current.dismissInstallBanner();
+  });
+
+  assert.deepEqual(captured, [
+    { event: 'pwa_install_prompt_available', properties: undefined },
+    { event: 'pwa_install_prompt_outcome', properties: { outcome: 'accepted' } },
+    { event: 'pwa_app_installed', properties: undefined },
+    { event: 'pwa_install_banner_dismissed', properties: undefined },
+  ]);
+
+  // Opt-out suppresses subsequent PWA lifecycle events
+  setUsageSignalsEnabled(false, env.window.localStorage);
+  act(() => {
+    env.window.dispatchEvent(promptEvent);
+    env.window.dispatchEvent(new env.window.Event('appinstalled'));
+    result.current.dismissInstallBanner();
+  });
+  assert.equal(captured.length, 4);
 });

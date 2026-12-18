@@ -164,6 +164,7 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     cleanup?: (() => void) | void;
   };
   const hooks: Array<
+    | { kind: 'state'; value: unknown }
     | { kind: 'ref'; current: unknown }
     | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
     | { kind: 'effect'; entry: EffectEntry }
@@ -184,6 +185,18 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     let cursor = 0;
     pendingEffects = [];
     const dispatcher = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+          hooks[idx] = { kind: 'state', value };
+        }
+        const slot = hooks[idx] as { kind: 'state'; value: T };
+        const setState = (next: T | ((prev: T) => T)) => {
+          slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+        };
+        return [slot.value, setState];
+      },
       useRef<T>(initial: T): { current: T } {
         const idx = cursor++;
         if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
@@ -511,6 +524,7 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
     cleanup?: void | (() => void);
   };
   type HookSlot =
+    | { kind: 'state'; value: unknown }
     | { kind: 'ref'; ref: { current: unknown } }
     | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
     | { kind: 'effect'; entry: EffectEntry };
@@ -527,6 +541,18 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
         let cursor = 0;
         const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
         const dispatcher = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
           useRef<T>(initialValue: T) {
             const idx = cursor++;
             const existing = hooks[idx];
@@ -874,6 +900,7 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
     cleanup?: void | (() => void);
   };
   type HookSlot =
+    | { kind: 'state'; value: unknown }
     | { kind: 'ref'; ref: { current: unknown } }
     | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
     | { kind: 'effect'; entry: EffectEntry };
@@ -890,6 +917,18 @@ test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, h
         let cursor = 0;
         const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
         const dispatcher = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
           useRef<T>(initialValue: T) {
             const idx = cursor++;
             const existing = hooks[idx];
@@ -1200,6 +1239,7 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
   };
   const createRunner = () => {
     const hooks: Array<
+      | { kind: 'state'; value: unknown }
       | { kind: 'ref'; current: unknown }
       | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
       | { kind: 'effect'; entry: EffectEntry }
@@ -1219,6 +1259,18 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
         const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
         const prev = internals.H;
         internals.H = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
           useRef<T>(initial: T): { current: T } {
             const idx = cursor++;
             if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
@@ -1495,6 +1547,7 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
     cleanup?: (() => void) | void;
   };
   type HookSlot =
+    | { kind: 'state'; value: unknown }
     | { kind: 'ref'; ref: { current: unknown } }
     | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
     | { kind: 'effect'; entry: EffectEntry };
@@ -1517,6 +1570,18 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
         let cursor = 0;
         const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
         const dispatcher = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
           useRef<T>(initialValue: T) {
             const idx = cursor++;
             const existing = hooks[idx];
@@ -1798,6 +1863,205 @@ test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false n
       delete (globalThis as { document?: unknown }).document;
     } else {
       (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R495: isColdStartHydrated starts false, flips true on settle or cancelPendingRestore, and still fires onColdStartSettled once while blocking stale IndexedDB restore', async () => {
+  const localMap = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => localMap.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      localMap.set(key, value);
+    },
+    removeItem: (key: string) => {
+      localMap.delete(key);
+    },
+  };
+
+  let releaseIdbGet: ((record: unknown) => void) | null = null;
+  const mockIndexedDb = {
+    open: () => {
+      const openReq: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          transaction: () => ({
+            objectStore: () => ({
+              get: () => {
+                const getReq: Record<string, unknown> = {};
+                releaseIdbGet = (record: unknown) => {
+                  getReq.result = record;
+                  (getReq.onsuccess as (() => void) | undefined)?.();
+                };
+                return getReq;
+              },
+              put: () => {
+                const putReq: Record<string, unknown> = {};
+                queueMicrotask(() => (putReq.onsuccess as (() => void) | undefined)?.());
+                return putReq;
+              },
+            }),
+          }),
+          close: () => {},
+        },
+      };
+      queueMicrotask(() => (openReq.onsuccess as (() => void) | undefined)?.());
+      return openReq;
+    },
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: mockIndexedDb,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+
+  const createRunner = () => {
+    const hooks: Array<
+      | { kind: 'state'; value: unknown }
+      | { kind: 'ref'; current: unknown }
+      | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+      | { kind: 'effect'; entry: EffectEntry }
+    > = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const prev = internals.H;
+        internals.H = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
+          useRef<T>(initial: T): { current: T } {
+            const idx = cursor++;
+            if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+            return hooks[idx] as { current: T };
+          },
+          useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+            }
+          },
+        };
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const runner = createRunner();
+  try {
+    const restored: FmHubPersistedState[] = [];
+    const settledCalls: boolean[] = [];
+    const baseProps: Parameters<typeof useSavePersistence>[0] = {
+      snapshot: empty(),
+      onRestore: (saved) => restored.push(saved),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onColdStartSettled: (hasExistingSave) => settledCalls.push(hasExistingSave),
+    };
+
+    const initial = runner.render(baseProps);
+    assert.equal(initial.isColdStartHydrated, false);
+    assert.equal(settledCalls.length, 0);
+
+    // User triggers an early action (e.g. Try Sample Club) before IndexedDB resolves
+    initial.cancelPendingRestore();
+    const afterCancel = runner.render(baseProps);
+    assert.equal(afterCancel.isColdStartHydrated, true);
+    assert.deepEqual(settledCalls, [false]);
+
+    // Stale IndexedDB snapshot resolves afterward — must NOT apply over user action or double-fire settled
+    await new Promise((r) => setTimeout(r, 10));
+    const finishIdbGet = releaseIdbGet as ((record: unknown) => void) | null;
+    finishIdbGet?.({
+      version: 1,
+      lastSyncedAt: '2026-12-18T10:00:00.000Z',
+      syncRevision: 2,
+      saveDate: '18 Dec 2026',
+      nextFixture: 'vs Rival',
+      leagueStandingSub: '1st',
+      wageSpend: '£100k',
+      balance: '£5m',
+      players: [{ name: 'Stale Player' }],
+      matches: [],
+      staff: [],
+      recruitmentCases: [],
+      shortlists: [],
+      hydratedFmSave: null,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(restored.length, 0, 'cancelled restore must block stale IndexedDB apply');
+    assert.deepEqual(settledCalls, [false], 'onColdStartSettled must still fire exactly once');
+  } finally {
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
     }
   }
 });

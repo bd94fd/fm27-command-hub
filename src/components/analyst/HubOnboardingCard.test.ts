@@ -74,7 +74,10 @@ test('R297/R438: HubOnboardingCard delegates onboarding_viewed to trackOnboardin
     path.join(process.cwd(), 'src/components/analyst/HubOnboardingCard.tsx'),
     'utf8',
   );
-  assert.match(cardSrc, /if\s*\(!isVisible\s*\|\|\s*mobileHubView !== 'chat'\)\s*return;/);
+  assert.match(
+    cardSrc,
+    /if\s*\(!isColdStartHydrated\s*\|\|\s*!isVisible\s*\|\|\s*mobileHubView !== 'chat'\)\s*return;/,
+  );
   assert.match(cardSrc, /trackOnboardingViewed\(\{/);
   assert.doesNotMatch(cardSrc, /captureEvent\('onboarding_viewed'/);
 });

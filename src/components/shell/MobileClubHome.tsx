@@ -38,6 +38,7 @@ export interface MobileClubHomeProps {
   clubName: string;
   saveDate: string;
   hasSave: boolean;
+  isColdStartHydrated?: boolean;
   isDemoMode?: boolean;
   hydrated: HydratedSaveState | null;
   players: PlayerRecord[];
@@ -84,6 +85,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   clubName,
   saveDate,
   hasSave,
+  isColdStartHydrated = true,
   isDemoMode = false,
   hydrated,
   players,
@@ -108,12 +110,12 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
   const resolvedHeadingLevel: SectionHeadingLevel = headingLevel ?? (isCompactShell ? 1 : 2);
 
   useEffect(() => {
-    if (hasSave) return;
+    if (!isColdStartHydrated || hasSave) return;
     trackOnboardingViewed({
       surface: 'mobile_club_home',
       viewportClass: 'mobile',
     });
-  }, [hasSave]);
+  }, [hasSave, isColdStartHydrated]);
   const summary = useMemo(
     () =>
       hasSave
