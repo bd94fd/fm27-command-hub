@@ -338,7 +338,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
                             : 'border-slate-700 bg-slate-900/70 text-slate-200'
                       }`}
                     >
-                      {formatContractClauseSummary(clause)}
+                      {formatContractClauseSummary(clause, currencySymbol)}
                     </span>
                   ))}
                 </div>

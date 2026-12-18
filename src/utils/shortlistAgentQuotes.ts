@@ -245,6 +245,30 @@ export function getAgentQuoteForTarget(
   return quotes[String(targetUid)] ?? null;
 }
 
+export type ShortlistUnavailableReason = 'not_for_sale' | 'not_interested' | 'dismissed';
+
+/**
+ * Classifies whether a shortlist target should be excluded from active scouting views
+ * by default: capped/not-for-sale valuation, `not_interested` agent quote, or explicit
+ * dismissal reason.
+ */
+export function getShortlistUnavailableReason(
+  target: Pick<RecruitmentTarget, 'transferValueState'>,
+  quote?: ShortlistAgentQuote | null,
+): ShortlistUnavailableReason | null {
+  if (quote?.dismissReason) return 'dismissed';
+  if (quote?.interest === 'not_interested') return 'not_interested';
+  if (target.transferValueState === 'capped') return 'not_for_sale';
+  return null;
+}
+
+export function isShortlistTargetUnavailableOrDismissed(
+  target: Pick<RecruitmentTarget, 'transferValueState'>,
+  quote?: ShortlistAgentQuote | null,
+): boolean {
+  return getShortlistUnavailableReason(target, quote) !== null;
+}
+
 /**
  * Overlay user-logged FM27 Agent quotes onto a copy of shortlisted targets for
  * live budget evaluation without mutating decoded save state.

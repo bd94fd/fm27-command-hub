@@ -11,6 +11,11 @@
 import type { PlayerRecord, RecruitmentCase } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import {
+  getAgentQuoteForTarget,
+  getShortlistUnavailableReason,
+  type ShortlistAgentQuoteMap,
+} from './shortlistAgentQuotes';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
 import { formatAge } from './displayValue';
 
@@ -283,6 +288,16 @@ function formatShortlistItemCompactLine(
   return `${item.target.name}|${item.target.primaryPosition}|${formatAge(item.target.age)}y|${club}|${item.tierLabel}|${item.budget.feeLabel}|${wage}|${item.bestIpRole}/${item.bestOopRole} ${item.ipRoleFitPct}%|${item.character.personalityLabel}|${attrStr}${upgradeNote}${budgetNote}`;
 }
 
+function isTargetExcludedByAgentQuote(
+  item: ShortlistTargetAdvice,
+  agentQuotes?: ShortlistAgentQuoteMap,
+): boolean {
+  if (!agentQuotes) return false;
+  const quote = getAgentQuoteForTarget(agentQuotes, item.target.uid);
+  const reason = getShortlistUnavailableReason(item.target, quote);
+  return reason === 'not_interested' || reason === 'dismissed';
+}
+
 export function buildShortlistAnalystBlock(input: {
   shortlistAudit: ShortlistAuditSummary;
   recruitmentCases: RecruitmentCase[];
@@ -290,6 +305,7 @@ export function buildShortlistAnalystBlock(input: {
   recentHistory?: Array<{ role: 'user' | 'assistant'; text: string }>;
   maxFocusedChars?: number;
   currencySymbol?: CurrencySymbol;
+  agentQuotes?: ShortlistAgentQuoteMap;
 }): ShortlistAnalystBlockResult {
   const {
     shortlistAudit,
@@ -298,7 +314,20 @@ export function buildShortlistAnalystBlock(input: {
     recentHistory,
     maxFocusedChars = 4200,
     currencySymbol = DEFAULT_CURRENCY_SYMBOL,
+    agentQuotes,
   } = input;
+
+  const excludedActionableCount = shortlistAudit.items.filter(
+    (item) => item.isActionable && isTargetExcludedByAgentQuote(item, agentQuotes),
+  ).length;
+  const effectiveActionableCount = Math.max(
+    0,
+    shortlistAudit.actionableCount - excludedActionableCount,
+  );
+  const activeItems = shortlistAudit.items.filter(
+    (item) => !isTargetExcludedByAgentQuote(item, agentQuotes),
+  );
+  const excludedCount = shortlistAudit.items.length - activeItems.length;
 
   const queryCtx = detectShortlistQueryContext(userQuery, recentHistory);
   const extraAttrs = queryCtx.requestedAttributes.filter((a) => !CORE_ATTR_KEYS.has(a.key));
@@ -310,7 +339,7 @@ export function buildShortlistAnalystBlock(input: {
 
   if (queryCtx.isShortlistFocused && shortlistAudit.items.length > 0) {
     const primaryRequestedAttr = queryCtx.requestedAttributes[0] ?? null;
-    const sortedItems = [...shortlistAudit.items].sort((a, b) => {
+    const sortedItems = [...activeItems].sort((a, b) => {
       if (primaryRequestedAttr) {
         const valA = readShortlistTargetAttribute(a.target, primaryRequestedAttr.key) ?? -1;
         const valB = readShortlistTargetAttribute(b.target, primaryRequestedAttr.key) ?? -1;
@@ -320,7 +349,7 @@ export function buildShortlistAnalystBlock(input: {
     });
 
     const headerLines: string[] = [
-      `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${shortlistAudit.actionableCount} BUDGET-READY) ===`,
+      `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY) ===`,
       attrLegend,
     ];
 
@@ -371,9 +400,14 @@ export function buildShortlistAnalystBlock(input: {
       includedCount += 1;
     }
 
-    const omitted = shortlistAudit.items.length - includedCount;
+    const omitted = sortedItems.length - includedCount;
     if (omitted > 0) {
       lines.push(`(+${omitted} additional shortlist players omitted for context budget)`);
+    }
+    if (excludedCount > 0) {
+      lines.push(
+        `(${excludedCount} shortlisted target${excludedCount === 1 ? '' : 's'} excluded as Not Interested/Dismissed; see logged agent quotes)`,
+      );
     }
 
     if (recruitmentCases.length > 0) {
@@ -393,13 +427,16 @@ export function buildShortlistAnalystBlock(input: {
 
   // Standard (non-shortlist-focused) turn: keep concise bucketed overview WITH attributes.
   const recLines: string[] = [
-    `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${shortlistAudit.actionableCount} BUDGET-READY) ===`,
+    `=== MANAGER'S IN-GAME FM27 SHORTLIST (${shortlistAudit.items.length} PLAYERS · ${effectiveActionableCount} BUDGET-READY) ===`,
     attrLegend,
   ];
   let listedCount = 0;
 
-  if (shortlistAudit.directUpgrades.length > 0) {
-    const slice = shortlistAudit.directUpgrades.slice(0, 5);
+  const eligibleDirectUpgrades = shortlistAudit.directUpgrades.filter(
+    (u) => !isTargetExcludedByAgentQuote(u, agentQuotes),
+  );
+  if (eligibleDirectUpgrades.length > 0) {
+    const slice = eligibleDirectUpgrades.slice(0, 5);
     listedCount += slice.length;
     recLines.push(
       `Direct First-Team Upgrades (Budget-Approved): ${slice
@@ -410,8 +447,11 @@ export function buildShortlistAnalystBlock(input: {
         .join(' | ')}`,
     );
   }
-  if (shortlistAudit.gapFillersNow.length > 0) {
-    const slice = shortlistAudit.gapFillersNow.slice(0, 5);
+  const eligibleGapFillersNow = shortlistAudit.gapFillersNow.filter(
+    (g) => !isTargetExcludedByAgentQuote(g, agentQuotes),
+  );
+  if (eligibleGapFillersNow.length > 0) {
+    const slice = eligibleGapFillersNow.slice(0, 5);
     listedCount += slice.length;
     recLines.push(
       `Immediate Gap Fillers (Budget-Approved): ${slice
@@ -422,11 +462,12 @@ export function buildShortlistAnalystBlock(input: {
         .join(' | ')}`,
     );
   }
-  if (shortlistAudit.cheaperBackups.length > 0 || shortlistAudit.futureSuccessors.length > 0) {
-    const secondary = [...shortlistAudit.cheaperBackups, ...shortlistAudit.futureSuccessors].slice(
-      0,
-      4,
-    );
+  const eligibleSecondary = [
+    ...shortlistAudit.cheaperBackups,
+    ...shortlistAudit.futureSuccessors,
+  ].filter((s) => !isTargetExcludedByAgentQuote(s, agentQuotes));
+  if (eligibleSecondary.length > 0) {
+    const secondary = eligibleSecondary.slice(0, 4);
     listedCount += secondary.length;
     recLines.push(
       `Cheaper Backups & Future U23 Successors: ${secondary

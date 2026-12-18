@@ -9,6 +9,7 @@ import {
   evaluatePlaybookArchetype,
   evaluateTargetSquadDepth,
   findTopSeniorStarterForPosition,
+  formatContractClauseSummary,
   formatTargetContractSummary,
   getPlaybookContractNotes,
   getPositionRelevantAttributes,
@@ -489,4 +490,44 @@ test('R229: buildTargetVsStarterComparison produces identical output when precom
   });
 
   assert.deepEqual(reused, baseline);
+});
+
+test('R491: formatContractClauseSummary respects EUR/USD currencySymbol, defaults to GBP £, and leaves non-monetary clauses unchanged', () => {
+  const wageRiseClause = {
+    category: 'wage_rise' as const,
+    label: 'Yearly Wage Rise',
+    amount: 1250,
+    percentage: null,
+    triggerCount: null,
+  };
+  const landmarkBonusClause = {
+    category: 'landmark_bonus' as const,
+    label: 'Goal Bonus',
+    amount: 5000,
+    percentage: null,
+    triggerCount: 15,
+  };
+  const sellOnClause = {
+    category: 'sell_on' as const,
+    label: 'Sell-On Fee',
+    amount: null,
+    percentage: 20,
+    triggerCount: null,
+  };
+
+  assert.equal(formatContractClauseSummary(wageRiseClause), 'Yearly Wage Rise (£1,250/wk)');
+  assert.equal(formatContractClauseSummary(wageRiseClause, '€'), 'Yearly Wage Rise (€1,250/wk)');
+  assert.equal(formatContractClauseSummary(wageRiseClause, '$'), 'Yearly Wage Rise ($1,250/wk)');
+
+  assert.equal(
+    formatContractClauseSummary(landmarkBonusClause, '€'),
+    'Goal Bonus (€5,000 · at 15 goals)',
+  );
+  assert.equal(
+    formatContractClauseSummary(landmarkBonusClause, '$'),
+    'Goal Bonus ($5,000 · at 15 goals)',
+  );
+
+  assert.equal(formatContractClauseSummary(sellOnClause, '€'), 'Sell-On Fee (20%)');
+  assert.equal(formatContractClauseSummary(sellOnClause, '$'), 'Sell-On Fee (20%)');
 });

@@ -3485,3 +3485,651 @@ test('R470: buildLiveTacticalAnalystContext profiles squad Best Fit % without re
     });
   }
 });
+
+test('R491: buildLiveTacticalAnalystContext hydrates shortlist quotes once, filters not_interested/dismissed, applies Club DNA weights, and threads active transfer bid currency', () => {
+  const quoteReadKeys: string[] = [];
+  const storeMap = new Map<string, string>();
+  const mockStorage = {
+    getItem: (key: string) => {
+      quoteReadKeys.push(key);
+      return storeMap.get(key) ?? null;
+    },
+    setItem: (key: string, val: string) => {
+      storeMap.set(key, val);
+    },
+    removeItem: (key: string) => {
+      storeMap.delete(key);
+    },
+  };
+
+  // Target 1: expensive transferValue in save (blocked), but logged agent quote as `free` deal with affordable wage -> becomes actionable
+  // Target 2: affordable free agent in save, but logged `not_interested` -> excluded from recruitment actionable lists, kept in shortlist_agent_quotes
+  // Target 3: affordable free agent in save, but logged `dismissReason` -> excluded from recruitment actionable lists, kept in shortlist_agent_quotes
+  // Target 4: affordable free agent in save, but logged `permanent` quote with £2,000,000 fee -> becomes budget-blocked
+  const targets = [
+    {
+      uid: 9101,
+      name: 'FreeQuote UpgradeMC',
+      age: 23,
+      nationality: 'BEL',
+      primaryPosition: 'MC',
+      currentClub: 'Gent',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      transferValue: 900_000,
+      transferValueState: 'ok' as const,
+      currentWagePw: 900,
+      demandedWageEur: 2500,
+      personality: 'Professional',
+      attributes: {
+        pace: 15,
+        stamina: 17,
+        jumpingReach: 13,
+        passing: 16,
+        finishing: 12,
+        tackling: 15,
+        decisions: 16,
+        workRate: 16,
+      },
+    },
+    {
+      uid: 9102,
+      name: 'NotInterested StarWing',
+      age: 22,
+      nationality: 'BEL',
+      primaryPosition: 'AMR',
+      currentClub: 'Club Brugge',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      transferValue: 0,
+      transferValueState: 'zero' as const,
+      currentWagePw: 500,
+      demandedWageEur: 450,
+      personality: 'Driven',
+      attributes: {
+        pace: 17,
+        stamina: 16,
+        jumpingReach: 12,
+        passing: 15,
+        finishing: 15,
+        tackling: 10,
+        decisions: 15,
+        workRate: 15,
+      },
+    },
+    {
+      uid: 9103,
+      name: 'Dismissed Striker',
+      age: 23,
+      nationality: 'BEL',
+      primaryPosition: 'ST',
+      currentClub: 'Antwerp',
+      isFreeAgent: true,
+      contractExpiryMonths: 0,
+      transferValue: 0,
+      transferValueState: 'zero' as const,
+      currentWagePw: 500,
+      demandedWageEur: 450,
+      personality: 'Resolute',
+      attributes: {
+        pace: 16,
+        stamina: 15,
+        jumpingReach: 14,
+        passing: 13,
+        finishing: 16,
+        tackling: 8,
+        decisions: 15,
+        workRate: 14,
+      },
+    },
+    {
+      uid: 9104,
+      name: 'PricedOut PermQuote',
+      age: 24,
+      nationality: 'BEL',
+      primaryPosition: 'AML',
+      currentClub: 'Standard',
+      isFreeAgent: false,
+      contractExpiryMonths: 18,
+      transferValue: 20_000,
+      transferValueState: 'ok' as const,
+      currentWagePw: 400,
+      demandedWageEur: 400,
+      personality: 'Fairly Professional',
+      attributes: {
+        pace: 15,
+        stamina: 15,
+        jumpingReach: 11,
+        passing: 14,
+        finishing: 14,
+        tackling: 9,
+        decisions: 14,
+        workRate: 14,
+      },
+    },
+  ];
+
+  storeMap.set(
+    'fm27_shortlist_agent_quotes_v1',
+    JSON.stringify({
+      '9101': {
+        targetUid: 9101,
+        interest: 'interested',
+        dealType: 'free',
+        quotedWagePw: 520,
+        quotedFee: 0,
+        updatedAt: '2027-09-15',
+      },
+      '9102': {
+        targetUid: 9102,
+        interest: 'not_interested',
+        dealType: 'free',
+        quotedWagePw: 450,
+        quotedFee: 0,
+        updatedAt: '2027-09-15',
+      },
+      '9103': {
+        targetUid: 9103,
+        interest: 'interested',
+        dealType: 'free',
+        quotedWagePw: 450,
+        quotedFee: 0,
+        dismissReason: 'too_expensive',
+        dismissedAt: '2027-09-15',
+        updatedAt: '2027-09-15',
+      },
+      '9104': {
+        targetUid: 9104,
+        interest: 'interested',
+        dealType: 'permanent',
+        quotedWagePw: 400,
+        quotedFee: 2_000_000,
+        updatedAt: '2027-09-15',
+      },
+    }),
+  );
+
+  // Custom Club DNA weights emphasizing aerial dominance
+  storeMap.set(
+    'fm27_club_dna_weights_v3',
+    JSON.stringify({
+      physicalIntensity: 10,
+      technicalSecurity: 10,
+      tacticalDiscipline: 10,
+      aerialDominance: 70,
+    }),
+  );
+
+  for (const sym of ['€', '$'] as const) {
+    quoteReadKeys.length = 0;
+    const ctx = buildLiveTacticalAnalystContext({
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/09/2027',
+      nextFixture: 'vs KAA Gent (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: `${sym}8.66K/wk`,
+      balance: `${sym}250K`,
+      players: samplePlayers,
+      matches: sampleMatches,
+      storage: mockStorage,
+      hydratedFmSave: {
+        balanceLabel: `${sym}250K`,
+        wageComplianceLabel: `${sym}8.66K/wk (under ${sym}15.0K/wk)`,
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+          finances: {
+            balance: 250_000,
+            wagePayrollWeekly: 8660,
+            wageBudgetWeekly: 15000,
+            transferBudgetRemaining: 50_000,
+          },
+          recruitmentTargets: targets,
+          activeTransferOffers: [
+            {
+              playerName: 'Bid Target',
+              clubName: 'KSC Lokeren',
+              fee: 120_000,
+              status: 'Submitted',
+              direction: 'outgoing_bid',
+            },
+          ],
+        },
+      } as never,
+      userQuery: 'How is our squad balance?',
+    });
+
+    // Agent quotes read exactly once, Club DNA read once because shortlist targets exist
+    assert.equal(
+      quoteReadKeys.filter((k) => k === 'fm27_shortlist_agent_quotes_v1').length,
+      1,
+      'Expected readShortlistAgentQuotes to read storage exactly once',
+    );
+    assert.equal(
+      quoteReadKeys.filter((k) => k === 'fm27_club_dna_weights_v3').length,
+      1,
+      'Expected loadPersistedClubDnaWeights to read storage when shortlist targets exist',
+    );
+
+    // Zero £ leaks on EUR/USD saves (including Active Transfer Bids)
+    assert.equal(ctx.includes('£'), false, `Leaked £ for ${sym} save:\n${ctx}`);
+    assert.ok(ctx.includes(`Active Transfer Bids:`), 'Expected Active Transfer Bids line');
+    assert.ok(ctx.includes(`${sym}120K`), `Expected Active Transfer Bid fee in ${sym}`);
+
+    // FreeQuote UpgradeMC became budget-ready with quoted wage
+    const recruitmentSection = ctx.slice(
+      ctx.indexOf("=== MANAGER'S IN-GAME FM27 SHORTLIST"),
+      ctx.indexOf('[VERIFIED FM27 AGENT QUOTES LOGGED BY MANAGER]'),
+    );
+    assert.ok(
+      recruitmentSection.includes('FreeQuote UpgradeMC'),
+      'Expected free-quoted target to appear in recruitment block',
+    );
+    assert.ok(
+      recruitmentSection.includes(`${sym}520/wk`),
+      `Expected quoted wage ${sym}520/wk in recruitment block`,
+    );
+
+    // PricedOut PermQuote became budget-blocked due to permanent fee quote
+    assert.match(
+      recruitmentSection,
+      /Shortlist Watch \(Fee\/Wage Blocked Today\):.*PricedOut PermQuote/,
+    );
+
+    // NotInterested & Dismissed targets excluded from recruitment actionable lists...
+    assert.equal(
+      recruitmentSection.includes('NotInterested StarWing'),
+      false,
+      'Expected not_interested target to be excluded from recruitment block',
+    );
+    assert.equal(
+      recruitmentSection.includes('Dismissed Striker'),
+      false,
+      'Expected dismissed target to be excluded from recruitment block',
+    );
+    // ...while still visible in shortlist_agent_quotes
+    const quotesSection = ctx.slice(ctx.indexOf('[VERIFIED FM27 AGENT QUOTES LOGGED BY MANAGER]'));
+    assert.ok(quotesSection.includes('NotInterested StarWing'));
+    assert.ok(quotesSection.includes('Dismissed Striker'));
+  }
+});
+
+test('R491: buildLiveTacticalAnalystContext emits match_prep_context (full sync, Fast Sync fallback, P0 promotion, CA/PA scrubbing, and 45-player/60-target dense compaction)', () => {
+  const upcomingFixtures = [
+    {
+      dateIso: '2027-10-16',
+      dateDmy: '16/10/2027',
+      opponent: 'Club Brugge',
+      opponentClubUid: 101,
+      competition: 'Jupiler Pro League',
+      venue: 'A' as const,
+    },
+    {
+      dateIso: '2027-10-19',
+      dateDmy: '19/10/2027',
+      opponent: 'Anderlecht',
+      opponentClubUid: 102,
+      competition: 'Jupiler Pro League',
+      venue: 'H' as const,
+    },
+    {
+      dateIso: '2027-10-23',
+      dateDmy: '23/10/2027',
+      opponent: 'Genk',
+      opponentClubUid: 103,
+      competition: 'Jupiler Pro League',
+      venue: 'A' as const,
+    },
+    {
+      dateIso: '2027-10-26',
+      dateDmy: '26/10/2027',
+      opponent: 'Antwerp',
+      opponentClubUid: 104,
+      competition: 'Belgian Cup',
+      venue: 'H' as const,
+    },
+    {
+      dateIso: '2027-10-30',
+      dateDmy: '30/10/2027',
+      opponent: 'Gent',
+      opponentClubUid: 105,
+      competition: 'Jupiler Pro League',
+      venue: 'H' as const,
+    },
+    {
+      dateIso: '2027-11-02',
+      dateDmy: '02/11/2027',
+      opponent: 'Union SG',
+      opponentClubUid: 106,
+      competition: 'Jupiler Pro League',
+      venue: 'A' as const,
+    },
+    {
+      dateIso: '2027-11-06',
+      dateDmy: '06/11/2027',
+      opponent: 'Standard',
+      opponentClubUid: 107,
+      competition: 'Jupiler Pro League',
+      venue: 'H' as const,
+    },
+    {
+      dateIso: '2027-11-13',
+      dateDmy: '13/11/2027',
+      opponent: 'Mechelen',
+      opponentClubUid: 108,
+      competition: 'Jupiler Pro League',
+      venue: 'A' as const,
+    },
+  ];
+  const leagueRows = [
+    {
+      position: 1,
+      clubUid: 101,
+      clubName: 'Club Brugge',
+      played: 10,
+      won: 8,
+      drawn: 1,
+      lost: 1,
+      goalsFor: 24,
+      goalsAgainst: 8,
+      goalDifference: 16,
+      points: 25,
+    },
+    {
+      position: 2,
+      clubUid: 102,
+      clubName: 'Anderlecht',
+      played: 10,
+      won: 7,
+      drawn: 2,
+      lost: 1,
+      goalsFor: 20,
+      goalsAgainst: 9,
+      goalDifference: 11,
+      points: 23,
+    },
+    {
+      position: 4,
+      clubUid: 103,
+      clubName: 'Genk',
+      played: 10,
+      won: 6,
+      drawn: 2,
+      lost: 2,
+      goalsFor: 18,
+      goalsAgainst: 10,
+      goalDifference: 8,
+      points: 20,
+    },
+    {
+      position: 6,
+      clubUid: 105,
+      clubName: 'Gent',
+      played: 10,
+      won: 5,
+      drawn: 2,
+      lost: 3,
+      goalsFor: 15,
+      goalsAgainst: 11,
+      goalDifference: 4,
+      points: 17,
+    },
+    {
+      position: 3,
+      clubUid: 106,
+      clubName: 'Union SG',
+      played: 10,
+      won: 7,
+      drawn: 1,
+      lost: 2,
+      goalsFor: 19,
+      goalsAgainst: 9,
+      goalDifference: 10,
+      points: 22,
+    },
+    {
+      position: 10,
+      clubUid: 107,
+      clubName: 'Standard',
+      played: 10,
+      won: 3,
+      drawn: 3,
+      lost: 4,
+      goalsFor: 11,
+      goalsAgainst: 14,
+      goalDifference: -3,
+      points: 12,
+    },
+    {
+      position: 14,
+      clubUid: 108,
+      clubName: 'Mechelen',
+      played: 10,
+      won: 2,
+      drawn: 2,
+      lost: 6,
+      goalsFor: 9,
+      goalsAgainst: 18,
+      goalDifference: -9,
+      points: 8,
+    },
+  ];
+  const nextOpponentScout = {
+    clubUid: 101,
+    clubName: 'Club Brugge',
+    last5Results: [
+      {
+        dateIso: '2027-10-09',
+        dateDmy: '09/10/2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Genk',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '3-1',
+      },
+      {
+        dateIso: '2027-10-02',
+        dateDmy: '02/10/2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Gent',
+        venue: 'A' as const,
+        result: 'D' as const,
+        score: '1-1',
+      },
+      {
+        dateIso: '2027-09-25',
+        dateDmy: '25/09/2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Standard',
+        venue: 'H' as const,
+        result: 'W' as const,
+        score: '2-0',
+      },
+      {
+        dateIso: '2027-09-18',
+        dateDmy: '18/09/2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Mechelen',
+        venue: 'A' as const,
+        result: 'W' as const,
+        score: '1-0',
+      },
+      {
+        dateIso: '2027-09-11',
+        dateDmy: '11/09/2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Antwerp',
+        venue: 'H' as const,
+        result: 'L' as const,
+        score: '0-1',
+      },
+    ],
+    absences: [
+      {
+        playerUid: 501,
+        playerName: 'Hans Playmaker',
+        position: 'MC',
+        kind: 'injured' as const,
+        detail: 'Calf Strain CA: 145',
+        expectedReturn: '25/10/2027',
+      },
+      {
+        playerUid: 502,
+        playerName: 'Brandon Stopper',
+        position: 'DC',
+        kind: 'suspended' as const,
+        detail: '1m league ban',
+        expectedReturn: null,
+      },
+    ],
+    outfieldAttributes: {
+      pace: 14.6,
+      passing: 14.2,
+      defending: 13.8,
+      aerial: 13.4,
+      physical: 14.1,
+      mental: 14.5,
+      sampleSize: 10,
+    },
+    source: 'full_sync' as const,
+  };
+
+  // 1. Full Sync emits opponent form, absences, 6-group comparison, run-in metrics, and scrubs CA/PA
+  const fullCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'vs Club Brugge (A)',
+    leagueStandingSub: '5th · 18 pts',
+    wageSpend: '£8,660/wk',
+    balance: '£250K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    hydratedFmSave: {
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+        upcomingFixtures,
+        leagueStanding: { competitionName: 'Jupiler Pro League', totalTeams: 16, rows: leagueRows },
+        nextOpponentScout,
+      },
+    } as never,
+    userQuery: 'Prepare our match prep and rotation for the next opponent and fixture congestion',
+  });
+
+  assert.match(fullCtx, /=== MATCH PREP: NEXT OPPONENT SCOUT & 8-MATCH RUN-IN ===/);
+  assert.match(fullCtx, /Opponent Last 5 \(Club Brugge\): WDWWL \(10\/15 pts\)/);
+  assert.match(fullCtx, /Hans Playmaker \[MC, injured\]/);
+  assert.match(fullCtx, /Brandon Stopper \[DC, suspended\]/);
+  assert.match(fullCtx, /Outfield 6-Group Comparison/);
+  assert.match(fullCtx, /Pace .*Passing .*Defending .*Aerial .*Physical .*Mental/);
+  assert.match(fullCtx, /Congested \(<=4d rest\): 6/);
+  assert.match(fullCtx, /Avg Opp PPG:/);
+  assert.equal(fullCtx.includes('CA: 145'), false, 'Expected raw CA token to be scrubbed');
+
+  // 2. Fast Sync fallback when nextOpponentScout is null
+  const fastCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'vs Club Brugge (A)',
+    leagueStandingSub: '5th · 18 pts',
+    wageSpend: '£8,660/wk',
+    balance: '£250K',
+    players: samplePlayers,
+    matches: sampleMatches,
+    hydratedFmSave: {
+      fastSync: true,
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          gameDateDmy: '15/10/2027',
+          fastSync: true,
+        },
+        upcomingFixtures,
+        leagueStanding: { competitionName: 'Jupiler Pro League', totalTeams: 16, rows: leagueRows },
+        nextOpponentScout: null,
+      },
+    } as never,
+    userQuery: 'Prepare for the next match',
+  });
+  assert.match(fastCtx, /Unavailable in Fast Sync mode/);
+
+  // 3. Dense 45-player + 60-shortlist-target save stays <= 15,500 chars and preserves P0 squad, bans, and playbook
+  const positions = ['GK', 'DR', 'DC', 'DC', 'DL', 'DM', 'MC', 'MC', 'AMR', 'AML', 'ST'];
+  const denseSquad = Array.from({ length: 45 }, (_, i) => ({
+    ...samplePlayers[i % samplePlayers.length],
+    id: `dense-${i + 1}`,
+    uid: 4000 + i,
+    name: `Dense Squad Player ${i + 1}`,
+    position: positions[i % positions.length],
+    teamSlot: i < 25 ? 0 : 1,
+  }));
+  const denseShortlist = Array.from({ length: 60 }, (_, i) => ({
+    uid: 8000 + i,
+    name: `Dense Shortlist Target ${i + 1}`,
+    age: 20 + (i % 8),
+    nationality: 'BEL',
+    primaryPosition: positions[(i + 1) % positions.length],
+    currentClub: `Club ${i + 1}`,
+    isFreeAgent: i % 2 === 0,
+    contractExpiryMonths: i % 2 === 0 ? 0 : 10,
+    transferValue: i % 2 === 0 ? 0 : 120_000,
+    transferValueState: i % 2 === 0 ? ('zero' as const) : ('ok' as const),
+    currentWagePw: 500 + i * 10,
+    demandedWageEur: 450 + i * 10,
+    personality: 'Professional',
+    attributes: {
+      pace: 13 + (i % 4),
+      stamina: 14 + (i % 4),
+      jumpingReach: 12,
+      passing: 13,
+      finishing: 12,
+      tackling: 12,
+      decisions: 13,
+      workRate: 14,
+    },
+  }));
+
+  const denseCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'vs Club Brugge (A)',
+    leagueStandingSub: '5th · 18 pts',
+    wageSpend: '£48,000/wk',
+    balance: '£650K',
+    players: denseSquad,
+    matches: sampleMatches,
+    hydratedFmSave: {
+      activeSuspensions: [
+        {
+          playerUid: 4001,
+          playerName: 'Dense Squad Player 2',
+          competitionName: 'Jupiler Pro League',
+          matchesRemaining: 2,
+          scope: 'league',
+          reason: 'Red card',
+        },
+      ],
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+        upcomingFixtures,
+        leagueStanding: { competitionName: 'Jupiler Pro League', totalTeams: 16, rows: leagueRows },
+        nextOpponentScout,
+        recruitmentTargets: denseShortlist,
+      },
+    } as never,
+    userQuery: 'Prepare our match prep and rotation for the next opponent',
+  });
+
+  assert.ok(
+    denseCtx.length <= MAX_LIVE_ANALYST_CONTEXT_CHARS,
+    `Dense context exceeded budget: ${denseCtx.length} > ${MAX_LIVE_ANALYST_CONTEXT_CHARS}`,
+  );
+  assert.match(denseCtx, /SQUAD PROFILES & SEASON STATS/);
+  assert.match(denseCtx, /ACTIVE SUSPENSIONS/);
+  assert.match(denseCtx, /Dense Squad Player 2/);
+  assert.match(denseCtx, /PERSONAL PLAYBOOK/);
+  assert.match(denseCtx, /MATCH PREP:/);
+});

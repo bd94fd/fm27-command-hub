@@ -4,7 +4,7 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import type { LeagueTableRow, UpcomingFixtureRecord } from '../types/fmSave';
+import type { LeagueTableRow, NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
 import { DOUBLE_GW_CONGESTION_DAYS } from '../data/fm27GuidanceRegistry';
 import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
@@ -411,5 +411,192 @@ export function computeManagedXiOutfieldProfile(
     physical,
     mental,
     sampleSize: outfield.length,
+  };
+}
+
+export interface MatchPrepAnalystInput {
+  upcomingFixtures?: ReadonlyArray<
+    Partial<UpcomingFixtureRecord> & {
+      dateIso?: string | null;
+      dateDmy?: string | null;
+      opponent?: string | null;
+      competition?: string | null;
+      venue?: 'H' | 'A' | null;
+    }
+  > | null;
+  leagueStanding?: FixtureRunInStandingInput | null;
+  nextOpponentScout?: NextOpponentScout | null;
+  managedXiPlayers?: ReadonlyArray<PlayerRecord> | null;
+  isFastSync?: boolean;
+}
+
+export interface MatchPrepAnalystFormatted {
+  fullText: string;
+  compactText: string;
+  hasOpponentScout: boolean;
+  hasRunIn: boolean;
+}
+
+const MATCH_PREP_QUERY_PATTERN =
+  /\b(match\s*prep|next\s*(?:match|fixture|game|opponent)|opponent(?:\s*(?:scout|form|absences?|injur|susp|weakness|profile|report))?|opposition|run[- ]?in|fixture\s*(?:congestion|list|schedule|difficulty)|congest(?:ed|ion)|rest\s*days?|double\s*gameweek|rotation\s*plan|lineup\s*for\s*(?:the\s*)?next|prepare\s*for)\b/i;
+
+/**
+ * Returns true when the manager's query explicitly targets match preparation,
+ * next-opponent scouting, or upcoming fixture congestion / run-in rotation.
+ */
+export function isMatchPrepQuery(userQuery?: string | null): boolean {
+  const trimmed = (userQuery || '').trim();
+  if (!trimmed) return false;
+  return MATCH_PREP_QUERY_PATTERN.test(trimmed);
+}
+
+function formatOutfieldDelta(us: number | null, opp: number): string {
+  if (us === null) return `${opp.toFixed(1)}`;
+  const diff = Math.round((us - opp) * 10) / 10;
+  const sign = diff > 0 ? '+' : '';
+  return `${us.toFixed(1)} vs ${opp.toFixed(1)} (${sign}${diff.toFixed(1)})`;
+}
+
+const OUTFIELD_GROUPS = [
+  ['Pace', 'Pac', 'pace'],
+  ['Passing', 'Pas', 'passing'],
+  ['Defending', 'Def', 'defending'],
+  ['Aerial', 'Aer', 'aerial'],
+  ['Physical', 'Phy', 'physical'],
+  ['Mental', 'Men', 'mental'],
+] as const;
+
+/**
+ * Shared formatter for live AI Analyst (`match_prep_context`) and save-import
+ * hydrator (`buildAnalystSaveContext`). Formats decoded `nextOpponentScout`,
+ * 6-group outfield profile comparison against the managed XI, and the 8-match
+ * fixture run-in summary into full and compact variants without raw CA/PA.
+ */
+export function formatMatchPrepContextForAnalyst(
+  input: MatchPrepAnalystInput,
+): MatchPrepAnalystFormatted | null {
+  const runIn = buildFixtureRunInSummary(input.upcomingFixtures, input.leagueStanding);
+  const scout = input.nextOpponentScout ?? null;
+  const hasRunIn = runIn.items.length > 0;
+  const hasOpponentScout = Boolean(scout);
+  if (!hasRunIn && !hasOpponentScout) return null;
+
+  const nextOppName = scout?.clubName?.trim() || runIn.items[0]?.opponent || 'Next Opponent';
+  const managedProfile =
+    input.managedXiPlayers && input.managedXiPlayers.length > 0
+      ? computeManagedXiOutfieldProfile(input.managedXiPlayers)
+      : null;
+
+  const fullLines = ['=== MATCH PREP: NEXT OPPONENT SCOUT & 8-MATCH RUN-IN ==='];
+  const compactLines = ['=== MATCH PREP: OPPONENT & RUN-IN ==='];
+
+  if (scout) {
+    const last5 = scout.last5Results ?? [];
+    if (last5.length > 0) {
+      const formStr = last5.map((r) => r.result).join('');
+      const pts = last5.reduce((s, r) => s + (r.result === 'W' ? 3 : r.result === 'D' ? 1 : 0), 0);
+      const maxPts = last5.length * 3;
+      fullLines.push(
+        `Opponent Last 5 (${nextOppName}): ${formStr} (${pts}/${maxPts} pts) | ${last5
+          .slice(0, 5)
+          .map((r) => `${r.result} ${r.score} vs ${r.opponent}(${r.venue})`)
+          .join(', ')}`,
+      );
+      const absShort =
+        scout.absences.length > 0
+          ? scout.absences
+              .slice(0, 3)
+              .map(
+                (a) => `${a.playerName}(${a.position},${a.kind === 'suspended' ? 'susp' : 'inj'})`,
+              )
+              .join(', ')
+          : 'None';
+      compactLines.push(
+        `${nextOppName} Last 5: ${formStr} (${pts}/${maxPts}pts) | Absences (${scout.absences.length}): ${absShort}`,
+      );
+    } else {
+      fullLines.push(`Opponent Last 5 (${nextOppName}): No recent results decoded.`);
+      compactLines.push(`${nextOppName}: No recent results | Absences: ${scout.absences.length}`);
+    }
+
+    if (scout.absences.length > 0) {
+      const shown = scout.absences.slice(0, 8).map((a) => {
+        const ret = a.expectedReturn ? `, ret ${a.expectedReturn}` : '';
+        const det = a.detail ? ` (${a.detail}${ret})` : ret ? ` (${ret.slice(2)})` : '';
+        return `${a.playerName} [${a.position}, ${a.kind}]${det}`;
+      });
+      fullLines.push(
+        `Opponent Absences (${scout.absences.length}): ${shown.join(' | ')}${
+          scout.absences.length > shown.length
+            ? ` (+${scout.absences.length - shown.length} more)`
+            : ''
+        }`,
+      );
+    } else {
+      fullLines.push(`Opponent Absences (${nextOppName}): None reported.`);
+    }
+
+    if (scout.outfieldAttributes) {
+      const opp = scout.outfieldAttributes;
+      if (managedProfile) {
+        fullLines.push(
+          `Outfield 6-Group Comparison (Us n=${managedProfile.sampleSize} vs ${nextOppName} n=${opp.sampleSize}): ${OUTFIELD_GROUPS.map(
+            ([label, , key]) => `${label} ${formatOutfieldDelta(managedProfile[key], opp[key])}`,
+          ).join(' | ')}`,
+        );
+        compactLines.push(
+          `Outfield Us/Opp: ${OUTFIELD_GROUPS.map(([, short, key]) => {
+            const us = managedProfile[key];
+            return `${short} ${us !== null ? us.toFixed(1) : '--'}/${opp[key].toFixed(1)}`;
+          }).join(' ')}`,
+        );
+      } else {
+        fullLines.push(
+          `Opponent Outfield 6-Group Profile (${nextOppName} n=${opp.sampleSize}): ${OUTFIELD_GROUPS.map(
+            ([label, , key]) => `${label} ${opp[key].toFixed(1)}`,
+          ).join(' | ')}`,
+        );
+        compactLines.push(
+          `Opp Outfield: ${OUTFIELD_GROUPS.map(([, short, key]) => `${short} ${opp[key].toFixed(1)}`).join(' ')}`,
+        );
+      }
+    }
+  } else if (input.isFastSync) {
+    fullLines.push(
+      `Opponent Scout (${nextOppName}): Unavailable in Fast Sync mode (run Full Sync for opponent last-5 form, absences, and 6-group outfield comparison).`,
+    );
+    compactLines.push(`Opponent Scout (${nextOppName}): Fast Sync (run Full Sync for scout).`);
+  } else {
+    fullLines.push(`Opponent Scout (${nextOppName}): Not decoded in save.`);
+  }
+
+  if (hasRunIn) {
+    const overviewParts = [
+      `Congested (<=${FIXTURE_CONGESTION_DAYS}d rest): ${runIn.congestedCount}`,
+      `Top-4: ${runIn.top4Count}`,
+      ...(runIn.cupOrNonLeagueCount > 0 ? [`Cup/Non-League: ${runIn.cupOrNonLeagueCount}`] : []),
+      ...(runIn.averageOpponentPpg !== null
+        ? [`Avg Opp PPG: ${runIn.averageOpponentPpg.toFixed(2)}`]
+        : []),
+    ];
+    fullLines.push(`Run-In (${runIn.items.length} matches): ${overviewParts.join(' | ')}`);
+    fullLines.push(
+      `Schedule: ${runIn.items
+        .map(
+          (item) =>
+            `${item.dateLabel} [${item.competitionShort}] ${item.opponent}(${item.venue}) ${item.difficultyTier}${item.opponentRank !== null ? ` #${item.opponentRank}` : ''}${item.restDaysFromPrev !== null ? ` (${item.restDaysFromPrev}d${item.isCongested ? ' congested' : ''})` : ''}`,
+        )
+        .join(' | ')}`,
+    );
+    compactLines.push(
+      `Run-In (${runIn.items.length}m): ${runIn.congestedCount} congested (<=${FIXTURE_CONGESTION_DAYS}d), ${runIn.top4Count} Top-4${runIn.averageOpponentPpg !== null ? `, Avg Opp PPG ${runIn.averageOpponentPpg.toFixed(2)}` : ''}`,
+    );
+  }
+
+  return {
+    fullText: fullLines.join('\n'),
+    compactText: compactLines.join('\n'),
+    hasOpponentScout,
+    hasRunIn,
   };
 }
