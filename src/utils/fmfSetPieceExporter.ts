@@ -42,6 +42,8 @@ const REV60_NULL_SENTINEL = 0x4e554c4c;
 export const ZSTD_MAGIC = new Uint8Array([0x28, 0xb5, 0x2f, 0xfd]);
 /** RFC 8878 raw block chunk size (64 KiB, matching Fm-Match-Lab). */
 const ZSTD_RAW_BLOCK_SIZE = 65_536;
+/** RFC 8878 maximum decompressed block size (128 KiB). */
+const ZSTD_MAX_BLOCK_SIZE = 128 * 1024;
 
 /** Strict safety caps for untrusted browser file imports. */
 export const MAX_FMF_ARCHIVE_BYTES = 2 * 1024 * 1024;
@@ -417,6 +419,7 @@ export function decodeZstdFrame(frame: Uint8Array, options: DecodeZstdOptions = 
   const fcsFlag = (fhd >>> 6) & 3;
   const singleSegment = ((fhd >>> 5) & 1) === 1;
   const reservedBit = (fhd >>> 3) & 1;
+  const hasChecksum = ((fhd >>> 2) & 1) === 1;
   const dictIdFlag = fhd & 3;
 
   if (reservedBit !== 0) {
@@ -453,29 +456,77 @@ export function decodeZstdFrame(frame: Uint8Array, options: DecodeZstdOptions = 
     );
   }
 
-  const firstBlockOffset = headerPos + fcsSize;
-  const firstBlockHeader =
-    (frame[firstBlockOffset] |
-      (frame[firstBlockOffset + 1] << 8) |
-      (frame[firstBlockOffset + 2] << 16)) >>>
-    0;
-  const firstBlockIsLast = (firstBlockHeader & 1) === 1;
-  const firstBlockType = (firstBlockHeader >>> 1) & 3;
-  const firstBlockSize = firstBlockHeader >>> 3;
+  let blockPos = headerPos + fcsSize;
+  let cumulativeUpperBound = 0;
+  let exactRawOrRleOutput = 0;
+  let allRawOrRle = true;
 
-  if (firstBlockType === 3) {
-    throw new Error('Invalid Zstandard frame: reserved block type 3');
+  for (;;) {
+    if (blockPos + 3 > frame.byteLength) {
+      throw new Error('Invalid Zstandard frame: truncated block header');
+    }
+    const blockHeader =
+      (frame[blockPos] | (frame[blockPos + 1] << 8) | (frame[blockPos + 2] << 16)) >>> 0;
+    const isLast = (blockHeader & 1) === 1;
+    const blockType = (blockHeader >>> 1) & 3;
+    const blockSize = blockHeader >>> 3;
+    blockPos += 3;
+
+    if (blockType === 3) {
+      throw new Error('Invalid Zstandard frame: reserved block type 3');
+    }
+    if (blockSize > ZSTD_MAX_BLOCK_SIZE) {
+      throw new Error(
+        `Invalid Zstandard frame: block size ${blockSize} exceeds ${ZSTD_MAX_BLOCK_SIZE} byte limit`,
+      );
+    }
+
+    const payloadBytesInFrame = blockType === 1 ? 1 : blockSize;
+    if (blockPos + payloadBytesInFrame > frame.byteLength) {
+      throw new Error(
+        blockType === 0
+          ? 'Invalid Zstandard frame: truncated raw block payload'
+          : 'Invalid Zstandard frame: truncated block payload',
+      );
+    }
+    blockPos += payloadBytesInFrame;
+
+    if (blockType === 2) {
+      allRawOrRle = false;
+      cumulativeUpperBound += ZSTD_MAX_BLOCK_SIZE;
+    } else {
+      exactRawOrRleOutput += blockSize;
+      cumulativeUpperBound += blockSize;
+    }
+
+    if (cumulativeUpperBound > maxDecompressedBytes) {
+      throw new Error(
+        `Invalid Zstandard frame: block output upper bound ${cumulativeUpperBound} exceeds ${maxDecompressedBytes} byte limit`,
+      );
+    }
+
+    if (isLast) {
+      break;
+    }
   }
-  if (
-    firstBlockType === 0 &&
-    firstBlockIsLast &&
-    declaredFcs !== null &&
-    declaredFcs > frame.byteLength - (firstBlockOffset + 3)
-  ) {
-    throw new Error('Invalid Zstandard frame: declared content size exceeds frame length');
+
+  const expectedFrameLength = blockPos + (hasChecksum ? 4 : 0);
+  if (expectedFrameLength > frame.byteLength) {
+    throw new Error('Invalid Zstandard frame: truncated content checksum');
   }
-  if (firstBlockType === 0 && firstBlockOffset + 3 + firstBlockSize > frame.byteLength) {
-    throw new Error('Invalid Zstandard frame: truncated raw block payload');
+  if (expectedFrameLength !== frame.byteLength) {
+    throw new Error('Invalid Zstandard frame: trailing or concatenated frames are not allowed');
+  }
+
+  if (allRawOrRle && declaredFcs !== null && declaredFcs !== exactRawOrRleOutput) {
+    if (declaredFcs > exactRawOrRleOutput) {
+      throw new Error(
+        `Invalid Zstandard frame: declared content size ${declaredFcs} exceeds raw/RLE block output ${exactRawOrRleOutput}`,
+      );
+    }
+    throw new Error(
+      `Invalid Zstandard frame: declared content size ${declaredFcs} does not match raw/RLE block output ${exactRawOrRleOutput}`,
+    );
   }
 
   let decoded: Uint8Array;
@@ -653,22 +704,22 @@ function inferRoleGroupIndex(code: string, role: string, instruction: string): n
 
 function inferTaskId(instruction: string): number {
   const inst = instruction.toLowerCase();
-  if (inst.includes('near post')) return 1;
-  if (inst.includes('far post')) return 2;
-  if (inst.includes('mark keeper') || inst.includes('keeper')) return 3;
-  if (inst.includes('attack ball from edge')) return 4;
-  if (inst.includes('lurk outside') || inst.includes('edge of area')) return 5;
-  if (inst.includes('stay back if needed')) return 7;
-  if (inst.includes('stay back')) return 6;
+  if (inst.includes('long throw')) return 14;
   if (inst.includes('zonal') || inst.includes('6-yd') || inst.includes('18-yd')) return 8;
   if (inst.includes('man mark') || inst.includes('player mark') || inst.includes('mark short')) {
     return 9;
   }
   if (inst.includes('form wall') || inst.includes('2-man wall')) return 10;
+  if (inst.includes('disrupt') || inst.includes('sightline')) return 13;
+  if (inst.includes('mark keeper') || inst.includes('keeper')) return 3;
+  if (inst.includes('near post')) return 1;
+  if (inst.includes('far post')) return 2;
+  if (inst.includes('attack ball from edge')) return 4;
+  if (inst.includes('lurk outside') || inst.includes('edge of area')) return 5;
+  if (inst.includes('stay back if needed')) return 7;
+  if (inst.includes('stay back')) return 6;
   if (inst.includes('stay forward')) return 11;
   if (inst.includes('short') || inst.includes('recycle') || inst.includes('lay-off')) return 12;
-  if (inst.includes('disrupt') || inst.includes('sightline')) return 13;
-  if (inst.includes('long throw')) return 14;
   if (inst.includes('penalty spot')) return 15;
   return 0;
 }
@@ -985,15 +1036,12 @@ export function formatRev60FrequencyLabel(frequency: number): string {
 }
 
 export function expandRev60Slots(data: FmfRev60RoutineData): DecodedFmfRoutineSlot[] {
-  const orderedGroups =
-    data.priority.length > 0
-      ? [
-          ...data.priority,
-          ...Array.from({ length: REV60_GROUP_COUNT }, (_, g) => g).filter(
-            (g) => !data.priority.includes(g),
-          ),
-        ]
-      : Array.from({ length: REV60_GROUP_COUNT }, (_, g) => g);
+  const orderedGroups = Array.from(
+    new Set([
+      ...data.priority.filter((g) => g >= 0 && g < REV60_GROUP_COUNT),
+      ...Array.from({ length: REV60_GROUP_COUNT }, (_, g) => g),
+    ]),
+  );
 
   const slots: DecodedFmfRoutineSlot[] = [];
   for (const groupId of orderedGroups) {
@@ -1332,14 +1380,40 @@ export interface DecodedFmfV8Archive {
   entryCount: number;
 }
 
-function inferCategoryFromExtension(extension: string): SetPieceCategoryKey | null {
+function candidateCategoriesForExtension(extension: string, entryName = ''): SetPieceCategoryKey[] {
   const ext = extension.toLowerCase();
-  if (ext === '.acspr') return 'attacking_corners';
-  if (ext === '.dcspr') return 'defending_corners';
-  if (ext === '.afkspr') return 'attacking_fk_wide';
-  if (ext === '.dfkspr') return 'defending_fk_wide';
-  if (ext === '.tispr') return 'attacking_throw_ins';
-  return null;
+  const matches = (Object.values(SP_CATEGORY_SPECS) as SetPieceCategorySpec[])
+    .filter((spec) => spec.extension === ext)
+    .map((spec) => spec.category);
+  if (matches.length <= 1) {
+    return matches.length === 1 ? matches : ['attacking_corners'];
+  }
+  const normalizedName = entryName.toLowerCase();
+  const specificHinted = matches.filter((category) => {
+    const slug = category.replace(/_/g, '-');
+    if (normalizedName.includes(slug) || normalizedName.includes(category)) return true;
+    if (
+      category.endsWith('_indirect') &&
+      (normalizedName.includes('indirect') || normalizedName.includes('deep'))
+    ) {
+      return true;
+    }
+    if (category.endsWith('_wide') && normalizedName.includes('wide')) return true;
+    if (
+      category.endsWith('_direct') &&
+      normalizedName.includes('direct') &&
+      !normalizedName.includes('indirect')
+    ) {
+      return true;
+    }
+    return false;
+  });
+  const phaseHinted = matches.filter((category) => {
+    if (category.startsWith('defending_') && normalizedName.includes('defend')) return true;
+    if (category.startsWith('attacking_') && normalizedName.includes('attack')) return true;
+    return false;
+  });
+  return Array.from(new Set([...specificHinted, ...phaseHinted, ...matches]));
 }
 
 function readArchiveChunk(
@@ -1437,12 +1511,37 @@ export function parseFmfV8Archive(bytes: Uint8Array): DecodedFmfV8Archive {
   }
 
   const primaryEntry = routineEntries[0];
-  const resolvedCategory =
-    mappedCategory ?? inferCategoryFromExtension(primaryEntry.extension) ?? 'attacking_corners';
-  const spec = SP_CATEGORY_SPECS[resolvedCategory];
-
   const payloadBytes = readArchiveChunk(bytes, bodyStart, trailingHeaderStart, primaryEntry);
-  const routine = decodeRev60RoutineStream(payloadBytes, resolvedCategory);
+
+  let resolvedCategory: SetPieceCategoryKey;
+  let routine: FmfRev60RoutineData;
+  if (mappedCategory) {
+    resolvedCategory = mappedCategory;
+    routine = decodeRev60RoutineStream(payloadBytes, resolvedCategory);
+  } else {
+    const candidates = candidateCategoriesForExtension(primaryEntry.extension, primaryEntry.name);
+    let decodedRoutine: FmfRev60RoutineData | null = null;
+    let decodedCategory: SetPieceCategoryKey = candidates[0];
+    let lastError: unknown = null;
+    for (const candidate of candidates) {
+      try {
+        decodedRoutine = decodeRev60RoutineStream(payloadBytes, candidate);
+        decodedCategory = candidate;
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!decodedRoutine) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error('Invalid FMF v8 archive: unable to decode set-piece routine stream');
+    }
+    resolvedCategory = decodedCategory;
+    routine = decodedRoutine;
+  }
+
+  const spec = SP_CATEGORY_SPECS[resolvedCategory];
   const slots = expandRev60Slots(routine);
 
   return {

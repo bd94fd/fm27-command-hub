@@ -20,6 +20,7 @@ import {
   decodeZstdRawFrame,
   encodeRev60RoutineStream,
   encodeZstdRawFrame,
+  expandRev60Slots,
   getFmfExtensionForCategory,
   parseAomDetails,
   parseFmfV8Archive,
@@ -497,4 +498,169 @@ test('R447: auditImportedFmfRoutine evaluates side-by-side Match and Gap badges 
   assert.equal(weakAudit.matchedCount, 0);
   assert.equal(weakAudit.gapCount, weakAudit.totalSlots);
   assert.ok(weakAudit.rows.every((r) => r.status === 'gap'));
+});
+
+test('R447: decodeZstdFrame rejects omitted-FCS RLE bombs, oversized blocks, and concatenated frames before decompression', () => {
+  // Helper to build a 3-byte RFC 8878 block header
+  const makeBlockHeader = (isLast: boolean, blockType: number, blockSize: number): Uint8Array => {
+    const val = ((blockSize << 3) | ((blockType & 3) << 1) | (isLast ? 1 : 0)) >>> 0;
+    return new Uint8Array([val & 0xff, (val >>> 8) & 0xff, (val >>> 16) & 0xff]);
+  };
+
+  // 1. Omitted-FCS RLE bomb (fcsFlag = 0, singleSegment = false -> FHD = 0x00, Window_Descriptor = 0x00)
+  // 4 RLE blocks * 128 KiB = 512 KiB output in only 22 bytes; rejected against 256 KiB cap before zstdDecompress
+  const rleBlocks: Uint8Array[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    rleBlocks.push(makeBlockHeader(i === 3, 1, 128 * 1024));
+    rleBlocks.push(new Uint8Array([0x41]));
+  }
+  const omittedFcsRleBomb = concatBytes([ZSTD_MAGIC, new Uint8Array([0x00, 0x00]), ...rleBlocks]);
+  assert.throws(
+    () => decodeZstdFrame(omittedFcsRleBomb, { maxDecompressedBytes: 256 * 1024 }),
+    /exceeds 262144 byte limit/,
+  );
+
+  // 2. Single block exceeding 128 KiB RFC 8878 block limit
+  const oversizedBlockFrame = concatBytes([
+    ZSTD_MAGIC,
+    new Uint8Array([0x00, 0x00]),
+    makeBlockHeader(true, 1, 128 * 1024 + 1),
+    new Uint8Array([0x41]),
+  ]);
+  assert.throws(
+    () => decodeZstdFrame(oversizedBlockFrame),
+    /block size .* exceeds 131072 byte limit/,
+  );
+
+  // 3. Concatenated multi-frame Zstandard payload rejected
+  const frameA = encodeZstdRawFrame(new TextEncoder().encode('frame-A'));
+  const frameB = encodeZstdRawFrame(new TextEncoder().encode('frame-B'));
+  const concatenatedFrames = concatBytes([frameA, frameB]);
+  assert.throws(() => decodeZstdFrame(concatenatedFrames), /trailing or concatenated frames/);
+
+  // 4. Trailing bytes after a valid compressed frame rejected
+  const compressed = new Uint8Array(
+    zstdCompressSync(new TextEncoder().encode('FM27 valid payload'.repeat(10))),
+  );
+  const withTrailing = concatBytes([compressed, new Uint8Array([0x00])]);
+  assert.throws(() => decodeZstdFrame(withTrailing), /trailing or concatenated frames/);
+
+  // 5. Raw/RLE declared FCS smaller than actual raw block output rejected pre-decompression
+  const underDeclaredFcs = new Uint8Array(frameA);
+  writeUint32LE(underDeclaredFcs, 5, 2); // actual raw block output is 7 bytes
+  assert.throws(() => decodeZstdFrame(underDeclaredFcs), /does not match raw\/RLE block output/);
+});
+
+test('R447: parseFmfV8Archive probes candidate categories for SET_PIECE_PACK_HANDLER packs starting with direct/indirect/wide free kicks', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const categoriesToProbe: SetPieceCategoryKey[] = [
+    'attacking_fk_direct',
+    'attacking_fk_wide',
+    'attacking_fk_indirect',
+    'defending_fk_direct',
+    'defending_fk_wide',
+    'defending_fk_indirect',
+  ];
+
+  for (const cat of categoriesToProbe) {
+    const routine = summary.routines.find((r) => r.category === cat);
+    assert.ok(routine, `Expected routine for ${cat}`);
+
+    // Pack exported with this routine as the first entry
+    const pack = serializeSetPiecePackFmf([routine], 'AFC Ajax');
+    const decodedPack = parseFmfV8Archive(pack.bytes);
+    assert.equal(decodedPack.isPack, true);
+    assert.equal(decodedPack.handler, SET_PIECE_PACK_HANDLER);
+    assert.equal(decodedPack.category, cat);
+    assert.ok(decodedPack.slots.length > 0);
+
+    // Pack with an unhinted entry filename ("routine-1") so extension probing alone must succeed
+    const rev60Data = buildRev60RoutineData(routine, cat);
+    const rev60 = encodeRev60RoutineStream(rev60Data);
+    const unhintedPack = buildCompressedFmfV8Archive(
+      cat,
+      'routine-1',
+      rev60,
+      SET_PIECE_PACK_HANDLER,
+    );
+    const decodedUnhinted = parseFmfV8Archive(unhintedPack);
+    assert.equal(decodedUnhinted.isPack, true);
+    assert.equal(decodedUnhinted.extension, SP_CATEGORY_SPECS[cat].extension);
+    assert.equal(decodedUnhinted.routine.name, rev60Data.name);
+    assert.ok(decodedUnhinted.slots.length > 0);
+  }
+});
+
+test('R447: inferTaskId prioritizes zonal, long throw, marking, wall, disrupt, and keeper instructions over generic post keywords', () => {
+  const routine = {
+    id: 'task-id-priority-check',
+    category: 'defending_corners' as const,
+    name: 'Task ID Priority Check',
+    delivery: 'Zonal Mix',
+    leftTaker: 'P3',
+    rightTaker: 'P3',
+    auditNote: 'Task ID priority verification',
+    assignments: [
+      { code: 'A1', role: 'Aerial Target', player: 'P1', instruction: 'Zonal Mark Near Post' },
+      { code: 'A2', role: 'Aerial Target', player: 'P2', instruction: 'Zonal Mark Far Post' },
+      {
+        code: 'T1',
+        role: 'Throw Taker',
+        player: 'P3',
+        instruction: 'Launch Long Throw (Near Post)',
+      },
+      {
+        code: 'M1',
+        role: 'Marker',
+        player: 'P4',
+        instruction: 'Man Mark Near Post Runner',
+      },
+      { code: 'W1', role: 'Wall', player: 'P5', instruction: 'Form Wall Near Post' },
+      {
+        code: 'B1',
+        role: 'Box Threat',
+        player: 'P6',
+        instruction: 'Disrupt Sightline Near Post',
+      },
+      { code: 'B2', role: 'Box Threat', player: 'P7', instruction: 'Mark Keeper Near Post' },
+      { code: 'A3', role: 'Aerial Target', player: 'P8', instruction: 'Attack Near Post' },
+      { code: 'A4', role: 'Aerial Target', player: 'P9', instruction: 'Attack Far Post' },
+    ],
+  };
+
+  const rev60 = buildRev60RoutineData(routine, 'defending_corners');
+  // Group 0 (Aerial): Zonal Near (8), Zonal Far (8), Attack Near (1), Attack Far (2)
+  assert.deepEqual(rev60.groups[0], [8, 8, 1, 2]);
+  // Group 5 (Taker): Launch Long Throw (Near Post) -> 14
+  assert.deepEqual(rev60.groups[5], [14]);
+  // Group 4 (Marker): Man Mark Near Post Runner -> 9
+  assert.deepEqual(rev60.groups[4], [9]);
+  // Group 6 (Wall): Form Wall Near Post -> 10
+  assert.deepEqual(rev60.groups[6], [10]);
+  // Group 1 (Box Threat): Disrupt Sightline Near Post (13), Mark Keeper Near Post (3)
+  assert.deepEqual(rev60.groups[1], [13, 3]);
+});
+
+test('R447: expandRev60Slots deduplicates priority group IDs and filters out-of-range group IDs', () => {
+  const slots = expandRev60Slots({
+    category: 'attacking_corners',
+    handler: SP_HANDLERS.attacking_corners,
+    kind: 5,
+    name: 'Duplicate Priority Test',
+    swing: 0,
+    strategy: 0,
+    groups: [[1, 2], [4], [], [6], [], [0], [], []],
+    priority: [0, 0, 1, -1, 99, 1, 3, 0],
+    backups: [[0, 0], [0], [], [0], [], [0], [], []],
+    frequency: 1,
+    opaqueFlags: 0,
+  });
+
+  // Total tasks across groups: 2 + 1 + 1 + 1 = 5 (no duplicates from repeated priority IDs)
+  assert.equal(slots.length, 5);
+  assert.deepEqual(
+    slots.map((s) => s.slotCode),
+    ['A1', 'A2', 'B1', 'D1', 'T1'],
+  );
+  assert.equal(new Set(slots.map((s) => s.slotCode)).size, slots.length);
 });
