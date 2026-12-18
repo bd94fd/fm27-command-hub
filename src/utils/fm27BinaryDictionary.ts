@@ -18,87 +18,41 @@ import {
 import { emitStorageQuotaWarning } from './feedbackBus';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
 
-export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
-export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
+import {
+  DICT_MAP_KEYS,
+  FM27_DICTIONARY_SCHEMA_VERSION,
+  FM27_DICTIONARY_STORAGE_KEY,
+  normalizeFm27BinaryDictionary,
+  type DictionaryProvenance,
+  type Fm27BinaryDictionary,
+  type Fm27BinaryDictionaryMapKey,
+  type GovernanceOffsetRule,
+  type GovernanceTargetField,
+  type GovernanceValueEncoding,
+  type PlayerInstructionUnitMapping,
+  type RoleDictionaryEntry,
+  type StyleCodeMapping,
+  type TeamInstructionByteMapping,
+  type TeamInstructionPhase,
+} from './fm27BinaryDictionarySchema';
 
-export type DictionaryProvenance =
-  'verified_seed' | 'diff_calibrated' | 'user_confirmed' | 'imported';
-
-export type TeamInstructionPhase = 'in_possession' | 'in_transition' | 'out_of_possession';
-
-export interface RoleDictionaryEntry {
-  /** Key format: `${positionBucket}::${phase}::${roleCoreKey}` */
-  key: string;
-  positionBucket: string;
-  phase: 'ip' | 'oop';
-  roleBits: string | null;
-  trailBits: string | null;
-  roleCoreSignature: string | null;
-  roleName: string;
-  provenance: DictionaryProvenance;
-  updatedAtIso: string;
-  notes?: string;
-}
-
-export interface TeamInstructionByteMapping {
-  /** Key format: `ti_${byteIndex}_${value}` (or `ti_${byteIndex}_mask_${bitMask}`) */
-  key: string;
-  byteIndex: number; // 0..18
-  matchType: 'exact_value' | 'bitmask';
-  matchValue: number; // exact byte value or bitmask
-  phase: TeamInstructionPhase;
-  category: string;
-  label: string;
-  provenance: DictionaryProvenance;
-  updatedAtIso: string;
-}
-
-export interface StyleCodeMapping {
-  styleCode: number;
-  styleName: string;
-  provenance: DictionaryProvenance;
-  updatedAtIso: string;
-}
-
-export interface PlayerInstructionUnitMapping {
-  /** Key format: `${phase}::${unitSignature}` */
-  key: string;
-  phase: 'ip' | 'oop';
-  unitSignature: string; // e.g. "0b.4.1.0.0"
-  label: string;
-  provenance: DictionaryProvenance;
-  updatedAtIso: string;
-}
-
-export type GovernanceTargetField =
-  'board_confidence' | 'supporter_confidence' | 'job_security' | 'manager_wage_pw';
-
-export type GovernanceValueEncoding =
-  'u8_percent_0_100' | 'u8_grade_0_12' | 'u8_scale_0_20' | 'u16_le' | 'u32_le';
-
-export interface GovernanceOffsetRule {
-  id: string;
-  targetField: GovernanceTargetField;
-  section: string;
-  anchorLabel: string;
-  /** Byte offset relative to the probe window's start (index into u8Values) */
-  relOffset: number;
-  encoding: GovernanceValueEncoding;
-  provenance: DictionaryProvenance;
-  updatedAtIso: string;
-  notes?: string;
-}
-
-export interface Fm27BinaryDictionary {
-  schemaVersion: number;
-  fmBuild: string;
-  updatedAtIso: string;
-  roleMappings: Record<string, RoleDictionaryEntry>;
-  teamInstructionMappings: Record<string, TeamInstructionByteMapping>;
-  styleCodeMappings: Record<string, StyleCodeMapping>;
-  playerInstructionMappings: Record<string, PlayerInstructionUnitMapping>;
-  governanceOffsetRules: Record<string, GovernanceOffsetRule>;
-}
+export {
+  DICT_MAP_KEYS,
+  FM27_DICTIONARY_SCHEMA_VERSION,
+  FM27_DICTIONARY_STORAGE_KEY,
+  normalizeFm27BinaryDictionary,
+  type DictionaryProvenance,
+  type Fm27BinaryDictionary,
+  type Fm27BinaryDictionaryMapKey,
+  type GovernanceOffsetRule,
+  type GovernanceTargetField,
+  type GovernanceValueEncoding,
+  type PlayerInstructionUnitMapping,
+  type RoleDictionaryEntry,
+  type StyleCodeMapping,
+  type TeamInstructionByteMapping,
+  type TeamInstructionPhase,
+};
 
 export interface Fm27TeamInstructionCatalogItem {
   phase: TeamInstructionPhase;
@@ -408,39 +362,10 @@ export function loadFm27BinaryDictionary(
   try {
     const raw = storage.getItem(FM27_DICTIONARY_STORAGE_KEY);
     if (!raw) return seed;
-    const parsed = JSON.parse(raw) as Partial<Fm27BinaryDictionary>;
-    if (!parsed || typeof parsed !== 'object') return seed;
-    return {
-      schemaVersion:
-        typeof parsed.schemaVersion === 'number'
-          ? parsed.schemaVersion
-          : FM27_DICTIONARY_SCHEMA_VERSION,
-      fmBuild: typeof parsed.fmBuild === 'string' && parsed.fmBuild ? parsed.fmBuild : seed.fmBuild,
-      updatedAtIso:
-        typeof parsed.updatedAtIso === 'string' && parsed.updatedAtIso
-          ? parsed.updatedAtIso
-          : seed.updatedAtIso,
-      roleMappings:
-        parsed.roleMappings && typeof parsed.roleMappings === 'object'
-          ? { ...seed.roleMappings, ...parsed.roleMappings }
-          : seed.roleMappings,
-      teamInstructionMappings:
-        parsed.teamInstructionMappings && typeof parsed.teamInstructionMappings === 'object'
-          ? { ...seed.teamInstructionMappings, ...parsed.teamInstructionMappings }
-          : seed.teamInstructionMappings,
-      styleCodeMappings:
-        parsed.styleCodeMappings && typeof parsed.styleCodeMappings === 'object'
-          ? { ...seed.styleCodeMappings, ...parsed.styleCodeMappings }
-          : seed.styleCodeMappings,
-      playerInstructionMappings:
-        parsed.playerInstructionMappings && typeof parsed.playerInstructionMappings === 'object'
-          ? { ...seed.playerInstructionMappings, ...parsed.playerInstructionMappings }
-          : seed.playerInstructionMappings,
-      governanceOffsetRules:
-        parsed.governanceOffsetRules && typeof parsed.governanceOffsetRules === 'object'
-          ? { ...seed.governanceOffsetRules, ...parsed.governanceOffsetRules }
-          : seed.governanceOffsetRules,
-    };
+    return normalizeFm27BinaryDictionary(JSON.parse(raw), {
+      fallbackFmBuild: seed.fmBuild,
+      fallbackUpdatedAtIso: seed.updatedAtIso,
+    });
   } catch {
     return seed;
   }

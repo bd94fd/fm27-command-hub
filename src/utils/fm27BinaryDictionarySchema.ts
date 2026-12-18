@@ -1,0 +1,173 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Lightweight zero-heavy-dependency schema, constants, types, and pure normalizer
+ * for the FM27 binary calibration dictionary (`fm27_binary_dictionary_v1`).
+ * Shared between `fm27BinaryDictionary.ts` and v3 campaign backups (`companionStores.ts`)
+ * without pulling tactics decoders or guidance registry data into backup chunks.
+ */
+
+import { isRecord, readCleanString } from './storeSchemaGuards';
+
+export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
+export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
+export const DEFAULT_FM27_DICTIONARY_BUILD = '27.2.1';
+export const MAX_FM27_DICTIONARY_META_LENGTH = 40;
+
+export type DictionaryProvenance =
+  'verified_seed' | 'diff_calibrated' | 'user_confirmed' | 'imported';
+
+export type TeamInstructionPhase = 'in_possession' | 'in_transition' | 'out_of_possession';
+
+export interface RoleDictionaryEntry {
+  /** Key format: `${positionBucket}::${phase}::${roleCoreKey}` */
+  key: string;
+  positionBucket: string;
+  phase: 'ip' | 'oop';
+  roleBits: string | null;
+  trailBits: string | null;
+  roleCoreSignature: string | null;
+  roleName: string;
+  provenance: DictionaryProvenance;
+  updatedAtIso: string;
+  notes?: string;
+}
+
+export interface TeamInstructionByteMapping {
+  /** Key format: `ti_${byteIndex}_${value}` (or `ti_${byteIndex}_mask_${bitMask}`) */
+  key: string;
+  byteIndex: number; // 0..18
+  matchType: 'exact_value' | 'bitmask';
+  matchValue: number; // exact byte value or bitmask
+  phase: TeamInstructionPhase;
+  category: string;
+  label: string;
+  provenance: DictionaryProvenance;
+  updatedAtIso: string;
+}
+
+export interface StyleCodeMapping {
+  styleCode: number;
+  styleName: string;
+  provenance: DictionaryProvenance;
+  updatedAtIso: string;
+}
+
+export interface PlayerInstructionUnitMapping {
+  /** Key format: `${phase}::${unitSignature}` */
+  key: string;
+  phase: 'ip' | 'oop';
+  unitSignature: string; // e.g. "0b.4.1.0.0"
+  label: string;
+  provenance: DictionaryProvenance;
+  updatedAtIso: string;
+}
+
+export type GovernanceTargetField =
+  'board_confidence' | 'supporter_confidence' | 'job_security' | 'manager_wage_pw';
+
+export type GovernanceValueEncoding =
+  'u8_percent_0_100' | 'u8_grade_0_12' | 'u8_scale_0_20' | 'u16_le' | 'u32_le';
+
+export interface GovernanceOffsetRule {
+  id: string;
+  targetField: GovernanceTargetField;
+  section: string;
+  anchorLabel: string;
+  /** Byte offset relative to the probe window's start (index into u8Values) */
+  relOffset: number;
+  encoding: GovernanceValueEncoding;
+  provenance: DictionaryProvenance;
+  updatedAtIso: string;
+  notes?: string;
+}
+
+export interface Fm27BinaryDictionary {
+  schemaVersion: number;
+  fmBuild: string;
+  updatedAtIso: string;
+  roleMappings: Record<string, RoleDictionaryEntry>;
+  teamInstructionMappings: Record<string, TeamInstructionByteMapping>;
+  styleCodeMappings: Record<string, StyleCodeMapping>;
+  playerInstructionMappings: Record<string, PlayerInstructionUnitMapping>;
+  governanceOffsetRules: Record<string, GovernanceOffsetRule>;
+}
+
+export const DICT_MAP_KEYS = [
+  'roleMappings',
+  'teamInstructionMappings',
+  'styleCodeMappings',
+  'playerInstructionMappings',
+  'governanceOffsetRules',
+] as const;
+
+export type Fm27BinaryDictionaryMapKey = (typeof DICT_MAP_KEYS)[number];
+
+export interface NormalizeFm27BinaryDictionaryOptions {
+  fallbackFmBuild?: string;
+  fallbackUpdatedAtIso?: string;
+}
+
+export function normalizeFm27BinaryDictionary(
+  raw: unknown,
+  options?: NormalizeFm27BinaryDictionaryOptions,
+): Fm27BinaryDictionary {
+  const fallbackFmBuild = options?.fallbackFmBuild ?? DEFAULT_FM27_DICTIONARY_BUILD;
+  const fallbackUpdatedAtIso = options?.fallbackUpdatedAtIso ?? new Date().toISOString();
+
+  if (!isRecord(raw)) {
+    return {
+      schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
+      fmBuild: fallbackFmBuild,
+      updatedAtIso: fallbackUpdatedAtIso,
+      roleMappings: {},
+      teamInstructionMappings: {},
+      styleCodeMappings: {},
+      playerInstructionMappings: {},
+      governanceOffsetRules: {},
+    };
+  }
+
+  const maps: Record<Fm27BinaryDictionaryMapKey, Record<string, unknown>> = {
+    roleMappings: {},
+    teamInstructionMappings: {},
+    styleCodeMappings: {},
+    playerInstructionMappings: {},
+    governanceOffsetRules: {},
+  };
+
+  for (const key of DICT_MAP_KEYS) {
+    const clean: Record<string, unknown> = {};
+    const src = raw[key];
+    if (isRecord(src)) {
+      for (const [k, v] of Object.entries(src)) {
+        if (k.trim() && isRecord(v)) {
+          clean[k] = v;
+        }
+      }
+    }
+    maps[key] = clean;
+  }
+
+  return {
+    schemaVersion:
+      typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion)
+        ? raw.schemaVersion
+        : FM27_DICTIONARY_SCHEMA_VERSION,
+    fmBuild: readCleanString(raw.fmBuild, fallbackFmBuild, MAX_FM27_DICTIONARY_META_LENGTH),
+    updatedAtIso: readCleanString(
+      raw.updatedAtIso,
+      fallbackUpdatedAtIso,
+      MAX_FM27_DICTIONARY_META_LENGTH,
+    ),
+    roleMappings: maps.roleMappings as Fm27BinaryDictionary['roleMappings'],
+    teamInstructionMappings:
+      maps.teamInstructionMappings as Fm27BinaryDictionary['teamInstructionMappings'],
+    styleCodeMappings: maps.styleCodeMappings as Fm27BinaryDictionary['styleCodeMappings'],
+    playerInstructionMappings:
+      maps.playerInstructionMappings as Fm27BinaryDictionary['playerInstructionMappings'],
+    governanceOffsetRules:
+      maps.governanceOffsetRules as Fm27BinaryDictionary['governanceOffsetRules'],
+  };
+}

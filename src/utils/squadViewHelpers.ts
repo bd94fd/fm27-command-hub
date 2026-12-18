@@ -51,8 +51,25 @@ import {
 
 export { hasActiveNumericRange, type NumericRangeFilter };
 
-export type SquadViewPresetId =
-  'overview' | 'durability' | 'stats' | 'physical' | 'attributes' | 'contracts';
+import {
+  COLUMN_PREFS_STORAGE_KEY,
+  SQUAD_COLUMN_IDS,
+  SQUAD_VIEW_PRESET_IDS,
+  normalizeSquadCustomColumns,
+  type PersistedColumnMap,
+  type SquadColumnId,
+  type SquadViewPresetId,
+} from './squadCustomColumnsSchema';
+
+export {
+  COLUMN_PREFS_STORAGE_KEY,
+  SQUAD_COLUMN_IDS,
+  SQUAD_VIEW_PRESET_IDS,
+  normalizeSquadCustomColumns,
+  type PersistedColumnMap,
+  type SquadColumnId,
+  type SquadViewPresetId,
+};
 
 export type PositionGroupFilter = 'ALL' | 'GK' | 'DEF' | 'MID' | 'FWD';
 export type SquadUnitFilter = 'FIRST_TEAM' | 'YOUTH_RESERVES' | 'ALL';
@@ -98,39 +115,6 @@ export type SquadSortKey =
   | 'value'
   | 'expiry'
   | SquadAttributeSortKey;
-
-export type SquadColumnId =
-  | 'pos'
-  | 'age'
-  | 'stars'
-  | 'roles'
-  | 'durability'
-  | 'dna'
-  | 'availability'
-  | 'staminaFit'
-  | 'badges'
-  | 'foot'
-  | 'condSharp'
-  | 'morale'
-  | 'apps'
-  | 'rating'
-  | 'goalsXg'
-  | 'assistsXa'
-  | 'prPasses'
-  | 'duels'
-  | 'last5'
-  | 'engine'
-  | 'physCore'
-  | 'speedJump'
-  | 'heightFoot'
-  | 'mentalKey'
-  | 'techKey'
-  | 'wage'
-  | 'expiry'
-  | 'renewalRisk'
-  | 'value'
-  | 'status'
-  | 'devStage';
 
 export interface SquadColumnMeta {
   id: SquadColumnId;
@@ -483,29 +467,13 @@ export const ALL_CUSTOMISABLE_COLUMNS: SquadColumnId[] = [
   'devStage',
 ];
 
-export const COLUMN_PREFS_STORAGE_KEY = 'fm27_squad_custom_columns_v1';
-
-export type PersistedColumnMap = Partial<Record<SquadViewPresetId, SquadColumnId[]>>;
-
 export function loadPersistedSquadColumns(storage?: StorageLike | null): PersistedColumnMap {
   try {
     const store = storage === undefined ? resolveBrowserStorage() : storage;
     if (!store) return {};
     const raw = store.getItem(COLUMN_PREFS_STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return {};
-    const out: PersistedColumnMap = {};
-    for (const preset of SQUAD_VIEW_PRESETS) {
-      const list = (parsed as Record<string, unknown>)[preset.id];
-      if (Array.isArray(list)) {
-        const valid = list.filter(
-          (id): id is SquadColumnId => typeof id === 'string' && id in SQUAD_COLUMNS,
-        );
-        if (valid.length > 0) out[preset.id] = valid;
-      }
-    }
-    return out;
+    return normalizeSquadCustomColumns(JSON.parse(raw));
   } catch {
     return {};
   }

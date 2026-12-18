@@ -8,6 +8,8 @@
  * backups (`companionStores.ts`) without pulling template data into backup chunks.
  */
 
+import { isRecord, readCleanString } from './storeSchemaGuards';
+
 export const PERSONAL_PLAYBOOK_STORAGE_KEY = 'fm27_personal_playbook_v1';
 export const DEFAULT_PLAYBOOK_ID = 'bobby-playbook-v2';
 
@@ -48,16 +50,6 @@ export interface PersonalPlaybook {
 export interface PersonalPlaybookStore {
   activePlaybookId: string;
   customPlaybooks: PersonalPlaybook[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readCleanString(value: unknown, fallback = '', maxLen = 400): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
 }
 
 export function normalizePlaybookRule(raw: unknown, idx: number): PersonalPlaybookRule | null {

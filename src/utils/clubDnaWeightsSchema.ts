@@ -8,6 +8,8 @@
  * without pulling recruitment helpers or archetype tables into backup chunks.
  */
 
+import { isRecord } from './storeSchemaGuards';
+
 export const DNA_STORAGE_KEY = 'fm27_club_dna_weights_v3';
 export const CLUB_DNA_WEIGHT_MIN = 0;
 export const CLUB_DNA_WEIGHT_MAX = 100;
@@ -25,10 +27,6 @@ export const DEFAULT_CLUB_DNA_WEIGHTS: ClubDnaPillarWeights = {
   tacticalDiscipline: 25,
   aerialDominance: 15,
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function clampWeight(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)

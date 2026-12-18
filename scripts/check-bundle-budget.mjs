@@ -176,7 +176,8 @@ if (fs.existsSync(assetsDir)) {
     commandHubChunk ? [...entryClosure, ...getClosure(commandHubChunk)] : [...entryClosure],
   );
   if (commandHubChunk) {
-    const HUB_BOOT_MAX_BYTES = 155 * 1024;
+    // R359/R459: Hub boot closure includes shared-lazy-store-schemas (via personalPlaybookMeta).
+    const HUB_BOOT_MAX_BYTES = 158 * 1024;
     const HUB_BOOT_FORBIDDEN = [
       /^MobileClubHome-/,
       /^SharedReportView-/,

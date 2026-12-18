@@ -15,6 +15,7 @@ import {
   type WritableStorage,
 } from '../utils/browserStorage';
 import { publishCrossTabUpdate } from './crossTabSync';
+import { isRecord, readCleanString } from '../utils/storeSchemaGuards';
 
 export type { ReadonlyStorage as ReadableStorage, WritableStorage };
 
@@ -53,16 +54,6 @@ export interface MentoringPlanWriteResult extends StorageWriteResult {
 }
 
 const isClubKey = (value: string): boolean => value.length > 0 && value.length <= 80;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function readCleanString(value: unknown, fallback: string, maxLen: number): string {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim();
-  return trimmed ? trimmed.slice(0, maxLen) : fallback;
-}
 
 function normalizeIdList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];

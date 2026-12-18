@@ -48,15 +48,19 @@ export interface ResolvedSlotDualPhaseRoles {
   validOopRoles: string[];
 }
 
-export interface StoredTacticRoleOverrides {
-  /** Keyed by `${tacticKey}::${slotIndex}` */
-  bySlot: Record<string, { ipRole?: string; oopRole?: string }>;
-  /** Keyed by `${posBucket}::${phase}::${binaryFingerprint}` */
-  byFingerprint: Record<string, string>;
-}
+import {
+  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
+  normalizeTacticRoleOverrides,
+  type StoredTacticRoleOverrides,
+} from './tacticRoleOverridesSchema';
 
-const STORAGE_KEY = 'fm27_tactic_role_overrides_v1';
-export const TACTIC_ROLE_OVERRIDES_STORAGE_KEY = STORAGE_KEY;
+export {
+  TACTIC_ROLE_OVERRIDES_STORAGE_KEY,
+  normalizeTacticRoleOverrides,
+  type StoredTacticRoleOverrides,
+};
+
+const STORAGE_KEY = TACTIC_ROLE_OVERRIDES_STORAGE_KEY;
 
 export function buildTacticOverrideKey(tacticName: string, tacticIndex = 0): string {
   const clean = (tacticName || 'tactic').trim().toLowerCase().replace(/\s+/g, '_');
@@ -72,15 +76,7 @@ export function loadTacticRoleOverrides(
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return { bySlot: {}, byFingerprint: {} };
-    const parsed = JSON.parse(raw);
-    return {
-      bySlot:
-        parsed && typeof parsed.bySlot === 'object' && parsed.bySlot !== null ? parsed.bySlot : {},
-      byFingerprint:
-        parsed && typeof parsed.byFingerprint === 'object' && parsed.byFingerprint !== null
-          ? parsed.byFingerprint
-          : {},
-    };
+    return normalizeTacticRoleOverrides(JSON.parse(raw));
   } catch {
     return { bySlot: {}, byFingerprint: {} };
   }
