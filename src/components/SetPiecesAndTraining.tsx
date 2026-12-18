@@ -19,7 +19,6 @@ import {
   serializeSetPieceRoutineFmf,
   triggerFmfDownload,
 } from '../utils/fmfSetPieceExporter';
-import { useRovingTablist } from '../hooks/useRovingTablist';
 import { feedback } from '../utils/feedbackBus';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
 
@@ -54,8 +53,6 @@ const CATEGORY_OPTIONS: readonly MobileViewLensOption<SetPieceHubGroup>[] = [
   },
   { id: 'penalties', label: 'Penalties', detail: 'Penalty taker ladder synced with Matchday' },
 ];
-
-const CATEGORY_IDS: readonly SetPieceHubGroup[] = CATEGORY_OPTIONS.map((o) => o.id);
 
 interface SpecialistRow {
   rankLabel: string;
@@ -95,14 +92,6 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const [activeCategory, setActiveCategory] = useState<SetPieceHubGroup>('corners');
   const [activePhase, setActivePhase] = useState<SetPiecePhase>('attacking');
   const [selectedRoutineByKey, setSelectedRoutineByKey] = useState<Record<string, string>>({});
-
-  const categoryTablist = useRovingTablist<SetPieceHubGroup>({
-    items: CATEGORY_IDS,
-    activeId: activeCategory,
-    onChange: setActiveCategory,
-    ariaLabel: 'Set Piece Categories',
-    idPrefix: 'set-pieces-category',
-  });
 
   if (players.length === 0) {
     return (
@@ -327,17 +316,20 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
             className="md:hidden"
           />
 
-          {/* Desktop (md+): Category pill bar */}
+          {/* Desktop (md+): Compact category filter group */}
           <div
-            {...categoryTablist.getTablistProps()}
+            role="group"
+            aria-label="Set Piece Categories"
             className="hidden md:inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800"
           >
-            {CATEGORY_OPTIONS.map((opt, idx) => {
+            {CATEGORY_OPTIONS.map((opt) => {
               const isActive = opt.id === activeCategory;
               return (
                 <button
                   key={opt.id}
-                  {...categoryTablist.getTabProps(opt.id, idx)}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setActiveCategory(opt.id)}
                   className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     isActive
                       ? 'bg-emerald-700 text-white shadow-xs'
@@ -420,7 +412,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       )}
 
       {/* 3. Contextual Specialist Cards */}
-      <div {...categoryTablist.getPanelProps(activeCategory)} className="space-y-4 sm:space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {specialistCards.map((card) => (
             <article

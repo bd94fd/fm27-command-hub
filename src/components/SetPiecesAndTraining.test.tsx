@@ -169,6 +169,13 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       />,
     );
 
+    // Zero nested role="tablist"; categories use role="group" with aria-pressed buttons
+    assert.equal(screen.queryByRole('tablist'), null);
+    assert.equal(
+      screen.getByRole('button', { name: 'Corners' }).getAttribute('aria-pressed'),
+      'true',
+    );
+
     // Default: Corners (Attacking)
     assert.ok(screen.getByText(/Saved Set Pieces · Corners/));
     assert.ok(screen.getByText(/Corner Near Post 1/));
@@ -179,7 +186,15 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.ok(screen.getByText(/\.dcspr/));
 
     // Switch to Free Kicks (Defending -> Attacking)
-    fireEvent.click(screen.getByRole('tab', { name: 'Free Kicks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Free Kicks' }));
+    assert.equal(
+      screen.getByRole('button', { name: 'Free Kicks' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(
+      screen.getByRole('button', { name: 'Corners' }).getAttribute('aria-pressed'),
+      'false',
+    );
     assert.ok(screen.getByText(/Saved Set Pieces · Free Kicks/));
     assert.ok(screen.getByText(/Wide FK Routine 1/));
     assert.ok(screen.getByText(/\.dfkspr/));
@@ -189,12 +204,12 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     assert.ok(screen.getByText(/Direct Free Kick Takers/));
 
     // Switch to Throw-ins
-    fireEvent.click(screen.getByRole('tab', { name: 'Throw-ins' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Throw-ins' }));
     assert.ok(screen.getByText(/Long Throw Specialists/));
     assert.ok(screen.getByText(/\.tispr/));
 
     // Switch to Penalties
-    fireEvent.click(screen.getByRole('tab', { name: 'Penalties' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Penalties' }));
     assert.ok(screen.getByText(/Penalty Taker Ladder/));
     assert.ok(screen.getAllByText(/Branco van den Boomen/).length >= 1);
   });
