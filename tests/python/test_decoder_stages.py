@@ -1245,6 +1245,94 @@ class TestStage4PipelinesAndBenchmarks(_MapperStateMixin):
         )
         self.assertFalse(any("fixtures_fallback_scan" in w for w in warnings_fb))
 
+    def test_suspension_ban_extraction_parity_and_early_exit_gating(self) -> None:
+        # Verify fallback matches_rem/reason keys, served flags, zero-match filtering,
+        # p.uid precedence on player-attached bans, and resolved_uids early-exit gating.
+        ban_list = [
+            types.SimpleNamespace(served=True, unserved_matches=2, offence="Served Ban"),
+            types.SimpleNamespace(is_served=True, ban_length=3, cause="Already Served"),
+            types.SimpleNamespace(remaining=0, type="Zero Remaining"),
+            types.SimpleNamespace(
+                uid=9999,
+                unserved_matches=2,
+                comp_id=501,
+                offence="Dissent",
+            ),
+            # Duplicate of the active ban above -> ignored
+            types.SimpleNamespace(
+                uid=9999,
+                matches_left=2,
+                competition_name="Eredivisie",
+                cause="Dissent",
+            ),
+            types.SimpleNamespace(
+                ban_length=4,
+                competition_name="UEFA Europa League",
+                type="Serious Foul Play",
+            ),
+        ]
+        raw_players = [types.SimpleNamespace(uid=101, suspensions=ban_list)]
+        player_names = {101: "Midfielder One"}
+        comp_map = {501: "Eredivisie"}
+
+        direct_bans = mapper._extract_player_object_suspensions(
+            raw_players,
+            {101},
+            player_names,
+            comp_map,
+        )
+        self.assertEqual(
+            direct_bans,
+            [
+                {
+                    "playerUid": 101,
+                    "playerName": "Midfielder One",
+                    "matchesRemaining": 2,
+                    "competitionName": "Eredivisie",
+                    "scope": "league",
+                    "reason": "Dissent",
+                },
+                {
+                    "playerUid": 101,
+                    "playerName": "Midfielder One",
+                    "matchesRemaining": 4,
+                    "competitionName": "UEFA Europa League",
+                    "scope": "continental",
+                    "reason": "Serious Foul Play",
+                },
+            ],
+        )
+
+        # In _extract_structured_suspensions, served/zero-match bans for player 101
+        # must NOT add 101 to resolved_uids or trigger early exit before an active ban.
+        stream_rows = [
+            types.SimpleNamespace(player_uid=101, served=True, unserved_matches=2, offence="Served"),
+            types.SimpleNamespace(player_uid=101, remaining=0, type="Zero"),
+            types.SimpleNamespace(
+                player_uid=101,
+                unserved_matches=2,
+                comp_id=501,
+                offence="Dissent",
+            ),
+            # Once 101 is resolved and squad_uids == {101}, scan exits early before this row.
+            types.SimpleNamespace(
+                player_uid=101,
+                ban_length=4,
+                competition_name="UEFA Europa League",
+                type="Serious Foul Play",
+            ),
+        ]
+        save = types.SimpleNamespace(suspensions=lambda: _ScopedIterable(stream_rows))
+        structured_bans, timed_out = mapper._extract_structured_suspensions(
+            save,
+            20,
+            {101},
+            player_names,
+            comp_map,
+        )
+        self.assertFalse(timed_out)
+        self.assertEqual(structured_bans, [direct_bans[0]])
+
     def test_step_4_4_contracts_and_suspensions(self) -> None:
         # 1. Fast Sync skip
         mapper._STATE["active_suspensions"] = [{"playerUid": 101}]

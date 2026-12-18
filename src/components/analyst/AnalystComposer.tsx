@@ -33,7 +33,7 @@ export function shouldSubmitComposerOnKeyDown(input: ComposerKeyDownGuardInput):
 export interface AnalystComposerProps {
   messageInput: string;
   onMessageInputChange: (value: string) => void;
-  onSubmit: (event?: React.FormEvent) => void;
+  onSubmit: (event?: React.SubmitEvent<HTMLFormElement>) => void;
   isSending: boolean;
   isDecoding: boolean;
   hasLoadedSave: boolean;
