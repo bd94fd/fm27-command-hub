@@ -16,8 +16,8 @@ import type { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { readValidAttribute } from './attributeValidity';
 import { FM27_ATTRIBUTE_LABELS, type PlayerAttributeKey } from './fm27AttributeRegistry';
+import { parseFmPositionSet } from './fmPositionParser';
 import { classifyPositionGroup } from './positionGroup';
-import { classifyExactPositionSlot } from './recruitmentHelpers';
 import type { ShortlistBudgetEvaluation, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 
 /** 36 visible FM27 outfield attributes (14 Technical + 14 Mental + 8 Physical). */
@@ -365,21 +365,34 @@ export function computeVisibleAttributeSimilarity(
   };
 }
 
+function hasPositionOverlap(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  for (const code of a) {
+    if (b.has(code)) return true;
+  }
+  return false;
+}
+
 function evaluatePositionCoverage(
   departingPlayer: PlayerRecord,
   candidate: RecruitmentTarget,
 ): { tier: PositionCoverageTier; label: string; score: number } {
-  const sourceSlot = classifyExactPositionSlot(departingPlayer.position);
-  const candidatePrimarySlot = classifyExactPositionSlot(candidate.primaryPosition);
+  const sourcePositions = parseFmPositionSet(departingPlayer.position);
+  const candidatePrimaryPositions = parseFmPositionSet(candidate.primaryPosition);
 
-  if (sourceSlot === candidatePrimarySlot) {
+  if (
+    sourcePositions.size > 0 &&
+    candidatePrimaryPositions.size > 0 &&
+    hasPositionOverlap(sourcePositions, candidatePrimaryPositions)
+  ) {
     return { tier: 'exact', label: 'Exact position fit', score: 18 };
   }
 
   const secondaryPositions = candidate.secondaryPositions ?? [];
-  for (const secPos of secondaryPositions) {
-    if (classifyExactPositionSlot(secPos) === sourceSlot) {
-      return { tier: 'secondary', label: 'Covers role (secondary)', score: 12 };
+  if (sourcePositions.size > 0) {
+    for (const secPos of secondaryPositions) {
+      if (hasPositionOverlap(sourcePositions, parseFmPositionSet(secPos))) {
+        return { tier: 'secondary', label: 'Covers role (secondary)', score: 12 };
+      }
     }
   }
 
@@ -403,11 +416,15 @@ function isSamePlayer(departingPlayer: PlayerRecord, candidate: RecruitmentTarge
   }
   const sourceName = departingPlayer.name.trim().toLowerCase();
   const candidateName = candidate.name.trim().toLowerCase();
+  if (sourceName.length === 0 || sourceName !== candidateName) return false;
+  const sourcePositions = parseFmPositionSet(departingPlayer.position);
+  const candidatePositions = parseFmPositionSet(candidate.primaryPosition);
+  if (sourcePositions.size > 0 && candidatePositions.size > 0) {
+    return hasPositionOverlap(sourcePositions, candidatePositions);
+  }
   return (
-    sourceName.length > 0 &&
-    sourceName === candidateName &&
-    classifyExactPositionSlot(departingPlayer.position) ===
-      classifyExactPositionSlot(candidate.primaryPosition)
+    classifyPositionGroup(departingPlayer.position) ===
+    classifyPositionGroup(candidate.primaryPosition)
   );
 }
 

@@ -773,3 +773,273 @@ test('R373: evaluateGroupHealth detects Determination slip risk, bad influences,
     /"ca"|"pa"|"currentAbility"|"potentialAbility"/i,
   );
 });
+
+test('R482: excludes trialists (onTrial === true) from badInfluences, groups, worthPromoting, and lifecycleAlerts', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-contracted',
+      name: 'Contracted Mentor',
+      position: 'MC',
+      age: 29,
+      minutes: 1200,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'y-contracted-1',
+      name: 'Contracted Kid 1',
+      position: 'MC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      minutes: 600,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-contracted-2',
+      name: 'Contracted Kid 2',
+      position: 'MC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+      minutes: 550,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 13 },
+    }),
+    mkPlayer({
+      id: 'trial-bad',
+      name: 'Trial Bad Senior',
+      position: 'DC',
+      age: 28,
+      onTrial: true,
+      personality: 'Casual',
+      attributes: { ...mkPlayer().attributes, determination: 6, leadership: 14 },
+    }),
+    mkPlayer({
+      id: 'trial-mentor',
+      name: 'Trial Veteran Mentor',
+      position: 'MC',
+      age: 35,
+      onTrial: true,
+      contractExpiryMonths: 1,
+      personality: 'Model Professional',
+      attributes: { ...mkPlayer().attributes, determination: 18, leadership: 18 },
+    }),
+    mkPlayer({
+      id: 'trial-mentee',
+      name: 'Trial Prospect',
+      position: 'MC',
+      age: 18,
+      onTrial: true,
+      minutes: 0,
+      ability: 1.5,
+      potential: 5.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'trial-youth',
+      name: 'Trial U21 Star',
+      position: 'ST',
+      squadUnit: 'U21',
+      age: 18,
+      onTrial: true,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 12 },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(
+    squad,
+    [
+      {
+        groupNumber: 1,
+        label: 'Group 1',
+        members: ['Contracted Mentor', 'Trial Prospect', 'Contracted Kid 1'],
+      },
+    ],
+    {
+      saveDate: '2026-12-01',
+      previousActiveGroups: [
+        {
+          groupNumber: 2,
+          label: 'Group 2',
+          members: ['Trial Veteran Mentor', 'Trial Prospect', 'Contracted Kid 2'],
+        },
+      ],
+    },
+  );
+
+  const trialIds = new Set(['trial-bad', 'trial-mentor', 'trial-mentee', 'trial-youth']);
+  assert.equal(
+    plan.badInfluences.some((b) => trialIds.has(b.playerId)),
+    false,
+  );
+  assert.equal(
+    plan.recommendedGroups.some((g) =>
+      [...g.mentors, ...g.mentees].some((m) => trialIds.has(m.playerId)),
+    ),
+    false,
+  );
+  assert.equal(
+    plan.worthPromoting.some((w) => trialIds.has(w.playerId)),
+    false,
+  );
+  assert.equal(
+    plan.lifecycleAlerts.some((a) => trialIds.has(a.playerId)),
+    false,
+  );
+});
+
+test('R482: solver filters slip-safe anchors and 2m1y partners before 6-item cap', () => {
+  const lowDetMentors: PlayerRecord[] = Array.from({ length: 6 }, (_, idx) =>
+    mkPlayer({
+      id: `m-low-${idx + 1}`,
+      name: `Low Det Mentor ${idx + 1}`,
+      position: 'MC',
+      age: 30,
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 12, leadership: 18 - idx },
+    }),
+  );
+  const highDetMentor = mkPlayer({
+    id: 'm-high-7',
+    name: 'High Det Mentor 7',
+    position: 'MC',
+    age: 26,
+    personality: 'Determined',
+    attributes: { ...mkPlayer().attributes, determination: 17, leadership: 11 },
+  });
+  const highDetMentee1 = mkPlayer({
+    id: 'y-high-1',
+    name: 'High Det Kid 1',
+    position: 'MC',
+    age: 18,
+    ability: 2.0,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 17 },
+  });
+  const highDetMentee2 = mkPlayer({
+    id: 'y-high-2',
+    name: 'High Det Kid 2',
+    position: 'MC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 16 },
+  });
+
+  // 1m2y: 7 mentors + 2 high-Det mentees where only mentor #7 is slip-safe
+  const plan12 = buildMentoringOptimizationPlan(
+    [...lowDetMentors, highDetMentor, highDetMentee1, highDetMentee2],
+    [],
+  );
+  assert.equal(plan12.recommendedGroups.length, 1);
+  assert.equal(plan12.recommendedGroups[0]?.mentors[0]?.playerId, 'm-high-7');
+  assert.equal(plan12.recommendedGroups[0]?.health.determinationSlipRisks.length, 0);
+
+  // 2m1y: 7 mentors + 1 high-Det mentee where mentor #7 pairs safely with a low-Det mentor
+  const highDetLeader = mkPlayer({
+    id: 'm-high-leader',
+    name: 'High Det Leader',
+    position: 'MC',
+    age: 26,
+    personality: 'Determined',
+    attributes: { ...mkPlayer().attributes, determination: 19, leadership: 18 },
+  });
+  const plan21 = buildMentoringOptimizationPlan(
+    [...lowDetMentors, highDetLeader, highDetMentee1],
+    [],
+  );
+  assert.equal(plan21.recommendedGroups.length, 1);
+  assert.ok(plan21.recommendedGroups[0]?.mentors.some((m) => m.playerId === 'm-high-leader'));
+  assert.equal(plan21.recommendedGroups[0]?.health.determinationSlipRisks.length, 0);
+});
+
+test('R482: succession alerts parse bare year as June 30 UTC and support DD-MM-YYYY via parseFmDate', () => {
+  const squad: PlayerRecord[] = [
+    mkPlayer({
+      id: 'm-bare-year',
+      name: 'Bare Year Mentor',
+      position: 'MC',
+      age: 29,
+      expires: '2027',
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'm-dmy-dash',
+      name: 'Dash Date Mentor',
+      position: 'DC',
+      age: 29,
+      expires: '30-09-2026',
+      personality: 'Model Citizen',
+      attributes: { ...mkPlayer().attributes, determination: 17, leadership: 16 },
+    }),
+    mkPlayer({
+      id: 'y-1',
+      name: 'Kid 1',
+      position: 'MC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-2',
+      name: 'Kid 2',
+      position: 'MC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-3',
+      name: 'Kid 3',
+      position: 'DC',
+      age: 18,
+      ability: 2.0,
+      potential: 4.5,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+    mkPlayer({
+      id: 'y-4',
+      name: 'Kid 4',
+      position: 'DC',
+      age: 19,
+      ability: 2.0,
+      potential: 4.0,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 14 },
+    }),
+  ];
+
+  const plan = buildMentoringOptimizationPlan(squad, [], { saveDate: '2026-08-01' });
+  const succession = plan.lifecycleAlerts.filter((a) => a.kind === 'mentor_succession');
+  assert.equal(
+    succession.some((a) => a.playerId === 'm-bare-year'),
+    false,
+    'Bare year 2027 resolves to 2027-06-30 (>6m from 2026-08-01)',
+  );
+  assert.equal(
+    succession.some((a) => a.playerId === 'm-dmy-dash' && a.tag === '<6m contract'),
+    true,
+    'DD-MM-YYYY date 30-09-2026 triggers <6m contract alert from 2026-08-01',
+  );
+});
+
+test('R482: classifyTacticalUnit uses primary canonical position from parseFmPositions', () => {
+  assert.equal(classifyTacticalUnit('D/M (C)'), 'Defenders');
+  assert.equal(classifyTacticalUnit('DM, D (C)'), 'Midfielders');
+  assert.equal(classifyTacticalUnit('AM (L), D (L)'), 'Attackers');
+  assert.equal(classifyTacticalUnit('GK'), 'Goalkeepers');
+});

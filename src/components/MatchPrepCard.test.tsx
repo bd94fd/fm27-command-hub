@@ -14,6 +14,7 @@ import {
 import { makeComponentHydratedSave } from '../test/componentFixtures';
 import { MatchPrepCard } from './MatchPrepCard';
 import type { NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
+import { MISSING_VALUE } from '../utils/formatting';
 
 const EIGHT_FIXTURES: UpcomingFixtureRecord[] = [
   {
@@ -257,5 +258,42 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     const fallback = screen.getByTestId('opponent-scout-fallback');
     assert.match(fallback.textContent ?? '', /Full Sync required for detailed opponent scouting/i);
     assert.match(fallback.textContent ?? '', /Fast Sync skips opponent squad/i);
+  });
+
+  test('R482: renders MISSING_VALUE and zero-width muted bar when managed XI attribute groups are null', () => {
+    const base = makeComponentHydratedSave();
+    const sparseSquad = base.updatedSquad.map((player) => ({
+      ...player,
+      attributes: player.position.toUpperCase().includes('GK')
+        ? player.attributes
+        : {
+            pace: 14,
+            acceleration: 14,
+          },
+    }));
+    const hydrated = {
+      ...base,
+      fastSync: false,
+      updatedSquad: sparseSquad,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        fastSync: false,
+        upcomingFixtures: EIGHT_FIXTURES,
+        nextOpponentScout: FULL_OPPONENT_SCOUT,
+      },
+    };
+
+    render(<MatchPrepCard players={sparseSquad} hydratedFmSave={hydrated} clubName="Brighton" />);
+
+    const attrComp = screen.getByTestId('opponent-attribute-comparison');
+    assert.match(attrComp.textContent ?? '', /14\.0/);
+    assert.ok((attrComp.textContent ?? '').includes(MISSING_VALUE));
+    assert.doesNotMatch(attrComp.textContent ?? '', /\b0\.0\b/);
+
+    const mutedZeroBars = attrComp.querySelectorAll('div[style*="width: 0%"]');
+    assert.equal(mutedZeroBars.length, 5);
+    for (const bar of mutedZeroBars) {
+      assert.match(bar.className, /bg-slate-300/);
+    }
   });
 });

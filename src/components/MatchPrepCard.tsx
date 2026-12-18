@@ -643,7 +643,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                     ).map(({ key, label }) => {
                       const ourVal = managedXiOutfieldProfile[key];
                       const oppVal = oppositionIntel.outfieldAttributes![key];
-                      const ourPct = Math.max(0, Math.min(100, (ourVal / 20) * 100));
+                      const ourPct =
+                        ourVal !== null ? Math.max(0, Math.min(100, (ourVal / 20) * 100)) : 0;
                       const oppPct = Math.max(0, Math.min(100, (oppVal / 20) * 100));
                       return (
                         <div key={key} className="space-y-1">
@@ -652,8 +653,14 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                               {label}
                             </span>
                             <div className="flex items-center gap-2 tabular-nums">
-                              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                                {ourVal.toFixed(1)}
+                              <span
+                                className={
+                                  ourVal !== null
+                                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                    : 'text-slate-500 dark:text-slate-400 font-semibold'
+                                }
+                              >
+                                {ourVal !== null ? ourVal.toFixed(1) : MISSING_VALUE}
                               </span>
                               <span className="text-slate-500 dark:text-slate-400">vs</span>
                               <span className="text-sky-700 dark:text-sky-400 font-semibold">
@@ -664,7 +671,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                           <div className="space-y-1">
                             <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                               <div
-                                className="h-full bg-emerald-500 rounded-full"
+                                className={`h-full rounded-full ${ourVal !== null ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
                                 style={{ width: `${ourPct}%` }}
                               />
                             </div>

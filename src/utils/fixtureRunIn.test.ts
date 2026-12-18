@@ -245,7 +245,89 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.ok(profile, 'Expected non-null outfield profile for sample XI');
     assert.ok(profile.sampleSize > 0);
     for (const key of ['pace', 'passing', 'defending', 'aerial', 'physical', 'mental'] as const) {
-      assert.ok(profile[key] >= 1 && profile[key] <= 20, `Expected ${key} within 1-20`);
+      const val: number | null = profile[key];
+      assert.ok(val !== null && val >= 1 && val <= 20, `Expected ${key} within 1-20`);
     }
+  });
+
+  test('R482: parses text and hyphenated fixture dates for congestion and rejects invalid calendar dates without rollover', () => {
+    const summary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: null,
+          dateDmy: '14 Mar 2027',
+          opponent: 'Arsenal',
+          competition: 'Premier League',
+          venue: 'H',
+        },
+        {
+          dateIso: null,
+          dateDmy: '16-03-2027',
+          opponent: 'Fulham',
+          competition: 'Premier League',
+          venue: 'A',
+        },
+        {
+          dateIso: null,
+          dateDmy: '31/02/2027',
+          opponent: 'Invalid Date FC',
+          competition: 'Premier League',
+          venue: 'H',
+        },
+        {
+          dateIso: '2027',
+          dateDmy: null,
+          opponent: 'Bare Year FC',
+          competition: 'Premier League',
+          venue: 'A',
+        },
+      ],
+      null,
+    );
+
+    assert.equal(summary.items[0].dateLabel, '14 Mar');
+    assert.equal(summary.items[1].dateLabel, '16 Mar');
+    assert.equal(summary.items[1].restDaysFromPrev, 2);
+    assert.equal(summary.items[1].isCongested, true);
+    assert.equal(summary.congestedCount, 1);
+    assert.equal(summary.hasCongestion, true);
+
+    // Invalid calendar date must not roll over to 03 Mar
+    assert.equal(summary.items[2].restDaysFromPrev, null);
+    assert.notEqual(summary.items[2].dateLabel, '03 Mar');
+    assert.equal(summary.items[2].dateLabel, '31/02/2027');
+
+    // Bare year must not produce a synthetic June 30 date
+    assert.equal(summary.items[3].restDaysFromPrev, null);
+    assert.equal(summary.items[3].dateLabel, '2027');
+  });
+
+  test('R482: computeManagedXiOutfieldProfile returns null for unencoded groups and null overall when all six groups are empty', () => {
+    const hydrated = makeComponentHydratedSave();
+    const baseOutfield = hydrated.updatedSquad.find(
+      (p) => !p.position.toUpperCase().includes('GK'),
+    )!;
+
+    const partialSparse = {
+      ...baseOutfield,
+      attributes: {
+        pace: 15,
+        acceleration: 13,
+      },
+    };
+    const partialProfile = computeManagedXiOutfieldProfile([partialSparse]);
+    assert.ok(partialProfile);
+    assert.equal(partialProfile.pace, 14);
+    assert.equal(partialProfile.passing, null);
+    assert.equal(partialProfile.defending, null);
+    assert.equal(partialProfile.aerial, null);
+    assert.equal(partialProfile.physical, null);
+    assert.equal(partialProfile.mental, null);
+
+    const emptySparse = {
+      ...baseOutfield,
+      attributes: {},
+    };
+    assert.equal(computeManagedXiOutfieldProfile([emptySparse]), null);
   });
 });
