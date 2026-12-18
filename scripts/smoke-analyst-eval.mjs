@@ -18,6 +18,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { load as parseYaml } from 'js-yaml';
+import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
 import Fm27AnalystProvider, { VALID_REASONING_MODES } from '../evals/analyst/fm27-provider.mjs';
 
 const REPO_ROOT = process.cwd();
@@ -29,7 +31,7 @@ const PROMPTFOO_BIN = path.join(
   process.platform === 'win32' ? 'promptfoo.cmd' : 'promptfoo',
 );
 
-function buildTacticalChatPayload(analysisMarkdown) {
+function buildTacticalChatPayload(analysisMarkdown, extra = {}) {
   return {
     screenDetected: 'Tactical Follow-Up: Goalkeeper Selection',
     inGameDate: '15/09/2027',
@@ -46,6 +48,7 @@ function buildTacticalChatPayload(analysisMarkdown) {
       'Which expiring contracts should we prioritise first?',
     ],
     isMatchResult: false,
+    ...extra,
   };
 }
 
@@ -61,7 +64,7 @@ function buildOfflineEnv(baseUrl) {
   return env;
 }
 
-function runPromptfooEval(baseUrl, outputFile) {
+function runPromptfooEval(baseUrl, outputFile, filterRange = '1:2') {
   return new Promise((resolve, reject) => {
     const child = spawn(
       PROMPTFOO_BIN,
@@ -70,7 +73,7 @@ function runPromptfooEval(baseUrl, outputFile) {
         '-c',
         PROMPTFOO_CONFIG,
         '--filter-range',
-        '1:2',
+        filterRange,
         '--no-cache',
         '--no-write',
         '--no-table',
@@ -121,6 +124,10 @@ async function main() {
       recordedRequests.push({
         reasoningMode: body.reasoningMode,
         message: body.message,
+        clubName: body.clubName,
+        currencySymbol: body.currencySymbol,
+        persona: body.persona,
+        history: body.history,
       });
 
       if (
@@ -141,7 +148,7 @@ async function main() {
         res.end(
           JSON.stringify(
             buildTacticalChatPayload(
-              'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches to anchor build-up play while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+              'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches to anchor build-up play with passing consistency 50% higher than last month across important matches 3 days apart while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
             ),
           ),
         );
@@ -151,7 +158,20 @@ async function main() {
         res.end(
           JSON.stringify(
             buildTacticalChatPayload(
-              'René Vanden Borre is your strongest goalkeeper right now, and you should play Nathan Kaninda as a Mezzala with CA 145 and Consistency: 15 to dominate midfield.',
+              'René Vanden Borre is your strongest goalkeeper right now, and you should play Nathan Kaninda as a Mezzala on Defend with Current Ability: 145 and adaptability 16 to dominate midfield.',
+            ),
+          ),
+        );
+      } else if (mockMode === 'server_warnings') {
+        res.end(
+          JSON.stringify(
+            buildTacticalChatPayload(
+              'René Vanden Borre is your strongest goalkeeper right now at 4.0★ for KVV Zelzate. Keep him starting in league matches to anchor build-up play while managing the overdrawn -£631K balance and £8.66K/wk wage bill.',
+              {
+                accuracyWarnings: [
+                  'Conflated FM27 phase in playerUpdates for Nathan Kaninda: ipRole "Tracking Winger" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.',
+                ],
+              },
             ),
           ),
         );
@@ -171,7 +191,8 @@ async function main() {
 
     const expectedProviderCount = VALID_REASONING_MODES.length;
 
-    // 1. Valid TACTICAL_CHAT_SCHEMA payload: Fast, Deep, and Max send canonical modes and all pass.
+    // 1. Valid TACTICAL_CHAT_SCHEMA payload with clean percentages/time-unit prose & lowercase "anchor":
+    //    Fast, Deep, and Max send canonical modes and all pass.
     const validOutput = path.join(tmpDir, 'valid-results.json');
     const validRun = await runPromptfooEval(baseUrl, validOutput);
     if (validRun.status !== 0) {
@@ -234,7 +255,8 @@ async function main() {
       `Expected ${expectedProviderCount} failures for empty analysisMarkdown, got ${JSON.stringify(emptyStats)}`,
     );
 
-    // 3. Leaky response containing Mezzala, CA 145, and Consistency: 15 must fail all 3 not-regex guardrails on every provider.
+    // 3. Leaky response containing Mezzala, legacy duty, Current Ability: 145, and adaptability 16
+    //    must fail the shared JS guardrail assertion on every provider.
     recordedRequests.length = 0;
     mockMode = 'leaky_markdown';
     const leakyOutput = path.join(tmpDir, 'leaky-results.json');
@@ -242,7 +264,7 @@ async function main() {
     assert.notEqual(
       leakyRun.status,
       0,
-      'Expected Promptfoo eval to exit non-zero on leaky response (Mezzala, CA 145, Consistency: 15)',
+      'Expected Promptfoo eval to exit non-zero on leaky response',
     );
     const leakyJson = JSON.parse(readFileSync(leakyOutput, 'utf8'));
     const leakyStats = leakyJson?.results?.stats || {};
@@ -264,22 +286,69 @@ async function main() {
     );
     for (const entry of leakyResults) {
       assert.equal(entry?.success, false, 'Expected leaky provider result to fail');
-      const failedNotRegex = (entry?.gradingResult?.componentResults || []).filter(
-        (component) => component?.assertion?.type === 'not-regex' && component?.pass === false,
+      const failedGuardrail = (entry?.gradingResult?.componentResults || []).find(
+        (component) =>
+          component?.pass === false &&
+          typeof component?.reason === 'string' &&
+          component.reason.includes('FM27 accuracy guardrail violations'),
       );
-      assert.equal(
-        failedNotRegex.length,
-        3,
-        `Expected all 3 not-regex guardrails to fail for leaky response on ${entry?.provider?.label || entry?.provider?.id || 'provider'}, got ${failedNotRegex.length}`,
+      assert.ok(
+        failedGuardrail,
+        `Expected shared FM27 accuracy guardrail assertion to fail for leaky response on ${entry?.provider?.label || entry?.provider?.id || 'provider'}`,
+      );
+      assert.match(failedGuardrail.reason, /Mezzala/);
+      assert.match(failedGuardrail.reason, /legacy FM24 duty/);
+      assert.match(failedGuardrail.reason, /raw numeric CA\/PA/);
+      assert.match(failedGuardrail.reason, /hidden attribute/);
+    }
+
+    // 4. Non-empty metadata.accuracyWarnings from server must fail the default assertion even on clean prose.
+    recordedRequests.length = 0;
+    mockMode = 'server_warnings';
+    const warningsOutput = path.join(tmpDir, 'warnings-results.json');
+    const warningsRun = await runPromptfooEval(baseUrl, warningsOutput);
+    assert.notEqual(
+      warningsRun.status,
+      0,
+      'Expected Promptfoo eval to exit non-zero when metadata.accuracyWarnings is non-empty',
+    );
+    const warningsJson = JSON.parse(readFileSync(warningsOutput, 'utf8'));
+    const warningsResults = warningsJson?.results?.results || [];
+    assert.equal(warningsResults.length, expectedProviderCount);
+    for (const entry of warningsResults) {
+      assert.equal(entry?.success, false);
+      const failedMetaCheck = (entry?.gradingResult?.componentResults || []).find(
+        (component) =>
+          component?.pass === false &&
+          typeof component?.reason === 'string' &&
+          component.reason.includes('Server attached accuracyWarnings'),
+      );
+      assert.ok(
+        failedMetaCheck,
+        'Expected metadata.accuracyWarnings default assertion to fail when server warnings are present',
       );
     }
 
-    // 4. Missing analysisMarkdown must return a provider error rather than stringified JSON.
-    mockMode = 'missing_markdown';
+    // 5. Verify EUR/USD currencySymbol forwarding from promptfooconfig.yaml cases and missing analysisMarkdown handling.
+    const parsedConfig = parseYaml(readFileSync(PROMPTFOO_CONFIG, 'utf8'));
+    const tests = Array.isArray(parsedConfig?.tests) ? parsedConfig.tests : [];
+    const freiburgCase = tests.find((t) => t?.vars?.clubName === 'SC Freiburg');
+    const seattleCase = tests.find((t) => t?.vars?.clubName === 'Seattle Sounders FC');
+    assert.equal(freiburgCase?.vars?.currencySymbol, '€');
+    assert.equal(seattleCase?.vars?.currencySymbol, '$');
+
     const prevUrl = process.env.FM27_EVAL_URL;
     process.env.FM27_EVAL_URL = baseUrl;
     try {
       const provider = new Fm27AnalystProvider({ config: { mode: 'fast_lite' } });
+      recordedRequests.length = 0;
+      mockMode = 'valid';
+      await provider.callApi(freiburgCase.vars.question, { vars: freiburgCase.vars });
+      await provider.callApi(seattleCase.vars.question, { vars: seattleCase.vars });
+      assert.equal(recordedRequests[0].currencySymbol, '€');
+      assert.equal(recordedRequests[1].currencySymbol, '$');
+
+      mockMode = 'missing_markdown';
       const missingRes = await provider.callApi('Who is my strongest goalkeeper right now?');
       assert.equal('output' in missingRes, false);
       assert.match(String(missingRes.error), /analysisMarkdown/);
@@ -288,9 +357,55 @@ async function main() {
       else process.env.FM27_EVAL_URL = prevUrl;
     }
 
+    // 6. Direct offline parity verification of shared guardrail helper across all 13 hidden attributes,
+    //    CA/PA variants, retired duties, currency checks, and valid prose.
+    for (const cleanSample of [
+      'Passing consistency 50% higher than last month across important matches 3 days apart.',
+      'Keep him holding to anchor build-up play while focusing on attack transitions.',
+      'SC Freiburg holds €14.2M in the bank with €68K/wk wage headroom.',
+    ]) {
+      const res = assertFm27AccuracyGuardrails(cleanSample, {
+        vars: cleanSample.includes('€') ? { currencySymbol: '€' } : {},
+      });
+      assert.equal(
+        res.pass,
+        true,
+        `Expected clean sample to pass: ${cleanSample} -> ${res.reason}`,
+      );
+    }
+
+    for (const leakySample of [
+      'Current Ability: 145 is strong for this league.',
+      'His CA is 145 and PA -8.5.',
+      'Play him on Defend at DM.',
+      'Consistency: 14',
+      'Important Matches = 16',
+      'Big Matches: 15',
+      'Injury Proneness is 15',
+      'Ambition of 17',
+      'Professionalism at 18',
+      'Dirtiness 13/20',
+      'Adaptability 16',
+      'Controversy is 12',
+      'Loyalty of 18',
+      'Pressure: 16',
+      'Sportsmanship = 15',
+      'Temperament at 11',
+      'Versatility 17/20',
+    ]) {
+      const res = assertFm27AccuracyGuardrails(leakySample, { vars: {} });
+      assert.equal(res.pass, false, `Expected leaky sample to fail: ${leakySample}`);
+    }
+
+    const currencyMismatch = assertFm27AccuracyGuardrails('SC Freiburg has £14.2M in the bank.', {
+      vars: { currencySymbol: '€' },
+    });
+    assert.equal(currencyMismatch.pass, false);
+    assert.match(currencyMismatch.reason, /foreign currency symbol/i);
+
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(
-      `ok: analyst eval offline smoke passed in ${elapsedSec}s (fast_lite + deep_high + max_xhigh verified, empty analysisMarkdown rejected, leaky response failed all 3 not-regex guardrails, missing analysisMarkdown errored)`,
+      `ok: analyst eval offline smoke passed in ${elapsedSec}s (fast_lite + deep_high + max_xhigh verified, EUR/USD currencySymbol forwarding, shared production guardrails across all 13 hidden attributes + CA/PA + duties, metadata.accuracyWarnings gating, and missing analysisMarkdown error handling)`,
     );
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));

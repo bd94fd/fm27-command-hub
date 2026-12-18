@@ -160,4 +160,32 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
     assert.match(orderedItems[0].textContent ?? '', /Lower tempo slightly/);
     assert.match(orderedItems[1].textContent ?? '', /Target the space behind/);
   });
+
+  test('R492: fallback accuracy check validates immediateClicks and followUpQuestions when turn.accuracyWarnings is absent', () => {
+    const turnsWithLeakyClick: ChatTurnPayload[] = [
+      {
+        id: 'turn-r492',
+        role: 'assistant',
+        analysisMarkdown: 'Keep a compact 4-3-3 shape and rotate tired wide players.',
+        immediateClicks: ['Switch the midfielder to a Mezzala in possession.'],
+        followUpQuestions: ['Should we check his CA 145 before renewing?'],
+      },
+    ];
+    render(
+      <AnalystChatFeed
+        turns={turnsWithLeakyClick}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+
+    const notice = screen.getByText(/Notice:/);
+    assert.match(notice.textContent ?? '', /Mezzala/);
+    assert.match(notice.textContent ?? '', /raw numeric CA\/PA/);
+  });
 });

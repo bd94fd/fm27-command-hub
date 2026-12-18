@@ -255,3 +255,31 @@ test('R444: parseAnalystChatResponse drops swapped OOP-only ipRole and IP-only o
   assert.ok(parsed.issues.some((issue) => issue.includes('OOP-only ipRole "Tracking Winger"')));
   assert.ok(parsed.issues.some((issue) => issue.includes('IP-only oopRole "Inside Forward"')));
 });
+
+test('R492: parseAnalystChatResponse drops Ball-Playing Defender and unhyphenated retired FM24 role variants into issues', () => {
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Updated backline roles.',
+    playerUpdates: [
+      {
+        name: 'Liam De Vos',
+        notes: 'Centre-back role update',
+        ipRole: 'Ball-Playing Defender',
+        oopRole: 'Inverted Wing Back',
+      },
+    ],
+  });
+
+  assert.equal(parsed.playerUpdates.length, 1);
+  assert.equal(parsed.playerUpdates[0].ipRole, undefined);
+  assert.equal(parsed.playerUpdates[0].oopRole, undefined);
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes('dropped retired FM24 ipRole "Ball-Playing Defender"'),
+    ),
+  );
+  assert.ok(
+    parsed.issues.some((issue) =>
+      issue.includes('dropped retired FM24 oopRole "Inverted Wing Back"'),
+    ),
+  );
+});

@@ -473,4 +473,69 @@ describe('Phase 5: Live route JSON unwrapping & Deep -> Fast timeout failover', 
     );
     assert.deepEqual(doubleAttempts, ['gemini-3.6-flash', 'gemini-3.5-flash-lite']);
   });
+
+  it('R492: preserves Detected Context, 3 Immediate Clicks Recommended, and Squad DB Updated across 5,500-char client and server history normalization', async () => {
+    const { buildConversationTranscript } = await import('../src/utils/tacticalAnalystContext.ts');
+    const longAnalysis = `${'Tactical breakdown paragraph. '.repeat(240)}END_OF_LONG_BODY`;
+    const transcript = buildConversationTranscript([
+      {
+        id: 'turn-user-1',
+        role: 'user',
+        userText: 'Audit our midfield roles and apply updates.',
+      },
+      {
+        id: 'turn-assistant-1',
+        role: 'assistant',
+        screenDetected: 'Live .fm Save Full Club Audit',
+        inGameDate: '15/09/2027',
+        analysisMarkdown: longAnalysis,
+        immediateClicks: [
+          'Start Nathan Kaninda at Inside Forward IP.',
+          'Set DM to Screening Defensive Midfielder OOP.',
+          'Hold 3+2 rest defence on attacking corners.',
+        ],
+        playerUpdatesApplied: ['Nathan Kaninda', 'René Vanden Borre'],
+      },
+    ]);
+
+    assert.equal(transcript.length, 2);
+    const clientAssistantText = transcript[1].text;
+    assert.ok(
+      clientAssistantText.length <= 5_500,
+      `Expected client assistant turn <= 5,500 chars, got ${clientAssistantText.length}`,
+    );
+    assert.match(clientAssistantText, /^\[Detected Context: Live \.fm Save Full Club Audit/);
+    assert.match(clientAssistantText, /3 Immediate Clicks Recommended:/);
+    assert.match(clientAssistantText, /Start Nathan Kaninda at Inside Forward IP\./);
+    assert.match(clientAssistantText, /\[Squad DB Updated: Nathan Kaninda, René Vanden Borre\]/);
+
+    // Server normalization at default 5,500-char cap preserves the full client turn intact
+    const normalizedDefault = normalizeTacticalChatHistory(transcript);
+    assert.equal(normalizedDefault.length, 2);
+    assert.equal(normalizedDefault[1].parts[0].text, clientAssistantText);
+
+    // Server normalization under tighter turn cap still trims in the middle and preserves header + clicks + squad updates
+    const oversizedServerInput = [
+      { role: 'user', text: 'Audit our midfield roles and apply updates.' },
+      {
+        role: 'assistant',
+        text: [
+          '[Detected Context: Live .fm Save Full Club Audit | In-Game Date: 15/09/2027]',
+          'Detailed tactical note. '.repeat(300),
+          '3 Immediate Clicks Recommended:\n1. Click A\n2. Click B\n3. Click C',
+          '[Squad DB Updated: Nathan Kaninda]',
+        ].join('\n\n'),
+      },
+    ];
+    const normalizedServerTrimmed = normalizeTacticalChatHistory(oversizedServerInput, 6, {
+      maxTurnChars: 5_500,
+      maxTotalChars: 22_000,
+    });
+    assert.equal(normalizedServerTrimmed.length, 2);
+    const trimmedAssistant = normalizedServerTrimmed[1].parts[0].text;
+    assert.ok(trimmedAssistant.length <= 5_500);
+    assert.match(trimmedAssistant, /^\[Detected Context: Live \.fm Save Full Club Audit/);
+    assert.match(trimmedAssistant, /3 Immediate Clicks Recommended:\n1\. Click A/);
+    assert.match(trimmedAssistant, /\[Squad DB Updated: Nathan Kaninda\]$/);
+  });
 });

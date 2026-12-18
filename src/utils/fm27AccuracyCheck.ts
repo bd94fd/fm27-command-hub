@@ -22,6 +22,7 @@ export const RETIRED_FM24_ROLES = [
   'Roaming Playmaker',
   'Roam Playmaker',
   'Ball-Winning Midfielder',
+  'Ball-Playing Defender',
   'Libero',
   'Inverted Winger',
   'Inverted Full-Back',
@@ -36,19 +37,22 @@ export const RETIRED_FM24_ROLES = [
 export const RETIRED_FM24_DUTY_PATTERNS: RegExp[] = [
   /\b(Defend|Support|Attack)\s+duty\b/i,
   /\bDefend\/Support\/Attack\s+dut(?:y|ies)\b/i,
-  /\bon\s+(Defend|Support|Attack)\b/i,
+  /\b[Oo]n\s+(Defend|Support|Attack)\b/,
   /\((Defend|Support|Attack)\)/i,
-  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM)\s*-\s*(De|Su|At)\b/,
+  /\b(CB|FB|WB|DM|CM|AM|IW|IF|AF|PF|W|ST|CF|DLP|AP|BBM|BWM|GK|LB|RB|LW|RW|MC|AMC|AMR|AML|STC|DC|DR|DL|WBR|WBL)\s*[-–—]\s*(De|Su|At|Defend|Support|Attack)\b/,
+  /\b[A-Z][a-z]+(?:[- ][A-Z]?[a-z]+){0,3}\s*[-–—]\s*(Defend|Support|Attack)\b/,
 ];
 
 export const RAW_CA_PA_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:CA|current\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*\d{2,3}\b/i,
-  /\b(?:PA|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*\d{2,3}\b/i,
-  /\bCA\s*\d{2,3}\s*\/\s*PA\s*\d{2,3}\b/i,
+  /\b(?:CA|PA)\s*(?:[:=]|\b(?:is|IS|of|OF|at|AT)\b)?\s*(?:-\d(?:\.\d)?|\d{2,3})\b/,
+  /\b(?:current\s+ability|potential\s+ability)\s*(?:[:=]|\bis\b|\bof\b|\bat\b)?\s*(?:-\d(?:\.\d)?|\d{2,3})\b/i,
+  /\bCA\s*\d{2,3}\s*\/\s*PA\s*(?:-\d(?:\.\d)?|\d{2,3})\b/,
+  /(?:^|[\s(,])(?:-\d(?:\.\d)?|\b\d{2,3})\s*(?:CA|PA)\b/,
+  /(?:^|[\s(,])(?:-\d(?:\.\d)?|\b\d{2,3})\s*(?:current\s+ability|potential\s+ability)\b/i,
 ];
 
 export const HIDDEN_ATTRIBUTE_LEAK_PATTERNS: RegExp[] = [
-  /\b(?:consistency|important matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|\s*[-–]\s*\d|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
+  /\b(?:consistency|important matches|big matches|injury proneness|ambition|professionalism|dirtiness|adaptability|controversy|loyalty|pressure|sportsmanship|temperament|versatility)(?:\s*[:=]\s*|\s+(?:is|of|at)\s+|\s+)(?:20|1\d|[1-9])(?:\s*\/\s*20)?\b(?!\s*%|\.\d|\s*[-–]\s*\d|\s+on\s+\d|\s*[-–]\s*(?:year|month|week|day|match|game|season|fixture|man|men|player|step|part|goal|point|nil)\b|\s*(?:times?|mins?|minutes?|secs?|seconds?|yards?|met(?:er|re)s?|goals?|shots?|passes?|matches?|games?|fixtures?|seasons?|weeks?|days?|months?|years?|hours?|points?|pts|players?|men|defenders?|midfielders?|forwards?|strikers?|wingers?|zones?|thirds?|lines?|phases?|turns?|rounds?|st|nd|rd|th)\b)/i,
 ];
 
 const OOP_ONLY_FM27_ROLES = [
@@ -119,6 +123,7 @@ function normalizeRoleForPhaseLookup(role: string | null | undefined): string {
   return role
     .trim()
     .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/[-–—]/g, ' ')
     .replace(/\s+/g, ' ')
     .toLowerCase();
 }
@@ -135,13 +140,21 @@ function escapeRegexLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function buildFlexibleRolePattern(role: string): string {
+  return escapeRegexLiteral(role).replace(/-/g, '[-\\s]+');
+}
+
+function normalizeInlineMarkdown(text: string): string {
+  return text.replace(/\*\*|__|`/g, '').replace(/\*/g, '');
+}
+
 const RETIRED_FM24_ROLE_MATCHERS: ReadonlyArray<{
   role: (typeof RETIRED_FM24_ROLES)[number];
   roleRegex: RegExp;
   proseRegexes: RegExp[];
 }> = RETIRED_FM24_ROLES.map((role) => {
-  const escaped = escapeRegexLiteral(role);
-  const roleRegex = new RegExp(`\\b${escaped}\\b`, 'i');
+  const flexible = buildFlexibleRolePattern(role);
+  const roleRegex = new RegExp(`\\b${flexible}\\b`, 'i');
   // Avoid false positives on lowercase verb usage like "to anchor build-up play" or "to anchor Zone 5"
   // while still flagging capitalized "Anchor" or explicit role phrasing ("as an anchor", "anchor role").
   const proseRegexes =
@@ -153,13 +166,13 @@ const RETIRED_FM24_ROLE_MATCHERS: ReadonlyArray<{
 
 const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, RegExp] }> =
   OOP_ONLY_FM27_ROLES.map((role) => {
-    const escaped = escapeRegexLiteral(role);
+    const flexible = buildFlexibleRolePattern(role);
     return {
       role,
       patterns: [
-        new RegExp(`\\b${escaped}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:IP|in[- ]possession)\\b`, 'i'),
+        new RegExp(`\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:IP|in[- ]possession)\\b`, 'i'),
         new RegExp(
-          `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${escaped}\\b`,
+          `\\b(?:in[- ]possession|IP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${flexible}\\b`,
           'i',
         ),
       ],
@@ -168,16 +181,16 @@ const OOP_ROLE_AS_IP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, 
 
 const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, RegExp] }> =
   IP_ONLY_FM27_ROLES.map((role) => {
-    const escaped = escapeRegexLiteral(role);
+    const flexible = buildFlexibleRolePattern(role);
     return {
       role,
       patterns: [
         new RegExp(
-          `\\b${escaped}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:OOP|out[- ]of[- ]possession)\\b`,
+          `\\b${flexible}\\b\\s*(?:role\\s*)?(?:\\(\\s*)?(?:OOP|out[- ]of[- ]possession)\\b`,
           'i',
         ),
         new RegExp(
-          `\\b(?:out[- ]of[- ]possession|OOP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${escaped}\\b`,
+          `\\b(?:out[- ]of[- ]possession|OOP)\\s*(?:role\\s*)?(?:[:=\\-–]|as\\s+an?)\\s*${flexible}\\b`,
           'i',
         ),
       ],
@@ -185,11 +198,15 @@ const IP_ROLE_AS_OOP_MATCHERS: ReadonlyArray<{ role: string; patterns: [RegExp, 
   });
 
 const NEGATIVE_CONTEXT_PATTERNS: RegExp[] = [
-  /\b(?:retired|removed|replaced|deprecated|legacy|obsolete|abolished|eliminated|dropped)\b/i,
+  /\b(?:retired|deprecated|legacy|obsolete|abolished)\b/i,
+  /\b(?:removed|dropped|replaced|eliminated)\s+(?:from|in|by|for)\s+(?:fm27|fm\s*27|separate\s+ip|dual[- ]phase|in[- ]possession|out[- ]of[- ]possession)\b/i,
+  /\b(?:fm24|fm\s*24|fm27|fm\s*27|legacy|retired|old)\b[^.?!;\n]{0,60}\b(?:removed|dropped|replaced|eliminated)\b/i,
+  /\b(?:removed|dropped|replaced|eliminated)\b[^.?!;\n]{0,60}\b(?:fm24|fm\s*24|fm27|fm\s*27|dut(?:y|ies)|roles?\s+(?:in|from)\s+fm27)\b/i,
+  /\bavoid\s+(?:using\s+|mentioning\s+|recommending\s+)?(?:retired|legacy|fm24|fm\s*24|old)\b/i,
   /\b(?:do|does|did)\s+not\s+exist\b/i,
   /\bno\s+longer\s+(?:exist|exists|available|in\s+fm27|used)\b/i,
   /\b(?:doesn't|don't|isn't|aren't|is\s+not|are\s+not)\s+(?:exist|in\s+fm27|available|valid|an?\s+(?:ip|oop|in[- ]possession|out[- ]of[- ]possession))\b/i,
-  /\b(?:avoid|never\s+use|stop\s+using|not\s+in\s+fm27|absent\s+from\s+fm27)\b/i,
+  /\b(?:never\s+use|stop\s+using|not\s+in\s+fm27|absent\s+from\s+fm27)\b/i,
 ];
 
 function splitIntoClauses(text: string): string[] {
@@ -222,7 +239,7 @@ function findRetiredFm24RolesInClauses(
 export function findRetiredFm24RolesInProse(
   text: string,
 ): Array<(typeof RETIRED_FM24_ROLES)[number]> {
-  const safeText = text || '';
+  const safeText = normalizeInlineMarkdown(text || '');
   const positiveClauses = splitIntoClauses(safeText).filter(
     (clause) => !isNegativeContextClause(clause),
   );
@@ -234,7 +251,7 @@ export function findRetiredFm24RolesInProse(
  * without importing fm27Roles.json or fm27KnowledgeBase.ts.
  */
 export function isRetiredFm24Role(role: string | null | undefined): boolean {
-  const trimmed = typeof role === 'string' ? role.trim() : '';
+  const trimmed = typeof role === 'string' ? normalizeInlineMarkdown(role).trim() : '';
   if (!trimmed) return false;
   return RETIRED_FM24_ROLE_MATCHERS.some(({ roleRegex }) => roleRegex.test(trimmed));
 }
@@ -262,8 +279,17 @@ export interface Fm27ResponseWarningCheck {
   warnings: string[];
 }
 
-export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningCheck {
-  const safeText = text || '';
+export interface Fm27ResponseWarningOptions {
+  expectedCurrencySymbol?: string | null;
+}
+
+const SUPPORTED_CURRENCY_SYMBOLS = ['£', '€', '$'] as const;
+
+export function checkFm27ResponseWarnings(
+  text: string,
+  options?: Fm27ResponseWarningOptions,
+): Fm27ResponseWarningCheck {
+  const safeText = normalizeInlineMarkdown(text || '');
   const warnings: string[] = [];
   const clauses = splitIntoClauses(safeText);
   const positiveClauses = clauses.filter((clause) => !isNegativeContextClause(clause));
@@ -321,6 +347,22 @@ export function checkFm27ResponseWarnings(text: string): Fm27ResponseWarningChec
         `Detected raw numeric hidden attribute reference ("${match[0]}") — use qualitative scout reports instead of hidden 1-20 numbers.`,
       );
       break;
+    }
+  }
+
+  const expectedCurrency = options?.expectedCurrencySymbol;
+  if (
+    typeof expectedCurrency === 'string' &&
+    (SUPPORTED_CURRENCY_SYMBOLS as readonly string[]).includes(expectedCurrency)
+  ) {
+    for (const foreignSymbol of SUPPORTED_CURRENCY_SYMBOLS) {
+      if (foreignSymbol === expectedCurrency) continue;
+      const foreignAmountRegex = new RegExp(`${escapeRegexLiteral(foreignSymbol)}\\s*\\d`);
+      if (foreignAmountRegex.test(safeText)) {
+        warnings.push(
+          `Detected foreign currency symbol "${foreignSymbol}" — active save currency is "${expectedCurrency}".`,
+        );
+      }
     }
   }
 

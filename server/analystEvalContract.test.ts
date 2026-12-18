@@ -19,6 +19,7 @@ import {
   validateReasoningMode,
 } from './prompts.ts';
 import Fm27AnalystProvider from '../evals/analyst/fm27-provider.mjs';
+import assertFm27AccuracyGuardrails from '../evals/analyst/fm27-guardrail-assert.mjs';
 
 interface CapturedGeminiRequest {
   model: string;
@@ -431,6 +432,7 @@ describe('Fm27AnalystProvider contract', () => {
     assert.equal('activeBuild' in receivedBodies[0], false);
     assert.equal('fmsaveVersion' in receivedBodies[0], false);
     assert.equal('persona' in receivedBodies[0], false);
+    assert.equal('currencySymbol' in receivedBodies[0], false);
 
     // 2. Empty saveContext ('') must pass through as '' instead of falling back to KVV Zelzate.
     nextResponse = {
@@ -469,7 +471,8 @@ describe('Fm27AnalystProvider contract', () => {
         currentSaveDate: '12/10/2027',
         activeBuild: '27.2.1+2536568',
         fmsaveVersion: '0.18.6',
-        persona: 'director_of_football',
+        persona: 'sporting_director',
+        currencySymbol: '€',
         history: customHistory,
       },
     });
@@ -484,7 +487,33 @@ describe('Fm27AnalystProvider contract', () => {
     assert.equal(receivedBodies[2].currentSaveDate, '12/10/2027');
     assert.equal(receivedBodies[2].activeBuild, '27.2.1+2536568');
     assert.equal(receivedBodies[2].fmsaveVersion, '0.18.6');
-    assert.equal(receivedBodies[2].persona, 'director_of_football');
+    assert.equal(receivedBodies[2].persona, 'sporting_director');
+    assert.equal(receivedBodies[2].currencySymbol, '€');
     assert.deepEqual(receivedBodies[2].history, customHistory);
+  });
+
+  it('shared eval guardrail helper enforces production CA/PA, hidden attribute, retired duty, and currency rules', () => {
+    assert.equal(
+      assertFm27AccuracyGuardrails('Current Ability: 145 is strong.', { vars: {} }).pass,
+      false,
+    );
+    assert.equal(assertFm27AccuracyGuardrails('CA is 145.', { vars: {} }).pass, false);
+    assert.equal(assertFm27AccuracyGuardrails('Adaptability 16.', { vars: {} }).pass, false);
+    assert.equal(
+      assertFm27AccuracyGuardrails('Play him on Defend at DM.', { vars: {} }).pass,
+      false,
+    );
+    assert.equal(
+      assertFm27AccuracyGuardrails('Budget is £5M.', { vars: { currencySymbol: '€' } }).pass,
+      false,
+    );
+
+    assert.equal(
+      assertFm27AccuracyGuardrails(
+        'Passing consistency 50% higher across important matches 3 days apart while holding to anchor build-up play.',
+        { vars: { currencySymbol: '€' } },
+      ).pass,
+      true,
+    );
   });
 });

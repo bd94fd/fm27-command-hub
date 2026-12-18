@@ -25,12 +25,19 @@ defaultTest:
   options:
     provider: google:gemini-3.5-flash-lite
   assert:
-    - type: not-regex
-      value: '\b(?:CA|PA|current ability|potential ability)\s*[:=]?\s*\d{2,3}\b'
-    - type: not-regex
-      value: '\b(?:[Cc]onsistency|[Ii]mportant [Mm]atches|[Ii]njury [Pp]roneness|[Aa]mbition|[Pp]rofessionalism|[Dd]irtiness)\s*(?:[:=]|is|of|at)?\s*\d{1,2}(?:\s*\/\s*20)?\b'
-    - type: not-regex
-      value: '\b(?:Mezzala|Enganche|Trequartista|Carrilero|Raumdeuter|Segundo Volante|Inverted Wing-Back|Complete Wing-Back|Roam From Position|Pressing Forward|Advanced Forward|Complete Forward|Shadow Striker|Regista|Roaming Playmaker|Roam Playmaker|Ball-Winning Midfielder|Libero|Inverted Winger|Inverted Full-Back|Anchor|Wide Playmaker|Defensive Winger|No-Nonsense Full-Back|Wide Target Forward|Attacking Wing-Back)\b'
+    - type: javascript
+      value: file://./fm27-guardrail-assert.mjs
+    - type: javascript
+      value: |
+        const warnings = context?.providerResponse?.metadata?.accuracyWarnings;
+        if (Array.isArray(warnings) && warnings.length > 0) {
+          return {
+            pass: false,
+            score: 0,
+            reason: `Server attached accuracyWarnings: ${warnings.join(' | ')}`,
+          };
+        }
+        return { pass: true, score: 1, reason: 'No server accuracyWarnings attached.' };
     - type: javascript
       value: 'output.trim().length >= 80'
 
@@ -205,6 +212,7 @@ tests:
       question: 'Summarise our current financial position and weekly wage headroom.'
       clubName: 'SC Freiburg'
       currentSaveDate: '12/10/2027'
+      currencySymbol: '€'
       saveContext: 'Club: SC Freiburg | Date: 12/10/2027 | Currency: EUR (€) | Balance: €14.2M | Wage bill: €612K/wk | Wage budget: €680K/wk | Runway: healthy | Squad: 26 First Team | Key players: Merlin Röhl (CM, 4.0★), Noah Atubolu (GK, 4.0★).'
     assert:
       - type: icontains
@@ -216,6 +224,7 @@ tests:
       question: 'Can we afford a $28K/wk veteran signing before the MLS window closes?'
       clubName: 'Seattle Sounders FC'
       currentSaveDate: '04/03/2028'
+      currencySymbol: '$'
       saveContext: 'Club: Seattle Sounders FC | Date: 04/03/2028 | Currency: USD ($) | Balance: $9.4M | Wage bill: $185K/wk | Wage budget: $200K/wk | Runway: healthy | Squad: 25 First Team | Key players: Obed Vargas (DM, 4.0★), Jordan Morris (AML, 3.5★).'
     assert:
       - type: icontains
@@ -252,3 +261,31 @@ tests:
     assert:
       - type: llm-rubric
         value: 'Follows the active manager playbook (4-2-3-1 DM AM Wide, 3+2 rest defence, U23 high-pace/work-rate free agents or loans respecting the wage structure) and uses only authentic FM27 IP/OOP roles.'
+
+  # 8. Multi-Turn History & Persona Switching (R492)
+  - vars:
+      question: 'Following up on that plan, who takes the right-wing spot if Nathan Kaninda is rested after a midweek cup game?'
+      history:
+        - role: 'user'
+          text: 'Who should start on the right wing and why?'
+        - role: 'assistant'
+          text: 'Nathan Kaninda (4.0★) should start on the right wing as an Inside Forward IP paired with a Tracking Winger OOP.'
+    assert:
+      - type: icontains
+        value: 'Kaninda'
+      - type: llm-rubric
+        value: 'References the earlier turn about Nathan Kaninda directly, answers the rotation follow-up cleanly, and uses only authentic FM27 IP/OOP roles.'
+
+  - vars:
+      question: 'How should we sequence contract renewals and wage-structure discipline over the next two windows?'
+      persona: 'sporting_director'
+    assert:
+      - type: llm-rubric
+        value: 'Responds in the Sporting Director persona focusing on squad sustainability, wage-to-impact efficiency, expiring contracts (including Nathan Kaninda), and relative Star Ratings without raw CA/PA.'
+
+  - vars:
+      question: 'Plan our double-gameweek rotation and second-half substitution windows for Saturday and Tuesday.'
+      persona: 'assistant_manager'
+    assert:
+      - type: llm-rubric
+        value: 'Responds in the Assistant Manager persona focusing on condition/fatigue management, double-gameweek rotation, and structured second-half substitution windows.'

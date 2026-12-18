@@ -8,7 +8,12 @@
  * log when violations occur, and attaches additive `accuracyWarnings`.
  */
 
-import { checkFm27ResponseWarnings } from '../src/utils/fm27AccuracyCheck.ts';
+import {
+  checkFm27ResponseWarnings,
+  isIpOnlyFm27Role,
+  isOopOnlyFm27Role,
+  isRetiredFm24Role,
+} from '../src/utils/fm27AccuracyCheck.ts';
 
 const SKIPPED_KEYS = new Set([
   'sourceCitations',
@@ -41,9 +46,53 @@ function collectUserFacingStrings(value: unknown, out: string[]): void {
   }
 }
 
+function collectPlayerUpdateRoleWarnings(payload: Record<string, unknown>): string[] {
+  const rawUpdates = payload.playerUpdates;
+  if (!Array.isArray(rawUpdates)) {
+    return [];
+  }
+  const warnings: string[] = [];
+  for (const item of rawUpdates) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const playerName =
+      typeof record.name === 'string' && record.name.trim().length > 0
+        ? record.name.trim()
+        : 'player';
+
+    if (typeof record.ipRole === 'string' && record.ipRole.trim().length > 0) {
+      const ipRole = record.ipRole.trim();
+      if (isRetiredFm24Role(ipRole)) {
+        warnings.push(
+          `Structured playerUpdates ipRole for ${playerName} used retired FM24 role "${ipRole}" — use an authentic FM27 IP role instead.`,
+        );
+      } else if (isOopOnlyFm27Role(ipRole)) {
+        warnings.push(
+          `Conflated FM27 phase in playerUpdates for ${playerName}: ipRole "${ipRole}" is an Out-of-Possession (OOP) role, not an In-Possession (IP) role.`,
+        );
+      }
+    }
+
+    if (typeof record.oopRole === 'string' && record.oopRole.trim().length > 0) {
+      const oopRole = record.oopRole.trim();
+      if (isRetiredFm24Role(oopRole)) {
+        warnings.push(
+          `Structured playerUpdates oopRole for ${playerName} used retired FM24 role "${oopRole}" — use an authentic FM27 OOP role instead.`,
+        );
+      } else if (isIpOnlyFm27Role(oopRole)) {
+        warnings.push(
+          `Conflated FM27 phase in playerUpdates for ${playerName}: oopRole "${oopRole}" is an In-Possession (IP) role, not an Out-of-Possession (OOP) role.`,
+        );
+      }
+    }
+  }
+  return warnings;
+}
+
 export interface ServerAccuracyValidationMeta {
   route: string;
   requestId?: string;
+  expectedCurrencySymbol?: string | null;
 }
 
 /**
@@ -55,18 +104,25 @@ export function attachServerAccuracyWarnings(
   payload: Record<string, unknown>,
   meta: ServerAccuracyValidationMeta,
 ): string[] {
+  const structuredWarnings = collectPlayerUpdateRoleWarnings(payload);
   const texts: string[] = [];
   collectUserFacingStrings(payload, texts);
-  if (texts.length === 0) {
+  if (texts.length === 0 && structuredWarnings.length === 0) {
     return [];
   }
 
-  const check = checkFm27ResponseWarnings(texts.join('\n'));
-  if (check.passed || check.warnings.length === 0) {
+  const proseWarnings =
+    texts.length > 0
+      ? checkFm27ResponseWarnings(texts.join('\n'), {
+          expectedCurrencySymbol: meta.expectedCurrencySymbol,
+        }).warnings
+      : [];
+  const combinedWarnings = [...structuredWarnings, ...proseWarnings];
+  if (combinedWarnings.length === 0) {
     return [];
   }
 
-  const uniqueWarnings = Array.from(new Set(check.warnings));
+  const uniqueWarnings = Array.from(new Set(combinedWarnings));
   payload.accuracyWarnings = uniqueWarnings;
 
   console.warn(

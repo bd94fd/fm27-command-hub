@@ -239,8 +239,8 @@ export function extractStructuredJsonObject(rawText: string): JsonObjectExtractR
   };
 }
 
-export const MAX_CHAT_HISTORY_TURN_CHARS = 4_000;
-export const MAX_CHAT_HISTORY_TOTAL_CHARS = 16_000;
+export const MAX_CHAT_HISTORY_TURN_CHARS = 5_500;
+export const MAX_CHAT_HISTORY_TOTAL_CHARS = 22_000;
 export const DEFAULT_MAX_HISTORY_TURN_CHARS = MAX_CHAT_HISTORY_TURN_CHARS;
 export const DEFAULT_MAX_HISTORY_TOTAL_CHARS = MAX_CHAT_HISTORY_TOTAL_CHARS;
 
@@ -249,8 +249,25 @@ export interface NormalizeTacticalChatHistoryOptions {
   maxTotalChars?: number;
 }
 
+const STRUCTURED_HISTORY_TAIL_RE =
+  /(?:\r?\n){1,2}(?:3 Immediate Clicks Recommended:|\[Squad DB Updated:)/;
+
 function trimToChars(value: string, maxChars: number): string {
-  return value.length > maxChars ? value.slice(0, maxChars) : value;
+  if (value.length <= maxChars) return value;
+  const tailMatch = value.match(STRUCTURED_HISTORY_TAIL_RE);
+  if (tailMatch && typeof tailMatch.index === 'number' && tailMatch.index > 0) {
+    const tail = value.slice(tailMatch.index);
+    const ellipsis = '\n…';
+    const headBudget = maxChars - tail.length - ellipsis.length;
+    if (headBudget > 0) {
+      const head = value.slice(0, headBudget).trimEnd();
+      const combined = `${head}${ellipsis}${tail}`;
+      if (combined.length <= maxChars) {
+        return combined;
+      }
+    }
+  }
+  return value.slice(0, maxChars);
 }
 
 /**
@@ -315,7 +332,7 @@ export function normalizeTacticalChatHistory(
       if (prev.parts[0].text.length + 2 < maxTurnChars) {
         const merged = `${prev.parts[0].text}\n\n${text}`;
         prev.parts[0].text =
-          merged.length > maxTurnChars ? merged.slice(0, maxTurnChars).trimEnd() : merged;
+          merged.length > maxTurnChars ? trimToChars(merged, maxTurnChars).trimEnd() : merged;
       }
     } else {
       normalized.push({ role, parts: [{ text }] });
@@ -359,10 +376,10 @@ export function normalizeTacticalChatHistory(
     const userBudget = modelLen <= half ? maxTotalChars - modelLen : half;
     const modelBudget = userLen <= half ? maxTotalChars - userLen : maxTotalChars - userBudget;
     if (userLen > userBudget) {
-      bounded[0].parts[0].text = bounded[0].parts[0].text.slice(0, userBudget).trimEnd();
+      bounded[0].parts[0].text = trimToChars(bounded[0].parts[0].text, userBudget).trimEnd();
     }
     if (modelLen > modelBudget) {
-      bounded[1].parts[0].text = bounded[1].parts[0].text.slice(0, modelBudget).trimEnd();
+      bounded[1].parts[0].text = trimToChars(bounded[1].parts[0].text, modelBudget).trimEnd();
     }
     if (!bounded[0].parts[0].text || !bounded[1].parts[0].text) {
       return [];
