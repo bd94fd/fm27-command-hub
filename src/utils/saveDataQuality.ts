@@ -1,5 +1,6 @@
 import type { DecodedFmSavePayload } from './fmSaveHydrator';
 import { auditDecoderFieldCoverage } from './decoderFieldCoverage';
+import { extractDegradedSaveSections } from './fm27SaveCompatibility';
 
 export type DataQualitySeverity = 'ok' | 'info' | 'warn' | 'critical';
 
@@ -37,6 +38,7 @@ export interface SaveDataQualityReport {
   sections: DataQualitySection[];
   warnings: string[];
   missingSections: string[];
+  degradedSections: string[];
 }
 
 function isNumber(value: unknown): value is number {
@@ -232,6 +234,14 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
   if (targets.length === 0) missingSections.push('Recruitment targets');
   if (fixtures.length === 0) missingSections.push('Upcoming fixtures');
 
+  const degradedEntries = extractDegradedSaveSections(payload.meta?.patchCompatibility?.sections);
+  for (const entry of degradedEntries) {
+    if (entry.status === 'unavailable' && !missingSections.includes(entry.label)) {
+      missingSections.push(entry.label);
+    }
+  }
+  const degradedSections = degradedEntries.map((entry) => entry.label);
+
   const warnings = Array.from(
     new Set(
       [
@@ -247,6 +257,21 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
     { id: 'matches', title: 'Matches', gaps: matchGaps },
     { id: 'recruitment', title: 'Recruitment', gaps: recruitmentGaps },
   ];
+  if (degradedEntries.length > 0) {
+    sections.push({
+      id: 'save-sections',
+      title: 'Save sections',
+      gaps: degradedEntries.map((entry) =>
+        gap(
+          `degraded-section-${entry.id}`,
+          entry.label,
+          1,
+          1,
+          entry.status === 'unavailable' ? 'critical' : 'warn',
+        ),
+      ),
+    });
+  }
 
   const scoredGaps = sections
     .flatMap((section) => section.gaps)
@@ -265,6 +290,7 @@ export function buildSaveDataQualityReport(payload: DecodedFmSavePayload): SaveD
     sections,
     warnings,
     missingSections,
+    degradedSections,
   };
 }
 
@@ -277,9 +303,13 @@ export function formatSaveDataQualityForAnalyst(report: SaveDataQualityReport): 
     )
     .slice(0, 8);
   const warningLines = report.warnings.slice(0, 5);
+  const degradedLine =
+    report.degradedSections.length > 0
+      ? `\nDegraded save sections (did not decode cleanly): ${report.degradedSections.join(', ')}`
+      : '';
   return `=== SAVE DATA QUALITY (SHARED WITH THE HUB DATA TAB) ===
 Completeness: ${report.scorePct}% (${report.checks.missing} missing checks out of ${report.checks.total}) | Field coverage: ${report.coverage.supplied}/${report.coverage.total} supplied, ${report.coverage.partial} partial, ${report.coverage.missing} missing, ${report.coverage.empty} empty.
-Missing sections: ${report.missingSections.length > 0 ? report.missingSections.join(', ') : 'none'}
+Missing sections: ${report.missingSections.length > 0 ? report.missingSections.join(', ') : 'none'}${degradedLine}
 Gaps: ${gaps.length > 0 ? gaps.join('; ') : 'none'}
 Reader warnings: ${warningLines.length > 0 ? warningLines.join('; ') : 'none'}
 Never invent a missing value. If the save does not supply it, say so and name the gap.

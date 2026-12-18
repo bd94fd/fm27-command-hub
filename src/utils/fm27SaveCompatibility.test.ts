@@ -336,3 +336,131 @@ test('R283: verified patch and fmsave baselines derive dynamically from FM27_SAV
   assert.equal(resolveFmsaveVersion('0.18.5'), '0.18.5');
   assert.equal(resolveFmsaveVersion('fmsave 0.18.5'), '0.18.5');
 });
+
+test('R453: clean saves with optional empty sections or binary_forensics stay verified', () => {
+  const clean = resolveSaveCompatibility({
+    build: '27.2.1+2536568',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.2.1+2536568', {
+      layoutBase: '27.2',
+      sections: [
+        { id: 'players', label: 'Squad & player attributes', status: 'clean', detail: 'Extracted' },
+        {
+          id: 'binary_forensics',
+          label: 'Binary forensics',
+          status: 'unavailable',
+          detail: 'Reader rejected this section (ReaderCheckError)',
+        },
+        {
+          id: 'sponsorships',
+          label: 'Sponsorships',
+          status: 'unavailable',
+          detail: 'No rows decoded for this save',
+        },
+        {
+          id: 'governance',
+          label: 'Board & governance',
+          status: 'unavailable',
+          detail: 'No rows decoded for this save',
+        },
+      ],
+    }),
+  });
+
+  assert.equal(clean.level, 'verified');
+  assert.equal(clean.needsAttention, false);
+  assert.deepEqual(clean.degradedSections, []);
+});
+
+test('R453: degraded reader-rejected and fallback sections downgrade verified/supported builds to partial and surface in UI and Analyst context', () => {
+  const singleDegraded = resolveSaveCompatibility({
+    build: '27.1.1+2511875',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.1.1+2511875', {
+      layoutBase: '27.1',
+      sections: [
+        { id: 'players', label: 'Squad & player attributes', status: 'clean', detail: 'Extracted' },
+        {
+          id: 'captaincy',
+          label: 'Club captaincy',
+          status: 'unavailable',
+          detail: 'Reader rejected this section (ReaderCheckError)',
+        },
+      ],
+    }),
+  });
+
+  assert.equal(singleDegraded.level, 'partial');
+  assert.equal(singleDegraded.needsAttention, true);
+  assert.equal(singleDegraded.degradedSections.length, 1);
+  assert.deepEqual(singleDegraded.degradedSections[0], {
+    id: 'captaincy',
+    label: 'Club captaincy',
+    status: 'unavailable',
+    summary: 'Could not be read from this save',
+  });
+  assert.match(singleDegraded.message, /Partial decode/);
+  assert.match(singleDegraded.message, /Club captaincy/);
+  assert.doesNotMatch(singleDegraded.message, /ReaderCheckError|fmsave|Layout/);
+
+  const multiDegraded = resolveSaveCompatibility({
+    build: '27.2.1+2536568',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.2.1+2536568', {
+      layoutBase: '27.2',
+      sections: [
+        {
+          id: 'tactics_set_piece',
+          label: 'Tactics & set-piece takers',
+          status: 'fallback',
+          fallbacks: 2,
+          detail: '2 bounded structural fallback(s) used',
+        },
+        {
+          id: 'board_requests',
+          label: 'Board requests',
+          status: 'unavailable',
+          detail: 'Reader rejected this section (UnsupportedGameError)',
+        },
+        {
+          id: 'pending_contract_renewals',
+          label: 'Pending contract renewals',
+          status: 'unavailable',
+          detail: 'Reader rejected this section (GateCheckError)',
+        },
+      ],
+    }),
+  });
+
+  assert.equal(multiDegraded.level, 'partial');
+  assert.equal(multiDegraded.needsAttention, true);
+  assert.deepEqual(
+    multiDegraded.degradedSections.map((s) => s.label),
+    ['Tactics & set-piece takers', 'Board requests', 'Pending contract renewals'],
+  );
+
+  const html = renderToStaticMarkup(
+    React.createElement(SaveCompatibilityPanel, { compatibility: multiDegraded }),
+  );
+  assert.ok(html.includes('Partial decode'));
+  assert.ok(html.includes('Affected save sections (3)'));
+  assert.ok(html.includes('Tactics &amp; set-piece takers'));
+  assert.ok(html.includes('Board requests'));
+  assert.ok(html.includes('Pending contract renewals'));
+  assert.ok(html.includes('Read with a compatibility fallback'));
+  assert.ok(html.includes('Could not be read from this save'));
+  assert.doesNotMatch(html, /UnsupportedGameError|GateCheckError|ReaderCheckError/);
+
+  const analystBlock = formatSaveCompatibilityForAnalyst(multiDegraded);
+  assert.match(analystBlock, /Level: partial · layout 27\.2/);
+  assert.match(analystBlock, /Degraded sections/);
+  assert.match(analystBlock, /Tactics & set-piece takers \(fallback\)/);
+  assert.match(analystBlock, /Board requests \(unavailable\)/);
+  assert.match(analystBlock, /Pending contract renewals \(unavailable\)/);
+});

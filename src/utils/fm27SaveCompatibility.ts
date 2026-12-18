@@ -1,14 +1,21 @@
-import type { PatchCompatibilitySummary } from '../types/fmSave';
+import type { PatchCompatibilitySection, PatchCompatibilitySummary } from '../types/fmSave';
 
 export type SaveCompatibilityLevel =
-  'verified' | 'supported' | 'untested' | 'unsupported' | 'unknown';
+  'verified' | 'supported' | 'partial' | 'untested' | 'unsupported' | 'unknown';
+
+export interface DegradedSaveSection {
+  id: string;
+  label: string;
+  status: 'fallback' | 'unavailable';
+  summary: string;
+}
 
 export interface SaveCompatibilityMatrixRow {
   id: string;
   label: string;
   buildPrefixes: string[];
   layoutBase: string | null;
-  level: Exclude<SaveCompatibilityLevel, 'unknown' | 'unsupported'>;
+  level: Exclude<SaveCompatibilityLevel, 'unknown' | 'unsupported' | 'partial'>;
   fieldsChanged: string[];
   note: string;
 }
@@ -231,8 +238,140 @@ export interface SaveCompatibilityResolution {
   fmsaveVersion: string;
   layoutBase: string | null;
   fieldsChanged: string[];
+  degradedSections: DegradedSaveSection[];
   message: string;
   needsAttention: boolean;
+}
+
+const PLAIN_SECTION_LABELS: Readonly<Record<string, string>> = {
+  tactics_set_piece: 'Tactics & set-piece takers',
+  squad_planner: 'Squad planner selectors',
+  managed_club: 'Managed club summary',
+  scouting_budget: 'Scouting budget',
+  club_table: 'Club finances',
+  players: 'Squad & player attributes',
+  staff: 'Club staff',
+  finances: 'Finances & cash runway',
+  tactics: 'Tactics & mentoring',
+  selections: 'Selections',
+  set_pieces: 'Set pieces',
+  season_stats: 'Season & match stats',
+  fixtures: 'Fixtures & results',
+  league_table: 'League table',
+  governance: 'Board & governance',
+  captaincy: 'Club captaincy',
+  competition_objectives: 'Board competition objectives',
+  pending_contract_renewals: 'Pending contract renewals',
+  agent_contract_discussions: 'Agent contract discussions',
+  board_requests: 'Board requests',
+};
+
+const ALWAYS_DEGRADED_UNAVAILABLE_IDS: ReadonlySet<string> = new Set([
+  'captaincy',
+  'competition_objectives',
+  'pending_contract_renewals',
+  'agent_contract_discussions',
+  'board_requests',
+]);
+
+const NORMAL_EMPTY_SECTION_DETAIL_RE = /^no rows decoded/i;
+const READER_REJECTED_DETAIL_RE =
+  /\breader\b.*\brejected\b|\breader\b.*\berror\b|\bcompatibility error\b|\bdegraded\b/i;
+const RAW_JARGON_LABEL_RE = /\bfmsave\b|\blayout\b|Error\b/i;
+
+function humanizeSectionId(sectionId: string): string {
+  const words = sectionId
+    .split(/[_\s-]+/)
+    .map((word) => word.trim())
+    .filter(Boolean);
+  if (words.length === 0) return 'Save section';
+  return words
+    .map((word, index) =>
+      index === 0 ? `${word[0].toUpperCase()}${word.slice(1)}` : word.toLowerCase(),
+    )
+    .join(' ');
+}
+
+function resolvePlainSectionLabel(section: PatchCompatibilitySection): string {
+  const normalizedId = section.id.trim().toLowerCase();
+  const mapped = PLAIN_SECTION_LABELS[normalizedId];
+  if (mapped) return mapped;
+  const rawLabel = typeof section.label === 'string' ? section.label.trim() : '';
+  if (rawLabel && !RAW_JARGON_LABEL_RE.test(rawLabel)) {
+    return rawLabel;
+  }
+  return humanizeSectionId(normalizedId);
+}
+
+/**
+ * Extracts user-visible degraded sections (runtime fallbacks and reader-rejected
+ * unavailable sections) from `meta.patchCompatibility.sections`, excluding internal
+ * `binary_forensics` and normal empty optional sections.
+ */
+export function extractDegradedSaveSections(
+  sections: readonly PatchCompatibilitySection[] | null | undefined,
+): DegradedSaveSection[] {
+  if (!Array.isArray(sections) || sections.length === 0) return [];
+  const seen = new Set<string>();
+  const degraded: DegradedSaveSection[] = [];
+
+  for (const section of sections) {
+    if (!section || typeof section.id !== 'string') continue;
+    const normalizedId = section.id.trim().toLowerCase();
+    if (!normalizedId || normalizedId === 'binary_forensics' || seen.has(normalizedId)) {
+      continue;
+    }
+
+    if (section.status === 'fallback') {
+      seen.add(normalizedId);
+      degraded.push({
+        id: normalizedId,
+        label: resolvePlainSectionLabel(section),
+        status: 'fallback',
+        summary: 'Read with a compatibility fallback',
+      });
+      continue;
+    }
+
+    if (section.status === 'unavailable') {
+      const detail = typeof section.detail === 'string' ? section.detail.trim() : '';
+      if (NORMAL_EMPTY_SECTION_DETAIL_RE.test(detail)) continue;
+      const isReaderRejected =
+        READER_REJECTED_DETAIL_RE.test(detail) ||
+        (!detail && ALWAYS_DEGRADED_UNAVAILABLE_IDS.has(normalizedId));
+      if (!isReaderRejected) continue;
+      seen.add(normalizedId);
+      degraded.push({
+        id: normalizedId,
+        label: resolvePlainSectionLabel(section),
+        status: 'unavailable',
+        summary: 'Could not be read from this save',
+      });
+    }
+  }
+
+  return degraded;
+}
+
+function formatPlainSectionList(sections: readonly DegradedSaveSection[]): string {
+  const labels = sections.map((section) => section.label);
+  if (labels.length === 0) return '';
+  if (labels.length === 1) return labels[0];
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+}
+
+function buildPartialDecodeMessage(degradedSections: readonly DegradedSaveSection[]): string {
+  const names = formatPlainSectionList(degradedSections);
+  const hasUnavailable = degradedSections.some((section) => section.status === 'unavailable');
+  const hasFallback = degradedSections.some((section) => section.status === 'fallback');
+  if (hasUnavailable && hasFallback) {
+    return `Partial decode. ${names} could not be read cleanly or used a compatibility fallback, so related panels may be incomplete.`;
+  }
+  if (hasFallback) {
+    return `Partial decode. ${names} used a compatibility fallback, so review related panels before relying on them.`;
+  }
+  return `Partial decode. ${names} could not be read from this save, so related panels may appear empty.`;
 }
 
 const UNSUPPORTED_MESSAGE =
@@ -251,6 +390,7 @@ function unsupported(
     fmsaveVersion,
     layoutBase: null,
     fieldsChanged: [],
+    degradedSections: [],
     message: UNSUPPORTED_MESSAGE,
     needsAttention: true,
   };
@@ -293,18 +433,26 @@ export function resolveSaveCompatibility(
     return unsupported(build, fmsaveVersion, 'Not an FM27 save');
   }
 
+  const degradedSections = extractDegradedSaveSections(compat?.sections);
   const row = matchRow(build);
   if (row) {
     const inherited = compat?.layoutStatus === 'dynamic' || compat?.isUntestedBuild;
-    const level: SaveCompatibilityLevel =
+    const baseLevel: SaveCompatibilityLevel =
       (row.level === 'verified' || row.level === 'supported') && inherited ? 'untested' : row.level;
+    const hasDegraded = degradedSections.length > 0;
+    const level: SaveCompatibilityLevel =
+      (baseLevel === 'verified' || baseLevel === 'supported') && hasDegraded
+        ? 'partial'
+        : baseLevel;
     const layoutBase = compat?.layoutBase ?? row.layoutBase;
     const message =
-      level === 'verified'
-        ? `Verified. These fields decode on the known ${layoutBase ?? '27.1'} layout.`
-        : level === 'supported'
-          ? `Supported. The save uses the ${layoutBase ?? '27.0'} layout, so newer 27.1 fields may be absent.`
-          : 'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.';
+      level === 'partial'
+        ? buildPartialDecodeMessage(degradedSections)
+        : level === 'verified'
+          ? `Verified. These fields decode on the known ${layoutBase ?? '27.1'} layout.`
+          : level === 'supported'
+            ? `Supported. The save uses the ${layoutBase ?? '27.0'} layout, so newer 27.1 fields may be absent.`
+            : 'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.';
     return {
       level,
       rowId: row.id,
@@ -313,8 +461,9 @@ export function resolveSaveCompatibility(
       fmsaveVersion,
       layoutBase,
       fieldsChanged: row.fieldsChanged,
+      degradedSections,
       message,
-      needsAttention: level === 'untested',
+      needsAttention: level === 'untested' || level === 'partial',
     };
   }
 
@@ -327,6 +476,7 @@ export function resolveSaveCompatibility(
       fmsaveVersion,
       layoutBase: compat.layoutBase,
       fieldsChanged: ['Layout inherited from the closest 27.x base'],
+      degradedSections,
       message:
         'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.',
       needsAttention: true,
@@ -343,6 +493,7 @@ export function resolveSaveCompatibility(
       fmsaveVersion,
       layoutBase: compat?.layoutBase ?? null,
       fieldsChanged: [],
+      degradedSections,
       message:
         'Unverified build. The decoder could not confirm this layout, so check every section before relying on it.',
       needsAttention: true,
@@ -358,6 +509,11 @@ export function formatSaveCompatibilityForAnalyst(resolution: SaveCompatibilityR
     `Level: ${resolution.level}${resolution.layoutBase ? ` · layout ${resolution.layoutBase}` : ''}`,
     resolution.fieldsChanged.length > 0
       ? `Fields changed: ${resolution.fieldsChanged.join('; ')}`
+      : null,
+    resolution.degradedSections.length > 0
+      ? `Degraded sections (do not assume empty): ${resolution.degradedSections
+          .map((section) => `${section.label} (${section.status})`)
+          .join(', ')}`
       : null,
     `Behavior: ${resolution.message}`,
   ]

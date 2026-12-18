@@ -220,3 +220,168 @@ test('the Hub exposes the shared report in a Data Quality surface', () => {
   assert.match(panel, /CANONICAL_LABELS\.diagnostics/);
   assert.match(panel, /focus-visible:ring-2/);
 });
+
+test('R453: reader-rejected and fallback patchCompatibility sections reduce scorePct, populate missingSections, and appear in Analyst report', () => {
+  const payload = basePayload();
+  payload.players = [
+    {
+      uid: 1,
+      name: 'Player One',
+      position: 'ST',
+      wagePw: 1000,
+      age: 25,
+      expires: '30/06/2028',
+      attributes: { finishing: 12 },
+      marketValue: 500000,
+    },
+  ];
+  payload.staff = [
+    {
+      uid: 11,
+      name: 'Staff One',
+      role: 'Coach',
+      wagePw: 500,
+      expires: '30/06/2028',
+      jobRatings: { fitness_coach: 10 },
+      secondaryJob: 'Fitness Coach',
+    },
+  ];
+  payload.playedMatches = [
+    {
+      dateIso: '2026-10-01',
+      dateDmy: '01/10/2026',
+      opponent: 'Opponent',
+      xGFor: 1.2,
+      xGAgainst: 0.8,
+    },
+  ];
+  payload.upcomingFixtures = [
+    { dateIso: '2026-11-05', dateDmy: '05/11/2026', opponent: 'Next', venue: 'H' },
+  ];
+  payload.tactics = [{ index: 0, name: '4-3-3', styleName: 'Counter', mentality: 'Positive' }];
+  payload.monthlyFinances = [{ month: 'October', balance: 1000, wageSpend: 500, netCashflow: 10 }];
+  payload.sponsorships = [
+    { name: 'Sponsor', type: 'Main', annualValue: 1000, expires: '30/06/2027' },
+  ];
+  payload.recruitmentTargets = [
+    {
+      uid: 21,
+      name: 'Target One',
+      currentWagePw: 900,
+      demandedWageEur: 900,
+      transferValue: 100000,
+    },
+  ];
+  payload.finances = {
+    month: 'October',
+    balance: 1000,
+    wagePayrollWeekly: 1000,
+    wageBudgetWeekly: 1200,
+    transferBudgetRemaining: 5000,
+  };
+  payload.leagueStanding = {
+    competitionName: 'League',
+    position: 1,
+    totalTeams: 16,
+    played: 10,
+    won: 7,
+    drawn: 2,
+    lost: 1,
+    goalsFor: 20,
+    goalsAgainst: 8,
+    goalDiff: 12,
+    points: 23,
+    nextOpponentStanding: null,
+    top5: [],
+  };
+
+  // Optional empty sections and binary_forensics must NOT lower scorePct
+  (payload.meta as Record<string, unknown>).patchCompatibility = {
+    detectedBuild: '27.2.1+2536568',
+    isFm27: true,
+    layoutStatus: 'known',
+    layoutBase: '27.2',
+    isUntestedBuild: false,
+    runtimePatchesApplied: false,
+    dynamicBuildRegistered: false,
+    summary: '27.2.1',
+    sections: [
+      { id: 'players', label: 'Squad & player attributes', status: 'clean', detail: 'Extracted' },
+      {
+        id: 'binary_forensics',
+        label: 'Binary forensics',
+        status: 'unavailable',
+        detail: 'Reader rejected this section (ReaderCheckError)',
+      },
+      {
+        id: 'governance',
+        label: 'Board & governance',
+        status: 'unavailable',
+        detail: 'No rows decoded for this save',
+      },
+    ],
+  };
+
+  const cleanReport = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
+  assert.equal(cleanReport.scorePct, 100);
+  assert.equal(cleanReport.checks.missing, 0);
+  assert.deepEqual(cleanReport.missingSections, []);
+  assert.deepEqual(cleanReport.degradedSections, []);
+
+  // Reader-rejected competition_objectives & pending_contract_renewals + fallback tactics_set_piece
+  (payload.meta as Record<string, unknown>).patchCompatibility = {
+    detectedBuild: '27.2.1+2536568',
+    isFm27: true,
+    layoutStatus: 'known',
+    layoutBase: '27.2',
+    isUntestedBuild: false,
+    runtimePatchesApplied: true,
+    dynamicBuildRegistered: false,
+    summary: '27.2.1',
+    sections: [
+      {
+        id: 'tactics_set_piece',
+        label: 'Tactics & set-piece takers',
+        status: 'fallback',
+        fallbacks: 1,
+        detail: '1 bounded structural fallback(s) used',
+      },
+      {
+        id: 'competition_objectives',
+        label: 'Board competition objectives',
+        status: 'unavailable',
+        detail: 'Reader rejected this section (ReaderCheckError)',
+      },
+      {
+        id: 'pending_contract_renewals',
+        label: 'Pending contract renewals',
+        status: 'unavailable',
+        detail: 'Reader rejected this section (UnsupportedGameError)',
+      },
+    ],
+  };
+
+  const degradedReport = buildSaveDataQualityReport(payload as unknown as DecodedFmSavePayload);
+  assert.ok(
+    degradedReport.scorePct < 100,
+    `expected scorePct < 100, got ${degradedReport.scorePct}`,
+  );
+  assert.equal(degradedReport.checks.missing, 3);
+  assert.ok(degradedReport.missingSections.includes('Board competition objectives'));
+  assert.ok(degradedReport.missingSections.includes('Pending contract renewals'));
+  assert.ok(!degradedReport.missingSections.includes('Tactics & set-piece takers'));
+  assert.deepEqual(degradedReport.degradedSections, [
+    'Tactics & set-piece takers',
+    'Board competition objectives',
+    'Pending contract renewals',
+  ]);
+
+  const analystBlock = formatSaveDataQualityForAnalyst(degradedReport);
+  assert.match(analystBlock, /Missing sections:.*Board competition objectives/);
+  assert.match(analystBlock, /Pending contract renewals/);
+  assert.match(
+    analystBlock,
+    /Degraded save sections \(did not decode cleanly\): Tactics & set-piece takers, Board competition objectives, Pending contract renewals/,
+  );
+  assert.doesNotMatch(analystBlock, /ReaderCheckError|UnsupportedGameError/);
+});

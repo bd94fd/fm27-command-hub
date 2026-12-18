@@ -6,6 +6,7 @@
 import { type ErrorInfo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Check, ClipboardCopy, RefreshCw, RotateCcw, X } from 'lucide-react';
 import { clearAllBrowserStorage } from '../hooks/clearAllDataRuntime';
+import { parseShareToken } from '../hooks/useShareSummary';
 import {
   buildErrorReport,
   copyErrorReport,
@@ -49,17 +50,21 @@ export function reportBoundaryCrash(
   });
   rememberLastErrorReport(report);
   void sendErrorReport(report);
-  try {
-    captureException(error, {
-      scope,
-      mode,
-      component: 'AppErrorBoundary',
-      componentStack: errorInfo?.componentStack
-        ? redactSensitiveText(errorInfo.componentStack, 4000)
-        : undefined,
-    });
-  } catch {
-    // Telemetry failures must never break error boundary recovery.
+  const isShareLink =
+    typeof window !== 'undefined' && Boolean(parseShareToken(window.location?.search ?? ''));
+  if (!isShareLink) {
+    try {
+      captureException(error, {
+        scope,
+        mode,
+        component: 'AppErrorBoundary',
+        componentStack: errorInfo?.componentStack
+          ? redactSensitiveText(errorInfo.componentStack, 4000)
+          : undefined,
+      });
+    } catch {
+      // Telemetry failures must never break error boundary recovery.
+    }
   }
   return report;
 }

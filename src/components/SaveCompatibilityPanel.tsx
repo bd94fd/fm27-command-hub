@@ -13,6 +13,7 @@ interface SaveCompatibilityPanelProps {
 const LEVEL_LABEL: Record<SaveCompatibilityLevel, string> = {
   verified: 'Verified',
   supported: 'Supported',
+  partial: 'Partial decode',
   untested: 'Untested',
   unsupported: 'Unsupported',
   unknown: 'Unknown',
@@ -24,6 +25,7 @@ function levelTone(level: SaveCompatibilityLevel): string {
       return 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40';
     case 'supported':
       return 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/40';
+    case 'partial':
     case 'untested':
       return 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40';
     default:
@@ -112,6 +114,29 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
         <Icon className="h-3.5 w-3.5 shrink-0 mt-0.5" />
         <span>{compatibility.message}</span>
       </p>
+
+      {compatibility.degradedSections.length > 0 && (
+        <div className="rounded-lg border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 space-y-1.5">
+          <div className="type-label font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            Affected save sections ({compatibility.degradedSections.length})
+          </div>
+          <ul className="space-y-1">
+            {compatibility.degradedSections.map((section) => (
+              <li
+                key={section.id}
+                className="flex flex-wrap items-center justify-between gap-2 text-xs"
+              >
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {section.label}
+                </span>
+                <span className="type-meta text-amber-800 dark:text-amber-300">
+                  {section.summary}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {compatibility.fieldsChanged.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
