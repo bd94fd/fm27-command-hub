@@ -15,7 +15,7 @@ import {
   putCachedJourneyBriefing,
   putCachedSavePayload,
   putSaveHistoryPointsBatch,
-  replaceSaveHistoryPoints,
+  replaceSaveHistoryAndChronicleChapters,
   SAVE_CACHE_CACHED_AT_INDEX,
   SAVE_CACHE_DB_NAME,
   SAVE_CACHE_DB_VERSION,
@@ -640,7 +640,7 @@ test('commitFmStateBackup restores multi-snapshot saveHistory with a single save
   }
 });
 
-test('replaceSaveHistoryPoints atomically clears prior snapshots and writes incoming points, including empty arrays', async () => {
+test('replaceSaveHistoryAndChronicleChapters atomically clears prior snapshots and writes incoming points, including empty arrays', async () => {
   const mock = installBatchMockIndexedDb();
   try {
     // Seed prior club snapshots + a cached save that must remain untouched
@@ -654,13 +654,13 @@ test('replaceSaveHistoryPoints atomically clears prior snapshots and writes inco
 
     // Replace with 1 incoming snapshot from a different club
     const incoming = [makeBatchPoint(10)];
-    assert.equal(await replaceSaveHistoryPoints(incoming), true);
+    assert.equal(await replaceSaveHistoryAndChronicleChapters(incoming, []), true);
     const afterReplace = Array.from(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.keys() ?? []);
     assert.deepEqual(afterReplace, [incoming[0].cacheKey]);
     assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('keep_me.fm::01_01_2027'), true);
 
     // Replace with empty saveHistory: [] must clear SNAPSHOT_HISTORY_STORE completely
-    assert.equal(await replaceSaveHistoryPoints([]), true);
+    assert.equal(await replaceSaveHistoryAndChronicleChapters([], []), true);
     assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 0);
     assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('keep_me.fm::01_01_2027'), true);
   } finally {

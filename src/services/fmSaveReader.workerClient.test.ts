@@ -4,7 +4,6 @@ import {
   applyCheckpointRecoveryWarning,
   buildCheckpointRecoveryWarning,
   cancelFmSaveDecode,
-  checkServerDecodeStatus,
   decodeFmSaveFile,
   decodeFmSaveInBrowserWorker,
   decodeFmSaveViaServer,
@@ -15,7 +14,6 @@ import {
 } from './fmSaveReader.ts';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
 import { getSaveLoadBenchmarks, startSaveLoadBenchmark } from '../utils/saveLoadBenchmark.ts';
-import { installFakeTimers } from '../testUtils/clientRecoveryTestHelpers.ts';
 
 function makeDecodedPayload(clubName = 'KVV Zelzate', playerCount = 1): DecodedFmSavePayload {
   return {
@@ -485,42 +483,8 @@ test('R310: starting decode while tab is already hidden suspends watchdogs until
   assert.equal(wCeil.terminatedCount, 1);
 });
 
-test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer rejects >1 GB saves, and decodeFmSaveFile supersedes active jobs', async () => {
-  // 1. Pre-aborted signal throws CANCELLED_BY_USER immediately
-  const preAborted = new AbortController();
-  preAborted.abort();
-  await assert.rejects(
-    () => checkServerDecodeStatus(async () => new Response('{}'), preAborted.signal),
-    /CANCELLED_BY_USER/,
-  );
-
-  // 1b. Non-ok response, network error, and healthy 200 response
-  const nonOk = await checkServerDecodeStatus(async () => new Response('', { status: 503 }));
-  assert.deepEqual(nonOk, { serverDecodeAvailable: false });
-
-  const netErr = await checkServerDecodeStatus(async () => {
-    throw new TypeError('Failed to fetch');
-  });
-  assert.deepEqual(netErr, { serverDecodeAvailable: false });
-
-  const okStatus = await checkServerDecodeStatus(
-    async () =>
-      new Response(
-        JSON.stringify({
-          serverDecodeAvailable: true,
-          pythonVersion: '3.12.1',
-          fmsaveVersion: '0.18.6',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-  );
-  assert.deepEqual(okStatus, {
-    serverDecodeAvailable: true,
-    pythonVersion: '3.12.1',
-    fmsaveVersion: '0.18.6',
-  });
-
-  // 1c. decodeFmSaveWithServerFirst handles pre-aborted signal and viewportWidth Fast Sync default
+test('R310: decodeFmSaveWithServerFirst honors AbortSignal, decodeFmSaveViaServer rejects >1 GB saves, and decodeFmSaveFile supersedes active jobs', async () => {
+  // 1. decodeFmSaveWithServerFirst handles pre-aborted signal and viewportWidth Fast Sync default
   const { decodeFmSaveWithServerFirst } = await import('./fmSaveReader.ts');
   const abortedSig = new AbortController();
   abortedSig.abort();
@@ -590,18 +554,7 @@ test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer re
   wEmptyOnErr.emit('error', { message: '' });
   await assert.rejects(() => pEmptyOnErr, /stopped unexpectedly/i);
 
-  // 2. Abort during in-flight fetch throws CANCELLED_BY_USER
-  const midAbort = new AbortController();
-  await assert.rejects(
-    () =>
-      checkServerDecodeStatus(async () => {
-        midAbort.abort();
-        throw new Error('aborted');
-      }, midAbort.signal),
-    /CANCELLED_BY_USER/,
-  );
-
-  // 3. Oversized (> 1 GB) save rejected before any network calls
+  // 2. Oversized (> 1 GB) save rejected before any network calls
   const hugeBlob = new Blob([new Uint8Array(8)]);
   Object.defineProperty(hugeBlob, 'size', { value: SERVER_MAX_SAVE_BYTES + 1 });
   await assert.rejects(
@@ -647,122 +600,5 @@ test('R310: checkServerDecodeStatus honors AbortSignal, decodeFmSaveViaServer re
   } finally {
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
-  }
-});
-
-test('R411: checkServerDecodeStatus handles pre-aborted signal, mid-flight abort, 8s timeout cleanup, and non-OK responses', async () => {
-  const fakeTimers = installFakeTimers();
-  try {
-    // 1. Pre-aborted caller signal rejects immediately without invoking fetch or scheduling timeout
-    const preAborted = new AbortController();
-    preAborted.abort();
-    let preAbortedFetchCalled = false;
-    await assert.rejects(
-      () =>
-        checkServerDecodeStatus(async () => {
-          preAbortedFetchCalled = true;
-          return new Response('{}', { status: 200 });
-        }, preAborted.signal),
-      /CANCELLED_BY_USER/,
-    );
-    assert.equal(preAbortedFetchCalled, false);
-    assert.equal(fakeTimers.timers.length, 0);
-
-    // 2. Mid-flight caller abort propagates to internal signal, throws CANCELLED_BY_USER, clears 8s timer, and removes listener
-    const caller = new AbortController();
-    let removedListeners = 0;
-    const trackedSignal = {
-      get aborted() {
-        return caller.signal.aborted;
-      },
-      addEventListener: caller.signal.addEventListener.bind(caller.signal),
-      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject | null) => {
-        if (type === 'abort') removedListeners += 1;
-        if (listener) caller.signal.removeEventListener(type, listener);
-      },
-    } as unknown as AbortSignal;
-
-    let observedInternalAbort = false;
-    await assert.rejects(
-      () =>
-        checkServerDecodeStatus(async (_url, init) => {
-          return await new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener(
-              'abort',
-              () => {
-                observedInternalAbort = true;
-                reject(new DOMException('Aborted', 'AbortError'));
-              },
-              { once: true },
-            );
-            queueMicrotask(() => caller.abort());
-          });
-        }, trackedSignal),
-      /CANCELLED_BY_USER/,
-    );
-    assert.equal(observedInternalAbort, true);
-    assert.equal(fakeTimers.activeCount(), 0, 'mid-flight abort must clear 8s timeout');
-    assert.equal(removedListeners, 1, 'mid-flight abort must remove caller abort listener');
-
-    // 3. 8-second timeout aborts internal controller, returns unavailable, and cleans up timer + caller listener
-    const slowCaller = new AbortController();
-    let slowRemoved = 0;
-    const slowSignal = {
-      get aborted() {
-        return slowCaller.signal.aborted;
-      },
-      addEventListener: slowCaller.signal.addEventListener.bind(slowCaller.signal),
-      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject | null) => {
-        if (type === 'abort') slowRemoved += 1;
-        if (listener) slowCaller.signal.removeEventListener(type, listener);
-      },
-    } as unknown as AbortSignal;
-
-    let timeoutTriggeredAbort = false;
-    const statusPromise = checkServerDecodeStatus(
-      (_url, init) =>
-        new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener(
-            'abort',
-            () => {
-              timeoutTriggeredAbort = true;
-              reject(new DOMException('Timeout', 'AbortError'));
-            },
-            { once: true },
-          );
-        }),
-      slowSignal,
-    );
-    assert.equal(fakeTimers.activeCount(), 1);
-    assert.equal(fakeTimers.fireByDelay(8_000), 1, '8s timeout timer must be registered');
-    const timedOutStatus = await statusPromise;
-    assert.equal(timeoutTriggeredAbort, true);
-    assert.deepEqual(timedOutStatus, { serverDecodeAvailable: false });
-    assert.equal(fakeTimers.activeCount(), 0);
-    assert.equal(slowRemoved, 1, '8s timeout must remove caller abort listener in finally');
-
-    // 4. Non-OK response returns unavailable and clears 8s timeout
-    const nonOk = await checkServerDecodeStatus(
-      async () => new Response('Service Unavailable', { status: 503 }),
-    );
-    assert.deepEqual(nonOk, { serverDecodeAvailable: false });
-    assert.equal(fakeTimers.activeCount(), 0);
-
-    // 5. OK response with omitted optional fields normalizes nulls
-    const partialOk = await checkServerDecodeStatus(
-      async () =>
-        new Response(JSON.stringify({ serverDecodeAvailable: true }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-    );
-    assert.deepEqual(partialOk, {
-      serverDecodeAvailable: true,
-      pythonVersion: null,
-      fmsaveVersion: null,
-    });
-    assert.equal(fakeTimers.activeCount(), 0);
-  } finally {
-    fakeTimers.restore();
   }
 });

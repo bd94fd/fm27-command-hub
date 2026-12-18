@@ -26,7 +26,6 @@ import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import {
   applyCheckpointRecoveryWarning,
   buildCheckpointRecoveryWarning,
-  checkServerDecodeStatus,
   decodeFmSaveWithServerFirst,
   FmSaveProgressStage,
   formatWorkerTimeoutMessage,
@@ -1754,17 +1753,6 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
     const method = (init?.method || 'GET').toUpperCase();
     const headers = (init?.headers || {}) as Record<string, string>;
 
-    if (url === '/api/fm27/decode-status') {
-      return new Response(
-        JSON.stringify({
-          serverDecodeAvailable: true,
-          pythonVersion: '3.14.10',
-          fmsaveVersion: '0.14.2',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-
     if (url === '/api/fm27/decode-save/init' && method === 'POST') {
       return new Response(JSON.stringify({ uploadId: mockUploadId }), {
         status: 200,
@@ -1821,10 +1809,6 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
 
     return new Response('Not Found', { status: 404 });
   }) as typeof fetch;
-
-  const status = await checkServerDecodeStatus(mockFetch);
-  assert.equal(status.serverDecodeAvailable, true);
-  assert.equal(status.fmsaveVersion, '0.14.2');
 
   // 9.5 MB binary -> MUST slice into exactly 3 chunks: 4 MB, 4 MB, 1.5 MB
   const totalBytes = Math.round(9.5 * 1024 * 1024);

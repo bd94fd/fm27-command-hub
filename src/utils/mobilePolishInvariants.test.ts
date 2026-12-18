@@ -159,7 +159,6 @@ test('Zero <Suspense fallback={null}> boundaries remain anywhere in src/ and all
 
   const skeletonsSrc = readSrc('src/components/WorkspaceSkeletons.tsx');
   for (const primitive of [
-    'OverlaySheetSkeleton',
     'ChartStackSkeleton',
     'WorkspaceCardSkeleton',
     'InlineControlSkeleton',

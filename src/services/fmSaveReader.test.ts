@@ -5,7 +5,6 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import {
-  checkServerDecodeStatus,
   decodeFmSaveInBrowserWorker,
   decodeFmSaveViaServer,
   decodeFmSaveWithServerFirst,
@@ -38,33 +37,6 @@ function makeDecodedPayload(clubName = 'KVV Zelzate'): DecodedFmSavePayload {
     warnings: [],
   } as unknown as DecodedFmSavePayload;
 }
-
-test('checkServerDecodeStatus returns runtime metadata when available and false on HTTP or network errors', async () => {
-  const ok = await checkServerDecodeStatus(
-    async () =>
-      new Response(
-        JSON.stringify({
-          serverDecodeAvailable: true,
-          pythonVersion: '3.11.9',
-          fmsaveVersion: '0.14.4',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
-  );
-  assert.deepEqual(ok, {
-    serverDecodeAvailable: true,
-    pythonVersion: '3.11.9',
-    fmsaveVersion: '0.14.4',
-  });
-
-  const down = await checkServerDecodeStatus(async () => new Response('err', { status: 503 }));
-  assert.equal(down.serverDecodeAvailable, false);
-
-  const networkFail = await checkServerDecodeStatus(async () => {
-    throw new Error('offline');
-  });
-  assert.equal(networkFail.serverDecodeAvailable, false);
-});
 
 test('decodeFmSaveViaServer throws ServerDecodeUnavailableError(507) immediately on Render OOM kill', async () => {
   const blob = new Blob([new Uint8Array(16)]);
