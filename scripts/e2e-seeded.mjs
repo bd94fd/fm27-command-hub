@@ -12,61 +12,65 @@
  * coarse touch) viewports through:
  *   1. Clean onboarding empty state + served bundle verification
  *   2. Seeded campaign hydration (`Arsenal`, 14 players)
- *   3. Navigation and rendering across all six top-level tabs
- *   4. Interactive modal open/close (`PlayerDetailModal` on Squad)
- *   5. Campaign backup export, browser wipe, restore, and reload persistence
- *   6. State-mutating flows (stubbed Analyst chat reply + reload persistence,
+ *   3. Navigation and rendering across all six top-level tabs + fail-fast sub-tabs
+ *   4. Interactive modal open/close (`PlayerDetailModal` on Squad, strict Escape close)
+ *   5. State-mutating flows (stubbed Analyst chat reply + reload persistence,
  *      Shortlist target tracking + `localStorage` persistence after reload)
+ *   6. Post-mutation campaign backup export, browser wipe, restore, and reload
+ *      persistence (verifying Analyst transcript & pinned Benjamin Sesko survive)
  *   7. Error-recovery flows (corrupt backup JSON validation, Analyst API HTTP 500
- *      and network failure fallback + follow-up recovery, corrupt `localStorage`
- *      boot recovery to onboarding)
- *   8. Zero uncaught runtime errors, zero unexpected console errors, zero
- *      unexpected HTTP >= 400 errors, and zero `AppErrorBoundary` fallbacks
+ *      and scoped network failure fallback + follow-up recovery)
+ *   8. Modular R420-R473 workflows (`scripts/lib/e2e-scenarios/`):
+ *      - Multi-tab browser storage clear broadcast
+ *      - Demo Mode isolation & exit campaign rehydration
+ *      - Save Chronicle chapter edit, Undo toast recovery & IndexedDB reload
+ *      - Multi-cohort market scan filtering & Find Similar replacements drawer
+ *      - FMF v8 set-piece routine pack import & audit drawer
+ *      - `?share=` read-only link view & on-demand hub activation
+ *   9. Corrupt `localStorage` boot recovery + zero uncaught runtime/console/HTTP
+ *      errors and zero `AppErrorBoundary` fallbacks
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import {
-  clickTab,
   connect,
   fetchJson,
   SAVE_HYDRATED_MARKER_EXPR,
-  sleep,
   startBrowser,
   TAB_TARGETS,
+  waitForDownload,
   withExpectedErrors,
   withFetchStub,
 } from './lib/browser.mjs';
 import { buildBuiltinCampaignSeed } from './lib/campaign-seed.mjs';
+import {
+  applyProfileEmulation,
+  CHAT_STORAGE_KEY,
+  EXPECTED_CLUB,
+  EXPECTED_PLAYERS,
+  hasErrorBoundary,
+  openTransfersShortlistSubTab,
+  readHydratedSummary,
+  readShortlistTargetPinState,
+  resetBrowserState,
+  SEEDED_HYDRATED_EXPR,
+  SEEDED_SHORTLIST_TARGET,
+  seedAndReload,
+  selectSubTabDeterministic,
+  selectTabDeterministic,
+  STATE_KEY,
+  TRACKED_TARGETS_KEY,
+} from './lib/e2e-scenarios/helpers.mjs';
+import { runDemoModeRehydrationScenario } from './lib/e2e-scenarios/demo-mode-rehydration.mjs';
+import { runMarketScanAndFindSimilarScenario } from './lib/e2e-scenarios/market-scan-find-similar.mjs';
+import { runMultiTabClearSyncScenario } from './lib/e2e-scenarios/multi-tab-clear-sync.mjs';
+import { runSaveChronicleScenario } from './lib/e2e-scenarios/save-chronicle.mjs';
+import { runSetPieceImportAuditScenario } from './lib/e2e-scenarios/set-piece-import.mjs';
+import { runShareLinkViewScenario } from './lib/e2e-scenarios/share-link-view.mjs';
 
 const AXE_PATH = resolve(process.cwd(), 'node_modules/axe-core/axe.min.js');
-
-const STATE_KEY = 'fm27_command_hub_state_v1';
-const CHAT_STORAGE_KEY = 'fm27_command_hub_chat_history_v1';
-const TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
-const EXPECTED_CLUB = 'Arsenal';
-const EXPECTED_PLAYERS = 14;
-const SEEDED_SHORTLIST_TARGET = 'Benjamin Sesko';
-
-const SEEDED_HYDRATED_EXPR = `(() => {
-  const base = Number(${SAVE_HYDRATED_MARKER_EXPR}) || 0;
-  if (base > 0) return base;
-  const text = ((document.querySelector('header')?.innerText || '') + ' ' + (document.querySelector('main')?.innerText || '')).replace(/\\s+/g, ' ');
-  if (text.includes(${JSON.stringify(EXPECTED_CLUB)}) && !/Awaiting \\.fm Save/i.test(text)) {
-    return 1;
-  }
-  return 0;
-})()`;
 
 const TABS = [
   { label: 'Hub', expected: /Command Hub|Club KPIs|Arsenal|Analyst/i },
@@ -144,17 +148,6 @@ async function currentBundle(url) {
   }
 }
 
-async function hasErrorBoundary(client) {
-  return Boolean(
-    await client.evaluate(`(() => {
-      const text = document.body?.innerText || '';
-      if (/encountered an unexpected data issue/i.test(text)) return true;
-      const alerts = [...document.querySelectorAll('[role="alert"]')];
-      return alerts.some((el) => /Reload View|Copy Error Report/i.test(el.innerText || ''));
-    })()`),
-  );
-}
-
 async function captureScreenshot(client, dir, filename) {
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
@@ -163,99 +156,6 @@ async function captureScreenshot(client, dir, filename) {
   if (data) {
     writeFileSync(join(dir, filename), Buffer.from(data, 'base64'));
   }
-}
-
-async function resetBrowserState(client, url) {
-  await client.navigate(url, 1200);
-  await client
-    .evaluate(
-      `(async () => {
-        try { localStorage.clear(); sessionStorage.clear(); } catch {}
-        try {
-          const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
-          await Promise.all(regs.map((r) => r.unregister()));
-        } catch {}
-        try {
-          const keys = (await caches?.keys?.()) ?? [];
-          await Promise.all(keys.map((k) => caches.delete(k)));
-        } catch {}
-        try {
-          const dbs = (await indexedDB.databases?.()) ?? [];
-          await Promise.all(
-            dbs.map(
-              (dbInfo) =>
-                new Promise((done) => {
-                  const req = indexedDB.open(dbInfo.name);
-                  req.onerror = req.onblocked = () => done();
-                  req.onsuccess = () => {
-                    const db = req.result;
-                    const stores = [...db.objectStoreNames];
-                    if (stores.length === 0) {
-                      db.close();
-                      done();
-                      return;
-                    }
-                    const tx = db.transaction(stores, 'readwrite');
-                    for (const store of stores) tx.objectStore(store).clear();
-                    tx.oncomplete = tx.onerror = tx.onabort = () => {
-                      db.close();
-                      done();
-                    };
-                  };
-                }),
-            ),
-          );
-        } catch {}
-        return true;
-      })()`,
-    )
-    .catch(() => null);
-  await client.send('Page.reload', { ignoreCache: true });
-  await client.waitFor(`Boolean(document.querySelector('main[data-active-tab]'))`, {
-    timeout: 20000,
-    interval: 250,
-    label: 'app shell after reset',
-  });
-  await sleep(600);
-}
-
-async function readHydratedSummary(client) {
-  return client.evaluate(`(() => {
-    const mainText = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-    const headerText = (document.querySelector('header')?.innerText || '').replace(/\\s+/g, ' ');
-    let stored = null;
-    try {
-      const parsed = JSON.parse(localStorage.getItem(${JSON.stringify(STATE_KEY)}) || 'null');
-      if (parsed) {
-        stored = {
-          clubName: parsed.clubName || parsed.hydratedFmSave?.clubName || null,
-          players: Array.isArray(parsed.players) ? parsed.players.length : 0,
-          matches: Array.isArray(parsed.matches) ? parsed.matches.length : 0,
-          staff: Array.isArray(parsed.staff) ? parsed.staff.length : 0,
-        };
-      }
-    } catch {}
-    return {
-      hydratedMarker: Number(${SEEDED_HYDRATED_EXPR}) || 0,
-      hasClubText: ${JSON.stringify(EXPECTED_CLUB)} && (mainText.includes(${JSON.stringify(EXPECTED_CLUB)}) || headerText.includes(${JSON.stringify(EXPECTED_CLUB)})),
-      stored,
-    };
-  })()`);
-}
-
-async function waitForDownload(downloadDir, { timeout = 30000 } = {}) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    const files = existsSync(downloadDir)
-      ? readdirSync(downloadDir).filter((file) => file.endsWith('.json'))
-      : [];
-    if (files.length > 0) {
-      const fullPath = join(downloadDir, files[0]);
-      if (statSync(fullPath).size > 512) return fullPath;
-    }
-    await sleep(300);
-  }
-  throw new Error(`No backup JSON download appeared in ${downloadDir}`);
 }
 
 async function waitForAnalystComposer(client, timeout = 20000) {
@@ -267,7 +167,7 @@ async function waitForAnalystComposer(client, timeout = 20000) {
           const button = document.querySelector('button[aria-label="Send message"]');
           return Boolean(box && button && !button.disabled);
         })()`,
-        { timeout, interval: 200, label: 'Analyst composer ready' },
+        { timeout, interval: 150, label: 'Analyst composer ready' },
       )
       .catch(() => false),
   );
@@ -292,7 +192,19 @@ async function sendAnalystPrompt(client, message, timeout = 20000) {
       .catch(() => false),
   );
   if (!typed) return false;
-  await sleep(150);
+  const valueCommitted = Boolean(
+    await client
+      .waitFor(
+        `(() => {
+          const box = document.querySelector('textarea[aria-label="Message your FM27 Tactical Analyst"]');
+          const button = document.querySelector('button[aria-label="Send message"]');
+          return Boolean(box && box.value === ${JSON.stringify(message)} && button && !button.disabled);
+        })()`,
+        { timeout: 5000, interval: 50, label: 'Analyst prompt value committed' },
+      )
+      .catch(() => false),
+  );
+  if (!valueCommitted) return false;
   return Boolean(
     await client
       .evaluate(
@@ -305,62 +217,6 @@ async function sendAnalystPrompt(client, message, timeout = 20000) {
       )
       .catch(() => false),
   );
-}
-
-async function openTransfersShortlistSubTab(client) {
-  const onTransfers = await clickTab(client.evaluate, sleep, 'Transfers');
-  if (!onTransfers) return false;
-  await sleep(300);
-  const switched = Boolean(
-    await client.evaluate(`(() => {
-      const tabs = [...document.querySelectorAll('main [role="tab"]')].filter(
-        (el) => el.getClientRects().length > 0,
-      );
-      const shortlistTab = tabs.find((el) => /^Shortlist/i.test((el.textContent || '').trim()));
-      if (!shortlistTab) return false;
-      shortlistTab.click();
-      return true;
-    })()`),
-  );
-  if (!switched) return false;
-  return Boolean(
-    await client
-      .waitFor(
-        `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)})`,
-        { timeout: 15000, interval: 250, label: `Shortlist target ${SEEDED_SHORTLIST_TARGET}` },
-      )
-      .catch(() => false),
-  );
-}
-
-async function readShortlistTargetPinState(client, targetName) {
-  return client.evaluate(`(() => {
-    const articles = [...document.querySelectorAll('main article')];
-    const card = articles.find((el) => (el.innerText || '').includes(${JSON.stringify(targetName)}));
-    let buttonText = '';
-    if (card) {
-      const btn = [...card.querySelectorAll('button')].find((b) =>
-        /★\\s*Pin(?:ned)?/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
-      );
-      buttonText = (btn?.textContent || '').replace(/\\s+/g, ' ').trim();
-    }
-    let storedNames = [];
-    try {
-      const raw = JSON.parse(localStorage.getItem(${JSON.stringify(TRACKED_TARGETS_KEY)}) || '[]');
-      if (Array.isArray(raw)) {
-        storedNames = raw
-          .map((item) => (item && typeof item.name === 'string' ? item.name : ''))
-          .filter(Boolean);
-      }
-    } catch {}
-    return {
-      foundCard: Boolean(card),
-      buttonText,
-      isPinnedInUi: /Pinned/i.test(buttonText),
-      isPinnedInStorage: storedNames.includes(${JSON.stringify(targetName)}),
-      storedCount: storedNames.length,
-    };
-  })()`);
 }
 
 async function checkHeadingHierarchy(client, axeSource, screenLabel, check) {
@@ -468,22 +324,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       downloadPath: downloadDir,
       eventsEnabled: true,
     });
-    await client.send('Network.setBypassServiceWorker', { bypass: true });
-    await client.send('Network.setCacheDisabled', { cacheDisabled: true });
-    await client.send('Emulation.setDeviceMetricsOverride', {
-      width: profile.viewport.width,
-      height: profile.viewport.height,
-      deviceScaleFactor: profile.deviceScaleFactor,
-      mobile: profile.mobile,
-    });
-    await client.send('Emulation.setEmulatedMedia', { features: profile.mediaFeatures });
-    await client.send('Emulation.setTouchEmulationEnabled', {
-      enabled: profile.touch,
-      maxTouchPoints: profile.touch ? 5 : 0,
-    });
-    if (profile.userAgent) {
-      await client.send('Emulation.setUserAgentOverride', { userAgent: profile.userAgent });
-    }
+    await applyProfileEmulation(client, profile);
 
     // 1. Onboarding empty state
     await resetBrowserState(client, args.url);
@@ -517,16 +358,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     }
 
     // 2. Seed deterministic campaign state and hydrate
-    await client.evaluate(
-      `localStorage.setItem(${JSON.stringify(STATE_KEY)}, ${JSON.stringify(seedJson)}); true;`,
-    );
-    await client.send('Page.reload', { ignoreCache: true });
-    await client.waitFor(SEEDED_HYDRATED_EXPR, {
-      timeout: 20000,
-      interval: 300,
-      label: 'seeded campaign hydration',
-    });
-    await sleep(600);
+    await seedAndReload(client, seedJson, 'seeded campaign hydration');
     const hydrated = await readHydratedSummary(client);
     const hydratedBoundary = await hasErrorBoundary(client);
     check(
@@ -550,27 +382,38 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
         window.dispatchEvent(ev);
         return ev.defaultPrevented;
       })()`);
-      await sleep(200);
       const desktopInstallMenu = await client.evaluate(`(() => {
         const trigger = document.querySelector('button[aria-label="More actions"]');
-        if (!trigger) return { hasTrigger: false, hasInstallItem: false };
+        if (!trigger) return { hasTrigger: false };
         trigger.click();
-        return { hasTrigger: true, hasInstallItem: false };
+        return { hasTrigger: true };
       })()`);
       let hasInstallMenuItem = false;
       if (desktopInstallMenu?.hasTrigger) {
-        await sleep(200);
         hasInstallMenuItem = Boolean(
-          await client.evaluate(`(() => {
-            const menu = document.getElementById('desktop-header-overflow-menu');
-            const items = menu ? [...menu.querySelectorAll('[role="menuitem"]')] : [];
-            const found = items.some((el) => /Install App/i.test(el.textContent || ''));
-            const trigger = document.querySelector('button[aria-label="More actions"]');
-            if (trigger) trigger.click();
-            return found;
-          })()`),
+          await client
+            .waitFor(
+              `(() => {
+                const menu = document.getElementById('desktop-header-overflow-menu');
+                if (!menu) return false;
+                const items = [...menu.querySelectorAll('[role="menuitem"]')];
+                return items.some((el) => /Install App/i.test(el.textContent || ''));
+              })()`,
+              { timeout: 6000, interval: 100, label: 'desktop Install App menuitem' },
+            )
+            .catch(() => false),
         );
-        await sleep(150);
+        await client.evaluate(`(() => {
+          const trigger = document.querySelector('button[aria-label="More actions"]');
+          if (trigger && document.getElementById('desktop-header-overflow-menu')) trigger.click();
+        })()`);
+        await client
+          .waitFor(`!document.getElementById('desktop-header-overflow-menu')`, {
+            timeout: 5000,
+            interval: 100,
+            label: 'desktop overflow menu closed',
+          })
+          .catch(() => false);
       }
       check(
         'desktop header overflow menu exposes Install App after beforeinstallprompt',
@@ -582,9 +425,9 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     // 3. Navigate all six top-level tabs
     const desktopInstallBannerLeaks = [];
     for (const tab of TABS) {
-      const opened = await clickTab(client.evaluate, sleep, tab.label);
+      const opened = await selectTabDeterministic(client, tab.label);
       if (!opened) {
-        check(`tab ${tab.label} opens and renders`, false, 'clickTab returned false');
+        check(`tab ${tab.label} opens and renders`, false, 'selectTabDeterministic returned false');
         continue;
       }
       const tabState = await client.evaluate(`(() => {
@@ -628,61 +471,95 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
 
     // 3b. Seeded sub-views heading-order & monotonic scale gate
     for (const urlSubView of [
-      { label: 'Hub — Finances', query: '?tab=sync&panel=finances' },
-      { label: 'Hub — Journey', query: '?tab=sync&panel=journey' },
-      { label: 'Tactics — Match Prep', query: '?tab=tactics&panel=prep' },
-      { label: 'Tactics — Set Pieces', query: '?tab=tactics&panel=setpieces' },
+      { label: 'Hub — Finances', query: '?tab=sync&panel=finances', expectedTab: 'sync' },
+      { label: 'Hub — Journey', query: '?tab=sync&panel=journey', expectedTab: 'sync' },
+      { label: 'Tactics — Match Prep', query: '?tab=tactics&panel=prep', expectedTab: 'tactics' },
+      {
+        label: 'Tactics — Set Pieces',
+        query: '?tab=tactics&panel=setpieces',
+        expectedTab: 'tactics',
+      },
     ]) {
       const targetUrl = new URL(urlSubView.query, args.url).toString();
-      await client.navigate(targetUrl, 1000);
+      await client.navigate(targetUrl, 0);
+      await client.waitFor(
+        `(() => {
+          const main = document.querySelector('main[data-active-tab]');
+          return (
+            main?.getAttribute('data-active-tab') === ${JSON.stringify(urlSubView.expectedTab)} &&
+            (main?.innerText || '').trim().length > 100
+          );
+        })()`,
+        { timeout: 15000, interval: 150, label: urlSubView.label },
+      );
       await checkHeadingHierarchy(client, axeSource, urlSubView.label, check);
     }
 
-    if (await clickTab(client.evaluate, sleep, 'Squad')) {
+    // Fail fast if Squad tab or any Squad sub-tab fails to switch
+    const openedSquadForSubTabs = await selectTabDeterministic(client, 'Squad');
+    if (!openedSquadForSubTabs) {
+      check(
+        'Squad sub-tabs switch and pass heading-order check',
+        false,
+        'could not open Squad tab',
+      );
+    } else {
       for (const subTab of ['Analytics', 'Compare', 'Training', 'Progress']) {
-        const switched = await client.evaluate(`(() => {
-          const btn = [...document.querySelectorAll('main [role="tab"]')].find(
-            (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === ${JSON.stringify(subTab)},
+        const switched = await selectSubTabDeterministic(
+          client,
+          `^${subTab}$`,
+          `Squad — ${subTab}`,
+        );
+        if (!switched) {
+          check(
+            `heading-order & monotonic scale on Squad — ${subTab}`,
+            false,
+            `Squad sub-tab "${subTab}" failed to switch`,
           );
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`);
-        if (switched) {
-          await sleep(450);
+        } else {
           await checkHeadingHierarchy(client, axeSource, `Squad — ${subTab}`, check);
         }
       }
-      // Return to Players sub-tab before step 4 clicks a player row
-      await client.evaluate(`(() => {
-        const btn = [...document.querySelectorAll('main [role="tab"]')].find(
-          (el) => el.getClientRects().length > 0 && (el.textContent || '').trim() === 'Players',
-        );
-        if (btn) btn.click();
-      })()`);
-      await sleep(300);
+      const returnedToPlayers = await selectSubTabDeterministic(
+        client,
+        '^Players$',
+        'Squad — Players',
+      );
+      if (!returnedToPlayers) {
+        check('Squad returns to Players sub-tab', false, 'Players sub-tab failed to switch');
+      }
     }
 
-    if (await clickTab(client.evaluate, sleep, 'Staff')) {
+    // Fail fast if Staff tab or any Staff sub-tab fails to switch
+    const openedStaffForSubTabs = await selectTabDeterministic(client, 'Staff');
+    if (!openedStaffForSubTabs) {
+      check(
+        'Staff sub-tabs switch and pass heading-order check',
+        false,
+        'could not open Staff tab',
+      );
+    } else {
       for (const subTab of [
         { label: 'Matrix', re: '^(Training & Dept Matrix|Matrix)$' },
         { label: 'Org Chart', re: '^Org Chart$' },
       ]) {
-        const switched = await client.evaluate(`(() => {
-          const re = new RegExp(${JSON.stringify(subTab.re)}, 'i');
-          const btn = [...document.querySelectorAll('main [role="tab"]')].find(
-            (el) => el.getClientRects().length > 0 && re.test((el.textContent || '').trim()),
+        const switched = await selectSubTabDeterministic(
+          client,
+          subTab.re,
+          `Staff — ${subTab.label}`,
+        );
+        if (!switched) {
+          check(
+            `heading-order & monotonic scale on Staff — ${subTab.label}`,
+            false,
+            `Staff sub-tab "${subTab.label}" failed to switch`,
           );
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`);
-        if (switched) {
-          await sleep(450);
+        } else {
           await checkHeadingHierarchy(client, axeSource, `Staff — ${subTab.label}`, check);
         }
       }
     }
+
     if (profile.name === 'desktop') {
       check(
         'desktop profile hides floating PWA install banner across populated tabs after beforeinstallprompt',
@@ -693,13 +570,21 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       );
     }
 
-    // 4. Interactive modal flow: open PlayerDetailModal on Squad and close with Escape
-    const onSquad = await clickTab(client.evaluate, sleep, 'Squad');
+    // 4. Interactive modal flow: open PlayerDetailModal on Squad and require Escape to close
+    const onSquad = await selectTabDeterministic(client, 'Squad');
     let modalOpened = false;
-    let modalClosed = false;
+    let modalClosedByEscape = false;
     let modalDetail = '';
     if (onSquad) {
-      await sleep(400);
+      await client
+        .waitFor(
+          `(() => {
+            const scope = document.querySelector('main') || document;
+            return /David Raya|William Saliba|Bukayo Saka/i.test(scope.innerText || '');
+          })()`,
+          { timeout: 10000, interval: 150, label: 'Squad player rows ready' },
+        )
+        .catch(() => false);
       const clickedPlayer = await client.evaluate(`(() => {
         const scope = document.querySelector('main') || document;
         const buttons = [...scope.querySelectorAll('button')].filter((b) => b.getClientRects().length > 0);
@@ -724,7 +609,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
                 const dialog = document.querySelector('[role="dialog"]');
                 return Boolean(dialog && /David Raya|William Saliba|Bukayo Saka/i.test(dialog.innerText || ''));
               })()`,
-              { timeout: 10000, interval: 200, label: 'PlayerDetailModal dialog' },
+              { timeout: 10000, interval: 150, label: 'PlayerDetailModal dialog' },
             )
             .catch(() => false),
         );
@@ -743,19 +628,48 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
             { label: 'Engine & Charts', re: '^(Engine & Charts|Charts)$' },
             { label: 'Stats & Contract', re: '^(Stats & Contract|Contract)$' },
           ]) {
-            const tabSwitched = await client.evaluate(`(() => {
-              const dialog = document.querySelector('[role="dialog"]');
-              if (!dialog) return false;
-              const re = new RegExp(${JSON.stringify(modalTab.re)}, 'i');
-              const btn = [...dialog.querySelectorAll('button[role="tab"], button')].find((b) =>
-                re.test((b.innerText || b.textContent || '').trim()),
+            const tabClicked = Boolean(
+              await client.evaluate(`(() => {
+                const dialog = document.querySelector('[role="dialog"]');
+                if (!dialog) return false;
+                const re = new RegExp(${JSON.stringify(modalTab.re)}, 'i');
+                const btn = [...dialog.querySelectorAll('button[role="tab"], button')].find((b) =>
+                  re.test((b.innerText || b.textContent || '').trim()),
+                );
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`),
+            );
+            const tabSwitched =
+              tabClicked &&
+              Boolean(
+                await client
+                  .waitFor(
+                    `(() => {
+                      const dialog = document.querySelector('[role="dialog"]');
+                      if (!dialog) return false;
+                      const re = new RegExp(${JSON.stringify(modalTab.re)}, 'i');
+                      const btn = [...dialog.querySelectorAll('button[role="tab"]')].find((b) =>
+                        re.test((b.innerText || b.textContent || '').trim()),
+                      );
+                      return btn ? btn.getAttribute('aria-selected') === 'true' : true;
+                    })()`,
+                    {
+                      timeout: 8000,
+                      interval: 100,
+                      label: `PlayerDetailModal tab ${modalTab.label}`,
+                    },
+                  )
+                  .catch(() => false),
               );
-              if (!btn) return false;
-              btn.click();
-              return true;
-            })()`);
-            if (tabSwitched) {
-              await sleep(450);
+            if (!tabSwitched) {
+              check(
+                `heading-order & monotonic scale on PlayerDetailModal (${modalTab.label})`,
+                false,
+                `PlayerDetailModal tab "${modalTab.label}" failed to switch`,
+              );
+            } else {
               await checkHeadingHierarchy(
                 client,
                 axeSource,
@@ -764,21 +678,18 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
               );
             }
           }
+
+          // Strict Escape dismissal (no silent Close button fallback)
           await client.pressEscape();
-          await sleep(350);
-          modalClosed = Boolean(
-            await client.evaluate(`!document.querySelector('[role="dialog"]')`),
+          modalClosedByEscape = Boolean(
+            await client
+              .waitFor(`!document.querySelector('[role="dialog"]')`, {
+                timeout: 6000,
+                interval: 100,
+                label: 'PlayerDetailModal closed via Escape',
+              })
+              .catch(() => false),
           );
-          if (!modalClosed) {
-            await client.evaluate(`(() => {
-              const closeBtn = document.querySelector('[role="dialog"] button[aria-label*="Close"], [role="dialog"] button[aria-label*="close"]');
-              if (closeBtn) closeBtn.click();
-            })()`);
-            await sleep(300);
-            modalClosed = Boolean(
-              await client.evaluate(`!document.querySelector('[role="dialog"]')`),
-            );
-          }
         }
         modalDetail = clickedPlayer;
       } else {
@@ -788,141 +699,15 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       modalDetail = 'could not return to Squad tab';
     }
     check(
-      'PlayerDetailModal opens and closes cleanly',
-      modalOpened && modalClosed,
-      `${modalDetail} (opened=${modalOpened}, closed=${modalClosed})`,
+      'PlayerDetailModal opens and closes cleanly via Escape',
+      modalOpened && modalClosedByEscape,
+      `${modalDetail} (opened=${modalOpened}, closedByEscape=${modalClosedByEscape})`,
     );
 
-    // 5. Backup export, wipe, restore, and reload persistence
-    await clickTab(client.evaluate, sleep, 'Hub');
-    const exportMode = await client.evaluate(`(() => {
-      const direct = [...document.querySelectorAll('button')].find(
-        (b) => b.getClientRects().length > 0 && (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'),
-      );
-      if (direct) {
-        direct.click();
-        return 'direct';
-      }
-      const moreActions = document.querySelector('button[aria-label="More actions"]');
-      if (moreActions && moreActions.getClientRects().length > 0) {
-        moreActions.click();
-        return 'opened-desktop-menu';
-      }
-      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
-      if (menuBtn && menuBtn.getClientRects().length > 0) {
-        menuBtn.click();
-        return 'opened-sheet';
-      }
-      return '';
-    })()`);
-    let exported = exportMode === 'direct';
-    if (exportMode === 'opened-desktop-menu') {
-      await sleep(250);
-      exported = Boolean(
-        await client.evaluate(`(() => {
-          const menu = document.getElementById('desktop-header-overflow-menu');
-          if (!menu) return false;
-          const btn = [...menu.querySelectorAll('button')].find(
-            (b) => (b.getAttribute('aria-label') || '').includes('Export campaign snapshot') || /Backup/i.test(b.textContent || ''),
-          );
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`),
-      );
-    } else if (exportMode === 'opened-sheet') {
-      await sleep(400);
-      exported = Boolean(
-        await client.evaluate(`(() => {
-          const sheet = document.getElementById('mobile-more-sheet');
-          if (!sheet) return false;
-          const btn = [...sheet.querySelectorAll('button')].find((b) => /Export JSON Backup|Backup/i.test(b.textContent || ''));
-          if (!btn) return false;
-          btn.click();
-          return true;
-        })()`),
-      );
-    }
-    let backupPath = null;
-    let backupValid = false;
-    if (exported) {
-      try {
-        backupPath = await waitForDownload(downloadDir);
-        const parsed = JSON.parse(readFileSync(backupPath, 'utf8'));
-        const playerCount = Array.isArray(parsed?.players) ? parsed.players.length : 0;
-        backupValid = playerCount === EXPECTED_PLAYERS;
-        check(
-          'campaign backup exports valid JSON snapshot',
-          backupValid,
-          `${basename(backupPath)} · ${playerCount} players`,
-        );
-      } catch (error) {
-        check('campaign backup exports valid JSON snapshot', false, error.message);
-      }
-    } else {
-      check('campaign backup exports valid JSON snapshot', false, 'Backup control not found');
-    }
-
-    if (backupPath && backupValid) {
-      await resetBrowserState(client, args.url);
-      const cleared = await client.evaluate(`!Boolean(${SAVE_HYDRATED_MARKER_EXPR})`);
-      check('wiping storage returns to empty onboarding state', cleared);
-
-      await client.setFileInput('input[accept=".json"]', backupPath);
-      const restored = await client
-        .waitFor(
-          `Boolean(${SEEDED_HYDRATED_EXPR}) && /Restored campaign snapshot/i.test(document.body.innerText || '')`,
-          { timeout: 20000, interval: 300, label: 'backup restore hydration' },
-        )
-        .catch(() => false);
-      await sleep(500);
-      const afterRestore = await readHydratedSummary(client);
-      const restoreBoundary = await hasErrorBoundary(client);
-      check(
-        'restoring backup rehydrates campaign state',
-        Boolean(
-          restored &&
-          afterRestore.stored?.players === EXPECTED_PLAYERS &&
-          afterRestore.stored?.clubName === EXPECTED_CLUB &&
-          !restoreBoundary,
-        ),
-        `${afterRestore.stored?.clubName || 'none'} · ${afterRestore.stored?.players || 0} players`,
-      );
-
-      // Wait briefly for debounced persistence, then reload
-      await sleep(800);
-      await client.send('Page.reload', { ignoreCache: true });
-      await client.waitFor(SEEDED_HYDRATED_EXPR, {
-        timeout: 20000,
-        interval: 300,
-        label: 'post-reload persistence',
-      });
-      await sleep(500);
-      const afterReload = await readHydratedSummary(client);
-      const reloadBoundary = await hasErrorBoundary(client);
-      check(
-        'restored campaign persists across full page reload',
-        Boolean(
-          afterReload.hydratedMarker > 0 &&
-          afterReload.stored?.players === EXPECTED_PLAYERS &&
-          afterReload.stored?.clubName === EXPECTED_CLUB &&
-          !reloadBoundary,
-        ),
-        `${afterReload.stored?.clubName || 'none'} · ${afterReload.stored?.players || 0} players`,
-      );
-    } else {
-      check('wiping storage returns to empty onboarding state', false, 'skipped — no backup file');
-      check('restoring backup rehydrates campaign state', false, 'skipped — no backup file');
-      check(
-        'restored campaign persists across full page reload',
-        false,
-        'skipped — no backup file',
-      );
-    }
-
-    // 6. State-mutating flows: Analyst chat stubbed reply + Shortlist target tracking
+    // 5. State-mutating flows (executed BEFORE backup export/restore):
+    //    Analyst chat stubbed reply + Shortlist target tracking
     const analystStubMarker = `SEEDED-STUB-ANALYST-${profile.name.toUpperCase()}`;
-    const onHubForChat = await clickTab(client.evaluate, sleep, 'Hub');
+    const onHubForChat = await selectTabDeterministic(client, 'Hub');
     let chatStubOk = false;
     let chatStubDetail = '';
     if (onHubForChat) {
@@ -949,7 +734,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
             await client
               .waitFor(
                 `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(analystStubMarker)})`,
-                { timeout: 15000, interval: 250, label: 'stubbed Analyst reply' },
+                { timeout: 15000, interval: 150, label: 'stubbed Analyst reply' },
               )
               .catch(() => false),
           );
@@ -975,20 +760,24 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
     let chatPersistedOk = false;
     let chatPersistedDetail = '';
     if (chatStubOk) {
-      await sleep(400);
+      await client
+        .waitFor(
+          `(localStorage.getItem(${JSON.stringify(CHAT_STORAGE_KEY)}) || '').includes(${JSON.stringify(analystStubMarker)})`,
+          { timeout: 8000, interval: 100, label: 'Analyst chat localStorage flush before reload' },
+        )
+        .catch(() => false);
       await client.send('Page.reload', { ignoreCache: true });
       await client.waitFor(SEEDED_HYDRATED_EXPR, {
         timeout: 20000,
-        interval: 300,
+        interval: 200,
         label: 'post-chat reload hydration',
       });
-      await sleep(400);
-      await clickTab(client.evaluate, sleep, 'Hub');
+      await selectTabDeterministic(client, 'Hub');
       const persistedInUi = Boolean(
         await client
           .waitFor(
             `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(analystStubMarker)})`,
-            { timeout: 15000, interval: 250, label: 'persisted Analyst transcript after reload' },
+            { timeout: 15000, interval: 150, label: 'persisted Analyst transcript after reload' },
           )
           .catch(() => false),
       );
@@ -1035,12 +824,19 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
           .waitFor(
             `(() => {
               const raw = localStorage.getItem(${JSON.stringify(TRACKED_TARGETS_KEY)}) || '';
-              return raw.includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)});
+              if (!raw.includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)})) return false;
+              const articles = [...document.querySelectorAll('main article')];
+              const card = articles.find((el) =>
+                (el.innerText || '').includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)}),
+              );
+              if (!card) return false;
+              return [...card.querySelectorAll('button')].some((b) =>
+                /Pinned/i.test((b.textContent || '').replace(/\\s+/g, ' ').trim()),
+              );
             })()`,
-            { timeout: 10000, interval: 200, label: 'tracked target localStorage persistence' },
+            { timeout: 10000, interval: 150, label: 'tracked target UI and storage persistence' },
           )
           .catch(() => false);
-        await sleep(300);
         const pinState = await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET);
         const shortlistBoundary = await hasErrorBoundary(client);
         shortlistPinOk = Boolean(
@@ -1067,10 +863,9 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       await client.send('Page.reload', { ignoreCache: true });
       await client.waitFor(SEEDED_HYDRATED_EXPR, {
         timeout: 20000,
-        interval: 300,
+        interval: 200,
         label: 'post-shortlist reload hydration',
       });
-      await sleep(400);
       const reopenedShortlist = await openTransfersShortlistSubTab(client);
       const reloadedPinState = reopenedShortlist
         ? await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET)
@@ -1094,22 +889,216 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       shortlistReloadDetail,
     );
 
-    // 7. Error-recovery flows: corrupt backup JSON, Analyst 500 + network failure + recovery,
-    //    and corrupt localStorage boot recovery
+    // 6. Post-mutation backup export, wipe, restore, and reload persistence
+    await selectTabDeterministic(client, 'Hub');
+    const exportMode = await client.evaluate(`(() => {
+      const direct = [...document.querySelectorAll('button')].find(
+        (b) => b.getClientRects().length > 0 && (b.getAttribute('aria-label') || '').includes('Export campaign snapshot'),
+      );
+      if (direct) {
+        direct.click();
+        return 'direct';
+      }
+      const moreActions = document.querySelector('button[aria-label="More actions"]');
+      if (moreActions && moreActions.getClientRects().length > 0) {
+        moreActions.click();
+        return 'opened-desktop-menu';
+      }
+      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      if (menuBtn && menuBtn.getClientRects().length > 0) {
+        menuBtn.click();
+        return 'opened-sheet';
+      }
+      return '';
+    })()`);
+    let exported = exportMode === 'direct';
+    if (exportMode === 'opened-desktop-menu') {
+      const menuReady = Boolean(
+        await client
+          .waitFor(`Boolean(document.getElementById('desktop-header-overflow-menu'))`, {
+            timeout: 8000,
+            interval: 100,
+            label: 'desktop overflow menu for backup export',
+          })
+          .catch(() => false),
+      );
+      exported =
+        menuReady &&
+        Boolean(
+          await client.evaluate(`(() => {
+            const menu = document.getElementById('desktop-header-overflow-menu');
+            if (!menu) return false;
+            const btn = [...menu.querySelectorAll('button')].find(
+              (b) => (b.getAttribute('aria-label') || '').includes('Export campaign snapshot') || /Backup/i.test(b.textContent || ''),
+            );
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        );
+    } else if (exportMode === 'opened-sheet') {
+      const sheetReady = Boolean(
+        await client
+          .waitFor(`Boolean(document.getElementById('mobile-more-sheet'))`, {
+            timeout: 8000,
+            interval: 100,
+            label: 'mobile More sheet for backup export',
+          })
+          .catch(() => false),
+      );
+      exported =
+        sheetReady &&
+        Boolean(
+          await client.evaluate(`(() => {
+            const sheet = document.getElementById('mobile-more-sheet');
+            if (!sheet) return false;
+            const btn = [...sheet.querySelectorAll('button')].find((b) => /Export JSON Backup|Backup/i.test(b.textContent || ''));
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        );
+    }
+    let backupPath = null;
+    let backupValid = false;
+    if (exported) {
+      try {
+        backupPath = await waitForDownload(downloadDir, {
+          timeout: 30000,
+          extension: '.json',
+          minBytes: 512,
+        });
+        const parsed = JSON.parse(readFileSync(backupPath, 'utf8'));
+        const playerCount = Array.isArray(parsed?.players) ? parsed.players.length : 0;
+        backupValid = playerCount === EXPECTED_PLAYERS;
+        check(
+          'post-mutation campaign backup exports valid JSON snapshot',
+          backupValid,
+          `${basename(backupPath)} · ${playerCount} players`,
+        );
+      } catch (error) {
+        check('post-mutation campaign backup exports valid JSON snapshot', false, error.message);
+      }
+    } else {
+      check(
+        'post-mutation campaign backup exports valid JSON snapshot',
+        false,
+        'Backup control not found',
+      );
+    }
+
+    if (backupPath && backupValid) {
+      await resetBrowserState(client, args.url);
+      const cleared = await client.evaluate(`!Boolean(${SAVE_HYDRATED_MARKER_EXPR})`);
+      check('wiping storage returns to empty onboarding state', cleared);
+
+      await client.setFileInput('input[accept=".json"]', backupPath);
+      const restored = await client
+        .waitFor(
+          `(() => {
+            const hasState = Boolean(${SEEDED_HYDRATED_EXPR});
+            const hasToast = /Restored campaign snapshot/i.test(document.body.innerText || '');
+            const hasChat = (localStorage.getItem(${JSON.stringify(CHAT_STORAGE_KEY)}) || '').includes(${JSON.stringify(analystStubMarker)});
+            const hasTarget = (localStorage.getItem(${JSON.stringify(TRACKED_TARGETS_KEY)}) || '').includes(${JSON.stringify(SEEDED_SHORTLIST_TARGET)});
+            return hasState && hasToast && hasChat && hasTarget;
+          })()`,
+          { timeout: 20000, interval: 200, label: 'post-mutation backup restore hydration' },
+        )
+        .catch(() => false);
+      const afterRestore = await readHydratedSummary(client);
+      const restoreBoundary = await hasErrorBoundary(client);
+      check(
+        'restoring backup rehydrates campaign state, Analyst transcript, and pinned target',
+        Boolean(
+          restored &&
+          afterRestore.stored?.players === EXPECTED_PLAYERS &&
+          afterRestore.stored?.clubName === EXPECTED_CLUB &&
+          !restoreBoundary,
+        ),
+        `${afterRestore.stored?.clubName || 'none'} · ${afterRestore.stored?.players || 0} players · mutationsRestored=${Boolean(restored)}`,
+      );
+
+      // Wait for primary state key to be persisted before full reload
+      await client
+        .waitFor(
+          `(() => {
+            try {
+              const parsed = JSON.parse(localStorage.getItem(${JSON.stringify(STATE_KEY)}) || 'null');
+              return parsed?.clubName === ${JSON.stringify(EXPECTED_CLUB)} && parsed?.players?.length === ${EXPECTED_PLAYERS};
+            } catch {
+              return false;
+            }
+          })()`,
+          { timeout: 10000, interval: 150, label: 'persisted state flush before reload' },
+        )
+        .catch(() => false);
+
+      await client.send('Page.reload', { ignoreCache: true });
+      await client.waitFor(SEEDED_HYDRATED_EXPR, {
+        timeout: 20000,
+        interval: 200,
+        label: 'post-restore reload hydration',
+      });
+      await selectTabDeterministic(client, 'Hub');
+      const restoredChatInUi = Boolean(
+        await client
+          .waitFor(
+            `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(analystStubMarker)})`,
+            {
+              timeout: 15000,
+              interval: 150,
+              label: 'restored Analyst transcript in UI after reload',
+            },
+          )
+          .catch(() => false),
+      );
+      const reopenedShortlistAfterRestore = await openTransfersShortlistSubTab(client);
+      const restoredPinAfterReload = reopenedShortlistAfterRestore
+        ? await readShortlistTargetPinState(client, SEEDED_SHORTLIST_TARGET)
+        : null;
+      const afterReload = await readHydratedSummary(client);
+      const reloadBoundary = await hasErrorBoundary(client);
+      check(
+        'restored campaign, Analyst reply, and pinned Benjamin Sesko persist across full page reload',
+        Boolean(
+          afterReload.hydratedMarker > 0 &&
+          afterReload.stored?.players === EXPECTED_PLAYERS &&
+          afterReload.stored?.clubName === EXPECTED_CLUB &&
+          restoredChatInUi &&
+          restoredPinAfterReload?.isPinnedInUi &&
+          restoredPinAfterReload?.isPinnedInStorage &&
+          !reloadBoundary,
+        ),
+        `${afterReload.stored?.clubName || 'none'} · ${afterReload.stored?.players || 0} players · chatUi=${restoredChatInUi} · pinnedUi=${Boolean(restoredPinAfterReload?.isPinnedInUi)}`,
+      );
+    } else {
+      check('wiping storage returns to empty onboarding state', false, 'skipped — no backup file');
+      check(
+        'restoring backup rehydrates campaign state, Analyst transcript, and pinned target',
+        false,
+        'skipped — no backup file',
+      );
+      check(
+        'restored campaign, Analyst reply, and pinned Benjamin Sesko persist across full page reload',
+        false,
+        'skipped — no backup file',
+      );
+    }
+
+    // 7. Error-recovery flows: corrupt backup JSON, Analyst 500 + scoped network failure + recovery
     const corruptBackupPath = join(downloadDir, 'corrupt-backup.json');
     writeFileSync(corruptBackupPath, '{not valid json', 'utf8');
-    await clickTab(client.evaluate, sleep, 'Hub');
+    await selectTabDeterministic(client, 'Hub');
     await client.setFileInput('input[accept=".json"]', corruptBackupPath);
     const corruptBackupErrorShown = Boolean(
       await client
         .waitFor(`/not valid JSON/i.test(document.body?.innerText || '')`, {
           timeout: 10000,
-          interval: 200,
+          interval: 150,
           label: 'corrupt backup validation message',
         })
         .catch(() => false),
     );
-    await sleep(300);
     const afterCorruptBackup = await readHydratedSummary(client);
     const corruptBackupBoundary = await hasErrorBoundary(client);
     check(
@@ -1138,10 +1127,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
           json: { error: 'Injected E2E HTTP 500 failure' },
         },
         async (stub) => {
-          const sent = await sendAnalystPrompt(
-            client,
-            `Seeded E2E HTTP 500 (${profile.name}): summarize match prep risks.`,
-          );
+          const prompt500 = `Seeded E2E HTTP 500 (${profile.name}): summarize match prep risks.`;
+          const sent = await sendAnalystPrompt(client, prompt500);
           if (!sent) {
             analyst500Detail = 'Analyst composer was not ready';
             return;
@@ -1150,10 +1137,21 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
             await client
               .waitFor(
                 `(() => {
-                    const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-                    return /Answered locally|unavailable right now|could not complete/i.test(text);
-                  })()`,
-                { timeout: 20000, interval: 250, label: 'Analyst HTTP 500 fallback notice' },
+                  const feed = document.querySelector('[role="log"][aria-label="Tactical Analyst conversation"]');
+                  if (!feed) return false;
+                  const turns = [...feed.children];
+                  const promptIdx = turns.findLastIndex((el) =>
+                    (el.innerText || '').includes(${JSON.stringify(prompt500)}),
+                  );
+                  if (promptIdx === -1) return false;
+                  const newText = turns
+                    .slice(promptIdx + 1)
+                    .map((el) => el.innerText || '')
+                    .join(' ')
+                    .replace(/\\s+/g, ' ');
+                  return /Answered locally|unavailable right now|could not complete/i.test(newText);
+                })()`,
+                { timeout: 20000, interval: 150, label: 'Analyst HTTP 500 fallback notice' },
               )
               .catch(() => false),
           );
@@ -1178,7 +1176,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       analyst500Detail,
     );
 
-    // 7c. Analyst API failed network request -> graceful fallback
+    // 7c. Analyst API failed network request -> graceful fallback (strictly scoped to new turns after Step 7c prompt)
     let analystNetFailOk = false;
     let analystNetFailDetail = '';
     await withExpectedErrors(client, { http: /tactical-chat/ }, async () => {
@@ -1189,10 +1187,8 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
           failReason: 'Failed',
         },
         async (stub) => {
-          const sent = await sendAnalystPrompt(
-            client,
-            `Seeded E2E network failure (${profile.name}): highlight set-piece threats.`,
-          );
+          const promptNetFail = `Seeded E2E network failure (${profile.name}): highlight set-piece threats.`;
+          const sent = await sendAnalystPrompt(client, promptNetFail);
           if (!sent) {
             analystNetFailDetail = 'Analyst composer was not ready';
             return;
@@ -1201,10 +1197,26 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
             await client
               .waitFor(
                 `(() => {
-                  const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
-                  return /Could not reach Live AI Analyst|Answered locally|offline/i.test(text);
+                  const feed = document.querySelector('[role="log"][aria-label="Tactical Analyst conversation"]');
+                  if (!feed) return false;
+                  const turns = [...feed.children];
+                  const promptIdx = turns.findLastIndex((el) =>
+                    (el.innerText || '').includes(${JSON.stringify(promptNetFail)}),
+                  );
+                  if (promptIdx === -1) return false;
+                  const newTurns = turns.slice(promptIdx + 1);
+                  if (newTurns.length === 0) return false;
+                  const newText = newTurns
+                    .map((el) => el.innerText || '')
+                    .join(' ')
+                    .replace(/\\s+/g, ' ');
+                  return /Could not reach Live AI Analyst|Answered locally|offline|unavailable right now/i.test(newText);
                 })()`,
-                { timeout: 20000, interval: 250, label: 'Analyst network failure fallback notice' },
+                {
+                  timeout: 20000,
+                  interval: 150,
+                  label: 'new Analyst turn after Step 7c network failure',
+                },
               )
               .catch(() => false),
           );
@@ -1252,7 +1264,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
           await client
             .waitFor(
               `(document.querySelector('main')?.innerText || '').includes(${JSON.stringify(recoveryMarker)})`,
-              { timeout: 15000, interval: 250, label: 'Analyst follow-up recovery reply' },
+              { timeout: 15000, interval: 150, label: 'Analyst follow-up recovery reply' },
             )
             .catch(() => false),
         );
@@ -1272,18 +1284,34 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
       analystRecoveryDetail,
     );
 
-    // 7e. Corrupt localStorage state boots cleanly to empty onboarding
+    // 8. Modular R420-R473 workflow scenarios
+    const scenarioCtx = { client, profile, args, seedJson, check };
+    await runMultiTabClearSyncScenario(scenarioCtx);
+    await runDemoModeRehydrationScenario(scenarioCtx);
+    await runSaveChronicleScenario(scenarioCtx);
+    await runMarketScanAndFindSimilarScenario(scenarioCtx);
+    await runSetPieceImportAuditScenario(scenarioCtx);
+    await runShareLinkViewScenario(scenarioCtx);
+
+    // 9. Corrupt localStorage state boots cleanly to empty onboarding
     await resetBrowserState(client, args.url);
     await client.evaluate(
       `localStorage.setItem(${JSON.stringify(STATE_KEY)}, '{corrupt-seeded-e2e-json'); true;`,
     );
     await client.send('Page.reload', { ignoreCache: true });
-    await client.waitFor(`Boolean(document.querySelector('main[data-active-tab]'))`, {
-      timeout: 20000,
-      interval: 250,
-      label: 'app shell after corrupt localStorage reload',
-    });
-    await sleep(600);
+    await client.waitFor(
+      `(() => {
+        const main = document.querySelector('main[data-active-tab]');
+        if (!main) return false;
+        const text = (main.innerText || '').replace(/\\s+/g, ' ');
+        return !Boolean(${SAVE_HYDRATED_MARKER_EXPR}) && /Start with your save file|\\.fm|Import|Squad View/i.test(text);
+      })()`,
+      {
+        timeout: 20000,
+        interval: 200,
+        label: 'onboarding empty state after corrupt localStorage reload',
+      },
+    );
     const corruptBoot = await client.evaluate(`(() => {
       const text = (document.querySelector('main')?.innerText || '').replace(/\\s+/g, ' ');
       return {
@@ -1306,7 +1334,7 @@ async function runProfile(client, profile, args, seedJson, bundleName, axeSource
         : `shell=${Boolean(corruptBoot?.hasShell)}, hydrated=${Boolean(corruptBoot?.alreadyHydrated)}`,
     );
 
-    // 8. Zero console/runtime errors and zero HTTP >= 400 errors
+    // 10. Zero console/runtime errors and zero HTTP >= 400 errors
     const newConsoleErrors = client.consoleErrors.slice(consoleBaseline);
     const newHttpErrors = client.httpErrors.slice(httpBaseline);
     check(
