@@ -807,6 +807,42 @@ def _locate_contract_tail_end_date(
     return None
 
 
+MARKET_COHORT_EXPIRING = "expiring"
+MARKET_COHORT_RELEASE_CLAUSE = "release_clause"
+MARKET_COHORT_SURPLUS_POOL = "surplus_pool"
+MARKET_COHORT_ORDER: tuple[str, str, str] = (
+    MARKET_COHORT_EXPIRING,
+    MARKET_COHORT_RELEASE_CLAUSE,
+    MARKET_COHORT_SURPLUS_POOL,
+)
+
+_SURPLUS_PLAYING_TIME_TOKENS: tuple[str, ...] = (
+    "surplus",
+    "fringe",
+    "emergency",
+    "not needed",
+    "reserve",
+    "backup",
+    "squad player",
+    "breakthrough",
+    "impact sub",
+    "youngster",
+    "future prospect",
+)
+
+
+def _wage_affordability_tier(wage_pw: int, club_wage_cap_pw: int, *, is_free_agent: bool = False) -> int:
+    if is_free_agent or wage_pw <= 0:
+        return 0
+    if club_wage_cap_pw > 0:
+        if wage_pw <= club_wage_cap_pw:
+            return 0
+        if wage_pw <= int(club_wage_cap_pw * 1.35):
+            return 1
+        return 2
+    return 0
+
+
 def _market_candidate_priority_key(
     is_free_agent: bool,
     months_left: int,
@@ -815,18 +851,9 @@ def _market_candidate_priority_key(
 ) -> tuple[int, int, int, int]:
     """Rank expiring-contract & free-agent candidates by club-relative wage affordability
     and expiry urgency (lower tuple = higher priority)."""
-    if is_free_agent or wage_pw <= 0:
-        affordability_tier = 0
-    elif club_wage_cap_pw > 0:
-        if wage_pw <= club_wage_cap_pw:
-            affordability_tier = 0
-        elif wage_pw <= int(club_wage_cap_pw * 1.35):
-            affordability_tier = 1
-        else:
-            affordability_tier = 2
-    else:
-        affordability_tier = 0
-
+    affordability_tier = _wage_affordability_tier(
+        wage_pw, club_wage_cap_pw, is_free_agent=is_free_agent
+    )
     if is_free_agent:
         urgency_tier = 0
     elif months_left <= 6:
@@ -835,6 +862,240 @@ def _market_candidate_priority_key(
         urgency_tier = 2
 
     return (affordability_tier, urgency_tier, max(0, months_left), max(0, wage_pw))
+
+
+def _extract_min_release_clause(target_dict: dict[str, Any]) -> int | None:
+    """Return the lowest positive release clause amount from a sanitized target dict, if any."""
+    details = target_dict.get("contractDetails")
+    if not isinstance(details, dict):
+        return None
+    clauses = details.get("releaseClauses")
+    if not isinstance(clauses, list):
+        return None
+    best: int | None = None
+    for clause in clauses:
+        if not isinstance(clause, dict):
+            continue
+        amt = _to_int(clause.get("amount"), None)
+        if amt is not None and amt > 0 and (best is None or amt < best):
+            best = amt
+    return best
+
+
+def _is_surplus_or_league_pool_player(
+    player_obj: Any,
+    target_dict: dict[str, Any],
+    *,
+    club_wage_cap_pw: int = 0,
+    reserve_team_ids: set[int] | None = None,
+    bigger_club_uids: set[int] | None = None,
+    league_pool_club_uids: set[int] | None = None,
+) -> bool:
+    """Return True when a contracted external player qualifies for the Surplus / League Pool cohort."""
+    for flag_name in (
+        "transfer_listed",
+        "is_transfer_listed",
+        "loan_listed",
+        "is_loan_listed",
+        "is_reserve",
+        "is_surplus",
+        "in_league_pool",
+    ):
+        if bool(getattr(player_obj, flag_name, False)):
+            return True
+
+    raw_status = getattr(player_obj, "transfer_status", None)
+    if raw_status is not None:
+        status_txt = str(raw_status).lower()
+        if any(tok in status_txt for tok in ("listed", "surplus", "loan", "available")):
+            return True
+
+    details = target_dict.get("contractDetails")
+    playing_time_parts: list[str] = []
+    if isinstance(details, dict) and details.get("agreedPlayingTime"):
+        playing_time_parts.append(str(details["agreedPlayingTime"]).lower())
+    contract_obj = getattr(player_obj, "contract", None)
+    for raw_pt in (
+        getattr(contract_obj, "squad_status", None) if contract_obj is not None else None,
+        getattr(contract_obj, "playing_time", None) if contract_obj is not None else None,
+        getattr(player_obj, "squad_status", None),
+    ):
+        if raw_pt is not None:
+            playing_time_parts.append(str(raw_pt).lower())
+    if any(
+        tok in pt_text
+        for pt_text in playing_time_parts
+        for tok in _SURPLUS_PLAYING_TIME_TOKENS
+    ):
+        return True
+
+    p_team_id = _to_int(getattr(player_obj, "team_id", None), None)
+    if reserve_team_ids and p_team_id is not None and p_team_id in reserve_team_ids:
+        return True
+
+    p_club_uid = _to_int(getattr(player_obj, "club_uid", None), None)
+    wage_pw = _to_int(target_dict.get("currentWagePw"), 0) or 0
+    within_wage_reach = club_wage_cap_pw <= 0 or wage_pw <= int(club_wage_cap_pw * 1.35)
+    if within_wage_reach and p_club_uid is not None:
+        if league_pool_club_uids and p_club_uid in league_pool_club_uids:
+            return True
+        if bigger_club_uids and p_club_uid in bigger_club_uids:
+            return True
+    return False
+
+
+def classify_market_scan_cohort(
+    player_obj: Any,
+    target_dict: dict[str, Any],
+    *,
+    club_wage_cap_pw: int = 0,
+    reserve_team_ids: set[int] | None = None,
+    bigger_club_uids: set[int] | None = None,
+    league_pool_club_uids: set[int] | None = None,
+) -> str | None:
+    """Classify a decoded external target into one of the three bounded market cohorts."""
+    is_fa = bool(target_dict.get("isFreeAgent"))
+    exp_m = _to_int(target_dict.get("contractExpiryMonths"), 0) or 0
+    if is_fa or (0 < exp_m <= 12):
+        return MARKET_COHORT_EXPIRING
+
+    if _extract_min_release_clause(target_dict) is not None:
+        return MARKET_COHORT_RELEASE_CLAUSE
+
+    if _is_surplus_or_league_pool_player(
+        player_obj,
+        target_dict,
+        club_wage_cap_pw=club_wage_cap_pw,
+        reserve_team_ids=reserve_team_ids,
+        bigger_club_uids=bigger_club_uids,
+        league_pool_club_uids=league_pool_club_uids,
+    ):
+        return MARKET_COHORT_SURPLUS_POOL
+
+    return None
+
+
+def market_cohort_sort_key(
+    cohort: str,
+    target_dict: dict[str, Any],
+    club_wage_cap_pw: int,
+) -> tuple[int, int, int, int]:
+    """Cohort-specific priority sort key (lower tuple = higher priority)."""
+    wage_pw = _to_int(target_dict.get("currentWagePw") or target_dict.get("demandedWageEur"), 0) or 0
+    if cohort == MARKET_COHORT_EXPIRING:
+        return _market_candidate_priority_key(
+            bool(target_dict.get("isFreeAgent")),
+            int(target_dict.get("contractExpiryMonths") or 0),
+            wage_pw,
+            club_wage_cap_pw,
+        )
+    affordability = _wage_affordability_tier(wage_pw, club_wage_cap_pw)
+    if cohort == MARKET_COHORT_RELEASE_CLAUSE:
+        min_clause = _extract_min_release_clause(target_dict) or 0x7FFFFFFF
+        return (affordability, min_clause, max(0, wage_pw), int(target_dict.get("uid") or 0))
+    # Surplus / League Pool: affordable first, then lower wage, then shorter remaining contract
+    exp_m = _to_int(target_dict.get("contractExpiryMonths"), 60) or 60
+    return (affordability, max(0, wage_pw), max(0, exp_m), int(target_dict.get("uid") or 0))
+
+
+def select_bounded_market_cohorts(
+    by_cohort: dict[str, list[dict[str, Any]]],
+    max_targets: int,
+) -> list[dict[str, Any]]:
+    """Partition `max_targets` across the three market cohorts (40% expiring, 30% release_clause,
+    30% surplus_pool) and redistribute unused slots when any cohort has fewer candidates."""
+    if max_targets <= 0:
+        return []
+
+    q_exp = max(1, int(round(max_targets * 0.40))) if max_targets >= 3 else max_targets
+    q_rc = max(1, int(round(max_targets * 0.30))) if max_targets >= 3 else 0
+    q_surplus = max(0, max_targets - q_exp - q_rc)
+    base_quotas = {
+        MARKET_COHORT_EXPIRING: q_exp,
+        MARKET_COHORT_RELEASE_CLAUSE: q_rc,
+        MARKET_COHORT_SURPLUS_POOL: q_surplus,
+    }
+
+    selected: dict[str, list[dict[str, Any]]] = {}
+    leftovers: dict[str, list[dict[str, Any]]] = {}
+    total_selected = 0
+    for cohort in MARKET_COHORT_ORDER:
+        items = by_cohort.get(cohort) or []
+        quota = base_quotas[cohort]
+        selected[cohort] = list(items[:quota])
+        leftovers[cohort] = list(items[quota:])
+        total_selected += len(selected[cohort])
+
+    # Redistribute unused quota across cohorts with remaining candidates
+    remaining = max_targets - total_selected
+    while remaining > 0:
+        progressed = False
+        for cohort in MARKET_COHORT_ORDER:
+            if remaining <= 0:
+                break
+            if leftovers[cohort]:
+                selected[cohort].append(leftovers[cohort].pop(0))
+                remaining -= 1
+                progressed = True
+        if not progressed:
+            break
+
+    merged: list[dict[str, Any]] = []
+    for cohort in MARKET_COHORT_ORDER:
+        merged.extend(selected[cohort])
+    return merged[:max_targets]
+
+
+def _build_market_club_pools(
+    club_index: Any,
+    club_uid: int | None,
+    our_club_rep: int | None = None,
+) -> tuple[set[int], set[int], set[int]]:
+    """Derive reserve team IDs, bigger-club UIDs, and same-division club UIDs from `club_index`."""
+    reserve_team_ids: set[int] = set()
+    bigger_club_uids: set[int] = set()
+    league_pool_club_uids: set[int] = set()
+    club_by_uid = getattr(club_index, "club_by_uid", None)
+    if not isinstance(club_by_uid, dict) or not club_by_uid:
+        return reserve_team_ids, bigger_club_uids, league_pool_club_uids
+
+    our_club = club_by_uid.get(club_uid) if club_uid is not None else None
+    our_div = getattr(our_club, "division_uid", None) if our_club is not None else None
+    if our_club_rep is None and our_club is not None:
+        our_club_rep = _to_int(
+            getattr(our_club, "reputation", None) or getattr(our_club, "world_reputation", None),
+            None,
+        )
+
+    for c_uid_raw, club_obj in club_by_uid.items():
+        c_uid = _to_int(c_uid_raw, None)
+        if c_uid is None or (club_uid is not None and c_uid == club_uid):
+            continue
+        c_div = getattr(club_obj, "division_uid", None)
+        if our_div is not None and c_div is not None and c_div == our_div:
+            league_pool_club_uids.add(c_uid)
+        c_rep = _to_int(
+            getattr(club_obj, "reputation", None) or getattr(club_obj, "world_reputation", None),
+            None,
+        )
+        if our_club_rep is not None and c_rep is not None and c_rep > our_club_rep:
+            bigger_club_uids.add(c_uid)
+
+        teams = getattr(club_obj, "teams", None) or ()
+        for idx_t, team in enumerate(teams):
+            t_id = _to_int(getattr(team, "team_id", None), None)
+            if t_id is None:
+                continue
+            is_first = getattr(team, "is_first_team", None)
+            t_type = str(getattr(team, "team_type", "") or "").lower()
+            if (
+                is_first is False
+                or (t_type and t_type not in ("first_team", "senior", "first"))
+                or (is_first is None and not t_type and idx_t > 0)
+            ):
+                reserve_team_ids.add(t_id)
+
+    return reserve_team_ids, bigger_club_uids, league_pool_club_uids
 
 
 def extract_expiring_market_scan_fast(
@@ -849,13 +1110,16 @@ def extract_expiring_market_scan_fast(
     build_shortlist_target: Callable[[Any, Any, dict[int, str], Any], dict[str, Any] | None],
     club_wage_cap_pw: int = 0,
     time_budget_s: float = 4.0,
-    max_targets: int = 250,
+    max_targets: int = 360,
     resolve_club_team_ids: Callable[[Any, int | None], set[int]] = _default_resolve_club_team_ids,
     record_warning: Callable[[str], None] = _noop_warning,
     monotonic_fn: Callable[[], float] = time.monotonic,
 ) -> list[dict[str, Any]]:
-    """Bounded read-only scan of GAME_DB_SECTION while warm in memory to surface external
-    free agents and contracts expiring within 12 months.
+    """Bounded single-pass read-only scan of GAME_DB_SECTION while warm in memory to surface
+    external targets across three cohorts:
+      - `expiring`: free agents and contracts expiring within 12 months
+      - `release_clause`: contracted external players with a positive release clause
+      - `surplus_pool`: transfer-listed / surplus / reserve / league-pool players within reach
 
     Pre-filters via `player_records` and `contract_layout` offsets without decoding all
     160k players, excludes managed squad / club team IDs / manager's in-game shortlist,
@@ -903,15 +1167,24 @@ def extract_expiring_market_scan_fast(
             last_pos = len(record_offsets) - 1
             club_team_ids = state.get("club_team_ids") or resolve_club_team_ids(ci, club_uid)
             excluded_uids = set(squad_uids) | set(existing_shortlist_uids)
+            our_club_rep = _to_int(state.get("club_reputation"), None)
+            reserve_team_ids, bigger_club_uids, league_pool_club_uids = _build_market_club_pools(
+                ci, club_uid, our_club_rep
+            )
+            team_to_club = getattr(ci, "team_to_club", None) or {}
             u32_unpack = struct.Struct("<I").unpack_from
             team_off = getattr(pr.layout, "team_id_offset", None)
             uids_arr = getattr(pr, "uids", ())
 
-            # Candidate map: pos -> (is_free_agent, months_left, wage_raw)
-            candidates: dict[int, tuple[bool, int, int]] = {}
-            max_candidates = max_targets * 3
+            # Expiring candidate map: pos -> (is_free_agent, months_left, wage_raw)
+            expiring_candidates: dict[int, tuple[bool, int, int]] = {}
+            # Non-expiring candidate map (for release_clause + surplus_pool):
+            # pos -> (pool_priority_tier, affordability_tier, wage_raw)
+            non_expiring_candidates: dict[int, tuple[int, int, int]] = {}
+            max_expiring_pre = max(max_targets * 2, 300)
+            max_non_expiring_pre = max(max_targets * 2, 300)
             contract_phase_budget = time_budget_s * 0.55
-            free_agent_phase_budget = time_budget_s * 0.72
+            free_agent_phase_budget = time_budget_s * 0.70
 
             tag_bytes = getattr(contract_layout, "tag", b"")
             c_tid_off = getattr(contract_layout, "team_id_offset", None)
@@ -928,7 +1201,8 @@ def extract_expiring_market_scan_fast(
             ev_off = getattr(contract_layout, "tail_event_count_offset", None)
             end_off = getattr(contract_layout, "tail_end_offset", None)
 
-            # Phase A: Bounded byte-level scan of contract_layout tags for expiring <=12m players
+            # Phase A: Single bounded byte-level scan of contract_layout tags for BOTH
+            # expiring (<=12m) and non-expiring (release_clause / surplus_pool) candidates.
             if (
                 isinstance(tag_bytes, (bytes, bytearray))
                 and len(tag_bytes) > 0
@@ -954,9 +1228,9 @@ def extract_expiring_market_scan_fast(
 
                 for mo in pat.finditer(game_db, scan_start, scan_end):
                     if (
-                        len(candidates) >= max_candidates
-                        or (monotonic_fn() - t0) >= contract_phase_budget
-                    ):
+                        len(expiring_candidates) >= max_expiring_pre
+                        and len(non_expiring_candidates) >= max_non_expiring_pre
+                    ) or (monotonic_fn() - t0) >= contract_phase_budget:
                         break
                     chain_tag_off = mo.start()
                     sel_pos = chain_tag_off + c_sel_off
@@ -1002,10 +1276,6 @@ def extract_expiring_market_scan_fast(
                         end_off=end_off,
                         u32_unpack=u32_unpack,
                     )
-                    if end_dt is None or end_dt < clock_date or end_dt > cutoff_12m:
-                        continue
-                    days_left = (end_dt - clock_date).days
-                    months_left = max(1, min(12, (days_left + 29) // 30))
                     wage_raw = 0
                     if isinstance(c_wage_off, int):
                         w_pos = chain_tag_off + c_wage_off
@@ -1014,9 +1284,40 @@ def extract_expiring_market_scan_fast(
                             if wage_raw == 0xFFFFFFFF:
                                 wage_raw = 0
 
-                    prev = candidates.get(pos_cand)
-                    if prev is None or months_left < prev[1]:
-                        candidates[pos_cand] = (False, months_left, int(wage_raw))
+                    if end_dt is not None and clock_date <= end_dt <= cutoff_12m:
+                        if len(expiring_candidates) < max_expiring_pre or pos_cand in expiring_candidates:
+                            days_left = (end_dt - clock_date).days
+                            months_left = max(1, min(12, (days_left + 29) // 30))
+                            prev = expiring_candidates.get(pos_cand)
+                            if prev is None or months_left < prev[1]:
+                                expiring_candidates[pos_cand] = (False, months_left, int(wage_raw))
+                            non_expiring_candidates.pop(pos_cand, None)
+                    elif (
+                        end_dt is not None
+                        and end_dt > cutoff_12m
+                        and pos_cand not in expiring_candidates
+                        and len(non_expiring_candidates) < max_non_expiring_pre
+                    ):
+                        affordability = _wage_affordability_tier(int(wage_raw), club_wage_cap_pw)
+                        if affordability > 1 and club_wage_cap_pw > 0:
+                            continue
+                        is_reserve = (
+                            (rec_team_id is not None and rec_team_id in reserve_team_ids)
+                            or contract_team_id in reserve_team_ids
+                        )
+                        club_ref = team_to_club.get(contract_team_id) or (
+                            team_to_club.get(rec_team_id) if rec_team_id is not None else None
+                        )
+                        ref_club_uid = _to_int(getattr(club_ref, "uid", club_ref), None)
+                        in_pool = (
+                            ref_club_uid is not None
+                            and (ref_club_uid in league_pool_club_uids or ref_club_uid in bigger_club_uids)
+                        )
+                        pool_tier = 0 if is_reserve else (1 if in_pool else 2)
+                        cand_key = (pool_tier, affordability, int(wage_raw))
+                        prev_ne = non_expiring_candidates.get(pos_cand)
+                        if prev_ne is None or cand_key < prev_ne:
+                            non_expiring_candidates[pos_cand] = cand_key
 
             # Phase B: Bounded pass over player_records for unattached free agents
             if isinstance(team_off, int) and (monotonic_fn() - t0) < free_agent_phase_budget:
@@ -1025,11 +1326,11 @@ def extract_expiring_market_scan_fast(
                 for idx_pos, rec_off in enumerate(record_offsets):
                     if (
                         free_agents_found >= free_agent_cap
-                        or len(candidates) >= max_candidates + free_agent_cap
+                        or len(expiring_candidates) >= max_expiring_pre + free_agent_cap
                         or (monotonic_fn() - t0) >= free_agent_phase_budget
                     ):
                         break
-                    if idx_pos in ambiguous or idx_pos in candidates:
+                    if idx_pos in ambiguous or idx_pos in expiring_candidates:
                         continue
                     if idx_pos < len(uids_arr) and uids_arr[idx_pos] in excluded_uids:
                         continue
@@ -1038,26 +1339,58 @@ def extract_expiring_market_scan_fast(
                         continue
                     tid = u32_unpack(game_db, t_pos)[0]
                     if tid in (0, 0xFFFFFFFF):
-                        candidates[idx_pos] = (True, 0, 0)
+                        expiring_candidates[idx_pos] = (True, 0, 0)
+                        non_expiring_candidates.pop(idx_pos, None)
                         free_agents_found += 1
 
-            if not candidates:
+            if not expiring_candidates and not non_expiring_candidates:
                 return []
 
-            # Phase C: Prioritize by club-relative wage affordability & expiry urgency,
-            # then decode within remaining wall-clock budget and max_targets cap.
-            ranked_positions = sorted(
-                candidates.items(),
-                key=lambda item: _market_candidate_priority_key(
-                    item[1][0], item[1][1], item[1][2], club_wage_cap_pw
-                ),
-            )
+            # Phase C: Interleave prioritized expiring and non-expiring candidates so all
+            # three cohorts decode fairly within the single wall-clock budget.
+            ranked_expiring = [
+                pos
+                for pos, _meta in sorted(
+                    expiring_candidates.items(),
+                    key=lambda item: _market_candidate_priority_key(
+                        item[1][0], item[1][1], item[1][2], club_wage_cap_pw
+                    ),
+                )
+            ]
+            ranked_non_expiring = [
+                pos
+                for pos, _meta in sorted(
+                    non_expiring_candidates.items(),
+                    key=lambda item: item[1],
+                )
+            ]
 
-            results: list[dict[str, Any]] = []
+            decode_order: list[int] = []
+            max_pair = max(len(ranked_expiring), len(ranked_non_expiring))
+            for idx in range(max_pair):
+                if idx < len(ranked_expiring):
+                    decode_order.append(ranked_expiring[idx])
+                if idx < len(ranked_non_expiring):
+                    decode_order.append(ranked_non_expiring[idx])
+
+            by_cohort: dict[str, list[dict[str, Any]]] = {
+                MARKET_COHORT_EXPIRING: [],
+                MARKET_COHORT_RELEASE_CLAUSE: [],
+                MARKET_COHORT_SURPLUS_POOL: [],
+            }
             seen_uids: set[int] = set(excluded_uids)
+            per_cohort_collect_cap = max_targets
 
-            for pos_cand, _cand_meta in ranked_positions:
-                if len(results) >= max_targets or (monotonic_fn() - t0) >= time_budget_s:
+            for pos_cand in decode_order:
+                if (monotonic_fn() - t0) >= time_budget_s:
+                    break
+                if (
+                    len(by_cohort[MARKET_COHORT_EXPIRING]) >= max(1, int(round(max_targets * 0.40)))
+                    and len(by_cohort[MARKET_COHORT_RELEASE_CLAUSE])
+                    >= max(1, int(round(max_targets * 0.30)))
+                    and len(by_cohort[MARKET_COHORT_SURPLUS_POOL])
+                    >= max(1, max_targets - int(round(max_targets * 0.40)) - int(round(max_targets * 0.30)))
+                ):
                     break
                 off = record_offsets[pos_cand]
                 rec_end = window_end(pr, pos_cand, db_len)
@@ -1086,23 +1419,28 @@ def extract_expiring_market_scan_fast(
                 cand = build_shortlist_target(p_obj, clock, nation_lookup, None)
                 if cand is None:
                     continue
-                is_fa = bool(cand.get("isFreeAgent"))
-                exp_m = _to_int(cand.get("contractExpiryMonths"), 0) or 0
-                if not is_fa and not (0 < exp_m <= 12):
+                cohort = classify_market_scan_cohort(
+                    p_obj,
+                    cand,
+                    club_wage_cap_pw=club_wage_cap_pw,
+                    reserve_team_ids=reserve_team_ids,
+                    bigger_club_uids=bigger_club_uids,
+                    league_pool_club_uids=league_pool_club_uids,
+                )
+                if cohort is None:
+                    continue
+                if len(by_cohort[cohort]) >= per_cohort_collect_cap:
                     continue
                 cand["shortlistOrigin"] = "save_market_scan"
+                cand["marketCohort"] = cohort
                 seen_uids.add(p_uid)
-                results.append(cand)
+                by_cohort[cohort].append(cand)
 
-            results.sort(
-                key=lambda target: _market_candidate_priority_key(
-                    bool(target.get("isFreeAgent")),
-                    int(target.get("contractExpiryMonths") or 0),
-                    int(target.get("currentWagePw") or target.get("demandedWageEur") or 0),
-                    club_wage_cap_pw,
+            for cohort in MARKET_COHORT_ORDER:
+                by_cohort[cohort].sort(
+                    key=lambda target, c=cohort: market_cohort_sort_key(c, target, club_wage_cap_pw)
                 )
-            )
-            return results[:max_targets]
+            return select_bounded_market_cohorts(by_cohort, max_targets)
     except Exception as exc:
         record_warning(f"market_scan_extract: {type(exc).__name__}")
         return []

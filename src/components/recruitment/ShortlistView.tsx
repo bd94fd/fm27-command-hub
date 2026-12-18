@@ -104,6 +104,8 @@ import { BulkSelectionBar } from '../BulkSelectionBar';
 import {
   EXPIRING_MARKET_LIST_ID,
   IN_GAME_SHORTLIST_ID,
+  RELEASE_CLAUSES_MARKET_LIST_ID,
+  SURPLUS_POOL_MARKET_LIST_ID,
   ShortlistSwitcherStrip,
 } from './ShortlistSwitcherStrip';
 import { FilteredEmptyState, type FilteredEmptyStateBadge } from './FilteredEmptyState';
@@ -660,6 +662,21 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     () => shortlistAudit.items.filter((item) => item.target.shortlistOrigin === 'save_market_scan'),
     [shortlistAudit.items],
   );
+  const expiringMarketItems = useMemo(
+    () =>
+      marketScanItems.filter(
+        (item) => !item.target.marketCohort || item.target.marketCohort === 'expiring',
+      ),
+    [marketScanItems],
+  );
+  const releaseClauseItems = useMemo(
+    () => marketScanItems.filter((item) => item.target.marketCohort === 'release_clause'),
+    [marketScanItems],
+  );
+  const surplusPoolItems = useMemo(
+    () => marketScanItems.filter((item) => item.target.marketCohort === 'surplus_pool'),
+    [marketScanItems],
+  );
 
   const activeCustomShortlist = useMemo(
     () => shortlists.find((list) => list.id === activeListId) ?? null,
@@ -669,9 +686,27 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     ? activeCustomShortlist.id
     : activeListId === EXPIRING_MARKET_LIST_ID
       ? EXPIRING_MARKET_LIST_ID
-      : IN_GAME_SHORTLIST_ID;
+      : activeListId === RELEASE_CLAUSES_MARKET_LIST_ID
+        ? RELEASE_CLAUSES_MARKET_LIST_ID
+        : activeListId === SURPLUS_POOL_MARKET_LIST_ID
+          ? SURPLUS_POOL_MARKET_LIST_ID
+          : IN_GAME_SHORTLIST_ID;
   const isExpiringMarketView = effectiveListId === EXPIRING_MARKET_LIST_ID;
-  const activeSourceItems = isExpiringMarketView ? marketScanItems : inGameItems;
+  const isReleaseClausesView = effectiveListId === RELEASE_CLAUSES_MARKET_LIST_ID;
+  const isSurplusPoolView = effectiveListId === SURPLUS_POOL_MARKET_LIST_ID;
+  const isMarketScanView = isExpiringMarketView || isReleaseClausesView || isSurplusPoolView;
+  const activeSourceItems = isExpiringMarketView
+    ? expiringMarketItems
+    : isReleaseClausesView
+      ? releaseClauseItems
+      : isSurplusPoolView
+        ? surplusPoolItems
+        : inGameItems;
+  const activeMarketCohortLabel = isReleaseClausesView
+    ? 'Release Clauses'
+    : isSurplusPoolView
+      ? 'Surplus / League Pool'
+      : 'Expiring';
 
   const roleFitCustomPlayers = activeCustomShortlist ? players : EMPTY_PLAYERS;
   const roleFitMaps = useMemo(
@@ -1008,13 +1043,14 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       { id: 'monitor_budget_blocked', label: `Blocked (${activeTierCounts.budgetBlocked})` },
       {
         id: 'PINNED',
-        label: `★ Pinned (${isExpiringMarketView ? activeTierCounts.pinned : trackedTargets.length})`,
+        label: `★ Pinned (${isMarketScanView ? activeTierCounts.pinned : trackedTargets.length})`,
       },
     ];
     return baseChips;
   }, [
     activeSourceItems.length,
     isExpiringMarketView,
+    isMarketScanView,
     quickCounts,
     activeTierCounts,
     trackedTargets.length,
@@ -1051,8 +1087,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       : filteredItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
     const csv = buildShortlistCsv(rows);
+    const csvPrefix = isReleaseClausesView
+      ? 'fm27-release-clauses'
+      : isSurplusPoolView
+        ? 'fm27-surplus-pool'
+        : isExpiringMarketView
+          ? 'fm27-expiring-market'
+          : 'fm27-shortlist';
     const filename = buildSluggedCsvFileName(
-      isExpiringMarketView ? 'fm27-expiring-market' : 'fm27-shortlist',
+      csvPrefix,
       activeCustomShortlist ? activeCustomShortlist.name : clubName,
     );
     if (downloadTextFile(filename, csv)) {
@@ -1076,8 +1119,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       : selectedInGameItems.map(adviceToCsvRow);
     if (rows.length === 0) return;
     const csv = buildShortlistCsv(rows);
+    const csvPrefix = isReleaseClausesView
+      ? 'fm27-release-clauses-selected'
+      : isSurplusPoolView
+        ? 'fm27-surplus-pool-selected'
+        : isExpiringMarketView
+          ? 'fm27-expiring-market-selected'
+          : 'fm27-shortlist-selected';
     const filename = buildSluggedCsvFileName(
-      isExpiringMarketView ? 'fm27-expiring-market-selected' : 'fm27-shortlist-selected',
+      csvPrefix,
       activeCustomShortlist ? activeCustomShortlist.name : clubName,
     );
     if (downloadTextFile(filename, csv)) {
@@ -1178,7 +1228,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       {/* Custom Shortlist Switcher Strip */}
       <ShortlistSwitcherStrip
         inGameCount={inGameItems.length}
-        expiringMarketCount={marketScanItems.length}
+        expiringMarketCount={expiringMarketItems.length}
+        releaseClausesCount={releaseClauseItems.length}
+        surplusPoolCount={surplusPoolItems.length}
         shortlists={shortlists}
         activeListId={effectiveListId}
         onSelectList={handleSelectList}
@@ -1201,10 +1253,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               </SectionHeading>
               <p className="type-body text-slate-400 mt-0.5">
                 {activeCustomShortlist.description ||
-                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Expiring Market, Squad table, or Player Detail modal.'}
+                  'Custom shortlist saved in your command hub · Add players from the In-Game Shortlist, Market Scan cohorts, Squad table, or Player Detail modal.'}
               </p>
             </>
-          ) : isExpiringMarketView ? (
+          ) : isMarketScanView ? (
             <>
               <SectionHeading
                 level={2}
@@ -1212,7 +1264,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 className="text-white flex flex-wrap items-center gap-2"
               >
                 <Sparkles className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                Expiring Market ({marketScanItems.length})
+                {activeMarketCohortLabel} ({activeSourceItems.length})
                 {activeTierCounts.actionable > 0 && (
                   <StatusBadge tone="positive" className="font-mono">
                     {activeTierCounts.actionable} Budget-Ready Moves
@@ -1950,7 +2002,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
           {/* Empty State or Cards */}
           {activeSourceItems.length === 0 ? (
-            isExpiringMarketView ? (
+            isMarketScanView ? (
               fastSync ? (
                 <div
                   role="status"
@@ -1960,23 +2012,26 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     <StatusBadge tone="warning">Fast Sync Active</StatusBadge>
                   </div>
                   <div className="text-sm font-bold text-slate-100">
-                    Expiring Market Scan Requires Full Sync
+                    Market Scan Requires Full Sync
                   </div>
                   <p className="max-w-lg mx-auto text-slate-300">
-                    Fast Sync skips the whole-save expiring-contract scan to protect mobile RAM and
-                    load speed. Re-import your .fm save with Full Sync enabled in Hub to populate
-                    external free agents and expiring contracts. Your In-Game Shortlist remains
-                    available.
+                    Fast Sync skips the whole-save market scan to protect mobile RAM and load speed.
+                    Re-import your .fm save with Full Sync enabled in Hub to populate Expiring,
+                    Release Clauses, and Surplus / League Pool cohorts. Your In-Game Shortlist
+                    remains available.
                   </p>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-2 text-xs text-slate-400">
                   <div className="text-sm font-bold text-slate-200">
-                    No Expiring Market Targets Found in This Save
+                    No {activeMarketCohortLabel} Targets Found in This Save
                   </div>
                   <p className="max-w-md mx-auto">
-                    Import an .fm save with Full Sync enabled in Hub to run a bounded scan for
-                    external free agents and players whose contracts expire within 12 months.
+                    {isReleaseClausesView
+                      ? 'Import an .fm save with Full Sync enabled in Hub to scan external clubs for contracted players with active release clauses.'
+                      : isSurplusPoolView
+                        ? 'Import an .fm save with Full Sync enabled in Hub to scan external clubs for transfer-listed, surplus, reserve, and realistic league-pool players.'
+                        : 'Import an .fm save with Full Sync enabled in Hub to run a bounded scan for external free agents and players whose contracts expire within 12 months.'}
                   </p>
                 </div>
               )

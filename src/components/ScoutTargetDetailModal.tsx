@@ -238,7 +238,11 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
             )}
             {target.shortlistOrigin === 'save_market_scan' && (
               <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-2 py-0.5 type-label font-bold uppercase tracking-wide text-emerald-300">
-                Expiring Market
+                {target.marketCohort === 'release_clause'
+                  ? 'Release Clauses'
+                  : target.marketCohort === 'surplus_pool'
+                    ? 'Surplus / League Pool'
+                    : 'Expiring Market'}
               </span>
             )}
             <span className="text-xs text-slate-400">

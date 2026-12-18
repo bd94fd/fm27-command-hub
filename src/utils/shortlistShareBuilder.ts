@@ -98,7 +98,11 @@ function inferVerdictTier(target: RecruitmentTarget, fitPct: number | null): str
     return 'Depth Option';
   }
   if (target.shortlistOrigin === 'manual_tracked') return 'Tracked';
-  if (target.shortlistOrigin === 'save_market_scan') return 'Expiring Market';
+  if (target.shortlistOrigin === 'save_market_scan') {
+    if (target.marketCohort === 'release_clause') return 'Release Clauses';
+    if (target.marketCohort === 'surplus_pool') return 'Surplus / League Pool';
+    return 'Expiring Market';
+  }
   return 'Shortlisted';
 }
 
