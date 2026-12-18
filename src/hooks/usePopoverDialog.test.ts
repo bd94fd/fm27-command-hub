@@ -435,13 +435,16 @@ test('MetricInfoPopover, AnalystLevelPicker, and MetaRatingBadge wire shared pop
   assert.match(metricInfo, /role="dialog"/);
   assert.match(metricInfo, /tabIndex=\{-1\}/);
 
+  const anchoredPicker = read('src/components/AnchoredListboxPicker.tsx');
+  assert.match(anchoredPicker, /useAnchoredPopover\(\{/);
+  assert.match(anchoredPicker, /<MobileSheetFrame/);
+  assert.match(anchoredPicker, /role="dialog"/);
+  assert.match(anchoredPicker, /tabIndex=\{-1\}/);
+
   const analystPicker = read('src/components/analyst/AnalystLevelPicker.tsx');
-  assert.match(analystPicker, /useAnchoredPopover\(\{/);
-  assert.match(analystPicker, /<MobileSheetFrame/);
+  assert.match(analystPicker, /<AnchoredListboxPicker\b/);
   assert.match(analystPicker, /aria-haspopup="dialog"/);
   assert.doesNotMatch(analystPicker, /aria-haspopup="listbox"/);
-  assert.match(analystPicker, /role="dialog"/);
-  assert.match(analystPicker, /tabIndex=\{-1\}/);
 
   const metaBadge = read('src/components/meta/MetaRatingBadge.tsx');
   assert.match(metaBadge, /usePopoverDialog\(\{/);
