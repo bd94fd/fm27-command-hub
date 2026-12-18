@@ -260,7 +260,9 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     const comparisonSelect = screen.getByLabelText('Comparison snapshot') as HTMLSelectElement;
     assert.equal(baselineSelect.value, older.cacheKey);
     assert.equal(comparisonSelect.value, newer.cacheKey);
-    assert.ok(reports.some((r) => r !== null));
+    await waitFor(() => {
+      assert.ok(reports.some((r) => r !== null));
+    });
     await screen.findByText('Strong promotion push');
 
     // Switch timeline metric button
