@@ -264,6 +264,51 @@ describe('R320: untimed inline confirmations, live regions, and semantic chat li
     assert.equal(sheetCloses, 1);
   });
 
+  test('R512: AppHeader does not cancel confirmResetPending while MobileMoreSheet (isMenuOpen) is open', () => {
+    let cancels = 0;
+    const quickFmInputRef = { current: null };
+    const backupInputRef = { current: null };
+    render(
+      <AppHeader
+        activeTab="sync"
+        hubPanel="analyst"
+        mobileHomeOpen={false}
+        clubName="Arsenal"
+        squadCount={14}
+        matchCount={6}
+        staffCount={6}
+        hasData={true}
+        isMenuOpen={true}
+        backgroundSync={null}
+        confirmResetPending={true}
+        resetStatusMessage="Confirm clearing all saved data."
+        quickFmInputRef={quickFmInputRef}
+        backupInputRef={backupInputRef}
+        onSelectTab={() => {}}
+        onOpenHome={() => {}}
+        onOpenMobileSection={() => {}}
+        onRevealHeader={() => {}}
+        onToggleMenu={() => {}}
+        onQuickSync={() => {}}
+        onQuickFmPicked={() => {}}
+        onImportBackup={() => {}}
+        onOpenSearch={() => {}}
+        onOpenKnowledgeBase={() => {}}
+        onOpenShare={() => {}}
+        onExportBackup={() => {}}
+        onResetMemory={() => {}}
+        onCancelResetMemory={() => {
+          cancels += 1;
+        }}
+      />,
+    );
+    assert.equal(
+      cancels,
+      0,
+      'AppHeader must not cancel confirmResetPending when MobileMoreSheet is open',
+    );
+  });
+
   test('AutoSyncWorkspace Clear Chat uses useInlineConfirm without 5-second auto-cancel timeout', () => {
     const src = readSrc('src/components/AutoSyncWorkspace.tsx');
     assert.match(src, /useInlineConfirm\(/);

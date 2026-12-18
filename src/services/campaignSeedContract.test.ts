@@ -96,6 +96,27 @@ test('R315: buildBuiltinCampaignSeed() passes validateCoreStateSchema, validateS
   assert.equal(migrated.staff?.length, 6);
 });
 
+test('R512: buildBuiltinCampaignSeed() includes multi-cohort save_market_scan targets alongside in_game_shortlist targets', () => {
+  const parsed = parseSeed();
+  const hydrated = parsed.hydratedFmSave as Record<string, unknown>;
+  const targets = hydrated.shortlistTargets as Array<Record<string, unknown>>;
+
+  assert.ok(Array.isArray(targets) && targets.length >= 6);
+  const inGame = targets.filter((t) => t.shortlistOrigin === 'in_game_shortlist');
+  const marketScan = targets.filter((t) => t.shortlistOrigin === 'save_market_scan');
+
+  assert.ok(
+    inGame.some((t) => t.name === 'Benjamin Sesko'),
+    'must preserve Benjamin Sesko in_game_shortlist target',
+  );
+  assert.equal(inGame.length, 3);
+
+  const cohorts = new Set(marketScan.map((t) => t.marketCohort));
+  assert.ok(cohorts.has('expiring'), 'must seed an expiring save_market_scan target');
+  assert.ok(cohorts.has('release_clause'), 'must seed a release_clause save_market_scan target');
+  assert.ok(cohorts.has('surplus_pool'), 'must seed a surplus_pool save_market_scan target');
+});
+
 test('R315: buildBuiltinCampaignSeed() includes complete player, match, and 23-attribute staff records', () => {
   const parsed = parseSeed();
   const players = parsed.players as Array<Record<string, unknown>>;

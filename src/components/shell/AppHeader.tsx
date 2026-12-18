@@ -152,10 +152,10 @@ export function AppHeader({
   }, [hasData, overflowOpen]);
 
   useEffect(() => {
-    if (!overflowOpen && confirmResetPending) {
+    if (!overflowOpen && !isMenuOpen && confirmResetPending) {
       onCancelResetMemory?.({ restoreFocus: false, silent: true });
     }
-  }, [overflowOpen, confirmResetPending, onCancelResetMemory]);
+  }, [overflowOpen, isMenuOpen, confirmResetPending, onCancelResetMemory]);
 
   useEffect(() => {
     const wasConfirming = prevConfirmResetRef.current;

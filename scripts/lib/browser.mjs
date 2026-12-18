@@ -9,11 +9,38 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Polls `downloadDir` until a downloaded file matching `extension` reaches at
+ * least `minBytes`.
+ * @param {string} downloadDir
+ * @param {{ timeout?: number; interval?: number; extension?: string; minBytes?: number }} [options]
+ * @returns {Promise<string>}
+ */
+export async function waitForDownload(
+  downloadDir,
+  { timeout = 30000, interval = 250, extension = '.json', minBytes = 1 } = {},
+) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const files = existsSync(downloadDir)
+      ? readdirSync(downloadDir).filter(
+          (file) => file.endsWith(extension) && !file.endsWith('.crdownload'),
+        )
+      : [];
+    if (files.length > 0) {
+      const fullPath = join(downloadDir, files[0]);
+      if (statSync(fullPath).size >= minBytes) return fullPath;
+    }
+    await sleep(interval);
+  }
+  throw new Error(`No ${extension} download appeared in ${downloadDir}`);
+}
 
 export function findChromeBinary() {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
@@ -577,15 +604,14 @@ export async function withFetchStub(client, options, fn) {
 }
 
 /**
- * Connects to the page target. `listeners` receive every protocol event, which is
- * how callers watch console output, failed requests or downloads without the
- * client guessing which ones matter.
+ * Connects to a specific CDP page target object (from `/json/list` or
+ * `Target.createTarget`).
  */
-export async function connect(cdp, { listeners = [] } = {}) {
+async function connectToTarget(cdp, page, { listeners = [], closeTarget = null } = {}) {
   const extraListeners = new Set();
-  const targets = await fetchJson(`${cdp}/json/list`);
-  const page = targets.find((target) => target.type === 'page');
-  if (!page) throw new Error('No page target available in the browser');
+  if (!page?.webSocketDebuggerUrl) {
+    throw new Error('Target is missing webSocketDebuggerUrl');
+  }
 
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   const pending = new Map();
@@ -669,7 +695,9 @@ export async function connect(cdp, { listeners = [] } = {}) {
   const navigate = async (url, settleMs = 1500) => {
     await send('Page.enable');
     await send('Page.navigate', { url });
-    await sleep(settleMs);
+    if (settleMs > 0) {
+      await sleep(settleMs);
+    }
   };
 
   /** Polls a JS expression until it is truthy. */
@@ -731,7 +759,22 @@ export async function connect(cdp, { listeners = [] } = {}) {
     await sleep(300);
   };
 
-  return {
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      ws.close();
+    } catch {
+      // Ignore already closed socket.
+    }
+    if (typeof closeTarget === 'function') {
+      void Promise.resolve(closeTarget()).catch(() => undefined);
+    }
+  };
+
+  const client = {
+    targetId: page.id ?? null,
     send,
     evaluate,
     navigate,
@@ -743,11 +786,95 @@ export async function connect(cdp, { listeners = [] } = {}) {
     onEvent: (handler) => extraListeners.add(handler),
     offEvent: (handler) => extraListeners.delete(handler),
     withExpectedErrors: errorTracker.withExpectedErrors,
+    openTab: (url = 'about:blank', opts = {}) =>
+      openTab(cdp, url, { ...opts, parentClient: client }),
     consoleErrors,
     httpErrors,
     requests,
-    close: () => ws.close(),
+    close,
   };
+
+  return client;
+}
+
+/**
+ * Connects to the primary page target. `listeners` receive every protocol event,
+ * which is how callers watch console output, failed requests or downloads
+ * without the client guessing which ones matter.
+ */
+export async function connect(cdp, { listeners = [] } = {}) {
+  const targets = await fetchJson(`${cdp}/json/list`);
+  const page = targets.find((target) => target.type === 'page');
+  if (!page) throw new Error('No page target available in the browser');
+  return connectToTarget(cdp, page, { listeners });
+}
+
+/**
+ * Opens a new browser tab target on the same Chromium instance and returns a
+ * connected CDP client whose `close()` closes both the WebSocket and the tab.
+ * @param {string} cdp
+ * @param {string} [url]
+ * @param {{
+ *   listeners?: Array<(message: Record<string, unknown>) => void>;
+ *   parentClient?: { send: (method: string, params?: Record<string, unknown>) => Promise<any> } | null;
+ *   timeout?: number;
+ * }} [options]
+ */
+export async function openTab(
+  cdp,
+  url = 'about:blank',
+  { listeners = [], parentClient = null, timeout = 15000 } = {},
+) {
+  let targetId = null;
+  let page = null;
+
+  if (parentClient && typeof parentClient.send === 'function') {
+    const created = await parentClient.send('Target.createTarget', { url });
+    targetId = created?.result?.targetId ?? null;
+  }
+
+  if (!targetId) {
+    const endpoint = `${cdp}/json/new?${encodeURIComponent(url)}`;
+    let response = await fetch(endpoint, { method: 'PUT' });
+    if (!response.ok) {
+      response = await fetch(endpoint);
+    }
+    if (!response.ok) {
+      throw new Error(`Could not open new browser tab (${response.status})`);
+    }
+    page = await response.json();
+    targetId = page?.id ?? null;
+  }
+
+  if (!page?.webSocketDebuggerUrl) {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const targets = await fetchJson(`${cdp}/json/list`);
+      const match = targets.find(
+        (target) => target.type === 'page' && target.id === targetId && target.webSocketDebuggerUrl,
+      );
+      if (match) {
+        page = match;
+        break;
+      }
+      await sleep(100);
+    }
+  }
+
+  if (!page?.webSocketDebuggerUrl) {
+    throw new Error(`Timed out waiting for new tab target ${targetId || '(unknown)'}`);
+  }
+
+  const closeTarget = async () => {
+    if (!targetId) return;
+    if (parentClient && typeof parentClient.send === 'function') {
+      await parentClient.send('Target.closeTarget', { targetId }).catch(() => undefined);
+      return;
+    }
+    await fetch(`${cdp}/json/close/${targetId}`).catch(() => undefined);
+  };
+
+  return connectToTarget(cdp, page, { listeners, closeTarget });
 }
 
 export const SAVE_HYDRATED_MARKER_EXPR = `(() => {
