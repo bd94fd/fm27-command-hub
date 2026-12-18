@@ -32,6 +32,8 @@ export interface MatchPrepCardProps {
   activeSuspensions?: ActiveSuspensionRecord[];
   clubName: string;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
 }
 
 interface SetPieceTakers {
@@ -69,6 +71,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
   activeSuspensions = [],
   clubName,
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
 }) => {
   const decoded = hydratedFmSave?.decodedPayload ?? null;
   const hasLiveSave = Boolean(decoded) || players.length > 0;
@@ -373,6 +377,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               : EMPTY_STATES.matchPrep
           }
           onRequestImport={onRequestImport}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
           icon={<Calendar className="h-5 w-5" />}
           className="border-0 dark:bg-transparent"
         />

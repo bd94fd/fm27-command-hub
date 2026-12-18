@@ -31,6 +31,8 @@ interface SetPiecesAndTrainingProps {
   upcomingFixtures: DecodedFmSavePayload['upcomingFixtures'];
   clubName: string;
   onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
   onAskAnalyst?: (prompt: string) => void;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
 }
@@ -84,6 +86,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   setPieces = null,
   clubName,
   onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
 }) => {
   const decodedSetPiecesLine = useMemo(() => formatDecodedSetPiecesSummary(setPieces), [setPieces]);
   const decodedByCategory = useMemo(() => decodeSetPiecesByCategory(setPieces), [setPieces]);
@@ -98,6 +102,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       <EmptyStatePanel
         copy={EMPTY_STATES.setpieces}
         onRequestImport={onRequestImport}
+        onTrySampleClub={onTrySampleClub}
+        isLoadingSampleClub={isLoadingSampleClub}
         icon={<Crosshair className="h-5 w-5" />}
       />
     );

@@ -185,6 +185,59 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     });
   });
 
+  test('R437: renders Import and Try Sample Club CTAs in zero-snapshot state and omits Sample Club when undefined', async () => {
+    restoreIdb = installInMemoryIndexedDb([]);
+    let importCalls = 0;
+    let sampleCalls = 0;
+
+    const { rerender } = render(
+      <SaveSnapshotDiffPanel
+        refreshToken="init-ctas"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+        onTrySampleClub={() => {
+          sampleCalls += 1;
+        }}
+      />,
+    );
+
+    const importBtn = await screen.findByRole('button', { name: 'Import .fm Save' });
+    const sampleBtn = screen.getByRole('button', { name: 'Try Sample Club' });
+    fireEvent.click(importBtn);
+    fireEvent.click(sampleBtn);
+    assert.equal(importCalls, 1);
+    assert.equal(sampleCalls, 1);
+
+    rerender(
+      <SaveSnapshotDiffPanel
+        refreshToken="init-ctas"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+        onTrySampleClub={() => {
+          sampleCalls += 1;
+        }}
+        isLoadingSampleClub
+      />,
+    );
+    const loadingBtn = screen.getByRole('button', { name: 'Loading…' }) as HTMLButtonElement;
+    assert.equal(loadingBtn.disabled, true);
+    assert.equal(loadingBtn.getAttribute('aria-busy'), 'true');
+
+    // Demo Mode: omitting onTrySampleClub hides Try Sample Club while keeping Import
+    rerender(
+      <SaveSnapshotDiffPanel
+        refreshToken="init-ctas"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+    assert.ok(screen.getByRole('button', { name: 'Import .fm Save' }));
+    assert.equal(screen.queryByRole('button', { name: /Try Sample Club|Loading…/ }), null);
+  });
+
   test('renders snapshot diff, switches selectors/timeline metrics, deletes a snapshot, and clears all with two-tap confirmation', async () => {
     const [older, newer] = makeComponentSaveHistoryPoints();
     restoreIdb = installInMemoryIndexedDb([newer, older]);
