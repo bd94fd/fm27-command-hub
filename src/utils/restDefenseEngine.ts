@@ -269,6 +269,19 @@ export function classifySlotRestDefenseCategory(slot: SolvedSlot): {
 /**
  * Computes IP, OOP, and Rest-Defense coordinates and transition stability across all 5 pitch lanes.
  */
+export function buildRestDefensePolygonPoints(
+  points: ReadonlyArray<{ x: number; y: number }>,
+): Array<{ x: number; y: number }> {
+  if (points.length < 3) {
+    return points.map((pt) => ({ x: pt.x, y: pt.y }));
+  }
+  const cx = points.reduce((s, pt) => s + pt.x, 0) / points.length;
+  const cy = points.reduce((s, pt) => s + pt.y, 0) / points.length;
+  return [...points]
+    .sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx))
+    .map((pt) => ({ x: pt.x, y: pt.y }));
+}
+
 export function analyzeRestDefenseMatrix(
   slots: SolvedSlot[],
   shape: FormationPresetKey = '4-3-3 DM Wide',
@@ -372,18 +385,9 @@ export function analyzeRestDefenseMatrix(
 
   const baseNodes = nodes.filter((n) => n.category === 'BASE_ANCHOR');
   // Sort polygon clockwise around centroid
-  const basePolygonPoints = (() => {
-    if (baseNodes.length < 3) {
-      return baseNodes.map((n) => ({ x: n.restX, y: n.restY }));
-    }
-    const cx = baseNodes.reduce((s, n) => s + n.restX, 0) / baseNodes.length;
-    const cy = baseNodes.reduce((s, n) => s + n.restY, 0) / baseNodes.length;
-    return [...baseNodes]
-      .sort(
-        (a, b) => Math.atan2(a.restY - cy, a.restX - cx) - Math.atan2(b.restY - cy, b.restX - cx),
-      )
-      .map((n) => ({ x: n.restX, y: n.restY }));
-  })();
+  const basePolygonPoints = buildRestDefensePolygonPoints(
+    baseNodes.map((n) => ({ x: n.restX, y: n.restY })),
+  );
 
   const laneDefs: Array<{
     lane: HorizontalLaneRisk['lane'];

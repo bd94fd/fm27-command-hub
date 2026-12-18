@@ -397,8 +397,10 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   const hasZoneLegend =
     normalizedStandings.totalTeams > 0 && (promoPlaces > 0 || playoffPlaces > 0 || relegPlaces > 0);
 
+  const hasAnalystContext = Boolean(comparison || leagueStanding);
+
   const handleAskAnalyst = () => {
-    if (!onAskAnalyst) return;
+    if (!onAskAnalyst || !hasAnalystContext) return;
     const prompt = buildLeagueReportAnalystPrompt({
       clubName,
       report: comparison,
@@ -537,7 +539,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               No domestic standings loaded
             </SectionHeading>
             <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-              Full division standings and recent form require a decoded .fm save with at least one
+              Full division standings and recent form require an imported .fm save with at least one
               active domestic league table.
             </p>
             {emptyStateActions}
@@ -564,8 +566,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               <button
                 type="button"
                 aria-pressed={scope === 'firstTeam'}
+                disabled={!comparison}
+                title={
+                  !comparison
+                    ? 'Import a .fm save with division benchmarks to switch squad scope'
+                    : undefined
+                }
                 onClick={() => setScope('firstTeam')}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   scope === 'firstTeam'
                     ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -576,8 +586,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               <button
                 type="button"
                 aria-pressed={scope === 'startingXI'}
+                disabled={!comparison}
+                title={
+                  !comparison
+                    ? 'Import a .fm save with division benchmarks to switch squad scope'
+                    : undefined
+                }
                 onClick={() => setScope('startingXI')}
-                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
+                } ${
                   scope === 'startingXI'
                     ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white shadow-xs font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -590,8 +608,16 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             {onAskAnalyst && (
               <button
                 type="button"
+                disabled={!hasAnalystContext}
+                title={
+                  !hasAnalystContext
+                    ? 'Import a .fm save with standings or division benchmarks to ask the Analyst'
+                    : undefined
+                }
                 onClick={handleAskAnalyst}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  hasAnalystContext ? 'hover:bg-emerald-800 cursor-pointer' : 'cursor-not-allowed'
+                }`}
               >
                 <BarChart3 aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
                 <span>Ask Analyst</span>
@@ -625,7 +651,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                         {grp.title}
                       </span>
                       <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                        (n={grp.clubSampleSize} vs {grp.divisionSampleSize})
+                        ({grp.clubSampleSize} vs {grp.divisionSampleSize} players)
                       </span>
                     </div>
 

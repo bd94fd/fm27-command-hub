@@ -297,6 +297,10 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(analystPrompts.length, 1);
     assert.match(analystPrompts[0], /FC Northbridge/);
     assert.match(analystPrompts[0], /Starting XI/);
+
+    // Plain player sample wording (no "(n=...)" statistical jargon)
+    assert.ok(screen.getByText('(1 vs 42 players)'));
+    assert.equal(screen.queryByText(/\(n=/), null);
   });
 
   test('falls back to top5 when rows is absent and renders graceful empty states when null', () => {
@@ -345,6 +349,81 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
 
     assert.ok(screen.getByText('No domestic standings loaded'));
     assert.ok(screen.getByText('Division benchmarks unavailable'));
+    assert.ok(screen.getByText(/require an imported \.fm save/i));
+    assert.equal(screen.queryByText(/decoded \.fm save/i), null);
+  });
+
+  test('R457: disables scope toggle when benchmarks are null and guards Ask Analyst based on standings/benchmark context', () => {
+    const analystPrompts: string[] = [];
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        />
+      </CurrencyProvider>,
+    );
+
+    const firstTeamBtn = screen.getByRole('button', { name: 'First Team' }) as HTMLButtonElement;
+    const startingXiBtn = screen.getByRole('button', { name: 'Starting XI' }) as HTMLButtonElement;
+    const askAnalystBtn = screen.getByRole('button', { name: 'Ask Analyst' }) as HTMLButtonElement;
+
+    assert.equal(firstTeamBtn.disabled, true);
+    assert.equal(startingXiBtn.disabled, true);
+    assert.equal(askAnalystBtn.disabled, true);
+    assert.ok(firstTeamBtn.title.length > 0);
+    assert.ok(startingXiBtn.title.length > 0);
+    assert.ok(askAnalystBtn.title.length > 0);
+
+    fireEvent.click(askAnalystBtn);
+    assert.equal(analystPrompts.length, 0);
+
+    // When top-5 standings exist without benchmarks, scope toggle stays disabled but Ask Analyst is enabled
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={{
+            competitionName: 'Premier Division',
+            position: 3,
+            totalTeams: 16,
+            played: 12,
+            won: 8,
+            drawn: 1,
+            lost: 3,
+            goalsFor: 23,
+            goalsAgainst: 12,
+            goalDiff: 11,
+            points: 25,
+            nextOpponentStanding: null,
+            top5: [
+              { pos: 1, club: 'Albion Rovers', played: 12, pts: 29, gd: 16 },
+              { pos: 3, club: 'FC Northbridge', played: 12, pts: 25, gd: 11 },
+            ],
+          }}
+          divisionBenchmarks={null}
+          onAskAnalyst={(prompt) => analystPrompts.push(prompt)}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.equal(
+      (screen.getByRole('button', { name: 'First Team' }) as HTMLButtonElement).disabled,
+      true,
+    );
+    assert.equal(
+      (screen.getByRole('button', { name: 'Starting XI' }) as HTMLButtonElement).disabled,
+      true,
+    );
+    const enabledAskBtn = screen.getByRole('button', { name: 'Ask Analyst' }) as HTMLButtonElement;
+    assert.equal(enabledAskBtn.disabled, false);
+    fireEvent.click(enabledAskBtn);
+    assert.equal(analystPrompts.length, 1);
   });
 
   test('R437: renders Import and Try Sample Club CTAs in both empty cards and omits Sample Club when undefined', () => {

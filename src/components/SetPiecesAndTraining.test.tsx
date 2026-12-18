@@ -16,6 +16,7 @@ import {
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
 import { serializeSetPieceRoutineFmf } from '../utils/fmfSetPieceExporter';
 import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
+import { subscribeFeedback } from '../utils/feedbackBus';
 import type { PlayerRecord } from '../types/fm27';
 
 function makePlayer(
@@ -182,6 +183,10 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     // Default: Corners (Attacking)
     assert.ok(screen.getByText(/Saved Set Pieces · Corners/));
     assert.ok(screen.getByText(/Corner Near Post 1/));
+    assert.ok(screen.getByText(/3 routines · 20 active slots/));
+    assert.equal(screen.queryByText(/decoded ·/i), null);
+    assert.ok(screen.getByRole('button', { name: /Export Routine/i }));
+    assert.equal(screen.queryByRole('button', { name: /Export \.fmf/i }), null);
     assert.ok(screen.getByText(/\.acspr/));
 
     // Switch to Defending Corners
@@ -301,5 +306,55 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
 
     // Main Set Pieces view remains intact behind the drawer
     assert.ok(screen.getByRole('button', { name: 'Corners' }));
+  });
+
+  test('R457: export toasts include Football Manager set pieces folder guidance and mobile category picker omits raw extensions', () => {
+    const messages: string[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      messages.push(msg.text);
+    });
+
+    const origCreateObjectURL = URL.createObjectURL;
+    const origRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:mock-fmf';
+    URL.revokeObjectURL = () => {};
+
+    try {
+      render(
+        <SetPiecesAndTraining
+          players={SAMPLE_SQUAD}
+          saveDate="17/12/2026"
+          upcomingFixtures={[]}
+          clubName="AFC Ajax"
+        />,
+      );
+
+      // Single-routine export button uses "Export Routine" + extension badge, not "Export .fmf"
+      const singleExportBtn = screen.getByRole('button', { name: /Export Routine/i });
+      assert.ok(singleExportBtn.textContent?.includes('.acspr'));
+      assert.equal(screen.queryByRole('button', { name: /Export \.fmf/i }), null);
+
+      fireEvent.click(singleExportBtn);
+      fireEvent.click(screen.getByRole('button', { name: /Export All Pack \(\.fmf\)/i }));
+
+      assert.equal(messages.length, 2);
+      assert.match(messages[0], /set pieces folder/i);
+      assert.match(messages[0], /\.acspr/);
+      assert.match(messages[1], /set pieces folder/i);
+      assert.match(messages[1], /\.fmf/);
+
+      // Open mobile lens picker and verify category details omit raw extensions
+      const lensTrigger = screen.getByRole('button', { name: /Category:/i });
+      fireEvent.click(lensTrigger);
+      const pickerDialog = screen.getByRole('dialog', { name: /Set Piece Category/i });
+      assert.doesNotMatch(
+        pickerDialog.textContent ?? '',
+        /\.acspr|\.dcspr|\.afkspr|\.dfkspr|\.tispr/i,
+      );
+    } finally {
+      unsubscribe();
+      URL.createObjectURL = origCreateObjectURL;
+      URL.revokeObjectURL = origRevokeObjectURL;
+    }
   });
 });

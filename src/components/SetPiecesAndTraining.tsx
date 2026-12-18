@@ -49,17 +49,17 @@ const CATEGORY_OPTIONS: readonly MobileViewLensOption<SetPieceHubGroup>[] = [
   {
     id: 'corners',
     label: 'Corners',
-    detail: 'Attacking & defending corner routines (.acspr / .dcspr)',
+    detail: 'Attacking & defending corner routines',
   },
   {
     id: 'free_kicks',
     label: 'Free Kicks',
-    detail: 'Direct, wide, and indirect routines (.afkspr / .dfkspr)',
+    detail: 'Direct, wide, and indirect routines',
   },
   {
     id: 'throw_ins',
     label: 'Throw-ins',
-    detail: 'Attacking & defending throw-in routines (.tispr)',
+    detail: 'Attacking & defending throw-in routines',
   },
   { id: 'penalties', label: 'Penalties', detail: 'Penalty taker ladder synced with Matchday' },
 ];
@@ -307,14 +307,16 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const handleExportRoutine = (routine: SetPieceRoutine) => {
     const file = serializeSetPieceRoutineFmf(routine, displayClub);
     triggerFmfDownload(file.filename, file.bytes);
-    feedback.success(`Exported ${file.filename} (${file.extension})`);
+    feedback.success(
+      `Exported ${file.filename} (${file.extension}) — copy it into your Football Manager set pieces folder to load in-game.`,
+    );
   };
 
   const handleExportAllPack = () => {
     const pack = serializeSetPiecePackFmf(setPieceSummary.routines, displayClub);
     triggerFmfDownload(pack.filename, pack.bytes);
     feedback.success(
-      `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories)`,
+      `Exported ${pack.filename} (${pack.entries.length} calibrated routines across all 10 categories) — copy it into your Football Manager set pieces folder to load in-game.`,
     );
   };
 
@@ -484,7 +486,8 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           </div>
           {decodedByCategory && (
             <span className="font-mono type-meta text-slate-600 dark:text-slate-400">
-              {decodedByCategory.totalRoutines} decoded · {decodedByCategory.totalSlots} slots
+              {decodedByCategory.totalRoutines} routines · {decodedByCategory.totalSlots} active
+              slots
             </span>
           )}
         </div>
@@ -709,7 +712,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                   className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-4 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Export .fmf</span>
+                  <span>Export Routine</span>
                   {activeRoutine.fmfExtension && (
                     <span className="font-mono type-meta bg-slate-900/50 px-1.5 py-0.5 rounded-md">
                       {activeRoutine.fmfExtension}

@@ -58,6 +58,7 @@ import {
 } from '../utils/pitchTacticHelpers';
 import {
   analyzeRestDefenseMatrix,
+  buildRestDefensePolygonPoints,
   getRestDefenseRoleExplanation,
   PitchPhaseMode,
 } from '../utils/restDefenseEngine';
@@ -951,6 +952,23 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
     isNarrowMobilePitch,
     mobileNodeWidthPx,
   ]);
+
+  const phaseAdjustedBasePolygonPoints = useMemo(() => {
+    const baseVertices = restDefenseMatrix.nodes
+      .filter((node) => node.category === 'BASE_ANCHOR')
+      .map((node) => {
+        const compactCoord = isCompactPitch ? mobilePitchCoords.get(node.slotId) : undefined;
+        if (compactCoord) {
+          return { x: compactCoord.x, y: compactCoord.y };
+        }
+        const adjCoords = phaseCoordsMap.get(node.slotId);
+        return {
+          x: adjCoords?.restX ?? node.restX,
+          y: adjCoords?.restY ?? node.restY,
+        };
+      });
+    return buildRestDefensePolygonPoints(baseVertices);
+  }, [restDefenseMatrix.nodes, isCompactPitch, mobilePitchCoords, phaseCoordsMap]);
 
   const benchEntries = useMemo(
     () => buildBenchRailPlayers(players, activeSlots, activeSuspensions, nextCompetitionName, 9),
@@ -2227,11 +2245,10 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 })}
 
                 {/* Rest-Defense Base Shield Polygon */}
-                {restDefenseMatrix.basePolygonPoints.length >= 3 && (
+                {phaseAdjustedBasePolygonPoints.length >= 3 && (
                   <polygon
-                    points={restDefenseMatrix.basePolygonPoints
-                      .map((pt) => `${pt.x},${pt.y}`)
-                      .join(' ')}
+                    data-testid="rest-defense-base-polygon"
+                    points={phaseAdjustedBasePolygonPoints.map((pt) => `${pt.x},${pt.y}`).join(' ')}
                     fill="rgba(16, 185, 129, 0.22)"
                     stroke="#34d399"
                     strokeWidth={0.7}
