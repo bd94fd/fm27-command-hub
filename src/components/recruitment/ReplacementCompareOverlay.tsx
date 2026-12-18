@@ -22,6 +22,7 @@ export interface ReplacementCompareOverlayProps {
   onClose: () => void;
   onOpenTargetCard: (target: RecruitmentTarget) => void;
   onToggleTrack?: (target: RecruitmentTarget) => void;
+  zIndexClass?: string;
 }
 
 export const ReplacementCompareOverlay: React.FC<ReplacementCompareOverlayProps> = ({
@@ -32,6 +33,7 @@ export const ReplacementCompareOverlay: React.FC<ReplacementCompareOverlayProps>
   onClose,
   onOpenTargetCard,
   onToggleTrack,
+  zIndexClass = 'z-[65]',
 }) => {
   const activeComparison = useMemo(
     () => ({
@@ -52,6 +54,10 @@ export const ReplacementCompareOverlay: React.FC<ReplacementCompareOverlayProps>
       trackedTargets={trackedTargets}
       onOpenTargetCard={onOpenTargetCard}
       onToggleTrack={onToggleTrack}
+      zIndexClass={zIndexClass}
+      headerSubtitle="Replacement Compare vs Departing Player"
+      ariaLabel={`Compare replacement ${target.name} against departing player ${departingPlayer.name}`}
+      incumbentLabel="Departing Player"
     />
   );
 };

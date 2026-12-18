@@ -43,6 +43,7 @@ interface ScoutTargetDetailModalProps {
   onToggleTrack: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
   onClose: () => void;
+  zIndexClass?: string;
 }
 
 type DossierTab = 'fit' | 'attributes' | 'compare';
@@ -158,6 +159,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
   onToggleTrack,
   onAskAnalyst,
   onClose,
+  zIndexClass,
 }) => {
   const { currencySymbol } = useCurrency();
   const [activeTab, setActiveTab] = useState<DossierTab>('fit');
@@ -221,6 +223,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
       ariaLabel={`Shortlist player profile for ${target.name}`}
       closeAriaLabel="Close player dossier"
       maxWidthClass="sm:max-w-3xl"
+      zIndexClass={zIndexClass}
       bodyClassName="p-4 sm:p-6 space-y-4"
       header={
         <div className="min-w-0 space-y-1">

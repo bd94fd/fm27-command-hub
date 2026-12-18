@@ -38,6 +38,7 @@ export interface QuickCompareSquadProps {
   leftPlayer: PlayerRecord | null;
   rightPlayer: PlayerRecord | null;
   onAskAnalyst?: (prompt: string) => void;
+  zIndexClass?: string;
 }
 
 export interface QuickCompareShortlistProps {
@@ -50,6 +51,10 @@ export interface QuickCompareShortlistProps {
   onOpenTargetCard?: (target: RecruitmentTarget) => void;
   onToggleTrack?: (target: RecruitmentTarget) => void;
   onAskAnalyst?: (prompt: string) => void;
+  zIndexClass?: string;
+  headerSubtitle?: string;
+  ariaLabel?: string;
+  incumbentLabel?: string;
 }
 
 export type QuickCompareSheetProps = QuickCompareSquadProps | QuickCompareShortlistProps;
@@ -87,6 +92,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
         ariaLabel={`Compare ${props.leftPlayer.name} versus ${props.rightPlayer.name}`}
         closeAriaLabel="Close comparison"
         maxWidthClass="sm:max-w-2xl"
+        zIndexClass={props.zIndexClass}
         bodyClassName="p-4 sm:p-5 space-y-4"
         header={
           <div className="min-w-0">
@@ -146,6 +152,10 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     trackedTargets = [],
     onOpenTargetCard,
     onToggleTrack,
+    zIndexClass,
+    headerSubtitle = '1-Tap Compare vs Current Senior Starter',
+    ariaLabel,
+    incumbentLabel = 'Current Starter',
   } = props;
 
   if (!activeComparison) return null;
@@ -174,15 +184,18 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
     <MobileSheetFrame
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabel={`Compare ${activeComparison.target.name} against current senior starter`}
+      ariaLabel={
+        ariaLabel ?? `Compare ${activeComparison.target.name} against current senior starter`
+      }
       closeAriaLabel="Close comparison"
       maxWidthClass="sm:max-w-2xl"
+      zIndexClass={zIndexClass}
       bodyClassName="p-4 sm:p-5 space-y-4"
       header={
         <div className="min-w-0">
           <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
             <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            1-Tap Compare vs Current Senior Starter
+            {headerSubtitle}
           </div>
           <h3 className="text-base font-bold text-white mt-0.5 break-words">
             <span className="text-emerald-300">{activeComparison.target.name}</span>{' '}
@@ -255,7 +268,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
             </div>
             <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
               <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400">
-                Current Starter
+                {incumbentLabel}
               </div>
               <div className="text-xs font-bold text-sky-200 truncate">
                 {activeComparison.starter.name}

@@ -13,18 +13,20 @@ const PULSE = 'animate-pulse motion-reduce:animate-none';
 function CompactOverlayFallback({
   label,
   size = 'md',
+  zIndexClass = 'z-50',
 }: {
   label: string;
   size?: OverlaySheetSkeletonSize;
+  zIndexClass?: string;
 }) {
   const isDrawer = size === 'drawer';
   const isPalette = size === 'palette';
 
   const containerClass = isDrawer
-    ? 'fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm'
+    ? `fixed inset-0 ${zIndexClass} flex justify-end bg-black/75 backdrop-blur-sm`
     : isPalette
-      ? 'fixed inset-0 z-50 flex items-end sm:items-start sm:pt-16 md:pt-20 justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4'
-      : 'fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4';
+      ? `fixed inset-0 ${zIndexClass} flex items-end sm:items-start sm:pt-16 md:pt-20 justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4`
+      : `fixed inset-0 ${zIndexClass} flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4`;
 
   const surfaceWidthClass = isDrawer
     ? 'w-full max-w-xl h-full rounded-none sm:rounded-l-2xl border-l'
@@ -84,6 +86,7 @@ export interface OverlayBoundaryProps {
   scopeLabel: string;
   onClose: () => void;
   size?: OverlaySheetSkeletonSize;
+  zIndexClass?: string;
   fallback?: React.ReactNode;
 }
 
@@ -97,13 +100,18 @@ export const OverlayBoundary: React.FC<OverlayBoundaryProps> = ({
   scopeLabel,
   onClose,
   size = 'md',
+  zIndexClass,
   fallback,
 }) => (
   <LazyBoundary
     scopeLabel={scopeLabel}
     mode="overlay"
     onClose={onClose}
-    fallback={fallback ?? <CompactOverlayFallback label={scopeLabel} size={size} />}
+    fallback={
+      fallback ?? (
+        <CompactOverlayFallback label={scopeLabel} size={size} zIndexClass={zIndexClass} />
+      )
+    }
   >
     {children}
   </LazyBoundary>
