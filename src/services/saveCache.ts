@@ -572,6 +572,37 @@ async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistory
   });
 }
 
+function storedEntriesDiffer<T>(current: ReadonlyArray<T>, prior: ReadonlyArray<T>): boolean {
+  if (current.length !== prior.length) return true;
+  if (current.length === 0) return false;
+  try {
+    return JSON.stringify(current) !== JSON.stringify(prior);
+  } catch {
+    return true;
+  }
+}
+
+async function replaceSaveHistoryPointsInDb(
+  db: IDBDatabase,
+  points: ReadonlyArray<SaveHistoryPoint>,
+  priorPoints: ReadonlyArray<SaveHistoryPoint>,
+): Promise<boolean> {
+  const first = await replaceSaveHistoryPointsOnce(db, points);
+  if (first.ok) return true;
+  if (first.quotaExceeded) {
+    const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
+    if (evicted > 0) {
+      const retry = await replaceSaveHistoryPointsOnce(db, points);
+      if (retry.ok) return true;
+    }
+  }
+  const remaining = await listSaveHistoryPointsFromDb(db);
+  if (storedEntriesDiffer(remaining, priorPoints)) {
+    await replaceSaveHistoryPointsOnce(db, priorPoints);
+  }
+  return false;
+}
+
 /**
  * Replaces all stored SaveHistoryPoint snapshots inside a single IndexedDB
  * readwrite transaction (clearing existing entries first, even when `points`
@@ -584,22 +615,7 @@ export async function replaceSaveHistoryPoints(
   if (!db) return false;
   try {
     const priorPoints = await listSaveHistoryPointsFromDb(db);
-    const first = await replaceSaveHistoryPointsOnce(db, points);
-    if (first.ok) return true;
-    if (first.quotaExceeded) {
-      const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
-      if (evicted > 0) {
-        const retry = await replaceSaveHistoryPointsOnce(db, points);
-        if (retry.ok) return true;
-      }
-    }
-    if (priorPoints.length > 0) {
-      const remaining = await listSaveHistoryPointsFromDb(db);
-      if (remaining.length === 0) {
-        await replaceSaveHistoryPointsOnce(db, priorPoints);
-      }
-    }
-    return false;
+    return await replaceSaveHistoryPointsInDb(db, points, priorPoints);
   } finally {
     try {
       db.close();
@@ -1124,11 +1140,9 @@ async function replaceChronicleChaptersInDb(
       if (retry.ok) return true;
     }
   }
-  if (priorChapters.length > 0) {
-    const remaining = await listAllChronicleChaptersFromDb(db);
-    if (remaining.length === 0) {
-      await replaceChronicleChaptersOnce(db, priorChapters);
-    }
+  const remaining = await listAllChronicleChaptersFromDb(db);
+  if (storedEntriesDiffer(remaining, priorChapters)) {
+    await replaceChronicleChaptersOnce(db, priorChapters);
   }
   return false;
 }
@@ -1202,22 +1216,8 @@ export async function replaceSaveHistoryAndChronicleChapters(
     }
 
     if (historyWriteRequired) {
-      const firstHistory = await replaceSaveHistoryPointsOnce(db, points);
-      let historyOk = firstHistory.ok;
-      if (!historyOk && firstHistory.quotaExceeded) {
-        const evicted = await evictOldestCachedSavesForQuota(db, undefined, MAX_CACHED_SAVES);
-        if (evicted > 0) {
-          const retry = await replaceSaveHistoryPointsOnce(db, points);
-          historyOk = retry.ok;
-        }
-      }
+      const historyOk = await replaceSaveHistoryPointsInDb(db, points, priorPoints);
       if (!historyOk) {
-        if (priorPoints.length > 0) {
-          const remaining = await listSaveHistoryPointsFromDb(db);
-          if (remaining.length === 0) {
-            await replaceSaveHistoryPointsOnce(db, priorPoints);
-          }
-        }
         return false;
       }
     }

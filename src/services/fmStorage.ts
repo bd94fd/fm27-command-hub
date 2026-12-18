@@ -160,6 +160,12 @@ export interface SavePersistedFmStateOptions {
   force?: boolean;
   /** Invoked when a stale write is blocked because another tab holds a newer revision. */
   onConflict?: (conflict: SaveRevisionConflict) => void;
+  /**
+   * Suppresses per-write cross-tab BroadcastChannel notifications when a
+   * multi-store coordinator (such as `commitFmStateBackup`) publishes a single
+   * coordinated batch after all writes succeed.
+   */
+  silentCrossTab?: boolean;
 }
 
 /**
@@ -957,7 +963,9 @@ export async function savePersistedFmState(
           console.warn('Failed to save FM27 state to localStorage:', err);
         }
       }
-      await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+      if (!options?.silentCrossTab) {
+        await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+      }
       return true;
     }
 
@@ -980,7 +988,9 @@ export async function savePersistedFmState(
       for (const makeFallbackPayload of hydratedFallbackTiers) {
         try {
           storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeFallbackPayload()));
-          await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+          if (!options?.silentCrossTab) {
+            await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+          }
           return true;
         } catch (err) {
           lastFallbackErr = err;
@@ -1038,7 +1048,7 @@ export async function savePersistedFmState(
   }
 
   const savedAny = localSaved || idbSaved;
-  if (savedAny) {
+  if (savedAny && !options?.silentCrossTab) {
     await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
   }
   return savedAny;
@@ -1394,10 +1404,11 @@ export function loadTrackedScoutTargets(
 export function saveTrackedScoutTargets(
   targets: RecruitmentTarget[],
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+  options?: { silentCrossTab?: boolean },
 ): boolean {
   const result = writeJsonStorage(FM27_TRACKED_TARGETS_KEY, targets, storage);
   if (result.ok) {
-    if (!isMemoryStorage(storage)) {
+    if (!options?.silentCrossTab && !isMemoryStorage(storage)) {
       void notifyCrossTab('trackedTargets');
     }
     return true;
