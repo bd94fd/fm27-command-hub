@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
@@ -26,16 +26,20 @@ import {
   buildMentoringOptimizationPlan,
   evaluateGroupHealth,
   formatMentoringPlanChecklist,
+  isEligibleMentee,
+  isEligibleMentor,
   scoreVisiblePersonality,
   toMemberSlot,
   type DecodedMentoringGroup,
+  type ExistingGroupAuditStatus,
   type MentoringLifecycleAlertKind,
   type MentoringMemberSlot,
   type RecommendedMentoringGroup,
 } from '../utils/mentoringOptimizer';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
-import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
+import { emitFeedback, emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
+import { useInlineConfirm } from '../hooks/useInlineConfirm';
 import {
   clearClubMentoringPlan,
   MENTORING_PLAN_MAX_GROUPS,
@@ -115,14 +119,41 @@ function editableToSavedGroups(groups: readonly EditableMentoringGroup[]): Saved
 }
 
 function inferPlayerMentoringRole(player: PlayerRecord): 'mentor' | 'mentee' {
-  const assessment = scoreVisiblePersonality(player.personality, player.attributes.determination);
-  const isSeniorEnough =
-    player.age >= 24 || (player.age >= 22 && (player.attributes.leadership ?? 0) >= 13);
-  if (isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid')) {
+  if (isEligibleMentor(player)) {
     return 'mentor';
   }
   return player.age >= 24 ? 'mentor' : 'mentee';
 }
+
+const EXISTING_GROUP_AUDIT_BADGES: Record<
+  ExistingGroupAuditStatus,
+  { label: string; className: string }
+> = {
+  healthy: {
+    label: 'Already Set Up',
+    className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+  },
+  bad_influence: {
+    label: 'Remove Bad Influence',
+    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+  },
+  undersized: {
+    label: 'Undersized (<3)',
+    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+  },
+  needs_mentee: {
+    label: 'No Prospect Assigned',
+    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+  },
+  weak_mentor: {
+    label: 'Needs Stronger Mentor',
+    className: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+  det_slip_risk: {
+    label: 'Det Slip Risk',
+    className: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+};
 
 const EMPTY_EXISTING_GROUPS: DecodedMentoringGroup[] = [];
 
@@ -207,10 +238,23 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [showUnsavedExitPrompt, setShowUnsavedExitPrompt] = useState(false);
   const [hasSavedCustomPlan, setHasSavedCustomPlan] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [copiedRecently, setCopiedRecently] = useState(false);
   const [storeSyncNonce, setStoreSyncNonce] = useState(0);
+  const activeClubKeyRef = useRef(clubKey);
+  activeClubKeyRef.current = clubKey;
+  const draftVersionRef = useRef(0);
+  const resetToAutoConfirm = useInlineConfirm({
+    armedMessage:
+      'Confirm resetting mentoring plan to auto recommendations. Activate Confirm reset to proceed, or press Escape or Cancel.',
+    cancelledMessage: 'Reset mentoring plan cancelled.',
+    confirmedMessage: 'Mentoring plan reset to auto recommendations.',
+    focusConfirmOnArm: false,
+    restoreFocusOnCancel: true,
+  });
+  const cancelResetConfirm = resetToAutoConfirm.cancel;
   const [draftGroups, setDraftGroups] = useState<EditableMentoringGroup[]>(() => {
     const saved = readClubMentoringPlan(sessionStorage, clubKey);
     if (saved && saved.groups.length > 0) {
@@ -228,7 +272,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   useEffect(() => {
     setIsEditing(false);
-  }, [clubKey, snapshotResetNonce, isDemoMode, sessionResetNonce]);
+    setShowUnsavedExitPrompt(false);
+    cancelResetConfirm({ restoreFocus: false, silent: true });
+  }, [clubKey, snapshotResetNonce, isDemoMode, sessionResetNonce, cancelResetConfirm]);
+
+  useEffect(() => {
+    if (!hasSavedCustomPlan && !hasUnsavedChanges) {
+      cancelResetConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [hasSavedCustomPlan, hasUnsavedChanges, cancelResetConfirm]);
 
   useEffect(() => {
     const validIds = new Set(players.map((p) => p.id));
@@ -281,19 +333,13 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     }
     const candidates: MentoringMemberSlot[] = [];
     for (const p of players) {
+      if (p.onTrial) continue;
       if (p.squadUnit && p.squadUnit !== 'First Team') continue;
       if (assignedIds.has(p.id)) continue;
       const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
-      if (assessment.tier === 'risk') continue;
-      const isSeniorMentor =
-        (p.age >= 24 || (p.age >= 22 && (p.attributes.leadership ?? 0) >= 13)) &&
-        (assessment.tier === 'elite' || assessment.tier === 'solid');
-      const headroom = p.potential - p.ability;
-      const isYouthMentee =
-        (p.age <= 21 || (p.age <= 22 && headroom >= 0.5)) && assessment.score < 85;
-      if (isSeniorMentor) {
+      if (isEligibleMentor(p, assessment)) {
         candidates.push(toMemberSlot(p, 'mentor'));
-      } else if (isYouthMentee) {
+      } else if (isEligibleMentee(p, assessment)) {
         candidates.push(toMemberSlot(p, 'mentee'));
       }
     }
@@ -318,6 +364,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     }
     setHasSavedCustomPlan(nextGroups.length > 0);
     setHasUnsavedChanges(false);
+    setShowUnsavedExitPrompt(false);
+    draftVersionRef.current += 1;
     if (showToast) {
       emitFeedback({
         text: `Saved mentoring plan (${nextGroups.length} group${nextGroups.length === 1 ? '' : 's'})`,
@@ -354,6 +402,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           : { ...group, mentorIds, menteeIds: [...menteeIds, playerId] };
       });
     });
+    draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
   };
 
@@ -378,6 +427,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         };
       }),
     );
+    draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
   };
 
@@ -386,6 +436,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     setDraftGroups((prev) =>
       prev.map((group) => (group.id === groupId ? { ...group, label: clamped } : group)),
     );
+    draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
   };
 
@@ -399,8 +450,37 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleDeleteGroup = (groupId: string) => {
+    const removedIndex = draftGroups.findIndex((group) => group.id === groupId);
+    if (removedIndex === -1) return;
+    const removedGroup = draftGroups[removedIndex]!;
+    const removedSnapshot: EditableMentoringGroup = {
+      ...removedGroup,
+      mentorIds: [...removedGroup.mentorIds],
+      menteeIds: [...removedGroup.menteeIds],
+    };
+    const displayLabel = removedGroup.label.trim() || `Group ${removedIndex + 1}`;
+    const wasUnsaved = hasUnsavedChanges;
+    const targetClubKey = clubKey;
+    const deleteVersion = ++draftVersionRef.current;
+
     setDraftGroups((prev) => prev.filter((group) => group.id !== groupId));
     setHasUnsavedChanges(true);
+
+    feedback.undo(`Deleted mentoring group "${displayLabel}"`, () => {
+      if (activeClubKeyRef.current !== targetClubKey) return;
+      setDraftGroups((prev) => {
+        if (prev.some((group) => group.id === removedSnapshot.id)) return prev;
+        const next = [...prev];
+        next.splice(Math.min(removedIndex, next.length), 0, removedSnapshot);
+        return next;
+      });
+      if (draftVersionRef.current === deleteVersion) {
+        setHasUnsavedChanges(wasUnsaved);
+      } else {
+        setHasUnsavedChanges(true);
+      }
+      draftVersionRef.current += 1;
+    });
   };
 
   const handleToggleApplied = (groupId: string) => {
@@ -430,6 +510,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         },
       ];
     });
+    draftVersionRef.current += 1;
     setHasUnsavedChanges(true);
   };
 
@@ -444,7 +525,23 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleResetToAuto = () => {
-    const result = clearClubMentoringPlan(sessionStorage, clubKey);
+    if (!resetToAutoConfirm.armed) {
+      resetToAutoConfirm.arm();
+      return;
+    }
+
+    const previousDraftGroups = draftGroups.map((group) => ({
+      ...group,
+      mentorIds: [...group.mentorIds],
+      menteeIds: [...group.menteeIds],
+    }));
+    const previousSavedPlan = readClubMentoringPlan(sessionStorage, clubKey);
+    const hadSavedCustomPlan = hasSavedCustomPlan;
+    const hadUnsavedChanges = hasUnsavedChanges;
+    const targetClubKey = clubKey;
+    const targetStorage = sessionStorage;
+
+    const result = clearClubMentoringPlan(targetStorage, targetClubKey);
     if (!result.ok && !result.unavailable) {
       emitStorageQuotaWarning({
         storeKey: MENTORING_PLAN_STORAGE_KEY,
@@ -452,10 +549,81 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         quotaExceeded: result.quotaExceeded,
       });
     }
+    draftVersionRef.current += 1;
     setDraftGroups(recommendedToEditable(plan.recommendedGroups));
     setHasSavedCustomPlan(false);
     setHasUnsavedChanges(false);
-    emitFeedback({ text: 'Mentoring plan reset to auto recommendations', tone: 'info' });
+    setShowUnsavedExitPrompt(false);
+    resetToAutoConfirm.complete('Mentoring plan reset to auto recommendations.');
+
+    feedback.undo('Mentoring plan reset to auto recommendations', () => {
+      let restoredToStorage = false;
+      if (previousSavedPlan && previousSavedPlan.groups.length > 0) {
+        const restoreResult = writeClubMentoringPlan(
+          targetStorage,
+          targetClubKey,
+          previousSavedPlan,
+        );
+        if (!restoreResult.ok) {
+          emitStorageQuotaWarning({
+            storeKey: MENTORING_PLAN_STORAGE_KEY,
+            featureLabel: 'Mentoring plan',
+            quotaExceeded: restoreResult.quotaExceeded,
+          });
+        } else {
+          restoredToStorage = true;
+        }
+      }
+      if (activeClubKeyRef.current !== targetClubKey) return;
+      draftVersionRef.current += 1;
+      setDraftGroups(previousDraftGroups);
+      if (previousSavedPlan && previousSavedPlan.groups.length > 0) {
+        setHasSavedCustomPlan(restoredToStorage ? hadSavedCustomPlan : false);
+        setHasUnsavedChanges(restoredToStorage ? hadUnsavedChanges : true);
+      } else {
+        setHasSavedCustomPlan(false);
+        setHasUnsavedChanges(hadUnsavedChanges);
+      }
+    });
+  };
+
+  const handleToggleEditing = () => {
+    if (!isEditing) {
+      setIsEditing(true);
+      setExpandedOnMobile(true);
+      setShowUnsavedExitPrompt(false);
+      return;
+    }
+    if (hasUnsavedChanges) {
+      setShowUnsavedExitPrompt(true);
+      return;
+    }
+    setIsEditing(false);
+    setShowUnsavedExitPrompt(false);
+  };
+
+  const handleSaveAndExit = () => {
+    if (persistGroups(draftGroups, true)) {
+      setIsEditing(false);
+      setShowUnsavedExitPrompt(false);
+    }
+  };
+
+  const handleDiscardAndExit = () => {
+    const validIds = new Set(players.map((p) => p.id));
+    const saved = readClubMentoringPlan(sessionStorage, clubKey);
+    draftVersionRef.current += 1;
+    if (saved && saved.groups.length > 0) {
+      setDraftGroups(savedToEditable(saved, validIds));
+      setHasSavedCustomPlan(true);
+    } else {
+      setDraftGroups(recommendedToEditable(plan.recommendedGroups));
+      setHasSavedCustomPlan(false);
+    }
+    setHasUnsavedChanges(false);
+    setIsEditing(false);
+    setShowUnsavedExitPrompt(false);
+    cancelResetConfirm({ restoreFocus: false, silent: true });
   };
 
   const handleCopyPlan = async () => {
@@ -498,6 +666,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       aria-label="FM27 Mentoring Group Optimiser"
       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 space-y-3"
     >
+      <div {...resetToAutoConfirm.statusRegionProps} className="sr-only">
+        {resetToAutoConfirm.statusMessage}
+      </div>
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -514,6 +685,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             {hasSavedCustomPlan && (
               <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
                 Custom Plan Saved
+              </span>
+            )}
+            {hasUnsavedChanges && (
+              <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold text-amber-900 dark:text-amber-300">
+                Unsaved changes
               </span>
             )}
           </div>
@@ -562,14 +738,30 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             </button>
           )}
           {(hasSavedCustomPlan || hasUnsavedChanges) && (
-            <button
-              type="button"
-              onClick={handleResetToAuto}
-              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Reset to auto</span>
-            </button>
+            <>
+              <button
+                ref={resetToAutoConfirm.triggerRef}
+                type="button"
+                onClick={handleResetToAuto}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                  resetToAutoConfirm.armed
+                    ? 'border-rose-500/50 bg-rose-500/15 text-rose-800 dark:text-rose-200 hover:bg-rose-500/25 font-semibold'
+                    : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{resetToAutoConfirm.armed ? 'Confirm reset' : 'Reset to auto'}</span>
+              </button>
+              {resetToAutoConfirm.armed && (
+                <button
+                  type="button"
+                  onClick={() => resetToAutoConfirm.cancel({ restoreFocus: true })}
+                  className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+            </>
           )}
           {resolvedGroups.length > 0 && (
             <button
@@ -591,10 +783,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {players.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setIsEditing((prev) => !prev);
-                setExpandedOnMobile(true);
-              }}
+              onClick={handleToggleEditing}
               className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                 isEditing
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/25'
@@ -622,6 +811,43 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           )}
         </div>
       </div>
+
+      {isEditing && showUnsavedExitPrompt && hasUnsavedChanges && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <span className="font-medium">
+            You have unsaved mentoring edits. Save your plan or discard changes before leaving edit
+            mode.
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleSaveAndExit}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Save &amp; exit</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDiscardAndExit}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200 hover:bg-rose-500/20 text-xs font-semibold inline-flex items-center cursor-pointer"
+            >
+              Discard changes
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUnsavedExitPrompt(false)}
+              className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center cursor-pointer"
+            >
+              Keep editing
+            </button>
+          </div>
+        </div>
+      )}
 
       {hasDetails && (
         <div className={`${expandedOnMobile ? 'space-y-3' : 'hidden md:block space-y-3'}`}>
@@ -678,19 +904,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                         {g.label}
                       </span>
                       <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${
-                          g.status === 'healthy'
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                            : g.status === 'bad_influence'
-                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300'
-                              : 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                        }`}
+                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${EXISTING_GROUP_AUDIT_BADGES[g.status].className}`}
                       >
-                        {g.status === 'healthy'
-                          ? 'Already Set Up'
-                          : g.status === 'bad_influence'
-                            ? 'Remove Bad Influence'
-                            : 'Needs Stronger Mentor'}
+                        {EXISTING_GROUP_AUDIT_BADGES[g.status].label}
                       </span>
                     </div>
                     <div className="type-meta text-slate-600 dark:text-slate-400">
@@ -762,7 +978,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {players.length > 0 && (resolvedGroups.length > 0 || isEditing) && (
             <div className="space-y-2">
               <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                Recommended First-Team Groups ({resolvedGroups.length})
+                {hasSavedCustomPlan || hasUnsavedChanges
+                  ? 'Custom First-Team Groups'
+                  : 'Recommended First-Team Groups'}{' '}
+                ({resolvedGroups.length})
               </div>
               {resolvedGroups.length === 0 ? (
                 <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
@@ -949,7 +1168,11 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                               className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
                               aria-hidden="true"
                             />
-                            <span>{g.health.warnings[0]}</span>
+                            <div className="space-y-0.5">
+                              {g.health.warnings.map((warning) => (
+                                <div key={warning}>{warning}</div>
+                              ))}
+                            </div>
                           </div>
                         ) : g.health.determinationSlipRisks.length > 0 ? (
                           <div
@@ -965,6 +1188,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 <div key={risk.playerId}>{risk.message}</div>
                               ))}
                             </div>
+                          </div>
+                        ) : !g.health.hasDeterminationData ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                            <span>Determination data unavailable</span>
+                            {detRange && (
+                              <span className="type-meta tabular-nums text-slate-600 dark:text-slate-400">
+                                Min Det {detRange.min} · Max Det {detRange.max}
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
