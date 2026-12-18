@@ -1,0 +1,231 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  compareProgressionSnapshots,
+  MAX_PROGRESSION_SNAPSHOTS,
+  normalizeProgressionArchive,
+} from './progressionArchiveSchema';
+
+describe('progressionArchiveSchema', () => {
+  test('compareProgressionSnapshots sorts chronologically by saveDate, falls back on invalid dates, and tie-breaks by capturedAt', () => {
+    assert.ok(
+      compareProgressionSnapshots(
+        { saveDate: '01/10/2026', capturedAt: '2026-10-01T12:00:00Z' },
+        { saveDate: '15/11/2026', capturedAt: '2026-11-15T08:00:00Z' },
+      ) < 0,
+    );
+
+    assert.ok(
+      compareProgressionSnapshots(
+        { saveDate: '15/11/2026', capturedAt: '2026-11-15T08:00:00Z' },
+        { saveDate: '01/10/2026', capturedAt: '2026-10-01T12:00:00Z' },
+      ) > 0,
+    );
+
+    // Same saveDate -> capturedAt tie-breaker
+    assert.ok(
+      compareProgressionSnapshots(
+        { saveDate: '14/03/2027', capturedAt: '2027-03-14T09:00:00Z' },
+        { saveDate: '14/03/2027', capturedAt: '2027-03-14T15:00:00Z' },
+      ) < 0,
+    );
+
+    // Invalid / bare-year dates coerce to 0 and tie-break by capturedAt
+    assert.ok(
+      compareProgressionSnapshots(
+        { saveDate: '2027', capturedAt: '' },
+        { saveDate: 'not-a-date', capturedAt: '2027-01-01T00:00:00Z' },
+      ) < 0,
+    );
+  });
+
+  test('normalizeProgressionArchive rejects non-arrays and malformed entries and applies default clubName/capturedAt', () => {
+    assert.equal(normalizeProgressionArchive(null).length, 0);
+    assert.equal(normalizeProgressionArchive('invalid').length, 0);
+    assert.equal(normalizeProgressionArchive({}).length, 0);
+
+    const normalized = normalizeProgressionArchive([
+      null,
+      42,
+      { saveDate: 123, players: {} },
+      { saveDate: '01/02/2027', players: null },
+      {
+        saveDate: '01/02/2027',
+        players: {
+          1001: {
+            uid: 1001,
+            name: 'Sam Peeters',
+            position: 'ST (C)',
+            age: 22,
+            attributes: { pace: 16 },
+          },
+        },
+      },
+    ]);
+
+    assert.equal(normalized.length, 1);
+    assert.equal(normalized[0].clubName, 'Managed Club');
+    assert.equal(normalized[0].capturedAt, '');
+    assert.equal(normalized[0].shortlistTargets, undefined);
+    assert.equal(normalized[0].mentoringGroups, undefined);
+  });
+
+  test('normalizeProgressionArchive cleans shortlistTargets and strips invalid target records', () => {
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '14/03/2027',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2027-03-14T10:00:00Z',
+        players: {},
+        shortlistTargets: {
+          badPrimitive: 'not-an-object',
+          badUidZero: { uid: 0, name: 'Zero UID' },
+          badUidNaN: { uid: Number.NaN, name: 'NaN UID' },
+          blankName: { uid: 10, name: '   ' },
+          validFull: {
+            uid: 501.4,
+            name: '  Arne Target  ',
+            currentClub: '  Club Brugge  ',
+            transferValue: 750_000,
+            transferValueState: 'capped',
+            currentWagePw: 1800,
+            contractExpiryMonths: -4.2,
+            expires: ' 30/06/2028 ',
+            isFreeAgent: 1,
+            minReleaseClause: 2_500_000,
+          },
+          validSparse: {
+            uid: 502,
+            name: 'Sparse Target',
+            currentClub: '   ',
+            transferValue: Number.POSITIVE_INFINITY,
+            transferValueState: 'bogus_state',
+            currentWagePw: 'invalid',
+            contractExpiryMonths: Number.NaN,
+            expires: '   ',
+            isFreeAgent: false,
+            minReleaseClause: null,
+          },
+        },
+      },
+      {
+        saveDate: '15/03/2027',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2027-03-15T10:00:00Z',
+        players: {},
+        shortlistTargets: {
+          onlyInvalid: { uid: -5, name: 'Negative' },
+        },
+      },
+    ]);
+
+    assert.equal(normalized.length, 2);
+
+    const targets = normalized[0].shortlistTargets!;
+    assert.equal(Object.keys(targets).length, 2);
+    assert.deepEqual(targets[501], {
+      uid: 501,
+      name: 'Arne Target',
+      currentClub: 'Club Brugge',
+      transferValue: 750_000,
+      transferValueState: 'capped',
+      currentWagePw: 1800,
+      contractExpiryMonths: 0,
+      expires: '30/06/2028',
+      isFreeAgent: true,
+      minReleaseClause: 2_500_000,
+    });
+    assert.deepEqual(targets[502], {
+      uid: 502,
+      name: 'Sparse Target',
+      transferValue: null,
+      currentWagePw: null,
+      contractExpiryMonths: 0,
+      isFreeAgent: false,
+      minReleaseClause: null,
+    });
+    assert.equal(normalized[1].shortlistTargets, undefined);
+  });
+
+  test('normalizeProgressionArchive normalizes mentoringGroups, trims/slices strings, and caps at 16 groups', () => {
+    const longMember = 'M'.repeat(150);
+    const longLabel = 'L'.repeat(100);
+    const rawGroups = [
+      null,
+      { label: 'No members array', members: 'invalid' },
+      { label: 'Empty members', members: ['   ', 123] },
+      {
+        groupNumber: 3.7,
+        label: `  ${longLabel}  `,
+        members: [`  ${longMember}  `, '', 42],
+      },
+      // 17 more valid groups to exercise the 16-group cap and fallback groupNumber/label
+      ...Array.from({ length: 17 }, (_, idx) => ({
+        groupNumber: idx === 0 ? -1 : idx + 10,
+        label: idx === 0 ? '   ' : `Unit ${idx + 1}`,
+        members: [`Player ${idx + 1}`],
+      })),
+    ];
+
+    const normalized = normalizeProgressionArchive([
+      {
+        saveDate: '14/03/2027',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2027-03-14T10:00:00Z',
+        players: {},
+        mentoringGroups: rawGroups,
+      },
+      {
+        saveDate: '15/03/2027',
+        clubName: 'KVV Zelzate',
+        capturedAt: '2027-03-15T10:00:00Z',
+        players: {},
+        mentoringGroups: [{ members: ['   '] }],
+      },
+    ]);
+
+    const groups = normalized[0].mentoringGroups!;
+    assert.equal(groups.length, 16);
+    assert.equal(groups[0].groupNumber, 4);
+    assert.equal(groups[0].label.length, 80);
+    assert.equal(groups[0].members.length, 1);
+    assert.equal(groups[0].members[0].length, 120);
+
+    // Second valid group had groupNumber -1 and blank label -> defaults to Group 2
+    assert.equal(groups[1].groupNumber, 2);
+    assert.equal(groups[1].label, 'Group 2');
+
+    // Empty-after-filter mentoringGroups omitted
+    assert.equal(normalized[1].mentoringGroups, undefined);
+  });
+
+  test('normalizeProgressionArchive sorts chronologically and trims to MAX_PROGRESSION_SNAPSHOTS newest entries', () => {
+    const total = MAX_PROGRESSION_SNAPSHOTS + 15;
+    // Generate in reverse chronological order so sorting is verified alongside trimming
+    const raw = Array.from({ length: total }, (_, idx) => {
+      const dayOffset = total - idx;
+      const date = new Date(Date.UTC(2026, 0, 1 + dayOffset));
+      const dd = String(date.getUTCDate()).padStart(2, '0');
+      const mm = String(date.getUTCMonth() + 1).padStart(2, '0');
+      const yyyy = date.getUTCFullYear();
+      return {
+        saveDate: `${dd}/${mm}/${yyyy}`,
+        clubName: 'KVV Zelzate',
+        capturedAt: date.toISOString(),
+        players: {},
+      };
+    });
+
+    const normalized = normalizeProgressionArchive(raw);
+    assert.equal(normalized.length, MAX_PROGRESSION_SNAPSHOTS);
+    // Chronologically ascending: first is older than last
+    assert.ok(compareProgressionSnapshots(normalized[0], normalized[normalized.length - 1]) < 0);
+    // Newest entry (dayOffset = total) is retained at the tail
+    assert.equal(normalized[normalized.length - 1].saveDate, raw[0].saveDate);
+  });
+});

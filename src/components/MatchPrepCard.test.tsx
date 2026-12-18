@@ -12,11 +12,17 @@ import {
   screen,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
-import { makeComponentHydratedSave } from '../test/componentFixtures';
+import { makeComponentHydratedSave, makeComponentPlayer } from '../test/componentFixtures';
 import { MatchPrepCard } from './MatchPrepCard';
 import { FixtureRunInStrip } from './FixtureRunInStrip';
 import { buildFixtureRunInSummary } from '../utils/fixtureRunIn';
-import type { NextOpponentScout, UpcomingFixtureRecord } from '../types/fmSave';
+import type {
+  ActiveSuspensionRecord,
+  NextOpponentScout,
+  UpcomingFixtureRecord,
+} from '../types/fmSave';
+import type { SolvedSlot } from '../utils/bestXiSolver';
+import { EMPTY_STATES, PARTIAL_IMPORT_EMPTY_STATES } from '../utils/emptyStateCopy';
 import { MISSING_VALUE } from '../utils/formatting';
 
 const EIGHT_FIXTURES: UpcomingFixtureRecord[] = [
@@ -549,5 +555,470 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     assert.match(fullSyncBtn!.textContent ?? '', /Run Full Sync/);
     fireEvent.click(fullSyncBtn!);
     assert.equal(importCalls, 1);
+  });
+
+  test('R511: renders empty save states for none and squad_view import coverage', () => {
+    const { rerender } = render(<MatchPrepCard players={[]} hydratedFmSave={null} clubName="--" />);
+    assert.ok(screen.getByText(EMPTY_STATES.matchPrep.title));
+
+    rerender(
+      <MatchPrepCard
+        players={[]}
+        hydratedFmSave={null}
+        importCoverage="squad_view"
+        clubName="--"
+      />,
+    );
+    assert.ok(screen.getByText(PARTIAL_IMPORT_EMPTY_STATES.matchPrep.title));
+  });
+
+  test('R511: renders missing fixtures fallback, baseline tactical cue, and GK-only set-piece fallback', () => {
+    const gkOnly = [
+      makeComponentPlayer({
+        id: 'gk-only',
+        uid: 9101,
+        name: 'Lukas Keeper',
+        position: 'GK',
+      }),
+    ];
+    const base = makeComponentHydratedSave({ updatedSquad: gkOnly });
+    const hydrated = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [],
+        leagueStanding: null,
+        nextOpponentScout: null,
+      },
+    };
+
+    render(<MatchPrepCard players={gkOnly} hydratedFmSave={hydrated} clubName="--" />);
+
+    assert.ok(screen.getByText('Next Fixture: -- (No upcoming fixture in save)'));
+    assert.ok(screen.getByText(/Tactical Baseline: Balanced Ground Build-Up/));
+    assert.ok(screen.getByText(/No bench replacements available/));
+    assert.ok(screen.getByText(/Reserve for tactical closer/));
+    assert.equal(screen.queryByTestId('opponent-scouting-report') === null, true);
+  });
+
+  test('R511: renders non-Fast-Sync scouting fallback, rows-based opponent standing, and empty scout sub-panels', () => {
+    const base = makeComponentHydratedSave();
+    const hydratedNoScout = {
+      ...base,
+      fastSync: false,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        fastSync: false,
+        upcomingFixtures: [EIGHT_FIXTURES[0]],
+        leagueStanding: {
+          competitionId: 11,
+          competitionName: 'Premier League',
+          position: 6,
+          totalTeams: 20,
+          played: 25,
+          won: 12,
+          drawn: 6,
+          lost: 7,
+          goalsFor: 40,
+          goalsAgainst: 30,
+          goalDiff: 10,
+          points: 42,
+          top5: [],
+          nextOpponentStanding: null,
+          rows: [
+            {
+              position: 2,
+              clubUid: 102,
+              clubName: 'Arsenal',
+              played: 25,
+              won: 18,
+              drawn: 4,
+              lost: 3,
+              goalsFor: 55,
+              goalsAgainst: 20,
+              goalDifference: 35,
+              points: 58,
+              form: ['W', 'W', 'D', 'W', 'L'],
+            },
+          ],
+        },
+        nextOpponentScout: null,
+      },
+    };
+
+    const { rerender } = render(
+      <MatchPrepCard
+        players={hydratedNoScout.updatedSquad}
+        hydratedFmSave={hydratedNoScout}
+        clubName="Brighton"
+      />,
+    );
+
+    const fallback = screen.getByTestId('opponent-scout-fallback');
+    assert.match(
+      fallback.textContent ?? '',
+      /Detailed opponent scouting not present in this save/i,
+    );
+    const reportText = screen.getByTestId('opponent-scouting-report').textContent ?? '';
+    assert.match(reportText, /2\.32 PPG/);
+    assert.match(reportText, /2\.20 GF\/g/);
+    assert.match(reportText, /0\.80 GA\/g/);
+    // Away vs Top-4 cue (#2 Arsenal)
+    assert.ok(screen.getByText(/Away at Top-4 Opponent:/));
+
+    // Full scout with empty form, empty absences (non-truncated), and null outfieldAttributes
+    const hydratedEmptyScout = {
+      ...hydratedNoScout,
+      decodedPayload: {
+        ...hydratedNoScout.decodedPayload!,
+        nextOpponentScout: {
+          clubUid: 102,
+          clubName: 'Arsenal',
+          source: 'full_sync' as const,
+          last5Results: [],
+          absences: [],
+          outfieldAttributes: null,
+          truncated: false,
+        },
+      },
+    };
+    rerender(
+      <MatchPrepCard
+        players={hydratedEmptyScout.updatedSquad}
+        hydratedFmSave={hydratedEmptyScout}
+        clubName="Brighton"
+      />,
+    );
+
+    assert.ok(screen.getByText(/No recent played results found for Arsenal in this save/));
+    assert.ok(screen.getByText(/No active injuries or suspensions recorded for Arsenal/));
+    assert.ok(
+      screen.getByText(/Visible outfield attribute averages are unavailable for this matchup/),
+    );
+  });
+
+  test('R511: renders injury, suspension, sharpness, and load-risk Active XI warnings', () => {
+    const injuredPlayer = makeComponentPlayer({
+      id: 'w-inj',
+      uid: 6001,
+      name: 'Injured Ian',
+      position: 'M (C)',
+      status: 'Injured',
+    });
+    const bannedPlayer = makeComponentPlayer({
+      id: 'w-ban',
+      uid: 6002,
+      name: 'Banned Bram',
+      position: 'D (C)',
+      status: 'Starter',
+    });
+    const unsharpPlayer = makeComponentPlayer({
+      id: 'w-sharp',
+      uid: 6003,
+      name: 'Rusty Rob',
+      position: 'ST (C)',
+      sharpness: 52,
+    });
+    const loadRiskPlayer = makeComponentPlayer({
+      id: 'w-load',
+      uid: 6004,
+      name: 'Fragile Finn',
+      position: 'AM (R)',
+      scoutBadges: ['Injury-Prone'],
+      attributes: {
+        ...makeComponentPlayer().attributes,
+        stamina: 10,
+      },
+    });
+    const squad = [injuredPlayer, bannedPlayer, unsharpPlayer, loadRiskPlayer];
+    const suspensions: ActiveSuspensionRecord[] = [
+      {
+        playerUid: 6002,
+        playerName: 'Banned Bram',
+        matchesRemaining: 2,
+        competitionName: 'Premier League',
+        scope: 'league',
+        reason: 'Red card',
+      },
+    ];
+    const base = makeComponentHydratedSave({ updatedSquad: squad });
+    const hydrated = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [EIGHT_FIXTURES[0]],
+      },
+    };
+
+    render(
+      <MatchPrepCard
+        players={squad}
+        hydratedFmSave={hydrated}
+        activeSuspensions={suspensions}
+        clubName="Brighton"
+      />,
+    );
+
+    assert.ok(screen.getByText('Active XI Warnings (4)'));
+    assert.ok(screen.getByText('[INJURED]'));
+    assert.ok(screen.getByText('[BANNED (2m)]'));
+    assert.ok(screen.getByText('[SHARP 52%]'));
+    assert.ok(screen.getByText('[LOAD RISK]'));
+  });
+
+  test('R511: builds 62m and 75m sub scripts, enforces dual-CB continuity lock, and picks set-piece takers', () => {
+    const gkStarter = makeComponentPlayer({
+      id: 's-gk',
+      uid: 7101,
+      name: 'Keeper Starter',
+      position: 'GK',
+    });
+    const cb1 = makeComponentPlayer({
+      id: 's-cb1',
+      uid: 7102,
+      name: 'CB Alpha',
+      position: 'D (C)',
+      sharpness: 68,
+      attributes: { ...makeComponentPlayer().attributes, stamina: 7, naturalFitness: 8 },
+    });
+    const cb2 = makeComponentPlayer({
+      id: 's-cb2',
+      uid: 7103,
+      name: 'CB Beta',
+      position: 'D (C)',
+      sharpness: 70,
+      attributes: { ...makeComponentPlayer().attributes, stamina: 8, naturalFitness: 8 },
+    });
+    const cmStarter = makeComponentPlayer({
+      id: 's-cm',
+      uid: 7104,
+      name: 'Mid Starter',
+      position: 'M (C)',
+      sharpness: 72,
+      attributes: {
+        ...makeComponentPlayer().attributes,
+        stamina: 9,
+        naturalFitness: 9,
+        corners: 17,
+        freeKicks: 16,
+      },
+    });
+    const stStarter = makeComponentPlayer({
+      id: 's-st',
+      uid: 7105,
+      name: 'Striker Starter',
+      position: 'ST (C)',
+      sharpness: 74,
+      attributes: {
+        ...makeComponentPlayer().attributes,
+        stamina: 9,
+        naturalFitness: 10,
+        penalties: 18,
+      },
+    });
+    const amlStarter = makeComponentPlayer({
+      id: 's-aml',
+      uid: 7106,
+      name: 'Winger Starter',
+      position: 'AM (L)',
+      sharpness: 75,
+      attributes: { ...makeComponentPlayer().attributes, stamina: 10, naturalFitness: 10 },
+    });
+
+    const benchCb1 = makeComponentPlayer({
+      id: 'b-cb1',
+      uid: 7201,
+      name: 'Bench CB One',
+      position: 'D (C)',
+      sharpness: 92,
+    });
+    const benchCb2 = makeComponentPlayer({
+      id: 'b-cb2',
+      uid: 7202,
+      name: 'Bench CB Two',
+      position: 'D (C)',
+      sharpness: 90,
+    });
+    const benchCm = makeComponentPlayer({
+      id: 'b-cm',
+      uid: 7203,
+      name: 'Bench Mid',
+      position: 'M (C)',
+      sharpness: 90,
+    });
+    const benchSt = makeComponentPlayer({
+      id: 'b-st',
+      uid: 7204,
+      name: 'Bench Striker',
+      position: 'ST (C)',
+      sharpness: 90,
+    });
+    const benchAml = makeComponentPlayer({
+      id: 'b-aml',
+      uid: 7205,
+      name: 'Bench Winger',
+      position: 'AM (L)',
+      sharpness: 90,
+    });
+
+    const makeSlot = (
+      slotId: string,
+      label: string,
+      positionGroup: SolvedSlot['positionGroup'],
+      flank: SolvedSlot['flank'],
+      ipRole: string,
+      oopRole: string,
+      player: typeof cb1,
+    ): SolvedSlot => ({
+      slotId,
+      label,
+      positionGroup,
+      flank,
+      ipRole,
+      oopRole,
+      x: 50,
+      y: 50,
+      player,
+      ipFitPct: 82,
+      oopFitPct: 80,
+      combinedFitPct: 81,
+      isNaturalPosition: true,
+      warnings: [],
+    });
+
+    const activeSlots: SolvedSlot[] = [
+      makeSlot('gk', 'GK', 'Goalkeeper', 'C', 'Sweeper Keeper', 'Sweeper Keeper', gkStarter),
+      makeSlot('cb1', 'LCB', 'Centre-Back', 'C', 'Ball-Playing Centre-Back', 'Centre-Back', cb1),
+      makeSlot('cb2', 'RCB', 'Centre-Back', 'C', 'Ball-Playing Centre-Back', 'Centre-Back', cb2),
+      makeSlot(
+        'cm',
+        'CM',
+        'Central Midfielder',
+        'C',
+        'Box-to-Box Midfielder',
+        'Central Midfielder',
+        cmStarter,
+      ),
+      makeSlot('st', 'ST', 'Striker', 'C', 'Channel Forward', 'Pressing Centre Forward', stStarter),
+      makeSlot(
+        'aml',
+        'AML',
+        'Wide Midfielder / Winger',
+        'L',
+        'Inside Forward',
+        'Tracking Winger',
+        amlStarter,
+      ),
+    ];
+
+    const allPlayers = [
+      gkStarter,
+      cb1,
+      cb2,
+      cmStarter,
+      stStarter,
+      amlStarter,
+      benchCb1,
+      benchCb2,
+      benchCm,
+      benchSt,
+      benchAml,
+    ];
+    const base = makeComponentHydratedSave({ updatedSquad: allPlayers });
+
+    render(
+      <MatchPrepCard
+        players={allPlayers}
+        activeSlots={activeSlots}
+        hydratedFmSave={base}
+        clubName="Brighton"
+      />,
+    );
+
+    const bodyText = harness.document.body.textContent ?? '';
+    // Window 1 (62') and Window 2 (75') both populated
+    assert.doesNotMatch(bodyText, /No bench replacements available/);
+    assert.doesNotMatch(bodyText, /Reserve for tactical closer/);
+    // CB Alpha (lowest durability) is subbed, while CB Beta is protected by dual-CB continuity lock
+    assert.match(bodyText, /ON for CB Alpha/);
+    assert.doesNotMatch(bodyText, /ON for CB Beta/);
+    // Set-piece takers
+    assert.match(bodyText, /Mid Starter \(17\)/);
+    assert.match(bodyText, /Striker Starter \(18\)/);
+    assert.match(bodyText, /Mid Starter \(16\)/);
+  });
+
+  test('R511: renders Away non-Top-4, Home vs Lower-Half, and Home vs Upper-Half tactical venue cues', () => {
+    const base = makeComponentHydratedSave();
+    const makeVenueSave = (venue: 'H' | 'A', oppPos: number, totalTeams = 16) => ({
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: [
+          {
+            dateIso: '2027-03-21',
+            dateDmy: '21/03/2027',
+            competitionId: 11,
+            competition: 'Premier League',
+            opponent: 'Lommel SK',
+            venue,
+          },
+        ],
+        leagueStanding: {
+          competitionId: 11,
+          competitionName: 'Premier League',
+          position: 4,
+          totalTeams,
+          played: 20,
+          won: 12,
+          drawn: 4,
+          lost: 4,
+          goalsFor: 35,
+          goalsAgainst: 20,
+          goalDiff: 15,
+          points: 40,
+          top5: [],
+          nextOpponentStanding: {
+            clubName: 'Lommel SK',
+            position: oppPos,
+            played: 20,
+            points: 25,
+            goalDiff: -5,
+          },
+          rows: [],
+        },
+        nextOpponentScout: null,
+      },
+    });
+
+    // 1. Away non-Top-4
+    const { rerender } = render(
+      <MatchPrepCard
+        players={base.updatedSquad}
+        hydratedFmSave={makeVenueSave('A', 9, 16)}
+        clubName="Brighton"
+      />,
+    );
+    assert.ok(screen.getByText(/Away Fixture: Keep Mid Block/));
+
+    // 2. Home vs Lower-Half (pos 12 > ceil(16/2) = 8)
+    rerender(
+      <MatchPrepCard
+        players={base.updatedSquad}
+        hydratedFmSave={makeVenueSave('H', 12, 16)}
+        clubName="Brighton"
+      />,
+    );
+    assert.ok(screen.getByText(/Home vs Lower-Half Opponent:/));
+
+    // 3. Home vs Upper-Half (pos 3 <= 8)
+    rerender(
+      <MatchPrepCard
+        players={base.updatedSquad}
+        hydratedFmSave={makeVenueSave('H', 3, 16)}
+        clubName="Brighton"
+      />,
+    );
+    assert.ok(screen.getByText(/Home Fixture: Positive Mentality/));
   });
 });

@@ -1,0 +1,209 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, test } from 'node:test';
+import { createDomTestEnv, renderHook, type DomTestEnv } from '../testUtils/hookTestHarness';
+import { makeComponentHydratedSave, makeComponentSquad } from '../test/componentFixtures';
+import type { RecruitmentTarget } from '../types/fmSave';
+import {
+  useOverlayShortlistAudit,
+  type UseOverlayShortlistAuditOptions,
+} from './useOverlayShortlistAudit';
+
+function makeCandidateTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 8001,
+    name: 'Lukas Target',
+    age: 22,
+    nationality: 'Belgium',
+    primaryPosition: 'ST (C)',
+    currentClub: 'KRC Genk',
+    currentWagePw: 1200,
+    transferValue: 400_000,
+    expires: '30/06/2028',
+    isFreeAgent: false,
+    contractExpiryMonths: 15,
+    demandedWageEur: 1200,
+    personality: 'Resolute',
+    attributes: makeComponentSquad()[0].attributes,
+    ...overrides,
+  };
+}
+
+describe('useOverlayShortlistAudit', () => {
+  let env: DomTestEnv;
+
+  beforeEach(() => {
+    env = createDomTestEnv({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    env.cleanup();
+  });
+
+  test('returns null when disabled or when players/candidateTargets are empty, and resets when toggled off', async () => {
+    const players = makeComponentSquad();
+    const candidateTargets = [makeCandidateTarget()];
+    const hydratedFmSave = makeComponentHydratedSave({ updatedSquad: players });
+
+    const { result, rerender, act } = renderHook(
+      (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+      {
+        env,
+        initialProps: {
+          enabled: false,
+          players,
+          candidateTargets,
+          hydratedFmSave,
+          liveGovernance: null,
+          liveLastMatchTactic: null,
+          saveDate: '14/03/2027',
+        },
+      },
+    );
+
+    assert.equal(result.current, null);
+
+    // Enable and await dynamic imports
+    await act(async () => {
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets,
+        hydratedFmSave,
+        liveGovernance: null,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+      });
+      await env.flushMicrotasks(12);
+    });
+
+    assert.equal(result.current !== null, true);
+    assert.equal(result.current!.items.length, 1);
+
+    // Toggle disabled -> resets immediately to null
+    rerender({
+      enabled: false,
+      players,
+      candidateTargets,
+      hydratedFmSave,
+      liveGovernance: null,
+      liveLastMatchTactic: null,
+      saveDate: '14/03/2027',
+    });
+    assert.equal(result.current, null);
+
+    // Enabled with empty candidateTargets stays null
+    rerender({
+      enabled: true,
+      players,
+      candidateTargets: [],
+      hydratedFmSave,
+      liveGovernance: null,
+      liveLastMatchTactic: null,
+      saveDate: '14/03/2027',
+    });
+    assert.equal(result.current, null);
+  });
+
+  test('evaluates shortlist with decoded finances, canonicalBalanceNum-only fallback, and null hydratedFmSave', async () => {
+    const players = makeComponentSquad();
+    const candidateTargets = [makeCandidateTarget({ uid: 8002, name: 'Senne Finance' })];
+
+    // 1. With decodedPayload.finances + financialRunway
+    const baseSave = makeComponentHydratedSave({ updatedSquad: players });
+    const withDecodedFinances = {
+      ...baseSave,
+      canonicalBalanceNum: null,
+      financialRunway: {
+        currentBalance: 1_500_000,
+        monthlyBurnRate: 15_000,
+        runwayMonths: 24,
+        status: 'Healthy' as const,
+      },
+      decodedPayload: {
+        ...baseSave.decodedPayload!,
+        finances: {
+          month: 'March 2027',
+          balance: 1_500_000,
+          wagePayrollWeekly: 18_000,
+          wageBudgetWeekly: 22_000,
+          transferBudgetRemaining: 600_000,
+        },
+      },
+    };
+
+    const { result, rerender, act } = renderHook<
+      ReturnType<typeof useOverlayShortlistAudit>,
+      UseOverlayShortlistAuditOptions
+    >((props) => useOverlayShortlistAudit(props), {
+      env,
+      initialProps: {
+        enabled: true,
+        players,
+        candidateTargets,
+        hydratedFmSave: withDecodedFinances,
+        liveGovernance: null,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+      },
+    });
+
+    await act(async () => {
+      await env.flushMicrotasks(12);
+    });
+    assert.equal(result.current !== null, true);
+    assert.equal(result.current!.items[0].target.uid, 8002);
+
+    // 2. With hydratedFmSave: null (finances undefined fallback)
+    await act(async () => {
+      rerender({
+        enabled: true,
+        players,
+        candidateTargets: [makeCandidateTarget({ uid: 8003, name: 'No Save Target' })],
+        hydratedFmSave: null,
+        liveGovernance: null,
+        liveLastMatchTactic: null,
+        saveDate: '14/03/2027',
+        storage: null,
+      });
+      await env.flushMicrotasks(12);
+    });
+    assert.equal(result.current !== null, true);
+    assert.equal(result.current!.items[0].target.uid, 8003);
+  });
+
+  test('cancels in-flight dynamic import cleanly on unmount without updating state', async () => {
+    const players = makeComponentSquad();
+    const candidateTargets = [makeCandidateTarget({ uid: 8004, name: 'Unmount Guard' })];
+    const hydratedFmSave = makeComponentHydratedSave({ updatedSquad: players });
+
+    const { result, unmount, act } = renderHook(
+      (props: UseOverlayShortlistAuditOptions) => useOverlayShortlistAudit(props),
+      {
+        env,
+        initialProps: {
+          enabled: true,
+          players,
+          candidateTargets,
+          hydratedFmSave,
+          liveGovernance: null,
+          liveLastMatchTactic: null,
+          saveDate: '14/03/2027',
+        },
+      },
+    );
+
+    // Unmount immediately before dynamic import promise chain resolves
+    unmount();
+
+    await act(async () => {
+      await env.flushMicrotasks(12);
+    });
+
+    assert.equal(result.current, null);
+  });
+});
