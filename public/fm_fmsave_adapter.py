@@ -53,6 +53,32 @@ def _to_float(val: Any, default: float | None = None) -> float | None:
         return default
 
 
+def _resolve_team_club_uid(club_ref: Any) -> int | None:
+    """Extract integer club UID from a `team_to_club` entry (`(club_uid, slot)` tuple, int, or object)."""
+    if club_ref is None:
+        return None
+    if isinstance(club_ref, (tuple, list)):
+        if not club_ref:
+            return None
+        club_ref = club_ref[0]
+    return _to_int(getattr(club_ref, "uid", club_ref), None)
+
+
+def _is_owned_loanee(player_obj: Any, club_uid: int | None) -> bool:
+    """Return True when `player_obj` is owned by `club_uid` and currently loaned out."""
+    if club_uid is None or player_obj is None:
+        return False
+    if _to_int(getattr(player_obj, "loan_parent_club_uid", None), None) == club_uid:
+        return True
+    contract_obj = getattr(player_obj, "contract", None)
+    if (
+        contract_obj is not None
+        and _to_int(getattr(contract_obj, "loan_parent_club_uid", None), None) == club_uid
+    ):
+        return True
+    return False
+
+
 def _default_resolve_club_team_ids(club_index: Any, club_uid: int | None) -> set[int]:
     if club_index is None or club_uid is None:
         return set()
@@ -461,6 +487,9 @@ def build_shared_contract_index(
     Stores only compact integer offsets and bounded tuples (< 1 MiB) in
     `state["shared_contract_index"]` with zero references to `game_db`.
     """
+    if clock_date is not None and hasattr(clock_date, "date") and callable(clock_date.date):
+        clock_date = clock_date.date()
+    club_team_ids = set(club_team_ids or ())
     tag_bytes = getattr(contract_layout, "tag", b"")
     c_sel_off = getattr(contract_layout, "selector_offset", None)
     c_tid_off = getattr(contract_layout, "team_id_offset", None)
@@ -471,7 +500,7 @@ def build_shared_contract_index(
         or len(tag_bytes) == 0
         or not isinstance(c_sel_off, int)
         or not isinstance(c_tid_off, int)
-        or not club_team_ids
+        or (fast_sync and not club_team_ids)
     ):
         return None
 
@@ -684,10 +713,10 @@ def build_shared_contract_index(
                     (rec_team_id is not None and rec_team_id in reserve_team_ids)
                     or contract_team_id in reserve_team_ids
                 )
-                club_ref = team_to_club.get(contract_team_id) or (
-                    team_to_club.get(rec_team_id) if rec_team_id is not None else None
-                )
-                ref_club_uid = _to_int(getattr(club_ref, "uid", club_ref), None)
+                club_ref = team_to_club.get(contract_team_id)
+                if club_ref is None and rec_team_id is not None:
+                    club_ref = team_to_club.get(rec_team_id)
+                ref_club_uid = _resolve_team_club_uid(club_ref)
                 in_pool = ref_club_uid is not None and (
                     ref_club_uid in league_pool_club_uids or ref_club_uid in bigger_club_uids
                 )
@@ -1566,12 +1595,34 @@ def select_bounded_market_cohorts(
     return merged[:max_targets]
 
 
+_DOMESTIC_PEER_REPUTATION_BAND = 1500
+
+
+def _club_division_ref(club_obj: Any) -> Any:
+    if club_obj is None:
+        return None
+    for attr in ("division_uid", "division_id", "league_uid"):
+        val = getattr(club_obj, attr, None)
+        if val is not None:
+            return val
+    return None
+
+
+def _club_reputation_int(club_obj: Any) -> int | None:
+    if club_obj is None:
+        return None
+    rep = _to_int(getattr(club_obj, "reputation", None), None)
+    if rep is None:
+        rep = _to_int(getattr(club_obj, "world_reputation", None), None)
+    return rep
+
+
 def _build_market_club_pools(
     club_index: Any,
     club_uid: int | None,
     our_club_rep: int | None = None,
 ) -> tuple[set[int], set[int], set[int]]:
-    """Derive reserve team IDs, bigger-club UIDs, and same-division club UIDs from `club_index`."""
+    """Derive reserve team IDs, bigger-club UIDs, and same-division / domestic peer club UIDs from `club_index`."""
     reserve_team_ids: set[int] = set()
     bigger_club_uids: set[int] = set()
     league_pool_club_uids: set[int] = set()
@@ -1580,24 +1631,29 @@ def _build_market_club_pools(
         return reserve_team_ids, bigger_club_uids, league_pool_club_uids
 
     our_club = club_by_uid.get(club_uid) if club_uid is not None else None
-    our_div = getattr(our_club, "division_uid", None) if our_club is not None else None
+    our_div = _club_division_ref(our_club)
+    our_nation_id = _to_int(getattr(our_club, "nation_id", None), None) if our_club is not None else None
     if our_club_rep is None and our_club is not None:
-        our_club_rep = _to_int(
-            getattr(our_club, "reputation", None) or getattr(our_club, "world_reputation", None),
-            None,
-        )
+        our_club_rep = _club_reputation_int(our_club)
 
     for c_uid_raw, club_obj in club_by_uid.items():
         c_uid = _to_int(c_uid_raw, None)
         if c_uid is None or (club_uid is not None and c_uid == club_uid):
             continue
-        c_div = getattr(club_obj, "division_uid", None)
-        if our_div is not None and c_div is not None and c_div == our_div:
-            league_pool_club_uids.add(c_uid)
-        c_rep = _to_int(
-            getattr(club_obj, "reputation", None) or getattr(club_obj, "world_reputation", None),
-            None,
-        )
+        c_rep = _club_reputation_int(club_obj)
+        if our_div is not None:
+            c_div = _club_division_ref(club_obj)
+            if c_div is not None and c_div == our_div:
+                league_pool_club_uids.add(c_uid)
+        elif our_nation_id is not None and our_club_rep is not None:
+            c_nation_id = _to_int(getattr(club_obj, "nation_id", None), None)
+            if (
+                c_nation_id is not None
+                and c_nation_id == our_nation_id
+                and c_rep is not None
+                and abs(c_rep - our_club_rep) <= _DOMESTIC_PEER_REPUTATION_BAND
+            ):
+                league_pool_club_uids.add(c_uid)
         if our_club_rep is not None and c_rep is not None and c_rep > our_club_rep:
             bigger_club_uids.add(c_uid)
 
@@ -1606,14 +1662,20 @@ def _build_market_club_pools(
             t_id = _to_int(getattr(team, "team_id", None), None)
             if t_id is None:
                 continue
-            is_first = getattr(team, "is_first_team", None)
-            t_type = str(getattr(team, "team_type", "") or "").lower()
-            if (
-                is_first is False
-                or (t_type and t_type not in ("first_team", "senior", "first"))
-                or (is_first is None and not t_type and idx_t > 0)
-            ):
-                reserve_team_ids.add(t_id)
+            t_slot = _to_int(getattr(team, "slot", None), None)
+            t_is_affiliate = getattr(team, "is_affiliate", None)
+            if t_slot is not None or t_is_affiliate is not None:
+                if bool(t_is_affiliate) or (t_slot is not None and t_slot > 0):
+                    reserve_team_ids.add(t_id)
+            else:
+                is_first = getattr(team, "is_first_team", None)
+                t_type = str(getattr(team, "team_type", "") or "").lower()
+                if (
+                    is_first is False
+                    or (t_type and t_type not in ("first_team", "senior", "first"))
+                    or (is_first is None and not t_type and idx_t > 0)
+                ):
+                    reserve_team_ids.add(t_id)
 
     return reserve_team_ids, bigger_club_uids, league_pool_club_uids
 
@@ -1723,7 +1785,7 @@ def extract_expiring_market_scan_fast(
                     player_records=pr,
                     contract_layout=contract_layout,
                     staff_layout=None,
-                    clock_date=clock,
+                    clock_date=clock_date,
                     state=state,
                     fast_sync=False,
                     budget_sec=contract_phase_budget,
@@ -1851,11 +1913,13 @@ def extract_expiring_market_scan_fast(
                 p_club_uid = getattr(p_obj, "club_uid", None)
                 if club_uid is not None and p_club_uid == club_uid:
                     continue
+                if _is_owned_loanee(p_obj, club_uid):
+                    continue
                 p_team_id = getattr(p_obj, "team_id", None)
                 if p_team_id is not None and p_team_id in club_team_ids:
                     continue
 
-                cand = build_shortlist_target(p_obj, clock, nation_lookup, None)
+                cand = build_shortlist_target(p_obj, clock_date, nation_lookup, None)
                 if cand is None:
                     continue
                 cohort = classify_market_scan_cohort(

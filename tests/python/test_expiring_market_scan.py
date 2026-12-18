@@ -14,7 +14,7 @@ Verifies:
 from __future__ import annotations
 
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 import importlib.util
 import json
 import os
@@ -981,6 +981,471 @@ class TestExpiringMarketScan(unittest.TestCase):
             mapper._STATE["shared_contract_index"] = idx_fast
             mapper.step_close()
             self.assertIsNone(mapper._STATE.get("shared_contract_index"))
+
+    def test_r479_tuple_unpacking_and_club_pool_classification(self) -> None:
+        """Unpack (club_uid, slot) tuples, classify reserves by slot/is_affiliate, and derive domestic peers."""
+        our_club = types.SimpleNamespace(
+            uid=10,
+            nation_id=765,
+            reputation=6500,
+            teams=[types.SimpleNamespace(team_id=1001, slot=0, is_affiliate=False)],
+        )
+        bigger_club = types.SimpleNamespace(
+            uid=20,
+            nation_id=765,
+            reputation=8200,
+            teams=[
+                # Affiliate at index 0 must enter reserve_team_ids; first team at index 1 must NOT.
+                types.SimpleNamespace(team_id=2002, slot=2, is_affiliate=True),
+                types.SimpleNamespace(team_id=2001, slot=0, is_affiliate=False),
+            ],
+        )
+        domestic_peer = types.SimpleNamespace(
+            uid=30,
+            nation_id=765,
+            reputation=5800,
+            teams=[
+                types.SimpleNamespace(team_id=3001, slot=0, is_affiliate=False),
+                types.SimpleNamespace(team_id=3002, slot=1, is_affiliate=False),
+            ],
+        )
+        domestic_lower = types.SimpleNamespace(
+            uid=40,
+            nation_id=765,
+            reputation=2500,
+            teams=[types.SimpleNamespace(team_id=4001, slot=0, is_affiliate=False)],
+        )
+        foreign_club = types.SimpleNamespace(
+            uid=50,
+            nation_id=796,
+            reputation=6400,
+            teams=[types.SimpleNamespace(team_id=5001, slot=0, is_affiliate=False)],
+        )
+        legacy_club = types.SimpleNamespace(
+            uid=60,
+            nation_id=796,
+            reputation=6000,
+            teams=[
+                types.SimpleNamespace(team_id=6001, is_first_team=True),
+                types.SimpleNamespace(team_id=6002, is_first_team=False),
+                types.SimpleNamespace(team_id=6003, team_type="u21"),
+                types.SimpleNamespace(team_id=6004),
+            ],
+        )
+
+        club_index = types.SimpleNamespace(
+            club_by_uid={
+                10: our_club,
+                20: bigger_club,
+                30: domestic_peer,
+                40: domestic_lower,
+                50: foreign_club,
+                60: legacy_club,
+            },
+            team_to_club={
+                1001: (10, 0),
+                2001: (20, 0),
+                2002: (20, 2),
+                3001: (30, 0),
+                3002: (30, 1),
+                4001: (40, 0),
+                5001: (50, 0),
+                # Legacy int & object entries still supported for backward compatibility
+                7001: 20,
+                7002: domestic_peer,
+            },
+        )
+
+        reserve_ids, bigger_uids, league_uids = adapter._build_market_club_pools(club_index, 10, 6500)
+        self.assertIn(2002, reserve_ids)
+        self.assertNotIn(2001, reserve_ids)
+        self.assertIn(3002, reserve_ids)
+        self.assertNotIn(3001, reserve_ids)
+        self.assertNotIn(6001, reserve_ids)
+        self.assertTrue({6002, 6003, 6004}.issubset(reserve_ids))
+        self.assertEqual(bigger_uids, {20})
+        self.assertEqual(league_uids, {30})
+        self.assertNotIn(40, league_uids)
+        self.assertNotIn(50, league_uids)
+
+        # Explicit division_uid takes precedence over domestic peer fallback
+        div_club_index = types.SimpleNamespace(
+            club_by_uid={
+                10: types.SimpleNamespace(uid=10, division_uid=500, nation_id=765, reputation=6500, teams=[]),
+                30: types.SimpleNamespace(uid=30, division_uid=500, nation_id=765, reputation=3000, teams=[]),
+                31: types.SimpleNamespace(uid=31, division_uid=501, nation_id=765, reputation=6500, teams=[]),
+            }
+        )
+        _, _, explicit_league_uids = adapter._build_market_club_pools(div_club_index, 10, 6500)
+        self.assertEqual(explicit_league_uids, {30})
+
+        # Verify pool_tier assignment inside build_shared_contract_index with (club_uid, slot) tuples
+        clock = date(2027, 1, 15)
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(2048)
+        rec_offsets = [64, 192, 320, 448, 576, 704, 832]
+        team_off = 8
+        team_ids = [2001, 3001, 5001, 2002, 4001, 7001, 7002]
+        for idx, tid in enumerate(team_ids):
+            struct.pack_into("<I", buf, rec_offsets[idx] + team_off, tid)
+            chain_off = rec_offsets[idx] + 56
+            tail_off = chain_off - 32
+            buf[tail_off + 0] = 0xAA
+            struct.pack_into("<I", buf, tail_off + 1, 0x11223344)
+            buf[tail_off + 5] = 0
+            buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(date(2029, 6, 30))
+            buf[chain_off : chain_off + 4] = tag
+            struct.pack_into("<I", buf, chain_off + 4, idx + 1)
+            struct.pack_into("<I", buf, chain_off + 8, tid)
+            struct.pack_into("<I", buf, chain_off + 12, 20_000)
+
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=list(range(len(rec_offsets))),
+            uids=[801 + i for i in range(len(rec_offsets))],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            chain_window_start_offset=-30,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+        with mock.patch.dict(sys.modules, {"fmsave.readers.player_scan": fake_pscan_mod}):
+            idx_result = adapter.build_shared_contract_index(
+                bytes(buf),
+                club_uid=10,
+                club_team_ids={1001},
+                club_index=club_index,
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=clock,
+                state={"club_reputation": 6500},
+                fast_sync=False,
+            )
+
+        assert idx_result is not None
+        non_exp = idx_result["market_non_expiring"]
+        self.assertEqual(non_exp[0][0], 1)  # bigger club via (20, 0) tuple
+        self.assertEqual(non_exp[1][0], 1)  # domestic peer via (30, 0) tuple
+        self.assertEqual(non_exp[2][0], 2)  # foreign club via (50, 0) tuple
+        self.assertEqual(non_exp[3][0], 0)  # affiliate team (slot=2, is_affiliate=True) at index 0
+        self.assertEqual(non_exp[4][0], 2)  # domestic lower-rep club outside band
+        self.assertEqual(non_exp[5][0], 1)  # legacy int entry
+        self.assertEqual(non_exp[6][0], 1)  # legacy object entry
+
+    def test_r479_datetime_clock_and_unemployed_full_sync(self) -> None:
+        """Normalize datetime clocks to date and allow empty club_team_ids on Full Sync only."""
+        clock_dt = datetime(2027, 1, 15, 14, 30, 0)
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(512)
+        rec_offsets = [64, 192]
+        team_off = 8
+        struct.pack_into("<I", buf, rec_offsets[0] + team_off, 7001)
+        struct.pack_into("<I", buf, rec_offsets[1] + team_off, 0)
+
+        chain_off = 120
+        tail_off = chain_off - 32
+        buf[tail_off + 0] = 0xAA
+        struct.pack_into("<I", buf, tail_off + 1, 0x11223344)
+        buf[tail_off + 5] = 0
+        buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(date(2027, 6, 30))
+        buf[chain_off : chain_off + 4] = tag
+        struct.pack_into("<I", buf, chain_off + 4, 1)
+        struct.pack_into("<I", buf, chain_off + 8, 7001)
+        struct.pack_into("<I", buf, chain_off + 12, 18_000)
+
+        game_db_bytes = bytes(buf)
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=[0, 1],
+            uids=[901, 902],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            chain_window_start_offset=-30,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+        decoded_by_off = {
+            rec_offsets[0]: _make_player_obj(
+                901, "Datetime Expiring", club_uid=70, team_id=7001, wage=18_000, contract_end=date(2027, 6, 30)
+            ),
+            rec_offsets[1]: _make_player_obj(902, "Datetime FA", is_free_agent=True),
+        }
+
+        class _FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                return decoded_by_off[off], None
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                game_date=clock_dt,
+                section_schemas={"game_db": None},
+                build="27.2.0+2531741",
+                file_name="unemployed.fm",
+            )
+
+            @contextmanager
+            def section(self, _name):
+                yield game_db_bytes
+
+            def club_index(self):
+                return types.SimpleNamespace(club_by_uid={}, team_to_club={})
+
+            def player_records(self):
+                return pr
+
+            def name_pools(self):
+                return None
+
+        fake_save = types.SimpleNamespace(_context=_FakeCtx())
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = object
+        fake_layouts_mod.PersonBlockLayout = object
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(layout=contract_layout)
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: _FakeDecoder()
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._layouts": fake_layouts_mod,
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.player_scan": fake_pscan_mod,
+                "fmsave.readers.players": fake_players_mod,
+            },
+        ):
+            # Full Sync with datetime clock and empty club_team_ids (unemployed save) succeeds
+            unemployed_idx = adapter.build_shared_contract_index(
+                game_db_bytes,
+                club_uid=None,
+                club_team_ids=set(),
+                club_index=fake_save._context.club_index(),
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=clock_dt,
+                state={},
+                fast_sync=False,
+            )
+            self.assertIsNotNone(unemployed_idx)
+            assert unemployed_idx is not None
+            self.assertTrue(unemployed_idx["has_market_scan"])
+            self.assertIn(0, unemployed_idx["market_expiring"])
+
+            # Fast Sync with empty club_team_ids still returns None
+            fast_empty_idx = adapter.build_shared_contract_index(
+                game_db_bytes,
+                club_uid=None,
+                club_team_ids=set(),
+                club_index=fake_save._context.club_index(),
+                player_records=pr,
+                contract_layout=contract_layout,
+                staff_layout=None,
+                clock_date=clock_dt,
+                state={},
+                fast_sync=True,
+            )
+            self.assertIsNone(fast_empty_idx)
+
+            # extract_expiring_market_scan_fast with datetime clock and unemployed save returns targets
+            warnings: list[str] = []
+            results = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=None,
+                game_date=clock_dt,
+                state={"club_team_ids": set()},
+                squad_uids=set(),
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=0,
+                time_budget_s=4.0,
+                max_targets=50,
+                record_warning=warnings.append,
+            )
+            self.assertEqual(warnings, [])
+            self.assertEqual([t["uid"] for t in results], [902, 901])
+            _assert_zero_prohibited_keys(results)
+
+    def test_r479_own_loanee_exclusion_in_mapper_and_adapter(self) -> None:
+        """Exclude own loaned-out players via loans_out, loans_out_uids, and loan_parent_club_uid."""
+        clock = date(2027, 1, 15)
+        lo_state_dict = _make_player_obj(2001, "Loaned Via State Dict", club_uid=81, team_id=8101, contract_end=date(2027, 6, 30))
+        lo_state_uid = _make_player_obj(2002, "Loaned Via State UID", club_uid=82, team_id=8201, contract_end=date(2027, 6, 30))
+        lo_player_attr = _make_player_obj(2003, "Loaned Via Player Attr", club_uid=83, team_id=8301, contract_end=date(2027, 6, 30))
+        lo_player_attr.loan_parent_club_uid = 10
+        lo_contract_attr = _make_player_obj(2004, "Loaned Via Contract Attr", club_uid=84, team_id=8401, contract_end=date(2027, 6, 30))
+        lo_contract_attr.contract.loan_parent_club_uid = 10
+        other_club_loanee = _make_player_obj(2005, "Other Club Loanee", club_uid=85, team_id=8501, contract_end=date(2027, 6, 30))
+        other_club_loanee.loan_parent_club_uid = 999
+
+        class _LoanSave:
+            def market_scan_candidates(self):
+                return [lo_state_dict, lo_state_uid, lo_player_attr, lo_contract_attr, other_club_loanee]
+
+        mapper._STATE["players_out"] = [{"uid": 101, "wagePw": 40_000}]
+        mapper._STATE["loans_out"] = [{"uid": 2001, "name": "Loaned Via State Dict"}]
+        mapper._STATE["loans_out_uids"] = {2002}
+        mapper._STATE["club_team_ids"] = {1001}
+
+        mapper_results = mapper._extract_expiring_market_scan(
+            _LoanSave(),
+            club_uid=10,
+            game_date=clock,
+            existing_shortlist_uids=set(),
+            time_budget_s=4.0,
+            max_targets=50,
+        )
+        self.assertEqual([t["uid"] for t in mapper_results], [2005])
+        _assert_zero_prohibited_keys(mapper_results)
+
+        # Also verify byte-level extract_expiring_market_scan_fast rejects own loanees even when squad_uids is empty
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(1024)
+        rec_offsets = [64, 192, 320]
+        team_off = 8
+        for idx, tid in enumerate([8301, 8401, 8501]):
+            struct.pack_into("<I", buf, rec_offsets[idx] + team_off, tid)
+            chain_off = rec_offsets[idx] + 56
+            tail_off = chain_off - 32
+            buf[tail_off + 0] = 0xAA
+            struct.pack_into("<I", buf, tail_off + 1, 0x11223344)
+            buf[tail_off + 5] = 0
+            buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(date(2027, 6, 30))
+            buf[chain_off : chain_off + 4] = tag
+            struct.pack_into("<I", buf, chain_off + 4, idx + 1)
+            struct.pack_into("<I", buf, chain_off + 8, tid)
+            struct.pack_into("<I", buf, chain_off + 12, 15_000)
+
+        game_db_bytes = bytes(buf)
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=[0, 1, 2],
+            uids=[2003, 2004, 2005],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            chain_window_start_offset=-30,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+        decoded_by_off = {
+            rec_offsets[0]: lo_player_attr,
+            rec_offsets[1]: lo_contract_attr,
+            rec_offsets[2]: other_club_loanee,
+        }
+
+        class _FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                return decoded_by_off[off], None
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                game_date=clock,
+                section_schemas={"game_db": None},
+                build="27.2.0+2531741",
+                file_name="loans.fm",
+            )
+
+            @contextmanager
+            def section(self, _name):
+                yield game_db_bytes
+
+            def club_index(self):
+                return types.SimpleNamespace(club_by_uid={}, team_to_club={})
+
+            def player_records(self):
+                return pr
+
+            def name_pools(self):
+                return None
+
+        fake_save = types.SimpleNamespace(_context=_FakeCtx())
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = object
+        fake_layouts_mod.PersonBlockLayout = object
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(layout=contract_layout)
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: _FakeDecoder()
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._layouts": fake_layouts_mod,
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.player_scan": fake_pscan_mod,
+                "fmsave.readers.players": fake_players_mod,
+            },
+        ):
+            adapter_results = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state={"club_team_ids": {1001}},
+                squad_uids=set(),
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=50,
+            )
+        self.assertEqual([t["uid"] for t in adapter_results], [2005])
+        _assert_zero_prohibited_keys(adapter_results)
 
 
 if __name__ == "__main__":
