@@ -14,6 +14,7 @@ import {
 } from '../charts/PlayerRadarAndPizzaCharts';
 import { OutputPercentilePizzaChart } from '../charts/OutputPercentilePizzaChart';
 import { buildPlayerProgressionSeries, loadProgressionArchive } from '../../utils/progressionDiff';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { durabilityBadgeClass } from '../../utils/playerDetailFormat';
 import { buildPlayerRoleChartProfile } from '../../utils/playerRoleChartProfile';
 import type { PlayerCardAnalysis } from '../../utils/playerCardAnalysis';
@@ -50,6 +51,7 @@ export function EngineTab({
   resolvedComparePlayer,
 }: EngineTabProps) {
   const a = player.attributes;
+  const { storage: sessionStorage, sessionResetNonce } = useWorkspaceSession();
   const [showMoreVisuals, setShowMoreVisuals] = useState(false);
 
   const roleProfile = useMemo(
@@ -65,8 +67,8 @@ export function EngineTab({
   );
 
   const progressionSeries = useMemo(
-    () => buildPlayerProgressionSeries(player.uid, loadProgressionArchive()),
-    [player.uid],
+    () => buildPlayerProgressionSeries(player.uid, loadProgressionArchive(sessionStorage)),
+    [player.uid, sessionStorage, sessionResetNonce],
   );
 
   return (

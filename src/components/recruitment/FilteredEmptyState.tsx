@@ -8,11 +8,12 @@
  */
 
 import React from 'react';
-import { FilterX, RotateCcw } from 'lucide-react';
+import { FilterX, RotateCcw, X } from 'lucide-react';
 
 export interface FilteredEmptyStateBadge {
   label: string;
   tone?: 'sky' | 'emerald' | 'amber' | 'slate';
+  onRemove?: () => void;
 }
 
 export interface FilteredEmptyStateProps {
@@ -62,16 +63,31 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
         className="flex flex-wrap items-center justify-center gap-1.5 mt-3"
         aria-label="Active filters"
       >
-        {activeFilters.map((badge, index) => (
-          <span
-            key={`${badge.label}-${index}`}
-            className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${
-              BADGE_TONE_CLASSES[badge.tone ?? 'slate']
-            }`}
-          >
-            {badge.label}
-          </span>
-        ))}
+        {activeFilters.map((badge, index) =>
+          badge.onRemove ? (
+            <button
+              key={`${badge.label}-${index}`}
+              type="button"
+              onClick={badge.onRemove}
+              aria-label={`Remove ${badge.label} filter`}
+              className={`min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-mono font-semibold transition cursor-pointer hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                BADGE_TONE_CLASSES[badge.tone ?? 'slate']
+              }`}
+            >
+              <span>{badge.label}</span>
+              <X aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          ) : (
+            <span
+              key={`${badge.label}-${index}`}
+              className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-mono font-semibold ${
+                BADGE_TONE_CLASSES[badge.tone ?? 'slate']
+              }`}
+            >
+              {badge.label}
+            </span>
+          ),
+        )}
       </div>
     )}
     <div className="mt-4 flex flex-wrap items-center justify-center gap-2">

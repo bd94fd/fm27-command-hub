@@ -1221,3 +1221,160 @@ export function findShortlistNearMisses(
 
   return candidates.slice(0, limit).map(({ missedCount: _m, ...rest }) => rest);
 }
+
+export interface ShortlistActiveFilterBadge {
+  label: string;
+  tone: 'sky' | 'emerald' | 'amber' | 'slate';
+  relaxAction: ShortlistRelaxAction;
+}
+
+export interface BuildShortlistActiveFilterBadgesOptions {
+  tierFilter?: ShortlistFilterKey;
+  tierLabels?: Partial<Record<ShortlistFilterKey, string>>;
+  posFilter: string;
+  search: string;
+  advancedFilters: ShortlistAdvancedFilters;
+}
+
+export function buildShortlistActiveFilterBadges(
+  options: BuildShortlistActiveFilterBadgesOptions,
+): ShortlistActiveFilterBadge[] {
+  const { tierFilter, tierLabels, posFilter, search, advancedFilters } = options;
+  const badges: ShortlistActiveFilterBadge[] = [];
+
+  if (tierFilter && tierFilter !== 'ALL') {
+    badges.push({
+      label: tierLabels?.[tierFilter] ?? tierFilter,
+      tone: tierFilter === 'LOAN' ? 'sky' : 'emerald',
+      relaxAction: { kind: 'clear_tier', label: 'Show All Tiers' },
+    });
+  }
+
+  if (posFilter !== 'ALL') {
+    badges.push({
+      label: posFilter,
+      tone: 'slate',
+      relaxAction: { kind: 'clear_pos', label: 'Show All Positions' },
+    });
+  }
+
+  const { ranges } = advancedFilters;
+  if (hasActiveNumericRange(ranges.age)) {
+    badges.push({
+      label: 'Age Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'age', label: 'Clear Age Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.wage)) {
+    badges.push({
+      label: 'Wage Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'wage', label: 'Clear Wage Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.fee)) {
+    badges.push({
+      label: 'Est. Fee Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'fee', label: 'Clear Est. Fee Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.expiryMonths)) {
+    badges.push({
+      label: 'Expiry Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'expiryMonths', label: 'Clear Expiry Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.heightCm)) {
+    badges.push({
+      label: 'Height Range',
+      tone: 'sky',
+      relaxAction: { kind: 'clear_range', field: 'heightCm', label: 'Clear Height Range' },
+    });
+  }
+  if (hasActiveNumericRange(ranges.releaseClause)) {
+    badges.push({
+      label: 'Release Clause',
+      tone: 'sky',
+      relaxAction: {
+        kind: 'clear_range',
+        field: 'releaseClause',
+        label: 'Clear Release Clause',
+      },
+    });
+  }
+
+  const preferredFoot = normalizePreferredFootFilter(advancedFilters.preferredFoot);
+  if (preferredFoot !== 'ALL') {
+    badges.push({
+      label: `Foot: ${preferredFoot}`,
+      tone: 'sky',
+      relaxAction: { kind: 'clear_preferred_foot', label: 'Clear Preferred Foot' },
+    });
+  }
+
+  const trimmedNationality =
+    typeof advancedFilters.nationality === 'string' ? advancedFilters.nationality.trim() : '';
+  if (trimmedNationality) {
+    badges.push({
+      label: `Nation: ${trimmedNationality}`,
+      tone: 'sky',
+      relaxAction: { kind: 'clear_nationality', label: 'Clear Nationality' },
+    });
+  }
+
+  if (advancedFilters.hasReleaseClause === true) {
+    badges.push({
+      label: 'Has Release Clause',
+      tone: 'sky',
+      relaxAction: {
+        kind: 'clear_has_release_clause',
+        label: 'Clear Release Clause Filter',
+      },
+    });
+  }
+
+  if (advancedFilters.ipRole && advancedFilters.ipRole !== 'ALL') {
+    badges.push({
+      label: `IP: ${advancedFilters.ipRole}`,
+      tone: 'emerald',
+      relaxAction: { kind: 'clear_ip_role', label: 'Clear IP Role' },
+    });
+  }
+
+  if (advancedFilters.oopRole && advancedFilters.oopRole !== 'ALL') {
+    badges.push({
+      label: `OOP: ${advancedFilters.oopRole}`,
+      tone: 'emerald',
+      relaxAction: { kind: 'clear_oop_role', label: 'Clear OOP Role' },
+    });
+  }
+
+  for (const rule of advancedFilters.attributeRules) {
+    if (!hasActiveNumericRange(rule)) continue;
+    const attrLabel = getAttributeFilterLabel(rule.key);
+    const bound = formatRangeBoundSummary(rule, (v) => String(v));
+    badges.push({
+      label: bound ? `${attrLabel} ${bound}` : attrLabel,
+      tone: 'amber',
+      relaxAction: {
+        kind: 'clear_attribute_rule',
+        ruleId: rule.id,
+        label: `Clear ${attrLabel}`,
+      },
+    });
+  }
+
+  const trimmedSearch = search.trim();
+  if (trimmedSearch) {
+    badges.push({
+      label: `Search: "${trimmedSearch}"`,
+      tone: 'amber',
+      relaxAction: { kind: 'clear_search', label: 'Clear Search' },
+    });
+  }
+
+  return badges;
+}

@@ -40,6 +40,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getShortlistTierTone } from '../../design/statusTokens';
 import {
+  buildShortlistActiveFilterBadges,
   buildTrackedTargetKeySet,
   computeShortlistRoleFitMaps,
   countActiveShortlistAdvancedFilters,
@@ -61,11 +62,7 @@ import {
   type ShortlistPreferredFootFilter,
   type ShortlistRelaxAction,
 } from '../../utils/shortlistFilterEngine';
-import {
-  type AttributeFilterRule,
-  type RoleMatchMode,
-  hasActiveNumericRange,
-} from '../../utils/playerFilterPredicates';
+import { type AttributeFilterRule, type RoleMatchMode } from '../../utils/playerFilterPredicates';
 import {
   SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
   createShortlistFilterPreset,
@@ -137,6 +134,7 @@ interface ShortlistViewProps {
   cases?: RecruitmentCase[];
   clubName?: string;
   fastSync?: boolean;
+  onRequestImport?: () => void;
   onUpdateCase?: (id: string, patch: Partial<RecruitmentCase>) => void;
   onDeleteCase?: (id: string) => void;
   onCreateShortlist?: (
@@ -262,6 +260,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   cases = EMPTY_CASES,
   clubName,
   fastSync = false,
+  onRequestImport,
   onUpdateCase,
   onDeleteCase,
   onCreateShortlist,
@@ -349,8 +348,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
   }, [isDemoMode, sessionStorage]);
 
   const watchlistDiff = useMemo(
-    () => selectLatestShortlistWatchlistDiff(loadProgressionArchive(), clubName, currencySymbol),
-    [snapshotResetNonce, archiveVersion, clubName, currencySymbol],
+    () =>
+      selectLatestShortlistWatchlistDiff(
+        loadProgressionArchive(sessionStorage),
+        clubName,
+        currencySymbol,
+      ),
+    [
+      sessionStorage,
+      sessionResetNonce,
+      snapshotResetNonce,
+      archiveVersion,
+      clubName,
+      currencySymbol,
+    ],
   );
 
   const handleQuickDismissTarget = (target: RecruitmentTarget, reason: AgentQuoteDismissReason) => {
@@ -865,13 +876,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     return count;
   }, [activeSourceItems, agentQuotes]);
 
+  const visibleSourceItems = useMemo(() => {
+    if (showUnavailableTargets) return activeSourceItems;
+    return activeSourceItems.filter((item) => {
+      const quote = agentQuotes[String(item.target.uid)] ?? null;
+      return !isShortlistTargetUnavailableOrDismissed(item.target, quote);
+    });
+  }, [activeSourceItems, agentQuotes, showUnavailableTargets]);
+
   const filteredItems = useMemo(() => {
     const normalizedSearch = normalizeShortlistSearchQuery(deferredSearch);
-    const matching = activeSourceItems.filter((item) => {
-      const quote = agentQuotes[String(item.target.uid)] ?? null;
-      if (!showUnavailableTargets && isShortlistTargetUnavailableOrDismissed(item.target, quote)) {
-        return false;
-      }
+    const matching = visibleSourceItems.filter((item) => {
       if (!matchesShortlistTierFilter(item, tierFilter, trackedTargets, trackedTargetKeys)) {
         return false;
       }
@@ -886,9 +901,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     });
     return sortShortlistItems(matching, sortBy, sortDir);
   }, [
-    activeSourceItems,
-    agentQuotes,
-    showUnavailableTargets,
+    visibleSourceItems,
     tierFilter,
     posFilter,
     deferredSearch,
@@ -976,10 +989,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
 
   const quickCounts = useMemo(
     () => ({
-      ...countShortlistQuickFilters(activeSourceItems),
-      bosman6m: countShortlistBosman6m(activeSourceItems),
+      ...countShortlistQuickFilters(visibleSourceItems),
+      bosman6m: countShortlistBosman6m(visibleSourceItems),
     }),
-    [activeSourceItems],
+    [visibleSourceItems],
   );
 
   const activeTierCounts = useMemo(() => {
@@ -991,7 +1004,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     let futureSuccessors = 0;
     let budgetBlocked = 0;
     let pinned = 0;
-    for (const item of activeSourceItems) {
+    for (const item of visibleSourceItems) {
       if (item.tier === 'direct_xi_upgrade') directUpgrades += 1;
       else if (item.tier === 'fills_gap_now') gapFillers += 1;
       else if (item.tier === 'cheaper_squad_upgrade') cheaperBackups += 1;
@@ -1011,11 +1024,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       budgetBlocked,
       pinned,
     };
-  }, [activeSourceItems, trackedTargetKeys]);
+  }, [visibleSourceItems, trackedTargetKeys]);
 
   const shortlistChips = useMemo(() => {
     const baseChips: Array<{ id: ShortlistFilterKey; label: string }> = [
-      { id: 'ALL', label: `All (${activeSourceItems.length})` },
+      { id: 'ALL', label: `All (${visibleSourceItems.length})` },
       ...(isExpiringMarketView
         ? [
             { id: 'BOSMAN_6M' as const, label: `Bosman ≤6m (${quickCounts.bosman6m})` },
@@ -1043,18 +1056,11 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       { id: 'monitor_budget_blocked', label: `Blocked (${activeTierCounts.budgetBlocked})` },
       {
         id: 'PINNED',
-        label: `★ Pinned (${isMarketScanView ? activeTierCounts.pinned : trackedTargets.length})`,
+        label: `★ Pinned (${activeTierCounts.pinned})`,
       },
     ];
     return baseChips;
-  }, [
-    activeSourceItems.length,
-    isExpiringMarketView,
-    isMarketScanView,
-    quickCounts,
-    activeTierCounts,
-    trackedTargets.length,
-  ]);
+  }, [visibleSourceItems.length, isExpiringMarketView, quickCounts, activeTierCounts]);
 
   const selectedInGameItems = useMemo(
     () => filteredItems.filter((item) => selection.selectedIds.has(adviceSelectionKey(item))),
@@ -1272,8 +1278,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 )}
               </SectionHeading>
               <p className="type-body text-slate-400 mt-1">
-                Bounded whole-save scan from your .fm file · Relative stars &amp; visible attributes
-                only
+                Scanned from your .fm save · Relative stars &amp; visible attributes only
               </p>
             </>
           ) : (
@@ -1524,24 +1529,15 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <FilteredEmptyState
                   title={`No players in "${activeCustomShortlist.name}" match your active filters`}
                   description="Adjust your position, range, role fit, attribute, or search filters to view players in this shortlist."
-                  activeFilters={
-                    [
-                      ...(posFilter !== 'ALL'
-                        ? [{ label: posFilter, tone: 'slate' as const }]
-                        : []),
-                      ...(activeAdvancedFilterCount > 0
-                        ? [
-                            {
-                              label: `${activeAdvancedFilterCount} Drawer Filter${activeAdvancedFilterCount === 1 ? '' : 's'}`,
-                              tone: 'emerald' as const,
-                            },
-                          ]
-                        : []),
-                      ...(search.trim()
-                        ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                        : []),
-                    ] satisfies FilteredEmptyStateBadge[]
-                  }
+                  activeFilters={buildShortlistActiveFilterBadges({
+                    posFilter,
+                    search,
+                    advancedFilters,
+                  }).map((badge): FilteredEmptyStateBadge => ({
+                    label: badge.label,
+                    tone: badge.tone,
+                    onRemove: () => handleRelaxFilter(badge.relaxAction),
+                  }))}
                   onReset={handleResetAllFilters}
                   secondaryAction={
                     !showUnavailableTargets && hiddenCustomCount > 0
@@ -2006,7 +2002,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               fastSync ? (
                 <div
                   role="status"
-                  className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-center space-y-2 text-xs text-slate-200"
+                  className="rounded-2xl border border-amber-500/35 bg-amber-500/10 p-6 text-center space-y-3 text-xs text-slate-200"
                 >
                   <div className="flex justify-center">
                     <StatusBadge tone="warning">Fast Sync Active</StatusBadge>
@@ -2015,36 +2011,138 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                     Market Scan Requires Full Sync
                   </div>
                   <p className="max-w-lg mx-auto text-slate-300">
-                    Fast Sync skips the whole-save market scan to protect mobile RAM and load speed.
-                    Re-import your .fm save with Full Sync enabled in Hub to populate Expiring,
-                    Release Clauses, and Surplus / League Pool cohorts. Your In-Game Shortlist
-                    remains available.
+                    Fast Sync skips the full-save market scan so your save loads quickly. Re-import
+                    your .fm save with Full Sync enabled in Hub to populate Expiring, Release
+                    Clauses, and Surplus / League Pool cohorts. Your In-Game Shortlist remains
+                    available.
                   </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    {onRequestImport && (
+                      <button
+                        type="button"
+                        onClick={onRequestImport}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Import Save with Full Sync</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>View In-Game Shortlist ({inGameItems.length})</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-2 text-xs text-slate-400">
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-3 text-xs text-slate-400">
                   <div className="text-sm font-bold text-slate-200">
                     No {activeMarketCohortLabel} Targets Found in This Save
                   </div>
                   <p className="max-w-md mx-auto">
                     {isReleaseClausesView
-                      ? 'Import an .fm save with Full Sync enabled in Hub to scan external clubs for contracted players with active release clauses.'
+                      ? 'Import an .fm save with Full Sync enabled in Hub to find contracted players at other clubs with active release clauses.'
                       : isSurplusPoolView
-                        ? 'Import an .fm save with Full Sync enabled in Hub to scan external clubs for transfer-listed, surplus, reserve, and realistic league-pool players.'
-                        : 'Import an .fm save with Full Sync enabled in Hub to run a bounded scan for external free agents and players whose contracts expire within 12 months.'}
+                        ? 'Import an .fm save with Full Sync enabled in Hub to find transfer-listed, surplus, reserve, and realistic league-pool players at other clubs.'
+                        : 'Import an .fm save with Full Sync enabled in Hub to find free agents and players whose contracts expire within 12 months.'}
                   </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectList(IN_GAME_SHORTLIST_ID)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 hover:bg-slate-800 text-slate-100 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Bookmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>View In-Game Shortlist ({inGameItems.length})</span>
+                    </button>
+                    {onImportScoutingTargets && (
+                      <button
+                        type="button"
+                        disabled={isImportingScouting}
+                        onClick={() => scoutingImportInputRef.current?.click()}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Import Scouting View</span>
+                      </button>
+                    )}
+                    {onRequestImport && (
+                      <button
+                        type="button"
+                        onClick={onRequestImport}
+                        className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Import .fm Save</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )
             ) : (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-1.5 text-xs text-slate-400">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center space-y-3 text-xs text-slate-400">
                 <div className="text-sm font-bold text-slate-200">
                   No In-Game Shortlist Players Found in This Save
                 </div>
                 <p className="max-w-md mx-auto">
                   Add players to your Shortlist in Football Manager 27, save your game, and drop the
-                  updated .fm file in the Hub tab — or click Import Scouting View above to load an
+                  updated .fm file in the Hub tab — or click Import Scouting View to load an
                   exported FM27 scouting table (.html, .csv, or .rtf).
                 </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {expiringMarketItems.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectList(EXPIRING_MARKET_LIST_ID)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Browse Expiring Market ({expiringMarketItems.length})</span>
+                    </button>
+                  ) : releaseClauseItems.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectList(RELEASE_CLAUSES_MARKET_LIST_ID)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Browse Release Clauses ({releaseClauseItems.length})</span>
+                    </button>
+                  ) : surplusPoolItems.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectList(SURPLUS_POOL_MARKET_LIST_ID)}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Browse Surplus / League Pool ({surplusPoolItems.length})</span>
+                    </button>
+                  ) : null}
+                  {onImportScoutingTargets && (
+                    <button
+                      type="button"
+                      disabled={isImportingScouting}
+                      onClick={() => scoutingImportInputRef.current?.click()}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 px-4 py-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Import Scouting View</span>
+                    </button>
+                  )}
+                  {onRequestImport && (
+                    <button
+                      type="button"
+                      onClick={onRequestImport}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Import .fm Save</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )
           ) : filteredItems.length === 0 ? (
@@ -2060,48 +2158,17 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               <FilteredEmptyState
                 title="No shortlisted players match your active filters"
                 description="Adjust your position, deal-type, range, role fit, attribute, or search filters to view available targets in your shortlist."
-                activeFilters={
-                  [
-                    ...(tierFilter !== 'ALL'
-                      ? [
-                          {
-                            label: SHORTLIST_TIER_LABELS[tierFilter] ?? tierFilter,
-                            tone: tierFilter === 'LOAN' ? ('sky' as const) : ('emerald' as const),
-                          },
-                        ]
-                      : []),
-                    ...(posFilter !== 'ALL' ? [{ label: posFilter, tone: 'slate' as const }] : []),
-                    ...(hasActiveNumericRange(numericRanges.age)
-                      ? [{ label: 'Age Range', tone: 'sky' as const }]
-                      : []),
-                    ...(hasActiveNumericRange(numericRanges.wage)
-                      ? [{ label: 'Wage Range', tone: 'sky' as const }]
-                      : []),
-                    ...(hasActiveNumericRange(numericRanges.fee)
-                      ? [{ label: 'Est. Fee Range', tone: 'sky' as const }]
-                      : []),
-                    ...(hasActiveNumericRange(numericRanges.expiryMonths)
-                      ? [{ label: 'Expiry Range', tone: 'sky' as const }]
-                      : []),
-                    ...(ipRoleFilter !== 'ALL'
-                      ? [{ label: `IP: ${ipRoleFilter}`, tone: 'emerald' as const }]
-                      : []),
-                    ...(oopRoleFilter !== 'ALL'
-                      ? [{ label: `OOP: ${oopRoleFilter}`, tone: 'emerald' as const }]
-                      : []),
-                    ...(attributeRules.length > 0
-                      ? [
-                          {
-                            label: `${attributeRules.length} Attr Rule${attributeRules.length === 1 ? '' : 's'}`,
-                            tone: 'amber' as const,
-                          },
-                        ]
-                      : []),
-                    ...(search.trim()
-                      ? [{ label: `Search: "${search.trim()}"`, tone: 'amber' as const }]
-                      : []),
-                  ] satisfies FilteredEmptyStateBadge[]
-                }
+                activeFilters={buildShortlistActiveFilterBadges({
+                  tierFilter,
+                  tierLabels: SHORTLIST_TIER_LABELS,
+                  posFilter,
+                  search,
+                  advancedFilters,
+                }).map((badge): FilteredEmptyStateBadge => ({
+                  label: badge.label,
+                  tone: badge.tone,
+                  onRemove: () => handleRelaxFilter(badge.relaxAction),
+                }))}
                 onReset={handleResetAllFilters}
                 secondaryAction={
                   !showUnavailableTargets && hiddenInGameCount > 0
