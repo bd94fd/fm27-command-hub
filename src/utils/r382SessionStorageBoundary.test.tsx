@@ -1303,6 +1303,11 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       'Real pre-demo analyst question',
     );
     await act(async () => {
+      await Promise.all([
+        import('../components/analyst/AnalystChatFeed'),
+        import('../components/analyst/AnalystLevelPicker'),
+        import('../components/analyst/NextMatchBriefingCard'),
+      ]);
       await new Promise((resolve) => setTimeout(resolve, 25));
       await harness.flushMicrotasks(10);
     });

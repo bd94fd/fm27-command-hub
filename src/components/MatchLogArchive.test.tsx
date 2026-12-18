@@ -79,6 +79,11 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       assert.equal(trendsPanel.getAttribute('aria-labelledby'), 'matches-views-tab-trends');
     });
     await act(async () => {
+      await Promise.all([
+        import('./charts/MatchXgMomentumChart'),
+        import('./charts/WageValueAndPulseCharts'),
+        import('./charts/RollingXgTrendChart'),
+      ]);
       await harness.flushMicrotasks(10);
     });
   });
