@@ -272,3 +272,141 @@ test('a save with no finance data refuses to project instead of guessing', () =>
   assert.match(impact.finance.unavailableReason!, /no decoded/i);
   assert.match(impact.verdict, /money impact not available/i);
 });
+
+test('R480: NaN, undefined, and negative player or stale move wages keep totals and verdicts finite', () => {
+  const dirtySquad: PlayerRecord[] = [
+    makePlayer({ id: 'ok-1', name: 'Valid Mid', position: 'MC', wagePw: 5_000 }),
+    makePlayer({ id: 'nan-1', name: 'NaN Forward', position: 'ST', wagePw: Number.NaN }),
+    makePlayer({ id: 'neg-1', name: 'Negative Defender', position: 'DC', wagePw: -1_200 }),
+    {
+      ...makePlayer({ id: 'undef-1', name: 'Undefined Keeper', position: 'GK' }),
+      wagePw: undefined,
+    } as unknown as PlayerRecord,
+  ];
+
+  const impact = buildPlanImpact(
+    dirtySquad,
+    [
+      move({
+        kind: 'sell',
+        playerName: 'NaN Forward',
+        playerId: 'nan-1',
+        position: 'FWD',
+        fee: 100_000,
+      }),
+      move({
+        kind: 'release',
+        playerName: 'Negative Defender',
+        playerId: 'neg-1',
+        position: 'DEF',
+      }),
+      move({
+        kind: 'sell',
+        playerName: 'Stale NaN Player',
+        playerId: 'gone-nan',
+        position: 'MID',
+        wagePw: Number.NaN,
+      }),
+      move({
+        kind: 'release',
+        playerName: 'Stale Negative Player',
+        playerId: 'gone-neg',
+        position: 'MID',
+        wagePw: -500,
+      }),
+    ],
+    finance,
+  );
+
+  assert.equal(Number.isFinite(impact.squadWageBefore), true);
+  assert.equal(Number.isFinite(impact.squadWageAfter), true);
+  assert.equal(Number.isFinite(impact.wageDeltaWeekly), true);
+  assert.equal(impact.squadWageBefore, 5_000);
+  assert.equal(impact.wageDeltaWeekly, 0);
+  assert.equal(impact.squadWageAfter, 5_000);
+  assert.equal(impact.moves[0].wageDeltaWeekly, 0);
+  assert.equal(impact.moves[1].wageDeltaWeekly, 0);
+  assert.doesNotMatch(impact.verdict, /NaN/);
+  assert.doesNotMatch(impact.verdict, /-- over cap/);
+  assert.doesNotMatch(impact.finance.runwayAfterLabel, /NaN/);
+  assert.doesNotMatch(impact.finance.wageHeadroomAfterLabel, /-- over cap/);
+});
+
+test('R480: Transfer Plan resolves incoming loan wage shares, zero-cost loans, and excludes trialist wages', () => {
+  const mixedSquad: PlayerRecord[] = [
+    makePlayer({ id: 'perm-1', name: 'Permanent Starter', position: 'MC', wagePw: 5_000 }),
+    makePlayer({
+      id: 'loan-partial',
+      name: 'Partial Loanee',
+      position: 'ST',
+      wagePw: 20_000,
+      onLoan: true,
+      loanDetails: {
+        parentClub: 'Parent FC',
+        parentClubUid: 10,
+        loanStart: '2027-08-01',
+        loanEnd: '2028-06-30',
+        loanMonthsLeft: 6,
+        parentWagePw: 20_000,
+        borrowerWagePw: 4_000,
+        wageSharePct: 20,
+      },
+    }),
+    makePlayer({
+      id: 'loan-zero',
+      name: 'Zero-Cost Loanee',
+      position: 'DC',
+      wagePw: 12_000,
+      onLoan: true,
+      loanDetails: {
+        parentClub: 'Parent FC',
+        parentClubUid: 10,
+        loanStart: '2027-08-01',
+        loanEnd: '2028-06-30',
+        loanMonthsLeft: 6,
+        parentWagePw: 12_000,
+        borrowerWagePw: 0,
+        wageSharePct: 0,
+      },
+    }),
+    makePlayer({
+      id: 'trial-1',
+      name: 'Trialist',
+      position: 'DR',
+      wagePw: 3_000,
+      onTrial: true,
+    }),
+  ];
+
+  const impact = buildPlanImpact(
+    mixedSquad,
+    [
+      move({
+        kind: 'release',
+        playerName: 'Partial Loanee',
+        playerId: 'loan-partial',
+        position: 'FWD',
+      }),
+      move({
+        kind: 'release',
+        playerName: 'Zero-Cost Loanee',
+        playerId: 'loan-zero',
+        position: 'DEF',
+      }),
+      move({
+        kind: 'release',
+        playerName: 'Trialist',
+        playerId: 'trial-1',
+        position: 'DEF',
+      }),
+    ],
+    finance,
+  );
+
+  assert.equal(impact.squadWageBefore, 9_000);
+  assert.equal(impact.wageDeltaWeekly, -4_000);
+  assert.equal(impact.squadWageAfter, 5_000);
+  assert.equal(impact.moves[0].wageDeltaWeekly, -4_000);
+  assert.equal(impact.moves[1].wageDeltaWeekly, 0);
+  assert.equal(impact.moves[2].wageDeltaWeekly, 0);
+});

@@ -1,6 +1,7 @@
 import { PlayerRecord } from '../types/fm27';
 import { getPositionGroup, PositionGroupFilter } from './squadViewHelpers';
 import { FinanceScenarioProjection, projectFinanceScenario } from './financeScenarios';
+import { resolveClubWeeklyWageShare } from './loanSemantics';
 
 export type PlanMoveKind = 'sign' | 'sell' | 'release' | 'wage';
 
@@ -91,8 +92,13 @@ export interface PlanFinanceContext {
 
 const POSITION_ORDER: PlanPositionGroup[] = ['GK', 'DEF', 'MID', 'FWD'];
 
-const isWage = (value: number | null): value is number =>
+const isWage = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+const resolvePlayerWeeklyWage = (player: PlayerRecord): number => {
+  const share = resolveClubWeeklyWageShare(player);
+  return isWage(share) ? share : 0;
+};
 
 const findPlayer = (squad: PlayerRecord[], playerId: string | null): PlayerRecord | null =>
   playerId ? (squad.find((player) => player.id === playerId) ?? null) : null;
@@ -152,21 +158,25 @@ export function buildPlanImpact(
           : 'no wage offered yet';
       depthAfter.set(move.position, (depthAfter.get(move.position) ?? 0) + 1);
     } else {
-      const squadWage = player ? (player.wagePw ?? 0) : (move.wagePw ?? 0);
+      const squadWage = player
+        ? resolvePlayerWeeklyWage(player)
+        : isWage(move.wagePw)
+          ? move.wagePw
+          : 0;
       if (stale) {
         warnings.push(
           `${move.playerName} is no longer in the save, so the wage recorded when the move was added is used.`,
         );
       }
       if (move.kind === 'sell') {
-        wageDelta = -squadWage;
+        wageDelta = squadWage > 0 ? -squadWage : 0;
         moveFeeIn = Math.abs(move.fee || 0);
         detail =
           squadWage > 0 ? 'removes the wage and brings the fee in' : 'no decoded wage to remove';
         const group = getPositionGroup(player?.position ?? move.position);
         depthAfter.set(group, Math.max(0, (depthAfter.get(group) ?? 0) - 1));
       } else if (move.kind === 'release') {
-        wageDelta = -squadWage;
+        wageDelta = squadWage > 0 ? -squadWage : 0;
         detail = squadWage > 0 ? 'removes the wage with no fee' : 'no decoded wage to remove';
         const group = getPositionGroup(player?.position ?? move.position);
         depthAfter.set(group, Math.max(0, (depthAfter.get(group) ?? 0) - 1));
@@ -195,7 +205,7 @@ export function buildPlanImpact(
     });
   }
 
-  const squadWageBefore = squad.reduce((sum, player) => sum + (player.wagePw ?? 0), 0);
+  const squadWageBefore = squad.reduce((sum, player) => sum + resolvePlayerWeeklyWage(player), 0);
   const squadSizeBefore = squad.length;
   const squadSizeAfter = Math.max(
     0,

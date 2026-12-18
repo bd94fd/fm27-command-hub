@@ -1,6 +1,11 @@
 import { FinancialRunway, MonthlyFinance, SponsorshipDeal } from '../types/fmSave';
 import { MISSING_VALUE } from './displayValue';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol, type CurrencySymbol } from './formatting';
+import {
+  isActiveClubPlayer,
+  resolveClubWeeklyWageShare,
+  type LoanSemanticsPlayer,
+} from './loanSemantics';
 import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
 import { computeWeeklyStaffPayroll, formatWeeklyStaffPayroll } from './staffRatings';
 
@@ -787,7 +792,7 @@ export interface FinancesPanelSaveSources {
       sponsorships?: ReadonlyArray<SponsorshipDeal> | null;
     } | null;
   } | null;
-  players: ReadonlyArray<{ wagePw?: number | null }>;
+  players: ReadonlyArray<Omit<LoanSemanticsPlayer, 'wagePw'> & { wagePw?: number | null }>;
   staff?: ReadonlyArray<{ wagePw?: number | null }> | null;
   balanceLabel?: string | null;
   wageSpendLabel?: string | null;
@@ -834,7 +839,15 @@ export function buildFinancesPanelFromSave(
       (sources.staff && sources.staff.length > 0
         ? sources.staff
         : sources.hydratedSave?.updatedStaff) ?? [],
-    playerWages: sources.players.map((player) => player.wagePw),
+    playerWages: sources.players
+      .map((player): LoanSemanticsPlayer => ({
+        onLoan: player.onLoan,
+        onTrial: player.onTrial,
+        loanDetails: player.loanDetails,
+        wagePw: player.wagePw ?? undefined,
+      }))
+      .filter(isActiveClubPlayer)
+      .map(resolveClubWeeklyWageShare),
     sponsorships: filterUsableSponsorshipDeals(decoded?.sponsorships),
     scoutingBudget: decoded?.meta?.scoutingBudget ?? null,
     scoutingBudgetRemaining: decoded?.meta?.scoutingBudgetRemaining ?? null,

@@ -1077,3 +1077,198 @@ test('R407: buildSquadTransferAudit produces zero £ characters for EUR and USD 
     assert.ok(allStrings.includes(`${symbol}2,000/wk headroom`));
   }
 });
+
+test('R480: buildSquadTransferAudit resolves loan wage shares, excludes trialists and NaN wages from totals, annualWage, and thresholds', () => {
+  const permanent = makePlayer({
+    id: 'perm-1',
+    name: 'Permanent Mid',
+    position: 'M (C)',
+    age: 25,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 5_000,
+    positionRatings: { MC: 20 },
+  });
+  const partialLoanee = makePlayer({
+    id: 'loan-partial',
+    name: 'Partial Loanee',
+    position: 'ST (C)',
+    age: 22,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 20_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Premier FC',
+      parentClubUid: 1,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 9,
+      parentWagePw: 20_000,
+      borrowerWagePw: 4_000,
+      wageSharePct: 20,
+    },
+    positionRatings: { ST: 20 },
+  });
+  const zeroCostLoanee = makePlayer({
+    id: 'loan-zero',
+    name: 'Zero-Cost Loanee',
+    position: 'D (C)',
+    age: 20,
+    ability: 3.0,
+    potential: 4.0,
+    wagePw: 15_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Premier FC',
+      parentClubUid: 1,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 9,
+      parentWagePw: 15_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+    positionRatings: { DC: 20 },
+  });
+  const trialist = makePlayer({
+    id: 'trial-1',
+    name: 'Trialist Fullback',
+    position: 'D (R)',
+    age: 24,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 3_000,
+    onTrial: true,
+    positionRatings: { DR: 20 },
+  });
+  const nanWagePlayer = makePlayer({
+    id: 'nan-1',
+    name: 'Undecoded Wage GK',
+    position: 'GK',
+    age: 23,
+    ability: 3.0,
+    potential: 3.5,
+    wagePw: Number.NaN,
+    positionRatings: { GK: 20 },
+  });
+
+  const audit = buildSquadTransferAudit(
+    [permanent, partialLoanee, zeroCostLoanee, trialist, nanWagePlayer],
+    '15/09/2027',
+    { balanceNum: 500_000, wageBudgetWeekly: 12_000 },
+  );
+
+  // £5,000 permanent + £4,000 partial loan share + £0 zero-cost loan + £0 trialist + £0 NaN = £9,000/wk
+  assert.equal(audit.totalWeeklyWage, 9_000);
+  assert.equal(audit.clubProfile.wagePayrollWeekly, 9_000);
+
+  const permAdvice = audit.playerAdvice.find((a) => a.player.id === 'perm-1')!;
+  const partialAdvice = audit.playerAdvice.find((a) => a.player.id === 'loan-partial')!;
+  const zeroAdvice = audit.playerAdvice.find((a) => a.player.id === 'loan-zero')!;
+  const trialAdvice = audit.playerAdvice.find((a) => a.player.id === 'trial-1')!;
+  const nanAdvice = audit.playerAdvice.find((a) => a.player.id === 'nan-1')!;
+
+  assert.equal(permAdvice.annualWage, 5_000 * 52);
+  assert.equal(partialAdvice.annualWage, 4_000 * 52);
+  assert.equal(zeroAdvice.annualWage, 0);
+  assert.equal(trialAdvice.annualWage, 0);
+  assert.equal(nanAdvice.annualWage, 0);
+});
+
+test('R480: paidWages thresholds exclude high-wage trialists and parent-club loan wages, and youth successor compares club wage share', () => {
+  const agingBackup = makePlayer({
+    id: 'senior-backup',
+    name: 'Aging Backup CM',
+    position: 'M (C)',
+    age: 30,
+    ability: 3.0,
+    potential: 3.0,
+    minutes: 90,
+    wagePw: 2_500,
+    status: 'Surplus',
+    expires: '30/06/2029',
+    positionRatings: { MC: 20 },
+  });
+  const starter1 = makePlayer({
+    id: 'cm-starter-1',
+    name: 'Starter CM 1',
+    position: 'M (C)',
+    age: 25,
+    ability: 4.0,
+    potential: 4.0,
+    minutes: 900,
+    wagePw: 2_200,
+    positionRatings: { MC: 20 },
+  });
+  const starter2 = makePlayer({
+    id: 'cm-starter-2',
+    name: 'Starter CM 2',
+    position: 'M (C)',
+    age: 26,
+    ability: 3.8,
+    potential: 3.8,
+    minutes: 900,
+    wagePw: 2_000,
+    positionRatings: { MC: 20 },
+  });
+  const youthProspect = makePlayer({
+    id: 'youth-cm',
+    name: 'Youth CM',
+    position: 'M (C)',
+    age: 19,
+    ability: 2.5,
+    potential: 4.0,
+    wagePw: 400,
+    teamSlot: 1,
+    positionRatings: { MC: 20 },
+  });
+  // Huge parent-club wage on zero-cost loan and huge trialist wage must NOT inflate medianPaidWage / highWageThreshold
+  const hugeZeroCostLoan = makePlayer({
+    id: 'loan-huge-zero',
+    name: 'Huge Parent Wage Loanee',
+    position: 'ST (C)',
+    age: 21,
+    ability: 3.5,
+    potential: 4.0,
+    wagePw: 80_000,
+    onLoan: true,
+    loanDetails: {
+      parentClub: 'Giant FC',
+      parentClubUid: 99,
+      loanStart: '2027-08-01',
+      loanEnd: '2028-06-30',
+      loanMonthsLeft: 9,
+      parentWagePw: 80_000,
+      borrowerWagePw: 0,
+      wageSharePct: 0,
+    },
+    positionRatings: { ST: 20 },
+  });
+  const hugeTrialist = makePlayer({
+    id: 'trial-huge',
+    name: 'Huge Trialist',
+    position: 'D (C)',
+    age: 29,
+    ability: 3.0,
+    potential: 3.0,
+    wagePw: 60_000,
+    onTrial: true,
+    positionRatings: { DC: 20 },
+  });
+
+  const audit = buildSquadTransferAudit(
+    [agingBackup, starter1, starter2, youthProspect, hugeZeroCostLoan, hugeTrialist],
+    '15/09/2027',
+    {
+      balanceNum: -150_000,
+      wagePayrollWeekly: 7_100,
+      wageBudgetWeekly: 6_500,
+    },
+  );
+
+  assert.equal(audit.totalWeeklyWage, 7_100);
+  const backupAdvice = audit.playerAdvice.find((a) => a.player.id === 'senior-backup')!;
+  assert.equal(backupAdvice.verdict, 'Sell / Transfer List');
+  assert.ok(backupAdvice.tags.some((t) => t.includes('Youth Ready: Youth CM')));
+});
