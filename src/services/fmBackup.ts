@@ -122,7 +122,12 @@ async function readChronicleChaptersForBackup(): Promise<ChronicleChapter[]> {
 }
 
 export type BackupImportErrorCode =
-  'file_read_error' | 'empty_file' | 'invalid_json' | 'invalid_schema' | 'storage_write_failed';
+  | 'file_read_error'
+  | 'empty_file'
+  | 'invalid_json'
+  | 'invalid_schema'
+  | 'storage_write_failed'
+  | 'runtime_load_failed';
 
 export interface ParsedFmStateBackup {
   state: FmHubPersistedState;
