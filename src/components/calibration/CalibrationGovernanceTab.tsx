@@ -13,6 +13,7 @@ import {
 import type { Fm27BuildProfile } from '../../utils/fm27BuildMemory';
 import { LabeledTextarea } from '../form/FormField';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
+import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
@@ -127,8 +128,8 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 {priorBuildRuns > 0
                   ? `Seen ${buildProfile.seenCount} times`
                   : 'First run for this build'}
-                {' · '}first {buildProfile.firstSeenIso.slice(0, 10)}
-                {' · '}last {buildProfile.lastSeenIso.slice(0, 10)}
+                {' · '}first {formatDisplayDate(buildProfile.firstSeenIso)}
+                {' · '}last {formatDisplayDate(buildProfile.lastSeenIso)}
               </p>
             )}
             <div className="flex flex-wrap gap-1.5">

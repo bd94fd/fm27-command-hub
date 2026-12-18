@@ -899,9 +899,9 @@ test('accuracy audit: userQuery surfaces player #35, dynamic staff expiry works 
 
   // 2. Staff expiry uses the shared 190-day window relative to the save date: 31/12/2030
   //    (107 days out) is flagged, 30/06/2031 (288 days) and 30/06/2033 are not.
-  assert.ok(ctx.includes('Pieter Coach(Assistant Manager,exp 31/12/2030)'));
-  assert.ok(!ctx.includes('Wouter Analyst(Data Analyst,exp 30/06/2031)'));
-  assert.ok(!ctx.includes('Lukas Scout(Chief Scout,exp 30/06/2033)'));
+  assert.ok(ctx.includes('Pieter Coach(Assistant Manager,exp 2030-12-31)'));
+  assert.ok(!ctx.includes('Wouter Analyst(Data Analyst,exp 2031-06-30)'));
+  assert.ok(!ctx.includes('Lukas Scout(Chief Scout,exp 2033-06-30)'));
   // ...and the Analyst quotes the same payroll total and secondary jobs as the Staff tab.
   assert.ok(ctx.includes('Weekly Staff Payroll: £950/wk'));
   assert.ok(ctx.includes('Secondary Jobs: Pieter Coach:Set Piece Coach'));

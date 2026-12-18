@@ -110,7 +110,7 @@ test('R185 + R252: ClubBaselineStrip renders responsive wrapping club context ba
       `tab ${tab} should render ${tab === 'sync' ? 'one' : 'zero'} <h1> in ClubBaselineStrip`,
     );
     assert.match(tabHtml, /Save Date:/);
-    assert.match(tabHtml, /14\/03\/2027/);
+    assert.match(tabHtml, /2027-03-14/);
     assert.match(tabHtml, /Next Fixture:/);
     assert.match(tabHtml, /vs Liverpool \(H\)/);
     assert.match(tabHtml, /League:/);
