@@ -385,3 +385,49 @@ test('R389: formatAiErrorMessage and formatOfflineFallbackReason map HTTP 401 to
   assert.match(fallbackReason, /access token/i);
   assert.doesNotMatch(fallbackReason, /HUB_ACCESS_TOKEN|\b401\b/);
 });
+
+test('R443: formatAnalystFallbackNotice appends plain-language screenshot warning when attachedImageCount > 0 offline', () => {
+  const forbidden = /\bHTTP\b|\b404\b|\b503\b|API key|GEMINI_API_KEY/i;
+  const err503 = new ApiResponseError('HTTP 503: Service unavailable', {
+    status: 503,
+    kind: 'http',
+    retryable: true,
+  });
+
+  const noImages = formatAnalystFallbackNotice(err503, {
+    hasLoadedSave: true,
+    stage: 'offline_fallback',
+    attachedImageCount: 0,
+  });
+  assert.doesNotMatch(noImages, /screenshot/i);
+
+  const singleImage = formatAnalystFallbackNotice(err503, {
+    hasLoadedSave: true,
+    stage: 'offline_fallback',
+    attachedImageCount: 1,
+  });
+  assert.equal(
+    singleImage,
+    'Live AI Analyst is busy right now. Answered locally using your saved club data. Attached screenshot cannot be inspected offline.',
+  );
+  assert.doesNotMatch(singleImage, forbidden);
+
+  const multiImages = formatAnalystFallbackNotice(err503, {
+    hasLoadedSave: false,
+    stage: 'offline_fallback',
+    attachedImageCount: 3,
+  });
+  assert.equal(
+    multiImages,
+    'Live AI Analyst is busy right now. Answered locally from the FM27 Playbook. Attached screenshots (3) cannot be inspected offline.',
+  );
+  assert.doesNotMatch(multiImages, forbidden);
+
+  // Live retry/fast stages do not emit offline screenshot warnings
+  const retryingFast = formatAnalystFallbackNotice(err503, {
+    stage: 'retrying_fast',
+    primaryModeLabel: 'Deep Analyst',
+    attachedImageCount: 2,
+  });
+  assert.doesNotMatch(retryingFast, /cannot be inspected offline/i);
+});

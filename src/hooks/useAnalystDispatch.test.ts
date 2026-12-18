@@ -1549,3 +1549,150 @@ test('R440: AI Analyst emits safe telemetry for abort, hard failure, fast_lite d
     resetUsageSignalStateForTests();
   }
 });
+
+test('R443: offline failover forwards attachedImageCount and priorTurnsForHistory to fallback notice and offline briefing', async () => {
+  const originalFetch = globalThis.fetch;
+
+  const squadPlayer = {
+    id: 'gk-1',
+    number: 1,
+    name: 'Jan Keeper',
+    position: 'GK',
+    apps: '12',
+    minutes: 1080,
+    rating: 7.2,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 1.2,
+    hdrPct: 60,
+    intPer90: 0.4,
+    tckPct: 50,
+    personality: 'Professional',
+    age: 26,
+    ability: 3.5,
+    potential: 3.5,
+    expires: '2027-06-30',
+    contractExpiryMonths: 4,
+    nation: 'BEL',
+    wagePw: 1100,
+    status: 'Starter' as const,
+    attributes: {
+      pace: 12,
+      acceleration: 12,
+      stamina: 13,
+      jumpingReach: 14,
+      determination: 14,
+      passing: 12,
+      finishing: 5,
+      tackling: 8,
+      firstTouch: 11,
+      decisions: 13,
+      workRate: 13,
+      offTheBall: 10,
+    },
+    ipRole: 'Goalkeeper',
+    oopRole: 'Goalkeeper',
+    notes: '',
+  };
+
+  try {
+    // 1. HTTP 404 failover with attached screenshot: banner warns + offline reply returns screenshot notice
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const captured404: ChatTurnPayload[] = [];
+    let notice404: string | null = null;
+    const dispatch404 = useAnalystDispatch(
+      makeOptions(captured404, {
+        clubName: 'KVV Zelzate',
+        players: [squadPlayer],
+        hydratedFmSave: makeHydratedSave(),
+        setChatFallbackNotice: (value) => {
+          notice404 = typeof value === 'function' ? value(notice404) : value;
+        },
+      }),
+    );
+
+    const outcome404 = await dispatch404({
+      promptText: 'Analyse this screenshot',
+      imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'match.png' }],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome404.status, 'offline_fallback');
+    assert.ok(notice404);
+    assert.match(notice404, /Attached screenshot cannot be inspected offline\./);
+    const assistant404 = captured404.find((t) => t.role === 'assistant');
+    assert.ok(assistant404);
+    assert.equal(assistant404.screenDetected, 'Offline Briefing — Screenshot Unavailable Offline');
+    assert.match(
+      assistant404.analysisMarkdown ?? '',
+      /cannot be inspected while Live AI Analyst is offline/i,
+    );
+
+    // 2. HTTP 503 failover with short follow-up "Names?" inherits prior turn topic from turns
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Overloaded' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const priorTurns: ChatTurnPayload[] = [
+      {
+        id: 'u-prev',
+        role: 'user',
+        userText: 'How do I handle expiring contracts?',
+      },
+      {
+        id: 'a-prev',
+        role: 'assistant',
+        screenDetected: 'Local Briefing — Contracts & Transfers',
+        analysisMarkdown: '### KVV Zelzate — Contract, Loan & Transfer Audit',
+      },
+    ];
+    const captured503: ChatTurnPayload[] = [...priorTurns];
+    let notice503: string | null = null;
+    const dispatch503 = useAnalystDispatch(
+      makeOptions(captured503, {
+        clubName: 'KVV Zelzate',
+        players: [squadPlayer],
+        turns: priorTurns,
+        hydratedFmSave: makeHydratedSave(),
+        setChatFallbackNotice: (value) => {
+          notice503 = typeof value === 'function' ? value(notice503) : value;
+        },
+      }),
+    );
+
+    const outcome503 = await dispatch503({
+      promptText: 'Names?',
+      imagesToSend: [
+        { base64: 'AAA', mimeType: 'image/png', name: 'shot1.png' },
+        { base64: 'BBB', mimeType: 'image/png', name: 'shot2.png' },
+      ],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(outcome503.status, 'offline_fallback');
+    assert.ok(notice503);
+    assert.match(notice503, /Attached screenshots \(2\) cannot be inspected offline\./);
+    const assistant503 = captured503[captured503.length - 1];
+    assert.equal(assistant503.role, 'assistant');
+    assert.match(assistant503.screenDetected ?? '', /Contracts & Transfers/);
+    assert.match(assistant503.analysisMarkdown ?? '', /Jan Keeper/);
+    assert.match(
+      assistant503.analysisMarkdown ?? '',
+      /2 attached screenshots cannot be inspected offline/i,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

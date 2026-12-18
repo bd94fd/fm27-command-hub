@@ -380,6 +380,7 @@ export interface AnalystFallbackNoticeOptions {
   isOffline?: boolean;
   stage?: 'retrying_fast' | 'fast_answered' | 'offline_fallback';
   primaryModeLabel?: string;
+  attachedImageCount?: number;
 }
 
 /**
@@ -435,7 +436,17 @@ export function formatAnalystFallbackNotice(
   const localSource = options.hasLoadedSave
     ? 'Answered locally using your saved club data.'
     : 'Answered locally from the FM27 Playbook.';
-  return `${lead}. ${localSource}`;
+  const imageCount =
+    typeof options.attachedImageCount === 'number' && options.attachedImageCount > 0
+      ? Math.floor(options.attachedImageCount)
+      : 0;
+  const screenshotNote =
+    imageCount > 0
+      ? imageCount === 1
+        ? ' Attached screenshot cannot be inspected offline.'
+        : ` Attached screenshots (${imageCount}) cannot be inspected offline.`
+      : '';
+  return `${lead}. ${localSource}${screenshotNote}`;
 }
 
 /**
