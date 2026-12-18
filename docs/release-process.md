@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 18 December 2026. Roadmap: R507.
+Last updated: 18 December 2026. Roadmap: R508.
 
 ## The local gate
 
@@ -10,11 +10,13 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 
 `.githooks/pre-commit` invokes `node scripts/run-pre-commit.mjs` to run fast, read-only checks on staged files only:
 
-- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`
-- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
-- `python3 -m py_compile` on staged `public/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `public/__pycache__`)
+- `npx --no-install oxlint` on staged `.ts`, `.tsx`, `.js`, and `.mjs` files under `src/`, `server/`, and `scripts/`, plus `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, and the three wired `.agents/skills/*/scripts/*.mjs` audit scripts (`mobile-ux-audit.mjs`, `bug-hunt-walk.mjs`, `improvement-radar.mjs`)
+- `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`, `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
+- `python3 -m py_compile` on staged `public/*.py`, `scripts/*.py`, and `tests/python/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `__pycache__` pollution)
 - `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
-- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
+- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `src/data/fm27Roles.json`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
+- `node scripts/check-peer-deps-contract.mjs` when staged files include active build, container, workflow, or setup files (`Dockerfile`, `.devcontainer/devcontainer.json`, `README.md`, `docs/github-repository-health.md`, `package.json`, `vercel.json`, `scripts/check-peer-deps-contract.mjs`, or `.github/workflows/*.yml`)
+- `node scripts/check-licenses.mjs` when staged files include `package-lock.json` or `scripts/check-licenses.mjs`
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -26,15 +28,15 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` alongside `npm run audit:security`, `npm run licenses:check`, `npm run check:fmsave`, and `npm run smoke:analyst-eval`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against a local production server on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run verify:gate -- --browser=browser-e2e` plus `npm run smoke:analyst-eval` in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`). Workflows install `fmsave==0.18.7` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `licenses:check` and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against a local production server on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which already includes `licenses:check` and `smoke:analyst-eval`) in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`). Workflows install `fmsave==0.18.7` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
 
-`npm run verify:gate` runs all 13 non-browser checks in order:
+`npm run verify:gate` runs all 15 non-browser checks in order:
 
 ```sh
-python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
+python -m py_compile public/*.py scripts/*.py   # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
 python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.18.7)
 npm run lint                                    # 3. TypeScript and oxlint
-npm run format:check                            # 4. Prettier on src, scripts, server, workflows and configs
+npm run format:check                            # 4. Prettier on src, scripts, server, workflows, configs, and wired skill scripts
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
 npm run check:formatting                        # 6. UI and utils formatting contract check
 npm run check:peer-deps                         # 7. No --legacy-peer-deps contract check
@@ -44,21 +46,21 @@ npm run build                                   # 10. Production bundle
 npm run verify:bundle                           # 11. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
 npm run budget:check                            # 12. Bundle, first-load weight and memory budgets
 npm run verify:precache                         # 13. Service worker precache verification
+npm run licenses:check                          # 14. Production licence allow list (offline)
+npm run smoke:analyst-eval                      # 15. Offline AI Analyst eval smoke check
 ```
 
-For full local CI parity (seeded browser E2E, wheel-dependent Python tests, and offline AI Analyst eval smoke check), run:
+For full local PR CI parity (all 15 offline checks plus the 4 deterministic PR browser checks — `e2e:seeded`, `a11y:audit -- --seed=builtin`, `ui:audit -- --seed=builtin`, and `device:matrix`, ignoring any local `.fm` save — alongside wheel-dependent Python tests), run:
 
 ```sh
-npm run verify:gate -- --browser=browser-e2e
+npm run verify:gate -- --browser=ci
 /tmp/fmsave-venv/bin/python3 scripts/run-python-tests.py -v
-npm run smoke:analyst-eval
 ```
 
-Security and licence checks (also run in CI and releases):
+Networked security advisory check (also run in CI, releases, and weekly upstream watch):
 
 ```sh
 npm run audit:security # high or critical dependency advisories
-npm run licenses:check # production licence allow list
 ```
 
 ## Linting
@@ -67,9 +69,12 @@ npm run licenses:check # production licence allow list
 
 1. `tsc --noEmit` for types, unused locals, unused parameters and the strict
    compiler flags recorded in `docs/type-safety.md`.
-2. `oxlint src server scripts` for correctness rules that TypeScript does not
-   express, such as an unused catch binding, an unsafe optional chain, or a
-   regular expression with a needless escape.
+2. `oxlint` across `src`, `server`, `scripts`, `server.ts`, `vite.config.ts`,
+   `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`,
+   `evals/analyst/fm27-guardrail-assert.mjs`, and the three wired
+   `.agents/skills/*/scripts/*.mjs` audit scripts for correctness rules that
+   TypeScript does not express, such as an unused catch binding, an unsafe
+   optional chain, or a regular expression with a needless escape.
 
 `.oxlintrc.json` enables the `correctness` category only. Four `unicorn` rules
 are switched off because they flag deliberate patterns: `new Array(n)` in
@@ -87,6 +92,8 @@ The formatted surface covers:
 
 - `.github/**/*.yml`
 - `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`
+- `public/fm-save-worker.js`, `evals/analyst/fm27-provider.mjs`, `evals/analyst/fm27-guardrail-assert.mjs`
+- `.agents/skills/fm27-mobile-ux-audit/scripts/mobile-ux-audit.mjs`, `.agents/skills/fm27-bug-hunt/scripts/bug-hunt-walk.mjs`, `.agents/skills/fm27-improvement-radar/scripts/improvement-radar.mjs`
 - `scripts/**/*.mjs`
 - `server/**/*.ts`
 - `src/**/*.{ts,tsx,css}`
@@ -192,7 +199,7 @@ To rehearse the full build, verification, browser audits, release notes, and arc
    - checks out the full history (`fetch-depth: 0`) so the previous tag and `origin/main` are visible,
    - validates tag pushes against `package.json` (`github.ref_name == "v" + version`) and `git merge-base --is-ancestor HEAD origin/main` (or validates/defaults `dry_run_tag` on `workflow_dispatch`),
    - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.18.7`),
-   - runs `npm run audit:security`, `npm run licenses:check`, `npm run verify:gate -- --browser=browser-e2e` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), and `npm run smoke:analyst-eval`,
+   - runs `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which includes `licenses:check` and `smoke:analyst-eval`, with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
    - uploads hidden source maps to Sentry on tag pushes (when configured) and strips `.map` files before packaging,
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
    - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,

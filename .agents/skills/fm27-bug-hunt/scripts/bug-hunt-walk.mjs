@@ -196,7 +196,11 @@ async function runStep(client, name, action) {
     issues.push({ severity: 'P1', kind: 'http-error', detail: he });
   }
   if (surface.emptySurface) {
-    issues.push({ severity: 'P0', kind: 'empty-surface', detail: 'Main surface rendered < 20 chars' });
+    issues.push({
+      severity: 'P0',
+      kind: 'empty-surface',
+      detail: 'Main surface rendered < 20 chars',
+    });
   }
   for (const tok of surface.brokenTokens) {
     issues.push({
@@ -235,7 +239,9 @@ function renderMarkdown(report) {
     const issueText = s.issues.length
       ? s.issues.map((i) => `[${i.severity}] ${i.kind}: ${i.detail}`).join('; ')
       : 'None';
-    lines.push(`| ${s.step} | ${s.ok ? 'PASS' : 'FAIL'} | ${s.surface.heading || '-'} | ${issueText} |`);
+    lines.push(
+      `| ${s.step} | ${s.ok ? 'PASS' : 'FAIL'} | ${s.surface.heading || '-'} | ${issueText} |`,
+    );
   }
   lines.push('');
   return lines.join('\n');
@@ -464,7 +470,9 @@ async function main() {
       console.log(JSON.stringify(report, null, 2));
     } else {
       console.log(markdown);
-      console.log(`Saved report to ${join(outDir, 'report.json')} and ${join(outDir, 'report.md')}`);
+      console.log(
+        `Saved report to ${join(outDir, 'report.json')} and ${join(outDir, 'report.md')}`,
+      );
     }
   } finally {
     client?.close();
