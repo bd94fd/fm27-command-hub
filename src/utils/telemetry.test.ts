@@ -171,11 +171,26 @@ describe('telemetry', () => {
     assert.equal(sentryOptions.release, '1.0.0');
     assert.equal(sentryOptions.tracesSampleRate, 0.1);
     assert.equal(sentryOptions.sendDefaultPii, false);
+    assert.ok(Array.isArray(sentryOptions.ignoreErrors));
+    assert.ok(
+      sentryOptions.ignoreErrors.some((pattern) =>
+        pattern instanceof RegExp
+          ? pattern.test('ResizeObserver loop completed with undelivered notifications.')
+          : pattern === 'ResizeObserver loop completed with undelivered notifications.',
+      ),
+    );
+    assert.ok(
+      sentryOptions.ignoreErrors.some((pattern) =>
+        pattern instanceof RegExp
+          ? pattern.test('ResizeObserver loop limit exceeded')
+          : pattern === 'ResizeObserver loop limit exceeded',
+      ),
+    );
     assert.equal(typeof sentryOptions.beforeSend, 'function');
     assert.equal(typeof sentryOptions.beforeSendTransaction, 'function');
   });
 
-  test('initTelemetry initializes PostHog with cookieless memory-only options and all passive capture disabled', async () => {
+  test('initTelemetry initializes PostHog as analytics-only with cookieless memory-only options and before_send privacy guard', async () => {
     const posthogCalls: Array<{ key: string; options?: PostHogInitOptions }> = [];
     let sentryLoads = 0;
 
@@ -198,26 +213,81 @@ describe('telemetry', () => {
 
     assert.deepEqual(result, { sentry: false, posthog: true });
     assert.equal(sentryLoads, 0);
-    assert.deepEqual(posthogCalls, [
+    assert.equal(posthogCalls.length, 1);
+    const [call] = posthogCalls;
+    assert.equal(call.key, 'phc_test_key_123');
+    assert.ok(call.options);
+    assert.equal(call.options.api_host, DEFAULT_POSTHOG_HOST);
+    assert.equal(call.options.autocapture, false);
+    assert.equal(call.options.capture_pageview, false);
+    assert.equal(call.options.capture_pageleave, false);
+    assert.equal(call.options.enable_heatmaps, false);
+    assert.equal(call.options.disable_session_recording, true);
+    assert.equal(call.options.persistence, 'memory');
+    assert.equal(call.options.person_profiles, 'never');
+    assert.equal(call.options.capture_exceptions, false);
+    assert.equal(typeof call.options.before_send, 'function');
+  });
+
+  test('R436: PostHog before_send drops events when usage signals are disabled and sanitizes $current_url', async () => {
+    let capturedOptions: PostHogInitOptions | undefined;
+
+    const result = await initTelemetry(
+      { posthogKey: 'phc_before_send_key' },
       {
-        key: 'phc_test_key_123',
-        options: {
-          api_host: DEFAULT_POSTHOG_HOST,
-          autocapture: false,
-          capture_pageview: false,
-          capture_pageleave: false,
-          enable_heatmaps: false,
-          disable_session_recording: true,
-          persistence: 'memory',
-          person_profiles: 'never',
-          capture_exceptions: {
-            capture_unhandled_errors: true,
-            capture_unhandled_rejections: true,
-            capture_console_errors: false,
+        loadPostHog: async () => ({
+          init: (_key, options) => {
+            capturedOptions = options;
           },
-        },
+        }),
       },
-    ]);
+    );
+
+    assert.deepEqual(result, { sentry: false, posthog: true });
+    assert.ok(capturedOptions?.before_send);
+
+    const rawEvent = {
+      event: 'section_viewed',
+      properties: {
+        section: 'squad',
+        $current_url:
+          'https://hub.example.com/Users/alice/auto_save.fm/?tab=squad&token=supersecret123#section',
+      },
+    };
+
+    // Enabled -> strips query/hash and redacts sensitive path segments on $current_url
+    const sanitized = capturedOptions.before_send(rawEvent);
+    assert.ok(sanitized);
+    assert.equal(sanitized.event, 'section_viewed');
+    assert.equal(sanitized.properties?.section, 'squad');
+    const sanitizedUrl = String(sanitized.properties?.$current_url ?? '');
+    assert.doesNotMatch(sanitizedUrl, /\?tab=squad/);
+    assert.doesNotMatch(sanitizedUrl, /supersecret123/);
+    assert.doesNotMatch(sanitizedUrl, /#section/);
+    assert.doesNotMatch(sanitizedUrl, /\/Users\/alice/);
+    assert.doesNotMatch(sanitizedUrl, /auto_save\.fm/);
+    assert.equal(sanitizedUrl, 'https://hub.example.com/<user>/<save-file>/');
+
+    // Event without $current_url passes through untouched
+    const cleanEvent = { event: 'feature_opened', properties: { feature: 'save_import' } };
+    assert.equal(capturedOptions.before_send(cleanEvent), cleanEvent);
+
+    // Stored opt-out -> drops event
+    setUsageSignalsEnabled(false);
+    assert.equal(capturedOptions.before_send(rawEvent), null);
+
+    // Re-enabled + GPC -> drops event
+    setUsageSignalsEnabled(true);
+    setNavigator({ globalPrivacyControl: true });
+    assert.equal(capturedOptions.before_send(rawEvent), null);
+
+    // DNT -> drops event
+    setNavigator({ doNotTrack: '1' });
+    assert.equal(capturedOptions.before_send(rawEvent), null);
+
+    // Clear DNT -> resumes
+    setNavigator({});
+    assert.ok(capturedOptions.before_send(cleanEvent));
   });
 
   test('initTelemetry skips Sentry loading and initialization when usage signals are disabled or DNT/GPC is active', async () => {

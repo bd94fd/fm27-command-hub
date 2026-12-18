@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { useEffect } from 'react';
 import {
+  act,
   createComponentTestHarness,
   render,
   type ComponentTestHarness,
@@ -18,6 +19,8 @@ import { DataTable, type DataTableColumn } from '../components/DataTable';
 import { PwaStatusBanners } from '../components/PwaStatusBanners';
 import { SelectionCompareDock } from '../components/recruitment/SelectionCompareDock';
 import { SquadCompareView } from '../components/squad/SquadCompareView';
+import { SquadDataTable } from '../components/squad/SquadDataTable';
+import { buildEnrichedSquadRows, SQUAD_VIEW_PRESETS } from './squadViewHelpers';
 import { CompareTrayProvider, useCompareTray } from '../context/CompareTrayContext';
 import { CurrencyProvider } from '../context/CurrencyContext';
 import type { PlayerRecord } from '../types/fm27';
@@ -366,6 +369,134 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     assert.ok(customContainer);
     assert.match(customContainer.className, /\bscroll-pt-16\b/);
     assert.doesNotMatch(customContainer.className, /\bscroll-pt-12\b/);
+  });
+
+  test('R436: DataTable and useViewportScrollOffset defer ResizeObserver updates via requestAnimationFrame and cancel on unmount', () => {
+    interface Row {
+      id: string;
+      name: string;
+    }
+    const columns: DataTableColumn<Row>[] = [
+      { id: 'name', header: 'Player', render: (row) => row.name },
+    ];
+    const rows: Row[] = [{ id: '1', name: 'Bukayo Saka' }];
+
+    // 1. DataTable defers ResizeObserver measurement until animation frame flush
+    const tableView = render(
+      <DataTable
+        bare
+        label="Deferred table"
+        columns={columns}
+        rows={rows}
+        getRowKey={(r) => r.id}
+      />,
+    );
+    const container = tableView.container.firstElementChild as HTMLElement | null;
+    const thead = tableView.container.querySelector('thead');
+    assert.ok(container);
+    assert.ok(thead);
+
+    mockElementRect(thead, { top: 0, bottom: 44, height: 44 });
+    harness.resizeObserver.trigger(thead);
+    assert.equal(
+      container.style.scrollPaddingTop,
+      '',
+      'ResizeObserver update must be deferred until next animation frame',
+    );
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+
+    // Repeated observer ticks in the same frame coalesce to one pending rAF
+    harness.resizeObserver.trigger(thead);
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    assert.equal(container.style.scrollPaddingTop, '48px');
+
+    // Unmount cancels any pending animation frame
+    mockElementRect(thead, { top: 0, bottom: 60, height: 60 });
+    harness.resizeObserver.trigger(thead);
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+    tableView.unmount();
+    assert.equal(harness.animationFrame.pendingCount(), 0);
+
+    // 2. useViewportScrollOffset (via BulkSelectionBar) defers ResizeObserver updates and cancels on unmount
+    const barView = render(
+      <BulkSelectionBar selectedCount={2} onClear={() => {}} hasCompareDock={false} />,
+    );
+    const bar = barView.container.querySelector('[data-testid="bulk-selection-bar"]');
+    assert.ok(bar);
+    mockElementRect(bar, { top: 620, bottom: 700, height: 80 });
+    harness.resizeObserver.trigger(bar);
+    assert.equal(
+      document.documentElement.style.getPropertyValue('--bottom-dock-offset'),
+      '0px',
+      'ResizeObserver offset update must wait for animation frame',
+    );
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    assert.equal(document.documentElement.style.getPropertyValue('--bottom-dock-offset'), '100px');
+
+    // Pending ResizeObserver frame is cancelled cleanly on unmount
+    mockElementRect(bar, { top: 500, bottom: 580, height: 80 });
+    harness.resizeObserver.trigger(bar);
+    assert.equal(harness.animationFrame.pendingCount(), 1);
+    barView.unmount();
+    assert.equal(harness.animationFrame.pendingCount(), 0);
+    assert.equal(document.documentElement.style.getPropertyValue('--bottom-dock-offset'), '0px');
+
+    // 3. SquadDataTable defers scroll-cue ResizeObserver updates via requestAnimationFrame and cancels on unmount
+    const player = makePlayer('p1', 101, 'Bukayo Saka');
+    const [enrichedRow] = buildEnrichedSquadRows([player]);
+    const squadView = render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <SquadDataTable
+            activePreset={SQUAD_VIEW_PRESETS[0]}
+            activeColumns={['age', 'roles']}
+            sortBy="name"
+            sortDir="asc"
+            handleHeaderSortClick={() => {}}
+            visibleRows={[enrichedRow]}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+    const scrollRegion = squadView.container.querySelector('table')
+      ?.parentElement as HTMLElement | null;
+    assert.ok(scrollRegion);
+    Object.defineProperty(scrollRegion, 'scrollLeft', { configurable: true, value: 0 });
+    Object.defineProperty(scrollRegion, 'clientWidth', { configurable: true, value: 300 });
+    Object.defineProperty(scrollRegion, 'scrollWidth', { configurable: true, value: 900 });
+
+    harness.resizeObserver.trigger(scrollRegion);
+    assert.ok(
+      harness.animationFrame.pendingCount() >= 1,
+      'SquadDataTable ResizeObserver callback must schedule an animation frame',
+    );
+    assert.equal(
+      squadView.container.querySelector('[data-testid="squad-table-scroll-cue"]'),
+      null,
+      'SquadDataTable scroll cue must not update synchronously inside ResizeObserver',
+    );
+
+    act(() => {
+      harness.animationFrame.flush();
+    });
+    const cue = squadView.container.querySelector('[data-testid="squad-table-scroll-cue"]');
+    assert.ok(cue);
+    assert.match(cue.textContent ?? '', /Pinned Player · Swipe/);
+
+    // Unmount cancels any pending frame
+    Object.defineProperty(scrollRegion, 'scrollLeft', { configurable: true, value: 120 });
+    harness.resizeObserver.trigger(scrollRegion);
+    assert.ok(harness.animationFrame.pendingCount() >= 1);
+    squadView.unmount();
+    assert.equal(harness.animationFrame.pendingCount(), 0);
   });
 });
 

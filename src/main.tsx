@@ -4,6 +4,7 @@ import App, { preloadCommandHubApp } from './App.tsx';
 import { AppErrorBoundary } from './components/AppErrorBoundary.tsx';
 import { GatedSpeedInsights } from './components/GatedSpeedInsights.tsx';
 import { parseShareToken } from './hooks/useShareSummary.ts';
+import { isBenignResizeObserverError } from './utils/resizeObserverNoise.ts';
 import './index.css';
 
 export function installDeferredGlobalErrorReporting(): void {
@@ -33,7 +34,11 @@ export function installDeferredGlobalErrorReporting(): void {
   };
 
   const onError = (event: ErrorEvent) => {
-    forwardOnce('window.error', event.error ?? event.message);
+    const error = event.error ?? event.message;
+    if (isBenignResizeObserverError(error) || isBenignResizeObserverError(event.message)) {
+      return;
+    }
+    forwardOnce('window.error', error);
   };
   const onUnhandledRejection = (event: PromiseRejectionEvent) => {
     forwardOnce('unhandledrejection', event.reason);
