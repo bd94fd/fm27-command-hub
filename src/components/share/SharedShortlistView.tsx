@@ -162,11 +162,7 @@ export const SharedShortlistView: React.FC<SharedShortlistViewProps> = ({
                         <span className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-xs font-semibold text-slate-200 uppercase shrink-0">
                           {target.p}
                         </span>
-                        <SectionHeading
-                          level={2}
-                          scale="card"
-                          className="text-sm font-bold text-white truncate"
-                        >
+                        <SectionHeading level={2} scale="card" className="text-white truncate">
                           {target.n}
                         </SectionHeading>
                       </div>

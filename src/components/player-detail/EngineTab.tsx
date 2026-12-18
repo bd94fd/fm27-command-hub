@@ -84,7 +84,7 @@ export function EngineTab({
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             <span>Role Profile · {roleProfile.roleLabel}</span>
           </SectionHeading>
-          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 text-2xs font-mono font-semibold text-emerald-200">
+          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-1.5 py-0.5 type-meta font-mono font-semibold text-emerald-200">
             {roleProfile.positionGroup}
           </span>
         </div>
@@ -96,7 +96,7 @@ export function EngineTab({
             {roleProfile.strengths.map((item) => (
               <span
                 key={item}
-                className="rounded-md border border-emerald-500/30 bg-slate-950/60 px-2 py-0.5 text-micro text-emerald-200"
+                className="rounded-md border border-emerald-500/30 bg-slate-950/60 px-2 py-0.5 type-meta text-emerald-200"
               >
                 {item}
               </span>
@@ -186,7 +186,7 @@ export function EngineTab({
         className="sm:hidden w-full min-h-[42px] rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
       >
         <span>More visuals &amp; teammate radar</span>
-        <span className="inline-flex items-center gap-1 text-micro font-mono text-emerald-300">
+        <span className="inline-flex items-center gap-1 type-meta font-mono text-emerald-300">
           {showMoreVisuals ? 'Hide' : 'Show'}
           {showMoreVisuals ? (
             <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
@@ -217,7 +217,7 @@ export function EngineTab({
                   value={comparePlayerId}
                   onChange={(e) => onComparePlayerChange(e.target.value)}
                   aria-label="Compare with teammate"
-                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-micro text-slate-200"
+                  className="w-full sm:w-auto sm:max-w-[210px] min-h-[44px] desktop-shell:min-h-[34px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200"
                 >
                   {analysis.squadDepth?.bestTeammate && (
                     <option value="__AUTO__">

@@ -36,7 +36,7 @@ function RoleList({
           >
             <span className="font-medium text-slate-200 min-w-0 truncate">{r.role.name}</span>
             <span
-              className={`rounded-md border px-2 py-0.5 text-2xs font-mono font-semibold shrink-0 ${tierBadgeClass(
+              className={`rounded-md border px-2 py-0.5 type-meta font-mono font-semibold shrink-0 ${tierBadgeClass(
                 r.tier,
               )}`}
             >
@@ -68,8 +68,8 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
                       score,
                     )}`}
                   >
-                    <div className="text-micro font-bold">{pos.label}</div>
-                    <div className="text-2xs font-mono">{score}/20</div>
+                    <div className="type-meta font-bold">{pos.label}</div>
+                    <div className="type-meta font-mono">{score}/20</div>
                   </div>
                 );
               })}

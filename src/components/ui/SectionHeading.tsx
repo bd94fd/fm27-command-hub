@@ -30,6 +30,27 @@ const SCALE_CLASS: Record<SectionHeadingScale, string> = {
   eyebrow: 'heading-eyebrow',
 };
 
+/**
+ * Matches font-size utilities and typography-role classes that would override
+ * the canonical `heading-*` scale resolved by `SectionHeading`.
+ * Colour utilities (`text-white`, `text-slate-400`), alignment (`text-center`),
+ * wrapping, layout, and `sr-only` utilities are intentionally permitted.
+ */
+export const SECTION_HEADING_FORBIDDEN_CLASS_TOKEN_RE =
+  /^(?:(?:[a-z0-9-]+):)*(?:text-(?:3xs|2xs|micro|xs|sm|base|lg|xl|[2-9]xl)(?:\/[^\s]+)?|text-\[\d+(?:\.\d+)?(?:px|rem|em)\]|type-(?:kpi-value|body|label|meta|pitch-chip)|heading-(?:page|section|card|eyebrow))$/;
+
+export function isForbiddenSectionHeadingClassToken(token: string): boolean {
+  return SECTION_HEADING_FORBIDDEN_CLASS_TOKEN_RE.test(token);
+}
+
+export function sanitizeSectionHeadingClassName(className: string): string {
+  if (!className) return '';
+  return className
+    .split(/\s+/)
+    .filter((token) => token.length > 0 && !isForbiddenSectionHeadingClassToken(token))
+    .join(' ');
+}
+
 export function resolveSectionHeadingScale(
   level: SectionHeadingLevel,
   scale?: SectionHeadingScale,
@@ -61,7 +82,10 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
   children,
 }) => {
   const resolvedScale = resolveSectionHeadingScale(level, scale);
-  const mergedClass = `${SCALE_CLASS[resolvedScale]} ${className}`.trim();
+  const sanitizedCallerClass = sanitizeSectionHeadingClassName(className);
+  const mergedClass = sanitizedCallerClass
+    ? `${SCALE_CLASS[resolvedScale]} ${sanitizedCallerClass}`
+    : SCALE_CLASS[resolvedScale];
 
   switch (level) {
     case 1:

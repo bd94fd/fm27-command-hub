@@ -104,15 +104,13 @@ export function AttributesTab({
         (formTrend && formTrend.recentRatings.length > 0)) && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
-            <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-              Scout Report Badges
-            </div>
+            <div className="type-label font-bold text-slate-400">Scout Report Badges</div>
             <div className="flex flex-wrap gap-1.5">
               {scoutBadges.length > 0 ? (
                 scoutBadges.map((badge) => (
                   <span
                     key={badge}
-                    className={`rounded-md border px-2 py-0.5 text-micro font-semibold ${
+                    className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${
                       badge === 'Injury-Prone'
                         ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                         : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
@@ -122,15 +120,13 @@ export function AttributesTab({
                   </span>
                 ))
               ) : (
-                <span className="text-micro text-slate-500 italic">No flagged scout traits</span>
+                <span className="type-meta text-slate-500 italic">No flagged scout traits</span>
               )}
             </div>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
-            <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-              Last 5 Match Form
-            </div>
+            <div className="type-label font-bold text-slate-400">Last 5 Match Form</div>
             {formTrend && formTrend.recentRatings.length > 0 ? (
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
@@ -138,7 +134,7 @@ export function AttributesTab({
                     {formTrend.averageRating.toFixed(2)}
                   </span>
                   <span
-                    className={`rounded-md px-2 py-0.5 text-2xs font-bold uppercase ${
+                    className={`rounded-md px-2 py-0.5 type-label font-bold ${
                       formTrend.trend === 'improving'
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : formTrend.trend === 'declining'
@@ -161,7 +157,7 @@ export function AttributesTab({
                     return (
                       <span
                         key={i}
-                        className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-300"
+                        className="rounded-md bg-slate-900 border border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-300"
                       >
                         {r.toFixed(1)}
                         {pos ? ` · ${pos}` : ''}
@@ -172,31 +168,29 @@ export function AttributesTab({
                 {(() => {
                   const posSummary = summarizeRecentMatchPositions(player.last5Ratings);
                   return posSummary.label ? (
-                    <div className="text-2xs text-sky-300 font-medium">{posSummary.label}</div>
+                    <div className="type-meta text-sky-300 font-medium">{posSummary.label}</div>
                   ) : null;
                 })()}
               </div>
             ) : (
-              <span className="text-micro text-slate-500 italic">Awaiting match ratings</span>
+              <span className="type-meta text-slate-500 italic">Awaiting match ratings</span>
             )}
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
-            <div className="text-2xs font-bold uppercase tracking-wider text-slate-400">
-              Player Traits
-            </div>
+            <div className="type-label font-bold text-slate-400">Player Traits</div>
             <div className="flex flex-wrap gap-1">
               {traits.length > 0 ? (
                 traits.map((t, idx) => (
                   <span
                     key={`${t}-${idx}`}
-                    className="rounded-md bg-slate-800/70 border border-slate-700 px-2 py-0.5 text-micro text-slate-200"
+                    className="rounded-md bg-slate-800/70 border border-slate-700 px-2 py-0.5 type-meta text-slate-200"
                   >
                     {t}
                   </span>
                 ))
               ) : (
-                <span className="text-micro text-slate-500 italic">No player traits recorded</span>
+                <span className="type-meta text-slate-500 italic">No player traits recorded</span>
               )}
             </div>
           </div>
@@ -208,7 +202,7 @@ export function AttributesTab({
         <LabeledSelect
           label="In-Possession (IP) Role Highlight"
           containerClassName="min-w-0"
-          labelClassName="block text-micro font-semibold uppercase tracking-wider text-emerald-400 mb-1"
+          labelClassName="block type-label text-emerald-400 mb-1"
           value={effectiveIpRole}
           onChange={(e) => onSelectIpRole(e.target.value)}
           className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
@@ -227,7 +221,7 @@ export function AttributesTab({
         <LabeledSelect
           label="Out-of-Possession (OOP) Role Highlight"
           containerClassName="min-w-0"
-          labelClassName="block text-micro font-semibold uppercase tracking-wider text-sky-400 mb-1"
+          labelClassName="block type-label text-sky-400 mb-1"
           value={effectiveOopRole}
           onChange={(e) => onSelectOopRole(e.target.value)}
           className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
@@ -309,7 +303,7 @@ export function AttributesTab({
               <span className="w-2 h-2 rounded-full bg-sky-400" />
               <span>Preferable role attribute</span>
             </div>
-            <div className="text-micro text-slate-500 pt-1">
+            <div className="type-meta text-slate-500 pt-1">
               “—” means that attribute wasn&apos;t included in this import.
             </div>
           </div>
