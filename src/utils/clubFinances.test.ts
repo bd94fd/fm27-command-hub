@@ -629,3 +629,65 @@ test('R407: buildFinancesPanelFromSave infers EUR/USD from labels and forwards e
   assert.equal(usdWageOnly.wageComplianceLabel.includes('$'), true);
   assert.equal(usdWageOnly.wageComplianceLabel.includes('£'), false);
 });
+
+test('R480: buildFinancesPanelFromSave resolves incoming loan wage shares, excludes trialists, and guards NaN wages', () => {
+  // Exact reproduction case: £5,000 permanent + £20,000 incoming loan (£4,000 share) + £3,000 trialist => £9,000/wk
+  const reproPanel = buildFinancesPanelFromSave({
+    players: [
+      { wagePw: 5_000, onLoan: false, onTrial: false },
+      {
+        wagePw: 20_000,
+        onLoan: true,
+        onTrial: false,
+        loanDetails: {
+          parentClub: 'Parent FC',
+          parentClubUid: 10,
+          loanStart: '2027-08-01',
+          loanEnd: '2028-06-30',
+          loanMonthsLeft: 6,
+          parentWagePw: 20_000,
+          borrowerWagePw: 4_000,
+          wageSharePct: 20,
+        },
+      },
+      { wagePw: 3_000, onTrial: true },
+    ],
+  });
+
+  assert.equal(reproPanel.payroll.squadWageSubtotalLabel, '£9,000/wk');
+  assert.equal(reproPanel.payroll.squadWageMissingCount, 0);
+
+  // Zero-cost incoming loan and NaN player wage stay finite and do not inflate subtotal
+  const zeroAndNanPanel = buildFinancesPanelFromSave({
+    players: [
+      { wagePw: 5_000 },
+      {
+        wagePw: 12_000,
+        onLoan: true,
+        loanDetails: {
+          parentClub: 'Parent FC',
+          parentClubUid: 11,
+          loanStart: '2027-08-01',
+          loanEnd: '2028-06-30',
+          loanMonthsLeft: 6,
+          parentWagePw: 12_000,
+          borrowerWagePw: 0,
+          wageSharePct: 0,
+        },
+      },
+      { wagePw: Number.NaN },
+      { wagePw: 2_500, onTrial: true },
+    ],
+  });
+
+  assert.equal(
+    zeroAndNanPanel.payroll.squadWageSubtotalLabel,
+    '£5,000/wk known (2 of 3 with no weekly wage — youth/amateur/loan)',
+  );
+  assert.equal(zeroAndNanPanel.payroll.squadWageMissingCount, 2);
+
+  // computeSquadWageSubtotal remains backward-compatible with raw numeric arrays
+  const rawSubtotal = computeSquadWageSubtotal([5_000, 4_000, Number.NaN, null, undefined]);
+  assert.equal(rawSubtotal.knownWeekly, 9_000);
+  assert.equal(rawSubtotal.missingWageCount, 3);
+});

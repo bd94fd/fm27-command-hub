@@ -516,7 +516,10 @@ export function buildSquadTransferAudit(
   leagueContext?: ClubLeagueContextInput | null,
 ): SquadTransferAuditSummary {
   const tierBenchmarks = computeDynamicSquadTierBenchmarks(players, divisionBenchmarks);
-  const squadWeeklyWageSum = players.reduce((sum, p) => sum + (p.wagePw || 0), 0);
+  const squadWeeklyWageSum = players.reduce(
+    (sum, p) => sum + (resolveClubWeeklyWageShare(p) ?? 0),
+    0,
+  );
 
   // Single canonical financial source of truth
   const resolvedCurrency =
@@ -868,9 +871,9 @@ export function buildSquadTransferAudit(
     (b) => b.status === 'Need Signing' || b.hasSuccessionGap,
   ).length;
 
-  // Compute paid-player median wage (ignoring £0 youth/amateur deals)
+  // Compute paid-player median wage (ignoring £0 youth/amateur/zero-cost loan deals and trialists)
   const paidWages = players
-    .map((p) => p.wagePw || 0)
+    .map((p) => resolveClubWeeklyWageShare(p) ?? 0)
     .filter((w) => w > 0)
     .sort((a, b) => a - b);
   const medianPaidWage = paidWages.length > 0 ? paidWages[Math.floor(paidWages.length / 2)] : 200;
@@ -927,6 +930,7 @@ export function buildSquadTransferAudit(
     if (!bucket) return null;
     // Search primary-bucket youth/reserves AND young first-team options (never temporary incoming loans)
     const pool = [...bucket.youthReservePlayers, ...bucket.seniorPrimaryPlayers];
+    const playerClubWage = resolveClubWeeklyWageShare(p) ?? 0;
     const youthCands = pool
       .filter(
         (cand) =>
@@ -936,7 +940,7 @@ export function buildSquadTransferAudit(
           cand.age <= 22 &&
           cand.potential >= 3.5 &&
           cand.ability >= (p.ability || 2.5) - 1.0 &&
-          (cand.wagePw || 0) < (p.wagePw || 0),
+          (resolveClubWeeklyWageShare(cand) ?? 0) < playerClubWage,
       )
       .sort((a, b) => {
         // Prefer true U21 / youth-reserve prospects on lower wages ahead of already-senior 22yo backups
@@ -946,7 +950,7 @@ export function buildSquadTransferAudit(
         return (
           (b.ability || 0) - (a.ability || 0) ||
           (b.potential || 0) - (a.potential || 0) ||
-          (a.wagePw || 0) - (b.wagePw || 0)
+          (resolveClubWeeklyWageShare(a) ?? 0) - (resolveClubWeeklyWageShare(b) ?? 0)
         );
       });
     return youthCands[0] || null;
@@ -974,8 +978,8 @@ export function buildSquadTransferAudit(
     const squadTier = tierById.get(p.id) || 'senior';
     const monthsLeft =
       resolveIncomingLoanMonthsLeft(p) ?? resolvePlayerContractMonthsLeft(p, saveDate);
-    const annualWage =
-      typeof p.wagePw === 'number' && Number.isFinite(p.wagePw) && p.wagePw > 0 ? p.wagePw * 52 : 0;
+    const clubWeeklyWage = resolveClubWeeklyWageShare(p);
+    const annualWage = clubWeeklyWage !== null && clubWeeklyWage > 0 ? clubWeeklyWage * 52 : 0;
     const annualWageLabel =
       annualWage > 0 ? formatAnnualMoney(annualWage, resolvedCurrency) : MISSING_VALUE;
     const isSurplus = isSurplusToRequirements(p);
@@ -1068,11 +1072,12 @@ export function buildSquadTransferAudit(
       youthSuccessorByPlayerId.set(p.id, youthSuccessor);
     }
 
-    const isHighEarner = (p.wagePw || 0) >= highWageThreshold && (p.wagePw || 0) > 0;
+    const effectiveWeeklyWage = clubWeeklyWage ?? 0;
+    const isHighEarner = effectiveWeeklyWage >= highWageThreshold && effectiveWeeklyWage > 0;
     const isPaidSenior =
       squadTier === 'senior' &&
       p.age >= 22 &&
-      (p.wagePw || 0) >= Math.max(100, medianPaidWage * 0.7);
+      effectiveWeeklyWage >= Math.max(100, medianPaidWage * 0.7);
     const isAgingExpensiveBackup =
       squadTier === 'senior' && p.age >= 27 && isHighEarner && !isTrueStarter;
     const isAgingDecliningStarter =
