@@ -2,6 +2,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildErrorReport,
+  buildOutboundErrorReport,
   clearLastErrorReport,
   copyErrorReport,
   formatErrorReport,
@@ -725,6 +726,107 @@ describe('error report redaction', () => {
       assert.equal(await sendErrorReport(report2), false);
       assert.equal(fetchCalls, 1);
       assert.equal(getLastErrorReport()?.error.message, 'second static host error');
+    } finally {
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
+
+  it('R504: strips userAgent and client createdAtIso from automatic sendErrorReport payloads while preserving them for local copyErrorReport', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+    const postedBodies: Array<Record<string, unknown>> = [];
+    let copiedText = '';
+
+    try {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          userAgent: 'Mozilla/5.0 UnitTestBrowser/27.2',
+          clipboard: {
+            writeText: async (text: string) => {
+              copiedText = text;
+            },
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: { pathname: '/tactics', search: '' },
+          fetch: async (_url: string, init?: RequestInit) => {
+            postedBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+            return new Response('{}', { status: 202 });
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+      resetErrorReportStateForTests();
+
+      const report = buildErrorReport({
+        error: new Error('tactic pitch crash'),
+        scope: 'Tactics',
+        context: { stage: 'render' },
+      });
+      assert.equal(report.userAgent, 'Mozilla/5.0 UnitTestBrowser/27.2');
+      assert.match(report.createdAtIso, /^\d{4}-\d{2}-\d{2}T/);
+
+      const outbound = buildOutboundErrorReport(report);
+      assert.equal('userAgent' in outbound, false);
+      assert.equal('createdAtIso' in outbound, false);
+      assert.equal(outbound.scope, 'Tactics');
+      assert.equal(outbound.route, '/tactics');
+
+      assert.equal(await sendErrorReport(report), true);
+      assert.equal(postedBodies.length, 1);
+      const sentReport = postedBodies[0].report as Record<string, unknown>;
+      assert.equal('userAgent' in sentReport, false);
+      assert.equal('createdAtIso' in sentReport, false);
+      assert.equal(sentReport.scope, 'Tactics');
+      assert.equal(sentReport.route, '/tactics');
+
+      // Local report and manual copy retain createdAtIso and userAgent even after sendErrorReport
+      rememberLastErrorReport(report);
+      assert.equal(getLastErrorReport()?.userAgent, 'Mozilla/5.0 UnitTestBrowser/27.2');
+      assert.equal(getLastErrorReport()?.createdAtIso, report.createdAtIso);
+      assert.equal(await copyErrorReport(report), true);
+      assert.match(copiedText, /Created: \d{4}-\d{2}-\d{2}T/);
+      assert.match(copiedText, /Browser: Mozilla\/5\.0 UnitTestBrowser\/27\.2/);
     } finally {
       resetUsageSignalStateForTests();
       resetErrorReportStateForTests();

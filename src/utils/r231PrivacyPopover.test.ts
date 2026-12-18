@@ -109,6 +109,22 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   assert.match(paletteSrc, /className="type-meta text-slate-400 line-clamp-2"/);
   assert.match(paletteSrc, /title=\{item\.title\}/);
   assert.match(paletteSrc, /title=\{item\.subtitle\}/);
+
+  // R504: README, error-reporting docs, privacy docs, and PRIVACY_COPY agree on runtime defaults
+  const readmeSrc = readSrc('README.md');
+  const errorDocSrc = readSrc('docs/error-reporting.md');
+  assert.match(readmeSrc, /cookieless, memory-only usage analytics/i);
+  assert.match(readmeSrc, /session replay, heatmaps, and autocapture disabled/i);
+  assert.match(readmeSrc, /https:\/\/eu\.i\.posthog\.com/);
+  assert.doesNotMatch(readmeSrc, /https:\/\/us\.i\.posthog\.com/);
+  assert.match(readmeSrc, /POSTHOG_AI_PRIVACY_MODE.*Always enabled \(`true`\)/);
+  assert.match(errorDocSrc, /strip `createdAtIso` and `userAgent`/);
+  assert.match(errorDocSrc, /server-generated `createdAtIso`, omits `userAgent`/);
+  assert.match(docsSrc, /immediately deletes\s+`fm27_return_signals_v1`/);
+  assert.match(PRIVACY_COPY.sentSummary, /local visit dates and sync count while enabled/i);
+  assert.match(PRIVACY_COPY.sentSummary, /deleted immediately on opt-out/i);
+  assert.match(PRIVACY_COPY.neverSentSummary, /user-agent/i);
+  assert.match(PRIVACY_COPY.neverSentSummary, /client timestamps/i);
 });
 
 test('R231: MobileMoreSheet surfaces Usage signals status and switch visibly even while storage details are collapsed', () => {

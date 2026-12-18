@@ -22,6 +22,7 @@ import {
 } from '../types/usageSignals';
 
 export const USAGE_PREFERENCE_STORAGE_KEY = 'fm27_usage_signals_v1';
+export const RETURN_SIGNAL_STORAGE_KEY = 'fm27_return_signals_v1';
 export const USAGE_ENDPOINT = '/api/fm27/usage';
 export const USAGE_QUEUE_LIMIT = 20;
 
@@ -76,10 +77,24 @@ export function hasPrivacyOptOutSignal(): boolean {
   return nav?.globalPrivacyControl === true || nav?.doNotTrack === '1' || win?.doNotTrack === '1';
 }
 
+export function clearReturnSignals(
+  storage: UsageStorage | null = resolveBrowserStorage(),
+): boolean {
+  try {
+    storage?.removeItem(RETURN_SIGNAL_STORAGE_KEY);
+    return Boolean(storage);
+  } catch {
+    return false;
+  }
+}
+
 export function isUsageSignalsEnabled(
   storage: UsageStorage | null = resolveBrowserStorage(),
 ): boolean {
-  if (hasPrivacyOptOutSignal()) return false;
+  if (hasPrivacyOptOutSignal()) {
+    clearReturnSignals(storage);
+    return false;
+  }
   if (!storage) return false;
   try {
     return storage.getItem(USAGE_PREFERENCE_STORAGE_KEY) !== 'off';
@@ -102,7 +117,10 @@ export function setUsageSignalsEnabled(
     // A blocked localStorage is treated as an opt-out on the next read.
   }
   lastTrackedSection = null;
-  if (!enabled) clearUsageSignalQueue();
+  if (!enabled || hasPrivacyOptOutSignal()) {
+    clearUsageSignalQueue();
+    clearReturnSignals(storage);
+  }
   notifyPreferenceListeners();
   if (
     typeof window !== 'undefined' &&
@@ -304,6 +322,11 @@ export async function flushUsageSignals(sender: UsageSender = sendUsageSignals):
 export function installUsageSignalLifecycle(): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
 
+  if (!isUsageSignalsEnabled()) {
+    clearUsageSignalQueue();
+    clearReturnSignals();
+  }
+
   const flushOnHide = () => {
     void flushUsageSignals();
   };
@@ -312,7 +335,10 @@ export function installUsageSignalLifecycle(): () => void {
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key === USAGE_PREFERENCE_STORAGE_KEY) {
-      if (!isUsageSignalsEnabled()) clearUsageSignalQueue();
+      if (!isUsageSignalsEnabled()) {
+        clearUsageSignalQueue();
+        clearReturnSignals();
+      }
       notifyPreferenceListeners();
     }
   };

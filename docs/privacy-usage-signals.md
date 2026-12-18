@@ -32,6 +32,10 @@ automatic error reports:
 - No Analyst prompt, response, report or chat history.
 - No cookie, device id, session id, account, email, IP-address field, user
   agent, referrer, route with a query string or timestamp from the browser.
+  Automatic error reports strip `userAgent` and client `createdAtIso` before
+  leaving the browser, and the server records its own `createdAtIso` while
+  omitting `userAgent`. Manual **Copy Error Report** keeps local timestamp and
+  browser string in memory so you can review and share them deliberately.
   The host still sees the connection, as any web server does; that address is
   not copied into the event or the app's log line.
 - No session recordings, heatmaps, DOM autocapture, person profiles, or
@@ -59,12 +63,14 @@ optional third-party telemetry in `src/utils/telemetry.ts` only while
   `is_repeat_sync`, `is_cache_hit`, and `from_demo` booleans on
   `fm_save_imported`), and toggling Usage signals off immediately calls
   `posthog.opt_out_capturing()`. To compute those coarse buckets without
-  cookies or identifiers, `src/utils/telemetry.ts` stores only coarse UTC
+  cookies or identifiers, `src/utils/returnSignals.ts` stores only coarse UTC
   calendar dates (first visit day, last visit day) and an integer save-sync
   count in `localStorage` under `fm27_return_signals_v1` while
   `isUsageSignalsEnabled()` is `true` and outside `?share=` sessions; raw
-  dates and counts never leave the browser, and **Clear all data** deletes the
-  key.
+  dates and counts never leave the browser, and turning Usage signals off,
+  active browser DNT/GPC opt-out, or **Clear all data** immediately deletes
+  `fm27_return_signals_v1` without touching save data, tactical plans, or
+  other settings.
 - **Sentry (`VITE_SENTRY_DSN`):** initialized with `sendDefaultPii: false` and
   gated on `isUsageSignalsEnabled()`. When Usage signals are off or browser
   DNT/GPC is active, Sentry is never loaded or initialized.
@@ -119,11 +125,15 @@ during `npm test` or CI.
 The first-party error report (`POST /api/fm27/client-error`) follows the same
 unified privacy gate. `sendErrorReport()` in `src/utils/errorReport.ts` checks
 for inactive `?share=` share-link mode and `isUsageSignalsEnabled()` (including
-browser DNT/GPC) before posting, and `installDeferredGlobalErrorReporting()` in
+browser DNT/GPC) before posting, and strips `userAgent` and client
+`createdAtIso` from the automatic outbound payload (the server stamps its own
+`createdAtIso` and omits `userAgent` in `buildClientErrorEvent()`).
+`installDeferredGlobalErrorReporting()` in
 `src/main.tsx` is deferred into `activateHubRuntime()` so `?share=` read-only
 views never register outbound global error listeners. When outbound reporting is
 off, local `rememberLastErrorReport()` and manual `copyErrorReport()` remain
-available so users can still copy redacted diagnostics. Reports are redacted
+available with local timestamp and browser diagnostics so users can still copy
+redacted diagnostics deliberately. Reports are redacted
 before they leave the browser and again on the server; they add the current
 section name (for example `matches`) so an error can be placed on a screen
 without collecting the screen's data. See `docs/security-review.md`.
@@ -135,7 +145,8 @@ events, waits about five seconds, and also flushes when the page is hidden or
 closed. First-party usage signals write only the on/off preference to
 `localStorage`; optional return-bucket metadata (`fm27_return_signals_v1`)
 stores only coarse UTC calendar dates and an integer save-sync count locally
-while usage signals are enabled and is wiped by **Clear all data**.
+while usage signals are enabled and is deleted immediately on opt-out, when
+browser DNT/GPC is active, or by **Clear all data**.
 
 The endpoint is `POST /api/fm27/usage`. The server validates the version, name
 and every value again with `server/usageSignals.ts`, drops unknown fields, and
@@ -184,10 +195,12 @@ The user can also turn them off on the device:
 - mobile: **More** sheet → **Privacy** row → **Usage signals** switch.
 
 The choice is stored in `localStorage` under `fm27_usage_signals_v1`. Turning it
-off clears anything already queued, unmounts `SpeedInsights` immediately, calls
-`posthog.opt_out_capturing()` when PostHog is active, halts optional Sentry and
-PostHog initialization, suppresses automatic `POST /api/fm27/client-error`
-reports, and sends nothing further. Because the preference is local, it is per
+off (or having browser DNT/GPC active) clears anything already queued,
+immediately deletes `fm27_return_signals_v1` from `localStorage` (without
+affecting save data, tactical plans, or other settings), unmounts
+`SpeedInsights` immediately, calls `posthog.opt_out_capturing()` when PostHog
+is active, halts optional Sentry and PostHog initialization, suppresses
+automatic `POST /api/fm27/client-error` reports, and sends nothing further. Because the preference is local, it is per
 browser profile and survives a reload. Clearing site data turns the signal back
 on unless the browser also sends a privacy signal.
 
