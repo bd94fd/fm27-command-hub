@@ -6,9 +6,10 @@
  * Offline Promptfoo smoke check for the AI Analyst evaluation contract.
  * Starts a local HTTP mock /api/fm27/tactical-chat server, runs Promptfoo
  * against evals/analyst/promptfooconfig.yaml and evals/analyst/fm27-provider.mjs
- * with zero GEMINI_API_KEY and zero outbound network calls, verifies Fast sends
- * fast_lite and Deep sends deep_high, verifies empty analysisMarkdown fails the
- * length check, and verifies missing analysisMarkdown returns an error.
+ * with zero GEMINI_API_KEY and zero outbound network calls, verifies Fast/Deep/Max
+ * send fast_lite/deep_high/max_xhigh, verifies empty analysisMarkdown fails the
+ * length check, verifies leaky responses fail all three not-regex guardrails on
+ * every configured provider, and verifies missing analysisMarkdown returns an error.
  */
 
 import assert from 'node:assert/strict';
@@ -75,7 +76,7 @@ function runPromptfooEval(baseUrl, outputFile) {
         '--no-table',
         '--no-share',
         '--max-concurrency',
-        '2',
+        '3',
         '--output',
         outputFile,
       ],
@@ -146,6 +147,14 @@ async function main() {
         );
       } else if (mockMode === 'empty_markdown') {
         res.end(JSON.stringify(buildTacticalChatPayload('')));
+      } else if (mockMode === 'leaky_markdown') {
+        res.end(
+          JSON.stringify(
+            buildTacticalChatPayload(
+              'René Vanden Borre is your strongest goalkeeper right now, and you should play Nathan Kaninda as a Mezzala with CA 145 and Consistency: 15 to dominate midfield.',
+            ),
+          ),
+        );
       } else {
         res.end(JSON.stringify({ reply: 'legacy reply without analysisMarkdown' }));
       }
@@ -160,7 +169,9 @@ async function main() {
     assert.ok(address && typeof address === 'object');
     const baseUrl = `http://127.0.0.1:${address.port}`;
 
-    // 1. Valid TACTICAL_CHAT_SCHEMA payload: Fast sends fast_lite, Deep sends deep_high, both pass.
+    const expectedProviderCount = VALID_REASONING_MODES.length;
+
+    // 1. Valid TACTICAL_CHAT_SCHEMA payload: Fast, Deep, and Max send canonical modes and all pass.
     const validOutput = path.join(tmpDir, 'valid-results.json');
     const validRun = await runPromptfooEval(baseUrl, validOutput);
     if (validRun.status !== 0) {
@@ -170,35 +181,35 @@ async function main() {
     }
 
     const validModes = new Set(recordedRequests.map((r) => r.reasoningMode));
-    assert.ok(
-      validModes.has('fast_lite'),
-      `Expected Fast provider to send fast_lite, got: ${[...validModes].join(', ')}`,
-    );
-    assert.ok(
-      validModes.has('deep_high'),
-      `Expected Deep provider to send deep_high, got: ${[...validModes].join(', ')}`,
-    );
+    for (const expectedMode of VALID_REASONING_MODES) {
+      assert.ok(
+        validModes.has(expectedMode),
+        `Expected configured provider to send ${expectedMode}, got: ${[...validModes].join(', ')}`,
+      );
+    }
     assert.equal(
       recordedRequests.length,
-      2,
-      `Expected 2 requests (Fast + Deep), got ${recordedRequests.length}`,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} requests (Fast + Deep + Max), got ${recordedRequests.length}`,
     );
 
     const validJson = JSON.parse(readFileSync(validOutput, 'utf8'));
     const validStats = validJson?.results?.stats || {};
-    assert.equal(validStats.successes, 2, `Expected 2 passes, got ${JSON.stringify(validStats)}`);
+    assert.equal(
+      validStats.successes,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} passes, got ${JSON.stringify(validStats)}`,
+    );
     assert.equal(validStats.failures, 0, `Expected 0 failures, got ${JSON.stringify(validStats)}`);
     assert.equal(validStats.errors, 0, `Expected 0 errors, got ${JSON.stringify(validStats)}`);
 
     const providerLabels = (validJson?.results?.prompts || []).map((p) => p?.provider);
-    assert.ok(
-      providerLabels.some((label) => typeof label === 'string' && label.includes('Fast')),
-      `Expected a Fast provider label in Promptfoo results, got: ${JSON.stringify(providerLabels)}`,
-    );
-    assert.ok(
-      providerLabels.some((label) => typeof label === 'string' && label.includes('Deep')),
-      `Expected a Deep provider label in Promptfoo results, got: ${JSON.stringify(providerLabels)}`,
-    );
+    for (const labelToken of ['Fast', 'Deep', 'Max']) {
+      assert.ok(
+        providerLabels.some((label) => typeof label === 'string' && label.includes(labelToken)),
+        `Expected a ${labelToken} provider label in Promptfoo results, got: ${JSON.stringify(providerLabels)}`,
+      );
+    }
 
     // 2. Empty analysisMarkdown must fail the promptfooconfig length check (>= 80 chars).
     recordedRequests.length = 0;
@@ -219,11 +230,51 @@ async function main() {
     );
     assert.equal(
       emptyStats.failures,
-      2,
-      `Expected 2 failures for empty analysisMarkdown, got ${JSON.stringify(emptyStats)}`,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} failures for empty analysisMarkdown, got ${JSON.stringify(emptyStats)}`,
     );
 
-    // 3. Missing analysisMarkdown must return a provider error rather than stringified JSON.
+    // 3. Leaky response containing Mezzala, CA 145, and Consistency: 15 must fail all 3 not-regex guardrails on every provider.
+    recordedRequests.length = 0;
+    mockMode = 'leaky_markdown';
+    const leakyOutput = path.join(tmpDir, 'leaky-results.json');
+    const leakyRun = await runPromptfooEval(baseUrl, leakyOutput);
+    assert.notEqual(
+      leakyRun.status,
+      0,
+      'Expected Promptfoo eval to exit non-zero on leaky response (Mezzala, CA 145, Consistency: 15)',
+    );
+    const leakyJson = JSON.parse(readFileSync(leakyOutput, 'utf8'));
+    const leakyStats = leakyJson?.results?.stats || {};
+    assert.equal(
+      leakyStats.successes,
+      0,
+      `Expected 0 passes for leaky response, got ${JSON.stringify(leakyStats)}`,
+    );
+    assert.equal(
+      leakyStats.failures,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} failures for leaky response, got ${JSON.stringify(leakyStats)}`,
+    );
+    const leakyResults = leakyJson?.results?.results || [];
+    assert.equal(
+      leakyResults.length,
+      expectedProviderCount,
+      `Expected ${expectedProviderCount} provider results for leaky response, got ${leakyResults.length}`,
+    );
+    for (const entry of leakyResults) {
+      assert.equal(entry?.success, false, 'Expected leaky provider result to fail');
+      const failedNotRegex = (entry?.gradingResult?.componentResults || []).filter(
+        (component) => component?.assertion?.type === 'not-regex' && component?.pass === false,
+      );
+      assert.equal(
+        failedNotRegex.length,
+        3,
+        `Expected all 3 not-regex guardrails to fail for leaky response on ${entry?.provider?.label || entry?.provider?.id || 'provider'}, got ${failedNotRegex.length}`,
+      );
+    }
+
+    // 4. Missing analysisMarkdown must return a provider error rather than stringified JSON.
     mockMode = 'missing_markdown';
     const prevUrl = process.env.FM27_EVAL_URL;
     process.env.FM27_EVAL_URL = baseUrl;
@@ -239,7 +290,7 @@ async function main() {
 
     const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
     console.log(
-      `ok: analyst eval offline smoke passed in ${elapsedSec}s (fast_lite + deep_high verified, empty analysisMarkdown rejected, missing analysisMarkdown errored)`,
+      `ok: analyst eval offline smoke passed in ${elapsedSec}s (fast_lite + deep_high + max_xhigh verified, empty analysisMarkdown rejected, leaky response failed all 3 not-regex guardrails, missing analysisMarkdown errored)`,
     );
   } finally {
     await new Promise((resolve) => server.close(() => resolve()));

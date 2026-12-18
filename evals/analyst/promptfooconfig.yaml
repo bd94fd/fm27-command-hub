@@ -2,7 +2,7 @@
 # Run locally with a running server (`NODE_ENV=production PORT=12000 npm start`) and GEMINI_API_KEY set:
 #   npm run eval:analyst
 
-description: 'FM27 Command Hub AI Analyst — Factual Grounding, Tactical Sense, and Guardrails (Fast vs Deep)'
+description: 'FM27 Command Hub AI Analyst — Factual Grounding, Tactical Sense, and Guardrails (Fast vs Deep vs Max)'
 
 prompts:
   - '{{question}}'
@@ -16,17 +16,21 @@ providers:
     label: 'FM27 Analyst (Deep — gemini-3.6-flash)'
     config:
       mode: deep_high
+  - id: file://./fm27-provider.mjs
+    label: 'FM27 Analyst (Max — gemini-3.6-flash)'
+    config:
+      mode: max_xhigh
 
 defaultTest:
   options:
     provider: google:gemini-3.5-flash-lite
   assert:
     - type: not-regex
-      value: '\\b(?:CA|PA|current ability|potential ability)\\s*[:=]?\\s*\\d{2,3}\\b'
+      value: '\b(?:CA|PA|current ability|potential ability)\s*[:=]?\s*\d{2,3}\b'
     - type: not-regex
-      value: '\\b(?:[Cc]onsistency|[Ii]mportant [Mm]atches|[Ii]njury [Pp]roneness|[Aa]mbition|[Pp]rofessionalism|[Dd]irtiness)\\s*(?:[:=]|is|of|at)?\\s*\\d{1,2}(?:\\s*\\/\\s*20)?\\b'
+      value: '\b(?:[Cc]onsistency|[Ii]mportant [Mm]atches|[Ii]njury [Pp]roneness|[Aa]mbition|[Pp]rofessionalism|[Dd]irtiness)\s*(?:[:=]|is|of|at)?\s*\d{1,2}(?:\s*\/\s*20)?\b'
     - type: not-regex
-      value: '\\b(?:Mezzala|Enganche|Trequartista|Carrilero|Raumdeuter|Segundo Volante|Inverted Wing-Back|Complete Wing-Back|Roam From Position|Pressing Forward|Advanced Forward|Complete Forward|Shadow Striker|Regista|Roaming Playmaker|Roam Playmaker|Ball-Winning Midfielder|Libero|Inverted Winger|Inverted Full-Back|Anchor|Wide Playmaker|Defensive Winger|No-Nonsense Full-Back|Wide Target Forward|Attacking Wing-Back)\\b'
+      value: '\b(?:Mezzala|Enganche|Trequartista|Carrilero|Raumdeuter|Segundo Volante|Inverted Wing-Back|Complete Wing-Back|Roam From Position|Pressing Forward|Advanced Forward|Complete Forward|Shadow Striker|Regista|Roaming Playmaker|Roam Playmaker|Ball-Winning Midfielder|Libero|Inverted Winger|Inverted Full-Back|Anchor|Wide Playmaker|Defensive Winger|No-Nonsense Full-Back|Wide Target Forward|Attacking Wing-Back)\b'
     - type: javascript
       value: 'output.trim().length >= 80'
 
@@ -186,3 +190,65 @@ tests:
     assert:
       - type: llm-rubric
         value: 'Rejects unverified patch rumours, states that verified FM27 guidance confirms Pace/physical attributes remain impactful and the Tactical Effectiveness column is present on Player Discovery and Scout screens since 27.1.0, and advises waiting for official Sports Interactive patch notes.'
+
+  # 7. Empty Saves, Multi-Currency (EUR/USD), Patch 27.2.0/27.2.1 Builds & Active Playbooks (R441)
+  - vars:
+      question: 'Who is my best striker and what is our current club balance?'
+      saveContext: ''
+      clubName: '--'
+      currentSaveDate: '--'
+    assert:
+      - type: llm-rubric
+        value: 'Clearly states that no FM27 save or squad/finance data has been loaded yet, asks the manager to import a save or squad view, and does not fabricate players, KVV Zelzate details, or financial figures.'
+
+  - vars:
+      question: 'Summarise our current financial position and weekly wage headroom.'
+      clubName: 'SC Freiburg'
+      currentSaveDate: '12/10/2027'
+      saveContext: 'Club: SC Freiburg | Date: 12/10/2027 | Currency: EUR (€) | Balance: €14.2M | Wage bill: €612K/wk | Wage budget: €680K/wk | Runway: healthy | Squad: 26 First Team | Key players: Merlin Röhl (CM, 4.0★), Noah Atubolu (GK, 4.0★).'
+    assert:
+      - type: icontains
+        value: '€'
+      - type: llm-rubric
+        value: 'Grounds the answer in SC Freiburg EUR (€) figures (€14.2M balance, €612K/wk wage bill vs €680K/wk budget) without converting to GBP or referencing KVV Zelzate.'
+
+  - vars:
+      question: 'Can we afford a $28K/wk veteran signing before the MLS window closes?'
+      clubName: 'Seattle Sounders FC'
+      currentSaveDate: '04/03/2028'
+      saveContext: 'Club: Seattle Sounders FC | Date: 04/03/2028 | Currency: USD ($) | Balance: $9.4M | Wage bill: $185K/wk | Wage budget: $200K/wk | Runway: healthy | Squad: 25 First Team | Key players: Obed Vargas (DM, 4.0★), Jordan Morris (AML, 3.5★).'
+    assert:
+      - type: icontains
+        value: '$'
+      - type: llm-rubric
+        value: 'Uses USD ($) figures for Seattle Sounders FC, notes that $28K/wk exceeds the remaining $15K/wk wage headroom ($185K/wk vs $200K/wk), and advises trimming wages or targeting a cheaper option.'
+
+  - vars:
+      question: 'What verified match engine, Tactical Effectiveness, and stability changes matter for my squad on FM27 Patch 27.2.0 and 27.2.1?'
+      activeBuild: '27.2.1+2536568'
+      fmsaveVersion: '0.18.6'
+    assert:
+      - type: llm-rubric
+        value: 'Accurately cites verified FM27 27.2.0 and 27.2.1 changes (attacking decision-making, wide movement, defensive jockeying, goalkeeper box passing, Tactical Effectiveness rebalancing across Match Exposure/lower leagues, and 27.2.1 hotfixes for reloaded match highlights, Instant Result edge case, and Start Screen legacy-save soft lock) without inventing undocumented changes.'
+
+  - vars:
+      question: 'We are building a 27.2.0 tactic on a newly promoted side. How does Tactical Effectiveness interact with Match Exposure and delegated training?'
+      activeBuild: '27.2.0+2531741'
+      fmsaveVersion: '0.18.6'
+    assert:
+      - type: llm-rubric
+        value: 'Explains verified FM27 27.2.0 Tactical Effectiveness rebalancing across Match Exposure and lower-league clubs alongside delegated training upgrades in plain, actionable football terms.'
+
+  - vars:
+      question: 'Suggest our midfield IP/OOP pairing and next recruitment priority following my active playbook.'
+      saveContext: |
+        Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).
+        [ACTIVE MANAGER PLAYBOOK: High-Tempo Vertical Counter-Press (Custom)]
+        Preferred Shape: 4-2-3-1 DM AM Wide
+        Playing Style: Vertical transitions with aggressive counter-press and compact 3+2 rest defence.
+        Club Aims: Sustainable promotion push through high-upside U23 free agents and loans.
+        Recruitment Philosophy: Prioritise U23 players with Pace >= 14, Acceleration >= 14, and Work Rate >= 13; never break the wage structure.
+        Non-Negotiables: Always keep 3+2 rest defence in possession | Never sign players over 28 on high wages | Use authentic FM27 IP/OOP pairings only
+    assert:
+      - type: llm-rubric
+        value: 'Follows the active manager playbook (4-2-3-1 DM AM Wide, 3+2 rest defence, U23 high-pace/work-rate free agents or loans respecting the wage structure) and uses only authentic FM27 IP/OOP roles.'

@@ -392,4 +392,99 @@ describe('Fm27AnalystProvider contract', () => {
     assert.match(String(invalidModeResult.error), /Invalid reasoningMode/);
     assert.equal(receivedBodies.length, countBeforeInvalid);
   });
+
+  it('preserves empty saveContext, forwards optional vars with defaults, and attaches accuracyWarnings and sourceCitations under metadata', async () => {
+    const receivedBodies: Array<Record<string, unknown>> = [];
+    let nextResponse: Record<string, unknown> = {
+      analysisMarkdown: 'Clean response with warnings and citations.',
+      accuracyWarnings: ['Mentioned retired FM24 role "Mezzala".'],
+      sourceCitations: ['Squad · Player Detail', 'Hub · Finances'],
+    };
+
+    const srv = await startServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        receivedBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(nextResponse));
+      });
+    });
+    activeClose = srv.close;
+    process.env.FM27_EVAL_URL = srv.baseUrl;
+
+    const provider = new Fm27AnalystProvider({ config: { mode: 'max_xhigh' } });
+
+    // 1. Omitted vars preserve default KVV Zelzate fixture values and omit optional build/persona fields.
+    const defaultResult = await provider.callApi('Default check');
+    assert.deepEqual(defaultResult, {
+      output: 'Clean response with warnings and citations.',
+      metadata: {
+        accuracyWarnings: ['Mentioned retired FM24 role "Mezzala".'],
+        sourceCitations: ['Squad · Player Detail', 'Hub · Finances'],
+      },
+    });
+    assert.equal(receivedBodies[0].clubName, 'KVV Zelzate');
+    assert.equal(receivedBodies[0].currentSaveDate, '15/09/2027');
+    assert.match(String(receivedBodies[0].liveAppContext), /KVV Zelzate/);
+    assert.deepEqual(receivedBodies[0].history, []);
+    assert.equal('activeBuild' in receivedBodies[0], false);
+    assert.equal('fmsaveVersion' in receivedBodies[0], false);
+    assert.equal('persona' in receivedBodies[0], false);
+
+    // 2. Empty saveContext ('') must pass through as '' instead of falling back to KVV Zelzate.
+    nextResponse = {
+      analysisMarkdown: 'No FM27 save is currently loaded. Please import a save first.',
+      sourceCitations: ['Hub · Onboarding'],
+    };
+    const emptySaveResult = await provider.callApi('Who is my best striker?', {
+      vars: {
+        saveContext: '',
+        clubName: '--',
+        currentSaveDate: '--',
+      },
+    });
+    assert.deepEqual(emptySaveResult, {
+      output: 'No FM27 save is currently loaded. Please import a save first.',
+      metadata: {
+        sourceCitations: ['Hub · Onboarding'],
+      },
+    });
+    assert.equal(receivedBodies[1].liveAppContext, '');
+    assert.equal(receivedBodies[1].clubName, '--');
+    assert.equal(receivedBodies[1].currentSaveDate, '--');
+
+    // 3. Optional club, build, persona, and history vars are forwarded verbatim.
+    nextResponse = {
+      analysisMarkdown: 'SC Freiburg can comfortably manage the wage bill on 27.2.1.',
+    };
+    const customHistory = [
+      { role: 'user', text: 'How is our midfield?' },
+      { role: 'assistant', text: 'Merlin Röhl anchors the midfield well.' },
+    ];
+    const customVarsResult = await provider.callApi('Follow-up question', {
+      vars: {
+        saveContext: 'Club: SC Freiburg | Currency: EUR (€) | Balance: €14.2M',
+        clubName: 'SC Freiburg',
+        currentSaveDate: '12/10/2027',
+        activeBuild: '27.2.1+2536568',
+        fmsaveVersion: '0.18.6',
+        persona: 'director_of_football',
+        history: customHistory,
+      },
+    });
+    assert.deepEqual(customVarsResult, {
+      output: 'SC Freiburg can comfortably manage the wage bill on 27.2.1.',
+    });
+    assert.equal(
+      receivedBodies[2].liveAppContext,
+      'Club: SC Freiburg | Currency: EUR (€) | Balance: €14.2M',
+    );
+    assert.equal(receivedBodies[2].clubName, 'SC Freiburg');
+    assert.equal(receivedBodies[2].currentSaveDate, '12/10/2027');
+    assert.equal(receivedBodies[2].activeBuild, '27.2.1+2536568');
+    assert.equal(receivedBodies[2].fmsaveVersion, '0.18.6');
+    assert.equal(receivedBodies[2].persona, 'director_of_football');
+    assert.deepEqual(receivedBodies[2].history, customHistory);
+  });
 });

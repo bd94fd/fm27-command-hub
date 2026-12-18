@@ -9,6 +9,11 @@
 
 export const VALID_REASONING_MODES = ['fast_lite', 'deep_high', 'max_xhigh'];
 
+const DEFAULT_CLUB_NAME = 'KVV Zelzate';
+const DEFAULT_SAVE_DATE = '15/09/2027';
+const DEFAULT_SAVE_CONTEXT =
+  'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).';
+
 export default class Fm27AnalystProvider {
   constructor(options = {}) {
     this.config = options.config || {};
@@ -31,9 +36,29 @@ export default class Fm27AnalystProvider {
       };
     }
 
-    const saveContext =
-      context?.vars?.saveContext ||
-      'Club: KVV Zelzate | Date: 15/09/2027 | Balance: -£631K | Wage bill: £8.66K/wk | Wage budget: £9.50K/wk | Runway: overdrawn | Squad: 28 First Team | Key players: Nathan Kaninda (AMR, 4.0★, 6 months left), René Vanden Borre (GK, 4.0★).';
+    const vars = context?.vars ?? {};
+    const saveContext = vars.saveContext ?? DEFAULT_SAVE_CONTEXT;
+    const clubName = vars.clubName ?? DEFAULT_CLUB_NAME;
+    const currentSaveDate = vars.currentSaveDate ?? DEFAULT_SAVE_DATE;
+    const history = Array.isArray(vars.history) ? vars.history : [];
+
+    const payload = {
+      message: prompt,
+      liveAppContext: saveContext,
+      reasoningMode: mode,
+      clubName,
+      currentSaveDate,
+      history,
+    };
+    if (vars.activeBuild !== undefined) {
+      payload.activeBuild = vars.activeBuild;
+    }
+    if (vars.fmsaveVersion !== undefined) {
+      payload.fmsaveVersion = vars.fmsaveVersion;
+    }
+    if (vars.persona !== undefined) {
+      payload.persona = vars.persona;
+    }
 
     const headers = { 'Content-Type': 'application/json' };
     if (process.env.HUB_ACCESS_TOKEN) {
@@ -43,14 +68,7 @@ export default class Fm27AnalystProvider {
     const res = await fetch(`${baseUrl}/api/fm27/tactical-chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        message: prompt,
-        liveAppContext: saveContext,
-        reasoningMode: mode,
-        clubName: 'KVV Zelzate',
-        currentSaveDate: '15/09/2027',
-        history: [],
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
@@ -71,8 +89,16 @@ export default class Fm27AnalystProvider {
       };
     }
 
-    return {
-      output: data.analysisMarkdown,
-    };
+    const metadata = {};
+    if (Array.isArray(data.accuracyWarnings)) {
+      metadata.accuracyWarnings = data.accuracyWarnings;
+    }
+    if (Array.isArray(data.sourceCitations)) {
+      metadata.sourceCitations = data.sourceCitations;
+    }
+
+    return Object.keys(metadata).length > 0
+      ? { output: data.analysisMarkdown, metadata }
+      : { output: data.analysisMarkdown };
   }
 }

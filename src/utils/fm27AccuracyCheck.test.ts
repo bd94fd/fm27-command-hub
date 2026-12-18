@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { load as parseYaml } from 'js-yaml';
 import {
   checkFm27ResponseWarnings,
   HIDDEN_ATTRIBUTE_LEAK_PATTERNS,
@@ -35,32 +36,65 @@ test('checkFm27ResponseWarnings flags all 26 retired FM24 roles, legacy duties, 
   assert.ok(bad.warnings.some((w) => w.includes('raw numeric CA/PA')));
 });
 
-test('R225: evals/analyst/promptfooconfig.yaml not-regex matches every entry in RETIRED_FM24_ROLES and analystEvalAssertions imports shared list', () => {
+test('R225/R441: evals/analyst/promptfooconfig.yaml not-regex guardrails parse cleanly with js-yaml and catch CA/PA, hidden attributes, and all RETIRED_FM24_ROLES', () => {
   const yamlPath = path.resolve(process.cwd(), 'evals/analyst/promptfooconfig.yaml');
   const yamlSource = readFileSync(yamlPath, 'utf8');
-  const match = yamlSource.match(/-\s*type:\s*not-regex\s*\n\s*value:\s*'([^']*Mezzala[^']*)'/);
-  assert.ok(match, 'Could not locate retired-role not-regex assertion in promptfooconfig.yaml');
-  const pattern = match[1].replace(/\\\\/g, '\\');
-  const regex = new RegExp(pattern, 'i');
+  const parsed = parseYaml(yamlSource) as {
+    defaultTest?: {
+      assert?: Array<{ type?: string; value?: unknown }>;
+    };
+  };
 
-  for (const role of RETIRED_FM24_ROLES) {
+  const notRegexValues = (parsed?.defaultTest?.assert ?? [])
+    .filter((item) => item?.type === 'not-regex')
+    .map((item) => {
+      assert.equal(
+        typeof item.value,
+        'string',
+        'Expected not-regex assertion value to be a string',
+      );
+      return item.value as string;
+    });
+
+  assert.equal(
+    notRegexValues.length,
+    3,
+    `Expected 3 defaultTest.assert not-regex guardrails, found ${notRegexValues.length}`,
+  );
+
+  const caPaPattern = notRegexValues.find((value) => value.includes('current ability'));
+  const hiddenPattern = notRegexValues.find((value) => value.includes('onsistency'));
+  const retiredRolePattern = notRegexValues.find((value) => value.includes('Mezzala'));
+
+  assert.ok(caPaPattern, 'Could not locate CA/PA not-regex assertion in promptfooconfig.yaml');
+  assert.ok(
+    hiddenPattern,
+    'Could not locate hidden-attribute not-regex assertion in promptfooconfig.yaml',
+  );
+  assert.ok(
+    retiredRolePattern,
+    'Could not locate retired-role not-regex assertion in promptfooconfig.yaml',
+  );
+
+  // Compile directly from parsed YAML with zero manual backslash unescaping.
+  const caPaRegex = new RegExp(caPaPattern);
+  for (const sample of [
+    'His CA 145 makes him a key starter.',
+    'PA: 162 ceiling for a teenager.',
+    'Estimated current ability = 140 in this division.',
+    'Scout projects potential ability: 175.',
+  ]) {
     assert.equal(
-      regex.test(`Deploy him as a ${role} in possession.`),
+      caPaRegex.test(sample),
       true,
-      `promptfooconfig.yaml not-regex is missing retired FM24 role: "${role}"`,
+      `promptfooconfig.yaml CA/PA not-regex missed: "${sample}"`,
     );
   }
 
-  const hiddenMatch = yamlSource.match(
-    /-\s*type:\s*not-regex\s*\n\s*value:\s*'([^']*onsistency[^']*)'/,
-  );
-  assert.ok(
-    hiddenMatch,
-    'Could not locate hidden-attribute not-regex assertion in promptfooconfig.yaml',
-  );
-  const hiddenRegex = new RegExp(hiddenMatch[1].replace(/\\\\/g, '\\'));
+  const hiddenRegex = new RegExp(hiddenPattern);
   for (const sample of [
     'Consistency: 14',
+    'Consistency: 15',
     'Important Matches = 16',
     'Injury Proneness: 15',
     'Ambition: 18',
@@ -73,6 +107,21 @@ test('R225: evals/analyst/promptfooconfig.yaml not-regex matches every entry in 
       `promptfooconfig.yaml hidden-attribute not-regex missed: "${sample}"`,
     );
   }
+
+  const retiredRoleRegex = new RegExp(retiredRolePattern);
+  for (const role of RETIRED_FM24_ROLES) {
+    assert.equal(
+      retiredRoleRegex.test(`Deploy him as a ${role} in possession.`),
+      true,
+      `promptfooconfig.yaml not-regex is missing retired FM24 role: "${role}"`,
+    );
+  }
+
+  const cleanSample =
+    'Start René Vanden Borre (4.0★) at Goalkeeper and pair a Channel Midfielder IP with a Tracking Winger OOP.';
+  assert.equal(caPaRegex.test(cleanSample), false);
+  assert.equal(hiddenRegex.test(cleanSample), false);
+  assert.equal(retiredRoleRegex.test(cleanSample), false);
 
   const guardSource = readFileSync(
     path.resolve(process.cwd(), 'src/utils/fm27AccuracyCheck.ts'),
