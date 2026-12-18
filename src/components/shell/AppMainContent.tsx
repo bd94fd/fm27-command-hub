@@ -956,6 +956,8 @@ export function AppMainContent(props: AppMainContentProps) {
                 isLoadingSampleClub={isLoadingSampleClub}
                 importCoverage={importCoverage}
                 matches={matches}
+                upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures}
+                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding}
                 onUpdateMatch={onUpdateMatch}
                 onDeleteMatch={onDeleteMatch}
                 liveLeagueRecord={hydratedFmSave?.leagueRecordLabel || null}

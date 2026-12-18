@@ -19,6 +19,9 @@ import {
 import { MobileSubTabBar } from './mobile/MobileSubTabBar';
 import { MobileSummaryBar } from './mobile/MobileSummaryBar';
 import { MatchLogEntry } from '../types/fm27';
+import type { UpcomingFixtureRecord } from '../types/fmSave';
+import { buildFixtureRunInSummary, type FixtureRunInStandingInput } from '../utils/fixtureRunIn';
+import { FixtureRunInStrip } from './FixtureRunInStrip';
 import { buildMatchMomentumSummary, buildSeasonChronicle } from '../utils/seasonInsights';
 import {
   buildFormationSplits,
@@ -168,6 +171,8 @@ const MATCH_ROW_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 
 interface MatchLogArchiveProps {
   matches: MatchLogEntry[];
+  upcomingFixtures?: UpcomingFixtureRecord[] | null;
+  leagueStanding?: FixtureRunInStandingInput | null;
   importCoverage?: ImportCoverage;
   liveLeagueRecord?: string | null;
   liveSaveFileName?: string | null;
@@ -192,6 +197,8 @@ export function getFootballSeasonLabel(dateStr: string): string {
 
 export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   matches,
+  upcomingFixtures = null,
+  leagueStanding = null,
   importCoverage = 'none',
   liveLeagueRecord,
   liveSaveFileName,
@@ -381,6 +388,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   };
 
   const activeSeason = selectedSeason || currentSeason;
+
+  const upcomingRunInSummary = useMemo(
+    () => buildFixtureRunInSummary(upcomingFixtures, leagueStanding),
+    [upcomingFixtures, leagueStanding],
+  );
 
   const seasonScopedMatches = useMemo(() => {
     return matches.filter((m) => {
@@ -1021,6 +1033,11 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
               )}
             </div>
           </div>
+
+          {/* Compact Upcoming Run-In strip alongside played match history */}
+          {upcomingRunInSummary.items.length > 0 && (
+            <FixtureRunInStrip summary={upcomingRunInSummary} compact headingLevel={3} />
+          )}
 
           {/* Season & Competition Filter Controls — single non-wrapping horizontal scroll row on mobile */}
           {matches.length > 0 && (
