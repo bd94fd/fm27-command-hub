@@ -22,9 +22,12 @@ export const ANALYST_CITATION_SECTIONS = [
 
 export type AnalystCitationSection = (typeof ANALYST_CITATION_SECTIONS)[number];
 
-const SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Knowledge Base|Analyst';
+const MULTI_PART_SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Analyst';
 
-const INLINE_CITATION_PATTERN = new RegExp(`\\[((?:${SECTION_PREFIX})[^\\]]{0,80})\\]`, 'g');
+const INLINE_CITATION_PATTERN = new RegExp(
+  `\\[((?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?))\\](?!\\()`,
+  'g',
+);
 
 export function buildAnalystCitationPromptRules(): string {
   return `CITATION & GROUNDING LAW (MANDATORY):

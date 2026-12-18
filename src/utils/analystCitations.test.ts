@@ -174,8 +174,58 @@ test('Analyst reply footer renders the grounded-in chips and copy text', () => {
   const journeyPanel = read('SaveSnapshotDiffPanel.tsx');
   assert.match(matchArchive, /mergeAnalystCitations/);
   assert.match(matchCard, /normalizeAnalystCitations\(debrief\.sourceCitations\)/);
+  assert.match(matchCard, /stripInlineCitations\(debrief\.headlineVerdict\)/);
+  assert.match(matchCard, /stripInlineCitations\(debrief\.xgAndExecutionAudit\)/);
+  assert.match(matchCard, /stripInlineCitations\(f\)/);
+  assert.match(matchCard, /stripInlineCitations\(r\)/);
+  assert.match(matchCard, /stripInlineCitations\(adj\)/);
+  assert.match(matchCard, /Notice: \{debrief\.accuracyWarnings\.join\(/);
   assert.match(matchCard, /Grounded in/);
   assert.match(journeyPanel, /mergeAnalystCitations/);
   assert.match(journeyPanel, /normalizeAnalystCitations\(\s*aiBriefing\.sourceCitations/);
+  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.headline\)/);
+  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.journeyArc\)/);
+  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.tacticalEvolution\)/);
+  assert.match(journeyPanel, /stripInlineCitations\(aiBriefing\.governanceAndPromisesAudit\)/);
+  assert.match(journeyPanel, /stripInlineCitations\(item\)/);
+  assert.match(journeyPanel, /stripInlineCitations\(act\)/);
+  assert.match(journeyPanel, /Notice: \{aiBriefing\.accuracyWarnings\.join\(/);
   assert.match(journeyPanel, /Grounded in/);
+});
+
+test('inline citation regex ignores ordinary bracketed notes, Markdown links, empty cards, and multiline brackets', () => {
+  const markdown = [
+    'Review [Staffing note] before renewing coaches.',
+    'Flag [Transfers needed] for January.',
+    'Adopt a [Knowledge Based approach] to recruitment.',
+    'See [Squad depth](/example-url) for positional cover.',
+    'Open [Hub · Finances](/example-url) for wage projections.',
+    'Read [Knowledge Base](/example-url) for pressing mechanics.',
+    'Malformed [Hub · ] and [Hub\n· Finances] should not match.',
+  ].join('\n');
+
+  assert.equal(extractInlineCitations(markdown).length, 0);
+  assert.equal(stripInlineCitations(markdown), markdown);
+});
+
+test('inline citation regex still matches valid Knowledge Base and multi-part section tags alongside prose and links', () => {
+  const markdown = [
+    'Pressing triggers follow FM27 rules [Knowledge Base].',
+    'High block guidance [Knowledge Base · Pressing] applies alongside [Hub · Finances](/example-url).',
+    'Set-piece routine audited [Tactics & Corners · Set Pieces] with [Staffing note] intact.',
+  ].join('\n');
+
+  assert.deepEqual(extractInlineCitations(markdown), [
+    'Knowledge Base',
+    'Knowledge Base · Pressing',
+    'Tactics & Corners · Set Pieces',
+  ]);
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'Pressing triggers follow FM27 rules.',
+      'High block guidance applies alongside [Hub · Finances](/example-url).',
+      'Set-piece routine audited with [Staffing note] intact.',
+    ].join('\n'),
+  );
 });

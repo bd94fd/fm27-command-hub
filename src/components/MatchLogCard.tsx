@@ -17,7 +17,7 @@ import { DisclosureButton } from './DisclosureButton';
 import type { MatchLogEntry } from '../types/fm27';
 import type { PostMatchDebriefData } from './MatchLogArchive';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
-import { normalizeAnalystCitations } from '../utils/analystCitations';
+import { normalizeAnalystCitations, stripInlineCitations } from '../utils/analystCitations';
 import {
   formatCompactMatchStatsSummary,
   formatMatchScoreBadgeLabel,
@@ -668,10 +668,10 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="font-bold text-emerald-800 dark:text-emerald-300">
-                {debrief.headlineVerdict}
+                {stripInlineCitations(debrief.headlineVerdict)}
               </div>
               <div className="type-meta font-mono text-slate-600 dark:text-slate-400 mt-0.5">
-                {debrief.xgAndExecutionAudit}
+                {stripInlineCitations(debrief.xgAndExecutionAudit)}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -716,7 +716,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.primaryTacticalFlaws.map((f, idx) => (
-                  <li key={idx}>{f}</li>
+                  <li key={idx}>{stripInlineCitations(f)}</li>
                 ))}
               </ul>
             </div>
@@ -725,7 +725,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               <div className="type-label text-sky-700 dark:text-sky-300">Dual-Phase Role Audit</div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.subOptimalRoleCombinations.map((r, idx) => (
-                  <li key={idx}>{r}</li>
+                  <li key={idx}>{stripInlineCitations(r)}</li>
                 ))}
               </ul>
             </div>
@@ -736,7 +736,7 @@ export const MatchLogCard: React.FC<MatchLogCardProps> = ({
               </div>
               <ul className="list-disc pl-4 space-y-1 type-meta text-slate-700 dark:text-slate-300">
                 {debrief.inGameAdjustmentRecommendations.map((adj, idx) => (
-                  <li key={idx}>{adj}</li>
+                  <li key={idx}>{stripInlineCitations(adj)}</li>
                 ))}
               </ul>
             </div>
