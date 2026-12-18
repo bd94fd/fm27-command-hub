@@ -2,9 +2,10 @@
 """Zero-dependency Python unittest + stdlib line coverage runner for FM27 Command Hub.
 
 Uses `sys.settrace` and `code.co_lines()` to measure executable line coverage across
-`public/fm-save-mapper.py` and `public/fm_layout_patcher.py` during
-`unittest discover -s tests/python`, failing non-zero if any test fails or if
-combined or per-file line coverage drops below the configured ratchet floors.
+`public/fm-save-mapper.py`, `public/fm_layout_patcher.py`, and
+`public/fm_fmsave_adapter.py` during `unittest discover -s tests/python`, failing
+non-zero if any test fails or if combined or per-file line coverage drops below
+the configured ratchet floors.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ TESTS_DIR = os.path.join(REPO_ROOT, "tests", "python")
 TARGET_FILES: tuple[str, ...] = (
     "public/fm-save-mapper.py",
     "public/fm_layout_patcher.py",
+    "public/fm_fmsave_adapter.py",
 )
 
 # Minimum executable line coverage floors (%).
@@ -31,15 +33,17 @@ TARGET_FILES: tuple[str, ...] = (
 # Floors leave ~2-3 percentage points of headroom below Python 3.14 CI numbers
 # so minor cross-version `sys.settrace` + `co_lines()` differences do not flake.
 BASE_FLOORS: dict[str, float] = {
-    "combined": 81.5,
+    "combined": 80.0,
     "public/fm-save-mapper.py": 80.5,
     "public/fm_layout_patcher.py": 88.5,
+    "public/fm_fmsave_adapter.py": 77.0,
 }
 
 STRICT_FMSAVE_FLOORS: dict[str, float] = {
-    "combined": 82.0,
+    "combined": 81.0,
     "public/fm-save-mapper.py": 81.0,
     "public/fm_layout_patcher.py": 89.5,
+    "public/fm_fmsave_adapter.py": 81.5,
 }
 
 

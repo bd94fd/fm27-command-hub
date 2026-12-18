@@ -112,11 +112,22 @@ def _build_fmsave_stubs(
     cap = captured if captured is not None else {}
 
     fmsave_pkg = types.ModuleType("fmsave")
+    fmsave_pkg.__path__ = []  # type: ignore[attr-defined]
     fmsave_save = types.ModuleType("fmsave._save")
     fmsave_save.GAME_DB_SECTION = "game_db"  # type: ignore[attr-defined]
     fmsave_save.HUMANS_SECTION = "humans"  # type: ignore[attr-defined]
 
     fmsave_readers = types.ModuleType("fmsave.readers")
+    fmsave_readers.__path__ = []  # type: ignore[attr-defined]
+
+    fmsave_player_scan = types.ModuleType("fmsave.readers.player_scan")
+
+    def _window_end(player_records: Any, pos: int, db_len: int) -> int:
+        offsets = player_records.record_offsets
+        return offsets[pos + 1] if pos + 1 < len(offsets) else db_len
+
+    fmsave_player_scan.window_end = _window_end  # type: ignore[attr-defined]
+    fmsave_readers.player_scan = fmsave_player_scan  # type: ignore[attr-defined]
 
     fmsave_contracts = types.ModuleType("fmsave.readers.contracts")
     fmsave_contracts.CHAIN_RECORD_CLUB_UID = 0  # type: ignore[attr-defined]
@@ -301,8 +312,29 @@ def _build_fmsave_stubs(
         "fmsave.readers.contracts": fmsave_contracts,
         "fmsave.readers.managed": fmsave_managed,
         "fmsave.readers.persons": fmsave_persons,
+        "fmsave.readers.player_scan": fmsave_player_scan,
         "fmsave.readers.staff": fmsave_staff,
     }
+
+
+@contextlib.contextmanager
+def _patch_fmsave_modules(stubs: dict[str, types.ModuleType]) -> Any:
+    """Temporarily replace all `fmsave` / `fmsave.*` entries in `sys.modules` without touching stdlib."""
+    saved = {
+        name: mod
+        for name, mod in list(sys.modules.items())
+        if name == "fmsave" or name.startswith("fmsave.")
+    }
+    for name in saved:
+        sys.modules.pop(name, None)
+    sys.modules.update(stubs)
+    try:
+        yield
+    finally:
+        for name in list(sys.modules):
+            if name == "fmsave" or name.startswith("fmsave."):
+                sys.modules.pop(name, None)
+        sys.modules.update(saved)
 
 
 def _make_fake_save(
@@ -393,7 +425,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         )
         save = _make_fake_save(bytes(buf), record_offsets=(250, 900))
 
-        with mock.patch.dict(sys.modules, stubs):
+        with _patch_fmsave_modules(stubs):
             rows = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
 
         assert rows is not None
@@ -427,7 +459,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         stubs = _build_fmsave_stubs(has_terms_by_offset={350: False}, captured=captured)
         save = _make_fake_save(bytes(buf), record_offsets=())
 
-        with mock.patch.dict(sys.modules, stubs):
+        with _patch_fmsave_modules(stubs):
             rows = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
 
         assert rows is not None
@@ -456,7 +488,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         stubs = _build_fmsave_stubs(nc_sel_off=24, captured=captured)
         save = _make_fake_save(bytes(buf), record_offsets=())
 
-        with mock.patch.dict(sys.modules, stubs):
+        with _patch_fmsave_modules(stubs):
             rows = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
 
         assert rows is not None
@@ -471,14 +503,14 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         # 1. Contract-only (nc_sel_off=None)
         stubs_c = _build_fmsave_stubs(nc_sel_off=None)
         save = _make_fake_save(bytes(buf), record_offsets=())
-        with mock.patch.dict(sys.modules, stubs_c):
+        with _patch_fmsave_modules(stubs_c):
             rows_c = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_c is not None
         self.assertEqual([r["person_id"] for r in rows_c], [11])
 
         # 2. No-contract-only (sel_off < len(TAG) => gap < 0)
         stubs_nc = _build_fmsave_stubs(sel_off=1, nc_sel_off=NC_SEL_OFF)
-        with mock.patch.dict(sys.modules, stubs_nc):
+        with _patch_fmsave_modules(stubs_nc):
             rows_nc = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_nc is not None
         self.assertEqual([r["person_id"] for r in rows_nc], [22])
@@ -490,7 +522,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
             listed_pairs=[(CLUB_UID, 33)],
             listed_header_by_person={33: 410},
         )
-        with mock.patch.dict(sys.modules, stubs_none):
+        with _patch_fmsave_modules(stubs_none):
             rows_none = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_none is not None
         self.assertEqual([r["person_id"] for r in rows_none], [33])
@@ -508,7 +540,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
             captured=cap_with,
         )
         save_a = _make_fake_save(bytes(buf), record_offsets=(350, 700), pindex_offset=12)
-        with mock.patch.dict(sys.modules, stubs_with):
+        with _patch_fmsave_modules(stubs_with):
             rows_a = adapter.extract_club_staff_fast(save_a, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_a is not None
         by_pid_a = {r["person_id"]: r for r in rows_a}
@@ -528,7 +560,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
             captured=cap_without,
         )
         save_b = _make_fake_save(bytes(buf), record_offsets=(500,), pindex_offset=12)
-        with mock.patch.dict(sys.modules, stubs_without):
+        with _patch_fmsave_modules(stubs_without):
             rows_b = adapter.extract_club_staff_fast(save_b, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_b is not None
         self.assertEqual([r["person_id"] for r in rows_b], [10])
@@ -544,7 +576,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         cap_empty: dict[str, Any] = {}
         stubs_empty = _build_fmsave_stubs(captured=cap_empty)
         save_empty = _make_fake_save(bytes(buf), record_offsets=(), pindex_offset=12)
-        with mock.patch.dict(sys.modules, stubs_empty):
+        with _patch_fmsave_modules(stubs_empty):
             rows_empty = adapter.extract_club_staff_fast(save_empty, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_empty is not None
         by_pid_empty = {r["person_id"]: r for r in rows_empty}
@@ -562,7 +594,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         )
         # Player headers at 10+12=22, 250+12=262, 600+12=612
         save_mix = _make_fake_save(bytes(buf), record_offsets=(10, 250, 600), pindex_offset=12)
-        with mock.patch.dict(sys.modules, stubs_mix):
+        with _patch_fmsave_modules(stubs_mix):
             rows_mix = adapter.extract_club_staff_fast(save_mix, CLUB_UID, {"club_team_ids": {TEAM_ID}})
         assert rows_mix is not None
         self.assertEqual(cap_mix["closing_next_headers"][5], 22)
@@ -602,7 +634,7 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         def _spy_compile(pattern: Any, flags: int = 0) -> Any:
             return _CountingPattern(real_compile(pattern, flags))
 
-        with mock.patch.dict(sys.modules, stubs), mock.patch.object(adapter.re, "compile", side_effect=_spy_compile):
+        with _patch_fmsave_modules(stubs), mock.patch.object(adapter.re, "compile", side_effect=_spy_compile):
             rows = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
 
         assert rows is not None
@@ -612,6 +644,35 @@ class TestExtractClubStaffFastR352(unittest.TestCase):
         # Dual bisect used O(log N) indexing, never full iteration
         self.assertGreater(no_iter_offsets.getitem_calls, 0)
         self.assertLess(no_iter_offsets.getitem_calls, 50)
+
+    def test_patch_fmsave_modules_isolates_prepopulated_player_scan_module(self) -> None:
+        buf = bytearray(600)
+        _write_contract(buf, 200, person_id=10)
+        save = _make_fake_save(bytes(buf), record_offsets=(250, 500))
+        stubs = _build_fmsave_stubs()
+
+        sentinel = types.ModuleType("fmsave.readers.player_scan")
+
+        def _sentinel_window_end(*_a: Any, **_kw: Any) -> int:
+            raise AssertionError("pre-populated fmsave.readers.player_scan leaked into stubbed run")
+
+        sentinel.window_end = _sentinel_window_end  # type: ignore[attr-defined]
+        had_prev = "fmsave.readers.player_scan" in sys.modules
+        prev_mod = sys.modules.get("fmsave.readers.player_scan")
+        sys.modules["fmsave.readers.player_scan"] = sentinel
+        try:
+            with _patch_fmsave_modules(stubs):
+                self.assertIsNot(sys.modules.get("fmsave.readers.player_scan"), sentinel)
+                rows = adapter.extract_club_staff_fast(save, CLUB_UID, {"club_team_ids": {TEAM_ID}})
+            self.assertIs(sys.modules.get("fmsave.readers.player_scan"), sentinel)
+        finally:
+            if had_prev and prev_mod is not None:
+                sys.modules["fmsave.readers.player_scan"] = prev_mod
+            else:
+                sys.modules.pop("fmsave.readers.player_scan", None)
+
+        assert rows is not None
+        self.assertEqual([r["person_id"] for r in rows], [10])
 
 
 if __name__ == "__main__":
