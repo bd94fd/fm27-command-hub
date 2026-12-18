@@ -10,8 +10,7 @@ const PYODIDE_VERSION = '314.0.8';
 const FMSAVE_VERSION = '0.18.6';
 const FMSAVE_WHEEL_URL =
   'https://files.pythonhosted.org/packages/c4/22/932ec7940b3928ae9d37ec6b804e325b7304515bf48baba18be199f4888d/fmsave-0.18.6-py3-none-any.whl';
-const FMSAVE_WHEEL_SHA256 =
-  '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d';
+const FMSAVE_WHEEL_SHA256 = '2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d';
 const PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
 const MOUNT_DIR = '/mnt_save';
 // WORKERFS is the strict zero-copy path. Copying a large ArrayBuffer into MEMFS
@@ -38,7 +37,7 @@ async function readValidatedPythonScript(resp, scriptName) {
   const contentType = resp.headers?.get?.('content-type') || '';
   if (/\btext\/html\b|\bapplication\/xhtml\+xml\b/i.test(contentType)) {
     const err = new Error(
-      `Failed to load ${scriptName}: received HTML (${contentType.trim()}) instead of Python source.`
+      `Failed to load ${scriptName}: received HTML (${contentType.trim()}) instead of Python source.`,
     );
     err.code = 'worker_init_failed';
     throw err;
@@ -47,7 +46,7 @@ async function readValidatedPythonScript(resp, scriptName) {
   const leading = source.replace(/^\uFEFF/, '').trimStart();
   if (/^(?:<!doctype\s+html\b|<html\b)/i.test(leading)) {
     const err = new Error(
-      `Failed to load ${scriptName}: received HTML fallback markup instead of Python source.`
+      `Failed to load ${scriptName}: received HTML fallback markup instead of Python source.`,
     );
     err.code = 'worker_init_failed';
     throw err;
@@ -82,7 +81,7 @@ async function ensureBooted(reply, origin) {
         const wheelResp = await fetch(FMSAVE_WHEEL_URL);
         if (!wheelResp.ok) {
           const fetchErr = new Error(
-            `Failed to download fmsave ${FMSAVE_VERSION} wheel (HTTP ${wheelResp.status}).`
+            `Failed to download fmsave ${FMSAVE_VERSION} wheel (HTTP ${wheelResp.status}).`,
           );
           fetchErr.code = 'worker_init_failed';
           throw fetchErr;
@@ -91,7 +90,7 @@ async function ensureBooted(reply, origin) {
         const actualSha256 = await computeSha256Hex(wheelBytes);
         if (actualSha256 !== FMSAVE_WHEEL_SHA256) {
           const integrityErr = new Error(
-            `fmsave ${FMSAVE_VERSION} wheel integrity check failed (expected SHA-256 ${FMSAVE_WHEEL_SHA256}, got ${actualSha256}).`
+            `fmsave ${FMSAVE_VERSION} wheel integrity check failed (expected SHA-256 ${FMSAVE_WHEEL_SHA256}, got ${actualSha256}).`,
           );
           integrityErr.code = 'worker_init_failed';
           throw integrityErr;
@@ -115,7 +114,7 @@ async function ensureBooted(reply, origin) {
         const adapterResp = await fetch(adapterUrl);
         if (!adapterResp.ok) {
           const adapterErr = new Error(
-            `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`
+            `Failed to load fmsave adapter script (HTTP ${adapterResp.status}).`,
           );
           adapterErr.code = 'worker_init_failed';
           throw adapterErr;
@@ -127,7 +126,7 @@ async function ensureBooted(reply, origin) {
         const mapperResp = await fetch(mapperUrl);
         if (!mapperResp.ok) {
           const mapperErr = new Error(
-            `Failed to load save reader script (HTTP ${mapperResp.status}).`
+            `Failed to load save reader script (HTTP ${mapperResp.status}).`,
           );
           mapperErr.code = 'worker_init_failed';
           throw mapperErr;
@@ -239,7 +238,8 @@ self.onmessage = async (event) => {
         message: isIntegrityError
           ? 'Could not verify the local save reader package integrity. Reload and try again.'
           : 'Could not start the local save reader on your device. Check your connection and try again.',
-        technicalDetail: err?.message || 'Could not initialize the local fmsave WebAssembly engine.',
+        technicalDetail:
+          err?.message || 'Could not initialize the local fmsave WebAssembly engine.',
       });
     }
     return;
@@ -305,17 +305,15 @@ self.onmessage = async (event) => {
       if (file) {
         safeUnmount(instance);
         instance.FS.mkdirTree(MOUNT_DIR);
-        instance.FS.mount(
-          instance.FS.filesystems.WORKERFS,
-          { files: [file] },
-          MOUNT_DIR
-        );
+        instance.FS.mount(instance.FS.filesystems.WORKERFS, { files: [file] }, MOUNT_DIR);
         savePath = `${MOUNT_DIR}/${resolvedFileName}`;
       } else {
         const bufferBytes =
           buffer instanceof ArrayBuffer
             ? buffer.byteLength
-            : (buffer && typeof buffer.byteLength === 'number' ? buffer.byteLength : 0);
+            : buffer && typeof buffer.byteLength === 'number'
+              ? buffer.byteLength
+              : 0;
         if (bufferBytes > MAX_MEMFS_BUFFER_BYTES) {
           const bufferMb = (bufferBytes / (1024 * 1024)).toFixed(1);
           const limitMb = Math.round(MAX_MEMFS_BUFFER_BYTES / (1024 * 1024));
@@ -324,11 +322,12 @@ self.onmessage = async (event) => {
             stage: 'read',
             stageCode: 'memfs_limit',
             step: 'Save file too large for quick buffer',
-            label: 'Pick your .fm save directly from the file picker so it can be read without extra device memory.',
+            label:
+              'Pick your .fm save directly from the file picker so it can be read without extra device memory.',
             technicalDetail: `Refusing to copy ${bufferMb} MB into MEMFS — zero-copy WORKERFS (File) is required above ${limitMb} MB on mobile.`,
           });
           const limitErr = new Error(
-            `Refusing to copy a ${bufferMb} MB ArrayBuffer into MEMFS BUFFER_TMP (limit ${limitMb} MB). Re-import the .fm file from the file picker so zero-copy WORKERFS is used.`
+            `Refusing to copy a ${bufferMb} MB ArrayBuffer into MEMFS BUFFER_TMP (limit ${limitMb} MB). Re-import the .fm file from the file picker so zero-copy WORKERFS is used.`,
           );
           limitErr.code = 'memfs_limit';
           throw limitErr;
@@ -360,7 +359,7 @@ self.onmessage = async (event) => {
         clubHint || '',
         scope || 'managed_club_only',
         useFastSync,
-        layoutBase || null
+        layoutBase || null,
       );
       const meta = JSON.parse(metaJson);
 
@@ -632,7 +631,8 @@ self.onmessage = async (event) => {
           'This .fm save comes from an unsupported Football Manager version. Only FM26 and FM27 saves are supported.';
       } else if (/CorruptSaveError/i.test(rawMsg)) {
         errorCode = 'corrupt_save';
-        friendly = 'The .fm save appears incomplete or still being written by Football Manager. Save again or copy the file first.';
+        friendly =
+          'The .fm save appears incomplete or still being written by Football Manager. Save again or copy the file first.';
       } else if (/MemoryError|out of memory|abort\(/i.test(rawMsg)) {
         errorCode = 'out_of_memory';
         friendly = `Your browser ran out of memory during ${activeStep}. Close extra tabs, try Fast Sync, or import on desktop.`;

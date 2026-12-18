@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isFmsaveSyncFile, isFormattingContractFile } from '../../scripts/run-pre-commit.mjs';
+import {
+  isFmsaveSyncFile,
+  isFormattingContractFile,
+  isOxlintFile,
+  isPrettierFile,
+} from '../../scripts/run-pre-commit.mjs';
 
 test('R289: isFormattingContractFile matches non-test TypeScript files under src/components and src/utils', () => {
   const matched = [
@@ -63,5 +68,75 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
   ];
   for (const file of skipped) {
     assert.equal(isFmsaveSyncFile(file), false, `Expected ${file} to be skipped`);
+  }
+});
+
+test('R430: isOxlintFile matches src/server/scripts files plus worker, eval provider, and root entrypoints', () => {
+  const matched = [
+    'public/fm-save-worker.js',
+    'server.ts',
+    'vite.config.ts',
+    'evals/analyst/fm27-provider.mjs',
+    'src/App.tsx',
+    'src/utils/formatting.ts',
+    'server/contentSecurityPolicy.ts',
+    'scripts/run-pre-commit.mjs',
+    'scripts/lib/helper.js',
+  ];
+  for (const file of matched) {
+    assert.equal(isOxlintFile(file), true, `Expected ${file} to match oxlint`);
+  }
+
+  const skipped = [
+    'public/fm-save-mapper.py',
+    'public/other-worker.js',
+    'evals/analyst/promptfooconfig.yaml',
+    'evals/analyst/other.mjs',
+    'package.json',
+    'tsconfig.json',
+    'src/index.css',
+    'docs/release-process.md',
+    'dist/assets/index.js',
+    'README.md',
+  ];
+  for (const file of skipped) {
+    assert.equal(isOxlintFile(file), false, `Expected ${file} to be skipped by oxlint`);
+  }
+});
+
+test('R430: isPrettierFile matches configured Prettier surface including worker, eval provider, and root entrypoints', () => {
+  const matched = [
+    'public/fm-save-worker.js',
+    'server.ts',
+    'vite.config.ts',
+    'evals/analyst/fm27-provider.mjs',
+    'package.json',
+    'tsconfig.json',
+    'vercel.json',
+    '.github/workflows/ci.yml',
+    '.github/dependabot.yml',
+    'scripts/run-pre-commit.mjs',
+    'server/contentSecurityPolicy.ts',
+    'src/App.tsx',
+    'src/utils/formatting.ts',
+    'src/index.css',
+  ];
+  for (const file of matched) {
+    assert.equal(isPrettierFile(file), true, `Expected ${file} to match Prettier`);
+  }
+
+  const skipped = [
+    'public/fm-save-mapper.py',
+    'public/other-worker.js',
+    'evals/analyst/promptfooconfig.yaml',
+    'evals/analyst/other.mjs',
+    'scripts/run-python-tests.py',
+    'server/notes.md',
+    'src/assets/icon.svg',
+    'docs/release-process.md',
+    'README.md',
+  ];
+  for (const file of skipped) {
+    assert.equal(isPrettierFile(file), false, `Expected ${file} to be skipped by Prettier`);
   }
 });
