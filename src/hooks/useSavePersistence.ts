@@ -42,6 +42,7 @@ export const DEFAULT_PERSIST_FAILED_REASON =
 
 export interface PersistOutcomeHandlers {
   onPersisted: () => void;
+  onRevisionCommitted?: () => void;
   onPersistFailed?: (reason: string) => void;
   onConflict?: (conflict: CrossTabConflict) => void;
   expectedRevision?: number;
@@ -63,6 +64,7 @@ export async function persistSnapshotWithFeedback(
   snapshot: PersistableSnapshot,
   {
     onPersisted,
+    onRevisionCommitted,
     onPersistFailed,
     onConflict,
     expectedRevision,
@@ -86,6 +88,9 @@ export async function persistSnapshotWithFeedback(
 
   try {
     const didSave = saveOptions ? await saveFn(snapshot, saveOptions) : await saveFn(snapshot);
+    if (didSave && !detectedConflict) {
+      onRevisionCommitted?.();
+    }
     if (isCancelled()) return didSave;
     if (detectedConflict) {
       onConflict?.(detectedConflict);
@@ -505,8 +510,16 @@ export function useSavePersistence({
       if (cancelled || flushed || autosavePausedRef.current || isDemoModeRef.current) return;
       flushed = true;
       pendingTimerRef.current = null;
+      const flushExpectedRevision = knownRevisionRef.current;
       void persistSnapshotWithFeedback(snapshot, {
-        expectedRevision: knownRevisionRef.current,
+        expectedRevision: flushExpectedRevision,
+        onRevisionCommitted: () => {
+          if (isDemoModeRef.current || clearedExternallyRef.current) return;
+          knownRevisionRef.current = Math.max(
+            knownRevisionRef.current,
+            Math.min(readStoredCampaignRevision().revision, flushExpectedRevision + 1),
+          );
+        },
         onPersisted: recordPersisted,
         onPersistFailed: (reason) => callbacksRef.current.onPersistFailed?.(reason),
         onConflict: (conflict) => {
