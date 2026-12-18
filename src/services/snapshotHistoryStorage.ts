@@ -45,55 +45,10 @@ function sortNewestFirst(points: ReadonlyArray<SaveHistoryPoint>): SaveHistoryPo
 }
 
 function resolveEphemeralDemoStorage(storage: StorageLike | null): StorageLike {
-  if (storage && isMemoryStorage(storage)) {
-    return storage;
-  }
-  const browserStorage = resolveBrowserStorage();
-  if (storage && storage !== browserStorage) {
+  if (storage && (isMemoryStorage(storage) || storage !== resolveBrowserStorage())) {
     return storage;
   }
   return createMemoryStorage();
-}
-
-function demoStorageKey(sessionResetNonce: number | undefined): string {
-  return sessionResetNonce === undefined
-    ? DEMO_SNAPSHOT_HISTORY_STORAGE_KEY
-    : `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::${sessionResetNonce}`;
-}
-
-function readDemoSnapshots(storage: StorageLike, storageKey: string): SaveHistoryPoint[] {
-  try {
-    const raw = storage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return sortNewestFirst(
-      parsed.filter(
-        (item): item is SaveHistoryPoint =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          !Array.isArray(item) &&
-          typeof (item as Partial<SaveHistoryPoint>).cacheKey === 'string' &&
-          Array.isArray((item as Partial<SaveHistoryPoint>).players),
-      ),
-    );
-  } catch {
-    return [];
-  }
-}
-
-function writeDemoSnapshots(
-  storage: StorageLike,
-  storageKey: string,
-  points: ReadonlyArray<SaveHistoryPoint>,
-): boolean {
-  try {
-    const pruned = sortNewestFirst(points).slice(0, MAX_SNAPSHOT_POINTS);
-    storage.setItem(storageKey, JSON.stringify(pruned));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function createSnapshotHistoryStorageAdapter(
@@ -109,27 +64,49 @@ export function createSnapshotHistoryStorageAdapter(
   }
 
   const demoStorage = resolveEphemeralDemoStorage(session.storage);
-  const storageKey = demoStorageKey(session.sessionResetNonce);
+  const storageKey =
+    session.sessionResetNonce === undefined
+      ? DEMO_SNAPSHOT_HISTORY_STORAGE_KEY
+      : `${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::${session.sessionResetNonce}`;
+
+  const read = (): SaveHistoryPoint[] => {
+    try {
+      const parsed: unknown = JSON.parse(demoStorage.getItem(storageKey) || 'null');
+      return Array.isArray(parsed)
+        ? sortNewestFirst(
+            parsed.filter(
+              (item): item is SaveHistoryPoint =>
+                Boolean(item) &&
+                typeof item === 'object' &&
+                !Array.isArray(item) &&
+                typeof (item as Partial<SaveHistoryPoint>).cacheKey === 'string' &&
+                Array.isArray((item as Partial<SaveHistoryPoint>).players),
+            ),
+          )
+        : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const write = (points: ReadonlyArray<SaveHistoryPoint>): boolean => {
+    try {
+      demoStorage.setItem(
+        storageKey,
+        JSON.stringify(sortNewestFirst(points).slice(0, MAX_SNAPSHOT_POINTS)),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   return {
-    listSaveHistoryPoints: async (): Promise<SaveHistoryPoint[]> =>
-      readDemoSnapshots(demoStorage, storageKey),
-
-    putSaveHistoryPoint: async (point: SaveHistoryPoint): Promise<boolean> => {
-      const existing = readDemoSnapshots(demoStorage, storageKey);
-      const next = existing.some((row) => row.cacheKey === point.cacheKey)
-        ? existing.map((row) => (row.cacheKey === point.cacheKey ? point : row))
-        : [point, ...existing];
-      return writeDemoSnapshots(demoStorage, storageKey, next);
-    },
-
-    deleteSaveHistoryPoint: async (cacheKey: string): Promise<boolean> => {
-      const existing = readDemoSnapshots(demoStorage, storageKey);
-      const next = existing.filter((row) => row.cacheKey !== cacheKey);
-      return writeDemoSnapshots(demoStorage, storageKey, next);
-    },
-
-    clearSaveHistoryPoints: async (): Promise<boolean> =>
-      writeDemoSnapshots(demoStorage, storageKey, []),
+    listSaveHistoryPoints: async () => read(),
+    putSaveHistoryPoint: async (point) =>
+      write([point, ...read().filter((row) => row.cacheKey !== point.cacheKey)]),
+    deleteSaveHistoryPoint: async (cacheKey) =>
+      write(read().filter((row) => row.cacheKey !== cacheKey)),
+    clearSaveHistoryPoints: async () => write([]),
   };
 }

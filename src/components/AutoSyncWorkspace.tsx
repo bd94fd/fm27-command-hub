@@ -541,7 +541,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const clearChatArmed = clearChatConfirm.armed;
   const [importScope] = useState<FmImportScope>('club_and_division');
   const [serverDecodeAvailable, setServerDecodeAvailable] = useState<boolean | null>(null);
-  const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(() => {
+  const readSessionDecodeTarget = useCallback((): DecodeTarget => {
     if (typeof window === 'undefined') return 'local';
     let stored: string | null = null;
     try {
@@ -550,7 +550,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       stored = null;
     }
     return resolveDecodeTarget(stored, isMobileUserAgent(navigator.userAgent));
-  });
+  }, [sessionStorage]);
+  const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(readSessionDecodeTarget);
   const handleChangeDecodeTarget = useCallback(
     (nextTarget: DecodeTarget) => {
       setDecodeTarget(nextTarget);
@@ -651,13 +652,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       });
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       if (typeof window !== 'undefined') {
-        let storedTarget: string | null = null;
-        try {
-          storedTarget = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
-        } catch {
-          storedTarget = null;
-        }
-        setDecodeTarget(resolveDecodeTarget(storedTarget, isMobileUserAgent(navigator.userAgent)));
+        setDecodeTarget(readSessionDecodeTarget());
       }
       return;
     }
@@ -671,6 +666,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     effectiveIsDemoMode,
     sessionResetNonce,
     sessionStorage,
+    readSessionDecodeTarget,
   ]);
 
   const { wakeLockActive } = useUploadWakeLock({

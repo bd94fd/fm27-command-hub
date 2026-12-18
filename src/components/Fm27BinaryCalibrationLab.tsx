@@ -200,27 +200,24 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     onDictionaryChanged();
   };
 
-  const handleCopyPatchDiagnosticReport = () => {
-    void copyTextToClipboard(buildPatchDiagnosticReport(decodedPayload)).then((copied) => {
+  const copyWithNotice = (text: string, label: string) => {
+    void copyTextToClipboard(text).then((copied) => {
       setStatusNotice(
         copied
-          ? 'Patch diagnostic report copied to clipboard.'
-          : 'Could not copy the patch diagnostic report automatically.',
+          ? `${label} copied to clipboard.`
+          : `Could not copy the ${label.toLowerCase()} automatically.`,
       );
     });
   };
 
-  const handleCopyAgentHandoff = () => {
-    void copyTextToClipboard(
+  const handleCopyPatchDiagnosticReport = () =>
+    copyWithNotice(buildPatchDiagnosticReport(decodedPayload), 'Patch diagnostic report');
+
+  const handleCopyAgentHandoff = () =>
+    copyWithNotice(
       formatFm27AgentHandoff(buildFm27AgentHandoff(decodedPayload, buildProfile)),
-    ).then((copied) => {
-      setStatusNotice(
-        copied
-          ? 'Agent handoff packet copied to clipboard.'
-          : 'Could not copy the agent handoff packet automatically.',
-      );
-    });
-  };
+      'Agent handoff packet',
+    );
 
   // Current active save as a CompactBinaryDiffSnapshot
   const currentBinarySnapshot = useMemo<CompactBinaryDiffSnapshot | null>(() => {
@@ -1379,15 +1376,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                               defaultValue=""
                               onChange={(e) => {
                                 if (!e.target.value) return;
-                                const next = upsertRoleDictionaryMapping(dict, {
-                                  positionCode: d.position,
-                                  phase: d.phase,
-                                  roleBits: d.afterRoleBits,
-                                  trailBits: d.afterTrailBits,
-                                  roleCoreSignature: d.afterCoreSig,
-                                  roleName: e.target.value,
-                                  provenance: 'diff_calibrated',
-                                });
+                                const next = upsertRoleDictionaryMapping(
+                                  dict,
+                                  {
+                                    positionCode: d.position,
+                                    phase: d.phase,
+                                    roleBits: d.afterRoleBits,
+                                    trailBits: d.afterTrailBits,
+                                    roleCoreSignature: d.afterCoreSig,
+                                    roleName: e.target.value,
+                                    provenance: 'diff_calibrated',
+                                  },
+                                  sessionStorage,
+                                );
                                 notifySaved(
                                   next,
                                   `Diff-calibrated ${d.position} ${d.phase.toUpperCase()} (${d.afterCoreSig}) → ${e.target.value}`,

@@ -719,69 +719,56 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           <>
             {/* Snapshot selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Baseline Save (From)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Baseline snapshot"
-                    value={fromKey}
-                    onChange={(e) => setFromKey(e.target.value)}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
-                        <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
-                        </option>
-                      );
-                    })}
-                  </select>
-                  {fromSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete baseline snapshot"
-                      title="Delete baseline snapshot"
-                      onClick={() => void handleDeleteSnapshot(fromSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+              {(
+                [
+                  {
+                    label: 'Baseline Save (From)',
+                    ariaLabel: 'Baseline snapshot',
+                    deleteLabel: 'Delete baseline snapshot',
+                    value: fromKey,
+                    onChange: setFromKey,
+                    snapshot: fromSnapshot,
+                  },
+                  {
+                    label: 'Current Save (To)',
+                    ariaLabel: 'Comparison snapshot',
+                    deleteLabel: 'Delete comparison snapshot',
+                    value: toKey,
+                    onChange: setToKey,
+                    snapshot: toSnapshot,
+                  },
+                ] as const
+              ).map((sel) => (
+                <label key={sel.ariaLabel} className="block space-y-1">
+                  <span className="type-label text-slate-400">{sel.label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      aria-label={sel.ariaLabel}
+                      value={sel.value}
+                      onChange={(e) => sel.onChange(e.target.value)}
+                      className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="type-label text-slate-400">Current Save (To)</span>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Comparison snapshot"
-                    value={toKey}
-                    onChange={(e) => setToKey(e.target.value)}
-                    className="w-full min-h-[44px] desktop-shell:min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-base sm:text-xs text-slate-100"
-                  >
-                    {snapshots.map((s) => {
-                      const seasonTag = s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate);
-                      return (
+                      {snapshots.map((s) => (
                         <option key={s.cacheKey} value={s.cacheKey}>
-                          {s.inGameDate} ({seasonTag}) · {s.clubName} ({s.players.length} players)
+                          {s.inGameDate} ({s.seasonLabel || deriveFootballSeasonLabel(s.inGameDate)}
+                          ) · {s.clubName} ({s.players.length} players)
                         </option>
-                      );
-                    })}
-                  </select>
-                  {toSnapshot && (
-                    <button
-                      type="button"
-                      aria-label="Delete comparison snapshot"
-                      title="Delete comparison snapshot"
-                      onClick={() => void handleDeleteSnapshot(toSnapshot.cacheKey)}
-                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </label>
+                      ))}
+                    </select>
+                    {sel.snapshot && (
+                      <button
+                        type="button"
+                        aria-label={sel.deleteLabel}
+                        title={sel.deleteLabel}
+                        onClick={() => void handleDeleteSnapshot(sel.snapshot!.cacheKey)}
+                        className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[40px] desktop-shell:min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 transition shrink-0"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </label>
+              ))}
             </div>
 
             {!journey || !diff ? (
@@ -1118,30 +1105,22 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-emerald-400">What Improved</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatImproved.map((item, idx) => (
-                              <li key={idx}>{item}</li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-rose-400">What Worsened</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.whatWorsened.map((item, idx) => (
-                              <li key={idx}>{item}</li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="surface-strip p-3 space-y-1">
-                          <div className="type-label text-amber-300">Things To Note</div>
-                          <ul className="space-y-1 text-slate-200 list-disc pl-4">
-                            {aiBriefing.thingsToNote.map((item, idx) => (
-                              <li key={idx}>{item}</li>
-                            ))}
-                          </ul>
-                        </div>
+                        {(
+                          [
+                            ['What Improved', 'text-emerald-400', aiBriefing.whatImproved],
+                            ['What Worsened', 'text-rose-400', aiBriefing.whatWorsened],
+                            ['Things To Note', 'text-amber-300', aiBriefing.thingsToNote],
+                          ] as const
+                        ).map(([title, cls, list]) => (
+                          <div key={title} className="surface-strip p-3 space-y-1">
+                            <div className={`type-label ${cls}`}>{title}</div>
+                            <ul className="space-y-1 text-slate-200 list-disc pl-4">
+                              {list.map((item, idx) => (
+                                <li key={idx}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 type-meta">
@@ -1265,85 +1244,54 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 {/* Active Tab Content */}
                 {activeTab === 'summary' ? (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-emerald-400">
-                        Improved ({journey.improved.length})
-                      </div>
-                      {journey.improved.length === 0 ? (
-                        <p className="text-slate-400">
-                          No major upward shifts between these two saves.
-                        </p>
-                      ) : (
-                        journey.improved.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-emerald-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
+                    {(
+                      [
+                        [
+                          'Improved',
+                          'text-emerald-400',
+                          journey.improved,
+                          'No major upward shifts between these two saves.',
+                        ],
+                        [
+                          'Worsened',
+                          'text-rose-400',
+                          journey.worsened,
+                          'No downward regressions detected.',
+                        ],
+                        [
+                          'Things To Note',
+                          'text-amber-300',
+                          journey.thingsToNote,
+                          'No structural or governance alerts.',
+                        ],
+                      ] as const
+                    ).map(([title, cls, list, emptyText]) => (
+                      <div key={title} className="surface-recessed rounded-xl p-3 space-y-2">
+                        <div className={`type-label ${cls}`}>
+                          {title} ({list.length})
+                        </div>
+                        {list.length === 0 ? (
+                          <p className="text-slate-400">{emptyText}</p>
+                        ) : (
+                          list.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-white">{item.title}</span>
+                                {item.deltaLabel && (
+                                  <span className={`font-mono type-meta ${cls} shrink-0`}>
+                                    {item.deltaLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="type-body text-slate-400">{item.detail}</p>
                             </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-rose-400">
-                        Worsened ({journey.worsened.length})
+                          ))
+                        )}
                       </div>
-                      {journey.worsened.length === 0 ? (
-                        <p className="text-slate-400">No downward regressions detected.</p>
-                      ) : (
-                        journey.worsened.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-rose-400 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
-
-                    <div className="surface-recessed rounded-xl p-3 space-y-2">
-                      <div className="type-label text-amber-300">
-                        Things To Note ({journey.thingsToNote.length})
-                      </div>
-                      {journey.thingsToNote.length === 0 ? (
-                        <p className="text-slate-400">No structural or governance alerts.</p>
-                      ) : (
-                        journey.thingsToNote.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="space-y-0.5 border-t border-slate-800/70 pt-2 first:border-t-0 first:pt-0"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-white">{item.title}</span>
-                              {item.deltaLabel && (
-                                <span className="font-mono type-meta text-amber-300 shrink-0">
-                                  {item.deltaLabel}
-                                </span>
-                              )}
-                            </div>
-                            <p className="type-body text-slate-400">{item.detail}</p>
-                          </div>
-                        ))
-                      )}
-                    </div>
+                    ))}
                   </div>
                 ) : (
                   <div className="surface-recessed rounded-xl divide-y divide-slate-800/70 max-h-64 overflow-y-auto text-xs">

@@ -397,13 +397,31 @@ export function saveFm27BinaryDictionary(
 
 export function resetFm27BinaryDictionary(
   fmBuild: string = VERIFIED_FM27_PATCH,
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
-  const seed = createSeedFm27BinaryDictionary(fmBuild);
-  return saveFm27BinaryDictionary(seed, storage);
+  return saveFm27BinaryDictionary(createSeedFm27BinaryDictionary(fmBuild), storage);
 }
 
 // ── Dictionary Mutators (Auto-Learning & Calibration Lab) ────────────────────
+
+function saveDictionaryEntry<K extends Fm27BinaryDictionaryMapKey>(
+  dict: Fm27BinaryDictionary,
+  table: K,
+  key: string,
+  entry: Fm27BinaryDictionary[K][string],
+  storage?: StorageLike | null,
+): Fm27BinaryDictionary {
+  return saveFm27BinaryDictionary(
+    {
+      ...dict,
+      [table]: {
+        ...dict[table],
+        [key]: entry,
+      },
+    },
+    storage,
+  );
+}
 
 export function upsertRoleDictionaryMapping(
   dict: Fm27BinaryDictionary,
@@ -417,31 +435,28 @@ export function upsertRoleDictionaryMapping(
     provenance?: DictionaryProvenance;
     notes?: string;
   },
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   const key = buildRoleDictionaryKey(params);
   if (!key || !params.roleName.trim()) return dict;
-  const bucket = getSlotPositionBucket(params.positionCode);
-  const entry: RoleDictionaryEntry = {
+  return saveDictionaryEntry(
+    dict,
+    'roleMappings',
     key,
-    positionBucket: bucket,
-    phase: params.phase,
-    roleBits: params.roleBits ?? null,
-    trailBits: params.trailBits ?? null,
-    roleCoreSignature: buildRoleCoreKey(params),
-    roleName: params.roleName.trim(),
-    provenance: params.provenance ?? 'user_confirmed',
-    updatedAtIso: new Date().toISOString(),
-    notes: params.notes,
-  };
-  const next: Fm27BinaryDictionary = {
-    ...dict,
-    roleMappings: {
-      ...dict.roleMappings,
-      [key]: entry,
+    {
+      key,
+      positionBucket: getSlotPositionBucket(params.positionCode),
+      phase: params.phase,
+      roleBits: params.roleBits ?? null,
+      trailBits: params.trailBits ?? null,
+      roleCoreSignature: buildRoleCoreKey(params),
+      roleName: params.roleName.trim(),
+      provenance: params.provenance ?? 'user_confirmed',
+      updatedAtIso: new Date().toISOString(),
+      notes: params.notes,
     },
-  };
-  return saveFm27BinaryDictionary(next, storage);
+    storage,
+  );
 }
 
 export function upsertTeamInstructionMapping(
@@ -455,7 +470,7 @@ export function upsertTeamInstructionMapping(
     label: string;
     provenance?: DictionaryProvenance;
   },
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   if (!Number.isInteger(params.byteIndex) || params.byteIndex < 0 || params.byteIndex > 18) {
     return dict;
@@ -464,24 +479,20 @@ export function upsertTeamInstructionMapping(
     params.matchType === 'bitmask'
       ? `ti_${params.byteIndex}_mask_${params.matchValue}`
       : `ti_${params.byteIndex}_${params.matchValue}`;
-  const entry: TeamInstructionByteMapping = {
+  return saveDictionaryEntry(
+    dict,
+    'teamInstructionMappings',
     key,
-    byteIndex: params.byteIndex,
-    matchType: params.matchType,
-    matchValue: params.matchValue,
-    phase: params.phase,
-    category: params.category.trim() || 'Instruction',
-    label: params.label.trim(),
-    provenance: params.provenance ?? 'diff_calibrated',
-    updatedAtIso: new Date().toISOString(),
-  };
-  return saveFm27BinaryDictionary(
     {
-      ...dict,
-      teamInstructionMappings: {
-        ...dict.teamInstructionMappings,
-        [key]: entry,
-      },
+      key,
+      byteIndex: params.byteIndex,
+      matchType: params.matchType,
+      matchValue: params.matchValue,
+      phase: params.phase,
+      category: params.category.trim() || 'Instruction',
+      label: params.label.trim(),
+      provenance: params.provenance ?? 'diff_calibrated',
+      updatedAtIso: new Date().toISOString(),
     },
     storage,
   );
@@ -492,22 +503,19 @@ export function upsertStyleCodeMapping(
   styleCode: number,
   styleName: string,
   provenance: DictionaryProvenance = 'user_confirmed',
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   if (!Number.isFinite(styleCode) || !styleName.trim()) return dict;
-  const key = String(Math.trunc(styleCode));
-  return saveFm27BinaryDictionary(
+  const code = Math.trunc(styleCode);
+  return saveDictionaryEntry(
+    dict,
+    'styleCodeMappings',
+    String(code),
     {
-      ...dict,
-      styleCodeMappings: {
-        ...dict.styleCodeMappings,
-        [key]: {
-          styleCode: Math.trunc(styleCode),
-          styleName: styleName.trim(),
-          provenance,
-          updatedAtIso: new Date().toISOString(),
-        },
-      },
+      styleCode: code,
+      styleName: styleName.trim(),
+      provenance,
+      updatedAtIso: new Date().toISOString(),
     },
     storage,
   );
@@ -521,24 +529,22 @@ export function upsertPlayerInstructionMapping(
     label: string;
     provenance?: DictionaryProvenance;
   },
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
-  if (!params.unitSignature.trim() || !params.label.trim()) return dict;
-  const key = `${params.phase}::${params.unitSignature.trim().toLowerCase()}`;
-  return saveFm27BinaryDictionary(
+  const unitSignature = params.unitSignature.trim().toLowerCase();
+  if (!unitSignature || !params.label.trim()) return dict;
+  const key = `${params.phase}::${unitSignature}`;
+  return saveDictionaryEntry(
+    dict,
+    'playerInstructionMappings',
+    key,
     {
-      ...dict,
-      playerInstructionMappings: {
-        ...dict.playerInstructionMappings,
-        [key]: {
-          key,
-          phase: params.phase,
-          unitSignature: params.unitSignature.trim().toLowerCase(),
-          label: params.label.trim(),
-          provenance: params.provenance ?? 'diff_calibrated',
-          updatedAtIso: new Date().toISOString(),
-        },
-      },
+      key,
+      phase: params.phase,
+      unitSignature,
+      label: params.label.trim(),
+      provenance: params.provenance ?? 'diff_calibrated',
+      updatedAtIso: new Date().toISOString(),
     },
     storage,
   );
@@ -555,26 +561,23 @@ export function upsertGovernanceOffsetRule(
     provenance?: DictionaryProvenance;
     notes?: string;
   },
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   const id = `${params.targetField}::${params.section}::${params.anchorLabel}::+${params.relOffset}`;
-  return saveFm27BinaryDictionary(
+  return saveDictionaryEntry(
+    dict,
+    'governanceOffsetRules',
+    id,
     {
-      ...dict,
-      governanceOffsetRules: {
-        ...dict.governanceOffsetRules,
-        [id]: {
-          id,
-          targetField: params.targetField,
-          section: params.section,
-          anchorLabel: params.anchorLabel,
-          relOffset: params.relOffset,
-          encoding: params.encoding,
-          provenance: params.provenance ?? 'diff_calibrated',
-          updatedAtIso: new Date().toISOString(),
-          notes: params.notes,
-        },
-      },
+      id,
+      targetField: params.targetField,
+      section: params.section,
+      anchorLabel: params.anchorLabel,
+      relOffset: params.relOffset,
+      encoding: params.encoding,
+      provenance: params.provenance ?? 'diff_calibrated',
+      updatedAtIso: new Date().toISOString(),
+      notes: params.notes,
     },
     storage,
   );
@@ -582,24 +585,13 @@ export function upsertGovernanceOffsetRule(
 
 export function deleteDictionaryRule(
   dict: Fm27BinaryDictionary,
-  table:
-    | 'roleMappings'
-    | 'teamInstructionMappings'
-    | 'styleCodeMappings'
-    | 'playerInstructionMappings'
-    | 'governanceOffsetRules',
+  table: Fm27BinaryDictionaryMapKey,
   key: string,
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   const cloneTable = { ...dict[table] };
   delete (cloneTable as Record<string, unknown>)[key];
-  return saveFm27BinaryDictionary(
-    {
-      ...dict,
-      [table]: cloneTable,
-    },
-    storage,
-  );
+  return saveFm27BinaryDictionary({ ...dict, [table]: cloneTable }, storage);
 }
 
 // ── Deterministic Binary Decoders ────────────────────────────────────────────
@@ -707,7 +699,7 @@ export function decodeTeamInstructionsFromDictionary(
 
   for (let i = 0; i < rawBytes.length; i++) {
     const val = rawBytes[i];
-    const hex = `0x${(val & 0xff).toString(16).padStart(2, '0')}`;
+    const hex = hexByte(val);
     const rules = mappingsByIndex.get(i) || [];
     const matchedLabels: string[] = [];
 
@@ -832,45 +824,43 @@ function readProbeValue(
   return null;
 }
 
+function hexByte(value: number): string {
+  return `0x${(value & 0xff).toString(16).padStart(2, '0')}`;
+}
+
 function formatGovernanceRatingFromValue(
   rawVal: number,
   encoding: GovernanceValueEncoding,
   ruleId: string,
 ): GovernanceConfidenceGrade | null {
+  let grade: string;
+  let score: number;
+  let detail: string;
   if (encoding === 'u8_percent_0_100') {
     if (rawVal < 0 || rawVal > 100) return null;
-    return {
-      available: true,
-      grade: scoreToFm27LetterGrade(rawVal),
-      score: rawVal,
-      summary: `Decoded from .fm binary (${rawVal}/100)`,
-      sourceNote: `Binary rule ${ruleId}`,
-    };
-  }
-  if (encoding === 'u8_scale_0_20') {
+    score = rawVal;
+    grade = scoreToFm27LetterGrade(rawVal);
+    detail = `${rawVal}/100`;
+  } else if (encoding === 'u8_scale_0_20') {
     if (rawVal < 0 || rawVal > 20) return null;
-    const pct = Math.round((rawVal / 20) * 100);
-    return {
-      available: true,
-      grade: scoreToFm27LetterGrade(pct),
-      score: pct,
-      summary: `Decoded from .fm binary (${rawVal}/20)`,
-      sourceNote: `Binary rule ${ruleId}`,
-    };
-  }
-  if (encoding === 'u8_grade_0_12') {
+    score = Math.round((rawVal / 20) * 100);
+    grade = scoreToFm27LetterGrade(score);
+    detail = `${rawVal}/20`;
+  } else if (encoding === 'u8_grade_0_12') {
     if (rawVal < 0 || rawVal >= GRADE_SCALE_0_12.length) return null;
-    const grade = GRADE_SCALE_0_12[rawVal];
-    const pct = Math.round((rawVal / (GRADE_SCALE_0_12.length - 1)) * 100);
-    return {
-      available: true,
-      grade,
-      score: pct,
-      summary: `Decoded from .fm binary (Grade ${grade})`,
-      sourceNote: `Binary rule ${ruleId}`,
-    };
+    grade = GRADE_SCALE_0_12[rawVal];
+    score = Math.round((rawVal / (GRADE_SCALE_0_12.length - 1)) * 100);
+    detail = `Grade ${grade}`;
+  } else {
+    return null;
   }
-  return null;
+  return {
+    available: true,
+    grade,
+    score,
+    summary: `Decoded from .fm binary (${detail})`,
+    sourceNote: `Binary rule ${ruleId}`,
+  };
 }
 
 export function decodeGovernanceFromDictionary(
@@ -1065,10 +1055,10 @@ export function computeFmBinaryDiff(
           byteIndex: bIdx,
           beforeVal: bytesA[bIdx],
           afterVal: bytesB[bIdx],
-          beforeHex: `0x${(bytesA[bIdx] & 0xff).toString(16).padStart(2, '0')}`,
-          afterHex: `0x${(bytesB[bIdx] & 0xff).toString(16).padStart(2, '0')}`,
+          beforeHex: hexByte(bytesA[bIdx]),
+          afterHex: hexByte(bytesB[bIdx]),
           xorMask: xor,
-          xorHex: `0x${xor.toString(16).padStart(2, '0')}`,
+          xorHex: hexByte(xor),
         });
       }
     }
@@ -1128,29 +1118,22 @@ export function computeFmBinaryDiff(
           });
         }
 
-        for (const u of addedUnits) {
-          settingUnitDiffs.push({
-            tacticIndex: ti,
-            slotIndex: sIdx,
-            position: pos,
-            playerName: slB.playerName || slA.playerName || null,
-            phase,
-            change: 'added',
-            unit: u,
-            roleBitsChanged,
-          });
-        }
-        for (const u of removedUnits) {
-          settingUnitDiffs.push({
-            tacticIndex: ti,
-            slotIndex: sIdx,
-            position: pos,
-            playerName: slB.playerName || slA.playerName || null,
-            phase,
-            change: 'removed',
-            unit: u,
-            roleBitsChanged,
-          });
+        for (const [change, units] of [
+          ['added', addedUnits],
+          ['removed', removedUnits],
+        ] as const) {
+          for (const unit of units) {
+            settingUnitDiffs.push({
+              tacticIndex: ti,
+              slotIndex: sIdx,
+              position: pos,
+              playerName: slB.playerName || slA.playerName || null,
+              phase,
+              change,
+              unit,
+              roleBitsChanged,
+            });
+          }
         }
       }
     }
@@ -1275,41 +1258,50 @@ export function previewDictionaryMerge(
     };
 
     const conflictKeys: string[] = [];
-    let newRoles = 0;
-    for (const [k, v] of Object.entries(incoming.roleMappings)) {
-      if (!current.roleMappings[k]) newRoles += 1;
-      else if (current.roleMappings[k].roleName !== v.roleName) conflictKeys.push(`role:${k}`);
-    }
-
-    let newTeamInstructions = 0;
-    for (const [k, v] of Object.entries(incoming.teamInstructionMappings)) {
-      if (!current.teamInstructionMappings[k]) newTeamInstructions += 1;
-      else if (current.teamInstructionMappings[k].label !== v.label) conflictKeys.push(`ti:${k}`);
-    }
-
-    let newStyleCodes = 0;
-    for (const [k, v] of Object.entries(incoming.styleCodeMappings)) {
-      if (!current.styleCodeMappings[k]) newStyleCodes += 1;
-      else if (current.styleCodeMappings[k].styleName !== v.styleName)
-        conflictKeys.push(`style:${k}`);
-    }
-
-    let newPlayerInstructions = 0;
-    for (const [k, v] of Object.entries(incoming.playerInstructionMappings)) {
-      if (!current.playerInstructionMappings[k]) newPlayerInstructions += 1;
-      else if (current.playerInstructionMappings[k].label !== v.label) conflictKeys.push(`pi:${k}`);
-    }
-
-    let newGovernanceRules = 0;
-    for (const [k, v] of Object.entries(incoming.governanceOffsetRules)) {
-      if (!current.governanceOffsetRules[k]) newGovernanceRules += 1;
-      else if (
-        current.governanceOffsetRules[k].relOffset !== v.relOffset ||
-        current.governanceOffsetRules[k].encoding !== v.encoding
-      ) {
-        conflictKeys.push(`gov:${k}`);
+    const tally = <T>(
+      base: Record<string, T>,
+      inc: Record<string, T>,
+      prefix: string,
+      isConflict: (a: T, b: T) => boolean,
+    ): number => {
+      let added = 0;
+      for (const [k, v] of Object.entries(inc)) {
+        if (!base[k]) added += 1;
+        else if (isConflict(base[k], v)) conflictKeys.push(`${prefix}:${k}`);
       }
-    }
+      return added;
+    };
+
+    const newRoles = tally(
+      current.roleMappings,
+      incoming.roleMappings,
+      'role',
+      (a, b) => a.roleName !== b.roleName,
+    );
+    const newTeamInstructions = tally(
+      current.teamInstructionMappings,
+      incoming.teamInstructionMappings,
+      'ti',
+      (a, b) => a.label !== b.label,
+    );
+    const newStyleCodes = tally(
+      current.styleCodeMappings,
+      incoming.styleCodeMappings,
+      'style',
+      (a, b) => a.styleName !== b.styleName,
+    );
+    const newPlayerInstructions = tally(
+      current.playerInstructionMappings,
+      incoming.playerInstructionMappings,
+      'pi',
+      (a, b) => a.label !== b.label,
+    );
+    const newGovernanceRules = tally(
+      current.governanceOffsetRules,
+      incoming.governanceOffsetRules,
+      'gov',
+      (a, b) => a.relOffset !== b.relOffset || a.encoding !== b.encoding,
+    );
 
     return {
       valid: true,
@@ -1337,7 +1329,7 @@ export function applyDictionaryMerge(
   current: Fm27BinaryDictionary,
   incoming: Fm27BinaryDictionary,
   overwriteConflicts = false,
-  storage: StorageLike | null = resolveBrowserStorage(),
+  storage?: StorageLike | null,
 ): Fm27BinaryDictionary {
   const normalizedCurrent = normalizeFm27BinaryDictionary(current, {
     fallbackFmBuild: current.fmBuild || VERIFIED_FM27_PATCH,

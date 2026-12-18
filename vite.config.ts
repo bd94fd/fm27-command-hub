@@ -411,7 +411,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache|snapshotHistoryStorage)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -496,7 +496,7 @@ for arg in sys.argv[1:]:
                 minSize: 0,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|positionGroup)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:staffScoutingKnowledge|staffContractHelpers|contractExpiryHelper|formationPresetKeys|playerShirtNumber|analystFeedHelpers|metricExplainers|metaScoreMetadata|fm27AttributeRegistry|loanSemantics|positionGroup|fixtureRunIn)\.ts|components[\\/]squad[\\/]squadTableConfig\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -539,7 +539,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:playerComparisonEngine|headToHeadViewHelpers)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:mobile[\\/]QuickCompareSheet|charts[\\/]MultiPlayerComparisonChart|recruitment[\\/]SelectionCompareDock|HeadToHeadPanel)\.tsx|utils[\\/](?:playerComparisonEngine|headToHeadViewHelpers|headToHeadComparison|comparisonPlayerNormalizer)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

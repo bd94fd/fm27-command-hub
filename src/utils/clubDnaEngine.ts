@@ -148,18 +148,17 @@ export interface ClubDnaEvaluationResult {
   keyAttrChips: string[];
 }
 
-export function loadPersistedClubDnaWeights(storage?: StorageLike | null): ClubDnaPillarWeights {
+export function loadPersistedClubDnaWeights(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): ClubDnaPillarWeights {
   try {
-    const resolved = storage === undefined ? resolveBrowserStorage() : storage;
-    if (!resolved) {
-      return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    }
-    const raw = resolved.getItem(DNA_STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-    return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    const raw = storage?.getItem(DNA_STORAGE_KEY);
+    const parsed = raw ? normalizeClubDnaWeights(JSON.parse(raw)) : null;
+    if (parsed) return parsed;
   } catch {
-    return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    // Fall back to defaults on corrupt JSON or blocked storage (e.g. SecurityError).
   }
+  return { ...DEFAULT_CLUB_DNA_WEIGHTS };
 }
 
 export type ClubDnaAttributeInput =
