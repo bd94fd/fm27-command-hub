@@ -22,6 +22,8 @@ const SYNCED_FILES = [
   'src/data/fm27Roles.json',
   'docs/save-compatibility-matrix.md',
   'docs/upstream-fmsave-watch.md',
+  'docs/release-process.md',
+  'AGENTS.md',
 ];
 
 async function copySyncedFixture(): Promise<string> {
@@ -237,6 +239,29 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
       ),
     );
     await fs.writeFile(rolesPath, rolesOriginal);
+
+    // 12. Mutate docs/release-process.md and AGENTS.md fmsave== pins
+    const releaseDocPath = path.join(tmpDir, 'docs/release-process.md');
+    const releaseDocOriginal = await fs.readFile(releaseDocPath, 'utf8');
+    await fs.writeFile(
+      releaseDocPath,
+      releaseDocOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'),
+    );
+    const releaseDocFail = await checkFmsaveSync(tmpDir);
+    assert.equal(releaseDocFail.ok, false);
+    assert.ok(releaseDocFail.errors.some((e) => e.includes('docs/release-process.md')));
+    await fs.writeFile(releaseDocPath, releaseDocOriginal);
+
+    const agentsDocPath = path.join(tmpDir, 'AGENTS.md');
+    const agentsDocOriginal = await fs.readFile(agentsDocPath, 'utf8');
+    await fs.writeFile(
+      agentsDocPath,
+      agentsDocOriginal.replace(/fmsave==0\.18\.6/g, 'fmsave==0.18.5'),
+    );
+    const agentsDocFail = await checkFmsaveSync(tmpDir);
+    assert.equal(agentsDocFail.ok, false);
+    assert.ok(agentsDocFail.errors.some((e) => e.includes('AGENTS.md')));
+    await fs.writeFile(agentsDocPath, agentsDocOriginal);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }

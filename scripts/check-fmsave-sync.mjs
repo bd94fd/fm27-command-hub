@@ -14,6 +14,8 @@
  *   - src/data/fm27PatchVersion.ts & src/data/fm27GuidanceRegistry.ts (VERIFIED_FM27_PATCH constant)
  *   - docs/save-compatibility-matrix.md (Verified status for latest build family)
  *   - docs/upstream-fmsave-watch.md
+ *   - docs/release-process.md (fmsave==<version> pins)
+ *   - AGENTS.md (fmsave==<version> pins)
  *
  * Usage:
  *   npm run check:fmsave:sync
@@ -379,6 +381,21 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
     if (!watchDoc.includes(fmsaveVersion)) {
       errors.push(`docs/upstream-fmsave-watch.md: missing pinned fmsave version ${fmsaveVersion}`);
+    }
+  }
+
+  // 10b. docs/release-process.md and AGENTS.md (fmsave==<version> pins)
+  for (const docPath of ['docs/release-process.md', 'AGENTS.md']) {
+    const docText = await readText(docPath);
+    if (docText !== null) {
+      const matches = [...docText.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+      if (matches.length === 0) {
+        errors.push(`${docPath}: missing fmsave==<version> pin`);
+      } else if (matches.some((v) => v !== fmsaveVersion)) {
+        errors.push(
+          `${docPath}: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
+        );
+      }
     }
   }
 

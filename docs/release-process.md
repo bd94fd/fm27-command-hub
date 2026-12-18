@@ -14,7 +14,7 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 - `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
 - `python3 -m py_compile` on staged `public/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `public/__pycache__`)
 - `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
-- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, or `docs/upstream-fmsave-watch.md`)
+- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -26,29 +26,32 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate` directly alongside `npm run audit:security` and `npm run licenses:check`.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate -- --browser=browser-e2e` directly alongside `npm run audit:security` and `npm run licenses:check`, and CI also runs `npm run smoke:analyst-eval`.
 
-`npm run verify:gate` runs all 12 non-browser checks in order:
+`npm run verify:gate` runs all 13 non-browser checks in order:
 
 ```sh
 python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
-python -m unittest discover -s tests/python     # 2. Python unit tests (CI provisions Python 3.14 + fmsave==0.18.6)
+python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.18.6)
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows and configs
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
 npm run check:formatting                        # 6. UI and utils formatting contract check
-npm run check:fmsave:sync                       # 7. Offline fmsave / FM27 release sync check
-npm run test:coverage:quiet                     # 8. Unit tests and coverage floors
-npm run build                                   # 9. Production bundle
-npm run verify:bundle                           # 10. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
-npm run budget:check                            # 11. Bundle, first-load weight and memory budgets
-npm run verify:precache                         # 12. Service worker precache verification
+npm run check:peer-deps                         # 7. No --legacy-peer-deps contract check
+npm run check:fmsave:sync                       # 8. Offline fmsave / FM27 release sync check
+npm run test:coverage:quiet                     # 9. Unit tests and tiered coverage floors
+npm run build                                   # 10. Production bundle
+npm run verify:bundle                           # 11. Strict post-build dist/ integrity (REQUIRE_DIST_BUNDLE_CHECKS=1)
+npm run budget:check                            # 12. Bundle, first-load weight and memory budgets
+npm run verify:precache                         # 13. Service worker precache verification
 ```
 
-For local CI parity on wheel-dependent Python tests, run:
+For full local CI parity (seeded browser E2E, wheel-dependent Python tests, and offline AI Analyst eval smoke check), run:
 
 ```sh
-/tmp/fmsave-venv/bin/python3 -m unittest discover -s tests/python -v
+npm run verify:gate -- --browser=browser-e2e
+/tmp/fmsave-venv/bin/python3 scripts/run-python-tests.py -v
+npm run smoke:analyst-eval
 ```
 
 Security and licence checks (also run in CI and releases):
@@ -136,8 +139,8 @@ git push origin v1.2.3
 
 1. **`build-and-verify` (read-only):**
    - checks out the full history so the previous tag is visible,
-   - provisions Node from `.nvmrc` (Node 26) and Python 3.13 with cached `fmsave==0.18.5`,
-   - runs `npm run audit:security`, `npm run licenses:check`, and `npm run verify:gate` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
+   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with cached `fmsave==0.18.6`,
+   - runs `npm run audit:security`, `npm run licenses:check`, and `npm run verify:gate -- --browser=browser-e2e` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
    - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,
    - uploads `RELEASE_NOTES.md`, the tarball, and `SHA256SUMS.txt` as a short-lived workflow artifact.

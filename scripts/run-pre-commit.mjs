@@ -46,6 +46,8 @@ const FMSAVE_SYNC_FILES = new Set([
   'src/data/fm27GuidanceRegistry.ts',
   'docs/save-compatibility-matrix.md',
   'docs/upstream-fmsave-watch.md',
+  'docs/release-process.md',
+  'AGENTS.md',
 ]);
 
 function getStagedFiles() {

@@ -94,6 +94,18 @@ test('Python 3.14 baseline matches across Dockerfile, Pyodide worker, and all Py
     /FM27_REQUIRE_FMSAVE:\s*['"]?1['"]?/,
     '.github/workflows/ci.yml verify job must enforce FM27_REQUIRE_FMSAVE=1',
   );
+
+  const releaseProcessDoc = read('docs/release-process.md');
+  assert.match(
+    releaseProcessDoc,
+    /Python 3\.14\b/,
+    'docs/release-process.md must reference Python 3.14',
+  );
+  assert.doesNotMatch(
+    releaseProcessDoc,
+    /Python 3\.13\b/,
+    'docs/release-process.md must not reference stale Python 3.13',
+  );
 });
 
 test('ci.yml supports workflow_dispatch, scopes concurrency cancellation to PRs, and restricts real-save-regression to main', () => {
