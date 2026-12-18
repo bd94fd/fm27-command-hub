@@ -6,11 +6,13 @@ import {
   hasPersistableContent,
   persistSnapshotWithFeedback,
   useSavePersistence,
+  type CrossTabConflict,
   type PersistableSnapshot,
 } from './useSavePersistence.ts';
 import {
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
+  readStoredCampaignRevision,
   type FmHubPersistedState,
 } from '../services/fmStorage.ts';
 
@@ -1400,6 +1402,393 @@ test('R439: onColdStartSettled fires once per cold start across empty, dual-stor
     assert.deepEqual(errCalls, [false]);
     errRunner.unmount();
   } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R483: persistSnapshotWithFeedback invokes onRevisionCommitted on cancelled committed save without calling onPersisted', async () => {
+  const snapshot = { ...empty(), players: [{ name: 'Keeper' }] } as PersistableSnapshot;
+  const failureNotifiedRef = { current: false };
+  let persistedCount = 0;
+  let committedCount = 0;
+  let failedCount = 0;
+  let conflictCount = 0;
+
+  const cancelledCommit = await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => {
+      persistedCount += 1;
+    },
+    onRevisionCommitted: () => {
+      committedCount += 1;
+    },
+    onPersistFailed: () => {
+      failedCount += 1;
+    },
+    onConflict: () => {
+      conflictCount += 1;
+    },
+    failureNotifiedRef,
+    isCancelled: () => true,
+    saveFn: async () => true,
+  });
+
+  assert.equal(cancelledCommit, true);
+  assert.equal(committedCount, 1, 'cancelled committed save must still invoke onRevisionCommitted');
+  assert.equal(persistedCount, 0, 'cancelled save must not invoke onPersisted');
+  assert.equal(failedCount, 0);
+  assert.equal(conflictCount, 0);
+
+  // Cancelled failed save must NOT invoke onRevisionCommitted
+  await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => {
+      persistedCount += 1;
+    },
+    onRevisionCommitted: () => {
+      committedCount += 1;
+    },
+    failureNotifiedRef,
+    isCancelled: () => true,
+    saveFn: async () => false,
+  });
+  assert.equal(committedCount, 1);
+
+  // Cancelled conflicted save must NOT invoke onRevisionCommitted
+  await persistSnapshotWithFeedback(snapshot, {
+    onPersisted: () => {
+      persistedCount += 1;
+    },
+    onRevisionCommitted: () => {
+      committedCount += 1;
+    },
+    onConflict: () => {
+      conflictCount += 1;
+    },
+    failureNotifiedRef,
+    isCancelled: () => true,
+    saveFn: async (_snap, opts) => {
+      opts?.onConflict?.({
+        expectedRevision: 1,
+        storedRevision: 2,
+        storedSyncedAt: '2026-12-18T10:00:00.000Z',
+        reason: 'newer_revision',
+      });
+      return false;
+    },
+  });
+  assert.equal(committedCount, 1);
+  assert.equal(conflictCount, 0);
+});
+
+test('R483: rapid two-edit sequence with deferred IndexedDB write avoids false newer_revision conflict while preserving real cross-tab conflict detection', async () => {
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  type HookSlot =
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null): boolean => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const createRunner = () => {
+    const hooks: HookSlot[] = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const dispatcher = {
+          useRef<T>(initialValue: T) {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+            const ref = { current: initialValue };
+            hooks[idx] = { kind: 'ref', ref };
+            return ref;
+          },
+          useCallback<T>(fn: T, deps: readonly unknown[]): T {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              const entry: EffectEntry = { effect, deps: nextDeps };
+              pendingEffects.push({ idx, entry });
+            }
+          },
+        };
+        const prev = internals.H;
+        internals.H = dispatcher;
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const hydratedSave = {
+    saveDateLabel: '18/12/2026',
+    updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+  };
+  const rev1Record: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-18T09:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '18/12/2026',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const localMap = new Map<string, string>([
+    [FM27_STORAGE_KEY, JSON.stringify({ ...rev1Record, localStorageCompacted: true })],
+  ]);
+  const idbStore = new Map<string, unknown>([
+    [FM27_STORAGE_KEY, rev1Record],
+    [FM27_HYDRATED_SAVE_KEY, hydratedSave],
+  ]);
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  let deferNextIdbPut = false;
+  let releaseDeferredPut: (() => void) | null = null;
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const staged: Array<[string, unknown]> = [];
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    });
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    staged.push([key, val]);
+                    if (staged.length === 1) {
+                      const commit = () => {
+                        for (const [k, v] of staged) idbStore.set(k, v);
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      };
+                      if (deferNextIdbPut) {
+                        deferNextIdbPut = false;
+                        releaseDeferredPut = commit;
+                      } else {
+                        queueMicrotask(commit);
+                      }
+                    }
+                  },
+                  delete: (key: string) => {
+                    idbStore.delete(key);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const flushTimers = () => {
+    for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+      scheduledTimers.delete(id);
+      cb();
+    }
+  };
+
+  const runner = createRunner();
+  try {
+    const conflicts: Array<CrossTabConflict | null> = [];
+    let persistedCount = 0;
+    let currentSnapshot: PersistableSnapshot = empty();
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...rest } = saved;
+        currentSnapshot = rest;
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCount += 1;
+      },
+      onConflict: (c: CrossTabConflict | null) => conflicts.push(c),
+    };
+
+    // Cold start from rev 1
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 20));
+    runner.render({ ...handlers, snapshot: currentSnapshot });
+    assert.equal(scheduledTimers.size, 0);
+
+    // Edit 1 starts flushing with a deferred IDB write (expectedRevision: 1)
+    deferNextIdbPut = true;
+    const edit1: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 1' };
+    runner.render({ ...handlers, snapshot: edit1 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut, 'Edit 1 IDB write should be in flight');
+
+    // Edit 2 arrives while Edit 1 is in flight -> cancels Edit 1's effect
+    const edit2: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 2' };
+    runner.render({ ...handlers, snapshot: edit2 });
+    assert.equal(scheduledTimers.size, 1, 'Edit 2 should have a pending debounce timer');
+
+    // Edit 1's IDB write finishes and writes rev 2 to localStorage
+    (releaseDeferredPut as () => void)();
+    releaseDeferredPut = null;
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(readStoredCampaignRevision().revision, 2);
+    assert.equal(persistedCount, 0, 'cancelled Edit 1 must not invoke onPersisted');
+    assert.equal(conflicts.filter(Boolean).length, 0);
+
+    // Edit 2 flushes -> knownRevisionRef was synced to 2, so rev 3 succeeds cleanly
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(readStoredCampaignRevision().revision, 3);
+    assert.equal(persistedCount, 1);
+    assert.equal(conflicts.filter(Boolean).length, 0);
+
+    // Now verify real cross-tab conflict detection is preserved when another tab writes rev 5
+    // while Edit 3 (expectedRevision: 3) is in flight and cancelled by Edit 4.
+    deferNextIdbPut = true;
+    const edit3: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 3' };
+    runner.render({ ...handlers, snapshot: edit3 });
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 15));
+    assert.ok(releaseDeferredPut);
+
+    const edit4: PersistableSnapshot = { ...currentSnapshot, nextFixture: 'vs Edit 4' };
+    runner.render({ ...handlers, snapshot: edit4 });
+
+    // Edit 3 commits rev 4
+    (releaseDeferredPut as () => void)();
+    releaseDeferredPut = null;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(readStoredCampaignRevision().revision, 4);
+
+    // Simulate another tab writing rev 5 before Edit 4 flushes (and before knownRevisionRef could advance past 4)
+    localMap.set(
+      FM27_STORAGE_KEY,
+      JSON.stringify({
+        ...rev1Record,
+        syncRevision: 5,
+        lastSyncedAt: '2026-12-18T09:10:00.000Z',
+        nextFixture: 'vs Other Tab Rev 5',
+      }),
+    );
+    localMap.delete('fm27_command_hub_state_meta_v1');
+
+    // Edit 4 flushes with knownRevisionRef at 4 (flushExpectedRevision + 1), NOT 5
+    flushTimers();
+    await new Promise((r) => setTimeout(r, 20));
+    const detected = conflicts.filter((c): c is CrossTabConflict => c !== null);
+    assert.equal(
+      detected.length,
+      1,
+      'real concurrent rev 5 from another tab must trigger conflict',
+    );
+    assert.equal(detected[0].reason, 'newer_revision');
+    assert.equal(detected[0].expectedRevision, 4);
+    assert.equal(detected[0].storedRevision, 5);
+  } finally {
+    runner.unmount();
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;
     } else {
