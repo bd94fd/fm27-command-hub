@@ -2456,6 +2456,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               );
 
               const isTouchDraggingThis = pointerDragPreview?.slotId === slot.slotId;
+              const isSwapActionTarget = Boolean(
+                swapMode && swapSourceSlotId && swapSourceSlotId !== slot.slotId,
+              );
+              const swapSourceLabel = isSwapActionTarget
+                ? (activeSlots.find((s) => s.slotId === swapSourceSlotId)?.label ??
+                  swapSourceSlotId)
+                : null;
+              const shortSurname = slot.player ? formatMobileSurname(slot.player.name) : null;
+              const swapFullNamePrefix =
+                slot.player && shortSurname !== slot.player.name ? `${slot.player.name}, ` : '';
 
               return (
                 <button
@@ -2463,11 +2473,6 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   type="button"
                   data-pitch-slot-id={slot.slotId}
                   draggable={effectiveLineupMode !== 'bteam'}
-                  aria-label={
-                    swapMode && swapSourceSlotId && swapSourceSlotId !== slot.slotId
-                      ? `Swap ${activeSlots.find((s) => s.slotId === swapSourceSlotId)?.label ?? swapSourceSlotId} with ${slot.label} (${slot.player?.name ?? 'Empty'})`
-                      : undefined
-                  }
                   title={
                     slot.player
                       ? `${slot.label}: ${slot.player.name} — ${rawNodeRole}`
@@ -2554,7 +2559,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     title={slot.player ? slot.player.name : 'Empty'}
                     className="text-2xs sm:text-micro font-semibold leading-tight truncate"
                   >
-                    {slot.player ? formatMobileSurname(slot.player.name) : 'Empty'}
+                    {shortSurname ?? 'Empty'}
                   </div>
                   <div className="sm:hidden flex justify-center">
                     <span
@@ -2572,6 +2577,11 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       ? formatCompactPitchRole(rawNodeRole)
                       : `${lensBadge.text} · ${formatCompactPitchRole(rawNodeRole)}`}
                   </div>
+                  {isSwapActionTarget && swapSourceLabel && (
+                    <span className="sr-only">
+                      {` — ${swapFullNamePrefix}Swap with ${swapSourceLabel}`}
+                    </span>
+                  )}
                 </button>
               );
             })}
