@@ -12,7 +12,7 @@ import {
   TacticalEffectivenessFactor,
 } from './dualPhaseRoleEngine';
 import { evaluatePlayerMetaScore, META_SCORE_PROVENANCE } from './metaScoreEngine';
-import { formatAge } from './squadViewHelpers';
+import { formatAge } from './displayValue';
 
 /**
  * Builds an AI-ready tactical & scouting summary block for Gemini prompts.

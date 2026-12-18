@@ -1,7 +1,6 @@
 import type { PlayerRecord } from '../../types/fm27';
 import type { ScatterBenchmarkMode, ScatterMetricId } from '../../utils/mobileChartHelpers';
 import type { PositionGroupFilter } from '../../utils/positionGroup';
-import { SQUAD_STATS_SORT_KEYS } from '../../utils/squadSortCatalog';
 
 export interface ScatterExplorerState {
   xAxisId: ScatterMetricId;
@@ -72,5 +71,3 @@ export const GK_COMPARE_ROWS: Array<{
   { label: 'Decisions', key: 'decisions' },
   { label: 'Concentration', key: 'concentration' },
 ];
-
-export const STATS_SORT_KEYS = SQUAD_STATS_SORT_KEYS;
