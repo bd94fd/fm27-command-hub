@@ -94,6 +94,7 @@ interface PlayerDetailModalProps {
   shortlists: ShortlistRecord[];
   shortlistUpgrades?: ShortlistTargetAdvice[];
   onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
   isManagedClubPlayer?: boolean;
   isTracked?: boolean;
   onClose: () => void;
@@ -134,6 +135,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
   shortlists,
   shortlistUpgrades = [],
   onOpenShortlistTarget,
+  onFindSimilar,
   isManagedClubPlayer = false,
   isTracked = false,
   onClose,
@@ -702,6 +704,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
               exportFeedback={exportFeedback}
               shortlistFeedback={shortlistFeedback}
               onExportPng={handleExportPlayerCardPng}
+              onFindSimilar={onFindSimilar}
               onToggleTrack={onToggleTrack}
               onAddRecruitment={onAddRecruitment}
               onShortlistAdd={handleShortlistAdd}
@@ -800,6 +803,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           exportFeedback={exportFeedback}
           shortlistFeedback={shortlistFeedback}
           onExportPng={handleExportPlayerCardPng}
+          onFindSimilar={onFindSimilar}
           onToggleTrack={onToggleTrack}
           onAddRecruitment={onAddRecruitment}
           onShortlistAdd={handleShortlistAdd}

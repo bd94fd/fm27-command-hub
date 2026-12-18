@@ -435,7 +435,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch)\.ts$/.test(
+                    /[\\/]src[\\/]utils[\\/](?:shortlistAdviceEngine|shortlistAgentQuotes|loanWatch|playerSimilarityEngine)\.ts$/.test(
                       moduleId,
                     )
                   ) {
@@ -549,7 +549,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets|fmfShortlistExporter)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:recruitment[\\/](?:ShortlistView|ShortlistFilterDrawer|ShortlistSwitcherStrip|SquadAdviceView|AgentQuoteEditorModal|FindSimilarReplacementsDrawer|ReplacementCompareOverlay)\.tsx|recruitment[\\/]recruitmentBadges\.ts|ScoutTargetDetailModal\.tsx)|utils[\\/](?:shortlistFilterEngine|shortlistFilterPresets|fmfShortlistExporter)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
