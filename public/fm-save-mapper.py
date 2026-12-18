@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=76"
+MAPPER_CACHE_BUSTER = "?v=77"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -1023,6 +1023,10 @@ def _to_json_safe(obj: Any, depth: int = 0) -> Any:
 def _months_until(target_date: Any, game_date: Any) -> int:
     if target_date is None:
         return 0
+    if hasattr(target_date, "date") and callable(target_date.date):
+        target_date = target_date.date()
+    if hasattr(game_date, "date") and callable(game_date.date):
+        game_date = game_date.date()
     if isinstance(target_date, date) and isinstance(game_date, date):
         diff_days = (target_date - game_date).days
         if diff_days < 0:
@@ -4206,6 +4210,15 @@ def _extract_expiring_market_scan(
         for p in (_STATE.get("players_out") or [])
         if isinstance(p, dict) and p.get("uid") is not None
     }
+    for lo in _STATE.get("loans_out") or ():
+        if isinstance(lo, dict) and lo.get("uid") is not None:
+            lo_uid = _int(lo.get("uid"), None)
+            if lo_uid is not None:
+                squad_uids.add(lo_uid)
+    for lo_uid_raw in _STATE.get("loans_out_uids") or ():
+        lo_uid = _int(lo_uid_raw, None)
+        if lo_uid is not None:
+            squad_uids.add(lo_uid)
     excluded_shortlist = set(existing_shortlist_uids or ())
     club_wage_cap_pw = _estimate_club_wage_cap_pw()
 
@@ -4261,6 +4274,15 @@ def _extract_expiring_market_scan(
                 break
             p_cuid = getattr(raw_p, "club_uid", None)
             if club_uid is not None and p_cuid == club_uid:
+                continue
+            p_loan_parent = _int(getattr(raw_p, "loan_parent_club_uid", None), None)
+            p_contract = getattr(raw_p, "contract", None)
+            c_loan_parent = (
+                _int(getattr(p_contract, "loan_parent_club_uid", None), None)
+                if p_contract is not None
+                else None
+            )
+            if club_uid is not None and (p_loan_parent == club_uid or c_loan_parent == club_uid):
                 continue
             p_tid = getattr(raw_p, "team_id", None)
             if p_tid is not None and p_tid in club_team_ids:
