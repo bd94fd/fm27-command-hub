@@ -388,6 +388,8 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         selectedSavedTacticIndex,
         applyToAnalystOnly,
         fallbackReason,
+        attachedImageCount: imagesToSend.length,
+        priorTurnsForHistory,
       });
       const offlineTurn: ChatTurnPayload = {
         id: `assistant-offline-${Date.now()}`,
@@ -587,6 +589,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             formatAnalystFallbackNotice(failure, {
               hasLoadedSave,
               stage: 'offline_fallback',
+              attachedImageCount: imagesToSend.length,
             }),
           );
           await appendOfflineBriefing(formatOfflineFallbackReason(failure));
@@ -654,6 +657,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
                 hasLoadedSave,
                 stage: 'offline_fallback',
                 primaryModeLabel,
+                attachedImageCount: imagesToSend.length,
               }),
             );
             await appendOfflineBriefing(formatOfflineFallbackReason(failure));
@@ -808,6 +812,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           formatAnalystFallbackNotice(err, {
             hasLoadedSave: effectivePlayers.length > 0,
             stage: 'offline_fallback',
+            attachedImageCount: imagesToSend.length,
           }),
         );
         await appendOfflineBriefing(formatOfflineFallbackReason(err));
