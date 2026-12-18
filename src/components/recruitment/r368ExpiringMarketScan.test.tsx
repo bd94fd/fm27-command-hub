@@ -296,6 +296,7 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
       shortlistOrigin: 'in_game_shortlist',
     });
     const { squad, shortlistAudit: audit } = buildTestAudit([inGameTarget]);
+    let requestedImport = 0;
 
     render(
       <CurrencyProvider currencySymbol="£">
@@ -307,6 +308,9 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
             players={squad}
             clubName="Brighton"
             fastSync={true}
+            onRequestImport={() => {
+              requestedImport += 1;
+            }}
             handleAskAnalystCompareShortlist={() => {}}
             handleOpenTargetCard={() => {}}
             setCompareTarget={() => {}}
@@ -322,5 +326,62 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
     assert.ok(screen.getByText('Fast Sync Active'));
     assert.ok(screen.getByText('Market Scan Requires Full Sync'));
     assert.ok(screen.getByText(/Re-import your \.fm save with Full Sync enabled/i));
+    // R455 plain Football Manager copy: no technical scanner/memory jargon
+    assert.equal(screen.queryByText(/Bounded whole-save scan/i), null);
+    assert.equal(screen.queryByText(/protect mobile RAM/i), null);
+    assert.equal(screen.queryByText(/run a bounded scan/i), null);
+
+    // Inline recovery buttons in Fast Sync empty state
+    fireEvent.click(screen.getByRole('button', { name: /Import Save with Full Sync/i }));
+    assert.equal(requestedImport, 1);
+    fireEvent.click(screen.getByRole('button', { name: /View In-Game Shortlist \(1\)/i }));
+    assert.ok(screen.getByText('In-Game Prospect'));
+  });
+
+  test('R455: Full Sync empty Expiring Market uses plain Football Manager copy and renders inline recovery buttons', () => {
+    const inGameTarget = makeTarget({
+      uid: 100,
+      name: 'In-Game Prospect',
+      shortlistOrigin: 'in_game_shortlist',
+    });
+    const { squad, shortlistAudit: audit } = buildTestAudit([inGameTarget]);
+    let requestedImport = 0;
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <CompareTrayProvider>
+          <ShortlistView
+            shortlistAudit={audit}
+            trackedTargets={[]}
+            shortlists={[]}
+            players={squad}
+            clubName="Brighton"
+            fastSync={false}
+            onRequestImport={() => {
+              requestedImport += 1;
+            }}
+            onImportScoutingTargets={() => true}
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </CompareTrayProvider>
+      </CurrencyProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expiring (0)' }));
+    assert.ok(screen.getByText(/Scanned from your \.fm save/i));
+    assert.equal(screen.queryByText(/Bounded whole-save scan/i), null);
+    assert.equal(screen.queryByText(/run a bounded scan/i), null);
+
+    // Inline recovery actions: import .fm save, import scouting view, and switch back to In-Game Shortlist
+    fireEvent.click(screen.getByRole('button', { name: /Import \.fm Save/i }));
+    assert.equal(requestedImport, 1);
+    assert.ok(screen.getAllByRole('button', { name: /Import Scouting View/i }).length >= 2);
+    fireEvent.click(screen.getByRole('button', { name: /View In-Game Shortlist \(1\)/i }));
+    assert.ok(screen.getByText('In-Game Prospect'));
   });
 });

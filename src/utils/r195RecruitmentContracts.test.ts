@@ -18,6 +18,10 @@ import {
   validateAgentQuoteDraft,
 } from './shortlistAgentQuotes';
 import { buildTransferDecisionsSummary } from './transferDecisionsQueues';
+import {
+  buildShortlistActiveFilterBadges,
+  EMPTY_SHORTLIST_NUMERIC_RANGES,
+} from './shortlistFilterEngine';
 import { AgentQuoteEditorModal } from '../components/recruitment/AgentQuoteEditorModal';
 import { FilteredEmptyState } from '../components/recruitment/FilteredEmptyState';
 import { ShortlistView } from '../components/recruitment/ShortlistView';
@@ -653,4 +657,77 @@ test('R323: SquadAdviceView stacks mobile card headers, keeps position/age/stars
   );
   assert.match(html, /In-Game: Surplus/);
   assert.match(html, /App Advice: Sell/);
+});
+
+test('R455: FilteredEmptyState renders removable min-h-[44px] badge buttons with aria-label and preserves static badges', () => {
+  const html = renderToStaticMarkup(
+    React.createElement(FilteredEmptyState, {
+      title: 'No matching targets',
+      activeFilters: [
+        { label: 'Height Range', tone: 'sky', onRemove: () => {} },
+        { label: 'Static Badge', tone: 'slate' },
+      ],
+      onReset: () => {},
+    }),
+  );
+
+  assert.match(html, /<button[^>]*aria-label="Remove Height Range filter"[^>]*min-h-\[44px\]/);
+  assert.match(html, />Height Range<\/span>/);
+  assert.match(html, /<span[^>]*>Static Badge<\/span>/);
+  assert.doesNotMatch(html, /Remove Static Badge filter/);
+});
+
+test('R455: buildShortlistActiveFilterBadges emits relax actions for all active filters including PR #546 filters', () => {
+  const badges = buildShortlistActiveFilterBadges({
+    tierFilter: 'LOAN',
+    tierLabels: { LOAN: 'Loans' },
+    posFilter: 'CB',
+    search: 'Silva',
+    advancedFilters: {
+      ranges: {
+        ...EMPTY_SHORTLIST_NUMERIC_RANGES,
+        age: { min: 18, max: 23 },
+        heightCm: { min: 185, max: null },
+        releaseClause: { min: null, max: 2_000_000 },
+      },
+      preferredFoot: 'Left',
+      nationality: 'Brazil',
+      hasReleaseClause: true,
+      ipRole: 'Ball-Playing Defender',
+      oopRole: 'Stopper',
+      roleMatchMode: 'fit',
+      roleFitMinPct: 75,
+      attributeRules: [{ id: 'rule-pace', key: 'attr_pace', min: 14, max: null }],
+    },
+  });
+
+  const byLabel = new Map(badges.map((b) => [b.label, b]));
+  assert.equal(byLabel.get('Loans')?.relaxAction.kind, 'clear_tier');
+  assert.equal(byLabel.get('CB')?.relaxAction.kind, 'clear_pos');
+  assert.deepEqual(byLabel.get('Age Range')?.relaxAction, {
+    kind: 'clear_range',
+    field: 'age',
+    label: 'Clear Age Range',
+  });
+  assert.deepEqual(byLabel.get('Height Range')?.relaxAction, {
+    kind: 'clear_range',
+    field: 'heightCm',
+    label: 'Clear Height Range',
+  });
+  assert.deepEqual(byLabel.get('Release Clause')?.relaxAction, {
+    kind: 'clear_range',
+    field: 'releaseClause',
+    label: 'Clear Release Clause',
+  });
+  assert.equal(byLabel.get('Foot: Left')?.relaxAction.kind, 'clear_preferred_foot');
+  assert.equal(byLabel.get('Nation: Brazil')?.relaxAction.kind, 'clear_nationality');
+  assert.equal(byLabel.get('Has Release Clause')?.relaxAction.kind, 'clear_has_release_clause');
+  assert.equal(byLabel.get('IP: Ball-Playing Defender')?.relaxAction.kind, 'clear_ip_role');
+  assert.equal(byLabel.get('OOP: Stopper')?.relaxAction.kind, 'clear_oop_role');
+  assert.deepEqual(byLabel.get('Pace ≥14')?.relaxAction, {
+    kind: 'clear_attribute_rule',
+    ruleId: 'rule-pace',
+    label: 'Clear Pace',
+  });
+  assert.equal(byLabel.get('Search: "Silva"')?.relaxAction.kind, 'clear_search');
 });

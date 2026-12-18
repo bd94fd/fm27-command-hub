@@ -483,4 +483,112 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       unsubscribe();
     }
   });
+
+  test('R455: zero-result empty states render removable badges for all five PR #546 filters and remove only the clicked filter', () => {
+    const fx = buildFixtures();
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={fx.audit}
+          trackedTargets={[]}
+          shortlists={[fx.customShortlist]}
+          players={[fx.squadPlayer]}
+          clubName="KVV Zelzate"
+          initialFiltersOpen={true}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Apply all five PR #546 filters so zero targets match
+    fireEvent.change(screen.getByLabelText('Minimum Height in centimetres'), {
+      target: { value: '205' },
+    });
+    fireEvent.change(screen.getByLabelText('Maximum Minimum Release Clause'), {
+      target: { value: '50000' },
+    });
+    fireEvent.change(screen.getByLabelText('Preferred Foot'), {
+      target: { value: 'Left' },
+    });
+    fireEvent.change(screen.getByLabelText('Nationality filter'), {
+      target: { value: 'Brazil' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Has Release Clause/i }));
+
+    assert.ok(screen.getByText('No shortlisted players match your active filters'));
+    const heightBadge = screen.getByRole('button', { name: 'Remove Height Range filter' });
+    const clauseRangeBadge = screen.getByRole('button', { name: 'Remove Release Clause filter' });
+    const footBadge = screen.getByRole('button', { name: 'Remove Foot: Left filter' });
+    const nationBadge = screen.getByRole('button', { name: 'Remove Nation: Brazil filter' });
+    const hasClauseBadge = screen.getByRole('button', { name: 'Remove Has Release Clause filter' });
+    assert.ok(heightBadge);
+    assert.ok(clauseRangeBadge);
+    assert.ok(footBadge);
+    assert.ok(nationBadge);
+    assert.ok(hasClauseBadge);
+
+    // Clicking one badge clears only that filter while keeping the other four active
+    fireEvent.click(footBadge);
+    assert.equal(screen.queryByRole('button', { name: 'Remove Foot: Left filter' }), null);
+    assert.ok(screen.getByRole('button', { name: 'Remove Height Range filter' }));
+    assert.ok(screen.getByRole('button', { name: 'Remove Release Clause filter' }));
+    assert.ok(screen.getByRole('button', { name: 'Remove Nation: Brazil filter' }));
+    assert.ok(screen.getByRole('button', { name: 'Remove Has Release Clause filter' }));
+
+    // Custom shortlist empty state also renders individual removable badges for active drawer filters
+    fireEvent.click(screen.getByRole('button', { name: /Summer Priority/i }));
+    assert.ok(screen.getByText(/No players in "Summer Priority" match your active filters/));
+    assert.ok(screen.getByRole('button', { name: 'Remove Height Range filter' }));
+    assert.ok(screen.getByRole('button', { name: 'Remove Nation: Brazil filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Nation: Brazil filter' }));
+    assert.equal(screen.queryByRole('button', { name: 'Remove Nation: Brazil filter' }), null);
+    assert.ok(screen.getByRole('button', { name: 'Remove Height Range filter' }));
+  });
+
+  test('R455: empty In-Game Shortlist renders inline recovery buttons for switching to Expiring Market, importing scouting views, and opening save import', () => {
+    const marketTarget = makeTarget({
+      uid: 4901,
+      name: 'Expiring Winger',
+      primaryPosition: 'AM (R)',
+      shortlistOrigin: 'save_market_scan',
+      contractExpiryMonths: 5,
+    });
+    const audit = makeAudit([makeAdvice(marketTarget)]);
+    let importRequests = 0;
+
+    render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={audit}
+          trackedTargets={[]}
+          clubName="KVV Zelzate"
+          onRequestImport={() => {
+            importRequests += 1;
+          }}
+          onImportScoutingTargets={() => true}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    assert.ok(screen.getByText('No In-Game Shortlist Players Found in This Save'));
+    fireEvent.click(screen.getByRole('button', { name: /Import \.fm Save/i }));
+    assert.equal(importRequests, 1);
+    assert.ok(screen.getAllByRole('button', { name: /Import Scouting View/i }).length >= 2);
+
+    // Inline button switches directly into Expiring Market
+    fireEvent.click(screen.getByRole('button', { name: /Browse Expiring Market \(1\)/i }));
+    assert.ok(screen.getByText('Expiring Winger'));
+  });
 });

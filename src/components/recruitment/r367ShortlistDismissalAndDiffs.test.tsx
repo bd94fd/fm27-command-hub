@@ -463,4 +463,65 @@ describe('R367: shortlist dismissal schema, default exclusion, quick actions, an
     assert.ok(screen.getByText('Expiring ≤12m'));
     assert.ok(screen.getByText('Moved → KV Mechelen'));
   });
+
+  test('R455: chip counts and Budget-Ready Moves header exclude dismissed/unavailable targets until Show Hidden is toggled, and Pinned stays scoped to active list', () => {
+    const activeTarget = makeTarget({ uid: 601, name: 'Visible Starter' });
+    const dismissedTarget = makeTarget({ uid: 602, name: 'Dismissed Starter' });
+    const marketPinnedOnly = makeTarget({
+      uid: 603,
+      name: 'Market Pinned Target',
+      shortlistOrigin: 'save_market_scan',
+      contractExpiryMonths: 4,
+    });
+
+    const quotes: ShortlistAgentQuoteMap = {
+      '602': {
+        targetUid: 602,
+        interest: 'unsure',
+        dealType: 'permanent',
+        quotedWagePw: null,
+        quotedFee: null,
+        updatedAt: '2026-12-01',
+        dismissReason: 'too_expensive',
+        dismissedAt: '2026-12-01',
+      },
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <ShortlistView
+          shortlistAudit={makeAudit([
+            makeAdvice(activeTarget),
+            makeAdvice(dismissedTarget),
+            makeAdvice(marketPinnedOnly),
+          ])}
+          trackedTargets={[activeTarget, dismissedTarget, marketPinnedOnly]}
+          clubName="KVV Zelzate"
+          agentQuotes={quotes}
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Only 1 visible In-Game target; dismissedTarget is hidden and marketPinnedOnly is in Expiring Market
+    assert.ok(screen.getByRole('button', { name: 'All (1)' }));
+    assert.ok(screen.getByRole('button', { name: 'Upgrades for XI (1)' }));
+    assert.ok(screen.getByRole('button', { name: 'Budget-Ready (1)' }));
+    assert.ok(screen.getByRole('button', { name: '★ Pinned (1)' }));
+    assert.ok(screen.getByText('1 Budget-Ready Moves'));
+
+    // Toggling Show Hidden restores dismissedTarget across all chips and header badge,
+    // while marketPinnedOnly still does not inflate In-Game Pinned count
+    fireEvent.click(screen.getByRole('button', { name: /Show Hidden \(1\)/i }));
+    assert.ok(screen.getByRole('button', { name: 'All (2)' }));
+    assert.ok(screen.getByRole('button', { name: 'Upgrades for XI (2)' }));
+    assert.ok(screen.getByRole('button', { name: 'Budget-Ready (2)' }));
+    assert.ok(screen.getByRole('button', { name: '★ Pinned (2)' }));
+    assert.ok(screen.getByText('2 Budget-Ready Moves'));
+  });
 });

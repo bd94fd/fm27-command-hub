@@ -32,6 +32,10 @@ import { MentoringOptimizerCard } from '../components/MentoringOptimizerCard';
 import { SquadAnalyticsTable } from '../components/SquadAnalyticsTable';
 import { AutoSyncWorkspace } from '../components/AutoSyncWorkspace';
 import { LastMatchTacticBlueprintCard } from '../components/LastMatchTacticBlueprintCard';
+import { ShortlistView } from '../components/recruitment/ShortlistView';
+import { EngineTab } from '../components/player-detail/EngineTab';
+import { analyzePlayerCard } from './playerCardAnalysis';
+import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import { PLAN_STORAGE_KEY, loadPlanMoves, savePlanMoves } from '../services/transferPlan';
 import {
   CONTRACT_PLAN_STORAGE_KEY,
@@ -53,6 +57,7 @@ import {
 } from '../services/chatStorage';
 import {
   FM27_PROGRESSION_ARCHIVE_KEY,
+  buildProgressionSnapshot,
   clearProgressionArchive,
   loadProgressionArchive,
   saveProgressionArchive,
@@ -1382,5 +1387,273 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       false,
       'handleExitDemoMode must not delegate to handleExitDemoForRealImport',
     );
+  });
+
+  test('R455: ShortlistView isolates watchlist progression archive reads in Demo Mode', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+
+    const squad = [makePlayerRecord({ id: 'p-1', uid: 1, name: 'Squad Anchor', age: 25 })];
+    const baseTarget = {
+      ...makeTarget(701, 'Isolated Watchlist Target'),
+      currentClub: 'Westerlo',
+      transferValue: 600_000,
+      contractExpiryMonths: 14,
+    };
+    const latestTarget = {
+      ...makeTarget(701, 'Isolated Watchlist Target'),
+      currentClub: 'KV Mechelen',
+      transferValue: 400_000,
+      contractExpiryMonths: 10,
+    };
+
+    const snap1 = buildProgressionSnapshot(
+      '2026-09-01',
+      'FC Northbridge',
+      squad,
+      '2026-09-01T00:00:00Z',
+      [baseTarget],
+    );
+    const snap2 = buildProgressionSnapshot(
+      '2026-12-01',
+      'FC Northbridge',
+      squad,
+      '2026-12-01T00:00:00Z',
+      [latestTarget],
+    );
+    saveProgressionArchive([snap1, snap2], realStorage);
+
+    const adviceItem = {
+      target: latestTarget,
+      syntheticPlayer: makePlayerRecord({
+        id: '701',
+        uid: 701,
+        name: latestTarget.name,
+        age: latestTarget.age ?? 22,
+      }),
+      bucketCode: 'ST',
+      exactSlot: 'STC',
+      tier: 'direct_xi_upgrade',
+      tierLabel: 'Direct XI Upgrade',
+      badgeTone: 'emerald',
+      priorityScore: 86,
+      isActionable: true,
+      bestIpRole: 'Channel Forward',
+      bestOopRole: 'Pressing Forward',
+      ipRoleFitPct: 82,
+      oopRoleFitPct: 79,
+      dnaFitPct: 80,
+      archetypeName: 'Striker',
+      archetypeScore: 80,
+      targetIncumbent: null,
+      incumbentRoleLabel: 'Starter',
+      comparison: null,
+      footballDelta: 3,
+      budget: {
+        passesBudgetGate: true,
+        dealRoute: 'cash_fee',
+        estimatedFee: 400_000,
+        feeLabel: '£400K',
+        expectedWagePw: 5000,
+        netWeeklyWageDelta: 0,
+        budgetSummary: 'Within budget',
+        whenViableNote: null,
+      },
+      character: {
+        modifier: 2,
+        personalityLabel: 'Professional',
+        positiveSignals: ['Professional'],
+        riskSignals: [],
+        traitNotes: [],
+        hasSeriousRedFlag: false,
+      },
+      matchedNeed: null,
+      headline: 'Immediate upgrade',
+      howFitsNow: 'Fits immediately',
+      howFitsFuture: 'Prime years',
+      whyUpgradeOrHold: 'Strong profile',
+      dealStructureAdvice: 'Cash fee',
+    } as unknown as ShortlistTargetAdvice;
+
+    const audit: ShortlistAuditSummary = {
+      items: [adviceItem],
+      byBucketCode: {
+        GK: [],
+        RB: [],
+        CB: [],
+        LB: [],
+        DM: [],
+        CM: [],
+        AM: [],
+        W: [],
+        ST: [adviceItem],
+      },
+      bySquadPlayerId: {},
+      directUpgrades: [adviceItem],
+      gapFillersNow: [],
+      cheaperBackups: [],
+      futureSuccessors: [],
+      budgetBlocked: [],
+      belowLevel: [],
+      actionableCount: 1,
+      loanViableTargets: [],
+    };
+
+    const demoStorage = createMemoryStorage();
+    const view = render(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={true}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={1}
+          storage={demoStorage}
+        >
+          <ShortlistView
+            shortlistAudit={audit}
+            trackedTargets={[]}
+            clubName="FC Northbridge"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    // Demo Mode uses empty demoStorage, so real browser archive diff badges must not leak
+    assert.equal(view.queryByText(/Price -£200K/), null);
+    assert.equal(view.queryByText('Moved → KV Mechelen'), null);
+
+    // Exiting Demo Mode switches back to realStorage and renders the real diff badges
+    view.rerender(
+      <CurrencyProvider currencySymbol="£">
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="club:fc-northbridge"
+          sessionResetNonce={2}
+          storage={realStorage}
+        >
+          <ShortlistView
+            shortlistAudit={audit}
+            trackedTargets={[]}
+            clubName="FC Northbridge"
+            handleAskAnalystCompareShortlist={() => {}}
+            handleOpenTargetCard={() => {}}
+            setCompareTarget={() => {}}
+            handleToggleTrack={() => {}}
+            handleToggleCompareTray={() => {}}
+            compareTrayTargets={[]}
+          />
+        </WorkspaceSessionProvider>
+      </CurrencyProvider>,
+    );
+
+    assert.ok(view.getByText(/Price -£200K/));
+    assert.ok(view.getByText('Moved → KV Mechelen'));
+  });
+
+  test('R455: EngineTab isolates player progression archive reads in Demo Mode', () => {
+    const realStorage = resolveBrowserStorage();
+    assert.ok(realStorage);
+
+    const player = makePlayerRecord({
+      id: 'p-808',
+      uid: 808,
+      name: 'Engine Midfielder',
+      age: 22,
+      attributes: { passing: 16, determination: 15, pace: 14, stamina: 15 },
+    });
+
+    saveProgressionArchive(
+      [
+        {
+          saveDate: '01/09/2026',
+          clubName: 'Real FC',
+          capturedAt: '2026-09-01T12:00:00.000Z',
+          players: {
+            '808': {
+              uid: 808,
+              name: 'Engine Midfielder',
+              position: 'MC',
+              age: 22,
+              attributes: { passing: 14, determination: 14, pace: 13, stamina: 14 },
+            },
+          },
+        },
+        {
+          saveDate: '01/12/2026',
+          clubName: 'Real FC',
+          capturedAt: '2026-12-01T12:00:00.000Z',
+          players: {
+            '808': {
+              uid: 808,
+              name: 'Engine Midfielder',
+              position: 'MC',
+              age: 22,
+              attributes: { passing: 16, determination: 15, pace: 14, stamina: 15 },
+            },
+          },
+        },
+      ],
+      realStorage,
+    );
+
+    const analysis = analyzePlayerCard(player, [player]);
+    const demoStorage = createMemoryStorage();
+
+    const view = render(
+      <WorkspaceSessionProvider
+        isDemoMode={true}
+        clubKey="club:fc-northbridge"
+        sessionResetNonce={1}
+        storage={demoStorage}
+      >
+        <EngineTab
+          player={player}
+          analysis={analysis}
+          squadPlayers={[player]}
+          effectiveIpRole="Central Midfielder"
+          effectiveOopRole="Central Midfielder"
+          highlightedPrimaryKeys={new Set(['passing'])}
+          compareCandidates={[]}
+          comparePlayerId="__NONE__"
+          onComparePlayerChange={() => {}}
+          resolvedComparePlayer={null}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    // Demo Mode uses empty demoStorage, so real progression snapshots must not render
+    assert.equal(view.queryByText('01/09/2026'), null);
+    assert.equal(view.queryByText('01/12/2026'), null);
+
+    // Exiting Demo Mode reads realStorage and displays the progression sparkline dates
+    view.rerender(
+      <WorkspaceSessionProvider
+        isDemoMode={false}
+        clubKey="club:real-fc"
+        sessionResetNonce={2}
+        storage={realStorage}
+      >
+        <EngineTab
+          player={player}
+          analysis={analysis}
+          squadPlayers={[player]}
+          effectiveIpRole="Central Midfielder"
+          effectiveOopRole="Central Midfielder"
+          highlightedPrimaryKeys={new Set(['passing'])}
+          compareCandidates={[]}
+          comparePlayerId="__NONE__"
+          onComparePlayerChange={() => {}}
+          resolvedComparePlayer={null}
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    assert.ok(view.getAllByText(/01\/09\/2026/).length > 0);
+    assert.ok(view.getAllByText(/01\/12\/2026/).length > 0);
   });
 });
