@@ -5,6 +5,7 @@ import path from 'node:path';
 import { FORMATION_PRESETS, solveBestXi, type SolvedSlot } from './bestXiSolver.ts';
 import {
   analyzeRestDefenseMatrix,
+  buildRestDefensePolygonPoints,
   classifySlotRestDefenseCategory,
   getRestDefenseRoleExplanation,
 } from './restDefenseEngine.ts';
@@ -322,6 +323,42 @@ test('getRestDefenseRoleExplanation falls back to the category when the label is
   assert.match(
     getRestDefenseRoleExplanation('Unlisted', 'GOALKEEPER'),
     /Protects the space behind/,
+  );
+});
+
+test('R457: buildRestDefensePolygonPoints handles <3 anchors, sorts clockwise around centroid, and preserves vertical phase shifts', () => {
+  // Fewer than 3 anchors returns shallow copies without throwing
+  const empty = buildRestDefensePolygonPoints([]);
+  assert.deepEqual(empty, []);
+
+  const twoPoints = [
+    { x: 35, y: 72 },
+    { x: 65, y: 72 },
+  ];
+  const twoResult = buildRestDefensePolygonPoints(twoPoints);
+  assert.deepEqual(twoResult, twoPoints);
+  assert.notEqual(twoResult, twoPoints);
+
+  // Unordered 4-point diamond around centroid (50, 60) sorts clockwise by atan2
+  const unordered = [
+    { x: 50, y: 70 }, // bottom (+90 deg)
+    { x: 30, y: 60 }, // left (180 deg)
+    { x: 70, y: 60 }, // right (0 deg)
+    { x: 50, y: 50 }, // top (-90 deg)
+  ];
+  const sorted = buildRestDefensePolygonPoints(unordered);
+  assert.deepEqual(sorted, [
+    { x: 50, y: 50 },
+    { x: 70, y: 60 },
+    { x: 50, y: 70 },
+    { x: 30, y: 60 },
+  ]);
+
+  // Applying a vertical phase shift preserves vertex ordering and shifts every y by the same delta
+  const shifted = buildRestDefensePolygonPoints(unordered.map((pt) => ({ x: pt.x, y: pt.y - 12 })));
+  assert.deepEqual(
+    shifted,
+    sorted.map((pt) => ({ x: pt.x, y: pt.y - 12 })),
   );
 });
 

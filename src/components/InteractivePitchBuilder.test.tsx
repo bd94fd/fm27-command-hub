@@ -418,4 +418,62 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       resetUsageSignalStateForTests();
     }
   });
+
+  test('R457: rest-defense base polygon vertices track displayed BASE_ANCHOR tile coordinates across Build-Up, Midfield, and Final Third', () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    // Switch pitch lens to Rest Def
+    fireEvent.click(screen.getByRole('radio', { name: 'Rest Def' }));
+
+    const readPolygonVertices = (): string[] => {
+      const polygon = harness.document.querySelector('[data-testid="rest-defense-base-polygon"]');
+      assert.ok(polygon, 'Expected rest-defense-base-polygon SVG element');
+      const rawPoints = polygon.getAttribute('points') ?? '';
+      return rawPoints
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((pair) => {
+          const [x, y] = pair.split(',').map(Number);
+          return `${x.toFixed(2)},${y.toFixed(2)}`;
+        })
+        .sort();
+    };
+
+    const readBaseAnchorTileCoords = (): string[] => {
+      const buttons = Array.from(
+        harness.document.querySelectorAll('button[draggable]'),
+      ) as HTMLButtonElement[];
+      // In Rest-Defense mode, BASE_ANCHOR tiles carry the emerald anchor ring
+      const anchorTiles = buttons.filter((btn) => btn.className.includes('ring-emerald-400/80'));
+      assert.ok(
+        anchorTiles.length >= 3,
+        `Expected >= 3 BASE_ANCHOR tiles, got ${anchorTiles.length}`,
+      );
+      return anchorTiles
+        .map((btn) => {
+          const x = parseFloat(btn.style.left);
+          const y = parseFloat(btn.style.top);
+          return `${x.toFixed(2)},${y.toFixed(2)}`;
+        })
+        .sort();
+    };
+
+    const pointsByStage = new Map<string, string>();
+    for (const stageLabel of ['Build-Up', 'Midfield', 'Final Third'] as const) {
+      fireEvent.click(screen.getByRole('button', { name: stageLabel }));
+      const polygonVertices = readPolygonVertices();
+      const tileCoords = readBaseAnchorTileCoords();
+      assert.deepEqual(
+        polygonVertices,
+        tileCoords,
+        `Polygon vertices must match displayed BASE_ANCHOR tile coordinates in ${stageLabel}`,
+      );
+      pointsByStage.set(stageLabel, polygonVertices.join(' '));
+    }
+
+    assert.notEqual(pointsByStage.get('Build-Up'), pointsByStage.get('Midfield'));
+    assert.notEqual(pointsByStage.get('Midfield'), pointsByStage.get('Final Third'));
+    assert.notEqual(pointsByStage.get('Build-Up'), pointsByStage.get('Final Third'));
+  });
 });
