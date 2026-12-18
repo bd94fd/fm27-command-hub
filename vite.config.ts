@@ -58,6 +58,115 @@ export default defineConfig(({ command, mode }) => {
           }
         },
       },
+      // Compact emitted dist/*.py files via AST docstring + type-annotation stripping and
+      // 4-to-1 indent collapse with strict AST equivalence verification, leaving public/*.py untouched.
+      // Runs before VitePWA so Workbox precache revision hashes match compacted dist/ bytes (R484).
+      {
+        name: 'compact-dist-python',
+        apply: 'build',
+        closeBundle: {
+          sequential: true,
+          order: 'pre',
+          handler(error?: Error): void {
+            if (error) {
+              return;
+            }
+            const distDir = path.resolve(import.meta.dirname, 'dist');
+            const targets = ['fm-save-mapper.py', 'fm_fmsave_adapter.py', 'fm_layout_patcher.py']
+              .map((name) => path.join(distDir, name))
+              .filter((filePath) => fs.existsSync(filePath));
+            if (targets.length === 0) {
+              return;
+            }
+            const pyScript = `
+import ast, pathlib, re, sys
+if sys.version_info < (3, 9):
+    sys.exit(0)
+class CompactPy(ast.NodeTransformer):
+    def _strip_doc(self, node):
+        body = getattr(node, "body", None)
+        if body and len(body) > 1:
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                node.body = body[1:]
+    def visit_Module(self, node):
+        self.generic_visit(node)
+        self._strip_doc(node)
+        return node
+    def visit_ClassDef(self, node):
+        self.generic_visit(node)
+        self._strip_doc(node)
+        return node
+    def visit_FunctionDef(self, node):
+        node.returns = None
+        for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+            a.annotation = None
+        if node.args.vararg:
+            node.args.vararg.annotation = None
+        if node.args.kwarg:
+            node.args.kwarg.annotation = None
+        self.generic_visit(node)
+        self._strip_doc(node)
+        return node
+    visit_AsyncFunctionDef = visit_FunctionDef
+    def visit_AnnAssign(self, node):
+        self.generic_visit(node)
+        if node.value is not None:
+            return ast.Assign(targets=[node.target], value=node.value)
+        return None
+for arg in sys.argv[1:]:
+    p = pathlib.Path(arg)
+    raw = p.read_text("utf-8")
+    tree = CompactPy().visit(ast.parse(raw))
+    ast.fix_missing_locations(tree)
+    unparsed = ast.unparse(tree)
+    compacted = re.sub(r"^(?:    )+", lambda m: " " * (len(m.group(0)) // 4), unparsed, flags=re.M) + "\\n"
+    assert ast.dump(ast.parse(compacted)) == ast.dump(tree), f"AST mismatch after compacting {arg}"
+    if len(compacted.encode("utf-8")) < len(raw.encode("utf-8")):
+        p.write_text(compacted, "utf-8")
+`;
+            try {
+              execFileSync('python3', ['-B', '-c', pyScript, ...targets], {
+                env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
+                stdio: 'pipe',
+              });
+            } catch (err: unknown) {
+              if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
+                return;
+              }
+              throw err;
+            }
+          },
+        },
+      },
+      // Minify emitted dist/fm-save-worker.js at build time while leaving public/fm-save-worker.js untouched.
+      // Runs before VitePWA so Workbox precache revision hashes match minified dist/ bytes (R484).
+      {
+        name: 'minify-dist-worker',
+        apply: 'build',
+        closeBundle: {
+          sequential: true,
+          order: 'pre',
+          handler(error?: Error): void {
+            if (error) {
+              return;
+            }
+            const workerPath = path.resolve(import.meta.dirname, 'dist', 'fm-save-worker.js');
+            if (!fs.existsSync(workerPath)) {
+              return;
+            }
+            const raw = fs.readFileSync(workerPath, 'utf8');
+            const { code } = transformSync(raw, {
+              minify: true,
+              loader: 'js',
+              target: 'es2022',
+            });
+            if (code.length < raw.length) {
+              fs.writeFileSync(workerPath, code, 'utf8');
+            }
+          },
+        },
+      },
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'script-defer',
@@ -68,26 +177,20 @@ export default defineConfig(({ command, mode }) => {
           // page stays uncontrolled until the next visit, so the decoder warmup that
           // runs on the welcome screen downloads Pyodide outside Cache Storage.
           clientsClaim: true,
-          globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
-          // Keep the worker + Python runtime scripts and any bytecode out of the
-          // precache: worker/Python files use a manual ?v= cache buster.
-          globIgnores: [
-            '**/fm-save-worker.js',
-            '**/fm-save-mapper.py',
-            '**/fm_fmsave_adapter.py',
-            '**/fm_layout_patcher.py',
-            '**/__pycache__/**',
-            '**/*.pyc',
-          ],
+          globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,py}'],
+          // Keep Python bytecode out of the precache while precaching the worker
+          // and Python decoder scripts for atomic offline PWA updates (R484).
+          globIgnores: ['**/__pycache__/**', '**/*.pyc'],
+          ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
               urlPattern: /\/fm-save-worker\.js(\?.*)?$/i,
-              handler: 'NetworkFirst',
+              handler: 'CacheFirst',
               options: {
                 cacheName: 'fm-runtime-assets',
-                networkTimeoutSeconds: 5,
+                cacheableResponse: { statuses: [200] },
                 expiration: {
                   maxEntries: 16,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
@@ -168,105 +271,6 @@ export default defineConfig(({ command, mode }) => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
-          }
-        },
-      },
-      // Compact emitted dist/*.py files via AST docstring + type-annotation stripping and
-      // 4-to-1 indent collapse with strict AST equivalence verification, leaving public/*.py untouched.
-      {
-        name: 'compact-dist-python',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
-          const targets = ['fm-save-mapper.py', 'fm_fmsave_adapter.py', 'fm_layout_patcher.py']
-            .map((name) => path.join(distDir, name))
-            .filter((filePath) => fs.existsSync(filePath));
-          if (targets.length === 0) {
-            return;
-          }
-          const pyScript = `
-import ast, pathlib, re, sys
-if sys.version_info < (3, 9):
-    sys.exit(0)
-class CompactPy(ast.NodeTransformer):
-    def _strip_doc(self, node):
-        body = getattr(node, "body", None)
-        if body and len(body) > 1:
-            first = body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
-                node.body = body[1:]
-    def visit_Module(self, node):
-        self.generic_visit(node)
-        self._strip_doc(node)
-        return node
-    def visit_ClassDef(self, node):
-        self.generic_visit(node)
-        self._strip_doc(node)
-        return node
-    def visit_FunctionDef(self, node):
-        node.returns = None
-        for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
-            a.annotation = None
-        if node.args.vararg:
-            node.args.vararg.annotation = None
-        if node.args.kwarg:
-            node.args.kwarg.annotation = None
-        self.generic_visit(node)
-        self._strip_doc(node)
-        return node
-    visit_AsyncFunctionDef = visit_FunctionDef
-    def visit_AnnAssign(self, node):
-        self.generic_visit(node)
-        if node.value is not None:
-            return ast.Assign(targets=[node.target], value=node.value)
-        return None
-for arg in sys.argv[1:]:
-    p = pathlib.Path(arg)
-    raw = p.read_text("utf-8")
-    tree = CompactPy().visit(ast.parse(raw))
-    ast.fix_missing_locations(tree)
-    unparsed = ast.unparse(tree)
-    compacted = re.sub(r"^(?:    )+", lambda m: " " * (len(m.group(0)) // 4), unparsed, flags=re.M) + "\\n"
-    assert ast.dump(ast.parse(compacted)) == ast.dump(tree), f"AST mismatch after compacting {arg}"
-    if len(compacted.encode("utf-8")) < len(raw.encode("utf-8")):
-        p.write_text(compacted, "utf-8")
-`;
-          try {
-            execFileSync('python3', ['-B', '-c', pyScript, ...targets], {
-              env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
-              stdio: 'pipe',
-            });
-          } catch (err: unknown) {
-            if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
-              return;
-            }
-            throw err;
-          }
-        },
-      },
-      // Minify emitted dist/fm-save-worker.js at build time while leaving public/fm-save-worker.js untouched.
-      {
-        name: 'minify-dist-worker',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const workerPath = path.resolve(import.meta.dirname, 'dist', 'fm-save-worker.js');
-          if (!fs.existsSync(workerPath)) {
-            return;
-          }
-          const raw = fs.readFileSync(workerPath, 'utf8');
-          const { code } = transformSync(raw, {
-            minify: true,
-            loader: 'js',
-            target: 'es2022',
-          });
-          if (code.length < raw.length) {
-            fs.writeFileSync(workerPath, code, 'utf8');
           }
         },
       },
