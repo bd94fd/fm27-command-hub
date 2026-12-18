@@ -39,6 +39,7 @@ import {
 } from '../utils/apiResponse';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import { MISSING_VALUE } from '../utils/displayValue';
+import { resolveCurrencySymbol } from '../utils/formatting';
 import { getActivePlaybookMeta as getActivePlaybook } from '../utils/personalPlaybookMeta';
 import type { CustomTacticPreset, PersistedCustomSlot } from '../services/fmStorage';
 import {
@@ -466,6 +467,13 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         is_journey_comparison: Boolean(isJourneyComparison),
       });
 
+      const resolvedCurrencySymbol = resolveCurrencySymbol(
+        effectiveBalance,
+        effectiveWageSpend,
+        latestHydratedSave?.balanceLabel,
+        latestHydratedSave?.wageComplianceLabel,
+      );
+
       const requestPayload = {
         message: finalPrompt,
         history: historyForApi,
@@ -476,6 +484,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         nextEventNumber: nextEventNum,
         currentSaveDate: effectiveSaveDate,
         clubName: effectiveClubName !== '--' ? effectiveClubName : undefined,
+        currencySymbol: resolvedCurrencySymbol,
       };
 
       const { validation: preFlightValidation } = runPreFlightAnalystValidation(

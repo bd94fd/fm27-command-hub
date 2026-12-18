@@ -1743,3 +1743,46 @@ test('R444: useAnalystDispatch awaits onApplyPlayerUpdates and reports only matc
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R445: useAnalystDispatch sends resolved currencySymbol in /api/fm27/tactical-chat POST payload for EUR, USD, and default GBP saves', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentPayloads: Array<Record<string, unknown>> = [];
+  try {
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      if (typeof init?.body === 'string') {
+        sentPayloads.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          analysisMarkdown: 'Grounded response.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    for (const [balance, wageSpend, expected] of [
+      ['-€631K', '€8.66K/wk', '€'],
+      ['$450K', '$12.5K/wk', '$'],
+      ['--', '--', '£'],
+    ] as const) {
+      const dispatch = useAnalystDispatch(
+        makeOptions([], {
+          balance,
+          wageSpend,
+        }),
+      );
+      const outcome = await dispatch({
+        promptText: 'Review our wage structure',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+      assert.equal(outcome.status, 'completed');
+      assert.equal(sentPayloads[sentPayloads.length - 1]?.currencySymbol, expected);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

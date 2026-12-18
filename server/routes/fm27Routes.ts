@@ -16,6 +16,7 @@ import {
   buildMatchDebriefSystemPrompt,
   buildTacticalChatSystemPrompt,
   normalizePersona,
+  sanitizeCurrencySymbol,
   validateReasoningMode,
 } from '../prompts.ts';
 import {
@@ -410,6 +411,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           clubName,
           activeBuild,
           fmsaveVersion,
+          currencySymbol,
         } = req.body as {
           message?: string;
           history?: Array<{ role: 'user' | 'assistant'; text: string }>;
@@ -423,6 +425,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           clubName?: string;
           activeBuild?: unknown;
           fmsaveVersion?: unknown;
+          currencySymbol?: unknown;
         };
 
         const validatedReasoningMode = validateReasoningMode(reasoningMode);
@@ -446,6 +449,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           liveAppContext,
           activeBuild: sanitizeOptionalBuildField(activeBuild),
           fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
+          currencySymbol: sanitizeCurrencySymbol(currencySymbol),
         });
 
         const contents: Array<{
@@ -658,6 +662,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
           journeySummary?: Record<string, unknown>;
           journeyData?: Record<string, unknown>;
           activeBuild?: unknown;
+          currencySymbol?: unknown;
         };
         const journeySummary = body.journeySummary ?? body.journeyData;
         const rawClubName =
@@ -682,6 +687,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const patchLabel = resolveFm27PatchLabel(resolvedBuild);
         const systemPrompt = buildJourneyReportSystemPrompt(targetClub, {
           activeBuild: resolvedBuild,
+          currencySymbol: sanitizeCurrencySymbol(body.currencySymbol),
         });
         const compactPayload = compactJourneySummaryPayload(
           journeySummary,

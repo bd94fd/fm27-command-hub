@@ -3219,3 +3219,210 @@ test('R444: applyAnalystPlayerUpdates guards swapped IP/OOP roles, increments ap
   assert.equal(lukas2.apps, '2');
   assert.equal(karinda2.apps.includes('(+1)'), false);
 });
+
+test('R445: buildLiveTacticalAnalystContext emits zero £ symbols on EUR and USD saves across all financial sections, shortlist, journey, and agent quotes', () => {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key: string) => store.get(key) ?? null,
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  const origLocalStorage = globalThis.localStorage;
+  const winObj = (globalThis as unknown as { window?: { localStorage?: Storage } }).window;
+  const origWinStorage = winObj?.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+  if (winObj) {
+    Object.defineProperty(winObj, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  try {
+    mockStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '8801': {
+          targetUid: 8801,
+          interest: 'interested',
+          dealType: 'loan_1yr',
+          quotedWagePw: 950,
+          quotedFee: 12000,
+          updatedAt: '2027-09-15',
+        },
+      }),
+    );
+
+    const shortlistTarget = {
+      uid: 8801,
+      name: 'Bram Vermeer',
+      primaryPosition: 'MC',
+      secondaryPositions: ['DM'],
+      age: 22,
+      currentClub: 'KRC Genk',
+      isFreeAgent: false,
+      demandedWageEur: 950,
+      wagePw: 950,
+      ability: 3.5,
+      potential: 4.0,
+      personality: 'Professional',
+      attributes: {
+        pace: 14,
+        stamina: 16,
+        jumpingReach: 12,
+        passing: 15,
+        finishing: 10,
+        tackling: 14,
+        decisions: 15,
+        workRate: 16,
+      },
+    };
+
+    for (const sym of ['€', '$'] as const) {
+      const hydrated = {
+        balanceLabel: `-${sym}631K`,
+        canonicalBalanceNum: -631_000,
+        wageComplianceLabel: `${sym}8.66K/wk (Cap ${sym}10.0K/wk)`,
+        financialRunway: {
+          status: 'Watch',
+          runwayMonths: 8,
+          monthlyBurnRate: -45_000,
+        },
+        divisionBenchmarks: {
+          competitionName: '1e Nationale VV',
+          clubCount: 16,
+          byPositionGroup: {
+            GK: {
+              sampleSize: 16,
+              medianWeeklyWage: 620,
+              medianAttributes: { reflexes: 12, handling: 12, aerialReach: 12, positioning: 12 },
+            },
+            DEF: {
+              sampleSize: 64,
+              medianWeeklyWage: 780,
+              medianAttributes: { pace: 12, tackling: 12, marking: 12, positioning: 12 },
+            },
+            MID: {
+              sampleSize: 64,
+              medianWeeklyWage: 850,
+              medianAttributes: { pace: 12, passing: 12, stamina: 13, decisions: 12 },
+            },
+            FWD: {
+              sampleSize: 48,
+              medianWeeklyWage: 920,
+              medianAttributes: { pace: 13, finishing: 12, offTheBall: 12, composure: 12 },
+            },
+          },
+        },
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+          finances: {
+            balance: -631_000,
+            wagePayrollWeekly: 8660,
+            wageBudgetWeekly: 10000,
+            transferBudgetRemaining: 0,
+          },
+          sponsorships: [
+            {
+              name: 'Main Kit Sponsor',
+              type: 'Kit',
+              annualValue: 180_000,
+              start: '01/07/2026',
+              expires: '30/06/2029',
+            },
+          ],
+          monthlyFinances: [
+            {
+              month: '2027-08',
+              balance: -631_000,
+              netCashflow: -42_000,
+              totalIncome: 95_000,
+              totalExpenditure: 137_000,
+            },
+          ],
+          recruitmentTargets: [shortlistTarget],
+        },
+      } as never;
+
+      const latestJourneyReport = {
+        clubName: 'KVV Zelzate',
+        fromSeason: '2026/27',
+        toSeason: '2027/28',
+        fromDate: '01/07/2027',
+        toDate: '15/09/2027',
+        sameSeason: false,
+        timeline: [{}, {}],
+        improved: [],
+        worsened: [],
+        thingsToNote: [],
+        playerStatDeltas: [],
+        baseDiff: {
+          kpiDeltas: {
+            toSquadCount: samplePlayers.length,
+            squadCountDelta: 0,
+            toAvgAbility: 3.1,
+            avgAbilityDelta: 0.1,
+            toTotalWagePw: 8660,
+            totalWageDeltaPw: -400,
+            toClubWagePayrollWeekly: 8660,
+            fromBalance: `-${sym}600K`,
+            toBalance: `-${sym}631K`,
+          },
+        },
+      } as never;
+
+      const ctx = buildLiveTacticalAnalystContext({
+        clubName: 'KVV Zelzate',
+        managerName: 'Bobby Dean',
+        saveDate: '15/09/2027',
+        nextFixture: 'vs KAA Gent (A)',
+        leagueStandingSub: '3rd',
+        wageSpend: `${sym}8.66K/wk`,
+        balance: `-${sym}631K`,
+        players: samplePlayers,
+        matches: sampleMatches,
+        hydratedFmSave: hydrated,
+        latestJourneyReport,
+        userQuery: 'Review my shortlist stamina, wages, sponsors, and journey report',
+      });
+
+      assert.equal(ctx.includes('£'), false, `Live context leaked £ for ${sym} save:\n${ctx}`);
+      assert.ok(ctx.includes(`net ${sym}-45,000/mo`), `Expected runway burn in ${sym}`);
+      assert.ok(ctx.includes(`GK ${sym}620/wk`), `Expected division benchmark in ${sym}`);
+      assert.ok(
+        ctx.includes(`Player Wage Bill ${sym}8,660/wk`),
+        `Expected journey payroll in ${sym}`,
+      );
+      assert.ok(ctx.includes(`${sym}180K/yr`), `Expected sponsorship in ${sym}`);
+      assert.ok(ctx.includes(`${sym}950/wk`), `Expected shortlist & agent quote wage in ${sym}`);
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: origLocalStorage,
+      configurable: true,
+      writable: true,
+    });
+    if (winObj) {
+      Object.defineProperty(winObj, 'localStorage', {
+        value: origWinStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});

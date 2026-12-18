@@ -588,6 +588,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const setPiecePlan = buildDynamicSetPieceRoutines(players);
   const sponsorshipRows = buildSponsorshipPanelRows(
     filterUsableSponsorshipDeals(decoded?.sponsorships) ?? [],
+    currencySymbol,
   );
   const sponsorshipSummary =
     sponsorshipRows.length > 0
@@ -638,9 +639,12 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const payrollIsCanonical = Boolean(hydratedFmSave?.wageComplianceLabel);
   const runway = hydratedFmSave?.financialRunway;
   const runwayLabel = runway
-    ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net £${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)`
+    ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net ${currencySymbol}${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)`
     : '';
-  const cashflowLedger = buildCashflowLedgerSummary(decoded?.monthlyFinances ?? null);
+  const cashflowLedger = buildCashflowLedgerSummary(
+    decoded?.monthlyFinances ?? null,
+    currencySymbol,
+  );
   const projectedWageRoomLine = formatProjectedWageRoomForAnalyst(
     buildProjectedWageRoomSummary({
       players,
@@ -650,6 +654,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       balance: decoded?.finances?.balance ?? null,
       monthlyNet: cashflowLedger.latest?.netCashflow ?? null,
       monthlyBurnRate: runway?.monthlyBurnRate ?? null,
+      currencySymbol,
     }),
   );
   const clubLines: string[] = [
@@ -723,7 +728,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       .map((g) => {
         const b = db.byPositionGroup?.[g];
         if (!b || !b.sampleSize) return null;
-        return `${g} £${Math.round(b.medianWeeklyWage)}/wk`;
+        return `${g} ${currencySymbol}${Math.round(b.medianWeeklyWage)}/wk`;
       })
       .filter(Boolean);
     if (grpBits.length > 0) {
@@ -1159,6 +1164,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
       balanceLabel: hydratedFmSave?.balanceLabel || balance,
       wageSpendLabel: hydratedFmSave?.wageComplianceLabel || wageSpend,
+      currencySymbol,
       monthlyBurnRate: hydratedFmSave?.financialRunway?.monthlyBurnRate ?? null,
     },
     hydratedFmSave?.divisionBenchmarks ?? null,
@@ -1213,7 +1219,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     : `Scope (fmsave ${activeFmsaveVersion}): agreed future transfers/loans & captaincy armbands are not decoded in this save — trust manager notes.`;
   const calibrationLines: string[] = [
     `=== CLUB & LEAGUE LEVEL CALIBRATION + LOAN STRATEGY ===`,
-    `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed £${cal.divisionMedianWeeklyWage}/wk` : ''})`,
+    `Level: ${cal.clubTierLabel} | ${cal.standingContextLabel} | Starter Floor: ${transferAudit.tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ (Attrs >=${cal.starterAttrBaseline}/20, Standout >=${cal.standoutAttrBaseline}/20${cal.divisionMedianWeeklyWage ? `, DivMed ${currencySymbol}${cal.divisionMedianWeeklyWage}/wk` : ''})`,
     `Loans: In[${inLoanCodes}] · OutDev[${outDevNames} — Regular Starter + Recall] · WageRelief50-100%[${reliefNames}]`,
     scopeLine,
   ];
@@ -1644,6 +1650,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       recruitmentCases,
       userQuery: state.userQuery,
       recentHistory: state.recentHistory,
+      currencySymbol,
     });
     const offersSuffix = activeOffersLine ? `\nActive Transfer Bids: ${activeOffersLine}` : '';
     blocks.push({
@@ -1797,6 +1804,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       runwayLabel: hydratedFmSave?.financialRunway?.status
         ? `Runway: ${hydratedFmSave.financialRunway.status}`
         : null,
+      currencySymbol,
     });
     if (seasonRecap.hasData) {
       blocks.push({
@@ -1840,7 +1848,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     const clubPayrollPart =
       typeof jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly === 'number' &&
       jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly > 0
-        ? `, Player Wage Bill £${jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly.toLocaleString()}/wk`
+        ? `, Player Wage Bill ${currencySymbol}${jr.baseDiff.kpiDeltas.toClubWagePayrollWeekly.toLocaleString()}/wk`
         : '';
     const wageMissingPart =
       (jr.baseDiff.kpiDeltas.toWageMissingCount ?? 0) > 0
@@ -2152,6 +2160,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     effectiveShortlistTargets,
     storedAgentQuotes,
     650,
+    currencySymbol,
   );
   if (agentQuotesBlock) {
     blocks.push({
@@ -2159,7 +2168,12 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       tier: 'P1',
       fullText: agentQuotesBlock,
       compactText:
-        formatAgentQuotesForAnalyst(effectiveShortlistTargets, storedAgentQuotes, 260) || undefined,
+        formatAgentQuotesForAnalyst(
+          effectiveShortlistTargets,
+          storedAgentQuotes,
+          260,
+          currencySymbol,
+        ) || undefined,
     });
   }
 

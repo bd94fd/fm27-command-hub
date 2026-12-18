@@ -286,10 +286,12 @@ function detectRequestedPositionBucket(userQuery?: string): PositionBucketCode |
 }
 
 function inferOfflineCurrencySymbol(input: OfflineBriefingInput): CurrencySymbol {
-  const sample = `${input.balance || ''} ${input.wageSpend || ''}`;
-  if (sample.includes('€')) return '€';
-  if (sample.includes('$')) return '$';
-  return resolveCurrencySymbol('£');
+  return resolveCurrencySymbol(
+    input.balance,
+    input.wageSpend,
+    input.hydratedFmSave?.balanceLabel,
+    input.hydratedFmSave?.wageComplianceLabel,
+  );
 }
 
 function formatPositionalFamiliarity(player: PlayerRecord): string {
@@ -787,12 +789,20 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const setPiecePlan = buildDynamicSetPieceRoutines(input.players);
 
   const auditFinances =
-    decoded?.finances || hydrated?.canonicalBalanceNum !== undefined
+    decoded?.finances ||
+    hydrated?.canonicalBalanceNum !== undefined ||
+    hydrated?.balanceLabel ||
+    hydrated?.wageComplianceLabel ||
+    input.balance ||
+    input.wageSpend
       ? {
           balanceNum: hydrated?.canonicalBalanceNum ?? decoded?.finances?.balance ?? null,
           wagePayrollWeekly: decoded?.finances?.wagePayrollWeekly ?? null,
           wageBudgetWeekly: decoded?.finances?.wageBudgetWeekly ?? null,
           transferBudgetRemaining: decoded?.finances?.transferBudgetRemaining ?? null,
+          balanceLabel: hydrated?.balanceLabel || input.balance || undefined,
+          wageSpendLabel: hydrated?.wageComplianceLabel || input.wageSpend || undefined,
+          currencySymbol,
           monthlyBurnRate: hydrated?.financialRunway?.monthlyBurnRate ?? null,
         }
       : undefined;
