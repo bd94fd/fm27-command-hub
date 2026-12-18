@@ -90,6 +90,11 @@ describe('StaffDirectory hook stability and state transition tests', () => {
 
     assert.equal(screen.queryByRole('alert'), null);
     assert.ok(screen.getByText(EMPTY_STATES.staff.title));
+    assert.equal(screen.queryByText('Total Staff'), null);
+    assert.equal(screen.queryByText('Weekly Staff Payroll'), null);
+    assert.equal(screen.queryByText('Expiring Soon'), null);
+    assert.equal(screen.queryByText('Avg Staff Rating'), null);
+    assert.ok(harness.window.document.querySelector('[data-view-shell="workspace"]'));
 
     // Loading a save on the Staff tab must not throw a React hook-count error
     rerender(

@@ -75,7 +75,9 @@ describe('MobileClubHome interactive component tests', () => {
     );
 
     assert.ok(screen.getByText('Awaiting .fm Save'));
-    fireEvent.click(screen.getByRole('button', { name: 'Sync .fm Save' }));
+    assert.ok(screen.getByText(/exported squad view/i));
+    assert.ok(screen.getByText(/FM27 Playbook below anytime/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save or Squad View' }));
     assert.equal(quickSyncCalls, 1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Try Sample Club' }));
@@ -165,8 +167,8 @@ describe('MobileClubHome interactive component tests', () => {
       panel: undefined,
     });
 
-    // Quick tools: Knowledge Base & Share
-    fireEvent.click(screen.getByRole('button', { name: /FM27 KB/i }));
+    // Quick tools: FM27 Playbook & Share
+    fireEvent.click(screen.getByRole('button', { name: /FM27 Playbook/i }));
     assert.equal(kbCalls, 1);
 
     fireEvent.click(screen.getByRole('button', { name: /Share/i }));
@@ -244,7 +246,7 @@ describe('MobileClubHome interactive component tests', () => {
       ]);
 
       // Clicking Quick Sync without picking a file emits zero import_started events
-      fireEvent.click(screen.getByRole('button', { name: 'Sync .fm Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Import .fm Save or Squad View' }));
       assert.equal(captured.filter((e) => e.event === 'import_started').length, 0);
       mobileHome.unmount();
 

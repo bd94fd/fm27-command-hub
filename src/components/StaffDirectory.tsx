@@ -367,15 +367,23 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
 
   if (!staff || staff.length === 0) {
     return (
-      <div className="space-y-4">
-        <SectionHeading
-          level={1}
-          scale="page"
-          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
-        >
-          {staffPageTitle}
-        </SectionHeading>
-        <StaffMetrics kpi={kpi} />
+      <WorkspaceViewShell
+        header={
+          <WorkspaceHeaderRow
+            leading={
+              <SectionHeading
+                level={1}
+                scale="page"
+                className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white truncate"
+              >
+                {staffPageTitle}
+              </SectionHeading>
+            }
+          />
+        }
+        bareContent
+        contentClassName="space-y-4"
+      >
         <EmptyStatePanel
           copy={
             importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
@@ -386,7 +394,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
           icon={<UserCheck className="h-5 w-5" />}
           headingLevel={2}
         />
-      </div>
+      </WorkspaceViewShell>
     );
   }
 

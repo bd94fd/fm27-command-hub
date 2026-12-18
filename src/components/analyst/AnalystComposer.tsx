@@ -1,8 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Plus, Send, SlidersHorizontal, Upload, Zap } from 'lucide-react';
 import { getStatusTextClass } from '../../design/statusTokens';
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
+
+export const ANALYST_COMPOSER_MOBILE_PLACEHOLDER = 'Ask tactics or attach a .fm save / view…';
+export const ANALYST_COMPOSER_DESKTOP_PLACEHOLDER =
+  'Ask tactics, drop a .fm save or squad view (.html, .rtf, .csv), or paste screenshots…';
+
+export function getAnalystComposerPlaceholder(isMobileViewport: boolean): string {
+  return isMobileViewport
+    ? ANALYST_COMPOSER_MOBILE_PLACEHOLDER
+    : ANALYST_COMPOSER_DESKTOP_PLACEHOLDER;
+}
 
 export interface ComposerKeyDownGuardInput {
   key: string;
@@ -66,6 +77,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   syncStatusLabel,
   syncStatusWarning,
 }) => {
+  const isMobileViewport = useIsMobileViewport('md');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const attachMenuRef = useRef<HTMLDivElement | null>(null);
@@ -76,9 +88,10 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    const minHeight = isMobileViewport ? 62 : 48;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 128)}px`;
-  }, [messageInput]);
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, minHeight), 128)}px`;
+  }, [isMobileViewport, messageInput]);
 
   usePopoverDialog({
     isOpen: attachMenuOpen,
@@ -240,12 +253,12 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
           name="analystMessage"
           rows={2}
           aria-label="Message your FM27 Tactical Analyst"
-          placeholder="Ask tactics, drop a .fm save or squad view (.html, .rtf, .csv), or paste screenshots…"
+          placeholder={getAnalystComposerPlaceholder(isMobileViewport)}
           value={messageInput}
           onChange={(e) => onMessageInputChange(e.target.value)}
           onKeyDown={handleTextareaKeyDown}
           onPaste={onTextareaPaste}
-          className="flex-1 min-w-0 min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+          className="flex-1 min-w-0 min-h-[62px] md:min-h-[48px] max-h-32 overflow-y-auto px-3 py-2 text-base md:text-xs leading-snug bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
         />
 
         <button

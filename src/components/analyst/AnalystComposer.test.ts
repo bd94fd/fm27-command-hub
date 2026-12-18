@@ -5,7 +5,10 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  ANALYST_COMPOSER_DESKTOP_PLACEHOLDER,
+  ANALYST_COMPOSER_MOBILE_PLACEHOLDER,
   AnalystComposer,
+  getAnalystComposerPlaceholder,
   shouldSubmitComposerOnKeyDown,
   type ComposerKeyDownGuardInput,
 } from './AnalystComposer.tsx';
@@ -73,4 +76,14 @@ test('AnalystComposer renders accessible Send button tooltip and wires onKeyDown
   );
   assert.match(src, /id="analyst-chat-input"[\s\S]{0,400}onKeyDown=\{handleTextareaKeyDown\}/);
   assert.doesNotMatch(src, /hidden md:flex/);
+});
+
+test('R488: getAnalystComposerPlaceholder returns concise mobile copy and full desktop copy', () => {
+  assert.equal(getAnalystComposerPlaceholder(true), ANALYST_COMPOSER_MOBILE_PLACEHOLDER);
+  assert.equal(getAnalystComposerPlaceholder(false), ANALYST_COMPOSER_DESKTOP_PLACEHOLDER);
+  assert.ok(
+    ANALYST_COMPOSER_MOBILE_PLACEHOLDER.length <= 45,
+    'Mobile placeholder must stay concise to avoid clipping or scrolling inside the empty input',
+  );
+  assert.match(ANALYST_COMPOSER_MOBILE_PLACEHOLDER, /\.fm save \/ view/);
 });

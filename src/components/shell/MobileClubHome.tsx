@@ -29,7 +29,6 @@ import {
   buildTodayAdminTiles,
   type TodayAdminTile,
 } from '../../utils/mobileClubHomeSummary';
-import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 import { trackOnboardingViewed } from '../../utils/activationFunnel';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
@@ -243,8 +242,9 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               Import your FM27 save to unlock your club briefing
             </SectionHeading>
             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-              Decodes directly on your phone with zero fake data. Use the top bar to open AI Analyst
-              or the FM27 Playbook anytime.
+              Import a .fm save or exported squad view (.html, .rtf, .csv) directly on your device
+              with zero fake data. Open Ask in the top bar for the AI Analyst or browse the FM27
+              Playbook below anytime.
             </p>
           </div>
           <div className="flex flex-col gap-2">
@@ -254,7 +254,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             >
               <Upload className="w-4 h-4 shrink-0" />
-              Sync .fm Save
+              Import .fm Save or Squad View
             </button>
             {onTrySampleClub && (
               <button
@@ -483,7 +483,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                 className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-1.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer transition-colors hover:border-emerald-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
                 <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="whitespace-nowrap">{CANONICAL_LABELS.knowledgeBase}</span>
+                <span className="whitespace-nowrap">FM27 Playbook</span>
               </button>
               <button
                 type="button"

@@ -541,6 +541,17 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const clearChatArmed = clearChatConfirm.armed;
   const [importScope] = useState<FmImportScope>('club_and_division');
   const [serverDecodeAvailable, setServerDecodeAvailable] = useState<boolean | null>(null);
+  const decodeTargetManuallySelectedRef = useRef<boolean>(
+    typeof window !== 'undefined' &&
+      (() => {
+        try {
+          const stored = window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY);
+          return stored === 'local' || stored === 'server';
+        } catch {
+          return false;
+        }
+      })(),
+  );
   const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(() => {
     if (typeof window === 'undefined') return 'local';
     return resolveDecodeTarget(
@@ -548,6 +559,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       isMobileUserAgent(navigator.userAgent),
     );
   });
+  const handleDecodeTargetChange = (nextTarget: DecodeTarget) => {
+    decodeTargetManuallySelectedRef.current = true;
+    setDecodeTarget(nextTarget);
+  };
   const fastSyncManuallyToggledRef = useRef<boolean>(false);
   const [fastSync, setFastSync] = useState<boolean>(false);
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
@@ -769,6 +784,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   }, [pendingPrompt, onClearPendingPrompt]);
 
   useEffect(() => {
+    if (!decodeTargetManuallySelectedRef.current) return;
     try {
       window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, decodeTarget);
     } catch {
@@ -779,12 +795,19 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   useEffect(() => {
     if (!isDeviceOnline) {
       setServerDecodeAvailable(false);
+      if (decodeTarget === 'server' && !decodeTargetManuallySelectedRef.current) {
+        setDecodeTarget('local');
+      }
       return;
     }
     let active = true;
     void probeServerDecodeAvailability().then((available) => {
       if (!active) return;
       setServerDecodeAvailable(available);
+      if (!available && decodeTarget === 'server' && !decodeTargetManuallySelectedRef.current) {
+        setDecodeTarget('local');
+        return;
+      }
       if (decodeTarget === 'server' && !fastSyncManuallyToggledRef.current) {
         if (available) {
           setFastSync(false);
@@ -1624,7 +1647,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 onWelcomeImportClick={handleWelcomeImportClick}
                 onFilesSelected={(e) => handleFilesSelected(e, 'onboarding')}
                 decodeTarget={decodeTarget}
-                onChangeDecodeTarget={setDecodeTarget}
+                onChangeDecodeTarget={handleDecodeTargetChange}
                 localDecodeLabel={localDecodeLabel}
                 isDeviceOnline={isDeviceOnline}
                 serverDecodeAvailable={serverDecodeAvailable}
@@ -2148,11 +2171,34 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 </div>
               </div>
             )}
-            {/* Compact Horizontal Quick-Prompt Chips (hidden on mobile once chat starts) */}
+            {/* Welcoming Empty-State Intro before a save or conversation starts */}
+            {!hasLoadedSave && turns.length === 0 && !isSending && (
+              <div className="rounded-xl border surface-recessed p-3 sm:p-4 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <Sparkles
+                    className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <SectionHeading
+                    level={isMobileMd ? 2 : 3}
+                    scale="card"
+                    className="text-slate-900 dark:text-slate-100"
+                  >
+                    Ask your FM27 Tactical Analyst
+                  </SectionHeading>
+                </div>
+                <p className="type-body text-slate-600 dark:text-slate-300 leading-relaxed">
+                  No save loaded yet — pick a quick prompt below for dual-phase tactics, set-piece
+                  routines, or matchday substitution plans, or attach a .fm save or squad view
+                  anytime for club-specific advice.
+                </p>
+              </div>
+            )}
+            {/* Quick-Prompt Chips (wrapped cleanly without horizontal scrollbar; hidden on mobile once chat starts) */}
             <div
               className={`${
                 turns.length > 0 ? 'hidden md:flex' : 'flex'
-              } items-center gap-1.5 overflow-x-auto pb-1`}
+              } flex-wrap items-center gap-2`}
             >
               {[
                 {
@@ -2372,7 +2418,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               isDecoding={Boolean(fmDecodeStage)}
               hasLoadedSave={hasLoadedSave}
               decodeTarget={decodeTarget}
-              onDecodeTargetChange={setDecodeTarget}
+              onDecodeTargetChange={handleDecodeTargetChange}
               fastSync={fastSync}
               onFastSyncToggle={(checked) => {
                 fastSyncManuallyToggledRef.current = true;
