@@ -14,6 +14,11 @@ import {
   ServerDecodeUnavailableError,
 } from './fmSaveReader.ts';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator.ts';
+import {
+  FM_RUNTIME_ASSETS_CACHE_NAME,
+  purgeStaleDecoderRuntimeCache,
+  WORKER_CACHE_BUSTER,
+} from '../utils/decoderVersion.ts';
 
 const VALID_FMF_HEADER = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e, 0x08, 0x00]);
 
@@ -1131,13 +1136,18 @@ test('R356: ensureBooted handles early Pyodide and wheel failures without unhand
   }
 });
 
-test('R356: vite.config.ts keeps fm-save-worker.js on NetworkFirst and serves versioned Python scripts CacheFirst (200 only)', () => {
+test('R484: vite.config.ts serves fm-save-worker.js and versioned Python scripts CacheFirst (200 only) without a 5s network timeout', () => {
   const viteSrc = readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
 
   assert.match(
     viteSrc,
-    /urlPattern:\s*\/\\\/fm-save-worker\\\.js\(\\\?\.\*\)\?\$\/i,\s*handler:\s*'NetworkFirst',\s*options:\s*\{\s*cacheName:\s*'fm-runtime-assets'/,
-    'fm-save-worker.js must remain on NetworkFirst in fm-runtime-assets',
+    /urlPattern:\s*\/\\\/fm-save-worker\\\.js\(\\\?\.\*\)\?\$\/i,\s*handler:\s*'CacheFirst',\s*options:\s*\{\s*cacheName:\s*'fm-runtime-assets',\s*cacheableResponse:\s*\{\s*statuses:\s*\[200\]\s*\}/,
+    'fm-save-worker.js must use CacheFirst in fm-runtime-assets with statuses: [200]',
+  );
+  assert.doesNotMatch(
+    viteSrc,
+    /urlPattern:\s*\/\\\/fm-save-worker\\\.js\(\\\?\.\*\)\?\$\/i,[\s\S]{0,220}networkTimeoutSeconds/,
+    'fm-save-worker.js must not configure a NetworkFirst timeout',
   );
   assert.match(
     viteSrc,
@@ -1328,4 +1338,93 @@ test('R388: prevalidateFmSaveFile and decodeFmSaveWithServerFirst reject empty a
   );
   assert.equal(workerFallbackCalls, 0, 'Malformed .fm must trigger zero Pyodide worker boot steps');
   assert.ok(elapsedMs < 500, `Expected rejection in < 500ms, got ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('R484: purgeStaleDecoderRuntimeCache deletes zero entries when offline or when active version is not yet cached', async () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const originalCaches = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+
+  const restoreGlobals = () => {
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      delete (globalThis as { navigator?: unknown }).navigator;
+    }
+    if (originalCaches) {
+      Object.defineProperty(globalThis, 'caches', originalCaches);
+    } else {
+      delete (globalThis as { caches?: unknown }).caches;
+    }
+  };
+
+  try {
+    // 1. Offline guard: returns 0 without opening Cache Storage or deleting any entries
+    let offlineCacheOpened = false;
+    const offlineDeleted: string[] = [];
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { onLine: false },
+    });
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        open: async (name: string) => {
+          offlineCacheOpened = true;
+          assert.equal(name, FM_RUNTIME_ASSETS_CACHE_NAME);
+          return {
+            keys: async () => [
+              { url: 'https://example.com/fm-save-worker.js?v=50' },
+              { url: `https://example.com/fm-save-worker.js${WORKER_CACHE_BUSTER}` },
+            ],
+            delete: async (req: { url: string }) => {
+              offlineDeleted.push(req.url);
+              return true;
+            },
+          };
+        },
+      },
+    });
+
+    const offlineRemoved = await purgeStaleDecoderRuntimeCache(WORKER_CACHE_BUSTER);
+    assert.equal(offlineRemoved, 0, 'Offline purge must delete zero entries');
+    assert.equal(offlineCacheOpened, false, 'Offline purge must short-circuit before caches.open');
+    assert.deepEqual(offlineDeleted, []);
+
+    // 2. Online but active version not yet cached: preserves older fallback entries
+    const uncachedDeleted: string[] = [];
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { onLine: true },
+    });
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        open: async (name: string) => {
+          assert.equal(name, FM_RUNTIME_ASSETS_CACHE_NAME);
+          return {
+            keys: async () => [
+              { url: 'https://example.com/fm-save-worker.js?v=50' },
+              { url: 'https://example.com/fm-save-mapper.py?v=50' },
+              { url: 'https://example.com/fm_fmsave_adapter.py?v=50' },
+              { url: 'https://example.com/fm_layout_patcher.py?v=50' },
+            ],
+            delete: async (req: { url: string }) => {
+              uncachedDeleted.push(req.url);
+              return true;
+            },
+          };
+        },
+      },
+    });
+
+    const uncachedRemoved = await purgeStaleDecoderRuntimeCache(WORKER_CACHE_BUSTER);
+    assert.equal(
+      uncachedRemoved,
+      0,
+      'Purge must delete zero entries when active version is not yet cached',
+    );
+    assert.deepEqual(uncachedDeleted, []);
+  } finally {
+    restoreGlobals();
+  }
 });

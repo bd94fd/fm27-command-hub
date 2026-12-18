@@ -195,3 +195,53 @@ test('R331: drops staff sell entries on read and rejects them on write', () => {
     'staff:s3': 'release',
   });
 });
+
+test('R485: evicts the oldest club when a 13th club is written and refreshes recency on update', () => {
+  const storage = new MemoryStorage();
+  for (let index = 1; index <= 12; index += 1) {
+    const res = writeContractDecision(storage, `club:${index}`, `player:p${index}`, 'renew');
+    assert.equal(res.ok, true);
+  }
+
+  // Writing a 13th club must evict club:1 and persist club:13
+  const thirteenth = writeContractDecision(storage, 'club:13', 'player:p13', 'sell');
+  assert.equal(thirteenth.ok, true);
+  assert.deepEqual(readContractPlan(storage, 'club:13'), { 'player:p13': 'sell' });
+  assert.deepEqual(readContractPlan(storage, 'club:1'), {});
+  assert.deepEqual(readContractPlan(storage, 'club:2'), { 'player:p2': 'renew' });
+
+  const parsedAfter13 = JSON.parse(storage.raw() ?? '{}') as {
+    clubs: Record<string, Record<string, string>>;
+  };
+  assert.equal(Object.keys(parsedAfter13.clubs).length, 12);
+
+  // Updating club:2 moves it to the most-recent slot so club:3 is evicted next
+  const refreshed = writeContractDecision(storage, 'club:2', 'player:p2-extra', 'release');
+  assert.equal(refreshed.ok, true);
+  const fourteenth = writeContractDecision(storage, 'club:14', 'player:p14', 'renew');
+  assert.equal(fourteenth.ok, true);
+
+  assert.deepEqual(readContractPlan(storage, 'club:2'), {
+    'player:p2': 'renew',
+    'player:p2-extra': 'release',
+  });
+  assert.deepEqual(readContractPlan(storage, 'club:14'), { 'player:p14': 'renew' });
+  assert.deepEqual(readContractPlan(storage, 'club:3'), {});
+});
+
+test('R485: clearing the last decision for a club removes the empty club key from stored JSON', () => {
+  const storage = new MemoryStorage();
+  writeContractDecision(storage, 'club:alpha', 'player:a1', 'renew');
+  writeContractDecision(storage, 'club:beta', 'player:b1', 'sell');
+
+  const cleared = writeContractDecision(storage, 'club:alpha', 'player:a1', null);
+  assert.equal(cleared.ok, true);
+  assert.deepEqual(cleared.plan, {});
+  assert.deepEqual(readContractPlan(storage, 'club:alpha'), {});
+
+  const parsed = JSON.parse(storage.raw() ?? '{}') as {
+    clubs: Record<string, Record<string, string>>;
+  };
+  assert.equal('club:alpha' in parsed.clubs, false);
+  assert.deepEqual(parsed.clubs['club:beta'], { 'player:b1': 'sell' });
+});

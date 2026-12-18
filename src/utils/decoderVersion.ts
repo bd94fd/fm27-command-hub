@@ -44,12 +44,16 @@ export async function purgeStaleDecoderRuntimeCache(
   currentCacheBuster: string = WORKER_CACHE_BUSTER,
 ): Promise<number> {
   try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return 0;
+    }
     if (typeof caches === 'undefined' || typeof caches.open !== 'function') {
       return 0;
     }
     const cache = await caches.open(FM_RUNTIME_ASSETS_CACHE_NAME);
     const keys = await cache.keys();
-    let deleted = 0;
+    const staleRequests: Request[] = [];
+    let hasActiveVersion = false;
     for (const request of keys) {
       let parsed: URL;
       try {
@@ -60,11 +64,20 @@ export async function purgeStaleDecoderRuntimeCache(
       if (!DECODER_RUNTIME_SCRIPT_RE.test(parsed.pathname)) {
         continue;
       }
-      if (parsed.search !== currentCacheBuster) {
-        const removed = await cache.delete(request);
-        if (removed) {
-          deleted += 1;
-        }
+      if (parsed.search === currentCacheBuster) {
+        hasActiveVersion = true;
+      } else {
+        staleRequests.push(request);
+      }
+    }
+    if (!hasActiveVersion) {
+      return 0;
+    }
+    let deleted = 0;
+    for (const request of staleRequests) {
+      const removed = await cache.delete(request);
+      if (removed) {
+        deleted += 1;
       }
     }
     return deleted;

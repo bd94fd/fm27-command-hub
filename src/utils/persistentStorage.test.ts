@@ -132,7 +132,7 @@ function createFakeIndexedDb() {
   };
 }
 
-test('R263: vite.config.ts aligns all three runtime decoder caches to a 30-day TTL and keeps decoder scripts out of precache', () => {
+test('R263/R484: vite.config.ts aligns all three runtime decoder caches to a 30-day TTL and precaches local decoder scripts', () => {
   const viteSrc = readFileSync(path.join(repoRoot, 'vite.config.ts'), 'utf8');
 
   const runtimeAssetsBlock = viteSrc.match(
@@ -160,10 +160,22 @@ test('R263: vite.config.ts aligns all three runtime decoder caches to a 30-day T
   }
 
   assert.match(runtimeAssetsBlock[0], /maxEntries:\s*16/);
-  assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm-save-worker\.js'/);
-  assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm-save-mapper\.py'/);
-  assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm_fmsave_adapter\.py'/);
-  assert.match(viteSrc, /globIgnores:\s*\[[\s\S]*'[*][*]\/fm_layout_patcher\.py'/);
+  assert.match(viteSrc, /globPatterns:\s*\['\*\*\/\*\.\{[^}]*\bpy\b[^}]*\}'\]/);
+  assert.match(viteSrc, /ignoreURLParametersMatching:\s*\[\s*\/\^v\$\/\s*\]/);
+  const globIgnoresMatch = viteSrc.match(/globIgnores:\s*\[([\s\S]*?)\]/);
+  assert.ok(globIgnoresMatch, 'globIgnores must still exclude Python bytecode');
+  for (const script of [
+    'fm-save-worker.js',
+    'fm-save-mapper.py',
+    'fm_fmsave_adapter.py',
+    'fm_layout_patcher.py',
+  ]) {
+    assert.equal(
+      globIgnoresMatch[1].includes(script),
+      false,
+      `globIgnores must not exclude ${script}`,
+    );
+  }
 
   const swPath = path.join(repoRoot, 'dist', 'sw.js');
   if (process.env.REQUIRE_DIST_BUNDLE_CHECKS === '1') {
