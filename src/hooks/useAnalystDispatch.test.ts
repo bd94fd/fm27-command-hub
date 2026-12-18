@@ -1786,3 +1786,80 @@ test('R445: useAnalystDispatch sends resolved currencySymbol in /api/fm27/tactic
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R446: useAnalystDispatch sends activeBuild and fmsaveVersion when exposed by loaded save and omits unknown values', async () => {
+  const originalFetch = globalThis.fetch;
+  const sentPayloads: Array<Record<string, unknown>> = [];
+  try {
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      if (typeof init?.body === 'string') {
+        sentPayloads.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      return new Response(
+        JSON.stringify({
+          analysisMarkdown: 'Grounded response.',
+          immediateClicks: [],
+          followUpQuestions: [],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const hydratedWithBuild = makeHydratedSave({
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          clubUid: 42,
+          build: '27.2.0',
+          fmsaveVersion: '0.18.6',
+          patchCompatibility: { detectedBuild: '27.2.1+2511875' },
+        },
+        extractionWarnings: [],
+      } as unknown as HydratedSaveState['decodedPayload'],
+    });
+
+    const dispatchWithBuild = useAnalystDispatch(
+      makeOptions([], {
+        hydratedFmSave: hydratedWithBuild,
+      }),
+    );
+    const res1 = await dispatchWithBuild({
+      promptText: 'Check role balance',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(res1.status, 'completed');
+    assert.equal(sentPayloads[0]?.activeBuild, '27.2.1+2511875');
+    assert.equal(sentPayloads[0]?.fmsaveVersion, '0.18.6');
+
+    const hydratedUnknown = makeHydratedSave({
+      decodedPayload: {
+        meta: {
+          clubName: 'KVV Zelzate',
+          managerName: 'Bobby Dean',
+          clubUid: 42,
+          build: 'unknown',
+          fmsaveVersion: 'unknown',
+        },
+        extractionWarnings: [],
+      } as unknown as HydratedSaveState['decodedPayload'],
+    });
+    const dispatchUnknown = useAnalystDispatch(
+      makeOptions([], {
+        hydratedFmSave: hydratedUnknown,
+      }),
+    );
+    const res2 = await dispatchUnknown({
+      promptText: 'Check role balance again',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(res2.status, 'completed');
+    assert.equal('activeBuild' in (sentPayloads[1] ?? {}), false);
+    assert.equal('fmsaveVersion' in (sentPayloads[1] ?? {}), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

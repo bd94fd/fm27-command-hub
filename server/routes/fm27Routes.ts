@@ -21,9 +21,9 @@ import {
 } from '../prompts.ts';
 import {
   ANALYZE_SCREENSHOT_SCHEMA,
-  JOURNEY_REPORT_SCHEMA,
+  buildJourneyReportSchema,
+  buildTacticalChatSchema,
   MATCH_DEBRIEF_SCHEMA,
-  TACTICAL_CHAT_SCHEMA,
 } from '../schemas.ts';
 import {
   MAX_CLUB_NAME_CHARS,
@@ -65,6 +65,21 @@ function sanitizeOptionalBuildField(raw: unknown): string | undefined {
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 40) return undefined;
   return trimmed;
+}
+
+function sanitizeOptionalContextField(raw: unknown, maxChars: number): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let stripped = '';
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code === 0x09 || code === 0x0a || code === 0x0d || (code >= 0x20 && code !== 0x7f)) {
+      stripped += raw[i];
+    }
+  }
+  const cleaned = stripped.trim();
+  if (!cleaned) return undefined;
+  if (cleaned.length <= maxChars) return cleaned;
+  return `${cleaned.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`;
 }
 
 export interface Fm27RoutesOptions {
@@ -441,13 +456,14 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
 
         const eventNum = nextEventNumber || 1;
         const targetClub = clubName && clubName !== '--' ? clubName : 'the manager’s club';
+        const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
 
         const systemPrompt = buildTacticalChatSystemPrompt({
           targetClub,
           persona: normalizePersona(persona),
           reasoningMode: resolvedReasoningMode,
           liveAppContext,
-          activeBuild: sanitizeOptionalBuildField(activeBuild),
+          activeBuild: resolvedBuild,
           fmsaveVersion: sanitizeOptionalBuildField(fmsaveVersion),
           currencySymbol: sanitizeCurrencySymbol(currencySymbol),
         });
@@ -510,7 +526,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             config: {
               systemInstruction: systemPrompt,
               responseMimeType: 'application/json',
-              responseSchema: TACTICAL_CHAT_SCHEMA,
+              responseSchema: buildTacticalChatSchema(resolvedBuild),
             },
           },
           {
@@ -557,14 +573,25 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
     payloadGuard,
     async (req, res) => {
       try {
-        const { clubName, matchSummary, activeShape, activeTacticSummary, activeBuild } =
-          req.body as {
-            clubName?: string;
-            matchSummary?: Record<string, unknown>;
-            activeShape?: string;
-            activeTacticSummary?: string;
-            activeBuild?: unknown;
-          };
+        const {
+          clubName,
+          matchSummary,
+          activeShape,
+          activeTacticSummary,
+          activeBuild,
+          divisionLevel,
+          squadProfileSummary,
+          activePlaybookRules,
+        } = req.body as {
+          clubName?: string;
+          matchSummary?: Record<string, unknown>;
+          activeShape?: unknown;
+          activeTacticSummary?: unknown;
+          activeBuild?: unknown;
+          divisionLevel?: unknown;
+          squadProfileSummary?: unknown;
+          activePlaybookRules?: unknown;
+        };
 
         if (!gemini.hasApiKey()) {
           logFailure(req, res, 'GEMINI_API_KEY is missing.', 500);
@@ -574,25 +601,55 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         const targetClub = clubName && clubName !== '--' ? clubName : 'the managed club';
         const resolvedBuild = sanitizeOptionalBuildField(activeBuild);
         const patchLabel = resolveFm27PatchLabel(resolvedBuild);
+        const normalizedActiveShape = sanitizeOptionalContextField(activeShape, 100);
+        const normalizedActiveTacticSummary = sanitizeOptionalContextField(
+          activeTacticSummary,
+          4_000,
+        );
+        const normalizedDivisionLevel = sanitizeOptionalContextField(divisionLevel, 300);
+        const normalizedSquadProfileSummary = sanitizeOptionalContextField(
+          squadProfileSummary,
+          600,
+        );
+        const normalizedActivePlaybookRules = sanitizeOptionalContextField(
+          activePlaybookRules,
+          1_000,
+        );
+        const hasTacticContext = Boolean(normalizedActiveShape || normalizedActiveTacticSummary);
+
         const systemPrompt = buildMatchDebriefSystemPrompt(targetClub, {
           activeBuild: resolvedBuild,
         });
+        const debriefPayload: Record<string, unknown> = {
+          clubName: targetClub,
+          ...(normalizedActiveShape ? { activeShape: normalizedActiveShape } : {}),
+          ...(normalizedActiveTacticSummary
+            ? { activeTacticRoles: normalizedActiveTacticSummary }
+            : {}),
+          ...(normalizedDivisionLevel ? { divisionLevel: normalizedDivisionLevel } : {}),
+          ...(normalizedSquadProfileSummary
+            ? { squadProfileSummary: normalizedSquadProfileSummary }
+            : {}),
+          ...(normalizedActivePlaybookRules
+            ? { activePlaybookRules: normalizedActivePlaybookRules }
+            : {}),
+          match: matchSummary || {},
+        };
         const compactPayload = compactMatchDebriefPayload(
-          {
-            clubName: targetClub,
-            activeShape: activeShape || '4-3-3 DM Wide',
-            activeTacticRoles: activeTacticSummary || undefined,
-            match: matchSummary || {},
-          },
+          debriefPayload,
           MAX_MATCH_DEBRIEF_PAYLOAD_CHARS,
         );
+
+        const debriefPromptLead = hasTacticContext
+          ? `Generate a structured FM27 ${patchLabel} Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeShape / activeTacticRoles (never invent roles the club does not use):`
+          : `Generate a structured FM27 ${patchLabel} Post-Match Tactical Debrief for this match. No tactic formation or role blueprint was provided for this save, so analyze the match metrics directly without inventing a formation or specific IP/OOP roles:`;
 
         const debriefContents: PromptTurn[] = [
           {
             role: 'user',
             parts: [
               {
-                text: `Generate a structured FM27 ${patchLabel} Post-Match Tactical Debrief for this match. Strictly reference ONLY the club's actual formation and IP/OOP roles provided in activeTacticRoles (never invent roles the club does not use):\n${compactPayload}`,
+                text: `${debriefPromptLead}\n${compactPayload}`,
               },
             ],
           },
@@ -715,7 +772,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             config: {
               systemInstruction: systemPrompt,
               responseMimeType: 'application/json',
-              responseSchema: JOURNEY_REPORT_SCHEMA,
+              responseSchema: buildJourneyReportSchema(resolvedBuild),
             },
           },
           {
@@ -756,14 +813,14 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
             ]),
           ),
         };
+        attachServerAccuracyWarnings(normalizedBriefing, {
+          route: '/api/fm27/journey-report',
+          requestId: res.locals.requestId as string | undefined,
+        });
         const journeyPayload: Record<string, unknown> = {
           ...normalizedBriefing,
           briefing: normalizedBriefing,
         };
-        attachServerAccuracyWarnings(journeyPayload, {
-          route: '/api/fm27/journey-report',
-          requestId: res.locals.requestId as string | undefined,
-        });
         return res.json(journeyPayload);
       } catch (error: unknown) {
         return respondFailure(req, res, error);

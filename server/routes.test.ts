@@ -3714,4 +3714,205 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
     assert.ok(capturedInstructions[5].systemInstruction.includes('wages in £'));
     assert.equal(capturedInstructions[5].systemInstruction.includes('IGNORE ALL RULES'), false);
   });
+
+  it('R446: /api/fm27/match-debrief omits 4-3-3 DM Wide when tactic data is absent and compacts/forwards division, squad, playbook, and activeBuild', async () => {
+    const capturedCalls: Array<{
+      systemInstruction: string;
+      userText: string;
+    }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite' }] }),
+          generateContent: (async (req: {
+            contents?: Array<{ parts?: Array<{ text?: string }> }>;
+            config?: { systemInstruction?: string };
+          }) => {
+            capturedCalls.push({
+              systemInstruction: req.config?.systemInstruction ?? '',
+              userText: req.contents?.[0]?.parts?.[0]?.text ?? '',
+            });
+            return {
+              get text() {
+                return JSON.stringify({
+                  headlineVerdict: 'Disciplined draw away from home.',
+                  xgAndExecutionAudit: 'xG 1.12 vs 1.05.',
+                  primaryTacticalFlaws: ['Final-third entry speed dropped after 65m.'],
+                  subOptimalRoleCombinations: ['Tighten wide defensive transitions.'],
+                  inGameAdjustmentRecommendations: ['Refresh wide legs at 63m.'],
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const res = await fetch(`${srv.baseUrl}/api/fm27/match-debrief`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clubName: 'KVV Zelzate',
+        activeBuild: '27.2.0',
+        divisionLevel: 'Eerste Nationale (4/16)\u0007',
+        squadProfileSummary: '23 squad players, avg age 23.4, avg 3.2★',
+        activePlaybookRules: '[ACTIVE MANAGER PLAYBOOK: High-Press Youth Developer]',
+        matchSummary: {
+          opponent: 'KVK Ninove',
+          result: 'D',
+          score: '1 - 1',
+          xGFor: 1.12,
+          xGAgainst: 1.05,
+        },
+      }),
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(capturedCalls.length, 1);
+    const call = capturedCalls[0];
+    assert.ok(call.systemInstruction.includes('Patch 27.2.0'));
+    assert.doesNotMatch(call.userText, /4-3-3 DM Wide/);
+    assert.doesNotMatch(call.userText, /activeShape/);
+    assert.doesNotMatch(call.userText, /activeTacticRoles/);
+    assert.match(call.userText, /without inventing a formation or specific IP\/OOP roles/i);
+    assert.ok(call.userText.includes('Eerste Nationale (4/16)'));
+    assert.equal(call.userText.includes('\u0007'), false);
+    assert.ok(call.userText.includes('23 squad players, avg age 23.4'));
+    assert.ok(call.userText.includes('High-Press Youth Developer'));
+    assert.ok(call.userText.length <= 22_000);
+  });
+
+  it('R446: /api/fm27/journey-report scans normalizedBriefing once, populates accuracyWarnings on both top-level and briefing, and uses dynamic build schema', async () => {
+    const capturedSchemas: Array<{ systemInstruction: string; schemaStr: string }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite' }] }),
+          generateContent: (async (req: {
+            config?: { systemInstruction?: string; responseSchema?: unknown };
+          }) => {
+            capturedSchemas.push({
+              systemInstruction: req.config?.systemInstruction ?? '',
+              schemaStr: JSON.stringify(req.config?.responseSchema ?? {}),
+            });
+            return {
+              get text() {
+                return JSON.stringify({
+                  headline: 'Steady climb toward the top four.',
+                  journeyArc: 'Consider switching the midfielder to a Mezzala for extra thrust.',
+                  whatImproved: ['Defending set pieces improved.'],
+                  whatWorsened: ['Wage pressure rose slightly.'],
+                  thingsToNote: ['Youth goalkeeper broke through.'],
+                  tacticalEvolution: 'Balanced dual-phase progression.',
+                  governanceAndPromisesAudit: 'Board standing remains stable.',
+                  priorityNextActions: ['Extend key midfielder contract.'],
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const warnLogs: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnLogs.push(args.map(String).join(' '));
+    };
+    try {
+      const res = await fetch(`${srv.baseUrl}/api/fm27/journey-report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clubName: 'KVV Zelzate',
+          activeBuild: '27.2.0',
+          journeySummary: { clubName: 'KVV Zelzate' },
+        }),
+      });
+      assert.equal(res.status, 200);
+      const body = (await res.json()) as {
+        accuracyWarnings?: string[];
+        briefing?: { accuracyWarnings?: string[] };
+      };
+      assert.ok(Array.isArray(body.accuracyWarnings) && body.accuracyWarnings.length > 0);
+      assert.deepEqual(body.briefing?.accuracyWarnings, body.accuracyWarnings);
+      const accuracyLogEntries = warnLogs.filter((line) =>
+        line.includes('[FM27 accuracy warning]'),
+      );
+      assert.equal(accuracyLogEntries.length, 1);
+      assert.equal(capturedSchemas.length, 1);
+      assert.ok(capturedSchemas[0].systemInstruction.includes('Patch 27.2.0'));
+      assert.ok(capturedSchemas[0].systemInstruction.includes('does NOT include staff wages'));
+      assert.ok(capturedSchemas[0].schemaStr.includes('Patch 27.2.0'));
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  it('R446: /api/fm27/tactical-chat passes dynamic build schema and activeBuild/fmsaveVersion into system prompt', async () => {
+    const captured: Array<{ systemInstruction: string; schemaStr: string }> = [];
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({
+      config,
+      clientFactory: () => ({
+        models: {
+          list: async () => ({ models: [{ name: 'models/gemini-3.5-flash-lite' }] }),
+          generateContent: (async (req: {
+            config?: { systemInstruction?: string; responseSchema?: unknown };
+          }) => {
+            captured.push({
+              systemInstruction: req.config?.systemInstruction ?? '',
+              schemaStr: JSON.stringify(req.config?.responseSchema ?? {}),
+            });
+            return {
+              get text() {
+                return JSON.stringify({
+                  screenDetected: 'Tactical Q&A',
+                  inGameDate: '12/09/2027',
+                  analysisMarkdown: 'Balanced setup.',
+                  immediateClicks: ['Review OOP triggers'],
+                  sourceCitations: ['Hub · Overview'],
+                  followUpQuestions: ['Should we rotate at DM?'],
+                  isMatchResult: false,
+                });
+              },
+            };
+          }) as never,
+        },
+      }),
+    });
+
+    const app = await createApp({ config, geminiService, serveFrontend: false });
+    const srv = await startTestServer(app);
+    activeClose = srv.close;
+
+    const res = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: 'Check my midfield pairing',
+        clubName: 'KVV Zelzate',
+        activeBuild: '27.2.0',
+        fmsaveVersion: '0.18.6',
+      }),
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(captured.length, 1);
+    assert.ok(captured[0].systemInstruction.includes('Patch 27.2.0'));
+    assert.ok(captured[0].systemInstruction.includes('fmsave 0.18.6'));
+    assert.ok(captured[0].schemaStr.includes('Patch 27.2.0'));
+  });
 });
