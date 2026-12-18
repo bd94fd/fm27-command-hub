@@ -504,13 +504,25 @@ exit 0
   );
 });
 
-test('vercel.json restricts automatic Git deployments to main only', () => {
+test('vercel.json restricts automatic Git deployments to main only and codifies installCommand and ignoreCommand', () => {
   const vercelConfig = JSON.parse(read('vercel.json')) as {
+    installCommand?: string;
+    ignoreCommand?: string;
     git?: {
       deploymentEnabled?: boolean | Record<string, boolean>;
     };
   };
 
+  assert.equal(
+    vercelConfig.installCommand,
+    'npm ci',
+    'vercel.json must pin installCommand to "npm ci" to match CI and Docker lockfile checks',
+  );
+  assert.equal(
+    vercelConfig.ignoreCommand,
+    'node scripts/vercel-ignore-build.mjs',
+    'vercel.json must wire ignoreCommand to "node scripts/vercel-ignore-build.mjs"',
+  );
   assert.deepEqual(
     vercelConfig.git?.deploymentEnabled,
     {
@@ -519,6 +531,232 @@ test('vercel.json restricts automatic Git deployments to main only', () => {
     },
     'vercel.json must disable automatic Vercel deployments on non-main branches and keep main enabled',
   );
+});
+
+test('scripts/vercel-ignore-build.mjs skips non-main branches and non-frontend diffs, builds frontend diffs, and fails open on git errors', async () => {
+  const { evaluateVercelIgnoreBuild, isFrontendProductionPath, shouldBuildForChangedFiles } =
+    await import('../scripts/vercel-ignore-build.mjs');
+  const scriptPath = path.join(REPO_ROOT, 'scripts', 'vercel-ignore-build.mjs');
+
+  // 1. Path classification unit checks
+  const deployablePaths = [
+    'index.html',
+    'src/App.tsx',
+    'src/index.css',
+    'src/utils/clubFinances.ts',
+    'src/testHelpers.ts',
+    'public/fm-save-mapper.py',
+    'public/fm-save-worker.js',
+    'public/manifest.json',
+    'vite.config.ts',
+    'tsconfig.json',
+    'package.json',
+    'package-lock.json',
+    'vercel.json',
+    '.nvmrc',
+    'scripts/vercel-ignore-build.mjs',
+  ];
+  for (const file of deployablePaths) {
+    assert.equal(
+      isFrontendProductionPath(file),
+      true,
+      `Expected frontend production path to trigger build: ${file}`,
+    );
+  }
+
+  const nonDeployablePaths = [
+    'docs/release-process.md',
+    'ROADMAP.md',
+    'README.md',
+    '.github/workflows/ci.yml',
+    '.githooks/pre-commit',
+    '.devcontainer/devcontainer.json',
+    'evals/analyst/promptfooconfig.yaml',
+    'src/test/domTestHarness.ts',
+    'src/utils/clubFinances.test.ts',
+    'src/components/AppHeader.test.tsx',
+    'server/config.ts',
+    'server/runtimeBaselineParity.test.ts',
+    'server.ts',
+    'tests/python/test_mapper.py',
+    'Dockerfile',
+    'render.yaml',
+    'requirements-fmsave.txt',
+    'scripts/check-peer-deps-contract.mjs',
+  ];
+  for (const file of nonDeployablePaths) {
+    assert.equal(
+      isFrontendProductionPath(file),
+      false,
+      `Expected non-deployable path to be ignored: ${file}`,
+    );
+  }
+
+  assert.deepEqual(
+    shouldBuildForChangedFiles(['docs/release-process.md', 'src/App.tsx', 'Dockerfile']),
+    {
+      shouldBuild: true,
+      matchedFiles: ['src/App.tsx'],
+    },
+  );
+  assert.deepEqual(
+    shouldBuildForChangedFiles(['docs/release-process.md', '.github/workflows/ci.yml']),
+    {
+      shouldBuild: false,
+      matchedFiles: [],
+    },
+  );
+
+  // 2. Branch gate checks (exit 0 on any non-main or unset branch without invoking git)
+  for (const branch of ['feature/test', 'stitch/pr-assets', 'gh-readonly-queue/main/pr-1', '']) {
+    let gitCalled = false;
+    const decision = evaluateVercelIgnoreBuild({
+      env: { VERCEL_GIT_COMMIT_REF: branch },
+      runGitDiff: () => {
+        gitCalled = true;
+        return { status: 0, stdout: 'src/App.tsx\n', stderr: '', error: undefined };
+      },
+    });
+    assert.equal(decision.exitCode, 0, `Expected branch "${branch}" to skip build`);
+    assert.equal(gitCalled, false, `Expected branch "${branch}" to skip without calling git`);
+  }
+
+  // 3. Git error / shallow history fail-open checks
+  const gitFailureDecision = evaluateVercelIgnoreBuild({
+    env: { VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: 'deadbeef' },
+    runGitDiff: () => ({
+      status: 128,
+      stdout: '',
+      stderr: 'fatal: bad object deadbeef',
+      error: undefined,
+    }),
+  });
+  assert.equal(gitFailureDecision.exitCode, 1, 'Git non-zero exit must fail open (exit 1)');
+
+  const spawnErrorDecision = evaluateVercelIgnoreBuild({
+    env: { VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: 'deadbeef' },
+    runGitDiff: () => ({
+      status: null,
+      stdout: '',
+      stderr: '',
+      error: new Error('spawnSync git ENOENT'),
+    }),
+  });
+  assert.equal(spawnErrorDecision.exitCode, 1, 'Git spawn error must fail open (exit 1)');
+
+  // 4. Missing or all-zero previous SHA falls back to HEAD^
+  let capturedBaseRef = '';
+  const fallbackDecision = evaluateVercelIgnoreBuild({
+    env: {
+      VERCEL_GIT_COMMIT_REF: 'main',
+      VERCEL_GIT_PREVIOUS_SHA: '0000000000000000000000000000000000000000',
+    },
+    runGitDiff: (baseRef) => {
+      capturedBaseRef = baseRef;
+      return { status: 0, stdout: 'docs/release-process.md\n', stderr: '', error: undefined };
+    },
+  });
+  assert.equal(capturedBaseRef, 'HEAD^');
+  assert.equal(fallbackDecision.exitCode, 0);
+
+  // 5. Real temporary git repository CLI checks (zero-dependency execution)
+  const tempRepo = mkdtempSync(path.join(tmpdir(), 'fm27-vercel-ignore-'));
+  try {
+    const git = (args: string[]): string => {
+      const res = spawnSync('git', args, { cwd: tempRepo, encoding: 'utf8' });
+      assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+      return (res.stdout ?? '').trim();
+    };
+
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test User']);
+
+    // Initial single commit: missing previous SHA falls back to HEAD^ which does not exist -> fail open (1)
+    mkdirSync(path.join(tempRepo, 'docs'), { recursive: true });
+    writeFileSync(path.join(tempRepo, 'docs', 'notes.md'), '# Initial\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'initial commit']);
+    const sha1 = git(['rev-parse', 'HEAD']);
+
+    const initialDeploy = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: '' },
+      encoding: 'utf8',
+    });
+    assert.equal(
+      initialDeploy.status,
+      1,
+      `Initial single-commit deploy with no previous SHA must fail open (1), got ${initialDeploy.status}`,
+    );
+
+    // Non-main branch via CLI -> skip (0)
+    const nonMainCli = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: {
+        ...process.env,
+        VERCEL_GIT_COMMIT_REF: 'stitch/pr-assets',
+        VERCEL_GIT_PREVIOUS_SHA: sha1,
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(nonMainCli.status, 0, 'Non-main CLI invocation must exit 0');
+
+    // Commit 2: docs + CI + test-only changes -> skip (0) both with explicit previous SHA and HEAD^ fallback
+    mkdirSync(path.join(tempRepo, '.github', 'workflows'), { recursive: true });
+    mkdirSync(path.join(tempRepo, 'src', 'utils'), { recursive: true });
+    writeFileSync(path.join(tempRepo, 'docs', 'notes.md'), '# Updated docs\n');
+    writeFileSync(path.join(tempRepo, '.github', 'workflows', 'ci.yml'), 'name: CI\n');
+    writeFileSync(path.join(tempRepo, 'src', 'utils', 'sample.test.ts'), 'export {};\n');
+    writeFileSync(path.join(tempRepo, 'Dockerfile'), 'FROM node:26-slim\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'docs and ci only']);
+    const sha2 = git(['rev-parse', 'HEAD']);
+
+    const docsOnlyExplicit = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: sha1 },
+      encoding: 'utf8',
+    });
+    assert.equal(docsOnlyExplicit.status, 0, 'Docs/CI/test-only diff on main must exit 0');
+
+    const docsOnlyFallback = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: '' },
+      encoding: 'utf8',
+    });
+    assert.equal(
+      docsOnlyFallback.status,
+      0,
+      'Docs/CI/test-only diff with missing previous SHA must fall back to HEAD^ and exit 0',
+    );
+
+    // Commit 3: frontend production file changed -> build (1)
+    writeFileSync(path.join(tempRepo, 'src', 'App.tsx'), 'export const App = () => null;\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'update App.tsx']);
+
+    const frontendChange = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: sha2 },
+      encoding: 'utf8',
+    });
+    assert.equal(frontendChange.status, 1, 'Frontend production diff on main must exit 1');
+
+    // Invalid previous SHA on main -> fail open (1)
+    const invalidSha = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: {
+        ...process.env,
+        VERCEL_GIT_COMMIT_REF: 'main',
+        VERCEL_GIT_PREVIOUS_SHA: '1111111111111111111111111111111111111111',
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(invalidSha.status, 1, 'Unreadable previous SHA on main must fail open (exit 1)');
+  } finally {
+    rmSync(tempRepo, { recursive: true, force: true });
+  }
 });
 
 test('Dockerfile caches prod-deps separately and keeps frontend packages and vite out of production dependencies', () => {
@@ -844,6 +1082,12 @@ test('check-peer-deps-contract passes on the repository and fails when --legacy-
         content: '# Setup\n\n```bash\nnpm install --legacy-peer-deps\n```\n',
         expectedLine: 4,
       },
+      {
+        rel: 'vercel.json',
+        content:
+          '{\n  "installCommand": "npm install --legacy-peer-deps",\n  "ignoreCommand": "node scripts/vercel-ignore-build.mjs"\n}\n',
+        expectedLine: 2,
+      },
     ];
 
     for (const testCase of cases) {
@@ -867,6 +1111,25 @@ test('check-peer-deps-contract passes on the repository and fails when --legacy-
       );
       rmSync(target);
     }
+
+    // vercel.json missing installCommand or ignoreCommand must also fail the contract
+    const vercelTarget = path.join(tempRoot, 'vercel.json');
+    writeFileSync(
+      vercelTarget,
+      JSON.stringify({ git: { deploymentEnabled: { '**': false, main: true } } }, null, 2),
+    );
+    const missingVercelGuardrails = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRoot,
+      encoding: 'utf8',
+    });
+    assert.notEqual(
+      missingVercelGuardrails.status,
+      0,
+      'check-peer-deps-contract must fail when vercel.json omits installCommand or ignoreCommand',
+    );
+    assert.match(missingVercelGuardrails.stderr, /vercel-install-command/);
+    assert.match(missingVercelGuardrails.stderr, /vercel-ignore-command/);
+    rmSync(vercelTarget);
 
     const ignoredOnlyResult = spawnSync(process.execPath, [scriptPath], {
       cwd: tempRoot,
