@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type express from 'express';
+import type * as Sentry from '@sentry/node';
 import { logStartupTelemetryWarnings } from '../server.ts';
 import { loadServerConfig } from './config.ts';
-import { createServerSentryRuntime, type ServerSentryModuleLike } from './sentryObservability.ts';
+import {
+  createServerSentryRuntime,
+  scrubServerSentryEventForPrivacy,
+  type ServerSentryCaptureContext,
+  type ServerSentryModuleLike,
+} from './sentryObservability.ts';
 
 test('loadServerConfig loads optional server Sentry settings with environment-aware sample rates', () => {
   const devUnset = loadServerConfig({});
@@ -65,9 +71,9 @@ test('createServerSentryRuntime is a strict no-op when SENTRY_DSN is unset', asy
   assert.equal(flushCalls, 0);
 });
 
-test('createServerSentryRuntime initializes @sentry/node, attaches Express handler, captures, and flushes cleanly', async () => {
-  const initArgs: unknown[] = [];
-  const captured: unknown[] = [];
+test('createServerSentryRuntime initializes @sentry/node with beforeSend, attaches Express handler, captures with tags, and flushes cleanly', async () => {
+  const initArgs: Array<Parameters<ServerSentryModuleLike['init']>[0]> = [];
+  const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
   let attachedApp: express.Express | null = null;
   let flushedTimeout: number | undefined;
 
@@ -78,8 +84,8 @@ test('createServerSentryRuntime initializes @sentry/node, attaches Express handl
     setupExpressErrorHandler: (app) => {
       attachedApp = app;
     },
-    captureException: (error) => {
-      captured.push(error);
+    captureException: (error, context) => {
+      captured.push({ error, context });
     },
     flush: async (timeoutMs) => {
       flushedTimeout = timeoutMs;
@@ -97,15 +103,13 @@ test('createServerSentryRuntime initializes @sentry/node, attaches Express handl
   );
 
   assert.equal(runtime.enabled, true);
-  assert.deepEqual(initArgs, [
-    {
-      dsn: 'https://key@o1.ingest.de.sentry.io/2',
-      environment: 'production',
-      release: '1.0.0',
-      tracesSampleRate: 0.1,
-      sendDefaultPii: false,
-    },
-  ]);
+  assert.equal(initArgs.length, 1);
+  assert.equal(initArgs[0].dsn, 'https://key@o1.ingest.de.sentry.io/2');
+  assert.equal(initArgs[0].environment, 'production');
+  assert.equal(initArgs[0].release, '1.0.0');
+  assert.equal(initArgs[0].tracesSampleRate, 0.1);
+  assert.equal(initArgs[0].sendDefaultPii, false);
+  assert.equal(typeof initArgs[0].beforeSend, 'function');
 
   const fakeApp = {} as express.Express;
   runtime.setupExpressErrorHandler(fakeApp);
@@ -113,17 +117,177 @@ test('createServerSentryRuntime initializes @sentry/node, attaches Express handl
 
   const err = new Error('boom');
   runtime.captureException(err);
-  assert.deepEqual(captured, [err]);
+  runtime.captureException(err, {
+    tags: { requestId: 'req-1', route: '/api/fm27/tactical-chat', method: 'POST', status: '500' },
+  });
+  assert.deepEqual(captured, [
+    { error: err, context: undefined },
+    {
+      error: err,
+      context: {
+        tags: {
+          requestId: 'req-1',
+          route: '/api/fm27/tactical-chat',
+          method: 'POST',
+          status: '500',
+        },
+      },
+    },
+  ]);
 
   await runtime.flush(1500);
   assert.equal(flushedTimeout, 1500);
 });
 
-test('createServerSentryRuntime tolerates flush failures on shutdown', async () => {
+test('server Sentry beforeSend strips user/request payloads and redacts secrets, PII, and .fm save filenames', () => {
+  let registeredBeforeSend: Parameters<ServerSentryModuleLike['init']>[0]['beforeSend'];
+  const mockSentry: ServerSentryModuleLike = {
+    init: (options) => {
+      registeredBeforeSend = options.beforeSend;
+    },
+    setupExpressErrorHandler: () => {},
+    captureException: () => {},
+    flush: async () => true,
+  };
+
+  createServerSentryRuntime(
+    {
+      dsn: 'https://key@o1.ingest.de.sentry.io/2',
+      environment: 'production',
+    },
+    mockSentry,
+  );
+
+  assert.equal(typeof registeredBeforeSend, 'function');
+
+  const rawEvent = {
+    message:
+      'Failed for manager@example.com with GEMINI_API_KEY=AIzaSySecretKeyValue1234567890 on career_save.fm',
+    user: { id: 'u-1', email: 'manager@example.com', ip_address: '10.0.0.1' },
+    exception: {
+      values: [
+        {
+          type: 'Error',
+          value: 'HUB_ACCESS_TOKEN=super-secret-hub-token decoding auto_save.fm for a@b.com',
+          stacktrace: {
+            frames: [
+              {
+                filename: '/Users/alice/saves/auto_save.fm',
+                abs_path: '/app/tmp/career_save.fm',
+                function: 'decodeSaveFor player "John Smith"',
+                context_line: 'const key = "AIzaSySecretKeyValue1234567890";',
+                vars: {
+                  prompt: 'full tactical prompt',
+                  apiKey: 'secret-key',
+                  stage: 'decode',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    },
+    tags: {
+      requestId: 'req-123',
+      route: '/api/fm27/tactical-chat',
+      note: 'Bearer super-secret-bearer-token for my_club.fm',
+      status: 500,
+    },
+    extra: {
+      prompt: 'secret AI prompt',
+      players: [{ name: 'John Smith' }],
+      authorization: 'Bearer top-secret-token',
+      safeStage: 'gemini_request',
+      detail: 'email manager@example.com save my_club.fm',
+    },
+    breadcrumbs: [
+      {
+        message: 'POST /api/fm27/tactical-chat email=manager@example.com auto_save.fm',
+        data: {
+          body: { liveAppContext: 'squad data' },
+          cookie: 'session=abc123',
+          url: 'https://hub.example.com/api?token=super-secret-value',
+        },
+      },
+    ],
+    request: {
+      url: 'https://hub.example.com/api/fm27/tactical-chat?apiKey=secret&email=manager@example.com',
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer top-secret-hub-token',
+        cookie: 'sid=123',
+      },
+      cookies: { sid: '123' },
+      data: { message: 'private tactical prompt', players: [{ name: 'John Smith' }] },
+    },
+  } as unknown as Sentry.ErrorEvent;
+
+  const scrubbed = registeredBeforeSend!(rawEvent, {}) as unknown as Record<string, unknown>;
+  assert.ok(scrubbed);
+
+  // Stripped fields
+  assert.equal('user' in scrubbed, false);
+  const request = scrubbed.request as Record<string, unknown>;
+  assert.equal('headers' in request, false);
+  assert.equal('cookies' in request, false);
+  assert.equal('data' in request, false);
+  assert.equal(request.url, 'https://hub.example.com/api/fm27/tactical-chat');
+  assert.equal(request.method, 'POST');
+
+  // Serialized event contains zero leaked secrets, emails, save filenames, or prompts
+  const serialized = JSON.stringify(scrubbed);
+  assert.equal(serialized.includes('AIzaSySecretKeyValue1234567890'), false);
+  assert.equal(serialized.includes('super-secret-hub-token'), false);
+  assert.equal(serialized.includes('super-secret-bearer-token'), false);
+  assert.equal(serialized.includes('top-secret-hub-token'), false);
+  assert.equal(serialized.includes('manager@example.com'), false);
+  assert.equal(serialized.includes('a@b.com'), false);
+  assert.equal(serialized.includes('career_save.fm'), false);
+  assert.equal(serialized.includes('auto_save.fm'), false);
+  assert.equal(serialized.includes('my_club.fm'), false);
+  assert.equal(serialized.includes('John Smith'), false);
+  assert.equal(serialized.includes('private tactical prompt'), false);
+  assert.equal(serialized.includes('secret AI prompt'), false);
+
+  // Safe diagnostic metadata is preserved
+  const tags = scrubbed.tags as Record<string, unknown>;
+  assert.equal(tags.requestId, 'req-123');
+  assert.equal(tags.route, '/api/fm27/tactical-chat');
+  assert.equal(tags.status, 500);
+  const extra = scrubbed.extra as Record<string, unknown>;
+  assert.equal(extra.safeStage, 'gemini_request');
+  assert.equal(extra.prompt, '[omitted]');
+  assert.equal(extra.players, '[omitted]');
+  assert.equal(extra.authorization, '[redacted]');
+
+  // Also supports object-shaped breadcrumbs ({ values: [...] })
+  const objectBreadcrumbsEvent = scrubServerSentryEventForPrivacy({
+    breadcrumbs: {
+      values: [{ message: 'Loaded auto_save.fm for manager@example.com' }],
+    },
+  });
+  assert.ok(objectBreadcrumbsEvent);
+  assert.doesNotMatch(JSON.stringify(objectBreadcrumbsEvent), /auto_save\.fm|manager@example\.com/);
+});
+
+test('scrubServerSentryEventForPrivacy fails closed by returning null if scrubbing throws', () => {
+  const poisonedEvent: Record<string, unknown> = {};
+  Object.defineProperty(poisonedEvent, 'extra', {
+    enumerable: true,
+    get() {
+      throw new Error('poisoned getter');
+    },
+  });
+  assert.equal(scrubServerSentryEventForPrivacy(poisonedEvent), null);
+});
+
+test('createServerSentryRuntime tolerates captureException and flush failures', async () => {
   const mockSentry: ServerSentryModuleLike = {
     init: () => {},
     setupExpressErrorHandler: () => {},
-    captureException: () => {},
+    captureException: () => {
+      throw new Error('sentry transport error');
+    },
     flush: async () => {
       throw new Error('network unreachable');
     },
@@ -138,6 +302,7 @@ test('createServerSentryRuntime tolerates flush failures on shutdown', async () 
   );
 
   assert.equal(runtime.enabled, true);
+  assert.doesNotThrow(() => runtime.captureException(new Error('boom')));
   await assert.doesNotReject(() => runtime.flush());
 });
 

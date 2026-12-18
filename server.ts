@@ -20,7 +20,11 @@ import {
   verifyHubAccessToken,
 } from './server/middleware/securityGuard.ts';
 import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
-import { buildServerErrorEvent, logServerError } from './server/errorReporting.ts';
+import {
+  buildServerErrorEvent,
+  logServerError,
+  setServerSentryRuntime,
+} from './server/errorReporting.ts';
 import { emitPostHogLog, shutdownPostHogLogs } from './server/posthogLogs.ts';
 import {
   createServerSentryRuntime,
@@ -88,7 +92,13 @@ function isApiRequest(req: express.Request): boolean {
   return requestPath === '/api' || requestPath.startsWith('/api/');
 }
 
-export function createApiErrorMiddleware(): express.ErrorRequestHandler {
+export interface ApiErrorMiddlewareOptions {
+  skipSentryCapture?: boolean;
+}
+
+export function createApiErrorMiddleware(
+  options: ApiErrorMiddlewareOptions = {},
+): express.ErrorRequestHandler {
   return (
     err: ApiErrorLike,
     req: express.Request,
@@ -129,6 +139,9 @@ export function createApiErrorMiddleware(): express.ErrorRequestHandler {
           ? err.statusCode
           : 500;
     const startedAt = res.locals.requestStartedAtMs as number | undefined;
+    const alreadyCapturedBySentry = Boolean(
+      options.skipSentryCapture || (res as express.Response & { sentry?: unknown }).sentry,
+    );
     if (status >= 500) {
       logServerError(
         buildServerErrorEvent({
@@ -139,6 +152,7 @@ export function createApiErrorMiddleware(): express.ErrorRequestHandler {
           durationMs: startedAt ? Date.now() - startedAt : undefined,
           error: err,
         }),
+        { skipSentry: alreadyCapturedBySentry },
       );
     }
     return res.status(status).json({
@@ -162,6 +176,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       release: config.sentryRelease,
       tracesSampleRate: config.sentryTracesSampleRate,
     });
+  setServerSentryRuntime(sentryRuntime);
   const geminiService = options.geminiService ?? new GeminiService({ config });
 
   app.set('trust proxy', config.trustProxy);
@@ -201,7 +216,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   app.use(express.urlencoded({ limit: '64kb', extended: true }));
 
   // Mount modular API routers under /api
-  app.use('/api', createFm27Router({ geminiService }));
+  app.use('/api', createFm27Router({ geminiService, sentryRuntime }));
   const decodeGuard = createSecurityGuard({
     hubAccessToken: config.hubAccessToken,
     rateLimitWindowMs: config.rateLimitWindowMs,
@@ -233,7 +248,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     sentryRuntime.setupExpressErrorHandler(app);
   }
 
-  app.use(createApiErrorMiddleware());
+  app.use(createApiErrorMiddleware({ skipSentryCapture: sentryRuntime.enabled }));
 
   if (options.serveFrontend !== false) {
     if (config.nodeEnv !== 'production') {

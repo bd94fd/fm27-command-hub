@@ -8,8 +8,9 @@ import path from 'node:path';
 import express from 'express';
 import { createApiErrorMiddleware, createApp, startServer, type ApiErrorLike } from '../server.ts';
 import { loadServerConfig } from './config.ts';
+import { setServerSentryRuntime } from './errorReporting.ts';
 import { GeminiService } from './geminiService.ts';
-import type { ServerSentryRuntime } from './sentryObservability.ts';
+import type { ServerSentryCaptureContext, ServerSentryRuntime } from './sentryObservability.ts';
 
 async function listenOnEphemeralPort(app: express.Express): Promise<{
   baseUrl: string;
@@ -170,6 +171,84 @@ describe('server.ts entry seams and lifecycle integration', () => {
       serveFrontend: false,
     });
     assert.equal(disabledSentry.setupCalls.length, 0);
+  });
+
+  it('captures uncaught Express API errors only once across setupExpressErrorHandler and createApiErrorMiddleware', async () => {
+    const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
+    const sentryRuntime: ServerSentryRuntime = {
+      enabled: true,
+      setupExpressErrorHandler: (targetApp: express.Express) => {
+        targetApp.use(
+          (
+            err: unknown,
+            _req: express.Request,
+            res: express.Response & { sentry?: string },
+            next: express.NextFunction,
+          ) => {
+            sentryRuntime.captureException(err);
+            res.sentry = 'evt-express-1';
+            next(err);
+          },
+        );
+      },
+      captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
+        captured.push({ error, context });
+      },
+      flush: async () => {},
+    };
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const app = express();
+    setServerSentryRuntime(sentryRuntime);
+    app.use((_req, res, next) => {
+      res.locals.requestId = 'req-uncaught-1';
+      res.locals.requestStartedAtMs = Date.now();
+      next();
+    });
+    app.get('/api/fm27/uncaught-boom', () => {
+      throw new Error('Uncaught Express explosion');
+    });
+    sentryRuntime.setupExpressErrorHandler(app);
+    app.use(createApiErrorMiddleware({ skipSentryCapture: sentryRuntime.enabled }));
+
+    const srv = await listenOnEphemeralPort(app);
+    const originalConsoleError = console.error;
+    const logged: string[] = [];
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    };
+    try {
+      const res = await fetch(`${srv.baseUrl}/api/fm27/uncaught-boom`);
+      assert.equal(res.status, 500);
+      const body = (await res.json()) as { error?: string; status?: number; requestId?: string };
+      assert.equal(body.status, 500);
+      assert.equal(body.requestId, 'req-uncaught-1');
+      assert.match(String(body.error), /Uncaught Express explosion/);
+      assert.equal(logged.length, 1);
+      assert.equal(captured.length, 1);
+
+      // Also verify standalone createApiErrorMiddleware skips Sentry when res.sentry is already populated
+      const standalone = createApiErrorMiddleware();
+      const mockReq = { path: '/api/fm27/uncaught-boom', method: 'GET' } as express.Request;
+      const mockRes = Object.assign(
+        createMockResponse({ locals: { requestId: 'req-uncaught-2' } }),
+        { sentry: 'evt-already-captured' },
+      );
+      standalone(
+        { message: 'Already captured by Sentry middleware' },
+        mockReq,
+        mockRes as unknown as express.Response,
+        () => assert.fail('500 should not delegate to next'),
+      );
+      assert.equal(mockRes.statusCode, 500);
+      assert.equal(captured.length, 1);
+    } finally {
+      console.error = originalConsoleError;
+      setServerSentryRuntime(null);
+      await srv.close();
+      // Keep config referenced
+      assert.equal(config.geminiApiKey, 'test-key');
+    }
   });
 
   it('handles every createApiErrorMiddleware branch cleanly', () => {
