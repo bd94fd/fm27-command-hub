@@ -6,9 +6,14 @@ import {
   copyErrorReport,
   formatErrorReport,
   getLastErrorReport,
+  installGlobalErrorReporting,
   rememberLastErrorReport,
   sendErrorReport,
 } from './errorReport.ts';
+import {
+  isBenignResizeObserverError,
+  RESIZE_OBSERVER_LOOP_ERROR_PATTERNS,
+} from './resizeObserverNoise.ts';
 import {
   normalizeErrorDetails,
   redactForLog,
@@ -506,6 +511,136 @@ describe('error report redaction', () => {
       assert.equal(fetchCalls.length, 1);
       assert.match(fetchCalls[0], /\/api\/fm27\/client-error$/);
     } finally {
+      resetUsageSignalStateForTests();
+      clearLastErrorReport();
+      if (originalWindow) {
+        Object.defineProperty(globalThis, 'window', originalWindow);
+      } else {
+        Reflect.deleteProperty(globalThis, 'window');
+      }
+      if (originalLocalStorage) {
+        Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+      } else {
+        Reflect.deleteProperty(globalThis, 'localStorage');
+      }
+      if (originalNavigator) {
+        Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      } else {
+        Reflect.deleteProperty(globalThis, 'navigator');
+      }
+    }
+  });
+
+  it('R436: identifies benign ResizeObserver loop warnings across string, Error, and object forms', () => {
+    assert.equal(RESIZE_OBSERVER_LOOP_ERROR_PATTERNS.length, 2);
+    assert.equal(
+      isBenignResizeObserverError('ResizeObserver loop completed with undelivered notifications.'),
+      true,
+    );
+    assert.equal(
+      isBenignResizeObserverError(new Error('ResizeObserver loop limit exceeded')),
+      true,
+    );
+    assert.equal(
+      isBenignResizeObserverError({
+        message: 'ResizeObserver loop completed with undelivered notifications',
+      }),
+      true,
+    );
+    assert.equal(
+      isBenignResizeObserverError(new Error('TypeError: cannot read properties')),
+      false,
+    );
+    assert.equal(isBenignResizeObserverError(''), false);
+    assert.equal(isBenignResizeObserverError(null), false);
+    assert.equal(isBenignResizeObserverError({ message: 123 }), false);
+  });
+
+  it('R436: installGlobalErrorReporting ignores benign ResizeObserver loop warnings while reporting real errors', async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const originalWarn = console.warn;
+
+    const listeners = new Map<string, Set<(event: unknown) => void>>();
+    const fetchCalls: string[] = [];
+    const warnings: unknown[][] = [];
+    const values = new Map<string, string>();
+    const storage: UsageStorage = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => {
+        values.set(key, value);
+      },
+      removeItem: (key) => {
+        values.delete(key);
+      },
+    };
+
+    try {
+      console.warn = (...args: unknown[]) => {
+        warnings.push(args);
+      };
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: storage,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {},
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          location: { pathname: '/squad', search: '' },
+          fetch: async (url: string) => {
+            fetchCalls.push(String(url));
+            return new Response('{}', { status: 200 });
+          },
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = listeners.get(type) ?? new Set();
+            set.add(fn);
+            listeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            listeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      resetUsageSignalStateForTests();
+      clearLastErrorReport();
+
+      const uninstall = installGlobalErrorReporting();
+      const emitError = (event: { error?: unknown; message?: string }) => {
+        for (const fn of listeners.get('error') ?? []) fn(event);
+      };
+
+      // Benign ResizeObserver loop warnings must not warn, remember, or send reports
+      emitError({
+        error: null,
+        message: 'ResizeObserver loop completed with undelivered notifications.',
+      });
+      emitError({
+        error: new Error('ResizeObserver loop limit exceeded'),
+        message: 'ResizeObserver loop limit exceeded',
+      });
+      assert.equal(warnings.length, 0);
+      assert.equal(getLastErrorReport(), null);
+      assert.equal(fetchCalls.length, 0);
+
+      // Real runtime errors still warn, remember, and POST to /api/fm27/client-error
+      emitError({ error: new Error('Real squad table crash'), message: 'Real squad table crash' });
+      assert.equal(warnings.length, 1);
+      assert.equal(getLastErrorReport()?.error.message, 'Real squad table crash');
+      assert.equal(fetchCalls.length, 1);
+      assert.match(fetchCalls[0], /\/api\/fm27\/client-error$/);
+
+      uninstall();
+    } finally {
+      console.warn = originalWarn;
       resetUsageSignalStateForTests();
       clearLastErrorReport();
       if (originalWindow) {

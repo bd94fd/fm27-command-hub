@@ -21,16 +21,34 @@ function observeOverlayElement(
 ): () => void {
   measure();
 
-  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined;
+  const hasWindow = typeof window !== 'undefined';
+  let frameId: number | null = null;
+  const scheduleMeasure = () => {
+    if (frameId !== null) return;
+    if (hasWindow && typeof window.requestAnimationFrame === 'function') {
+      frameId = window.requestAnimationFrame(() => {
+        frameId = null;
+        measure();
+      });
+      return;
+    }
+    measure();
+  };
+
+  const observer =
+    typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : undefined;
   observer?.observe(element);
 
-  const hasWindow = typeof window !== 'undefined';
   if (hasWindow) {
     window.addEventListener('resize', measure, { passive: true });
     window.visualViewport?.addEventListener('resize', measure, { passive: true });
   }
 
   return () => {
+    if (frameId !== null && hasWindow && typeof window.cancelAnimationFrame === 'function') {
+      window.cancelAnimationFrame(frameId);
+      frameId = null;
+    }
     observer?.disconnect();
     if (hasWindow) {
       window.removeEventListener('resize', measure);

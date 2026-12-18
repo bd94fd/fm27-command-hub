@@ -419,17 +419,39 @@ export function CommandHubApp() {
     if (headerHidden) return;
     const headerEl = headerRef.current;
     if (!headerEl) return;
-    const measure = () => {
+    const measureHeight = () => {
       const nextHeight = Math.ceil(headerEl.getBoundingClientRect().height);
       if (nextHeight > 0) {
         setMeasuredHeaderHeight((prev) => (prev === nextHeight ? prev : nextHeight));
       }
     };
-    measure();
+    measureHeight();
     if (typeof ResizeObserver === 'undefined') return;
+    let frameId: number | null = null;
+    const measure = () => {
+      if (frameId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frameId = window.requestAnimationFrame(() => {
+          frameId = null;
+          measureHeight();
+        });
+        return;
+      }
+      measureHeight();
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(headerEl);
-    return () => observer.disconnect();
+    return () => {
+      if (
+        frameId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      observer.disconnect();
+    };
   }, [headerHidden]);
 
   useEffect(() => {

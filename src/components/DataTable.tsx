@@ -73,17 +73,39 @@ export function DataTable<T>({
   useEffect(() => {
     const theadEl = theadRef.current;
     if (!theadEl) return;
-    const measure = () => {
+    const measureHeight = () => {
       const nextHeight = Math.ceil(theadEl.getBoundingClientRect().height);
       if (nextHeight > 0) {
         setMeasuredTheadHeight((prev) => (prev === nextHeight ? prev : nextHeight));
       }
     };
-    measure();
+    measureHeight();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
+    let frameId: number | null = null;
+    const scheduleMeasure = () => {
+      if (frameId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frameId = window.requestAnimationFrame(() => {
+          frameId = null;
+          measureHeight();
+        });
+        return;
+      }
+      measureHeight();
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(theadEl);
-    return () => observer.disconnect();
+    return () => {
+      if (
+        frameId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      observer.disconnect();
+    };
   }, [columns.length, dense]);
 
   const hasScrollPaddingTop = /\bscroll-pt-/.test(containerClassName);

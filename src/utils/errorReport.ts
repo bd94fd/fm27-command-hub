@@ -17,6 +17,7 @@ import {
   type SanitizedErrorDetails,
 } from './errorRedaction.ts';
 import { parseShareToken } from '../hooks/useShareSummary.ts';
+import { isBenignResizeObserverError } from './resizeObserverNoise.ts';
 import { getCurrentUsageSection, isUsageSignalsEnabled } from './usageSignals.ts';
 
 export const ERROR_REPORT_VERSION = 1;
@@ -189,7 +190,11 @@ export function installGlobalErrorReporting(): () => void {
   };
 
   const onError = (event: ErrorEvent) => {
-    reportOnce('window.error', event.error ?? event.message);
+    const error = event.error ?? event.message;
+    if (isBenignResizeObserverError(error) || isBenignResizeObserverError(event.message)) {
+      return;
+    }
+    reportOnce('window.error', error);
   };
   const onUnhandledRejection = (event: PromiseRejectionEvent) => {
     reportOnce('unhandledrejection', event.reason);

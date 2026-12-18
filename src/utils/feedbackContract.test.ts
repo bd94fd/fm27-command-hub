@@ -112,6 +112,11 @@ test('the toast anchors below --app-header-offset on mobile with a 44px dismiss 
 
   const app = read('src/CommandHubApp.tsx');
   assert.match(app, /new ResizeObserver\(measure\)/);
+  assert.match(
+    app,
+    /const measure = \(\) => \{[\s\S]{0,220}requestAnimationFrame\([\s\S]{0,220}new ResizeObserver\(measure\)/,
+  );
+  assert.match(app, /cancelAnimationFrame\(frameId\)/);
   assert.match(app, /headerRef=\{headerRef\}/);
   assert.match(app, /'--app-header-offset':\s*headerHidden\s*\?\s*'0px'/);
   assert.match(app, /calc\(7\.25rem \+ env\(safe-area-inset-top, 0px\)\)/);

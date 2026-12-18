@@ -15,7 +15,7 @@ import {
   type ComponentTestHarness,
 } from './test/domTestHarness';
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
-import { getLastErrorReport } from './utils/errorReport';
+import { clearLastErrorReport, getLastErrorReport } from './utils/errorReport';
 
 // Stub Vite CSS side-effect imports (`import './index.css'`) when running in Node.
 registerHooks({
@@ -108,6 +108,42 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       assert.ok(warnings.length >= 2);
     } finally {
       console.warn = origWarn;
+    }
+  });
+
+  test('R436: installDeferredGlobalErrorReporting ignores benign ResizeObserver loop warnings', async () => {
+    const mainMod = await import('./main.tsx');
+    clearLastErrorReport();
+
+    const origWarn = console.warn;
+    const warnings: unknown[][] = [];
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+
+    try {
+      mainMod.installDeferredGlobalErrorReporting();
+
+      const roEvent = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(roEvent, 'error', { value: null });
+      Object.defineProperty(roEvent, 'message', {
+        value: 'ResizeObserver loop completed with undelivered notifications.',
+      });
+      harness.window.dispatchEvent(roEvent);
+
+      const roLimitEvent = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(roLimitEvent, 'error', {
+        value: new Error('ResizeObserver loop limit exceeded'),
+      });
+      harness.window.dispatchEvent(roLimitEvent);
+
+      await harness.flushMicrotasks(6);
+      assert.equal(warnings.length, 0);
+      assert.equal(getLastErrorReport(), null);
+      assert.equal(harness.fetchStub.calls.length, 0);
+    } finally {
+      console.warn = origWarn;
+      clearLastErrorReport();
     }
   });
 

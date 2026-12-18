@@ -9,7 +9,13 @@
  * overhead and zero network calls.
  */
 
-import { normalizeErrorDetails, redactSensitiveText, sanitizeErrorContext } from './errorRedaction';
+import {
+  normalizeErrorDetails,
+  redactSensitiveText,
+  sanitizeErrorContext,
+  sanitizeErrorPath,
+} from './errorRedaction';
+import { RESIZE_OBSERVER_LOOP_ERROR_PATTERNS } from './resizeObserverNoise';
 import {
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
@@ -34,6 +40,7 @@ export interface SentryInitOptions {
   release?: string;
   sendDefaultPii?: boolean;
   tracesSampleRate?: number;
+  ignoreErrors?: Array<string | RegExp>;
   beforeSend?: <T>(event: T) => T | null;
   beforeSendTransaction?: <T>(event: T) => T | null;
 }
@@ -59,6 +66,11 @@ export interface SentryModuleLike {
   captureException?: (exception: unknown, context?: SentryCaptureContext) => unknown;
 }
 
+export interface PostHogEventLike {
+  event?: string;
+  properties?: Record<string, unknown>;
+}
+
 export interface PostHogInitOptions {
   api_host: string;
   autocapture: boolean;
@@ -68,11 +80,8 @@ export interface PostHogInitOptions {
   disable_session_recording: boolean;
   persistence: 'memory';
   person_profiles: 'never';
-  capture_exceptions: {
-    capture_unhandled_errors: boolean;
-    capture_unhandled_rejections: boolean;
-    capture_console_errors: boolean;
-  };
+  capture_exceptions: boolean;
+  before_send?: <T extends PostHogEventLike>(event: T) => T | null;
 }
 
 export interface PostHogClientLike {
@@ -127,6 +136,22 @@ function clearQueuedExceptions(): void {
 
 function filterSentryEventByPrivacy<T>(event: T): T | null {
   return isUsageSignalsEnabled() ? event : null;
+}
+
+function filterPostHogEventForPrivacy<T extends PostHogEventLike>(event: T): T | null {
+  if (!isUsageSignalsEnabled()) return null;
+  if (!event || typeof event !== 'object') return event;
+  const props = event.properties;
+  if (props && typeof props === 'object' && typeof props.$current_url === 'string') {
+    return {
+      ...event,
+      properties: {
+        ...props,
+        $current_url: sanitizeErrorPath(props.$current_url, 300, ''),
+      },
+    };
+  }
+  return event;
 }
 
 function buildSanitizedSentryPayload(
@@ -350,6 +375,7 @@ async function initSentryIfConfigured(
       ...(release ? { release } : {}),
       tracesSampleRate: resolveSentryTracesSampleRate(environment),
       sendDefaultPii: false,
+      ignoreErrors: [...RESIZE_OBSERVER_LOOP_ERROR_PATTERNS],
       beforeSend: scrubSentryEventForPrivacy,
       beforeSendTransaction: filterSentryEventByPrivacy,
     });
@@ -406,12 +432,9 @@ async function initPostHogIfConfigured(
       disable_session_recording: true,
       persistence: 'memory',
       person_profiles: 'never',
-      // Error tracking: autocapture uncaught errors and unhandled promise rejections.
-      capture_exceptions: {
-        capture_unhandled_errors: true,
-        capture_unhandled_rejections: true,
-        capture_console_errors: false,
-      },
+      // Product analytics only; Sentry and /api/fm27/client-error handle scrubbed error reporting.
+      capture_exceptions: false,
+      before_send: filterPostHogEventForPrivacy,
     });
     posthogClient = posthog;
     posthogInitialized = true;

@@ -75,9 +75,31 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
     updateScrollCue();
     const el = scrollContainerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => updateScrollCue());
+    let frameId: number | null = null;
+    const scheduleUpdate = () => {
+      if (frameId !== null) return;
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        frameId = window.requestAnimationFrame(() => {
+          frameId = null;
+          updateScrollCue();
+        });
+        return;
+      }
+      updateScrollCue();
+    };
+    const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      if (
+        frameId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+      observer.disconnect();
+    };
   }, [updateScrollCue, activeColumns.length, visibleRows.length]);
 
   const stickyShadowCls = scrollState.canScrollLeft
