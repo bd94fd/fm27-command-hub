@@ -373,7 +373,7 @@ export const LiveFmSaveProofCard: React.FC<LiveFmSaveProofCardProps> = ({ hydrat
                         ? 'text-emerald-400'
                         : m.result === 'D'
                           ? 'text-amber-400'
-                          : 'text-red-400'
+                          : 'text-rose-400'
                     }`}
                   >
                     {m.result} {m.score}

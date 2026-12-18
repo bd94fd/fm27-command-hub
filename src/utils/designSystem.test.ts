@@ -242,7 +242,7 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
 
 test('R236/R365 status palette gate: zero non-canonical hue classes in components or utils', () => {
   const nonCanonicalHueRe =
-    /\b(?:bg|text|border|ring|from|to|via)-(?:purple|teal|indigo|cyan|orange|violet)-\d+/g;
+    /\b(?:bg|text|border|ring|from|to|via)-(?:purple|teal|indigo|cyan|orange|violet|red|blue|lime)-\d+/g;
   const offenders: string[] = [];
 
   for (const { file, text } of sources()) {
@@ -259,11 +259,11 @@ test('R236/R365 status palette gate: zero non-canonical hue classes in component
   assert.deepEqual(
     offenders,
     [],
-    'Use canonical semantic tones (emerald, sky, amber, rose, slate) or <StatusBadge> instead of purple/teal/indigo/cyan/orange/violet',
+    'Use canonical semantic tones (emerald, sky, amber, rose, slate) or <StatusBadge> instead of purple/teal/indigo/cyan/orange/violet/red/blue/lime',
   );
 });
 
-test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim dark nested boxes in the 13 flattened hotspots and capped repo-wide', () => {
+test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim dark nested boxes in the 17 flattened hotspots and capped repo-wide', () => {
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -278,6 +278,10 @@ test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim 
     'src/components/MatchLogArchive.tsx',
     'src/components/KnowledgeBasePanel.tsx',
     'src/components/charts/SquadScatterAndPlannerCharts.tsx',
+    'src/components/WorkspaceSkeletons.tsx',
+    'src/components/AppErrorBoundaryFallback.tsx',
+    'src/components/LastMatchTacticBlueprintCard.tsx',
+    'src/components/AutoSyncWorkspace.tsx',
   ]);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
   // Excludes bg-slate-950/75 modal backdrop scrims (already enforced to inset-0 above).
@@ -311,11 +315,11 @@ test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim 
     'Flattened R236/R364 hotspot files must stay at 0 half-step paddings and 0 non-scrim bg-slate-950/* nested dark boxes',
   );
   assert.ok(
-    totalHalfStepPaddings <= 433,
-    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 433); use p-3 / p-4 / px-3 / py-2 instead`,
+    totalHalfStepPaddings <= 378,
+    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 378); use p-3 / p-4 / px-3 / py-2 instead`,
   );
   assert.ok(
-    totalDarkBoxes <= 208,
-    `Repo-wide non-scrim bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 208); use surface-recessed / surface-strip / InlineMetricStrip instead`,
+    totalDarkBoxes <= 166,
+    `Repo-wide non-scrim bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 166); use surface-recessed / surface-strip / InlineMetricStrip instead`,
   );
 });

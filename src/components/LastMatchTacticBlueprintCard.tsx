@@ -292,7 +292,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                     setSelectedTacticIdx(idx);
                     setSelectedSlotIdx(null);
                   }}
-                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-2.5 rounded-md font-semibold transition-colors ${
+                  className={`min-h-[44px] desktop-shell:min-h-[34px] px-3 rounded-md font-semibold transition-colors ${
                     selectedTacticIdx === idx
                       ? 'bg-emerald-500/20 text-emerald-300'
                       : 'text-slate-400 hover:text-slate-200'
@@ -308,7 +308,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={handleResetOverrides}
-              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 type-meta font-medium text-slate-300 hover:text-white transition-colors"
+              className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-3 type-meta font-medium text-slate-300 hover:text-white transition-colors"
               title="Reset confirmed IP & OOP role locks for this tactic"
             >
               <RotateCcw className="h-3 w-3" /> Reset ({confirmedSlotsCount})
@@ -339,7 +339,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={() => setPhaseView('ip')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md type-meta font-semibold transition-colors ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'ip'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -350,7 +350,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
             <button
               type="button"
               onClick={() => setPhaseView('oop')}
-              className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md type-meta font-semibold transition-colors ${
+              className={`min-h-[44px] desktop-shell:min-h-[30px] px-3 rounded-md type-meta font-semibold transition-colors ${
                 phaseView === 'oop'
                   ? 'bg-sky-500/20 text-sky-300'
                   : 'text-slate-400 hover:text-slate-200'
@@ -363,7 +363,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
           {/* In Possession */}
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+          <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
             <div className="type-label text-emerald-400">
               In Possession ({ti.inPossession.length})
             </div>
@@ -381,7 +381,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           </div>
 
           {/* In Transition */}
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+          <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
             <div className="type-label text-amber-300">
               In Transition ({ti.inTransition.length})
             </div>
@@ -401,7 +401,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
           </div>
 
           {/* Out of Possession */}
-          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 space-y-1.5">
+          <div className="rounded-lg border surface-recessed p-3 space-y-1.5">
             <div className="type-label text-sky-400">
               Out of Possession ({ti.outOfPossession.length})
             </div>
@@ -536,10 +536,10 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                   key={`${slot.position}-${slot.playerUid ?? idx}`}
                   type="button"
                   onClick={() => setSelectedSlotIdx((curr) => (curr === idx ? null : idx))}
-                  className={`text-left rounded-lg border p-2.5 transition-colors space-y-1 ${
+                  className={`text-left rounded-lg border p-3 transition-colors space-y-1 ${
                     isSelected
                       ? 'border-emerald-500/60 bg-emerald-500/10'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
+                      : 'surface-recessed hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
@@ -632,7 +632,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
               const validOopRoles = getValidFm27RolesForSlot(oopPos, 'oop').map((r) => r.name);
 
               return (
-                <div className="rounded-lg border border-emerald-500/35 bg-slate-950/85 p-3.5 space-y-3 text-xs">
+                <div className="rounded-lg border border-emerald-500/35 surface-recessed p-4 space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-semibold text-white">
                       {activeStarter.playerName || 'Selected Slot'}{' '}
@@ -675,7 +675,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                           {ipTendencies.map((t) => (
                             <span
                               key={t}
-                              className="rounded-md border border-emerald-500/20 bg-slate-950/60 px-1.5 py-0.5 type-meta text-emerald-200"
+                              className="rounded-md border border-emerald-500/20 surface-recessed px-1.5 py-0.5 type-meta text-emerald-200"
                             >
                               {t}
                             </span>
@@ -775,7 +775,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
                           {oopTendencies.map((t) => (
                             <span
                               key={t}
-                              className="rounded-md border border-sky-500/20 bg-slate-950/60 px-1.5 py-0.5 type-meta text-sky-200"
+                              className="rounded-md border border-sky-500/20 surface-recessed px-1.5 py-0.5 type-meta text-sky-200"
                             >
                               {t}
                             </span>

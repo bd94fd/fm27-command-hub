@@ -332,7 +332,7 @@ export const SquadDataTable: React.FC<SquadDataTableProps> = ({
           </span>
           <span
             data-testid="squad-table-scroll-cue"
-            className="sm:ml-auto shrink-0 rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
+            className="sm:ml-auto shrink-0 rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-semibold text-slate-600 dark:text-slate-300"
           >
             {scrollHintLabel}
           </span>

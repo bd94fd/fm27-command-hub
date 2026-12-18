@@ -212,7 +212,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
               Matchday xG Pulse
             </SectionHeading>
             {scopeLabel && (
-              <span className="rounded-full border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">
                 {scopeLabel}
               </span>
             )}

@@ -48,7 +48,7 @@ function ComparisonCard({
     <div
       className={
         isIncoming
-          ? 'min-w-0 rounded-xl border border-blue-500/40 bg-blue-950/20 p-4 ring-1 ring-blue-500/15'
+          ? 'min-w-0 rounded-xl border border-sky-500/40 bg-sky-950/20 p-4 ring-1 ring-sky-500/15'
           : 'min-w-0 rounded-xl border border-slate-800 bg-slate-900/70 p-4'
       }
       data-testid={isIncoming ? 'incoming-backup-card' : 'current-campaign-card'}
@@ -57,7 +57,7 @@ function ComparisonCard({
         <span
           className={
             isIncoming
-              ? 'text-xs font-semibold uppercase tracking-wider text-blue-400'
+              ? 'text-xs font-semibold uppercase tracking-wider text-sky-400'
               : 'text-xs font-semibold uppercase tracking-wider text-slate-400'
           }
         >
@@ -66,8 +66,8 @@ function ComparisonCard({
         <span
           className={
             isIncoming
-              ? 'rounded-full bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-300'
-              : 'rounded-full bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300'
+              ? 'rounded-md bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-300'
+              : 'rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300'
           }
         >
           {badge}
@@ -83,7 +83,7 @@ function ComparisonCard({
 
       <ul
         className={`mt-3 space-y-1.5 border-t pt-3 text-xs text-slate-300 ${
-          isIncoming ? 'border-blue-500/20' : 'border-slate-800'
+          isIncoming ? 'border-sky-500/20' : 'border-slate-800'
         }`}
       >
         <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -120,11 +120,11 @@ function ComparisonCard({
 
       {(companion || isLegacyIncoming) && (
         <div
-          className={`mt-3 border-t pt-3 ${isIncoming ? 'border-blue-500/20' : 'border-slate-800'}`}
+          className={`mt-3 border-t pt-3 ${isIncoming ? 'border-sky-500/20' : 'border-slate-800'}`}
         >
           <div
             className={`mb-2 text-xs font-semibold uppercase tracking-wider ${
-              isIncoming ? 'text-blue-300' : 'text-slate-400'
+              isIncoming ? 'text-sky-300' : 'text-slate-400'
             }`}
           >
             Companion Data

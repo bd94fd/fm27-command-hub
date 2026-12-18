@@ -71,7 +71,7 @@ const PREFERRED_JOB_LABELS: Array<[keyof StaffJobRatings, string]> = [
 
 function attrColor(val: number): string {
   if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-lime-300 font-semibold';
+  if (val >= 13) return 'text-sky-300 font-semibold';
   if (val >= 10) return 'text-amber-200';
   return 'text-slate-400';
 }

@@ -447,7 +447,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                     {activeFilterCount > 0 && (
                       <span
                         aria-hidden="true"
-                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-emerald-500/40 bg-emerald-500/20 px-1.5 type-meta font-semibold text-emerald-300"
+                        className="inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-emerald-500/40 bg-emerald-500/20 px-1.5 type-meta font-semibold text-emerald-300"
                       >
                         {activeFilterCount}
                       </span>

@@ -140,7 +140,7 @@ const GK_ATTR_GROUP: Array<{ key: keyof PlayerRecord['attributes']; label: strin
 
 function attrToneClass(val: number): string {
   if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-lime-300 font-semibold';
+  if (val >= 13) return 'text-sky-300 font-semibold';
   if (val >= 10) return 'text-amber-200';
   return 'text-slate-400';
 }
@@ -501,7 +501,7 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
                       rating >= 18
                         ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200 font-bold'
                         : rating >= 15
-                          ? 'border-lime-400/50 bg-lime-500/15 text-lime-200 font-semibold'
+                          ? 'border-sky-400/50 bg-sky-500/15 text-sky-200 font-semibold'
                           : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
                     }`}
                   >
