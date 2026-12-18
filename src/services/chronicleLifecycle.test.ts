@@ -192,7 +192,15 @@ function installChronicleLifecycleEnv(options: MockDbOptions = {}) {
           if (!stores.has(n)) stores.set(n, new Map());
           return makeStore(n, { value: false, err: null });
         },
-        transaction: () => {
+        transaction: (storeNames: string | string[]) => {
+          const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+          const snapshots = new Map<string, Map<string, unknown>>();
+          for (const n of names) {
+            const existing = stores.get(n);
+            if (existing) {
+              snapshots.set(n, new Map(existing));
+            }
+          }
           const failThisTx = { value: false, err: null as DOMException | null };
           const tx = {
             error: null as DOMException | null,
@@ -203,6 +211,9 @@ function installChronicleLifecycleEnv(options: MockDbOptions = {}) {
           };
           setTimeout(() => {
             if (failThisTx.value) {
+              for (const [n, snap] of snapshots.entries()) {
+                stores.set(n, snap);
+              }
               tx.error = failThisTx.err;
               tx.onerror?.({ target: tx } as unknown as Event);
             } else {

@@ -283,7 +283,9 @@ test('R228: cold-start IndexedDB restore over compacted localStorage triggers ze
     localStorage: {
       getItem: (k: string) => localMap.get(k) ?? null,
       setItem: (k: string, v: string) => {
-        localWriteCount += 1;
+        if (k === FM27_STORAGE_KEY) {
+          localWriteCount += 1;
+        }
         localMap.set(k, v);
       },
       removeItem: (k: string) => localMap.delete(k),

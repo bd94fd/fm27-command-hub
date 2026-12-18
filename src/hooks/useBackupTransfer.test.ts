@@ -1543,3 +1543,160 @@ test('R424: runBackupExport includes Chronicle chapters and stagePendingBackupRe
   assert.equal(pending.currentSummary.chronicleChaptersCount, 1);
   assert.equal(pending.incomingSummary.chronicleChaptersCount, 2);
 });
+
+test('R469: stagePendingBackupRestore counts history points and chronicle chapters without invoking store.getAll()', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  let getAllCalls = 0;
+  let countCalls = 0;
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const db = {
+        onversionchange: null as (() => void) | null,
+        onclose: null as (() => void) | null,
+        close: () => {},
+        objectStoreNames: { contains: () => true },
+        transaction: () => {
+          let pending = 0;
+          const tx: Record<string, unknown> = {
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: (name: string) => ({
+              count: () => {
+                countCalls += 1;
+                pending += 1;
+                const req: Record<string, unknown> = {
+                  result: name === 'snapshot_history' ? 14 : 6,
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => {
+                  (req.onsuccess as (() => void) | null)?.();
+                  pending -= 1;
+                  if (pending === 0) {
+                    (tx.oncomplete as (() => void) | null)?.();
+                  }
+                });
+                return req;
+              },
+              getAll: () => {
+                getAllCalls += 1;
+                throw new Error('store.getAll() must not be called during backup restore staging');
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = {
+        result: db,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    const activeSnapshot: PersistableSnapshot = {
+      ...emptySnapshot(),
+      saveDate: '18/05/2027',
+      players: [{ id: 'p1', name: 'Striker' }] as never,
+    };
+    const pending = await stagePendingBackupRestore(
+      {
+        state: {
+          version: 1,
+          lastSyncedAt: '2027-05-18T12:00:00.000Z',
+          ...activeSnapshot,
+        },
+        trackedScoutTargets: [],
+        saveHistory: [],
+        chronicleChapters: [],
+      },
+      activeSnapshot,
+      { clubName: 'Ajax', trackedTargetsCount: 0 },
+      {
+        readCurrentCompanionStoresSummary: () => ({
+          transferPlanMoves: 0,
+          contractDecisions: 0,
+          customPlaybooks: 0,
+          hasCustomDna: false,
+          analystChatTurns: 0,
+          agentQuotes: 0,
+          progressionSnapshots: 0,
+          matchdayChecklists: 0,
+          shortlistFilterPresets: 0,
+          importedScoutingTargets: 0,
+          mentoringPlans: 0,
+          tacticRoleOverrides: 0,
+          squadCustomColumns: 0,
+          binaryDictionaryMappings: 0,
+        }),
+        summarizeCompanionStores: () => undefined,
+      },
+    );
+
+    assert.equal(getAllCalls, 0, 'staging must never invoke store.getAll()');
+    assert.equal(countCalls, 2, 'staging must count both stores via IDBObjectStore.count()');
+    assert.equal(pending.currentSummary.saveHistoryCount, 14);
+    assert.equal(pending.currentSummary.chronicleChaptersCount, 6);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R469: runBackupExport skips JSON.parse for default in-memory export while preserving resolveBackupSaveDate for custom buildJson and exportStoredJson', async () => {
+  const activeSnapshot: PersistableSnapshot = {
+    ...emptySnapshot(),
+    saveDate: ' 22/08/2027 ',
+    players: [{ id: 'p1', name: 'Striker' }] as never,
+  };
+  const downloads: Array<{ json: string; fileName: string }> = [];
+
+  let parseCalls = 0;
+  const origParse = JSON.parse;
+  JSON.parse = ((
+    text: string,
+    reviver?: (this: unknown, key: string, value: unknown) => unknown,
+  ) => {
+    parseCalls += 1;
+    return origParse(text, reviver);
+  }) as typeof JSON.parse;
+  try {
+    const ok = await runBackupExport(activeSnapshot, () => {}, {
+      loadSaveHistory: async () => [],
+      loadChronicleChapters: async () => [],
+      loadTrackedTargets: () => [],
+      loadCompanionStores: () => ({}),
+      downloadFile: (json, fileName) => downloads.push({ json, fileName }),
+    });
+    assert.equal(ok, true);
+    assert.equal(parseCalls, 0, 'in-memory default export must not re-parse backup JSON');
+    assert.equal(downloads[0]?.fileName, 'fm27-hub-backup-22-08-2027.json');
+
+    // Custom deps.buildJson still resolves saveDate from the returned JSON
+    const customDownloads: Array<{ json: string; fileName: string }> = [];
+    const customOk = await runBackupExport(activeSnapshot, () => {}, {
+      loadSaveHistory: async () => [],
+      loadChronicleChapters: async () => [],
+      loadTrackedTargets: () => [],
+      loadCompanionStores: () => ({}),
+      buildJson: () => JSON.stringify({ version: 1, saveDate: '01/09/2027' }),
+      downloadFile: (json, fileName) => customDownloads.push({ json, fileName }),
+    });
+    assert.equal(customOk, true);
+    assert.equal(parseCalls, 1, 'custom buildJson must still resolve saveDate from JSON');
+    assert.equal(customDownloads[0]?.fileName, 'fm27-hub-backup-01-09-2027.json');
+  } finally {
+    JSON.parse = origParse;
+  }
+});

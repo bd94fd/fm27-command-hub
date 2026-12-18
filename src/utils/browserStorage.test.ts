@@ -4,6 +4,7 @@ import {
   isQuotaExceededError,
   resolveBrowserStorage,
   writeJsonStorage,
+  writeStringStorage,
   type StorageLike,
 } from './browserStorage';
 
@@ -189,5 +190,29 @@ describe('isQuotaExceededError and writeJsonStorage', () => {
     };
     const result = writeJsonStorage('test_key', { count: 1 }, blockedStorage);
     assert.deepEqual(result, { ok: false, quotaExceeded: false, unavailable: false });
+  });
+
+  it('writeStringStorage writes pre-serialized strings without invoking JSON.stringify and handles quota/unavailable states', () => {
+    const storage = createFakeStorage();
+    let stringifyCalls = 0;
+    const origStringify = JSON.stringify;
+    JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+      stringifyCalls += 1;
+      return origStringify(...args);
+    }) as typeof JSON.stringify;
+    try {
+      const okResult = writeStringStorage('raw_key', '{"ready":true}', storage);
+      assert.deepEqual(okResult, { ok: true, quotaExceeded: false, unavailable: false });
+      assert.equal(storage.getItem('raw_key'), '{"ready":true}');
+      assert.equal(stringifyCalls, 0);
+    } finally {
+      JSON.stringify = origStringify;
+    }
+
+    assert.deepEqual(writeStringStorage('raw_key', '{}', null), {
+      ok: false,
+      quotaExceeded: false,
+      unavailable: true,
+    });
   });
 });
