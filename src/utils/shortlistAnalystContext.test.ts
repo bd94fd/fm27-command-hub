@@ -378,3 +378,212 @@ test('buildShortlistAnalystBlock includes compact attributes and P1 tier on non-
   assert.match(block.fullText, /Joris Blocked.*S14/);
   assert.match(block.fullText, /Active Recruitment Briefs: MC\[Shortlisted\]: Kobe Upgrade/);
 });
+
+test('buildLiveTacticalAnalystContext preserves shortlist header and never emits literal undefined under dense-save (>15500 char) compaction (R442)', () => {
+  const positions = [
+    'GK',
+    'GK',
+    'DC',
+    'DC',
+    'DC',
+    'DC',
+    'DL',
+    'DL',
+    'DR',
+    'DR',
+    'DM',
+    'DM',
+    'MC',
+    'MC',
+    'MC',
+    'MC',
+    'AML',
+    'AML',
+    'AMR',
+    'AMR',
+    'ST',
+    'ST',
+    'ST',
+  ];
+  const denseSquad = Array.from({ length: 35 }, (_, i) =>
+    makeSquadPlayer(i, {
+      position: positions[i % positions.length],
+      name: `Dense Squad Veteran Player ${i + 1}`,
+      notes: `Detailed tactical scouting note and playing-time expectation for player ${i + 1}`,
+      wagePw: 1200 + i * 75,
+    }),
+  );
+  const denseMatches = Array.from({ length: 12 }, (_, i) => ({
+    id: `dense-m-${i + 1}`,
+    eventNumber: i + 1,
+    date: `${String(i + 1).padStart(2, '0')}/10/2027`,
+    competition: '1e Nationale VV',
+    opponent: `Opponent Club ${i + 1}`,
+    venue: (i % 2 === 0 ? 'H' : 'A') as 'H' | 'A',
+    result: (i % 3 === 0 ? 'W' : i % 3 === 1 ? 'D' : 'L') as 'W' | 'D' | 'L',
+    score: i % 3 === 0 ? '2 - 1' : i % 3 === 1 ? '1 - 1' : '0 - 2',
+    xGFor: 1.45 + (i % 3) * 0.25,
+    xGAgainst: 0.95 + (i % 2) * 0.2,
+    possession: 53,
+    passCompletion: 84,
+    shotsFor: '13 (5)',
+    shotsAgainst: '9 (3)',
+    cccFor: 2,
+    cccAgainst: 1,
+    goalTimeline: "24' Dense Squad Veteran Player 21, 68' Dense Squad Veteran Player 22",
+    potm: 'Dense Squad Veteran Player 1 (7.8)',
+    defensiveWatchpoints: 'Track back-post runners on wide transitions',
+    tacticalAudit: 'Pressing traps worked well in central zones',
+    source: 'FM_SAVE' as const,
+  }));
+
+  // Single target produces a 3-line standard P1 block (header + legend + 1 tier line) with compactText: undefined
+  const singleTarget: RecruitmentTarget[] = [
+    makeShortlistTarget(9901, 'Wout CompactGuard', {
+      primaryPosition: 'MC',
+      demandedWageEur: 450,
+      attributes: {
+        pace: 15,
+        stamina: 17,
+        jumpingReach: 12,
+        passing: 15,
+        finishing: 11,
+        tackling: 14,
+        decisions: 15,
+        workRate: 16,
+      },
+    }),
+  ];
+
+  const audit = buildSquadTransferAudit(denseSquad, '4-3-3 DM Wide');
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: singleTarget,
+    squadPlayers: denseSquad,
+    audit,
+    transferBudgetRemaining: 0,
+  });
+
+  const focusedBlock = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Any on my shortlist with good stamina?',
+  });
+  assert.equal(focusedBlock.tier, 'P0');
+  assert.equal(focusedBlock.compactText, undefined);
+
+  const shortStandardBlock = buildShortlistAnalystBlock({
+    shortlistAudit,
+    recruitmentCases: [],
+    userQuery: 'Review our defensive shape for the next match',
+  });
+  assert.equal(shortStandardBlock.tier, 'P1');
+  assert.equal(shortStandardBlock.compactText, undefined);
+
+  const denseDecoded = {
+    meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/10/2027' },
+    recruitmentTargets: singleTarget,
+    activeTransferOffers: [
+      {
+        playerName: 'Wout CompactGuard',
+        clubName: 'KSC Lokeren',
+        fee: 150000,
+        status: 'Submitted',
+        direction: 'outgoing_bid',
+      },
+    ],
+    promises: Array.from({ length: 10 }, (_, i) => ({
+      playerName: `Dense Squad Veteran Player ${i + 1}`,
+      promiseType: 'Playing Time',
+      status: 'Concerned',
+      dueDate: '30/05/2028',
+    })),
+    injuries: Array.from({ length: 6 }, (_, i) => ({
+      playerUid: 1000 + i,
+      playerName: `Dense Squad Veteran Player ${i + 1}`,
+      injury: 'Hamstring Strain',
+      daysRemaining: 14 + i,
+    })),
+  };
+  const hydratedDense = {
+    decodedPayload: denseDecoded,
+    lastMatchTactic: {
+      source: 'active_save_tactic' as const,
+      hasDecodedInstructions: true,
+      tacticName: 'Dense Press 4-3-3',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-4-2',
+      mentality: 'Positive',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 84,
+      starters: denseSquad.slice(0, 11).map((p, idx) => ({
+        slotIndex: idx,
+        position: p.position,
+        outOfPossessionPosition: p.position,
+        playerName: p.name,
+        inPossessionRole: p.ipRole,
+        outOfPossessionRole: p.oopRole,
+        ipRoleSource: 'save_decoded' as const,
+        oopRoleSource: 'save_decoded' as const,
+        inPossessionInstructions: ['Take More Risks', 'Shoot Less Often'],
+        outOfPossessionInstructions: ['Tackle Harder', 'Mark Tighter'],
+        lastMatchRating: 7.2,
+      })),
+      substitutes: denseSquad.slice(11, 18).map((p) => ({
+        playerName: p.name,
+        position: p.position,
+        lastMatchRating: 6.8,
+      })),
+      teamInstructions: {
+        inPossession: ['Play Out of Defence', 'Work Ball Into Box', 'Shorter Passing'],
+        inTransition: ['Counter-Press', 'Counter'],
+        outOfPossession: ['Much Higher Defensive Line', 'Trigger Press Much More Often'],
+      },
+      tacticalEffectivenessNotes: [
+        'High pressing intensity fits midfield stamina profile well',
+        'Back four holds compact spacing against vertical transitions',
+        'Wide forwards press opposing full-backs early in build-up',
+      ],
+    },
+  } as never;
+
+  // 1. Shortlist-focused P0 turn under dense-save compaction
+  const focusedLiveCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'KVK Tienen (H)',
+    leagueStandingSub: '2nd · 26 pts',
+    wageSpend: '£48,000/wk',
+    balance: '£650K',
+    players: denseSquad,
+    matches: denseMatches,
+    hydratedFmSave: hydratedDense,
+    userQuery: 'Any on my shortlist with good stamina?',
+  });
+
+  assert.ok(focusedLiveCtx.length <= 15500);
+  assert.match(focusedLiveCtx, /MANAGER'S IN-GAME FM27 SHORTLIST/);
+  assert.match(focusedLiveCtx, /Wout CompactGuard/);
+  assert.doesNotMatch(focusedLiveCtx, /^\s*undefined\b/m);
+  assert.doesNotMatch(focusedLiveCtx, /\bundefined\b/);
+
+  // 2. Non-shortlist 3-line P1 turn under dense-save compaction
+  const standardLiveCtx = buildLiveTacticalAnalystContext({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/10/2027',
+    nextFixture: 'KVK Tienen (H)',
+    leagueStandingSub: '2nd · 26 pts',
+    wageSpend: '£48,000/wk',
+    balance: '£650K',
+    players: denseSquad,
+    matches: denseMatches,
+    hydratedFmSave: hydratedDense,
+    userQuery: 'Review our defensive shape and rotation plan for the next match',
+  });
+
+  assert.ok(standardLiveCtx.length <= 15500);
+  assert.match(standardLiveCtx, /MANAGER'S IN-GAME FM27 SHORTLIST/);
+  assert.doesNotMatch(standardLiveCtx, /^\s*undefined\b/m);
+  assert.doesNotMatch(standardLiveCtx, /\bundefined\b/);
+});

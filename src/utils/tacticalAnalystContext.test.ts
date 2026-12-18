@@ -2712,3 +2712,444 @@ test('R386: buildLiveTacticalAnalystContext injects selected saved tactic slot 2
     clampedCtx.includes('LAST GAME / ACTIVE SAVE TACTIC BLUEPRINT (Slot 3 Hold Lead) [Slot 3/3]'),
   );
 });
+
+test('assemblePriorityBudgetedContext rejects undefined, empty, whitespace-only, and non-shrinking compactText across P0, P1, and P2 passes (R442)', () => {
+  const verifyTierGuards = (tier: 'P0' | 'P1' | 'P2') => {
+    const guardedFull = `=== ${tier} GUARDED BLOCK ===\n${'G'.repeat(80)}`;
+    const invalidVariants: Array<string | undefined> = [
+      undefined,
+      '',
+      '   \n\t  ',
+      'X'.repeat(guardedFull.length), // equal length (non-shrinking)
+      'Y'.repeat(guardedFull.length + 25), // longer (non-shrinking)
+    ];
+
+    for (const invalidCompact of invalidVariants) {
+      const shrinkableFull = `=== ${tier} SHRINKABLE ===\n${'S'.repeat(220)}`;
+      const shrinkableCompact = `=== ${tier} SHRINKABLE ===\nshort`;
+      const blocks: PriorityContextBlock[] = [
+        {
+          id: `${tier.toLowerCase()}_guarded`,
+          tier,
+          fullText: guardedFull,
+          compactText: invalidCompact,
+        },
+        {
+          id: `${tier.toLowerCase()}_shrinkable`,
+          tier,
+          fullText: shrinkableFull,
+          compactText: shrinkableCompact,
+        },
+      ];
+      // Budget fits guardedFull + shrinkableCompact, forcing the tier's compaction pass
+      const maxChars = guardedFull.length + 2 + shrinkableCompact.length + 10;
+      const assembled = assemblePriorityBudgetedContext(blocks, maxChars);
+      assert.ok(
+        assembled.includes(guardedFull),
+        `Expected ${tier} block fullText to remain intact when compactText=${JSON.stringify(invalidCompact)}`,
+      );
+      assert.ok(
+        assembled.includes(shrinkableCompact),
+        `Expected sibling ${tier} block with valid shrinking compactText to compact cleanly`,
+      );
+    }
+  };
+
+  verifyTierGuards('P2');
+  verifyTierGuards('P1');
+  verifyTierGuards('P0');
+});
+
+test('buildLiveTacticalAnalystContext includes shortlist_agent_quotes from trackedTargets when decoded.recruitmentTargets is empty (R442)', () => {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key: string) => store.get(key) ?? null,
+    key: (index: number) => Array.from(store.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      store.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  const origLocalStorage = globalThis.localStorage;
+  const winObj = (globalThis as unknown as { window?: { localStorage?: Storage } }).window;
+  const origWinStorage = winObj?.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+  if (winObj) {
+    Object.defineProperty(winObj, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  try {
+    mockStorage.setItem(
+      SHORTLIST_AGENT_QUOTES_KEY,
+      JSON.stringify({
+        '77101': {
+          targetUid: 77101,
+          interest: 'interested',
+          dealType: 'free',
+          quotedWagePw: 825,
+          quotedFee: 0,
+          notes: 'Agent confirmed Bosman availability',
+          updatedAt: '2027-09-15',
+        },
+        '77102': {
+          targetUid: 77102,
+          interest: 'unsure',
+          dealType: 'loan_1yr',
+          quotedWagePw: 550,
+          quotedFee: 0,
+          notes: 'Loan-to-buy option open',
+          updatedAt: '2027-09-15',
+        },
+      }),
+    );
+
+    const trackedOnlyTargets = [
+      {
+        uid: 77101,
+        name: 'Joren TrackedQuote',
+        age: 22,
+        nationality: 'BEL',
+        primaryPosition: 'MC',
+        currentClub: 'KMSK Deinze',
+        shortlistOrigin: 'manual_tracked' as const,
+        personality: 'Resolute',
+        currentWagePw: 600,
+        transferValue: 0,
+        isFreeAgent: true,
+        contractExpiryMonths: 0,
+        expires: null,
+        demandedWageEur: 825,
+        attributes: { pace: 14, stamina: 16, passing: 14, decisions: 14, workRate: 15 },
+      },
+      {
+        uid: 77102,
+        name: 'Tibo LoanOption',
+        age: 20,
+        nationality: 'BEL',
+        primaryPosition: 'ST',
+        currentClub: 'Club NXT',
+        shortlistOrigin: 'manual_tracked' as const,
+        personality: 'Driven',
+        currentWagePw: 500,
+        transferValue: 120000,
+        isFreeAgent: false,
+        contractExpiryMonths: 18,
+        expires: '30/06/2029',
+        demandedWageEur: 550,
+        attributes: { pace: 15, stamina: 14, finishing: 15, decisions: 13, workRate: 14 },
+      },
+    ];
+
+    const partialSave = {
+      decodedPayload: {
+        meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+        recruitmentTargets: [],
+      },
+    } as never;
+
+    const ctx = buildLiveTacticalAnalystContext({
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/09/2027',
+      nextFixture: 'vs KAA Gent (A)',
+      leagueStandingSub: '3rd · 18 pts',
+      wageSpend: '£8,500/wk',
+      balance: '£200K',
+      players: samplePlayers,
+      matches: sampleMatches,
+      hydratedFmSave: partialSave,
+      trackedTargets: trackedOnlyTargets,
+    });
+
+    assert.match(ctx, /VERIFIED FM27 AGENT QUOTES/i);
+    assert.match(ctx, /Joren TrackedQuote/);
+    assert.match(ctx, /£825\/wk/);
+    assert.match(ctx, /Tibo LoanOption/);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: origLocalStorage,
+      configurable: true,
+      writable: true,
+    });
+    if (winObj) {
+      Object.defineProperty(winObj, 'localStorage', {
+        value: origWinStorage,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});
+
+test('buildLiveTacticalAnalystContext routes selectedSavedTacticIndex > 0 and liveLastMatchTactic into Play vs Instructions (R442)', () => {
+  const competitiveMatches: MatchLogEntry[] = [
+    {
+      ...sampleMatches[0],
+      id: 'pvi-1',
+      eventNumber: 1,
+      date: '01/09/2027',
+      possession: 42,
+      passCompletion: 74,
+    },
+    {
+      ...sampleMatches[0],
+      id: 'pvi-2',
+      eventNumber: 2,
+      date: '08/09/2027',
+      possession: 44,
+      passCompletion: 75,
+    },
+    {
+      ...sampleMatches[0],
+      id: 'pvi-3',
+      eventNumber: 3,
+      date: '15/09/2027',
+      possession: 43,
+      passCompletion: 76,
+    },
+  ];
+
+  const makeSlot = (index: number, name: string, mentality: string, instruction: string) => ({
+    index,
+    name,
+    inPossessionFormation: '4-3-3 DM Wide',
+    outOfPossessionFormation: '4-4-2',
+    mentality,
+    teamInstructions: {
+      inPossession: [instruction],
+      inTransition: [],
+      outOfPossession: [],
+    },
+    slots: [
+      {
+        slotIndex: 0,
+        position: 'GK',
+        inPossessionRole: 'Goalkeeper',
+        outOfPossessionRole: 'Goalkeeper',
+        playerName: 'Lukas Vandenberghe',
+      },
+    ],
+  });
+
+  const hydratedMulti = {
+    lastMatchTactic: {
+      source: 'active_save_tactic' as const,
+      hasDecodedInstructions: true,
+      tacticName: 'Slot 1 Short Control',
+      inPossessionFormation: '4-3-3 DM Wide',
+      outOfPossessionFormation: '4-4-2',
+      mentality: 'Positive',
+      styleName: 'Control Possession',
+      tacticalEffectivenessScore: 80,
+      starters: [],
+      substitutes: [],
+      teamInstructions: {
+        inPossession: ['Play Out of Defence', 'Shorter Passing'],
+        inTransition: [],
+        outOfPossession: [],
+      },
+      tacticalEffectivenessNotes: [],
+    },
+    decodedPayload: {
+      meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+      tactics: [
+        makeSlot(0, 'Slot 1 Short Control', 'Positive', 'Play Out of Defence'),
+        makeSlot(1, 'Slot 2 Direct Counter', 'Balanced', 'Pass Into Space'),
+      ],
+    },
+  } as never;
+
+  const baseInput = {
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: 'vs KAA Gent (A)',
+    leagueStandingSub: '3rd',
+    wageSpend: '£8,500/wk',
+    balance: '£200K',
+    players: samplePlayers,
+    matches: competitiveMatches,
+    hydratedFmSave: hydratedMulti,
+  };
+
+  // Secondary tactic slot (index 1)
+  const slot2Ctx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 1,
+  });
+  const slot2PviMatch = slot2Ctx.match(/=== PLAY VS INSTRUCTIONS[\s\S]*?(?=\n\n===|$)/);
+  assert.ok(slot2PviMatch, 'Expected PLAY VS INSTRUCTIONS section for secondary tactic slot');
+  assert.match(slot2PviMatch[0], /Slot 2 Direct Counter/);
+  assert.doesNotMatch(slot2PviMatch[0], /Slot 1 Short Control/);
+
+  // Explicit liveLastMatchTactic override
+  const liveOverrideCtx = buildLiveTacticalAnalystContext({
+    ...baseInput,
+    selectedSavedTacticIndex: 0,
+    liveLastMatchTactic: {
+      source: 'active_save_tactic',
+      hasDecodedInstructions: true,
+      tacticName: 'Live Override Press',
+      inPossessionFormation: '4-2-3-1 DM AM Wide',
+      outOfPossessionFormation: '4-4-1-1',
+      mentality: 'Attacking',
+      styleName: 'Gegenpress',
+      tacticalEffectivenessScore: 86,
+      starters: [],
+      substitutes: [],
+      teamInstructions: {
+        inPossession: ['Pass Into Space'],
+        inTransition: ['Counter-Press'],
+        outOfPossession: ['Trigger Press Much More Often'],
+      },
+      tacticalEffectivenessNotes: [],
+    },
+  });
+  const livePviMatch = liveOverrideCtx.match(/=== PLAY VS INSTRUCTIONS[\s\S]*?(?=\n\n===|$)/);
+  assert.ok(livePviMatch, 'Expected PLAY VS INSTRUCTIONS section for liveLastMatchTactic');
+  assert.match(livePviMatch[0], /Live Override Press/);
+  assert.doesNotMatch(livePviMatch[0], /Slot 1 Short Control/);
+});
+
+test('diagnoseTacticalAnalystPayload reports 11/11 filled War Room XI slots with zero false warnings when a custom preset is active (R442)', async () => {
+  const { diagnoseTacticalAnalystPayload } = await import('./analystPayload');
+
+  const squadPositions = [
+    'GK',
+    'GK',
+    'GK',
+    'DC',
+    'DC',
+    'DC',
+    'DC',
+    'DC',
+    'DC',
+    'DL',
+    'DL',
+    'DL',
+    'DR',
+    'DR',
+    'DR',
+    'DM',
+    'DM',
+    'DM',
+    'MC',
+    'MC',
+    'MC',
+    'MC',
+    'MC',
+    'MC',
+    'AML',
+    'AML',
+    'AML',
+    'AMR',
+    'AMR',
+    'AMR',
+    'ST',
+    'ST',
+    'ST',
+    'ST',
+    'ST',
+  ];
+  const squad35: PlayerRecord[] = squadPositions.map((pos, idx) => ({
+    ...samplePlayers[idx % samplePlayers.length],
+    id: `p35-${idx + 1}`,
+    uid: 5000 + idx,
+    number: idx + 1,
+    name: `Squad Player ${idx + 1}`,
+    position: pos,
+    condition: 94,
+    sharpness: 92,
+    status: idx < 11 ? 'Starter' : 'Rotation',
+  }));
+
+  const customPreset = {
+    id: 'preset-home',
+    name: 'Home High Press',
+    shape: '4-3-3 DM Wide' as const,
+    mentality: 'Positive' as const,
+    slots: [],
+    teamInstructions: {
+      inPossession: ['Play Out of Defence', 'Shorter Passing'],
+      inTransition: ['Counter-Press'],
+      outOfPossession: ['Higher Defensive Line'],
+    },
+    slotsByShape: {},
+  };
+
+  // 1. Computed War Room XI with active custom preset
+  const report = diagnoseTacticalAnalystPayload({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: 'vs KAA Gent (A)',
+    leagueStandingSub: '3rd · 18 pts',
+    wageSpend: '£22,500/wk',
+    balance: '£450K',
+    players: squad35,
+    matches: sampleMatches,
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide',
+    customTacticPresets: [customPreset],
+    activeTacticPresetId: 'preset-home',
+  });
+
+  assert.equal(report.requiredData.squadRoleFits.warRoomSectionPresent, true);
+  assert.equal(report.requiredData.squadRoleFits.warRoomFilledSlots, 11);
+  assert.equal(report.requiredData.squadRoleFits.ok, true);
+  assert.ok(
+    !report.warnings.some((w) => /War Room XI role-fit slots/i.test(w)),
+    `Expected zero false War Room XI slot warnings, got: ${JSON.stringify(report.warnings)}`,
+  );
+
+  // 2. Active Pitch Builder lineup override with nested parentheses in role names + custom preset
+  const overrideReport = diagnoseTacticalAnalystPayload({
+    clubName: 'KVV Zelzate',
+    managerName: 'Bobby Dean',
+    saveDate: '15/09/2027',
+    nextFixture: 'vs KAA Gent (A)',
+    leagueStandingSub: '3rd · 18 pts',
+    wageSpend: '£22,500/wk',
+    balance: '£450K',
+    players: squad35,
+    matches: sampleMatches,
+    hydratedFmSave: null,
+    activeShape: '4-3-3 DM Wide',
+    customTacticPresets: [customPreset],
+    activeTacticPresetId: 'preset-home',
+    activeLineupOverride: {
+      shape: '4-3-3 DM Wide',
+      applyToAnalystOnly: true,
+      slots: squad35.slice(0, 11).map((p, idx) => ({
+        slotId: `slot-${idx + 1}`,
+        playerName: p.name,
+        ipRole: idx === 0 ? 'No-Nonsense GK (NGK)' : 'Central Midfielder (CM)',
+        oopRole: idx === 0 ? 'Goalkeeper (GK)' : 'Tracking Winger (TW)',
+        condition: 94,
+      })),
+    },
+  });
+
+  assert.equal(overrideReport.requiredData.squadRoleFits.warRoomSectionPresent, true);
+  assert.equal(overrideReport.requiredData.squadRoleFits.warRoomFilledSlots, 11);
+  assert.equal(overrideReport.requiredData.squadRoleFits.ok, true);
+  assert.ok(
+    !overrideReport.warnings.some((w) => /War Room XI role-fit slots/i.test(w)),
+    `Expected zero false War Room XI slot warnings on override, got: ${JSON.stringify(overrideReport.warnings)}`,
+  );
+});

@@ -323,8 +323,18 @@ export function diagnoseTacticalAnalystPayload(
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
+  const isWarRoomMetadataLine = (line: string): boolean =>
+    line.startsWith('AvgFit:') || line.startsWith('Active Pitch XI Preset');
+  const isWarRoomSlotToken = (token: string): boolean => /^[^:|]+:[^|]+\(.+\)$/.test(token.trim());
   const warRoomXiLine =
-    warRoomBodyLines.find((l) => !l.startsWith('AvgFit:') && l.includes(':')) ?? '';
+    warRoomBodyLines.find((line) => {
+      if (isWarRoomMetadataLine(line)) return false;
+      const tokens = line
+        .split(' | ')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return tokens.length > 0 && tokens.every(isWarRoomSlotToken);
+    }) ?? '';
   const warRoomSlots = warRoomXiLine
     ? warRoomXiLine.split(' | ').filter((s) => s.trim().length > 0)
     : [];
