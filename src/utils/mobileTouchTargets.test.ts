@@ -204,7 +204,7 @@ test('CompactListToolbar Row 2 and ShortlistView position select wrap cleanly on
   );
   assert.match(
     shortlistViewSource,
-    /min-w-0 flex-1 sm:flex-none min-h-\[40px\] desktop-shell:min-h-\[34px\]/,
+    /min-w-\[112px\] flex-1 sm:flex-none min-h-\[44px\] desktop-shell:min-h-\[36px\]/,
   );
 });
 

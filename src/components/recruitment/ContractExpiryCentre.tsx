@@ -281,7 +281,7 @@ export const ContractExpiryCentre: React.FC<ContractExpiryCentreProps> = ({
                             <button
                               type="button"
                               onClick={() => onSelectPlayer(row.id)}
-                              className="inline-flex items-center text-left min-h-11 desktop-shell:min-h-7 -my-2 desktop-shell:my-0 cursor-pointer"
+                              className="inline-flex items-center text-left min-h-11 desktop-shell:min-h-7 min-w-[44px] desktop-shell:min-w-0 -my-2 desktop-shell:my-0 cursor-pointer"
                             >
                               <span className="text-sm font-bold text-slate-900 dark:text-white hover:text-emerald-600 dark:hover:text-emerald-300">
                                 {row.name}

@@ -213,20 +213,20 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 <form
                   key={preset.id}
                   onSubmit={(e) => handleRenameSubmit(e, preset.id)}
-                  className="inline-flex items-center gap-1"
+                  className="flex flex-wrap items-center gap-1.5 w-full max-w-full min-w-0"
                 >
                   <input
                     type="text"
                     value={renameDraft}
                     onChange={(e) => setRenameDraft(e.target.value)}
                     aria-label="Rename filter preset"
-                    className="target-min w-40 px-2 py-1 rounded-md border border-emerald-500/60 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 basis-full sm:basis-[10rem] max-w-full px-3 py-1 rounded-md border border-emerald-500/60 bg-white dark:bg-slate-900 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     autoFocus
                   />
                   <button
                     type="submit"
                     aria-label="Confirm rename preset"
-                    className="target-min inline-flex items-center justify-center rounded-md bg-emerald-500/20 border border-emerald-500/45 text-emerald-300 px-2 py-1 cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] shrink-0 inline-flex items-center justify-center rounded-md bg-emerald-500/20 border border-emerald-500/45 text-emerald-300 px-2 py-1 cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -237,7 +237,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                       setRenamingPresetId(null);
                       setRenameDraft('');
                     }}
-                    className="target-min inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 px-2 py-1 cursor-pointer"
+                    className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] shrink-0 inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/70 text-slate-300 px-2 py-1 cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -257,7 +257,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   type="button"
                   aria-pressed={isActive}
                   onClick={() => onApplyPreset(preset)}
-                  className={`target-min inline-flex items-center px-3 py-1 text-xs font-semibold rounded-l-lg cursor-pointer transition ${
+                  className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center px-3 py-1 text-xs font-semibold rounded-l-lg cursor-pointer transition ${
                     isActive
                       ? 'text-emerald-700 dark:text-emerald-300'
                       : 'text-slate-700 dark:text-slate-200 hover:text-slate-950 dark:hover:text-white'
@@ -272,7 +272,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                     setRenamingPresetId(preset.id);
                     setRenameDraft(preset.name);
                   }}
-                  className="target-min inline-flex items-center justify-center px-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center px-2 desktop-shell:px-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                 >
                   <Pencil className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -280,7 +280,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                   type="button"
                   aria-label={`Delete preset ${preset.name}`}
                   onClick={() => onDeletePreset(preset.id)}
-                  className="target-min inline-flex items-center justify-center px-1.5 rounded-r-lg text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-300 cursor-pointer"
+                  className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] inline-flex items-center justify-center px-2 desktop-shell:px-1.5 rounded-r-lg text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-300 cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -290,7 +290,10 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
         </div>
 
         {isSavingPreset ? (
-          <form onSubmit={handleSavePresetSubmit} className="inline-flex items-center gap-1.5">
+          <form
+            onSubmit={handleSavePresetSubmit}
+            className="flex flex-wrap items-center gap-1.5 w-full max-w-full min-w-0 desktop-shell:w-auto"
+          >
             <input
               type="text"
               value={draftPresetName}
@@ -298,13 +301,13 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
               placeholder="Preset name (e.g. U23 Pressing WB)"
               aria-label="New filter preset name"
               required
-              className="target-min w-48 px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] desktop-shell:min-h-[36px] min-w-0 flex-1 basis-full sm:basis-[10rem] desktop-shell:basis-48 max-w-full px-3 py-1 rounded-lg border border-emerald-500/60 bg-white dark:bg-slate-900 text-base desktop-shell:text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               autoFocus
             />
             <button
               type="submit"
               disabled={!draftPresetName.trim()}
-              className="target-min inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 shrink-0 inline-flex items-center justify-center gap-1 px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-semibold cursor-pointer"
             >
               Save
             </button>
@@ -315,7 +318,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 setIsSavingPreset(false);
                 setDraftPresetName('');
               }}
-              className="target-min inline-flex items-center justify-center px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] shrink-0 inline-flex items-center justify-center px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -324,7 +327,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           <button
             type="button"
             onClick={() => setIsSavingPreset(true)}
-            className="target-min inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-500/60 hover:text-emerald-700 dark:hover:text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             Save Preset
@@ -350,7 +353,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             aria-label="Preferred Foot"
             value={preferredFoot}
             onChange={(e) => setPreferredFoot(e.target.value as ShortlistPreferredFootFilter)}
-            className={`target-min w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
               preferredFoot !== 'ALL'
                 ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
                 : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
@@ -373,7 +376,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             placeholder="e.g. England, Brazil"
             value={nationalityFilter}
             onChange={(e) => setNationalityFilter(e.target.value)}
-            className={`target-min w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
               nationalityFilter.trim().length > 0
                 ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                 : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500'
@@ -388,7 +391,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           <ToggleButton
             pressed={hasReleaseClauseOnly}
             onClick={() => setHasReleaseClauseOnly((prev) => !prev)}
-            className={`target-min w-full inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] w-full inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
               hasReleaseClauseOnly
                 ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
                 : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
