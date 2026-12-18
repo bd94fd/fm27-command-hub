@@ -99,6 +99,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'dirty'>('saved');
 
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
+  const draftIdRef = useRef<string | null>(null);
   const dirtyRef = useRef<boolean>(false);
   const loadRequestIdRef = useRef<number>(0);
   const addChapterButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -224,9 +225,19 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     [enrichedChapters, selectedId],
   );
 
-  // Sync editor draft when switching selected chapter
+  // Sync editor draft when switching selected chapter or reloading persisted chapters,
+  // without clobbering unsaved edits made to the same chapter before passive effects flush.
   useEffect(() => {
     const active = chapters.find((c) => c.id === selectedId) ?? chapters[0] ?? null;
+    if (dirtyRef.current && active && draftIdRef.current === active.id) {
+      setDraft((prev) =>
+        prev && prev.id === active.id && prev.sortOrder !== active.sortOrder
+          ? { ...prev, sortOrder: active.sortOrder }
+          : prev,
+      );
+      return;
+    }
+    draftIdRef.current = active?.id ?? null;
     setDraft(active);
     dirtyRef.current = false;
     setSaveState('saved');
@@ -302,6 +313,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     if (ok) {
       setChapters((prev) => [...prev, created]);
       setSelectedId(created.id);
+      draftIdRef.current = created.id;
       setDraft(created);
       dirtyRef.current = false;
       setSaveState('saved');
