@@ -4,10 +4,11 @@
  *
  * Verifies with ZERO network requests that config/fmsave-release.json agrees with:
  *   - Dockerfile (fmsave==<version>)
+ *   - requirements-fmsave.txt (fmsave==<version>)
  *   - public/fm-save-worker.js (PYODIDE_VERSION, FMSAVE_VERSION, FMSAVE_WHEEL_URL, and FMSAVE_WHEEL_SHA256)
- *   - .github/workflows/ci.yml (verify and real-save-regression fmsave pins)
- *   - .github/workflows/smoke-e2e.yml (fmsave pin)
- *   - .github/workflows/release.yml (fmsave pin)
+ *   - .github/workflows/ci.yml (verify and real-save-regression requirements-fmsave.txt references)
+ *   - .github/workflows/smoke-e2e.yml (requirements-fmsave.txt reference)
+ *   - .github/workflows/release.yml (requirements-fmsave.txt reference)
  *   - public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)
  *   - src/utils/fm27SaveCompatibility.ts (FM27_SAVE_COMPATIBILITY_MATRIX buildPrefixes and verified level)
  *   - src/data/fm27KnowledgeBase.ts (verified FM27 patch entries and dedicated patch entry)
@@ -212,46 +213,68 @@ export async function checkFmsaveSync(rootDir = defaultRepoRoot) {
     }
   }
 
+  // 2b. requirements-fmsave.txt
+  const requirementsFmsave = await readText('requirements-fmsave.txt');
+  if (requirementsFmsave !== null) {
+    const matches = [...requirementsFmsave.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    if (matches.length === 0) {
+      errors.push('requirements-fmsave.txt: missing fmsave==<version> pin');
+    } else if (matches.some((v) => v !== fmsaveVersion)) {
+      errors.push(
+        `requirements-fmsave.txt: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
+      );
+    }
+  }
+
+  const checkWorkflowRequirementsRef = (workflowPath, source, minInstalls, jobHint) => {
+    const installMatches = [...source.matchAll(/-r\s+requirements-fmsave\.txt\b/g)];
+    if (installMatches.length < minInstalls) {
+      errors.push(
+        `${workflowPath}: expected at least ${minInstalls} '-r requirements-fmsave.txt' install reference(s) (${jobHint}), found ${installMatches.length}`,
+      );
+    }
+    const cacheMatches = [
+      ...source.matchAll(/cache-dependency-path:\s*['"]?requirements-fmsave\.txt['"]?/g),
+    ];
+    if (cacheMatches.length < minInstalls) {
+      errors.push(
+        `${workflowPath}: expected at least ${minInstalls} pip cache-dependency-path: 'requirements-fmsave.txt' reference(s) (${jobHint}), found ${cacheMatches.length}`,
+      );
+    }
+    const inlinePins = [...source.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
+    if (inlinePins.some((v) => v !== fmsaveVersion)) {
+      errors.push(
+        `${workflowPath}: inline fmsave pin (${inlinePins.join(', ')}) does not match manifest (${fmsaveVersion})`,
+      );
+    }
+  };
+
   // 3. .github/workflows/ci.yml (verify and real-save-regression jobs)
   const ciWorkflow = await readText('.github/workflows/ci.yml');
   if (ciWorkflow !== null) {
-    const matches = [...ciWorkflow.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-    if (matches.length < 2) {
-      errors.push(
-        `.github/workflows/ci.yml: expected at least 2 fmsave==<version> pins (verify and real-save-regression), found ${matches.length}`,
-      );
-    }
-    if (matches.some((v) => v !== fmsaveVersion)) {
-      errors.push(
-        `.github/workflows/ci.yml: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
-      );
-    }
+    checkWorkflowRequirementsRef(
+      '.github/workflows/ci.yml',
+      ciWorkflow,
+      2,
+      'verify and real-save-regression',
+    );
   }
 
   // 4. .github/workflows/smoke-e2e.yml
   const smokeWorkflow = await readText('.github/workflows/smoke-e2e.yml');
   if (smokeWorkflow !== null) {
-    const matches = [...smokeWorkflow.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-    if (matches.length === 0) {
-      errors.push('.github/workflows/smoke-e2e.yml: missing fmsave==<version> pin');
-    } else if (matches.some((v) => v !== fmsaveVersion)) {
-      errors.push(
-        `.github/workflows/smoke-e2e.yml: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
-      );
-    }
+    checkWorkflowRequirementsRef('.github/workflows/smoke-e2e.yml', smokeWorkflow, 1, 'smoke');
   }
 
   // 5. .github/workflows/release.yml
   const releaseWorkflow = await readText('.github/workflows/release.yml');
   if (releaseWorkflow !== null) {
-    const matches = [...releaseWorkflow.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-    if (matches.length === 0) {
-      errors.push('.github/workflows/release.yml: missing fmsave==<version> pin');
-    } else if (matches.some((v) => v !== fmsaveVersion)) {
-      errors.push(
-        `.github/workflows/release.yml: pinned fmsave (${matches.join(', ')}) does not match manifest (${fmsaveVersion})`,
-      );
-    }
+    checkWorkflowRequirementsRef(
+      '.github/workflows/release.yml',
+      releaseWorkflow,
+      1,
+      'build-and-verify',
+    );
   }
 
   // 6. public/fm_layout_patcher.py (_VERIFIED_FM27_BUILD_CORES)

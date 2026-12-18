@@ -38,7 +38,7 @@ test('Node.js 26 baseline matches across Dockerfile, .nvmrc, package.json, devco
   const workflowFiles = readdirSync(workflowDir)
     .filter((file) => file.endsWith('.yml') || file.endsWith('.yaml'))
     .sort();
-  assert.equal(workflowFiles.length, 6, 'Expected all 6 GitHub Actions workflows');
+  assert.equal(workflowFiles.length, 7, 'Expected all 7 GitHub Actions workflows');
 
   for (const file of workflowFiles) {
     const content = read(path.join('.github', 'workflows', file));
@@ -255,11 +255,13 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
   const viewCmd =
     'gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeable,mergeStateStatus,headRefOid';
-  const updateBranchCmd = 'gh pr update-branch "$PR_NUMBER" --repo "$REPO"';
+  const autoMergeCmd =
+    'gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"';
   const mergeCmd =
     'gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"';
   const dispatchCmd = 'gh workflow run ci.yml --repo "$REPO" --ref main';
   const viewIndex = runBlock.indexOf(viewCmd);
+  const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const dispatchIndex = runBlock.indexOf(dispatchCmd);
   assert.ok(
@@ -267,33 +269,33 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
   );
   assert.ok(
-    runBlock.includes(updateBranchCmd),
-    'auto-merge.yml must update BEHIND branches via gh pr update-branch',
+    autoMergeIndex !== -1,
+    'auto-merge.yml must enqueue via gh pr merge --auto --squash when allow_auto_merge is enabled',
   );
   assert.ok(
     mergeIndex !== -1,
-    'auto-merge.yml must directly squash-merge with --match-head-commit',
+    'auto-merge.yml must keep direct squash-merge fallback with --match-head-commit',
   );
   assert.ok(
-    viewIndex < mergeIndex,
-    'auto-merge.yml must check PR mergeability before calling gh pr merge',
+    viewIndex < autoMergeIndex && autoMergeIndex < mergeIndex,
+    'auto-merge.yml must check mergeability before attempting --auto merge and direct fallback',
   );
   assert.ok(
     dispatchIndex !== -1,
-    'auto-merge.yml must dispatch ci.yml on main after squash-merging',
+    'auto-merge.yml must dispatch ci.yml on main after direct squash-merge fallback',
   );
   assert.ok(
     dispatchIndex > mergeIndex,
-    'auto-merge.yml must dispatch ci.yml only after gh pr merge succeeds',
+    'auto-merge.yml must dispatch ci.yml only after direct gh pr merge succeeds',
   );
   assert.doesNotMatch(
     runBlock,
-    /--auto\b/,
-    'auto-merge.yml must not use --auto so non-required checks like Vercel cannot block merging',
+    /gh pr update-branch/,
+    'auto-merge.yml must not call unreachable gh pr update-branch with GITHUB_TOKEN',
   );
 });
 
-test('auto-merge workflow script handles mergeability polling, conflicts, behind branches, head changes, and clean merges', () => {
+test('auto-merge workflow script handles mergeability polling, conflicts, Merge Queue enqueue, direct fallback, head changes, and blocked PRs', () => {
   const workflow = read('.github/workflows/auto-merge.yml');
   const runBlockMatch = workflow.match(/run:\s*\|\n([\s\S]*)$/);
   assert.ok(runBlockMatch, 'auto-merge.yml must define a run script block');
@@ -307,7 +309,8 @@ test('auto-merge workflow script handles mergeability polling, conflicts, behind
 
   function runScenario(options: {
     views: Array<{ mergeable: string; mergeStateStatus: string; headRefOid: string }>;
-    updateBranchExitCode?: number;
+    allowAutoMerge?: boolean;
+    autoMergeExitCode?: number;
   }) {
     const tempRoot = mkdtempSync(path.join(tmpdir(), 'fm27-auto-merge-'));
     try {
@@ -325,6 +328,10 @@ test('auto-merge workflow script handles mergeability polling, conflicts, behind
       const fakeGh = `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "$*" >> "${logFile}"
+if [ "$1" = "api" ] && [ "\${2:-}" = "repos/${REPO}" ]; then
+  echo "${options.allowAutoMerge ? 'true' : 'false'}"
+  exit 0
+fi
 if [ "$1" = "api" ]; then
   cat <<'EOF'
 [{"number":605,"state":"open","draft":false,"base":{"ref":"main"},"head":{"sha":"${HEAD_SHA}","repo":{"full_name":"${REPO}"}}}]
@@ -338,8 +345,8 @@ if [ "$1" = "pr" ] && [ "$2" = "view" ]; then
   jq -c --argjson i "$idx" '.[$i] // .[-1]' "${viewsFile}"
   exit 0
 fi
-if [ "$1" = "pr" ] && [ "$2" = "update-branch" ]; then
-  exit ${options.updateBranchExitCode ?? 0}
+if [ "$1" = "pr" ] && [ "$2" = "merge" ] && [[ " $* " == *" --auto "* ]]; then
+  exit ${options.autoMergeExitCode ?? 0}
 fi
 exit 0
 `;
@@ -370,8 +377,9 @@ exit 0
     }
   }
 
-  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN merges and dispatches CI
+  // 1. Transient UNKNOWN -> MERGEABLE + CLEAN (allow_auto_merge=false) falls back to direct merge + CI dispatch
   const cleanAfterPoll = runScenario({
+    allowAutoMerge: false,
     views: [
       { mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
       { mergeable: 'MERGEABLE', mergeStateStatus: 'UNKNOWN', headRefOid: HEAD_SHA },
@@ -384,11 +392,11 @@ exit 0
     cleanAfterPoll.ghCalls.includes(
       `pr merge 605 --repo ${REPO} --squash --match-head-commit ${HEAD_SHA}`,
     ),
-    'clean PR after polling must run gh pr merge',
+    'clean PR when allow_auto_merge is false must run direct gh pr merge',
   );
   assert.ok(
     cleanAfterPoll.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
-    'clean PR after polling must dispatch ci.yml on main',
+    'clean PR direct fallback must dispatch ci.yml on main',
   );
 
   // 2. CONFLICTING / DIRTY emits notice, writes step summary, exits 0 without merging
@@ -403,30 +411,53 @@ exit 0
     'conflicting PR must not call gh pr merge',
   );
 
-  // 3. BEHIND + MERGEABLE updates branch, writes step summary, exits 0 without merging
-  const behind = runScenario({
+  // 3. allow_auto_merge=true enqueues CLEAN or BEHIND PR via --auto --squash and skips manual ci.yml dispatch
+  const queuedBehind = runScenario({
+    allowAutoMerge: true,
     views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
   });
-  assert.equal(behind.result.status, 0, behind.result.stderr);
-  assert.match(behind.result.stdout, /::notice::/);
-  assert.match(behind.summary, /BEHIND/);
+  assert.equal(queuedBehind.result.status, 0, queuedBehind.result.stderr);
   assert.ok(
-    behind.ghCalls.includes(`pr update-branch 605 --repo ${REPO}`),
-    'behind PR must call gh pr update-branch',
+    queuedBehind.ghCalls.includes(
+      `pr merge 605 --repo ${REPO} --auto --squash --match-head-commit ${HEAD_SHA}`,
+    ),
+    'BEHIND PR with allow_auto_merge=true must enqueue via --auto --squash',
   );
   assert.ok(
-    !behind.ghCalls.some((call) => call.startsWith('pr merge')),
-    'behind PR must not call gh pr merge before CI re-verifies',
+    !queuedBehind.ghCalls.some((call) => call.startsWith('workflow run ci.yml')),
+    'Merge Queue enqueue must skip manual ci.yml dispatch',
   );
 
-  // 4. BEHIND + MERGEABLE with failing update-branch still exits 0 with notice and summary
-  const behindUpdateFailed = runScenario({
-    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
-    updateBranchExitCode: 1,
+  // 4. allow_auto_merge=true where --auto fails (e.g. clean PR before Merge Queue enabled) falls back to direct merge
+  const autoFallbackToDirect = runScenario({
+    allowAutoMerge: true,
+    autoMergeExitCode: 1,
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', headRefOid: HEAD_SHA }],
   });
-  assert.equal(behindUpdateFailed.result.status, 0, behindUpdateFailed.result.stderr);
-  assert.match(behindUpdateFailed.result.stdout, /::notice::/);
-  assert.match(behindUpdateFailed.summary, /automatic branch update did not succeed/);
+  assert.equal(autoFallbackToDirect.result.status, 0, autoFallbackToDirect.result.stderr);
+  assert.ok(
+    autoFallbackToDirect.ghCalls.includes(
+      `pr merge 605 --repo ${REPO} --squash --match-head-commit ${HEAD_SHA}`,
+    ),
+    'failed --auto on CLEAN PR must fall back to direct squash merge',
+  );
+  assert.ok(
+    autoFallbackToDirect.ghCalls.includes(`workflow run ci.yml --repo ${REPO} --ref main`),
+    'direct squash merge fallback must dispatch ci.yml on main',
+  );
+
+  // 4b. allow_auto_merge=false with BEHIND PR skips cleanly with notice and summary
+  const behindNoAutoMerge = runScenario({
+    allowAutoMerge: false,
+    views: [{ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND', headRefOid: HEAD_SHA }],
+  });
+  assert.equal(behindNoAutoMerge.result.status, 0, behindNoAutoMerge.result.stderr);
+  assert.match(behindNoAutoMerge.result.stdout, /::notice::/);
+  assert.match(behindNoAutoMerge.summary, /BEHIND/);
+  assert.ok(
+    !behindNoAutoMerge.ghCalls.some((call) => call.startsWith('pr merge')),
+    'BEHIND PR without allow_auto_merge must not call gh pr merge',
+  );
 
   // 5. Head commit replaced during polling exits 0 with notice without merging
   const headChanged = runScenario({

@@ -37,6 +37,7 @@ const PRETTIER_EXACT_FILES = new Set([
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',
   'Dockerfile',
+  'requirements-fmsave.txt',
   'public/fm-save-worker.js',
   'public/fm_layout_patcher.py',
   '.github/workflows/ci.yml',

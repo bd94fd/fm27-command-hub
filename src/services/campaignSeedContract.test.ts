@@ -190,39 +190,104 @@ test('R315: verify-gate and CI/release workflows wire the deterministic browser-
   assert.equal(pkg.scripts['e2e:seeded'], 'node scripts/e2e-seeded.mjs');
   assert.match(verifyGate, /'browser-e2e'/);
   assert.match(verifyGate, /scripts\/run-python-tests\.py/);
-  assert.match(ciWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
+  assert.match(ciWorkflow, /run:\s*npm run verify:gate\s*$/m);
+  assert.match(ciWorkflow, /npm run e2e:seeded/);
   assert.match(releaseWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
 });
 
-test('R432: ci.yml defines parallel browser-audits job and verify-gate falls back to seeded UI/a11y audits', () => {
+test('R432 / R505: ci.yml runs 4-way parallel browser-suite matrix with browser-audits aggregator and merge_group readiness', () => {
   const repoRoot = resolve(process.cwd());
   const verifyGate = readFileSync(resolve(repoRoot, 'scripts/verify-gate.mjs'), 'utf8');
   const ciWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
-
-  const [, afterBrowserAudits = ''] = ciWorkflow.split(/^  browser-audits:\s*$/m);
-  assert.ok(afterBrowserAudits.length > 0, 'ci.yml must define the browser-audits job');
-  const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
-
-  assert.match(browserAuditsJob, /^\s+runs-on:\s*ubuntu-latest\s*$/m);
-  assert.match(browserAuditsJob, /^\s+timeout-minutes:\s*15\s*$/m);
-  assert.doesNotMatch(browserAuditsJob, /^\s+needs:/m, 'browser-audits must run in parallel');
-  assert.doesNotMatch(
-    browserAuditsJob,
-    /setup-python|fmsave/i,
-    'browser-audits must not install Python or fmsave',
+  const autoMergeWorkflow = readFileSync(
+    resolve(repoRoot, '.github/workflows/auto-merge.yml'),
+    'utf8',
   );
-  assert.match(browserAuditsJob, /actions\/checkout@v7/);
-  assert.match(browserAuditsJob, /persist-credentials:\s*false/);
-  assert.match(browserAuditsJob, /actions\/setup-node@v7/);
-  assert.match(browserAuditsJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
-  assert.match(browserAuditsJob, /npm ci/);
-  assert.match(browserAuditsJob, /npm run build/);
-  assert.match(browserAuditsJob, /NODE_ENV=production PORT=12000 node --import tsx server\.ts/);
-  assert.match(browserAuditsJob, /http:\/\/127\.0\.0\.1:12000\/api\/health/);
-  assert.match(browserAuditsJob, /trap\s+cleanup\s+EXIT/);
-  assert.match(browserAuditsJob, /npm run a11y:audit -- --seed=builtin/);
-  assert.match(browserAuditsJob, /npm run ui:audit -- --seed=builtin/);
-  assert.match(browserAuditsJob, /npm run device:matrix/);
+  const cacheCleanupWorkflow = readFileSync(
+    resolve(repoRoot, '.github/workflows/cache-cleanup.yml'),
+    'utf8',
+  );
+  const releaseWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/release.yml'), 'utf8');
+
+  // Merge Queue trigger & roadmap pass-through
+  assert.match(ciWorkflow, /^\s*merge_group:\s*$/m);
+  assert.match(
+    ciWorkflow,
+    /cancel-in-progress:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/,
+  );
+  const [, afterRoadmap = ''] = ciWorkflow.split(/^  roadmap:\s*$/m);
+  const roadmapJob = afterRoadmap.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    roadmapJob,
+    /github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'/,
+  );
+  assert.match(roadmapJob, /github\.event_name == 'merge_group'/);
+
+  // Parallel 4-way browser-suite matrix
+  const [, afterBrowserSuite = ''] = ciWorkflow.split(/^  browser-suite:\s*$/m);
+  assert.ok(afterBrowserSuite.length > 0, 'ci.yml must define the browser-suite job');
+  const browserSuiteJob = afterBrowserSuite.split(/^  [a-z0-9-]+:\s*$/m)[0];
+
+  assert.match(browserSuiteJob, /^\s+runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(browserSuiteJob, /^\s+timeout-minutes:\s*15\s*$/m);
+  assert.match(browserSuiteJob, /^\s+fail-fast:\s*false\s*$/m);
+  assert.doesNotMatch(browserSuiteJob, /^\s+needs:/m, 'browser-suite must run in parallel');
+  assert.doesNotMatch(
+    browserSuiteJob,
+    /setup-python|fmsave/i,
+    'browser-suite must not install Python or fmsave',
+  );
+  assert.match(browserSuiteJob, /actions\/checkout@v7/);
+  assert.match(browserSuiteJob, /persist-credentials:\s*false/);
+  assert.match(browserSuiteJob, /actions\/setup-node@v7/);
+  assert.match(browserSuiteJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
+  assert.match(browserSuiteJob, /npm ci/);
+  assert.match(browserSuiteJob, /npm run build/);
+  assert.match(browserSuiteJob, /NODE_ENV=production PORT=12000 node --import tsx server\.ts/);
+  assert.match(browserSuiteJob, /http:\/\/127\.0\.0\.1:12000\/api\/health/);
+  assert.match(browserSuiteJob, /trap\s+cleanup\s+EXIT/);
+  assert.match(browserSuiteJob, /npm run e2e:seeded/);
+  assert.match(browserSuiteJob, /npm run a11y:audit -- --seed=builtin/);
+  assert.match(browserSuiteJob, /npm run ui:audit -- --seed=builtin/);
+  assert.match(browserSuiteJob, /npm run device:matrix/);
+
+  // Aggregator browser-audits job
+  const [, afterBrowserAudits = ''] = ciWorkflow.split(/^  browser-audits:\s*$/m);
+  assert.ok(afterBrowserAudits.length > 0, 'ci.yml must define the browser-audits aggregator');
+  const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(browserAuditsJob, /needs:\s*\[browser-suite\]/);
+  assert.match(browserAuditsJob, /if:\s*always\(\)/);
+  assert.match(browserAuditsJob, /needs\.browser-suite\.result/);
+
+  // Auto-merge safe Merge Queue + fallback
+  assert.match(autoMergeWorkflow, /allow_auto_merge/);
+  assert.match(autoMergeWorkflow, /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --auto --squash/);
+  assert.match(
+    autoMergeWorkflow,
+    /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --squash --match-head-commit "\$HEAD_SHA"/,
+  );
+  assert.match(autoMergeWorkflow, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
+
+  // PR-close cache cleanup workflow
+  assert.match(cacheCleanupWorkflow, /types:\s*\[closed\]/);
+  assert.match(cacheCleanupWorkflow, /actions:\s*write/);
+  assert.match(
+    cacheCleanupWorkflow,
+    /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+  );
+  assert.doesNotMatch(cacheCleanupWorkflow, /actions\/checkout/);
+
+  // Release workflow dry-run, tag guards, and CI parity
+  assert.match(releaseWorkflow, /^\s*workflow_dispatch:\s*$/m);
+  assert.match(releaseWorkflow, /dry_run_tag:/);
+  assert.match(releaseWorkflow, /git merge-base --is-ancestor HEAD origin\/main/);
+  assert.match(releaseWorkflow, /npm run smoke:analyst-eval/);
+  assert.match(releaseWorkflow, /^  browser-audits:\s*$/m);
+  assert.match(releaseWorkflow, /needs:\s*\[build-and-verify,\s*browser-audits\]/);
+  assert.match(
+    releaseWorkflow,
+    /if:\s*\$\{\{\s*github\.event_name == 'push' && startsWith\(github\.ref,\s*'refs\/tags\/v'\)\s*\}\}/,
+  );
 
   assert.match(verifyGate, /'ui:audit', '--', '--seed=builtin'/);
   assert.match(verifyGate, /'a11y:audit', '--', '--seed=builtin'/);

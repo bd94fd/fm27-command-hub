@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -17,12 +18,12 @@ concurrency:
 
 jobs:
   roadmap:
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require a roadmap item
-        if: ${{ github.actor != 'dependabot[bot]' }}
+        if: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' }}
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
@@ -35,8 +36,12 @@ jobs:
           printf '%s\n' "$combined" | grep -Eio 'Roadmap:[[:space:]]*R[0-9]{2,3}' | head -n 1
 
       - name: Dependabot exemption
-        if: ${{ github.actor == 'dependabot[bot]' }}
+        if: ${{ github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' }}
         run: echo "Dependabot PRs are exempt from the roadmap check."
+
+      - name: Merge queue pass-through
+        if: ${{ github.event_name == 'merge_group' }}
+        run: echo "Merge queue group already passed pull_request roadmap check."
 
   verify:
     runs-on: ubuntu-latest
@@ -63,12 +68,12 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-          cache-dependency-path: '.github/workflows/ci.yml'
+          cache-dependency-path: 'requirements-fmsave.txt'
 
       - name: Install pinned fmsave in isolated venv
         run: |
           python -m venv /tmp/fmsave-venv
-          /tmp/fmsave-venv/bin/python -m pip install --disable-pip-version-check fmsave==0.18.7
+          /tmp/fmsave-venv/bin/python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
 
       - name: Install dependencies
         run: npm ci
@@ -84,7 +89,7 @@ jobs:
         run: npm run check:fmsave
 
       - name: Run verification gate
-        run: npm run verify:gate -- --browser=browser-e2e
+        run: npm run verify:gate
 
       - name: Publish tiered coverage summary
         if: always()
@@ -116,9 +121,13 @@ jobs:
             echo "**Total \`dist/\` size:** $(du -sh dist | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  browser-audits:
+  browser-suite:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [e2e-seeded, a11y-audit, ui-audit, device-matrix]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -137,10 +146,12 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
-      - name: Run seeded browser audits
+      - name: Run ${{ matrix.suite }}
+        env:
+          SUITE_NAME: ${{ matrix.suite }}
         run: |
           set -euo pipefail
-          SERVER_LOG="/tmp/fm27-browser-audits-server.log"
+          SERVER_LOG="/tmp/fm27-browser-suite-server.log"
           NODE_ENV=production PORT=12000 node --import tsx server.ts > "$SERVER_LOG" 2>&1 &
           SERVER_PID=$!
           cleanup() {
@@ -171,9 +182,32 @@ jobs:
             exit 1
           fi
 
-          npm run a11y:audit -- --seed=builtin
-          npm run ui:audit -- --seed=builtin
-          npm run device:matrix
+          case "$SUITE_NAME" in
+            e2e-seeded) npm run e2e:seeded ;;
+            a11y-audit) npm run a11y:audit -- --seed=builtin ;;
+            ui-audit) npm run ui:audit -- --seed=builtin ;;
+            device-matrix) npm run device:matrix ;;
+            *)
+              echo "::error::Unknown browser-suite entry: ${SUITE_NAME}"
+              exit 1
+              ;;
+          esac
+
+  browser-audits:
+    needs: [browser-suite]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all browser suites passed
+        env:
+          BROWSER_SUITE_RESULT: ${{ needs.browser-suite.result }}
+        run: |
+          if [ "$BROWSER_SUITE_RESULT" != "success" ]; then
+            echo "::error::browser-suite failed with result: ${BROWSER_SUITE_RESULT}"
+            exit 1
+          fi
+          echo "All parallel browser-suite jobs succeeded."
 
   real-save-regression:
     if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && vars.FM27_REAL_SAVE_DIR != '' && vars.FM27_REAL_SAVE_RUNNER != '' }}
@@ -189,9 +223,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: 'requirements-fmsave.txt'
 
       - name: Install pinned fmsave
-        run: python -m pip install --disable-pip-version-check fmsave==0.18.7
+        run: python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
 
       - name: Decode real saves against the fingerprint manifest
         env:
