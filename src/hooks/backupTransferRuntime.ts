@@ -50,6 +50,7 @@ export interface BackupComparisonSummary {
   matchCount: number;
   trackedTargetsCount: number;
   saveHistoryCount: number;
+  chronicleChaptersCount?: number;
   companionSummary?: CompanionStoresSummary;
   backupFormatVersion?: number;
 }
@@ -67,6 +68,7 @@ export function buildBackupComparisonSummary(input: {
   matchCount: number;
   trackedTargetsCount: number;
   saveHistoryCount: number;
+  chronicleChaptersCount?: number;
   companionSummary?: CompanionStoresSummary;
   backupFormatVersion?: number;
   fallbackClubName?: string;
@@ -86,6 +88,9 @@ export function buildBackupComparisonSummary(input: {
     matchCount: input.matchCount,
     trackedTargetsCount: input.trackedTargetsCount,
     saveHistoryCount: input.saveHistoryCount,
+    ...(input.chronicleChaptersCount !== undefined
+      ? { chronicleChaptersCount: input.chronicleChaptersCount }
+      : {}),
     ...(input.companionSummary !== undefined ? { companionSummary: input.companionSummary } : {}),
     ...(input.backupFormatVersion !== undefined
       ? { backupFormatVersion: input.backupFormatVersion }
@@ -124,6 +129,9 @@ export interface BackupExportDeps {
   loadSaveHistory?: () => Promise<
     Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
   >;
+  loadChronicleChapters?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').listAllChronicleChapters>>
+  >;
   buildJson?: typeof buildFmStateBackupJson;
   loadTrackedTargets?: typeof loadTrackedScoutTargets;
   loadCompanionStores?: () => CompanionStoresBackup;
@@ -147,6 +155,10 @@ export async function runBackupExport(
       import('../services/saveCache')
         .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
         .catch(() => []),
+    loadChronicleChapters = () =>
+      import('../services/saveCache')
+        .then(({ listAllChronicleChapters }) => listAllChronicleChapters())
+        .catch(() => []),
     buildJson,
     loadTrackedTargets = loadTrackedScoutTargets,
     loadCompanionStores,
@@ -168,9 +180,12 @@ export async function runBackupExport(
   try {
     let json: string | null = null;
     if (hasPersistableContent(current)) {
-      const [saveHistory, fmBackupMod, companionMod] = await Promise.all([
+      const [saveHistory, chronicleChapters, fmBackupMod, companionMod] = await Promise.all([
         Promise.resolve()
           .then(() => loadSaveHistory())
+          .catch(() => []),
+        Promise.resolve()
+          .then(() => loadChronicleChapters())
           .catch(() => []),
         buildJson ? Promise.resolve(null) : import('../services/fmBackup'),
         loadCompanionStores ? Promise.resolve(null) : import('../services/companionStores'),
@@ -198,6 +213,7 @@ export async function runBackupExport(
         {
           trackedScoutTargets: resolvedTrackedTargets,
           saveHistory,
+          chronicleChapters,
           companionStores,
         },
       );
@@ -394,6 +410,9 @@ export interface StagePendingBackupRestoreDeps {
   listSaveHistoryPoints?: () => Promise<
     Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
   >;
+  listAllChronicleChapters?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').listAllChronicleChapters>>
+  >;
   readCurrentCompanionStoresSummary?: () => CompanionStoresSummary;
   summarizeCompanionStores?: (
     stores: CompanionStoresBackup | undefined,
@@ -406,12 +425,18 @@ export async function stagePendingBackupRestore(
   options: { clubName?: string; trackedTargetsCount?: number } = {},
   deps: StagePendingBackupRestoreDeps = {},
 ): Promise<PendingBackupRestore> {
-  const [currentHistoryCount, companionMod] = await Promise.all([
+  const [currentHistoryCount, currentChronicleCount, companionMod] = await Promise.all([
     (
       deps.listSaveHistoryPoints ??
       (() => import('../services/saveCache').then((m) => m.listSaveHistoryPoints()))
     )()
       .then((points) => points.length)
+      .catch(() => 0),
+    (
+      deps.listAllChronicleChapters ??
+      (() => import('../services/saveCache').then((m) => m.listAllChronicleChapters()))
+    )()
+      .then((chapters) => chapters.length)
       .catch(() => 0),
     deps.readCurrentCompanionStoresSummary && deps.summarizeCompanionStores
       ? null
@@ -432,6 +457,7 @@ export async function stagePendingBackupRestore(
     matchCount: current.matches.length,
     trackedTargetsCount: options.trackedTargetsCount ?? 0,
     saveHistoryCount: currentHistoryCount,
+    chronicleChaptersCount: currentChronicleCount,
     companionSummary: readCurrentSummary(),
     fallbackClubName: 'Current Campaign',
   });
@@ -443,6 +469,7 @@ export async function stagePendingBackupRestore(
     matchCount: backup.state.matches.length,
     trackedTargetsCount: backup.trackedScoutTargets.length,
     saveHistoryCount: backup.saveHistory.length,
+    chronicleChaptersCount: backup.chronicleChapters?.length ?? 0,
     companionSummary: summarizeIncoming(backup.companionStores),
     backupFormatVersion: backup.backupFormatVersion,
     fallbackClubName: 'Incoming Backup',

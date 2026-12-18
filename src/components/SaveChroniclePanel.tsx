@@ -25,15 +25,8 @@ import {
 import type { MatchLogEntry, PlayerRecord } from '../types/fm27';
 import type { SemanticTone } from '../design/statusTokens';
 import { useCurrency } from '../context/CurrencyContext';
-import {
-  deleteChronicleChapter,
-  listChronicleChapters,
-  listSaveHistoryPoints,
-  putChronicleChapter,
-  saveChronicleChaptersOrder,
-  type ChronicleChapter,
-  type SaveHistoryPoint,
-} from '../services/saveCache';
+import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
+import { useChronicleStorage } from '../hooks/useChronicleStorage';
 import {
   createDraftChronicleChapter,
   enrichChronicleChapters,
@@ -93,6 +86,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   refreshToken,
 }) => {
   const { currencySymbol } = useCurrency();
+  const chronicleStorage = useChronicleStorage();
   const [chapters, setChapters] = useState<ChronicleChapter[]>([]);
   const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
@@ -101,13 +95,16 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
   const dirtyRef = useRef<boolean>(false);
+  const loadRequestIdRef = useRef<number>(0);
 
   const loadData = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     const [loadedChapters, loadedSnapshots] = await Promise.all([
-      listChronicleChapters(clubName),
-      listSaveHistoryPoints(),
+      chronicleStorage.listChapters(clubName),
+      chronicleStorage.listHistoryPoints(),
     ]);
+    if (requestId !== loadRequestIdRef.current) return;
     setChapters(loadedChapters);
     setSnapshots(loadedSnapshots);
     setSelectedId((prev) => {
@@ -115,11 +112,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       return loadedChapters[0]?.id ?? '';
     });
     setLoading(false);
-  }, [clubName]);
+  }, [clubName, chronicleStorage]);
 
   useEffect(() => {
     void loadData();
-  }, [loadData, refreshToken]);
+  }, [loadData, refreshToken, chronicleStorage.sessionResetNonce]);
 
   const recapReport = useMemo(
     () =>
@@ -179,23 +176,26 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     setSaveState('saved');
   }, [selectedId, chapters]);
 
-  const persistChapter = useCallback(async (chapterToSave: ChronicleChapter) => {
-    setSaveState('saving');
-    const stamped: ChronicleChapter = {
-      ...chapterToSave,
-      updatedAt: new Date().toISOString(),
-    };
-    const ok = await putChronicleChapter(stamped);
-    if (ok) {
-      setChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
-      dirtyRef.current = false;
-      setSaveState('saved');
-    } else {
-      setSaveState('dirty');
-      feedback.error('Could not save chapter in browser storage.');
-    }
-    return ok;
-  }, []);
+  const persistChapter = useCallback(
+    async (chapterToSave: ChronicleChapter) => {
+      setSaveState('saving');
+      const stamped: ChronicleChapter = {
+        ...chapterToSave,
+        updatedAt: new Date().toISOString(),
+      };
+      const ok = await chronicleStorage.putChapter(stamped);
+      if (ok) {
+        setChapters((prev) => prev.map((c) => (c.id === stamped.id ? stamped : c)));
+        dirtyRef.current = false;
+        setSaveState('saved');
+      } else {
+        setSaveState('dirty');
+        feedback.error('Could not save chapter in browser storage.');
+      }
+      return ok;
+    },
+    [chronicleStorage],
+  );
 
   const handleSelectChapter = async (nextId: string) => {
     if (nextId === selectedId) return;
@@ -227,7 +227,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       defaultStartDate: defaultStart,
       defaultEndDate: defaultEnd,
     });
-    const ok = await putChronicleChapter(created);
+    const ok = await chronicleStorage.putChapter(created);
     if (ok) {
       setChapters((prev) => [...prev, created]);
       setSelectedId(created.id);
@@ -241,7 +241,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   };
 
   const handleDeleteChapter = async (id: string) => {
-    const ok = await deleteChronicleChapter(id);
+    const ok = await chronicleStorage.deleteChapter(id);
     if (!ok) {
       feedback.error('Could not delete chapter from browser storage.');
       return;
@@ -263,7 +263,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     reordered.splice(targetIdx, 0, moved);
     const withOrder = reordered.map((c, index) => ({ ...c, sortOrder: index }));
     setChapters(withOrder);
-    const ok = await saveChronicleChaptersOrder(
+    const ok = await chronicleStorage.saveChaptersOrder(
       clubName,
       withOrder.map((c) => c.id),
     );

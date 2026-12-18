@@ -225,3 +225,24 @@ test('BackupRestoreConfirmModal enforces mobile safe-area padding, unified verti
   const minH11Matches = html.match(/\bmin-h-11\b/g) ?? [];
   assert.equal(minH11Matches.length, 3, 'All three footer buttons must use min-h-11');
 });
+
+test('R424: BackupRestoreConfirmModal renders both current and incoming Save Chronicle chapter counts', () => {
+  const pending = makePendingRestore();
+  pending.currentSummary.chronicleChaptersCount = 1;
+  pending.incomingSummary.chronicleChaptersCount = 5;
+
+  const html = renderToStaticMarkup(
+    React.createElement(BackupRestoreConfirmModal, {
+      pending,
+      isRestoring: false,
+      isExporting: false,
+      onConfirm: () => {},
+      onExportFirst: () => {},
+      onCancel: () => {},
+    }),
+  );
+
+  assert.match(html, /Save Chronicle/);
+  assert.match(html, /1 chapter/);
+  assert.match(html, /5 chapters/);
+});

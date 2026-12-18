@@ -110,6 +110,12 @@ function ComparisonCard({
             {formatPlural(summary.saveHistoryCount, 'journey snapshot', 'journey snapshots')}
           </span>
         </li>
+        <li className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          <span className="text-slate-400">Save Chronicle</span>
+          <span className={`font-medium ${isIncoming ? 'text-white' : 'text-slate-200'}`}>
+            {formatPlural(summary.chronicleChaptersCount ?? 0, 'chapter', 'chapters')}
+          </span>
+        </li>
       </ul>
 
       {(companion || isLegacyIncoming) && (

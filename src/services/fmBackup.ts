@@ -10,7 +10,7 @@
 
 import type { RecruitmentTarget } from '../types/fmSave';
 import { isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
-import type { SaveHistoryPoint } from './saveCache';
+import type { ChronicleChapter, SaveHistoryPoint } from './saveCache';
 import {
   COMPANION_STORE_REGISTRY,
   normalizeCompanionStoresBackup,
@@ -53,12 +53,67 @@ function normalizeSaveHistoryPoints(raw: unknown): SaveHistoryPoint[] {
   });
 }
 
+function normalizeBackupChronicleClubScope(raw: unknown): string {
+  if (typeof raw !== 'string') return 'default_club';
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || 'default_club';
+}
+
+export function normalizeChronicleChapters(raw: unknown): ChronicleChapter[] {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, ChronicleChapter>();
+  for (let index = 0; index < raw.length; index += 1) {
+    const item = raw[index];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rec = item as Partial<ChronicleChapter>;
+    const id = typeof rec.id === 'string' ? rec.id.trim() : '';
+    if (!id) continue;
+    const createdAt = typeof rec.createdAt === 'string' ? rec.createdAt : '';
+    const updatedAt =
+      typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : createdAt;
+    byId.set(id, {
+      id,
+      clubScope: normalizeBackupChronicleClubScope(rec.clubScope),
+      title: typeof rec.title === 'string' ? rec.title : '',
+      kicker: typeof rec.kicker === 'string' ? rec.kicker : '',
+      pullQuote: typeof rec.pullQuote === 'string' ? rec.pullQuote : '',
+      body: typeof rec.body === 'string' ? rec.body : '',
+      startDate: typeof rec.startDate === 'string' ? rec.startDate : '',
+      endDate: typeof rec.endDate === 'string' ? rec.endDate : '',
+      sortOrder:
+        typeof rec.sortOrder === 'number' && Number.isFinite(rec.sortOrder) ? rec.sortOrder : index,
+      createdAt,
+      updatedAt,
+    });
+  }
+  return Array.from(byId.values()).sort((a, b) => {
+    const scopeCmp = a.clubScope.localeCompare(b.clubScope);
+    if (scopeCmp !== 0) return scopeCmp;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.createdAt.localeCompare(b.createdAt);
+  });
+}
+
 async function readSaveHistoryForBackup(): Promise<SaveHistoryPoint[]> {
   try {
     const { listSaveHistoryPoints } = await import('./saveCache');
     return await listSaveHistoryPoints();
   } catch (err) {
     console.warn('Failed to read save history for backup:', err);
+    return [];
+  }
+}
+
+async function readChronicleChaptersForBackup(): Promise<ChronicleChapter[]> {
+  try {
+    const { listAllChronicleChapters } = await import('./saveCache');
+    return await listAllChronicleChapters();
+  } catch (err) {
+    console.warn('Failed to read chronicle chapters for backup:', err);
     return [];
   }
 }
@@ -70,6 +125,7 @@ export interface ParsedFmStateBackup {
   state: FmHubPersistedState;
   trackedScoutTargets: RecruitmentTarget[];
   saveHistory: SaveHistoryPoint[];
+  chronicleChapters?: ChronicleChapter[];
   companionStores?: CompanionStoresBackup;
   backupFormatVersion?: number;
   exportedAt?: string;
@@ -84,6 +140,7 @@ export interface CommitFmStateBackupResult {
   state: FmHubPersistedState;
   trackedScoutTargets: RecruitmentTarget[];
   saveHistory: SaveHistoryPoint[];
+  chronicleChapters?: ChronicleChapter[];
   companionStores?: CompanionStoresBackup;
   persisted: boolean;
   error?: 'storage_write_failed';
@@ -95,6 +152,7 @@ function makeFailedCommitResult(backup: ParsedFmStateBackup): CommitFmStateBacku
     state: backup.state,
     trackedScoutTargets: backup.trackedScoutTargets,
     saveHistory: backup.saveHistory,
+    chronicleChapters: normalizeChronicleChapters(backup.chronicleChapters),
     companionStores: backup.companionStores,
     persisted: false,
     error: 'storage_write_failed',
@@ -131,6 +189,7 @@ export function buildFmStateBackupJson(
   extras: {
     trackedScoutTargets?: RecruitmentTarget[];
     saveHistory?: SaveHistoryPoint[];
+    chronicleChapters?: ChronicleChapter[];
     companionStores?: CompanionStoresBackup;
   } = {},
 ): string {
@@ -143,6 +202,9 @@ export function buildFmStateBackupJson(
         ? extras.trackedScoutTargets
         : [],
       saveHistory: Array.isArray(extras.saveHistory) ? extras.saveHistory : [],
+      chronicleChapters: Array.isArray(extras.chronicleChapters)
+        ? normalizeChronicleChapters(extras.chronicleChapters)
+        : [],
       companionStores:
         extras.companionStores !== undefined
           ? normalizeCompanionStoresBackup(extras.companionStores)
@@ -156,8 +218,8 @@ export function buildFmStateBackupJson(
 /**
  * Export the fullest available state as a portable JSON backup string.
  * Prefers IndexedDB when localStorage had to be quota-compacted, and includes
- * tracked targets, save history, and all eight companion stores so a
- * clean-profile restore brings back the same campaign.
+ * tracked targets, save history, Save Chronicle chapters, and all companion
+ * stores so a clean-profile restore brings back the same campaign.
  */
 export async function exportFmStateBackupJson(): Promise<string | null> {
   const local = loadPersistedFmState();
@@ -171,9 +233,15 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
         : local;
   if (!state) return null;
 
+  const [saveHistory, chronicleChapters] = await Promise.all([
+    readSaveHistoryForBackup(),
+    readChronicleChaptersForBackup(),
+  ]);
+
   return buildFmStateBackupJson(state, {
     trackedScoutTargets: loadTrackedScoutTargets(),
-    saveHistory: await readSaveHistoryForBackup(),
+    saveHistory,
+    chronicleChapters,
     companionStores: readCompanionStoresForBackup(),
   });
 }
@@ -205,6 +273,7 @@ export function parseFmStateBackupJson(jsonString: string): ParseFmStateBackupRe
       : {};
   const trackedScoutTargets = normalizeTrackedScoutTargets(obj.trackedScoutTargets) ?? [];
   const saveHistory = normalizeSaveHistoryPoints(obj.saveHistory);
+  const chronicleChapters = normalizeChronicleChapters(obj.chronicleChapters);
   const exportedAt = typeof obj.exportedAt === 'string' ? obj.exportedAt : undefined;
   const backupFormatVersion =
     typeof obj.backupFormatVersion === 'number' && Number.isFinite(obj.backupFormatVersion)
@@ -225,6 +294,7 @@ export function parseFmStateBackupJson(jsonString: string): ParseFmStateBackupRe
       state: migrated,
       trackedScoutTargets,
       saveHistory,
+      chronicleChapters,
       companionStores,
       backupFormatVersion,
       exportedAt,
@@ -240,6 +310,7 @@ export async function commitFmStateBackup(
   backup: ParsedFmStateBackup,
 ): Promise<CommitFmStateBackupResult> {
   const storage = resolveLocalStorage();
+  const normalizedChapters = normalizeChronicleChapters(backup.chronicleChapters);
   let previousCoreLocalRaw: string | null = null;
   let previousTrackedRaw: string | null = null;
   const previousCompanionRaw = new Map<string, string | null>();
@@ -261,11 +332,6 @@ export async function commitFmStateBackup(
     previousCoreIdb = await loadPersistedFmStateFromIndexedDb();
   } catch {
     previousCoreIdb = null;
-  }
-
-  let previousSaveHistory: SaveHistoryPoint[] = [];
-  if (backup.saveHistory.length === 0) {
-    previousSaveHistory = await readSaveHistoryForBackup();
   }
 
   const rollbackCoreState = async (): Promise<void> => {
@@ -319,31 +385,23 @@ export async function commitFmStateBackup(
     }
   }
 
-  const historyWriteRequired = backup.saveHistory.length > 0 || previousSaveHistory.length > 0;
-  if (historyWriteRequired) {
-    let historyOk = false;
-    try {
-      const { replaceSaveHistoryPoints } = await import('./saveCache');
-      historyOk = await replaceSaveHistoryPoints(backup.saveHistory);
-    } catch (err) {
-      console.warn('Failed to restore save history from backup:', err);
-      historyOk = false;
-    }
+  let idbExtrasOk = false;
+  try {
+    const { replaceSaveHistoryAndChronicleChapters } = await import('./saveCache');
+    idbExtrasOk = await replaceSaveHistoryAndChronicleChapters(
+      backup.saveHistory,
+      normalizedChapters,
+    );
+  } catch (err) {
+    console.warn('Failed to restore save history and chronicle chapters from backup:', err);
+    idbExtrasOk = false;
+  }
 
-    if (!historyOk) {
-      rollbackCompanionStores();
-      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
-      await rollbackCoreState();
-      if (previousSaveHistory.length > 0) {
-        try {
-          const { replaceSaveHistoryPoints } = await import('./saveCache');
-          await replaceSaveHistoryPoints(previousSaveHistory);
-        } catch (err) {
-          console.warn('Failed to roll back save history:', err);
-        }
-      }
-      return makeFailedCommitResult(backup);
-    }
+  if (!idbExtrasOk) {
+    rollbackCompanionStores();
+    restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
+    await rollbackCoreState();
+    return makeFailedCommitResult(backup);
   }
 
   return {
@@ -351,6 +409,7 @@ export async function commitFmStateBackup(
     state: backup.state,
     trackedScoutTargets: backup.trackedScoutTargets,
     saveHistory: backup.saveHistory,
+    chronicleChapters: normalizedChapters,
     companionStores: backup.companionStores,
     persisted: true,
   };
