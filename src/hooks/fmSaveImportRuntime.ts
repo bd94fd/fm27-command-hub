@@ -98,7 +98,9 @@ export interface FmSaveImportControllerOverrides {
     | 'putSaveHistoryPoint'
     | 'listSaveHistoryPoints'
     | 'buildDeepJourneyReport'
-  >;
+  > & {
+    putSaveHistoryPointAndList?: typeof import('../services/saveCache').putSaveHistoryPointAndList;
+  };
   requestAnimationFrame?: (cb: FrameRequestCallback) => number;
   captureProgressionSnapshot?: typeof import('../utils/progressionDiff').captureProgressionSnapshot;
 }
@@ -232,6 +234,7 @@ export function createFmSaveImportController(
         createSaveHistoryPoint,
         putSaveHistoryPoint,
         listSaveHistoryPoints,
+        putSaveHistoryPointAndList,
         buildDeepJourneyReport,
       } = saveCacheMod;
       const hydratedResult = captureProgression(
@@ -251,12 +254,14 @@ export function createFmSaveImportController(
         });
       }
       const snapshotPoint = createSaveHistoryPoint(buildSaveHistoryPointDraft(hydrated, decoded));
-      latestJourneyPromiseRef.current = putSaveHistoryPoint(snapshotPoint)
-        .then(async () => {
-          const [items, { selectJourneyPair }] = await Promise.all([
-            listSaveHistoryPoints(),
-            import('../utils/saveJourneyTimeline'),
-          ]);
+      const persistAndList = putSaveHistoryPointAndList
+        ? () => putSaveHistoryPointAndList(snapshotPoint)
+        : () => putSaveHistoryPoint(snapshotPoint).then(() => listSaveHistoryPoints());
+      latestJourneyPromiseRef.current = Promise.all([
+        persistAndList(),
+        import('../utils/saveJourneyTimeline'),
+      ])
+        .then(([items, { selectJourneyPair }]) => {
           d.setSnapshotResetNonce((n) => n + 1);
           const pair = selectJourneyPair(items, snapshotPoint.clubName);
           if (pair) {

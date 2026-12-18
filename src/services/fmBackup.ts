@@ -22,6 +22,7 @@ import { publishCrossTabUpdate, type CrossTabStoreId } from './crossTabSync';
 import {
   clearPersistedFmStateFromIndexedDb,
   FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   loadPersistedFmState,
   loadPersistedFmStateFromIndexedDb,
@@ -315,6 +316,7 @@ export async function commitFmStateBackup(
   const normalizedChapters = normalizeChronicleChapters(backup.chronicleChapters);
   const allCompanionStoreIds: CrossTabStoreId[] = COMPANION_STORE_REGISTRY.map((entry) => entry.id);
   let previousCoreLocalRaw: string | null = null;
+  let previousCoreMetaRaw: string | null = null;
   let previousTrackedRaw: string | null = null;
   let previousCoreRevision = 0;
   const previousCompanionRaw = new Map<string, string | null>();
@@ -322,6 +324,7 @@ export async function commitFmStateBackup(
   if (storage) {
     try {
       previousCoreLocalRaw = storage.getItem(FM27_STORAGE_KEY);
+      previousCoreMetaRaw = storage.getItem(FM27_STORAGE_META_KEY);
       previousTrackedRaw = storage.getItem(FM27_TRACKED_TARGETS_KEY);
       previousCoreRevision = readStoredCampaignRevision(storage).revision;
       for (const entry of COMPANION_STORE_REGISTRY) {
@@ -341,6 +344,7 @@ export async function commitFmStateBackup(
 
   const rollbackCoreState = async (): Promise<void> => {
     restoreLocalStorageKey(storage, FM27_STORAGE_KEY, previousCoreLocalRaw);
+    restoreLocalStorageKey(storage, FM27_STORAGE_META_KEY, previousCoreMetaRaw);
     try {
       if (previousCoreIdb !== null) {
         await savePersistedFmStateToIndexedDb(previousCoreIdb);

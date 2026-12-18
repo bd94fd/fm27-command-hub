@@ -16,6 +16,7 @@ import {
   clearPersistedFmState,
   FM27_HYDRATED_SAVE_KEY,
   FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   loadPersistedFmState,
   loadTrackedScoutTargets,
@@ -1591,6 +1592,68 @@ test('R427: successful backup restore emits one coordinated cross-tab batch acro
       loadTrackedScoutTargets().map((t) => t.name),
       ['Restored Target'],
     );
+  } finally {
+    env.restore();
+  }
+});
+
+test('R469: storage event uses FM27_STORAGE_META_KEY fast path without parsing full campaign payload and falls back on mismatch', () => {
+  const env = createMockBrowserEnv({ withBroadcastChannel: false });
+  try {
+    const received: CrossTabSyncMessage[] = [];
+    const unsubscribe = subscribeCrossTabStore('campaign', (msg) => received.push(msg));
+
+    const payload = JSON.stringify({
+      version: 1,
+      syncRevision: 7,
+      lastSyncedAt: '2026-12-17T14:00:00.000Z',
+      saveDate: '17/12/2026',
+      players: Array.from({ length: 10 }, (_, i) => ({ id: `p-${i}`, name: `Player ${i}` })),
+    });
+    const metaPayload = JSON.stringify({
+      syncRevision: 7,
+      lastSyncedAt: '2026-12-17T14:00:00.000Z',
+      payloadLength: payload.length,
+    });
+    env.localMap.set(FM27_STORAGE_KEY, payload);
+    env.localMap.set(FM27_STORAGE_META_KEY, metaPayload);
+
+    const parsedInputs: string[] = [];
+    const origParse = JSON.parse;
+    JSON.parse = ((
+      text: string,
+      reviver?: (this: unknown, key: string, value: unknown) => unknown,
+    ) => {
+      parsedInputs.push(text);
+      return origParse(text, reviver);
+    }) as typeof JSON.parse;
+    try {
+      env.dispatchWinEvent('storage', { key: FM27_STORAGE_KEY, newValue: payload });
+      assert.equal(received.length, 1);
+      assert.equal(received[0].revision, 7);
+      assert.equal(received[0].syncedAt, '2026-12-17T14:00:00.000Z');
+      assert.deepEqual(
+        parsedInputs,
+        [metaPayload],
+        'storage event fast path must parse only FM27_STORAGE_META_KEY',
+      );
+    } finally {
+      JSON.parse = origParse;
+    }
+
+    // Mismatched payloadLength falls back to parsing event.newValue
+    const newerPayload = JSON.stringify({
+      version: 1,
+      syncRevision: 8,
+      lastSyncedAt: '2026-12-17T15:00:00.000Z',
+      saveDate: '18/12/2026',
+    });
+    env.dispatchWinEvent('storage', { key: FM27_STORAGE_KEY, newValue: newerPayload });
+    assert.equal(received.length, 2);
+    assert.equal(received[1].revision, 8);
+    assert.equal(received[1].syncedAt, '2026-12-17T15:00:00.000Z');
+
+    unsubscribe();
   } finally {
     env.restore();
   }

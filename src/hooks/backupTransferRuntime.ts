@@ -220,11 +220,14 @@ export async function runBackupExport(
     } else {
       json = await exportStoredJson();
     }
+    const usedInMemoryDefaultBuild = hasPersistableContent(current) && !buildJson;
     if (!json) {
       notifyFeedback({ text: 'No loaded save data to back up yet', tone: 'info' });
       return false;
     }
-    const exportSaveDate = resolveBackupSaveDate(json, current.saveDate);
+    const exportSaveDate = usedInMemoryDefaultBuild
+      ? current.saveDate.trim() || current.saveDate
+      : resolveBackupSaveDate(json, current.saveDate);
     const downloaded = await downloadFile(json, backupFileName(exportSaveDate));
     if (downloaded === false) {
       notifyFeedback({
@@ -407,6 +410,9 @@ export function createGuardedAsyncRunner(
 }
 
 export interface StagePendingBackupRestoreDeps {
+  getSaveCacheRecordCounts?: () => Promise<
+    Awaited<ReturnType<typeof import('../services/saveCache').getSaveCacheRecordCounts>>
+  >;
   listSaveHistoryPoints?: () => Promise<
     Awaited<ReturnType<typeof import('../services/saveCache').listSaveHistoryPoints>>
   >;
@@ -425,23 +431,38 @@ export async function stagePendingBackupRestore(
   options: { clubName?: string; trackedTargetsCount?: number } = {},
   deps: StagePendingBackupRestoreDeps = {},
 ): Promise<PendingBackupRestore> {
-  const [currentHistoryCount, currentChronicleCount, companionMod] = await Promise.all([
-    (
-      deps.listSaveHistoryPoints ??
-      (() => import('../services/saveCache').then((m) => m.listSaveHistoryPoints()))
-    )()
-      .then((points) => points.length)
-      .catch(() => 0),
-    (
-      deps.listAllChronicleChapters ??
-      (() => import('../services/saveCache').then((m) => m.listAllChronicleChapters()))
-    )()
-      .then((chapters) => chapters.length)
-      .catch(() => 0),
-    deps.readCurrentCompanionStoresSummary && deps.summarizeCompanionStores
-      ? null
-      : import('../services/companionStores'),
-  ]);
+  const needsDefaultCounts =
+    Boolean(deps.getSaveCacheRecordCounts) ||
+    !deps.listSaveHistoryPoints ||
+    !deps.listAllChronicleChapters;
+
+  const [defaultCounts, overrideHistoryCount, overrideChronicleCount, companionMod] =
+    await Promise.all([
+      needsDefaultCounts
+        ? (
+            deps.getSaveCacheRecordCounts ??
+            (() => import('../services/saveCache').then((m) => m.getSaveCacheRecordCounts()))
+          )().catch(() => ({ saveHistoryCount: 0, chronicleChaptersCount: 0 }))
+        : Promise.resolve({ saveHistoryCount: 0, chronicleChaptersCount: 0 }),
+      deps.listSaveHistoryPoints
+        ? deps
+            .listSaveHistoryPoints()
+            .then((points) => points.length)
+            .catch(() => 0)
+        : Promise.resolve(null),
+      deps.listAllChronicleChapters
+        ? deps
+            .listAllChronicleChapters()
+            .then((chapters) => chapters.length)
+            .catch(() => 0)
+        : Promise.resolve(null),
+      deps.readCurrentCompanionStoresSummary && deps.summarizeCompanionStores
+        ? null
+        : import('../services/companionStores'),
+    ]);
+
+  const currentHistoryCount = overrideHistoryCount ?? defaultCounts.saveHistoryCount;
+  const currentChronicleCount = overrideChronicleCount ?? defaultCounts.chronicleChaptersCount;
 
   const readCurrentSummary =
     deps.readCurrentCompanionStoresSummary ?? companionMod!.readCurrentCompanionStoresSummary;

@@ -102,6 +102,31 @@ export function resolveBrowserStorage(): StorageLike | null {
 }
 
 /**
+ * Synchronously writes a pre-serialized string value to Web Storage.
+ * Never throws; returns a typed status distinguishing unavailable storage,
+ * quota exhaustion, and other write failures.
+ */
+export function writeStringStorage(
+  key: string,
+  value: string,
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): StorageWriteResult {
+  if (!storage) {
+    return { ok: false, quotaExceeded: false, unavailable: true };
+  }
+  try {
+    storage.setItem(key, value);
+    return { ok: true, quotaExceeded: false, unavailable: false };
+  } catch (err) {
+    return {
+      ok: false,
+      quotaExceeded: isQuotaExceededError(err),
+      unavailable: false,
+    };
+  }
+}
+
+/**
  * Synchronously serializes `value` as JSON and writes it to Web Storage.
  * Never throws; returns a typed status distinguishing unavailable storage,
  * quota exhaustion, and other write failures.
@@ -114,9 +139,9 @@ export function writeJsonStorage(
   if (!storage) {
     return { ok: false, quotaExceeded: false, unavailable: true };
   }
+  let serialized: string;
   try {
-    storage.setItem(key, JSON.stringify(value));
-    return { ok: true, quotaExceeded: false, unavailable: false };
+    serialized = JSON.stringify(value);
   } catch (err) {
     return {
       ok: false,
@@ -124,4 +149,5 @@ export function writeJsonStorage(
       unavailable: false,
     };
   }
+  return writeStringStorage(key, serialized, storage);
 }

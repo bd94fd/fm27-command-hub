@@ -72,11 +72,74 @@ function ensureStoreWithTimestampIndex(
   }
 }
 
+let cachedSaveCacheFactory: IDBFactory | null = null;
+let cachedSaveCachePromise: Promise<IDBDatabase | null> | null = null;
+
+function syncSaveCacheFactoryCache(): IDBFactory | null {
+  if (typeof indexedDB === 'undefined' || !indexedDB) {
+    cachedSaveCacheFactory = null;
+    cachedSaveCachePromise = null;
+    return null;
+  }
+  const factory = indexedDB;
+  if (cachedSaveCacheFactory !== factory) {
+    cachedSaveCacheFactory = factory;
+    cachedSaveCachePromise = null;
+  }
+  return factory;
+}
+
+export function evictCachedSaveCacheDb(expectedPromise?: Promise<IDBDatabase | null>): void {
+  if (!expectedPromise || cachedSaveCachePromise === expectedPromise) {
+    cachedSaveCachePromise = null;
+  }
+}
+
+export function isInvalidStateError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  return (err as { name?: string }).name === 'InvalidStateError';
+}
+
+export async function runWithSaveCacheDb<T>(
+  operation: (db: IDBDatabase) => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  const db = await openSaveCacheDb();
+  if (!db) return fallback;
+  try {
+    return await operation(db);
+  } catch (err) {
+    if (!isInvalidStateError(err)) {
+      return fallback;
+    }
+    evictCachedSaveCacheDb();
+    const retryDb = await openSaveCacheDb();
+    if (!retryDb) return fallback;
+    try {
+      return await operation(retryDb);
+    } catch {
+      return fallback;
+    }
+  }
+}
+
 export function openSaveCacheDb(
   blockedTimeoutMs: number = SAVE_CACHE_BLOCKED_TIMEOUT_MS,
 ): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve) => {
+  const factory = syncSaveCacheFactoryCache();
+  if (!factory) return Promise.resolve(null);
+  if (cachedSaveCachePromise) {
+    return cachedSaveCachePromise;
+  }
+
+  let evicted = false;
+  let openPromiseRef: Promise<IDBDatabase | null> | undefined;
+  const evictThisOpen = () => {
+    evicted = true;
+    evictCachedSaveCacheDb(openPromiseRef);
+  };
+
+  const openPromise: Promise<IDBDatabase | null> = new Promise((resolve) => {
     let settled = false;
     let blockedTimer: ReturnType<typeof setTimeout> | null = null;
     const clearBlockedTimer = () => {
@@ -89,10 +152,13 @@ export function openSaveCacheDb(
       if (settled) return;
       settled = true;
       clearBlockedTimer();
+      if (!db) {
+        evictThisOpen();
+      }
       resolve(db);
     };
     try {
-      const req = indexedDB.open(SAVE_CACHE_DB_NAME, SAVE_CACHE_DB_VERSION);
+      const req = factory.open(SAVE_CACHE_DB_NAME, SAVE_CACHE_DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         const upgradeTx = req.transaction;
@@ -130,27 +196,42 @@ export function openSaveCacheDb(
         }
         if (db) {
           db.onversionchange = () => {
+            evictThisOpen();
             try {
               db.close();
             } catch {
               // ignore close errors
             }
           };
+          db.onclose = () => {
+            evictThisOpen();
+          };
         }
         finish(db ?? null);
       };
-      req.onerror = () => finish(null);
+      req.onerror = () => {
+        evictThisOpen();
+        finish(null);
+      };
       req.onblocked = () => {
         if (settled || blockedTimer !== null) return;
         blockedTimer = setTimeout(() => {
           blockedTimer = null;
+          evictThisOpen();
           finish(null);
         }, blockedTimeoutMs);
       };
     } catch {
+      evictThisOpen();
       finish(null);
     }
   });
+
+  openPromiseRef = openPromise;
+  if (!evicted) {
+    cachedSaveCachePromise = openPromise;
+  }
+  return openPromise;
 }
 
 export function isQuotaError(err: unknown): boolean {
@@ -329,7 +410,7 @@ export function writeCachedSavePayloadOnce<T>(
   key: string,
   payload: T,
 ): Promise<{ ok: boolean; quotaExceeded: boolean }> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (ok: boolean, quotaExceeded = false) => {
       if (settled) return;
@@ -358,15 +439,18 @@ export function writeCachedSavePayloadOnce<T>(
       tx.onerror = () => finish(false, isQuotaError(tx.error));
       tx.onabort = () => finish(false, isQuotaError(tx.error));
     } catch (err) {
+      if (isInvalidStateError(err)) {
+        settled = true;
+        reject(err);
+        return;
+      }
       finish(false, isQuotaError(err));
     }
   });
 }
 
 export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Promise<boolean> {
-  const db = await openSaveCacheDb();
-  if (!db) return false;
-  try {
+  return runWithSaveCacheDb(async (db) => {
     const first = await writeCachedSavePayloadOnce(db, key, payload);
     if (first.ok) return true;
     if (first.quotaExceeded) {
@@ -377,41 +461,37 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
       }
     }
     return false;
-  } finally {
-    try {
-      db.close();
-    } catch {
-      // ignore close errors
-    }
-  }
+  }, false);
 }
 
 export async function getCachedSavePayloadByKey<T>(key: string): Promise<T | null> {
-  const db = await openSaveCacheDb();
-  if (!db) return null;
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (val: T | null) => {
-      if (settled) return;
-      settled = true;
-      try {
-        db.close();
-      } catch {
-        // ignore close errors
-      }
-      resolve(val);
-    };
-    try {
-      const tx = db.transaction(SAVE_CACHE_STORE, 'readonly');
-      const req = tx.objectStore(SAVE_CACHE_STORE).get(key);
-      req.onsuccess = () => {
-        const record = req.result as { payload?: T } | undefined;
-        finish(record?.payload ?? null);
-      };
-      req.onerror = () => finish(null);
-      tx.onabort = () => finish(null);
-    } catch {
-      finish(null);
-    }
-  });
+  return runWithSaveCacheDb(
+    (db) =>
+      new Promise<T | null>((resolve, reject) => {
+        let settled = false;
+        const finish = (val: T | null) => {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+        try {
+          const tx = db.transaction(SAVE_CACHE_STORE, 'readonly');
+          const req = tx.objectStore(SAVE_CACHE_STORE).get(key);
+          req.onsuccess = () => {
+            const record = req.result as { payload?: T } | undefined;
+            finish(record?.payload ?? null);
+          };
+          req.onerror = () => finish(null);
+          tx.onabort = () => finish(null);
+        } catch (err) {
+          if (isInvalidStateError(err)) {
+            settled = true;
+            reject(err);
+            return;
+          }
+          finish(null);
+        }
+      }),
+    null,
+  );
 }

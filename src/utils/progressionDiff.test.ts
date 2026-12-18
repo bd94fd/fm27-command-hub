@@ -960,3 +960,33 @@ test('R406: out-of-order re-imports and normalized archives sort chronologically
   const loadedSeries = buildPlayerProgressionSeries(5101, loaded);
   assert.equal(loadedSeries[1].netDeltaFromStart, 2);
 });
+
+test('R469: saveProgressionArchive serializes working archive only once per write', () => {
+  const store = createMemoryStorage();
+  const snap = buildProgressionSnapshot(
+    '01/09/2026',
+    'Arsenal',
+    [makePlayer(6101, 'Single Pass', 21, { pace: 15 })],
+    '2026-09-01T10:00:00Z',
+  );
+
+  let stringifyCalls = 0;
+  const origStringify = JSON.stringify;
+  JSON.stringify = ((...args: Parameters<typeof JSON.stringify>) => {
+    stringifyCalls += 1;
+    return origStringify(...args);
+  }) as typeof JSON.stringify;
+  try {
+    const res = saveProgressionArchive([snap], store);
+    assert.equal(res.ok, true);
+    assert.equal(res.saved, true);
+    assert.equal(stringifyCalls, 1, 'saveProgressionArchive must call JSON.stringify only once');
+  } finally {
+    JSON.stringify = origStringify;
+  }
+
+  // Subsequent loadProgressionArchive hits the cache populated with the same serialized string
+  const loaded = loadProgressionArchive(store);
+  assert.equal(loaded.length, 1);
+  assert.equal(loaded[0].saveDate, '01/09/2026');
+});

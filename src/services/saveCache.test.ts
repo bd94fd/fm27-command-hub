@@ -4,24 +4,34 @@ import type { MatchLogEntry, PlayerRecord } from '../types/fm27.ts';
 import {
   buildDeepJourneyReport,
   buildSaveCacheKey,
+  CHRONICLE_CHAPTERS_CLUB_INDEX,
+  CHRONICLE_CHAPTERS_STORE,
+  clearChronicleChapters,
   clearSaveHistoryPoints,
   createSaveHistoryPoint,
   diffSaveHistoryPoints,
   getCachedJourneyBriefing,
+  getSaveCacheRecordCounts,
   getSaveCacheStats,
+  listAllChronicleChapters,
+  listChronicleChapters,
   listSaveHistoryPoints,
   MAX_CACHED_SAVES,
   MAX_SNAPSHOT_POINTS,
   putCachedJourneyBriefing,
   putCachedSavePayload,
+  putChronicleChapter,
+  putSaveHistoryPointAndList,
   putSaveHistoryPointsBatch,
   replaceSaveHistoryAndChronicleChapters,
   SAVE_CACHE_CACHED_AT_INDEX,
   SAVE_CACHE_DB_NAME,
   SAVE_CACHE_DB_VERSION,
   SAVE_CACHE_STORE,
+  saveChronicleChaptersOrder,
   SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
   SNAPSHOT_HISTORY_STORE,
+  type ChronicleChapter,
 } from './saveCache.ts';
 import { evictOldestCachedSavesForQuota, openSaveCacheDb } from './saveCacheDb.ts';
 import { commitFmStateBackup, parseFmStateBackupJson } from './fmBackup.ts';
@@ -501,7 +511,11 @@ test('putSaveHistoryPointsBatch persists all snapshots in a single DB open, tran
       'batch write must use a single readwrite transaction',
     );
     assert.equal(stats.cursorOpenCount, 1, 'batch write must run a single cursor prune pass');
-    assert.equal(stats.closeCount, 1, 'batch write must close the DB connection in finally');
+    assert.equal(
+      stats.closeCount,
+      0,
+      'batch write must keep the shared DB connection open during normal operation',
+    );
 
     const persisted = await listSaveHistoryPoints();
     assert.equal(persisted.length, 12);
@@ -529,7 +543,11 @@ test('putSaveHistoryPointsBatch enforces MAX_SNAPSHOT_POINTS in a single DB open
       'pruning batch must use a single readwrite transaction',
     );
     assert.equal(stats.cursorOpenCount, 1, 'pruning batch must run a single cursor prune pass');
-    assert.equal(stats.closeCount, 1, 'pruning batch must close the DB connection');
+    assert.equal(
+      stats.closeCount,
+      0,
+      'pruning batch must keep the shared DB connection open during normal operation',
+    );
 
     const historyStore = mock.stores.get(SNAPSHOT_HISTORY_STORE)!;
     assert.equal(historyStore.size, MAX_SNAPSHOT_POINTS);
@@ -573,7 +591,7 @@ test('putSaveHistoryPointsBatch recovers from QuotaExceededError on the same DB 
       1,
       'quota recovery retry must reuse the single open DB connection',
     );
-    assert.equal(stats.closeCount, 1, 'DB must still be closed once in finally');
+    assert.equal(stats.closeCount, 0, 'shared DB connection must remain open after quota recovery');
     assert.equal(mock.stores.get(SAVE_CACHE_STORE)?.has('old_save.fm::01_01_2027'), false);
     assert.equal(mock.stores.get(SNAPSHOT_HISTORY_STORE)?.size, 5);
   } finally {
@@ -1231,7 +1249,7 @@ test('R411: putSaveHistoryPointsBatch handles tx.onerror, tx.onabort, sync throw
     const ok = await putSaveHistoryPointsBatch([makeBatchPoint(1)]);
     assert.equal(ok, false);
     assert.equal(errMock.getStats().historyWriteAttempts, 1);
-    assert.equal(errMock.getStats().dbCloseCalls, 1);
+    assert.equal(errMock.getStats().dbCloseCalls, 0);
     assert.equal(
       errMock.stores.get(SAVE_CACHE_STORE)?.size,
       1,
@@ -1249,7 +1267,7 @@ test('R411: putSaveHistoryPointsBatch handles tx.onerror, tx.onabort, sync throw
     const ok = await putSaveHistoryPointsBatch([makeBatchPoint(2)]);
     assert.equal(ok, false);
     assert.equal(abortMock.getStats().historyWriteAttempts, 1);
-    assert.equal(abortMock.getStats().dbCloseCalls, 1);
+    assert.equal(abortMock.getStats().dbCloseCalls, 0);
   } finally {
     abortMock.restore();
   }
@@ -1262,7 +1280,7 @@ test('R411: putSaveHistoryPointsBatch handles tx.onerror, tx.onabort, sync throw
     const ok = await putSaveHistoryPointsBatch([makeBatchPoint(3)]);
     assert.equal(ok, false);
     assert.equal(syncThrowMock.getStats().historyWriteAttempts, 1);
-    assert.equal(syncThrowMock.getStats().dbCloseCalls, 1);
+    assert.equal(syncThrowMock.getStats().dbCloseCalls, 0);
   } finally {
     syncThrowMock.restore();
   }
@@ -1593,6 +1611,419 @@ test('R421: openSaveCacheDb settles null on prolonged req.onblocked and closes l
     throwOnClose = true;
     assert.doesNotThrow(() => openReq.onsuccess?.(), 'late onsuccess must swallow close errors');
     assert.equal(closeCalls, 2);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R469: openSaveCacheDb caches one handle per IDBFactory, evicts on onversionchange/onclose, and retries once on InvalidStateError', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  let openCalls = 0;
+  let closeCalls = 0;
+  let throwInvalidStateOnce = false;
+  const handles: Array<{
+    onversionchange: (() => void) | null;
+    onclose: (() => void) | null;
+    close: () => void;
+    objectStoreNames: { contains: (name: string) => boolean };
+    transaction: (names: string | string[], mode?: string) => unknown;
+  }> = [];
+  const historyMap = new Map<string, unknown>();
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      openCalls += 1;
+      const handle = {
+        onversionchange: null as (() => void) | null,
+        onclose: null as (() => void) | null,
+        close: () => {
+          closeCalls += 1;
+        },
+        objectStoreNames: {
+          contains: (name: string) =>
+            name === SAVE_CACHE_STORE ||
+            name === SNAPSHOT_HISTORY_STORE ||
+            name === CHRONICLE_CHAPTERS_STORE,
+        },
+        transaction: () => {
+          if (throwInvalidStateOnce) {
+            throwInvalidStateOnce = false;
+            const err = new Error('The database connection is closing.');
+            err.name = 'InvalidStateError';
+            throw err;
+          }
+          const tx: Record<string, unknown> = {
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: () => ({
+              getAll: () => {
+                const req: Record<string, unknown> = {
+                  result: Array.from(historyMap.values()),
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => {
+                  (req.onsuccess as (() => void) | null)?.();
+                  (tx.oncomplete as (() => void) | null)?.();
+                });
+                return req;
+              },
+              count: () => {
+                const req: Record<string, unknown> = {
+                  result: historyMap.size,
+                  onsuccess: null as (() => void) | null,
+                  onerror: null as (() => void) | null,
+                };
+                queueMicrotask(() => {
+                  (req.onsuccess as (() => void) | null)?.();
+                  (tx.oncomplete as (() => void) | null)?.();
+                });
+                return req;
+              },
+            }),
+          };
+          return tx;
+        },
+      };
+      handles.push(handle);
+      const req: Record<string, unknown> = {
+        result: handle,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    await listSaveHistoryPoints();
+    await getSaveCacheRecordCounts();
+    await listSaveHistoryPoints();
+    assert.equal(openCalls, 1, 'back-to-back saveCache calls must reuse one IDB connection');
+    assert.equal(closeCalls, 0, 'normal operations must not close the cached handle');
+
+    // onversionchange evicts cached promise and closes the handle
+    handles[0].onversionchange?.();
+    assert.equal(closeCalls, 1);
+    await listSaveHistoryPoints();
+    assert.equal(openCalls, 2, 'next call after onversionchange must reopen cleanly');
+
+    // onclose evicts cached promise so the next call reopens cleanly
+    handles[1].onclose?.();
+    await listSaveHistoryPoints();
+    assert.equal(openCalls, 3, 'next call after onclose must reopen cleanly');
+
+    // InvalidStateError on db.transaction evicts and retries once
+    throwInvalidStateOnce = true;
+    const points = await listSaveHistoryPoints();
+    assert.deepEqual(points, []);
+    assert.equal(openCalls, 4, 'InvalidStateError must trigger a single reopen retry');
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R469: getSaveCacheRecordCounts, clearChronicleChapters, saveChronicleChaptersOrder, replaceSaveHistoryAndChronicleChapters, and putSaveHistoryPointAndList optimize IDB access', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const stores = new Map<string, Map<string, Record<string, unknown>>>([
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+    [CHRONICLE_CHAPTERS_STORE, new Map()],
+  ]);
+  let openCalls = 0;
+  let txCount = 0;
+  let storeGetAllCalls = 0;
+  let indexGetAllCalls = 0;
+  let indexKeyCursorCalls = 0;
+  let storeCountCalls = 0;
+  let failNextMultiStoreTx = false;
+
+  const makeChapter = (id: string, clubScope: string, sortOrder: number): ChronicleChapter => ({
+    id,
+    clubScope,
+    title: `Chapter ${id}`,
+    kicker: 'Season 1',
+    pullQuote: 'Quote',
+    body: 'Body',
+    startDate: '01/08/2027',
+    endDate: '30/05/2028',
+    sortOrder,
+    createdAt: `2027-08-0${sortOrder + 1}T00:00:00.000Z`,
+    updatedAt: `2027-08-0${sortOrder + 1}T00:00:00.000Z`,
+  });
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      openCalls += 1;
+      const db = {
+        onversionchange: null as (() => void) | null,
+        onclose: null as (() => void) | null,
+        close: () => {},
+        objectStoreNames: { contains: (name: string) => stores.has(name) },
+        transaction: (storeNames: string | string[], mode: string = 'readonly') => {
+          txCount += 1;
+          const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+          const snapshots = new Map<string, Map<string, Record<string, unknown>>>();
+          if (mode === 'readwrite') {
+            for (const name of names) {
+              snapshots.set(name, new Map(stores.get(name) ?? []));
+            }
+          }
+          let pendingOps = 0;
+          let completeScheduled = false;
+          let aborted = false;
+          const rollback = () => {
+            for (const [name, snap] of snapshots.entries()) {
+              stores.set(name, new Map(snap));
+            }
+          };
+          const tx: Record<string, unknown> = {
+            error: null,
+            oncomplete: null as (() => void) | null,
+            onerror: null as (() => void) | null,
+            onabort: null as (() => void) | null,
+            objectStore: (name: string) => {
+              const map = stores.get(name)!;
+              return {
+                indexNames: {
+                  contains: (idxName: string) =>
+                    name === CHRONICLE_CHAPTERS_STORE && idxName === CHRONICLE_CHAPTERS_CLUB_INDEX,
+                },
+                index: (idxName: string) => {
+                  assert.equal(idxName, CHRONICLE_CHAPTERS_CLUB_INDEX);
+                  return {
+                    getAll: (scope: string) => {
+                      indexGetAllCalls += 1;
+                      pendingOps += 1;
+                      const req: Record<string, unknown> = {
+                        result: Array.from(map.values()).filter((r) => r.clubScope === scope),
+                        onsuccess: null as (() => void) | null,
+                        onerror: null as (() => void) | null,
+                      };
+                      queueMicrotask(() => {
+                        (req.onsuccess as (() => void) | null)?.();
+                        pendingOps -= 1;
+                        scheduleComplete();
+                      });
+                      return req;
+                    },
+                    openKeyCursor: (query: unknown) => {
+                      indexKeyCursorCalls += 1;
+                      pendingOps += 1;
+                      const targetScope =
+                        query && typeof query === 'object' && 'lower' in (query as object)
+                          ? (query as { lower: string }).lower
+                          : String(query);
+                      const matching = Array.from(map.entries()).filter(
+                        ([, val]) => val.clubScope === targetScope,
+                      );
+                      const cursorReq: Record<string, unknown> = {
+                        result: null,
+                        onsuccess: null as (() => void) | null,
+                        onerror: null as (() => void) | null,
+                      };
+                      let idx = 0;
+                      const step = () => {
+                        if (idx < matching.length) {
+                          const [pk, val] = matching[idx++];
+                          cursorReq.result = {
+                            key: val.clubScope,
+                            primaryKey: pk,
+                            continue: () => queueMicrotask(step),
+                          };
+                          (cursorReq.onsuccess as (() => void) | null)?.();
+                        } else {
+                          cursorReq.result = null;
+                          (cursorReq.onsuccess as (() => void) | null)?.();
+                          pendingOps -= 1;
+                          scheduleComplete();
+                        }
+                      };
+                      queueMicrotask(step);
+                      return cursorReq;
+                    },
+                  };
+                },
+                count: () => {
+                  storeCountCalls += 1;
+                  pendingOps += 1;
+                  const req: Record<string, unknown> = {
+                    result: map.size,
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  queueMicrotask(() => {
+                    (req.onsuccess as (() => void) | null)?.();
+                    pendingOps -= 1;
+                    scheduleComplete();
+                  });
+                  return req;
+                },
+                getAll: () => {
+                  storeGetAllCalls += 1;
+                  pendingOps += 1;
+                  const req: Record<string, unknown> = {
+                    result: Array.from(map.values()),
+                    onsuccess: null as (() => void) | null,
+                    onerror: null as (() => void) | null,
+                  };
+                  queueMicrotask(() => {
+                    (req.onsuccess as (() => void) | null)?.();
+                    pendingOps -= 1;
+                    scheduleComplete();
+                  });
+                  return req;
+                },
+                put: (val: Record<string, unknown>, key: string) => {
+                  if (
+                    failNextMultiStoreTx &&
+                    names.length === 2 &&
+                    name === CHRONICLE_CHAPTERS_STORE
+                  ) {
+                    failNextMultiStoreTx = false;
+                    aborted = true;
+                    rollback();
+                    queueMicrotask(() => {
+                      tx.error = new Error('Simulated multi-store write failure');
+                      (tx.onabort as (() => void) | null)?.();
+                    });
+                    return;
+                  }
+                  map.set(key, val);
+                  scheduleComplete();
+                },
+                delete: (key: string) => {
+                  map.delete(key);
+                  scheduleComplete();
+                },
+                clear: () => {
+                  map.clear();
+                  scheduleComplete();
+                },
+              };
+            },
+          };
+          const scheduleComplete = () => {
+            if (completeScheduled || aborted) return;
+            completeScheduled = true;
+            queueMicrotask(() => {
+              completeScheduled = false;
+              if (!aborted && pendingOps === 0) {
+                (tx.oncomplete as (() => void) | null)?.();
+              }
+            });
+          };
+          return tx;
+        },
+      };
+      const req: Record<string, unknown> = {
+        result: db,
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null,
+      };
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req;
+    },
+  };
+
+  try {
+    // 1. Seed via putSaveHistoryPointAndList + putChronicleChapter
+    const p1 = makeBatchPoint(1);
+    const p2 = makeBatchPoint(2);
+    await putSaveHistoryPointsBatch([p1]);
+    const timeline = await putSaveHistoryPointAndList(p2);
+    assert.equal(timeline.length, 2);
+    assert.equal(timeline[0].cacheKey, p2.cacheKey);
+    assert.equal(openCalls, 1, 'putSaveHistoryPointAndList must reuse the single cached open');
+
+    await putChronicleChapter(makeChapter('ch-1', 'kvv_zelzate', 0));
+    await putChronicleChapter(makeChapter('ch-2', 'kvv_zelzate', 1));
+    await putChronicleChapter(makeChapter('ch-other', 'other_club', 0));
+
+    // 2. getSaveCacheRecordCounts uses count() in 1 readonly transaction with 0 store.getAll()
+    const getAllBeforeCounts = storeGetAllCalls;
+    const txBeforeCounts = txCount;
+    const counts = await getSaveCacheRecordCounts();
+    assert.deepEqual(counts, { saveHistoryCount: 2, chronicleChaptersCount: 3 });
+    assert.equal(txCount - txBeforeCounts, 1, 'record counts must run in one readonly transaction');
+    assert.equal(
+      storeGetAllCalls,
+      getAllBeforeCounts,
+      'record counts must never call store.getAll()',
+    );
+    assert.equal(storeCountCalls, 2);
+
+    // 3. saveChronicleChaptersOrder runs in 1 readwrite transaction using the club index
+    const txBeforeReorder = txCount;
+    const indexGetAllBeforeReorder = indexGetAllCalls;
+    const reorderOk = await saveChronicleChaptersOrder('KVV Zelzate', ['ch-2', 'ch-1']);
+    assert.equal(reorderOk, true);
+    assert.equal(
+      txCount - txBeforeReorder,
+      1,
+      'reorder must complete in one readwrite transaction',
+    );
+    assert.equal(indexGetAllCalls - indexGetAllBeforeReorder, 1);
+    const reordered = await listChronicleChapters('KVV Zelzate');
+    assert.deepEqual(
+      reordered.map((c) => c.id),
+      ['ch-2', 'ch-1'],
+    );
+
+    // 4. clearChronicleChapters(clubName) uses CHRONICLE_CHAPTERS_CLUB_INDEX.openKeyCursor without store.getAll()
+    const getAllBeforeClear = storeGetAllCalls;
+    const clearOk = await clearChronicleChapters('KVV Zelzate');
+    assert.equal(clearOk, true);
+    assert.equal(indexKeyCursorCalls, 1, 'club-scoped clear must use openKeyCursor on club index');
+    assert.equal(
+      storeGetAllCalls,
+      getAllBeforeClear,
+      'club-scoped clear must not call store.getAll()',
+    );
+    const remainingChapters = await listAllChronicleChapters();
+    assert.deepEqual(
+      remainingChapters.map((c) => c.id),
+      ['ch-other'],
+    );
+
+    // 5. replaceSaveHistoryAndChronicleChapters rolls back both stores atomically on failure
+    const txBeforeReplaceFail = txCount;
+    failNextMultiStoreTx = true;
+    const replaceFailed = await replaceSaveHistoryAndChronicleChapters(
+      [makeBatchPoint(99)],
+      [makeChapter('ch-new', 'ajax', 0)],
+    );
+    assert.equal(replaceFailed, false);
+    assert.equal(
+      txCount - txBeforeReplaceFail,
+      1,
+      'atomic replace must use one multi-store transaction',
+    );
+    assert.equal(
+      stores.get(SNAPSHOT_HISTORY_STORE)?.size,
+      2,
+      'history store must roll back intact',
+    );
+    assert.equal(
+      stores.get(CHRONICLE_CHAPTERS_STORE)?.size,
+      1,
+      'chronicle store must roll back intact',
+    );
+    assert.equal(openCalls, 1, 'all operations must share the single cached IDB connection');
   } finally {
     if (originalIndexedDb === undefined) {
       delete (globalThis as { indexedDB?: unknown }).indexedDB;

@@ -9,8 +9,10 @@ import {
   saveTrackedScoutTargets,
   toggleTrackedScoutTarget,
   isScoutTargetTracked,
+  readStoredCampaignRevision,
   CURRENT_SCHEMA_VERSION,
   FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
   FM27_TRACKED_TARGETS_KEY,
   migratePersistedState,
   validateCoreStateSchema,
@@ -426,9 +428,11 @@ test('fmStorage falls back to 150 targets in localStorage on quota error when In
   const originalSetItem = mockLocalStorage.setItem;
   let setAttempts = 0;
   mockLocalStorage.setItem = (key: string, val: string) => {
-    setAttempts += 1;
-    if (setAttempts === 1) {
-      throw new Error('QuotaExceededError');
+    if (key === FM27_STORAGE_KEY) {
+      setAttempts += 1;
+      if (setAttempts === 1) {
+        throw new Error('QuotaExceededError');
+      }
     }
     return originalSetItem(key, val);
   };
@@ -491,7 +495,9 @@ test('fmStorage writes a single compact shell to localStorage and full targets t
   const originalSetItem = mockLocalStorage.setItem;
   let setAttempts = 0;
   mockLocalStorage.setItem = (key: string, val: string) => {
-    setAttempts += 1;
+    if (key === FM27_STORAGE_KEY) {
+      setAttempts += 1;
+    }
     return originalSetItem(key, val);
   };
 
@@ -1499,4 +1505,168 @@ test('R332: migratePersistedState and loadPersistedFmState normalize partial sav
   assert.equal(loaded.matches[0].shotsFor, '14');
   assert.equal(loaded.matches[0].shotsAgainst, '0');
   assert.equal(loaded.hydratedFmSave?.decodedPayload, undefined);
+});
+
+test('R469: readStoredCampaignRevision uses FM27_STORAGE_META_KEY fast path without parsing full payload and falls back on mismatch, corruption, or quota failure', async () => {
+  mockLocalStorage.clear();
+
+  const saved = await savePersistedFmState({
+    saveDate: '18/09/2027',
+    nextFixture: 'Dessel Sport',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+  });
+  assert.equal(saved, true);
+
+  const fullPayload = storageMap.get(FM27_STORAGE_KEY);
+  const metaPayload = storageMap.get(FM27_STORAGE_META_KEY);
+  assert.ok(fullPayload);
+  assert.ok(metaPayload);
+
+  // Fast path: JSON.parse must only parse the small metadata key, never the full campaign payload
+  const parsedInputs: string[] = [];
+  const origParse = JSON.parse;
+  JSON.parse = ((
+    text: string,
+    reviver?: (this: unknown, key: string, value: unknown) => unknown,
+  ) => {
+    parsedInputs.push(text);
+    return origParse(text, reviver);
+  }) as typeof JSON.parse;
+  try {
+    const rev = readStoredCampaignRevision(mockLocalStorage);
+    assert.equal(rev.revision, 1);
+    assert.ok(rev.syncedAt);
+    assert.deepEqual(
+      parsedInputs,
+      [metaPayload],
+      'fast path must parse only FM27_STORAGE_META_KEY, not FM27_STORAGE_KEY',
+    );
+  } finally {
+    JSON.parse = origParse;
+  }
+
+  // Fallback on mismatched payloadLength
+  storageMap.set(
+    FM27_STORAGE_META_KEY,
+    JSON.stringify({
+      syncRevision: 99,
+      lastSyncedAt: '2099-01-01T00:00:00.000Z',
+      payloadLength: 1,
+    }),
+  );
+  const mismatchRev = readStoredCampaignRevision(mockLocalStorage);
+  assert.equal(mismatchRev.revision, 1, 'mismatched payloadLength must fall back to full payload');
+
+  // Fallback on malformed metadata
+  storageMap.set(FM27_STORAGE_META_KEY, '{not-valid-json');
+  const malformedRev = readStoredCampaignRevision(mockLocalStorage);
+  assert.equal(malformedRev.revision, 1, 'malformed metadata must fall back to full payload');
+
+  // QuotaExceededError when writing FM27_STORAGE_META_KEY cleans up stale metadata without failing save
+  const originalSetItem = mockLocalStorage.setItem;
+  mockLocalStorage.setItem = (key: string, val: string) => {
+    if (key === FM27_STORAGE_META_KEY) {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    }
+    return originalSetItem(key, val);
+  };
+  try {
+    const savedOnMetaQuota = await savePersistedFmState({
+      saveDate: '19/09/2027',
+      nextFixture: 'Lommel',
+      leagueStandingSub: '#2',
+      wageSpend: '£9.7K',
+      balance: '£-700K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: null,
+    });
+    assert.equal(savedOnMetaQuota, true);
+    assert.equal(
+      storageMap.get(FM27_STORAGE_META_KEY),
+      undefined,
+      'stale metadata key must be removed when metadata write hits quota',
+    );
+    assert.equal(readStoredCampaignRevision(mockLocalStorage).revision, 2);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
+
+  // clearPersistedFmState removes FM27_STORAGE_META_KEY alongside FM27_STORAGE_KEY
+  storageMap.set(
+    FM27_STORAGE_META_KEY,
+    JSON.stringify({
+      syncRevision: 2,
+      lastSyncedAt: '2027-09-19T00:00:00.000Z',
+      payloadLength: 10,
+    }),
+  );
+  await clearPersistedFmState();
+  assert.equal(storageMap.get(FM27_STORAGE_KEY), undefined);
+  assert.equal(storageMap.get(FM27_STORAGE_META_KEY), undefined);
+});
+
+test('R469: commitFmStateBackup rollback restores FM27_STORAGE_META_KEY alongside FM27_STORAGE_KEY', async () => {
+  mockLocalStorage.clear();
+  await savePersistedFmState({
+    saveDate: '18/09/2027',
+    nextFixture: 'Original Fixture',
+    leagueStandingSub: '#3',
+    wageSpend: '£9.7K',
+    balance: '£-710K',
+    players: [samplePlayer],
+    matches: [sampleMatch],
+    hydratedFmSave: null,
+  });
+
+  const beforeCoreRaw = storageMap.get(FM27_STORAGE_KEY);
+  const beforeMetaRaw = storageMap.get(FM27_STORAGE_META_KEY);
+  assert.ok(beforeCoreRaw);
+  assert.ok(beforeMetaRaw);
+
+  // Force tracked targets write to fail after core state + meta key are updated
+  const originalSetItem = mockLocalStorage.setItem;
+  mockLocalStorage.setItem = (key: string, val: string) => {
+    if (key === FM27_TRACKED_TARGETS_KEY) {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    }
+    return originalSetItem(key, val);
+  };
+
+  try {
+    const res = await commitFmStateBackup({
+      state: {
+        version: 1,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        lastSyncedAt: '2027-10-01T00:00:00.000Z',
+        saveDate: '01/10/2027',
+        nextFixture: 'Restored Fixture',
+        leagueStandingSub: '#1',
+        wageSpend: '£10K',
+        balance: '£500K',
+        players: [samplePlayer],
+        matches: [sampleMatch],
+        hydratedFmSave: null,
+      },
+      trackedScoutTargets: [{ uid: 1, name: 'Target' } as never],
+      saveHistory: [],
+      chronicleChapters: [],
+      companionStores: {},
+      backupFormatVersion: BACKUP_FORMAT_VERSION,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(storageMap.get(FM27_STORAGE_KEY), beforeCoreRaw);
+    assert.equal(storageMap.get(FM27_STORAGE_META_KEY), beforeMetaRaw);
+  } finally {
+    mockLocalStorage.setItem = originalSetItem;
+  }
 });

@@ -200,12 +200,45 @@ function handleChannelMessage(event: MessageEvent): void {
   }
 }
 
+const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
+
 function parseCampaignMetadataFromStorageValue(rawValue: string | null): {
   revision: number;
   syncedAt: string;
 } {
   const fallbackSyncedAt = new Date().toISOString();
   if (!rawValue) return { revision: 0, syncedAt: fallbackSyncedAt };
+  try {
+    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    const metaRaw = storage ? storage.getItem(FM27_STORAGE_META_KEY) : null;
+    if (metaRaw) {
+      const meta = JSON.parse(metaRaw) as {
+        syncRevision?: unknown;
+        lastSyncedAt?: unknown;
+        payloadLength?: unknown;
+      } | null;
+      if (
+        meta &&
+        typeof meta === 'object' &&
+        !Array.isArray(meta) &&
+        typeof meta.payloadLength === 'number' &&
+        meta.payloadLength === rawValue.length &&
+        typeof meta.syncRevision === 'number' &&
+        Number.isInteger(meta.syncRevision) &&
+        meta.syncRevision >= 0
+      ) {
+        return {
+          revision: meta.syncRevision,
+          syncedAt:
+            typeof meta.lastSyncedAt === 'string' && meta.lastSyncedAt
+              ? meta.lastSyncedAt
+              : fallbackSyncedAt,
+        };
+      }
+    }
+  } catch {
+    // Fall back to parsing rawValue if companion metadata is unavailable or malformed.
+  }
   try {
     const parsed = JSON.parse(rawValue) as { syncRevision?: unknown; lastSyncedAt?: unknown };
     return {
