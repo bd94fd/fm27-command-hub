@@ -461,11 +461,11 @@ export function AppHeader({
               >
                 {isImportingBackup ? (
                   <Loader2
-                    className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 animate-spin"
+                    className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 animate-spin"
                     aria-hidden="true"
                   />
                 ) : (
-                  <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                  <Upload className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400" />
                 )}
                 <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
               </button>
@@ -582,11 +582,11 @@ export function AppHeader({
                     >
                       {isImportingBackup ? (
                         <Loader2
-                          className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 animate-spin shrink-0"
+                          className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 animate-spin shrink-0"
                           aria-hidden="true"
                         />
                       ) : (
-                        <Upload className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400 shrink-0" />
+                        <Upload className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                       )}
                       <span>{isImportingBackup ? 'Restoring…' : 'Restore'}</span>
                     </button>

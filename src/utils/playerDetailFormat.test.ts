@@ -14,14 +14,14 @@ import type { PlayerRecord } from '../types/fm27';
 test('attribute colours step at 16, 13 and 10', () => {
   assert.equal(attrColorClass(null), 'text-slate-400');
   assert.match(attrColorClass(16), /emerald/);
-  assert.match(attrColorClass(13), /lime/);
+  assert.match(attrColorClass(13), /sky/);
   assert.match(attrColorClass(10), /amber/);
   assert.match(attrColorClass(9), /slate-400/);
 });
 
 test('pitch familiarity badges step at 18, 15, 12 and 9', () => {
   assert.match(pitchBadgeClass(18), /emerald/);
-  assert.match(pitchBadgeClass(15), /lime/);
+  assert.match(pitchBadgeClass(15), /sky/);
   assert.match(pitchBadgeClass(12), /amber/);
   assert.match(pitchBadgeClass(9), /rose/);
   assert.match(pitchBadgeClass(8), /slate-700/);

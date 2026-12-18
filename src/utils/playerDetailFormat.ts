@@ -15,7 +15,7 @@ export interface AttrRowItem {
 export function attrColorClass(val: number | null): string {
   if (val === null) return 'text-slate-400';
   if (val >= 16) return 'text-emerald-300 font-bold';
-  if (val >= 13) return 'text-lime-300 font-semibold';
+  if (val >= 13) return 'text-sky-300 font-semibold';
   if (val >= 10) return 'text-amber-200';
   return 'text-slate-400';
 }
@@ -23,7 +23,7 @@ export function attrColorClass(val: number | null): string {
 /** Familiarity badges on the pitch map: 18+ is natural, 9 and under is a stretch. */
 export function pitchBadgeClass(rating: number): string {
   if (rating >= 18) return 'border-emerald-400 bg-emerald-500/20 text-emerald-200';
-  if (rating >= 15) return 'border-lime-400/70 bg-lime-500/15 text-lime-200';
+  if (rating >= 15) return 'border-sky-400/70 bg-sky-500/15 text-sky-200';
   if (rating >= 12) return 'border-amber-400/60 bg-amber-500/15 text-amber-200';
   if (rating >= 9) return 'border-rose-400/50 bg-rose-500/10 text-rose-200';
   return 'border-slate-700 bg-slate-900/70 text-slate-500';

@@ -29,7 +29,7 @@ export const TabWorkspaceSkeleton: React.FC<{
       <span className="sr-only">Loading {label}...</span>
 
       {/* Header bar matched to workspace headers (~58px) */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-3">
+      <div className="px-4 py-3 border-b surface-recessed flex items-center justify-between gap-3">
         <div className="space-y-1.5 min-w-0 flex-1">
           <div className={`h-4 w-40 rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`} />
           <div
@@ -46,7 +46,7 @@ export const TabWorkspaceSkeleton: React.FC<{
 
       {/* Variant-specific body geometry */}
       {variant === 'sync' && (
-        <div className="p-3.5 sm:p-5 space-y-3.5">
+        <div className="p-4 sm:p-5 space-y-3.5">
           {/* Quick prompt row */}
           <div className="flex items-center gap-1.5 overflow-hidden">
             {[112, 128, 108, 132].map((w, idx) => (
@@ -58,7 +58,7 @@ export const TabWorkspaceSkeleton: React.FC<{
             ))}
           </div>
           {/* Primary workspace / hero area */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3 min-h-[210px]">
+          <div className="rounded-xl border surface-recessed p-4 space-y-3 min-h-[210px]">
             <div
               className={`h-5 w-3/5 max-w-sm rounded-md bg-slate-200 dark:bg-slate-800 ${PULSE}`}
             />
@@ -91,7 +91,7 @@ export const TabWorkspaceSkeleton: React.FC<{
       )}
 
       {variant === 'squad' && (
-        <div className="p-3.5 sm:p-5 space-y-3">
+        <div className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <div
               className={`h-11 sm:h-9 flex-1 min-w-[160px] rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
@@ -105,44 +105,32 @@ export const TabWorkspaceSkeleton: React.FC<{
           </div>
           <div className="space-y-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div
-                key={i}
-                className={`h-14 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-14 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
         </div>
       )}
 
       {variant === 'tactics' && (
-        <div className="p-3.5 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 space-y-3">
             <div
               className={`aspect-[4/5] sm:aspect-[16/11] w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-emerald-500/5 dark:bg-emerald-950/20 ${PULSE}`}
             />
-            <div
-              className={`h-24 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
+            <div className={`h-24 rounded-xl border surface-recessed ${PULSE}`} />
           </div>
           <div className="lg:col-span-5 space-y-3">
-            <div
-              className={`h-44 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
-            <div
-              className={`h-40 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
+            <div className={`h-44 rounded-xl border surface-recessed ${PULSE}`} />
+            <div className={`h-40 rounded-xl border surface-recessed ${PULSE}`} />
           </div>
         </div>
       )}
 
       {variant === 'recruitment' && (
-        <div className="p-3.5 sm:p-5 space-y-3.5">
+        <div className="p-4 sm:p-5 space-y-3.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-20 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-20 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
@@ -155,31 +143,22 @@ export const TabWorkspaceSkeleton: React.FC<{
           </div>
           <div className="space-y-2">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
         </div>
       )}
 
       {(variant === 'matches' || variant === 'staff') && (
-        <div className="p-3.5 sm:p-5 space-y-3">
+        <div className="p-4 sm:p-5 space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
           <div className="space-y-2.5">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-28 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-28 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
         </div>
@@ -220,10 +199,7 @@ export const JourneyPanelSkeleton: React.FC = () => (
     </div>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
       {[0, 1, 2, 3].map((i) => (
-        <div
-          key={i}
-          className={`h-16 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-        />
+        <div key={i} className={`h-16 rounded-lg border surface-recessed ${PULSE}`} />
       ))}
     </div>
   </div>
@@ -237,7 +213,7 @@ export const UploadProgressSkeleton: React.FC<{ label: string }> = ({ label }) =
   <div
     role="status"
     aria-live="polite"
-    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3.5 sm:p-4 space-y-2.5"
+    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
   >
     <div className="flex items-center justify-between gap-2">
       <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">
@@ -276,32 +252,20 @@ export const SquadSubViewSkeleton: React.FC<{
       {variant === 'analytics' && (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div
-              className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
-            <div
-              className={`h-72 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
+            <div className={`h-72 rounded-xl border surface-recessed ${PULSE}`} />
+            <div className={`h-72 rounded-xl border surface-recessed ${PULSE}`} />
           </div>
-          <div
-            className={`h-64 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-          />
+          <div className={`h-64 rounded-xl border surface-recessed ${PULSE}`} />
         </>
       )}
 
       {variant === 'compare' && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div
-              className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
-            <div
-              className={`h-11 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-            />
+            <div className={`h-11 rounded-lg border surface-recessed ${PULSE}`} />
+            <div className={`h-11 rounded-lg border surface-recessed ${PULSE}`} />
           </div>
-          <div
-            className={`h-80 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-          />
+          <div className={`h-80 rounded-xl border surface-recessed ${PULSE}`} />
         </>
       )}
 
@@ -309,18 +273,12 @@ export const SquadSubViewSkeleton: React.FC<{
         <>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
           <div className="space-y-2">
             {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className={`h-16 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
-              />
+              <div key={i} className={`h-16 rounded-xl border surface-recessed ${PULSE}`} />
             ))}
           </div>
         </>
@@ -370,9 +328,7 @@ export const ChartStackSkeleton: React.FC<{
           </div>
           <div className={`h-8 w-24 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`} />
         </div>
-        <div
-          className={`h-52 w-full rounded-xl bg-slate-100 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800/80 ${PULSE}`}
-        />
+        <div className={`h-52 w-full rounded-xl border surface-recessed ${PULSE}`} />
       </div>
     ))}
   </div>
@@ -392,7 +348,7 @@ export const WorkspaceCardSkeleton: React.FC<{
     aria-live="polite"
     aria-label={`Loading ${label}`}
     className={`rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 ${
-      compact ? 'p-3.5 space-y-2' : 'p-4 sm:p-5 space-y-3'
+      compact ? 'p-3 space-y-2' : 'p-4 sm:p-5 space-y-3'
     } ${heightClass}`}
   >
     <span className="sr-only">Loading {label}...</span>
@@ -411,7 +367,7 @@ export const WorkspaceCardSkeleton: React.FC<{
       {Array.from({ length: compact ? 1 : rows }, (_, i) => (
         <div
           key={i}
-          className={`${compact ? 'h-8' : 'h-12'} rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 ${PULSE}`}
+          className={`${compact ? 'h-8' : 'h-12'} rounded-lg border surface-recessed ${PULSE}`}
         />
       ))}
     </div>
