@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BookOpen,
   Check,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Trash2,
   Users,
 } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
@@ -103,9 +105,9 @@ function savedToEditable(
 }
 
 function editableToSavedGroups(groups: readonly EditableMentoringGroup[]): SavedMentoringGroup[] {
-  return groups.map((g) => ({
+  return groups.map((g, idx) => ({
     id: g.id,
-    label: g.label,
+    label: g.label.trim().slice(0, 80) || `Group ${idx + 1}`,
     mentorIds: g.mentorIds,
     menteeIds: g.menteeIds,
     applied: g.applied,
@@ -225,6 +227,10 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   }, [isDemoMode]);
 
   useEffect(() => {
+    setIsEditing(false);
+  }, [clubKey, snapshotResetNonce, isDemoMode, sessionResetNonce]);
+
+  useEffect(() => {
     const validIds = new Set(players.map((p) => p.id));
     const saved = readClubMentoringPlan(sessionStorage, clubKey);
     if (saved && saved.groups.length > 0) {
@@ -310,7 +316,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       });
       return false;
     }
-    setHasSavedCustomPlan(true);
+    setHasSavedCustomPlan(nextGroups.length > 0);
     setHasUnsavedChanges(false);
     if (showToast) {
       emitFeedback({
@@ -324,9 +330,20 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const handleReassignPlayer = (playerId: string, targetGroupId: string) => {
     const player = playerById.get(playerId);
     if (!player) return;
-    const role = inferPlayerMentoringRole(player);
-    setDraftGroups((prev) =>
-      prev.map((group) => {
+    setDraftGroups((prev) => {
+      let currentRole: 'mentor' | 'mentee' | null = null;
+      for (const group of prev) {
+        if (group.mentorIds.includes(playerId)) {
+          currentRole = 'mentor';
+          break;
+        }
+        if (group.menteeIds.includes(playerId)) {
+          currentRole = 'mentee';
+          break;
+        }
+      }
+      const role = currentRole ?? inferPlayerMentoringRole(player);
+      return prev.map((group) => {
         const mentorIds = group.mentorIds.filter((id) => id !== playerId);
         const menteeIds = group.menteeIds.filter((id) => id !== playerId);
         if (group.id !== targetGroupId) {
@@ -335,8 +352,54 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
         return role === 'mentor'
           ? { ...group, mentorIds: [...mentorIds, playerId], menteeIds }
           : { ...group, mentorIds, menteeIds: [...menteeIds, playerId] };
+      });
+    });
+    setHasUnsavedChanges(true);
+  };
+
+  const handleToggleMemberRole = (groupId: string, playerId: string) => {
+    setDraftGroups((prev) =>
+      prev.map((group) => {
+        if (group.id !== groupId) return group;
+        const isMentor = group.mentorIds.includes(playerId);
+        const isMentee = group.menteeIds.includes(playerId);
+        if (!isMentor && !isMentee) return group;
+        if (isMentor) {
+          return {
+            ...group,
+            mentorIds: group.mentorIds.filter((id) => id !== playerId),
+            menteeIds: [...group.menteeIds, playerId],
+          };
+        }
+        return {
+          ...group,
+          mentorIds: [...group.mentorIds, playerId],
+          menteeIds: group.menteeIds.filter((id) => id !== playerId),
+        };
       }),
     );
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRenameGroup = (groupId: string, nextLabel: string) => {
+    const clamped = nextLabel.slice(0, 80);
+    setDraftGroups((prev) =>
+      prev.map((group) => (group.id === groupId ? { ...group, label: clamped } : group)),
+    );
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRenameGroupBlur = (groupId: string, fallbackIndex: number) => {
+    setDraftGroups((prev) =>
+      prev.map((group) => {
+        if (group.id !== groupId) return group;
+        return group.label.trim() ? group : { ...group, label: `Group ${fallbackIndex + 1}` };
+      }),
+    );
+  };
+
+  const handleDeleteGroup = (groupId: string) => {
+    setDraftGroups((prev) => prev.filter((group) => group.id !== groupId));
     setHasUnsavedChanges(true);
   };
 
@@ -345,23 +408,35 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       group.id === groupId ? { ...group, applied: !group.applied } : group,
     );
     setDraftGroups(nextGroups);
+    if (isEditing || hasUnsavedChanges) {
+      setHasUnsavedChanges(true);
+      return;
+    }
     persistGroups(nextGroups, false);
   };
 
   const handleAddGroup = () => {
-    if (draftGroups.length >= MENTORING_PLAN_MAX_GROUPS) return;
-    const nextIndex = draftGroups.length + 1;
-    setDraftGroups((prev) => [
-      ...prev,
-      {
-        id: `group-custom-${Date.now().toString(36)}-${nextIndex}`,
-        label: 'Custom Mentoring Group',
-        mentorIds: [],
-        menteeIds: [],
-        applied: false,
-      },
-    ]);
+    setDraftGroups((prev) => {
+      if (prev.length >= MENTORING_PLAN_MAX_GROUPS) return prev;
+      const nextIndex = prev.length + 1;
+      return [
+        ...prev,
+        {
+          id: `group-custom-${Date.now().toString(36)}-${nextIndex}`,
+          label: `Custom Group ${nextIndex}`,
+          mentorIds: [],
+          menteeIds: [],
+          applied: false,
+        },
+      ];
+    });
     setHasUnsavedChanges(true);
+  };
+
+  const handleCreateFirstCustomGroup = () => {
+    setIsEditing(true);
+    setExpandedOnMobile(true);
+    handleAddGroup();
   };
 
   const handleSavePlan = () => {
@@ -385,8 +460,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
   const handleCopyPlan = async () => {
     const checklist = formatMentoringPlanChecklist(
-      resolvedGroups.map((g) => ({
-        label: g.label,
+      resolvedGroups.map((g, idx) => ({
+        label: g.label.trim() || `Group ${idx + 1}`,
         mentors: g.mentors,
         mentees: g.mentees,
         applied: g.applied,
@@ -415,7 +490,8 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     plan.lifecycleAlerts.length > 0 ||
     plan.existingGroupAudits.length > 0 ||
     resolvedGroups.length > 0 ||
-    plan.worthPromoting.length > 0;
+    plan.worthPromoting.length > 0 ||
+    players.length > 0;
 
   return (
     <section
@@ -473,7 +549,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               <span>Ask Analyst</span>
             </button>
           )}
-          {resolvedGroups.length > 0 && (isEditing || hasUnsavedChanges) && (
+          {((resolvedGroups.length > 0 && isEditing) ||
+            hasUnsavedChanges ||
+            (hasSavedCustomPlan && resolvedGroups.length === 0)) && (
             <button
               type="button"
               onClick={handleSavePlan}
@@ -483,7 +561,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               <span>Save my plan</span>
             </button>
           )}
-          {resolvedGroups.length > 0 && (hasSavedCustomPlan || hasUnsavedChanges) && (
+          {(hasSavedCustomPlan || hasUnsavedChanges) && (
             <button
               type="button"
               onClick={handleResetToAuto}
@@ -510,7 +588,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               <span>{copiedRecently ? 'Copied' : 'Copy plan'}</span>
             </button>
           )}
-          {resolvedGroups.length > 0 && (
+          {players.length > 0 && (
             <button
               type="button"
               aria-pressed={isEditing}
@@ -661,172 +739,255 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           )}
 
           {/* 3. Recommended / Editable First-Team Groups */}
-          {resolvedGroups.length > 0 && (
+          {players.length > 0 && resolvedGroups.length === 0 && !isEditing && (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-xs">
+              <div className="space-y-1">
+                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                  No auto-recommended mentoring groups
+                </div>
+                <p className="type-body text-slate-600 dark:text-slate-300">
+                  Create a custom mentoring group to pair senior role models and prospects manually.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCreateFirstCustomGroup}
+                className="min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Create custom group</span>
+              </button>
+            </div>
+          )}
+
+          {players.length > 0 && (resolvedGroups.length > 0 || isEditing) && (
             <div className="space-y-2">
               <div className="type-label font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Recommended First-Team Groups ({resolvedGroups.length})
               </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {resolvedGroups.map((g, idx) => {
-                  const detRange = getGroupDetRange(g.mentors, g.mentees);
-                  return (
-                    <article
-                      key={g.id}
-                      className="flex flex-col justify-between rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3 text-xs"
-                    >
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              Group {idx + 1} · {g.label}{' '}
-                              <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">
-                                ({g.health.totalPlayers} player
-                                {g.health.totalPlayers === 1 ? '' : 's'} ·{' '}
-                                {g.health.isUndersized
-                                  ? 'Undersized (<3)'
-                                  : g.health.totalPlayers === 3
-                                    ? 'Trio valid'
-                                    : '3+ valid'}
-                                )
-                              </span>
-                            </span>
-                            {g.alreadySetUp && !hasSavedCustomPlan && !hasUnsavedChanges && (
-                              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
-                                Kept from Save
-                              </span>
-                            )}
-                          </div>
-                          <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-700 dark:text-slate-300">
-                            <input
-                              type="checkbox"
-                              checked={g.applied}
-                              onChange={() => handleToggleApplied(g.id)}
-                              className="h-4 w-4 rounded-md border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-emerald-500/40"
-                            />
-                            <span>Applied in FM27</span>
-                          </label>
-                        </div>
-
-                        {(
-                          [
-                            {
-                              title: 'Role Models (Mentors)',
-                              empty: 'No mentors assigned',
-                              items: g.mentors,
-                              badge: 'Senior',
-                              labelCls: 'text-emerald-700 dark:text-emerald-400',
-                              rowCls:
-                                'border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
-                              selectCls: 'border-emerald-500/40 dark:text-emerald-200',
-                            },
-                            {
-                              title: 'Prospects (Mentees)',
-                              empty: 'No prospects assigned',
-                              items: g.mentees,
-                              badge: 'Mentee',
-                              labelCls: 'text-sky-700 dark:text-sky-400',
-                              rowCls:
-                                'border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200',
-                              selectCls: 'border-sky-500/40 dark:text-sky-200',
-                            },
-                          ] as const
-                        ).map((sec) => (
-                          <div key={sec.title} className="space-y-1.5">
-                            <div className={`type-label uppercase font-semibold ${sec.labelCls}`}>
-                              {sec.title}
+              {resolvedGroups.length === 0 ? (
+                <div className="rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed px-3 py-3 text-xs text-slate-600 dark:text-slate-300">
+                  No mentoring groups in your draft plan. Click Add group below to create one, or
+                  Reset to auto to restore recommendations.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {resolvedGroups.map((g, idx) => {
+                    const detRange = getGroupDetRange(g.mentors, g.mentees);
+                    const displayLabel = g.label.trim() || `Group ${idx + 1}`;
+                    return (
+                      <article
+                        key={g.id}
+                        className="flex flex-col justify-between rounded-lg border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3 text-xs"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                              {isEditing ? (
+                                <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+                                  <input
+                                    type="text"
+                                    value={g.label}
+                                    maxLength={80}
+                                    placeholder={`Group ${idx + 1}`}
+                                    aria-label={`Group ${idx + 1} name`}
+                                    onChange={(e) => handleRenameGroup(g.id, e.target.value)}
+                                    onBlur={() => handleRenameGroupBlur(g.id, idx)}
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                                  />
+                                  <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
+                                    ({g.health.totalPlayers} player
+                                    {g.health.totalPlayers === 1 ? '' : 's'} ·{' '}
+                                    {g.health.isUndersized
+                                      ? 'Undersized (<3)'
+                                      : g.health.totalPlayers === 3
+                                        ? 'Trio valid'
+                                        : '3+ valid'}
+                                    )
+                                  </span>
+                                </div>
+                              ) : (
+                                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                  Group {idx + 1} · {displayLabel}{' '}
+                                  <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400">
+                                    ({g.health.totalPlayers} player
+                                    {g.health.totalPlayers === 1 ? '' : 's'} ·{' '}
+                                    {g.health.isUndersized
+                                      ? 'Undersized (<3)'
+                                      : g.health.totalPlayers === 3
+                                        ? 'Trio valid'
+                                        : '3+ valid'}
+                                    )
+                                  </span>
+                                </span>
+                              )}
+                              {g.alreadySetUp && !hasSavedCustomPlan && !hasUnsavedChanges && (
+                                <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
+                                  Kept from Save
+                                </span>
+                              )}
                             </div>
-                            {sec.items.length === 0 ? (
-                              <div className="type-meta text-slate-500 dark:text-slate-400">
-                                {sec.empty}
-                              </div>
-                            ) : (
-                              <div className="flex flex-col gap-1.5">
-                                {sec.items.map((m) => (
-                                  <div
-                                    key={m.playerId}
-                                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 type-meta ${sec.rowCls}`}
-                                  >
-                                    <span className="truncate font-medium tabular-nums">
-                                      {formatMemberLabel(m)}
-                                    </span>
-                                    {isEditing ? (
-                                      <select
-                                        aria-label={`Reassign ${m.name}`}
-                                        value={g.id}
-                                        onChange={(e) =>
-                                          handleReassignPlayer(m.playerId, e.target.value)
-                                        }
-                                        className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
-                                      >
-                                        {resolvedGroups.map((opt, optIdx) => (
-                                          <option key={opt.id} value={opt.id}>
-                                            Group {optIdx + 1}
-                                          </option>
-                                        ))}
-                                        <option value="unassigned">Unassigned</option>
-                                      </select>
-                                    ) : (
-                                      <span
-                                        className={`type-meta font-semibold shrink-0 ${sec.labelCls}`}
-                                      >
-                                        {sec.badge}
-                                      </span>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <label className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex cursor-pointer items-center gap-1.5 type-meta font-medium text-slate-700 dark:text-slate-300">
+                                <input
+                                  type="checkbox"
+                                  checked={g.applied}
+                                  onChange={() => handleToggleApplied(g.id)}
+                                  className="h-4 w-4 rounded-md border-slate-400 dark:border-slate-600 bg-white dark:bg-slate-800 text-emerald-600 focus:ring-emerald-500/40"
+                                />
+                                <span>Applied in FM27</span>
+                              </label>
+                              {isEditing && (
+                                <button
+                                  type="button"
+                                  aria-label={`Delete group ${displayLabel}`}
+                                  onClick={() => handleDeleteGroup(g.id)}
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 type-meta font-semibold text-rose-800 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Delete group</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        ))}
-                      </div>
 
-                      {/* Live Group Health & Determination Slip Guard */}
-                      {g.health.status === 'invalid' ? (
-                        <div
-                          role="status"
-                          className="flex items-start gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-300"
-                        >
-                          <AlertTriangle
-                            className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
-                            aria-hidden="true"
-                          />
-                          <span>{g.health.warnings[0]}</span>
+                          {(
+                            [
+                              {
+                                title: 'Role Models (Mentors)',
+                                empty: 'No mentors assigned',
+                                items: g.mentors,
+                                badge: 'Senior',
+                                toggleLabel: 'Set as Mentee',
+                                labelCls: 'text-emerald-700 dark:text-emerald-400',
+                                rowCls:
+                                  'border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
+                                selectCls: 'border-emerald-500/40 dark:text-emerald-200',
+                              },
+                              {
+                                title: 'Prospects (Mentees)',
+                                empty: 'No prospects assigned',
+                                items: g.mentees,
+                                badge: 'Mentee',
+                                toggleLabel: 'Set as Mentor',
+                                labelCls: 'text-sky-700 dark:text-sky-400',
+                                rowCls:
+                                  'border-sky-500/35 bg-sky-500/10 text-sky-900 dark:text-sky-200',
+                                selectCls: 'border-sky-500/40 dark:text-sky-200',
+                              },
+                            ] as const
+                          ).map((sec) => (
+                            <div key={sec.title} className="space-y-1.5">
+                              <div className={`type-label uppercase font-semibold ${sec.labelCls}`}>
+                                {sec.title}
+                              </div>
+                              {sec.items.length === 0 ? (
+                                <div className="type-meta text-slate-500 dark:text-slate-400">
+                                  {sec.empty}
+                                </div>
+                              ) : (
+                                <div className="flex flex-col gap-1.5">
+                                  {sec.items.map((m) => (
+                                    <div
+                                      key={m.playerId}
+                                      className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-md border px-3 py-1.5 type-meta ${sec.rowCls}`}
+                                    >
+                                      <span className="truncate font-medium tabular-nums min-w-0">
+                                        {formatMemberLabel(m)}
+                                      </span>
+                                      {isEditing ? (
+                                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                          <button
+                                            type="button"
+                                            aria-label={`${sec.toggleLabel}: ${m.name}`}
+                                            onClick={() => handleToggleMemberRole(g.id, m.playerId)}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-2.5 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
+                                          >
+                                            <ArrowLeftRight
+                                              className="w-3.5 h-3.5"
+                                              aria-hidden="true"
+                                            />
+                                            <span>{sec.toggleLabel}</span>
+                                          </button>
+                                          <select
+                                            aria-label={`Reassign ${m.name}`}
+                                            value={g.id}
+                                            onChange={(e) =>
+                                              handleReassignPlayer(m.playerId, e.target.value)
+                                            }
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 rounded-md border bg-white dark:bg-slate-900 px-2 py-1 type-meta font-medium text-slate-900 ${sec.selectCls}`}
+                                          >
+                                            {resolvedGroups.map((opt, optIdx) => (
+                                              <option key={opt.id} value={opt.id}>
+                                                Group {optIdx + 1}
+                                              </option>
+                                            ))}
+                                            <option value="unassigned">Unassigned</option>
+                                          </select>
+                                        </div>
+                                      ) : (
+                                        <span
+                                          className={`type-meta font-semibold shrink-0 ${sec.labelCls}`}
+                                        >
+                                          {sec.badge}
+                                        </span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      ) : g.health.determinationSlipRisks.length > 0 ? (
-                        <div
-                          role="status"
-                          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-300"
-                        >
-                          <AlertTriangle
-                            className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
-                            aria-hidden="true"
-                          />
-                          <div className="space-y-0.5">
-                            {g.health.determinationSlipRisks.map((risk) => (
-                              <div key={risk.playerId}>{risk.message}</div>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
-                          <span className="inline-flex items-center gap-2">
-                            <Check
-                              className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+
+                        {/* Live Group Health & Determination Slip Guard */}
+                        {g.health.status === 'invalid' ? (
+                          <div
+                            role="status"
+                            className="flex items-start gap-2 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-800 dark:text-rose-300"
+                          >
+                            <AlertTriangle
+                              className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400"
                               aria-hidden="true"
                             />
-                            <span>No Det slip risk</span>
-                          </span>
-                          {detRange && (
-                            <span className="type-meta tabular-nums text-emerald-800 dark:text-emerald-300">
-                              Min Det {detRange.min} · Max Det {detRange.max}
+                            <span>{g.health.warnings[0]}</span>
+                          </div>
+                        ) : g.health.determinationSlipRisks.length > 0 ? (
+                          <div
+                            role="status"
+                            className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-300"
+                          >
+                            <AlertTriangle
+                              className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                              aria-hidden="true"
+                            />
+                            <div className="space-y-0.5">
+                              {g.health.determinationSlipRisks.map((risk) => (
+                                <div key={risk.playerId}>{risk.message}</div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                            <span className="inline-flex items-center gap-2">
+                              <Check
+                                className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                aria-hidden="true"
+                              />
+                              <span>No Det slip risk</span>
                             </span>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
+                            {detRange && (
+                              <span className="type-meta tabular-nums text-emerald-800 dark:text-emerald-300">
+                                Min Det {detRange.min} · Max Det {detRange.max}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Unassigned Pool Strip (Edit Mode) */}
               {isEditing && (
