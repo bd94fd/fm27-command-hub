@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import React from 'react';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -66,7 +67,9 @@ describe('PlayerDetailModal interactive component tests', () => {
     // Modal opens and attaches ResizeObserver to tab strip
     assert.ok(screen.getByRole('dialog', { name: `Player profile for ${striker.name}` }));
     assert.ok(harness.resizeObserver.observed.length > 0);
-    harness.resizeObserver.trigger();
+    act(() => {
+      harness.resizeObserver.trigger();
+    });
 
     // Overview tab is active by default
     const overviewTab = screen.getByRole('tab', { name: /Overview/i });

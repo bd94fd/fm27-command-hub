@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -77,7 +78,9 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
       assert.equal(trendsPanel.getAttribute('role'), 'tabpanel');
       assert.equal(trendsPanel.getAttribute('aria-labelledby'), 'matches-views-tab-trends');
     });
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('omits MobileSubTabBar and orphaned tabpanel attributes when matches.length < 2', async () => {
@@ -98,7 +101,9 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.equal(harness.document.getElementById('matches-views-panel-matches'), null);
     assert.equal(harness.document.getElementById('matches-views-panel-trends'), null);
     assert.equal(harness.document.querySelector('[aria-labelledby^="matches-views-"]'), null);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R440: emits AI Match Debrief requested, completed, incomplete, and failed telemetry with zero PII', async () => {

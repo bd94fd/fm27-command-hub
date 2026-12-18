@@ -155,6 +155,8 @@ export interface MentoringOptimizationPlan {
   mentorCount: number;
   menteeCount: number;
   headline: string;
+  /** Number of local-search iterations executed (bounded by `MAX_LOCAL_SEARCH_ITERATIONS`). */
+  localSearchIterations?: number;
 }
 
 const ELITE_PERSONALITY_SCORES: Record<string, number> = {
@@ -490,7 +492,7 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-const MAX_LOCAL_SEARCH_ITERATIONS = 40;
+export const MAX_LOCAL_SEARCH_ITERATIONS = 40;
 const KEEP_EXISTING_TRIO_BONUS = 60;
 const LOW_MINUTES_SQUAD_MAX_FLOOR = 450;
 const LOW_MINUTES_RATIO_THRESHOLD = 0.15;
@@ -752,6 +754,7 @@ export function buildMentoringOptimizationPlan(
       mentorCount: 0,
       menteeCount: 0,
       headline: 'Import a .fm save to audit mentoring groups and flag bad influences.',
+      localSearchIterations: 0,
     };
   }
 
@@ -1010,7 +1013,9 @@ export function buildMentoringOptimizationPlan(
   const scoreTrio = (t: SolverTrio) =>
     scoreSolverTrio(t.mentors, t.mentees, cleanExistingSignatures, metaById);
 
+  let localSearchIterations = 0;
   for (let iter = 0; iter < MAX_LOCAL_SEARCH_ITERATIONS; iter += 1) {
+    localSearchIterations += 1;
     let bestDelta = 1e-6;
     let bestApply: (() => void) | null = null;
 
@@ -1316,6 +1321,7 @@ export function buildMentoringOptimizationPlan(
     mentorCount: mentorCandidates.length,
     menteeCount: menteeCandidates.length,
     headline,
+    localSearchIterations,
   };
 }
 

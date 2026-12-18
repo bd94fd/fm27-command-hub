@@ -145,6 +145,32 @@ export interface ComponentTestOptions extends DomTestEnvOptions {
   defaultFetchStatus?: number;
   /** Whether to stub `HTMLElement.prototype.getClientRects` so focus-trap visibility checks pass. */
   stubClientRects?: boolean;
+  /**
+   * When `true`, allows React `act(...)` warnings on `console.error` without failing `cleanup()`.
+   * Defaults to `false` (strict mode — unhandled React `act(...)` warnings fail `cleanup()`).
+   */
+  allowActWarnings?: boolean;
+}
+
+const REACT_ACT_WARNING_RE = /not wrapped in act\(/i;
+
+function formatConsoleErrorArgs(args: unknown[]): string {
+  if (args.length === 0) return '';
+  const [first, ...rest] = args;
+  if (typeof first === 'string') {
+    let idx = 0;
+    const formatted = first.replace(/%[sdifoO]/g, (token) => {
+      if (idx >= rest.length) return token;
+      const val = rest[idx];
+      idx += 1;
+      return typeof val === 'string' ? val : String(val);
+    });
+    const trailing = rest
+      .slice(idx)
+      .map((item) => (typeof item === 'string' ? item : String(item)));
+    return trailing.length > 0 ? `${formatted} ${trailing.join(' ')}` : formatted;
+  }
+  return args.map((item) => (typeof item === 'string' ? item : String(item))).join(' ');
 }
 
 function makeJsonResponse(body: unknown, status = 200): Response {
@@ -166,6 +192,20 @@ export function createComponentTestHarness(
 ): ComponentTestHarness {
   const env = createDomTestEnv(options);
   const { window: win, document: doc } = env;
+
+  const allowActWarnings = options.allowActWarnings === true;
+  const origConsoleError = console.error;
+  const actWarnings: string[] = [];
+  if (!allowActWarnings) {
+    console.error = (...args: unknown[]) => {
+      const formatted = formatConsoleErrorArgs(args);
+      if (REACT_ACT_WARNING_RE.test(formatted)) {
+        actWarnings.push(formatted.split('\n')[0] || formatted);
+        return;
+      }
+      origConsoleError.apply(console, args);
+    };
+  }
 
   const savedGlobals = new Map<string, PropertyDescriptor | undefined>();
   const setGlobal = (key: string, value: unknown) => {
@@ -571,6 +611,15 @@ export function createComponentTestHarness(
       }
     }
     savedGlobals.clear();
+    if (!allowActWarnings) {
+      console.error = origConsoleError;
+      if (actWarnings.length > 0) {
+        const details = actWarnings.map((warning, i) => `  ${i + 1}. ${warning}`).join('\n');
+        throw new Error(
+          `Unhandled React act(...) warning(s) detected during component test (${actWarnings.length}):\n${details}`,
+        );
+      }
+    }
   };
 
   return {

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -475,7 +476,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const sampleBtn = screen.getByRole('button', { name: 'Try Sample Club' });
     fireEvent.click(sampleBtn);
     assert.equal(sampleClicks, 1);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R390: Squad View Finances distinguishes squad_view coverage from no save and omits placeholder tiles', async () => {
@@ -503,7 +506,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     assert.ok(screen.getByRole('button', { name: 'Import .fm Save' }));
     assert.ok(screen.getByRole('button', { name: 'Try Sample Club' }));
     assert.equal(screen.queryByText('Bank Balance'), null);
-    await harness.flushMicrotasks(10);
+    await act(async () => {
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R390: full-save Finances mounts HubFinancesPanel with decoded figures', async () => {
@@ -789,7 +794,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         .reverse()
         .find((m) => m.text.includes('Removed squad-drop.csv') && m.action);
       assert.ok(undoMsg?.action, 'Expected undo toast for removed FM file');
-      await undoMsg.action.run();
+      await act(async () => {
+        await undoMsg.action!.run();
+      });
 
       await waitFor(() => {
         assert.ok(screen.getByLabelText('Remove squad-drop.csv'));
@@ -877,7 +884,9 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         .reverse()
         .find((m) => m.text.includes('Removed tactics.png') && m.action);
       assert.ok(undoMsg?.action, 'Expected undo toast for removed screenshot');
-      await undoMsg.action.run();
+      await act(async () => {
+        await undoMsg.action!.run();
+      });
 
       await waitFor(() => {
         assert.ok(screen.getByLabelText('Remove tactics.png'));

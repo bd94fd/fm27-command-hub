@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -704,11 +705,13 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
         sorted.map((c) => c.title),
         ['Chapter Two', 'Chapter One — Edited'],
       );
+      assert.ok(screen.getByRole('button', { name: /Move Chapter One — Edited up/i }));
+      assert.ok(screen.getByText('Saved'));
+      assert.equal(
+        (screen.getByLabelText('Title') as HTMLInputElement).value,
+        'Chapter One — Edited',
+      );
     });
-    assert.equal(
-      (screen.getByLabelText('Title') as HTMLInputElement).value,
-      'Chapter One — Edited',
-    );
 
     // Now simulate a storage write failure and verify reorder aborts while keeping dirty draft
     shouldFailPut = true;
@@ -797,7 +800,9 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.ok(undoMsg?.action, 'Expected feedback.undo action after deleting chapter');
       assert.match(undoMsg.text, /First Era — Unsaved/);
 
-      await undoMsg.action.run();
+      await act(async () => {
+        await undoMsg.action!.run();
+      });
 
       await waitFor(() => {
         assert.ok(screen.getByText(/2 Chapters/i));
@@ -1186,7 +1191,10 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
       // External tab updates the chapter in IndexedDB and broadcasts invalidation
       await putChronicleChapter({ ...ch1, title: 'Updated From Sibling Tab' });
-      emitExternalChronicleUpdate(1);
+      await act(async () => {
+        emitExternalChronicleUpdate(1);
+        await harness.flushMicrotasks(8);
+      });
 
       await waitFor(() => {
         const input = harness.document.getElementById(
@@ -1201,8 +1209,10 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       ) as HTMLInputElement;
       fireEvent.change(titleInput, { target: { value: 'Unsaved Local Draft Title' } });
       await putChronicleChapter({ ...ch1, title: 'Competing Remote Title' });
-      emitExternalChronicleUpdate(2);
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        emitExternalChronicleUpdate(2);
+        await new Promise((r) => setTimeout(r, 30));
+      });
       assert.equal(
         titleInput.value,
         'Unsaved Local Draft Title',
@@ -1226,8 +1236,10 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       await waitFor(() => {
         assert.ok(screen.getByText(/Start First Chapter/i));
       });
-      emitExternalChronicleUpdate(3);
-      await new Promise((r) => setTimeout(r, 30));
+      await act(async () => {
+        emitExternalChronicleUpdate(3);
+        await new Promise((r) => setTimeout(r, 30));
+      });
       assert.ok(
         screen.getByText(/Start First Chapter/i),
         'Demo Mode must stay isolated from external IndexedDB chronicle invalidations',
@@ -1296,20 +1308,21 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
 
       await putChronicleChapter(ch2);
       const StorageEventCtor = harness.window.StorageEvent;
-      harness.window.dispatchEvent(
-        new StorageEventCtor('storage', {
-          key: CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
-          newValue: JSON.stringify({
-            storeId: 'chronicleChapters',
-            revision: 1,
-            sourceTabId: 'tab-remote-share',
-            syncedAt: new Date().toISOString(),
+      await act(async () => {
+        harness.window.dispatchEvent(
+          new StorageEventCtor('storage', {
+            key: CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters,
+            newValue: JSON.stringify({
+              storeId: 'chronicleChapters',
+              revision: 1,
+              sourceTabId: 'tab-remote-share',
+              syncedAt: new Date().toISOString(),
+            }),
           }),
-        }),
-      );
-
-      // Wait briefly for the modal's cross-tab reload to settle, then export Markdown
-      await new Promise((r) => setTimeout(r, 40));
+        );
+        // Wait briefly for the modal's cross-tab reload to settle, then export Markdown
+        await new Promise((r) => setTimeout(r, 40));
+      });
       fireEvent.click(screen.getByText(/Export Save Chronicle Markdown/i));
 
       await waitFor(() => {

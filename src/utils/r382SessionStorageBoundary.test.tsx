@@ -1210,7 +1210,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     assert.ok(await view.findByRole('button', { name: 'Clear Stored Snapshot' }));
   });
 
-  test('R422: AutoSyncWorkspace isolates chat clears and ignores playbook & chat cross-tab events in Demo Mode', () => {
+  test('R422: AutoSyncWorkspace isolates chat clears and ignores playbook & chat cross-tab events in Demo Mode', async () => {
     const realStorage = resolveBrowserStorage();
     assert.ok(realStorage);
 
@@ -1302,6 +1302,10 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       loadClubChatHistory(clubKey, realStorage)[0]?.userText,
       'Real pre-demo analyst question',
     );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      await harness.flushMicrotasks(10);
+    });
   });
 
   test('R422: LastMatchTacticBlueprintCard routes role overrides and binary dictionary through WorkspaceSessionContext storage', () => {
