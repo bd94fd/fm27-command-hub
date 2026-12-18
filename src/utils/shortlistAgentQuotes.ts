@@ -257,22 +257,46 @@ export function applyAgentQuotesToTargets(
   return targets.map((target) => {
     const quote = quotes[String(target.uid)];
     if (!quote) return target;
-    const next: RecruitmentTarget = { ...target };
-    if (quote.quotedWagePw !== null && quote.quotedWagePw > 0) {
-      next.demandedWageEur = quote.quotedWagePw;
-    }
+
+    const nextDemandedWageEur =
+      quote.quotedWagePw !== null && quote.quotedWagePw > 0
+        ? quote.quotedWagePw
+        : target.demandedWageEur;
+    let nextIsFreeAgent = target.isFreeAgent;
+    let nextTransferValue = target.transferValue;
+    let nextTransferValueState = target.transferValueState;
+    let nextIsLoanCandidate = target.isLoanCandidate;
+
     if (quote.dealType === 'free') {
-      next.isFreeAgent = true;
-      next.transferValue = 0;
-      next.transferValueState = 'zero';
+      nextIsFreeAgent = true;
+      nextTransferValue = 0;
+      nextTransferValueState = 'zero';
     } else if (quote.dealType === 'loan_1yr') {
-      next.isLoanCandidate = true;
+      nextIsLoanCandidate = true;
     } else if (quote.dealType === 'permanent' && quote.quotedFee !== null) {
-      next.transferValue = quote.quotedFee;
-      next.transferValueState = quote.quotedFee === 0 ? 'zero' : 'ok';
-      next.isLoanCandidate = false;
+      nextTransferValue = quote.quotedFee;
+      nextTransferValueState = quote.quotedFee === 0 ? 'zero' : 'ok';
+      nextIsLoanCandidate = false;
     }
-    return next;
+
+    if (
+      nextDemandedWageEur === target.demandedWageEur &&
+      nextIsFreeAgent === target.isFreeAgent &&
+      nextTransferValue === target.transferValue &&
+      nextTransferValueState === target.transferValueState &&
+      nextIsLoanCandidate === target.isLoanCandidate
+    ) {
+      return target;
+    }
+
+    return {
+      ...target,
+      demandedWageEur: nextDemandedWageEur,
+      isFreeAgent: nextIsFreeAgent,
+      transferValue: nextTransferValue,
+      transferValueState: nextTransferValueState,
+      isLoanCandidate: nextIsLoanCandidate,
+    };
   });
 }
 

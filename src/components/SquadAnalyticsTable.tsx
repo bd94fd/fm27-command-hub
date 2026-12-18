@@ -72,7 +72,8 @@ import {
   loadPersistedSquadColumns,
   savePersistedSquadColumns,
 } from '../utils/squadViewHelpers';
-import { DEFAULT_SCATTER_EXPLORER_STATE, STATS_SORT_KEYS } from './squad/squadTableConfig';
+import { SQUAD_STATS_SORT_KEYS as STATS_SORT_KEYS } from '../utils/squadSortCatalog';
+import { DEFAULT_SCATTER_EXPLORER_STATE } from './squad/squadTableConfig';
 import type {
   ListDisplayMode,
   ScatterExplorerState,

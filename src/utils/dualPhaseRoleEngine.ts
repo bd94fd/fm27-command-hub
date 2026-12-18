@@ -17,7 +17,11 @@ import {
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
 } from './fm27AttributeRegistry';
-import { computeWeightedAttributeFit, type RoleAttributeSpec } from './roleAttributeFit';
+import {
+  computeWeightedAttributeFit,
+  roundToOneDecimal,
+  type RoleAttributeSpec,
+} from './roleAttributeFit';
 import { resolveRolePositionCodes } from './fm27RoleMatcher';
 
 export type PossessionPhase = 'in' | 'out';
@@ -201,7 +205,7 @@ function buildDualPhaseRoleScore(
     name: role.name,
     phase: role.phase,
     fit,
-    overall: bestOverall != null ? Number(bestOverall.toFixed(1)) : null,
+    overall: bestOverall != null ? roundToOneDecimal(bestOverall) : null,
     position: bestPos,
     positionRating: bestPosRating,
     eligible: bestOverall != null,

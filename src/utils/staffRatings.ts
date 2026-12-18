@@ -1,6 +1,23 @@
 import { StaffAttributes, StaffJobRatings, StaffRecord } from '../types/fm27';
-import { parseFmDate } from './fmDate';
 import { readStaffAttribute, readValidAttribute } from './attributeValidity';
+import {
+  isBoardExecutiveRole,
+  isStaffContractExpiringSoon,
+  resolveStaffRoleEligibility,
+  STAFF_CONTRACT_EXPIRY_WINDOW_DAYS,
+  staffContractDaysRemaining,
+  type StaffDepartmentGroup,
+  type StaffJobEligibility,
+} from './staffContractHelpers';
+
+export {
+  isBoardExecutiveRole,
+  isStaffContractExpiringSoon,
+  STAFF_CONTRACT_EXPIRY_WINDOW_DAYS,
+  staffContractDaysRemaining,
+  type StaffDepartmentGroup,
+  type StaffJobEligibility,
+};
 
 export interface StaffRoleRating {
   key: string;
@@ -202,33 +219,14 @@ export function calculateAllStaffRoleRatings(attrs: StaffAttributes): StaffRoleR
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
 
-export type StaffJobEligibility = 'coaching' | 'recruitment' | 'medical' | 'board';
-
-const MEDICAL_ROLE_RE = /physio|doctor|medic|sport\w*\s*scien|rehab/;
-const RECRUITMENT_ROLE_RE =
-  /scout|recruit|director of football|technical director|loan manager|analyst|data/;
-const COACHING_ROLE_RE =
-  /manager|assistant|coach|goalkeep|fitness|set.?piece|head of youth|hoyd|u21|u19|u18/;
-const BOARD_ROLE_RE =
-  /\b(chairperson|chairman|owner|president|managing director|board director|board member)\b/;
-
-/** Board / Executive roles are club leadership, never a coaching, scouting, or medical post. */
-export function isBoardExecutiveRole(role: string | null | undefined): boolean {
-  return BOARD_ROLE_RE.test((role || '').toLowerCase());
-}
-
 /**
  * Real FM27 job eligibility, used to stop a Chief Scout leading Attacking training or a
  * Manager showing a Medical rating. Explicit role matches win; unrecognised roles fall back
  * to the attribute-driven department so custom roles still land somewhere sensible.
  */
 export function resolveStaffJobEligibility(member: StaffRecord): StaffJobEligibility {
-  const role = (member.role || '').toLowerCase();
-  // Board first: a Managing Director is leadership, not a Manager or a Technical Director.
-  if (isBoardExecutiveRole(role)) return 'board';
-  if (MEDICAL_ROLE_RE.test(role)) return 'medical';
-  if (RECRUITMENT_ROLE_RE.test(role)) return 'recruitment';
-  if (COACHING_ROLE_RE.test(role)) return 'coaching';
+  const byRole = resolveStaffRoleEligibility(member.role);
+  if (byRole) return byRole;
   const best = calculateAllStaffRoleRatings(member.attributes)[0];
   if (best && best.stars !== null) {
     if (best.category === 'Medical') return 'medical';
@@ -420,8 +418,6 @@ export function evaluateBackroomDepartmentEfficiency(
     };
   });
 }
-
-export type StaffDepartmentGroup = 'coaching' | 'scouting' | 'medical' | 'board';
 
 export function classifyStaffDepartment(member: StaffRecord): StaffDepartmentGroup {
   const eligibility = resolveStaffJobEligibility(member);
@@ -668,40 +664,6 @@ export function computeStaffKpiSummary(
  * Single "expiring soon" window for staff contracts, in days. The Staff tab and the Analyst
  * context both call `isStaffContractExpiringSoon`, so neither can drift from the other.
  */
-export const STAFF_CONTRACT_EXPIRY_WINDOW_DAYS = 190;
-
-/**
- * Days between the save date and a staff contract expiry. Null when either date cannot be
- * parsed, so a caller can show "unknown" instead of falling back to wall-clock time. Shares
- * the same parser and reference date as `isStaffContractExpiringSoon`.
- */
-export function staffContractDaysRemaining(
-  expires: string | undefined,
-  saveDate?: string,
-): number | null {
-  const parsedExp = parseFmDate(expires);
-  if (!parsedExp) return null;
-  const refDate = parseFmDate(saveDate, { allowBareYear: false });
-  if (!refDate) return null;
-  return Math.round((parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24));
-}
-
-/**
- * Flags staff contracts expiring within STAFF_CONTRACT_EXPIRY_WINDOW_DAYS of the save date.
- * Returns false when either `expires` or `saveDate` is missing or unparseable.
- */
-export function isStaffContractExpiringSoon(
-  expires: string | undefined,
-  saveDate?: string,
-): boolean {
-  const refDate = parseFmDate(saveDate, { allowBareYear: false });
-  if (!refDate) return false;
-  const parsedExp = parseFmDate(expires);
-  if (!parsedExp) return false;
-  const diffDays = (parsedExp.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24);
-  return diffDays <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS;
-}
-
 export interface WeeklyStaffPayroll {
   /** Total weekly staff wage; null when any counted wage is unreadable (never a silent 0). */
   totalWeekly: number | null;

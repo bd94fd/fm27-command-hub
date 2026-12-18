@@ -9,7 +9,7 @@ import { publishCrossTabUpdate } from '../services/crossTabSync';
 import {
   isMemoryStorage,
   resolveBrowserStorage,
-  writeJsonStorage,
+  writeStringStorage,
   type StorageLike,
 } from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
@@ -558,10 +558,11 @@ export function saveProgressionArchive(
 
   let sawQuotaExceeded = false;
   while (working.length > 0) {
-    const result = writeJsonStorage(FM27_PROGRESSION_ARCHIVE_KEY, working, store);
+    const serialized = JSON.stringify(working);
+    const result = writeStringStorage(FM27_PROGRESSION_ARCHIVE_KEY, serialized, store);
     if (result.ok) {
       progressionArchiveCache.set(store, {
-        raw: JSON.stringify(working),
+        raw: serialized,
         parsed: working.slice(),
       });
       if (!isMemoryStorage(store)) {
@@ -593,9 +594,10 @@ export function saveProgressionArchive(
     }
   }
 
-  const emptyResult = writeJsonStorage(FM27_PROGRESSION_ARCHIVE_KEY, [], store);
+  const emptyRaw = '[]';
+  const emptyResult = writeStringStorage(FM27_PROGRESSION_ARCHIVE_KEY, emptyRaw, store);
   if (emptyResult.ok) {
-    progressionArchiveCache.set(store, { raw: JSON.stringify([]), parsed: [] });
+    progressionArchiveCache.set(store, { raw: emptyRaw, parsed: [] });
     if (!isMemoryStorage(store)) {
       publishCrossTabUpdate('progressionArchive');
     }

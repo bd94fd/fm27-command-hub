@@ -7,7 +7,7 @@ import type { MatchLogEntry, PlayerRecord, StaffRecord } from '../types/fm27';
 import type { ClubFinancesPanelData } from './clubFinances';
 import type { SeasonRecapReport } from './seasonRecapAwards';
 import type { EnrichedChronicleChapter } from './saveChronicle';
-import { getRealShirtNumber } from './playerCardAnalysis';
+import { getRealShirtNumber } from './playerShirtNumber';
 import { topPlayersByRating } from './shareSummary';
 
 export {
@@ -40,7 +40,8 @@ import {
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
-import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
+import { classifyStaffDepartment } from './staffRatings';
+import { staffContractDaysRemaining } from './staffContractHelpers';
 
 export type ReportKind =
   | 'squad'

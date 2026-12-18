@@ -316,7 +316,9 @@ test('Synthetic large hydration (120 players, 60 matches, 500 targets) scrubs CA
   const mockLocalStorage = {
     getItem: (key: string) => storageMap.get(key) ?? null,
     setItem: (key: string, val: string) => {
-      setCalls += 1;
+      if (key === FM27_STORAGE_KEY) {
+        setCalls += 1;
+      }
       if (val.length > MAX_LOCAL_CHARS) {
         const err = new Error('QuotaExceededError');
         err.name = 'QuotaExceededError';
@@ -398,7 +400,9 @@ test('Fallback without IndexedDB: savePersistedFmState writes full state to loca
   const mockLocalStorage = {
     getItem: (key: string) => storageMap.get(key) ?? null,
     setItem: (key: string, val: string) => {
-      setCalls += 1;
+      if (key === FM27_STORAGE_KEY) {
+        setCalls += 1;
+      }
       if (val.length > maxLocalChars) {
         const err = new Error('QuotaExceededError');
         err.name = 'QuotaExceededError';
@@ -1236,7 +1240,9 @@ test('R270: IndexedDB open failure falls back through hydrated localStorage tier
   const mockLocalStorage = {
     getItem: (key: string) => storageMap.get(key) ?? null,
     setItem: (key: string, val: string) => {
-      setCalls += 1;
+      if (key === FM27_STORAGE_KEY) {
+        setCalls += 1;
+      }
       if (val.length > maxLocalChars) {
         const err = new Error('QuotaExceededError');
         err.name = 'QuotaExceededError';
@@ -2536,6 +2542,11 @@ test('R427: mid-write failure restoring non-empty saveHistory restores prior his
           close: () => {},
           transaction: (storeNames: string | string[]) => {
             const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+            const historySnapshot = new Map(historyStore);
+            const chronicleSnapshot = new Map(chronicleStore);
+            const cacheSnapshot = new Map(cacheStore);
+            let txScheduled = false;
+            let txFailed = false;
             const tx: Record<string, unknown> = {
               error: null,
               objectStore: (name: string) => {
@@ -2572,13 +2583,17 @@ test('R427: mid-write failure restoring non-empty saveHistory restores prior his
                       ? chronicleStore
                       : cacheStore;
                 let putCount = 0;
-                let scheduled = false;
-                let failed = false;
                 const scheduleEnd = () => {
-                  if (scheduled) return;
-                  scheduled = true;
+                  if (txScheduled) return;
+                  txScheduled = true;
                   queueMicrotask(() => {
-                    if (failed) {
+                    if (txFailed) {
+                      historyStore.clear();
+                      for (const [k, v] of historySnapshot.entries()) historyStore.set(k, v);
+                      chronicleStore.clear();
+                      for (const [k, v] of chronicleSnapshot.entries()) chronicleStore.set(k, v);
+                      cacheStore.clear();
+                      for (const [k, v] of cacheSnapshot.entries()) cacheStore.set(k, v);
                       tx.error = new Error('Simulated mid-write history failure');
                       if (typeof tx.onerror === 'function') (tx.onerror as () => void)();
                       return;
@@ -2599,8 +2614,7 @@ test('R427: mid-write failure restoring non-empty saveHistory restores prior his
                       failOnSecondHistoryPut &&
                       putCount === 2
                     ) {
-                      // Leave the 1st incoming entry in targetMap so remaining.length === 1 !== 0
-                      failed = true;
+                      txFailed = true;
                       failOnSecondHistoryPut = false;
                       scheduleEnd();
                       return;

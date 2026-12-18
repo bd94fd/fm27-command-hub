@@ -38,6 +38,7 @@ function notifyCrossTab(
 }
 
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
+export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
 const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
@@ -179,6 +180,27 @@ export function readSyncRevision(raw: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+function writeStoredCampaignRevisionMeta(
+  storage: Pick<Storage, 'setItem' | 'removeItem'> | null,
+  syncRevision: number,
+  lastSyncedAt: string,
+  payloadLength: number,
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      FM27_STORAGE_META_KEY,
+      JSON.stringify({ syncRevision, lastSyncedAt, payloadLength }),
+    );
+  } catch {
+    try {
+      storage.removeItem(FM27_STORAGE_META_KEY);
+    } catch {
+      // Ignore cleanup failures if storage is full or blocked.
+    }
+  }
+}
+
 /**
  * Synchronously reads the currently persisted campaign `syncRevision` and
  * `lastSyncedAt` from localStorage without full state migration.
@@ -199,6 +221,33 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
   try {
     const raw = target.getItem(FM27_STORAGE_KEY);
     if (!raw) return { revision: 0, syncedAt: null };
+    try {
+      const metaRaw = target.getItem(FM27_STORAGE_META_KEY);
+      if (metaRaw) {
+        const meta = JSON.parse(metaRaw) as {
+          syncRevision?: unknown;
+          lastSyncedAt?: unknown;
+          payloadLength?: unknown;
+        } | null;
+        if (
+          meta &&
+          typeof meta === 'object' &&
+          !Array.isArray(meta) &&
+          typeof meta.payloadLength === 'number' &&
+          meta.payloadLength === raw.length &&
+          typeof meta.syncRevision === 'number' &&
+          Number.isInteger(meta.syncRevision) &&
+          meta.syncRevision >= 0
+        ) {
+          return {
+            revision: meta.syncRevision,
+            syncedAt: typeof meta.lastSyncedAt === 'string' ? meta.lastSyncedAt : null,
+          };
+        }
+      }
+    } catch {
+      // Fall back to full payload parse if companion metadata is unreadable or malformed.
+    }
     const parsed = JSON.parse(raw) as { syncRevision?: unknown; lastSyncedAt?: unknown };
     return {
       revision: readSyncRevision(parsed),
@@ -959,6 +1008,7 @@ export async function savePersistedFmState(
             localStorageCompacted: true,
           });
           storage.setItem(FM27_STORAGE_KEY, serialized);
+          writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
         } catch (err) {
           console.warn('Failed to save FM27 state to localStorage:', err);
         }
@@ -987,7 +1037,9 @@ export async function savePersistedFmState(
       let lastFallbackErr: unknown = null;
       for (const makeFallbackPayload of hydratedFallbackTiers) {
         try {
-          storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeFallbackPayload()));
+          const serialized = JSON.stringify(makeFallbackPayload());
+          storage.setItem(FM27_STORAGE_KEY, serialized);
+          writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
           if (!options?.silentCrossTab) {
             await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
           }
@@ -1028,7 +1080,9 @@ export async function savePersistedFmState(
     let lastLocalErr: unknown = null;
     for (const makeTierPayload of localTiers) {
       try {
-        storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeTierPayload()));
+        const serialized = JSON.stringify(makeTierPayload());
+        storage.setItem(FM27_STORAGE_KEY, serialized);
+        writeStoredCampaignRevisionMeta(storage, nextRevision, syncedAt, serialized.length);
         localSaved = true;
         break;
       } catch (err) {
@@ -1355,6 +1409,7 @@ export async function clearPersistedFmState(): Promise<void> {
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.removeItem(FM27_STORAGE_KEY);
+      window.localStorage.removeItem(FM27_STORAGE_META_KEY);
       window.localStorage.removeItem(FM27_PREVIOUS_KEY);
       window.localStorage.removeItem(FM27_TRACKED_TARGETS_KEY);
       window.localStorage.removeItem(FM27_IMPORTED_SCOUTING_TARGETS_KEY);

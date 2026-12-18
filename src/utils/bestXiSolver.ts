@@ -16,8 +16,9 @@ import {
   scorePlayerForFm27Role,
 } from './fm27RoleMatcher';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
+import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
 
-export type FormationPresetKey = '4-3-3 DM Wide' | '4-2-3-1 DM AM Wide' | '4-4-2' | '3-4-2-1';
+export { FORMATION_PRESET_KEYS, type FormationPresetKey };
 
 export interface PlayerDurabilityProfile {
   score: number;

@@ -18,20 +18,16 @@ import type { RecruitmentTarget } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { FormationPresetKey } from '../utils/bestXiSolver';
 import type { PersistedCustomSlot, PresetTeamInstructions } from '../services/fmStorage';
-import { buildTacticsReportData } from '../utils/pitchTacticHelpers';
-import { buildFinancesPanelFromSave, type ClubFinancesPanelData } from '../utils/clubFinances';
-import { buildShareableShortlistOptions } from '../utils/shortlistShareBuilder';
+import type { buildTacticsReportData } from '../utils/pitchTacticHelpers';
+import type { buildFinancesPanelFromSave, ClubFinancesPanelData } from '../utils/clubFinances';
+import type {
+  buildShareableShortlistOptions,
+  ResolvedShortlistOption,
+} from '../utils/shortlistShareBuilder';
 import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAwards';
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
-import { useChronicleStorage } from '../hooks/useChronicleStorage';
-import { enrichChronicleChapters } from '../utils/saveChronicle';
-import {
-  buildChronicleExportFilename,
-  buildSaveChronicleHtml,
-  buildSaveChronicleMarkdown,
-  buildSeasonRecapHtml,
-  buildSeasonRecapMarkdown,
-} from '../utils/chronicleExport';
+import type { enrichChronicleChapters } from '../utils/saveChronicle';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -133,7 +129,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   onToast,
 }) => {
   const { currencySymbol } = useCurrency();
-  const chronicleStorage = useChronicleStorage();
+  const { isDemoMode, sessionResetNonce, storage } = useWorkspaceSession();
   const [kind, setKind] = useState<ReportKind>(initialKind);
   const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
   const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
@@ -143,6 +139,16 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [seasonRecapBuilder, setSeasonRecapBuilder] = useState<
     ((input: SeasonRecapInput) => SeasonRecapReport) | null
   >(null);
+  const [tacticsBuilder, setTacticsBuilder] = useState<typeof buildTacticsReportData | null>(null);
+  const [financesBuilder, setFinancesBuilder] = useState<typeof buildFinancesPanelFromSave | null>(
+    null,
+  );
+  const [shortlistBuilder, setShortlistBuilder] = useState<
+    typeof buildShareableShortlistOptions | null
+  >(null);
+  const [chronicleEnricher, setChronicleEnricher] = useState<typeof enrichChronicleChapters | null>(
+    null,
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -152,29 +158,82 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   }, [isOpen, initialKind]);
 
   useEffect(() => {
-    if (!isOpen || (kind !== 'season_recap' && kind !== 'save_chronicle')) return;
+    if (!isOpen) return;
     let cancelled = false;
-    if (!seasonRecapBuilder) {
+
+    if (finances === undefined && !financesBuilder) {
+      void import('../utils/clubFinances').then((mod) => {
+        if (!cancelled) {
+          setFinancesBuilder(() => mod.buildFinancesPanelFromSave);
+        }
+      });
+    }
+
+    if (kind === 'tactics' && !tacticsBuilder) {
+      void import('../utils/pitchTacticHelpers').then((mod) => {
+        if (!cancelled) {
+          setTacticsBuilder(() => mod.buildTacticsReportData);
+        }
+      });
+    }
+
+    if (kind === 'shortlist' && !shortlistBuilder) {
+      void import('../utils/shortlistShareBuilder').then((mod) => {
+        if (!cancelled) {
+          setShortlistBuilder(() => mod.buildShareableShortlistOptions);
+        }
+      });
+    }
+
+    if ((kind === 'season_recap' || kind === 'save_chronicle') && !seasonRecapBuilder) {
       void import('../utils/seasonRecapAwards').then((mod) => {
         if (!cancelled) {
           setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
         }
       });
     }
+
     if (kind === 'save_chronicle') {
       void Promise.all([
-        chronicleStorage.listChapters(clubName),
-        chronicleStorage.listHistoryPoints(),
-      ]).then(([loadedChapters, loadedSnapshots]) => {
+        import('../services/chronicleStorage'),
+        chronicleEnricher ? Promise.resolve(null) : import('../utils/saveChronicle'),
+      ]).then(([storageMod, chronicleMod]) => {
         if (cancelled) return;
-        setChronicleChapters(loadedChapters);
-        setChronicleSnapshots(loadedSnapshots);
+        if (chronicleMod) {
+          setChronicleEnricher(() => chronicleMod.enrichChronicleChapters);
+        }
+        const adapter = storageMod.createChronicleStorageAdapter({
+          isDemoMode,
+          storage,
+          sessionResetNonce,
+        });
+        return Promise.all([adapter.listChapters(clubName), adapter.listHistoryPoints()]).then(
+          ([loadedChapters, loadedSnapshots]) => {
+            if (cancelled) return;
+            setChronicleChapters(loadedChapters);
+            setChronicleSnapshots(loadedSnapshots);
+          },
+        );
       });
     }
+
     return () => {
       cancelled = true;
     };
-  }, [isOpen, kind, clubName, seasonRecapBuilder, chronicleStorage]);
+  }, [
+    isOpen,
+    kind,
+    clubName,
+    finances,
+    financesBuilder,
+    tacticsBuilder,
+    shortlistBuilder,
+    seasonRecapBuilder,
+    chronicleEnricher,
+    isDemoMode,
+    storage,
+    sessionResetNonce,
+  ]);
 
   const resolvedInputCurrency = useMemo(
     () =>
@@ -200,15 +259,26 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     () =>
       finances !== undefined
         ? finances
-        : buildFinancesPanelFromSave({
-            hydratedSave: hydratedFmSave,
-            players,
-            staff,
-            balanceLabel,
-            wageSpendLabel,
-            currencySymbol: resolvedInputCurrency,
-          }),
-    [finances, hydratedFmSave, players, staff, balanceLabel, wageSpendLabel, resolvedInputCurrency],
+        : financesBuilder
+          ? financesBuilder({
+              hydratedSave: hydratedFmSave,
+              players,
+              staff,
+              balanceLabel,
+              wageSpendLabel,
+              currencySymbol: resolvedInputCurrency,
+            })
+          : null,
+    [
+      finances,
+      financesBuilder,
+      hydratedFmSave,
+      players,
+      staff,
+      balanceLabel,
+      wageSpendLabel,
+      resolvedInputCurrency,
+    ],
   );
 
   const shareCurrency = useMemo(
@@ -221,20 +291,23 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   const tacticsReport = useMemo(
     () =>
-      buildTacticsReportData({
-        players,
-        activeShape,
-        customSlots,
-        presetName: activePresetName,
-        presetMentality: activePresetMentality,
-        presetTeamInstructions: activePresetTeamInstructions,
-        savedTactics: hydratedFmSave?.decodedPayload?.tactics,
-        selectedSavedTacticIndex,
-        activeSuspensions: hydratedFmSave?.activeSuspensions,
-        nextCompetitionName:
-          hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null,
-      }),
+      tacticsBuilder
+        ? tacticsBuilder({
+            players,
+            activeShape,
+            customSlots,
+            presetName: activePresetName,
+            presetMentality: activePresetMentality,
+            presetTeamInstructions: activePresetTeamInstructions,
+            savedTactics: hydratedFmSave?.decodedPayload?.tactics,
+            selectedSavedTacticIndex,
+            activeSuspensions: hydratedFmSave?.activeSuspensions,
+            nextCompetitionName:
+              hydratedFmSave?.decodedPayload?.upcomingFixtures?.[0]?.competition ?? null,
+          })
+        : null,
     [
+      tacticsBuilder,
       players,
       activeShape,
       customSlots,
@@ -266,17 +339,54 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     return merged;
   }, [hydratedFmSave, trackedTargets]);
 
-  const shortlistOptions = useMemo(
-    () =>
-      buildShareableShortlistOptions({
+  const shortlistOptions: ResolvedShortlistOption[] = useMemo(() => {
+    if (shortlistBuilder) {
+      return shortlistBuilder({
         shortlists,
         recruitmentTargets: recruitmentPool,
         players,
         clubName,
         currency: shareCurrency,
-      }),
-    [shortlists, recruitmentPool, players, clubName, shareCurrency],
-  );
+      });
+    }
+    const fallback: ResolvedShortlistOption[] = shortlists.map((sl) => ({
+      id: sl.id,
+      name: sl.name,
+      description: sl.description || '',
+      targets: sl.playerIds.map((pid) => ({
+        name: pid,
+        position: '',
+        age: null,
+        currentClub: '',
+        tierLabel: '',
+        bestIpRole: '',
+        ipRoleFitPct: null,
+        feeLabel: '',
+        contractLabel: '',
+      })),
+      csvRows: [],
+    }));
+    if (recruitmentPool.length > 0) {
+      fallback.push({
+        id: 'fm-in-game-shortlist',
+        name: `${clubName} Recruitment Shortlist`,
+        description: 'Live recruitment targets',
+        targets: recruitmentPool.map((t) => ({
+          name: t.name,
+          position: t.primaryPosition || '',
+          age: t.age ?? null,
+          currentClub: t.currentClub || '',
+          tierLabel: '',
+          bestIpRole: t.primaryPosition || '',
+          ipRoleFitPct: null,
+          feeLabel: '',
+          contractLabel: t.expires || '',
+        })),
+        csvRows: [],
+      });
+    }
+    return fallback;
+  }, [shortlistBuilder, shortlists, recruitmentPool, players, clubName, shareCurrency]);
 
   const activeShortlist = useMemo(() => {
     if (shortlistOptions.length === 0) return null;
@@ -310,15 +420,25 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   const enrichedChronicleChapters = useMemo(
     () =>
-      enrichChronicleChapters({
-        clubName,
-        chapters: chronicleChapters,
-        snapshots: chronicleSnapshots,
-        matches,
-        recapReport: seasonRecapReport,
-        currencySymbol: shareCurrency,
-      }),
-    [clubName, chronicleChapters, chronicleSnapshots, matches, seasonRecapReport, shareCurrency],
+      chronicleEnricher
+        ? chronicleEnricher({
+            clubName,
+            chapters: chronicleChapters,
+            snapshots: chronicleSnapshots,
+            matches,
+            recapReport: seasonRecapReport,
+            currencySymbol: shareCurrency,
+          })
+        : [],
+    [
+      chronicleEnricher,
+      clubName,
+      chronicleChapters,
+      chronicleSnapshots,
+      matches,
+      seasonRecapReport,
+      shareCurrency,
+    ],
   );
 
   const context: ReportContext = useMemo(
@@ -374,14 +494,14 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       payload = buildTacticsSharePayload({
         clubName: context.clubName,
         saveDate: context.saveDate,
-        formation: tacticsReport.formation,
-        presetName: tacticsReport.presetName,
-        mentality: tacticsReport.mentality,
-        restDefenseStructure: tacticsReport.restDefenseStructure,
-        restDefenseScore: tacticsReport.restDefenseScore,
-        avgFitPct: tacticsReport.avgFitPct,
-        teamInstructions: tacticsReport.teamInstructions,
-        slots: tacticsReport.slots.map((slot) => ({
+        formation: tacticsReport?.formation ?? activeShape,
+        presetName: tacticsReport?.presetName ?? activePresetName,
+        mentality: tacticsReport?.mentality ?? activePresetMentality,
+        restDefenseStructure: tacticsReport?.restDefenseStructure ?? '3+2',
+        restDefenseScore: tacticsReport?.restDefenseScore ?? 0,
+        avgFitPct: tacticsReport?.avgFitPct ?? 0,
+        teamInstructions: tacticsReport?.teamInstructions ?? null,
+        slots: (tacticsReport?.slots ?? []).map((slot) => ({
           slotId: slot.slotId,
           label: slot.label,
           playerName: slot.playerName,
@@ -410,16 +530,25 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         currency: shareCurrency,
         currencySymbol: shareCurrency,
         tactic: {
-          formation: tacticsReport.formation,
-          presetName: tacticsReport.presetName,
-          mentality: tacticsReport.mentality,
-          restDefenseScore: tacticsReport.restDefenseScore,
+          formation: tacticsReport?.formation ?? activeShape,
+          presetName: tacticsReport?.presetName ?? activePresetName,
+          mentality: tacticsReport?.mentality ?? activePresetMentality,
+          ...(tacticsReport ? { restDefenseScore: tacticsReport.restDefenseScore } : {}),
         },
       });
     }
 
     return encodeSharePayloadWithBudget(payload, totalTargets);
-  }, [activeLinkMode, context, tacticsReport, activeShortlist, shareCurrency]);
+  }, [
+    activeLinkMode,
+    context,
+    tacticsReport,
+    activeShape,
+    activePresetName,
+    activePresetMentality,
+    activeShortlist,
+    shareCurrency,
+  ]);
 
   const shareContents = useMemo(
     () => describeSharePayload(shareEncodeResult.payload),
@@ -487,16 +616,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   const handleExportStandaloneHtml = async () => {
     const isChronicle = kind === 'save_chronicle';
-    const recap = await resolveSeasonRecapReport();
+    const [recap, exportMod] = await Promise.all([
+      resolveSeasonRecapReport(),
+      import('../utils/chronicleExport'),
+    ]);
     const html = isChronicle
-      ? buildSaveChronicleHtml({
+      ? exportMod.buildSaveChronicleHtml({
           clubName,
           saveDate,
           chapters: enrichedChronicleChapters,
           recap: recap.hasData ? recap : null,
         })
-      : buildSeasonRecapHtml(recap);
-    const filename = buildChronicleExportFilename(
+      : exportMod.buildSeasonRecapHtml(recap);
+    const filename = exportMod.buildChronicleExportFilename(
       clubName,
       saveDate,
       isChronicle ? 'save-chronicle' : 'season-recap',
@@ -513,16 +645,19 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
   const handleExportMarkdown = async () => {
     const isChronicle = kind === 'save_chronicle';
-    const recap = await resolveSeasonRecapReport();
+    const [recap, exportMod] = await Promise.all([
+      resolveSeasonRecapReport(),
+      import('../utils/chronicleExport'),
+    ]);
     const markdown = isChronicle
-      ? buildSaveChronicleMarkdown({
+      ? exportMod.buildSaveChronicleMarkdown({
           clubName,
           saveDate,
           chapters: enrichedChronicleChapters,
           recap: recap.hasData ? recap : null,
         })
-      : buildSeasonRecapMarkdown(recap);
-    const filename = buildChronicleExportFilename(
+      : exportMod.buildSeasonRecapMarkdown(recap);
+    const filename = exportMod.buildChronicleExportFilename(
       clubName,
       saveDate,
       isChronicle ? 'save-chronicle' : 'season-recap',

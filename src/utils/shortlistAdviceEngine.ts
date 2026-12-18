@@ -641,6 +641,84 @@ function buildBucketPlayersIndex(
   return index;
 }
 
+interface ShortlistContextCacheEntry {
+  readonly divisionBenchmarks: DivisionBenchmarks | null;
+  readonly lastMatchTactic: LastMatchTacticBlueprint | null;
+  readonly clubDnaWeightsKey: string;
+  readonly transferBudgetRemaining: number | null;
+  readonly squadPlayers: readonly PlayerRecord[];
+  readonly bucketPlayersIndex: ReturnType<typeof buildBucketPlayersIndex>;
+  readonly currencySymbol: ReturnType<typeof resolveCurrencySymbol>;
+  readonly squadBaseCache: Map<
+    string,
+    { dna: number | null; ipFit: number; oopFit: number; charMod: number }
+  >;
+  readonly squadScoreCache: Map<
+    string,
+    { score: number; dna: number | null; ipFit: number; oopFit: number }
+  >;
+  readonly targetAdviceCache: WeakMap<RecruitmentTarget, ShortlistTargetAdvice>;
+}
+
+const MAX_CONTEXT_CACHE_ENTRIES_PER_AUDIT = 4;
+const SHORTLIST_EVAL_CACHE = new WeakMap<SquadTransferAuditSummary, ShortlistContextCacheEntry[]>();
+
+function serializeClubDnaWeightsKey(weights: ClubDnaPillarWeights | undefined): string {
+  if (!weights) return '';
+  return `${weights.physicalIntensity}|${weights.technicalSecurity}|${weights.tacticalDiscipline}|${weights.aerialDominance}`;
+}
+
+function getOrCreateShortlistContextCache(
+  audit: SquadTransferAuditSummary,
+  divisionBenchmarks: DivisionBenchmarks | null,
+  lastMatchTactic: LastMatchTacticBlueprint | null,
+  clubDnaWeights: ClubDnaPillarWeights | undefined,
+  transferBudgetRemaining: number | null,
+  squadPlayers: readonly PlayerRecord[],
+): ShortlistContextCacheEntry {
+  const clubDnaWeightsKey = serializeClubDnaWeightsKey(clubDnaWeights);
+  let entries = SHORTLIST_EVAL_CACHE.get(audit);
+  if (entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (
+        entry.divisionBenchmarks === divisionBenchmarks &&
+        entry.lastMatchTactic === lastMatchTactic &&
+        entry.clubDnaWeightsKey === clubDnaWeightsKey &&
+        Object.is(entry.transferBudgetRemaining, transferBudgetRemaining) &&
+        entry.squadPlayers === squadPlayers
+      ) {
+        return entry;
+      }
+    }
+  } else {
+    entries = [];
+    SHORTLIST_EVAL_CACHE.set(audit, entries);
+  }
+
+  const created: ShortlistContextCacheEntry = {
+    divisionBenchmarks,
+    lastMatchTactic,
+    clubDnaWeightsKey,
+    transferBudgetRemaining,
+    squadPlayers,
+    bucketPlayersIndex: buildBucketPlayersIndex(audit),
+    currencySymbol: resolveCurrencySymbol(
+      audit.clubProfile.balanceLabel,
+      audit.clubProfile.wageComplianceLabel,
+    ),
+    squadBaseCache: new Map(),
+    squadScoreCache: new Map(),
+    targetAdviceCache: new WeakMap(),
+  };
+
+  if (entries.length >= MAX_CONTEXT_CACHE_ENTRIES_PER_AUDIT) {
+    entries.shift();
+  }
+  entries.push(created);
+  return created;
+}
+
 /**
  * Evaluates every player on the manager's in-game FM27 shortlist against the live squad,
  * positional needs, succession gaps, First-Team starters, personality/traits, and Strict Club Budget Gate.
@@ -648,7 +726,7 @@ function buildBucketPlayersIndex(
 export function evaluateInGameShortlist(options: EvaluateShortlistOptions): ShortlistAuditSummary {
   const {
     shortlistTargets,
-    squadPlayers: _squadPlayers,
+    squadPlayers,
     audit,
     divisionBenchmarks = null,
     lastMatchTactic = null,
@@ -684,21 +762,16 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     };
   }
 
-  const bucketPlayersIndex = buildBucketPlayersIndex(audit);
-  const currencySymbol = resolveCurrencySymbol(
-    audit.clubProfile.balanceLabel,
-    audit.clubProfile.wageComplianceLabel,
+  const contextCache = getOrCreateShortlistContextCache(
+    audit,
+    divisionBenchmarks,
+    lastMatchTactic,
+    clubDnaWeights,
+    transferBudgetRemaining,
+    squadPlayers,
   );
-
-  // Cache position-independent squad evaluations by p.id and holistic score by (p.id, posRef)
-  const squadBaseCache = new Map<
-    string,
-    { dna: number | null; ipFit: number; oopFit: number; charMod: number }
-  >();
-  const squadScoreCache = new Map<
-    string,
-    { score: number; dna: number | null; ipFit: number; oopFit: number }
-  >();
+  const { bucketPlayersIndex, currencySymbol, squadBaseCache, squadScoreCache, targetAdviceCache } =
+    contextCache;
   const getSquadPlayerScore = (p: PlayerRecord, posRef: string) => {
     const key = `${p.id}::${posRef}`;
     const cached = squadScoreCache.get(key);
@@ -733,6 +806,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
   };
 
   const items: ShortlistTargetAdvice[] = shortlistTargets.map((target) => {
+    const cachedAdvice = targetAdviceCache.get(target);
+    if (cachedAdvice) return cachedAdvice;
     const synthetic = buildScoutTargetPlayerRecord(target);
     const exactSlot = classifyExactPositionSlot(target.primaryPosition);
     const bucketCode = mapExactSlotToBucketCode(exactSlot);
@@ -1116,7 +1191,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       ipRoleFitPct * 0.4 +
       (budget.netWeeklyWageDelta !== null && budget.netWeeklyWageDelta < 0 ? 18 : 0);
 
-    return {
+    const advice: ShortlistTargetAdvice = {
       target,
       syntheticPlayer: synthetic,
       bucketCode,
@@ -1146,6 +1221,8 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       whyUpgradeOrHold,
       dealStructureAdvice,
     };
+    targetAdviceCache.set(target, advice);
+    return advice;
   });
 
   items.sort((a, b) => b.priorityScore - a.priorityScore);

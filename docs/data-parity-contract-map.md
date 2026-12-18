@@ -86,7 +86,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | 33 | Squad | Last-5 form and season history | `playerMatchStats`, `playerSeasonHistory` | `calculateLast5Form`, `PlayerRecord.last5Form` | Squad, Player detail | `squad_profiles` L5 tag | Shared state |
 | 34 | Squad | Injuries | `activeInjuries[]` | `isPlayerActivelyInjured`; `PlayerRecord.status` | Squad, Player detail | `club_snapshot`, `squad_profiles` INJ tag | Shared state |
 | 35 | Squad | Suspensions | `activeSuspensions[]` | `bansByUid`; `PlayerRecord.activeSuspensions` | Squad, Player detail | `club_snapshot`, `squad_profiles` BAN tag | Shared state |
-| 36 | Squad | Best Fit % and role suitability | Derived from attributes and `positionRatings` | `analyzePlayerCard` | Player detail, Squad cards | `squad_profiles` BF tag | Shared selector |
+| 36 | Squad | Best Fit % and role suitability | Derived from attributes and `positionRatings` | `analyzePlayerCard` / `getBestIpRoleFitForPlayer` | Player detail, Squad cards | `squad_profiles` BF tag | Shared selector |
 | 37 | Squad | Meta current and potential score | Derived from player attributes | `evaluatePlayerMetaScore` | Meta badge, Player detail | `ai_research` | Shared selector |
 | 38 | Squad | Transfer verdict and action plan | Derived from squad, wages, contracts, benchmarks | `buildSquadTransferAudit` | Squad, Transfers | `transfers_action_plan`, `transfers_depth` | Shared selector |
 | 39 | Staff | Staff identity, role, age, nationality | `staff[].uid`, `name`, `role`, `age`, `nation` | `StaffRecord` | Staff directory, Staff detail | `backroom_staff` | Shared state |
@@ -191,7 +191,7 @@ The hydrated state reaches the UI through one owner: `useCampaignState` holds th
 | `processIncomingFiles` | `src/hooks/useFmFileIngest.ts` | Not sent: the intake publishes the decoded save, then the shared selectors above apply |
 | `computeCompetitiveSummary` | `src/hooks/useCampaignSummaries.ts` | `src/utils/tacticalAnalystContext.ts` |
 | `classifyMatchEntryBucket` | `src/components/MatchLogArchive.tsx` | `src/utils/tacticalAnalystContext.ts` |
-| `analyzePlayerCard` | `src/components/PlayerDetailModal.tsx` | `src/utils/tacticalAnalystContext.ts` |
+| `analyzePlayerCard` / `getBestIpRoleFitForPlayer` | `src/components/PlayerDetailModal.tsx` | `src/utils/tacticalAnalystContext.ts` |
 | `rankRolesForPlayer` / `RankedRoleFit` weights | `src/components/PlayerDetailModal.tsx` | `src/utils/tacticalAnalystContext.ts` squad BF% from the same `bestIpRole` |
 | `evaluatePlayerMetaScore` | `src/components/PlayerDetailModal.tsx` | `src/utils/fmfShortlistExporter.ts` |
 | `buildSquadTransferAudit` | `src/components/RecruitmentWorkspace.tsx` | `src/utils/tacticalAnalystContext.ts` |
