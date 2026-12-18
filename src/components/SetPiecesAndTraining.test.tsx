@@ -14,7 +14,19 @@ import {
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { SetPiecesAndTraining } from './SetPiecesAndTraining';
-import { serializeSetPieceRoutineFmf } from '../utils/fmfSetPieceExporter';
+import { SetPieceImportAuditDrawer } from './SetPieceImportAuditDrawer';
+import {
+  SET_PIECE_PACK_HANDLER,
+  buildAomDetails,
+  buildRev60RoutineData,
+  encodeRev60RoutineStream,
+  encodeZstdRawFrame,
+  FMF_V8_HEADER,
+  parseFmfV8Archive,
+  auditImportedFmfRoutine,
+  serializeSetPiecePackFmf,
+  serializeSetPieceRoutineFmf,
+} from '../utils/fmfSetPieceExporter';
 import { buildDynamicSetPieceRoutines } from '../utils/fmSyncEngine';
 import { subscribeFeedback } from '../utils/feedbackBus';
 import type { PlayerRecord } from '../types/fm27';
@@ -260,11 +272,18 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
     );
 
     assert.ok(dialog.textContent?.includes('near-post-overload.acspr'));
-    assert.ok(dialog.textContent?.includes('FMF v8 · Rev 60'));
+    assert.ok(dialog.textContent?.includes('FM27 Routine'));
     assert.ok(dialog.textContent?.includes('Attacking Corners'));
-    assert.ok(dialog.textContent?.includes('ATTACK_CORNER_ROUTINE_TYPE_HANDLER'));
     assert.ok(dialog.textContent?.includes('Slots Matched'));
     assert.ok(screen.getAllByText('Match').length >= 1);
+    // R498: plain-language copy omits internal revision numbers and handler constants
+    assert.equal(dialog.textContent?.includes('FMF v8 · Rev 60'), false);
+    assert.equal(dialog.textContent?.includes('ATTACK_CORNER_ROUTINE_TYPE_HANDLER'), false);
+    // R498: fitReason is rendered visibly inline without pointer hover
+    assert.match(
+      dialog.textContent ?? '',
+      /Strong aerial fit|Aerial gap|Strong delivery|already assigned/i,
+    );
 
     // Close drawer via Close Audit button
     fireEvent.click(screen.getByRole('button', { name: 'Close Audit' }));
@@ -295,17 +314,206 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
 
     fireEvent.change(fileInput, { target: { files: [badFile] } });
 
-    await waitFor(() => {
-      assert.ok(screen.getByRole('alert'));
-    });
+    const alert = await waitFor(() => screen.getByRole('alert'));
 
     assert.ok(screen.getByText('broken-routine.acspr'));
-    assert.ok(screen.getByText(/Unable to decode FMF v8 routine/i));
-    assert.ok(screen.getByText(/magic mismatch/i));
+    assert.ok(screen.getByText(/Could not import set-piece file/i));
+    assert.ok(screen.getByText(/not a recognised FM27 set-piece routine/i));
+    assert.equal(alert.textContent?.includes('Unable to decode FMF v8 routine'), false);
+    assert.equal(alert.textContent?.includes('magic mismatch'), false);
+    assert.doesNotMatch(alert.textContent ?? '', /Zstandard|_data\/details\.aom/i);
     assert.ok(screen.getByRole('button', { name: /Choose Another File/i }));
 
     // Main Set Pieces view remains intact behind the drawer
     assert.ok(screen.getByRole('button', { name: 'Corners' }));
+  });
+
+  test('R498: imports a 10-routine FMF pack, switches routines in the drawer, shows inline fit reasons, and emits pack summary toast', async () => {
+    const toastMessages: string[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      toastMessages.push(msg.text);
+    });
+
+    try {
+      render(
+        <SetPiecesAndTraining
+          players={SAMPLE_SQUAD}
+          saveDate="17/12/2026"
+          upcomingFixtures={[]}
+          clubName="AFC Ajax"
+        />,
+      );
+
+      const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+      const pack = serializeSetPiecePackFmf(summary.routines, 'AFC Ajax');
+      const fileInput = screen.getByLabelText(
+        /Import FM27 set-piece routine file/i,
+      ) as HTMLInputElement;
+
+      const packFile = {
+        name: pack.filename,
+        size: pack.bytes.byteLength,
+        arrayBuffer: async () => pack.bytes.slice().buffer,
+      } as unknown as File;
+
+      fireEvent.change(fileInput, { target: { files: [packFile] } });
+
+      const dialog = await waitFor(() =>
+        screen.getByRole('dialog', { name: /Imported Routine Audit/i }),
+      );
+
+      const expectedCount = summary.routines.length;
+      assert.ok(dialog.textContent?.includes('FM27 Routine Pack'));
+      assert.ok(dialog.textContent?.includes(`${expectedCount} Routines`));
+      assert.equal(dialog.textContent?.includes(SET_PIECE_PACK_HANDLER), false);
+
+      // Routine switcher lists all pack routines
+      const switcher = screen.getByRole('group', { name: /Imported pack routines/i });
+      const routineButtons = Array.from(switcher.querySelectorAll('button')) as HTMLButtonElement[];
+      assert.equal(routineButtons.length, expectedCount);
+      assert.equal(routineButtons[0].getAttribute('aria-pressed'), 'true');
+
+      // Switch to a different routine in the pack
+      const targetBtn = routineButtons.find((btn) =>
+        btn.textContent?.includes('Attacking Throw-ins'),
+      );
+      assert.ok(targetBtn, 'Expected Attacking Throw-ins routine button in pack switcher');
+      fireEvent.click(targetBtn);
+      assert.equal(targetBtn.getAttribute('aria-pressed'), 'true');
+      assert.ok(dialog.textContent?.includes('Attacking Throw-ins'));
+
+      // Toast summarizes total routines audited for pack imports
+      assert.equal(toastMessages.length, 1);
+      assert.match(
+        toastMessages[0],
+        new RegExp(`Audited ${expectedCount} routines from afc-ajax-set-pieces-pack\\.fmf`, 'i'),
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R498: renders partial pack decode warnings, empty-slot plain copy, and empty-title fallback in SetPieceImportAuditDrawer', () => {
+    const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+    const cornerRoutine = summary.routines.find((r) => r.category === 'attacking_corners');
+    assert.ok(cornerRoutine);
+
+    // Build a 2-entry pack with 1 valid routine and 1 corrupted entry
+    const validBytes = encodeRev60RoutineStream(
+      buildRev60RoutineData(cornerRoutine, 'attacking_corners'),
+    );
+    const brokenBytes = new Uint8Array(16).fill(0x55);
+    const detailsBytes = buildAomDetails(SET_PIECE_PACK_HANDLER, '', 'Partial pack test');
+    const c0 = encodeZstdRawFrame(validBytes);
+    const c1 = encodeZstdRawFrame(brokenBytes);
+    const cDetails = encodeZstdRawFrame(detailsBytes);
+
+    const writeU32 = (v: number) => {
+      const b = new Uint8Array(4);
+      b[0] = v & 0xff;
+      b[1] = (v >>> 8) & 0xff;
+      b[2] = (v >>> 16) & 0xff;
+      b[3] = (v >>> 24) & 0xff;
+      return b;
+    };
+    const writeU64 = (v: number) => {
+      const b = new Uint8Array(8);
+      b.set(writeU32(v >>> 0), 0);
+      b.set(writeU32(Math.floor(v / 0x1_0000_0000) >>> 0), 4);
+      return b;
+    };
+    const lpStr = (s: string) => {
+      const raw = new TextEncoder().encode(s);
+      const out = new Uint8Array(4 + raw.byteLength);
+      out.set(writeU32(raw.byteLength), 0);
+      out.set(raw, 4);
+      return out;
+    };
+    const concat = (parts: Uint8Array[]) => {
+      const total = parts.reduce((acc, p) => acc + p.byteLength, 0);
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const p of parts) {
+        out.set(p, pos);
+        pos += p.byteLength;
+      }
+      return out;
+    };
+    const entryMeta = (name: string, ext: string, off: number, stored: number, raw: number) =>
+      concat([
+        lpStr(name),
+        lpStr(ext),
+        writeU64(off),
+        writeU64(stored),
+        writeU64(raw),
+        writeU64(1_700_000_000),
+        writeU64(1_700_000_000),
+      ]);
+
+    const body = concat([c0, c1, cDetails]);
+    const toc = concat([
+      lpStr('Partial Pack'),
+      writeU32(2),
+      entryMeta('01-attacking-corners', '.acspr', 0, c0.byteLength, validBytes.byteLength),
+      entryMeta('02-corrupt-entry', '.dcspr', c0.byteLength, c1.byteLength, brokenBytes.byteLength),
+      writeU32(1),
+      lpStr('_data'),
+      writeU32(1),
+      entryMeta(
+        'details',
+        '.aom',
+        c0.byteLength + c1.byteLength,
+        cDetails.byteLength,
+        detailsBytes.byteLength,
+      ),
+      writeU32(0),
+    ]);
+    const tocFrame = encodeZstdRawFrame(toc);
+    const dirPointer = concat([writeU64(17 + body.byteLength), writeU64(17), new Uint8Array([3])]);
+    const partialPackBytes = concat([FMF_V8_HEADER, dirPointer, body, FMF_V8_HEADER, tocFrame]);
+
+    const parsed = parseFmfV8Archive(partialPackBytes);
+    const audited = auditImportedFmfRoutine(parsed, SAMPLE_SQUAD, 'partial-pack.fmf');
+
+    // Also clear title and rows on the first routine to verify empty-title fallback and empty-slot copy
+    const modifiedAudit = {
+      ...audited,
+      archive: { ...audited.archive, title: '' },
+      routines: [
+        {
+          ...audited.routines[0],
+          title: '',
+          rows: [],
+          matchedCount: 0,
+          gapCount: 0,
+          totalSlots: 0,
+        },
+      ],
+    };
+
+    render(
+      <SetPieceImportAuditDrawer
+        open
+        audit={modifiedAudit}
+        error={null}
+        clubName="AFC Ajax"
+        onClose={() => {}}
+        onImportAnother={() => {}}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: /Imported Routine Audit/i });
+    assert.ok(dialog.textContent?.includes('1 routine in this pack could not be read'));
+    assert.ok(dialog.textContent?.includes('02-corrupt-entry.dcspr'));
+    assert.ok(
+      dialog.textContent?.includes('No active role slots were found in this routine file.'),
+    );
+    assert.equal(
+      dialog.textContent?.includes('No active role slots were encoded in this routine stream.'),
+      false,
+    );
+    // Empty title falls back cleanly to categoryLabel
+    assert.ok(dialog.textContent?.includes('Attacking Corners'));
   });
 
   test('R457: export toasts include Football Manager set pieces folder guidance and mobile category picker omits raw extensions', () => {

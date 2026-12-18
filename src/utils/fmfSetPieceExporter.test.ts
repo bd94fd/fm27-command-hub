@@ -20,6 +20,7 @@ import {
   encodeRev60RoutineStream,
   encodeZstdRawFrame,
   expandRev60Slots,
+  formatFmfImportError,
   parseAomDetails,
   parseFmfV8Archive,
   serializeSetPiecePackFmf,
@@ -721,4 +722,287 @@ test('R481: decodeRev60RoutineStream rejects bad magic bytes, duplicate group ID
     () => decodeRev60RoutineStream(withTrailing, 'attacking_corners'),
     /unexpected trailing bytes/,
   );
+});
+
+/**
+ * Helper to build a multi-entry FMF v8 pack archive with arbitrary raw entry payloads
+ * (used to test partial pack decode failures alongside valid routines).
+ */
+function buildMultiEntryPackArchive(
+  packTitle: string,
+  entries: Array<{ name: string; extension: string; payloadBytes: Uint8Array }>,
+): Uint8Array {
+  const detailsBytes = buildAomDetails(
+    SET_PIECE_PACK_HANDLER,
+    packTitle,
+    `${entries.length} test entries`,
+  );
+  const chunks = entries.map((e) => new Uint8Array(zstdCompressSync(e.payloadBytes)));
+  const detailsChunk = new Uint8Array(zstdCompressSync(detailsBytes));
+
+  const encodeEntry = (name: string, ext: string, offset: number, stored: number, raw: number) => {
+    const meta = new Uint8Array(40);
+    writeUint64LE(meta, 0, offset);
+    writeUint64LE(meta, 8, stored);
+    writeUint64LE(meta, 16, raw);
+    writeUint64LE(meta, 24, 1_700_000_000);
+    writeUint64LE(meta, 32, 1_700_000_000);
+    return concatBytes([encodeLpString(name), encodeLpString(ext), meta]);
+  };
+
+  let offset = 0;
+  const encodedRootEntries: Uint8Array[] = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    const chunk = chunks[i];
+    encodedRootEntries.push(
+      encodeEntry(
+        entries[i].name,
+        entries[i].extension,
+        offset,
+        chunk.byteLength,
+        entries[i].payloadBytes.byteLength,
+      ),
+    );
+    offset += chunk.byteLength;
+  }
+
+  const rootCount = new Uint8Array(4);
+  writeUint32LE(rootCount, 0, entries.length);
+  const one = new Uint8Array(4);
+  writeUint32LE(one, 0, 1);
+  const zero = new Uint8Array(4);
+
+  const toc = concatBytes([
+    encodeLpString(packTitle),
+    rootCount,
+    ...encodedRootEntries,
+    one,
+    encodeLpString('_data'),
+    one,
+    encodeEntry('details', '.aom', offset, detailsChunk.byteLength, detailsBytes.byteLength),
+    zero,
+  ]);
+
+  const body = concatBytes([...chunks, detailsChunk]);
+  const compressedToc = new Uint8Array(zstdCompressSync(toc));
+
+  const dirPointer = new Uint8Array(17);
+  writeUint64LE(dirPointer, 0, 17 + body.byteLength);
+  writeUint64LE(dirPointer, 8, 17);
+  dirPointer[16] = 3;
+
+  return concatBytes([FMF_V8_HEADER, dirPointer, body, FMF_V8_HEADER, compressedToc]);
+}
+
+test('R498: parseFmfV8Archive and auditImportedFmfRoutine decode and audit all pack routines with zero dropped entries', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const pack = serializeSetPiecePackFmf(summary.routines, 'AFC Ajax');
+  const parsed = parseFmfV8Archive(pack.bytes);
+
+  assert.equal(parsed.isPack, true);
+  assert.equal(parsed.entryCount, summary.routines.length);
+  assert.equal(parsed.routines.length, summary.routines.length);
+  assert.equal(parsed.entryErrors.length, 0);
+
+  const decodedCategories = new Set(parsed.routines.map((r) => r.category));
+  assert.equal(decodedCategories.size, 10);
+
+  const audited = auditImportedFmfRoutine(parsed, SAMPLE_SQUAD, pack.filename);
+  assert.equal(audited.routines.length, summary.routines.length);
+  assert.equal(audited.entryErrors.length, 0);
+  assert.equal(
+    audited.totalPackSlots,
+    audited.routines.reduce((sum, r) => sum + r.totalSlots, 0),
+  );
+  assert.equal(audited.totalMatchedCount + audited.totalGapCount, audited.totalPackSlots);
+
+  // Verify no player is assigned twice within any routine in the pack
+  for (const routineAudit of audited.routines) {
+    const assigned = routineAudit.rows
+      .map((row) => row.specialistName)
+      .filter((name) => name !== 'Unassigned');
+    assert.equal(
+      new Set(assigned).size,
+      assigned.length,
+      `Expected unique player assignment inside ${routineAudit.category}`,
+    );
+  }
+});
+
+test('R498: parseFmfV8Archive records per-entry decode errors for partial pack failures without dropping valid routines', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const attackCorner = summary.routines.find((r) => r.category === 'attacking_corners');
+  const defendCorner = summary.routines.find((r) => r.category === 'defending_corners');
+  assert.ok(attackCorner && defendCorner);
+
+  const validAttackBytes = encodeRev60RoutineStream(
+    buildRev60RoutineData(attackCorner, 'attacking_corners'),
+  );
+  const validDefendBytes = encodeRev60RoutineStream(
+    buildRev60RoutineData(defendCorner, 'defending_corners'),
+  );
+  const corruptedBytes = new Uint8Array(24).fill(0xab);
+
+  const partialPack = buildMultiEntryPackArchive('Partial Pack', [
+    { name: '01-attacking-corners', extension: '.acspr', payloadBytes: validAttackBytes },
+    { name: '02-broken-entry', extension: '.afkspr', payloadBytes: corruptedBytes },
+    { name: '03-defending-corners', extension: '.dcspr', payloadBytes: validDefendBytes },
+  ]);
+
+  const parsed = parseFmfV8Archive(partialPack);
+  assert.equal(parsed.isPack, true);
+  assert.equal(parsed.entryCount, 3);
+  assert.equal(parsed.routines.length, 2);
+  assert.equal(parsed.entryErrors.length, 1);
+  assert.equal(parsed.entryErrors[0].entryName, '02-broken-entry');
+  assert.equal(parsed.entryErrors[0].extension, '.afkspr');
+  assert.doesNotMatch(parsed.entryErrors[0].message, /rev-60|zstd|zstandard|_data\/details\.aom/i);
+
+  const audited = auditImportedFmfRoutine(parsed, SAMPLE_SQUAD, 'partial-pack.fmf');
+  assert.equal(audited.routines.length, 2);
+  assert.equal(audited.entryErrors.length, 1);
+
+  // If every entry in a pack fails, parseFmfV8Archive still throws
+  const allBrokenPack = buildMultiEntryPackArchive('All Broken Pack', [
+    { name: '01-broken', extension: '.acspr', payloadBytes: corruptedBytes },
+    { name: '02-broken', extension: '.dcspr', payloadBytes: corruptedBytes },
+  ]);
+  assert.throws(() => parseFmfV8Archive(allBrokenPack));
+});
+
+test('R498: auditImportedFmfRoutine enforces unique player assignment across shared specialist pools and marks shortages as gaps', () => {
+  // Construct a routine that requests multiple slots from shared pools:
+  // groups 0 & 6 share aerialThreats, groups 3 & 7 share recoveryDefenders
+  const sharedPoolRoutine = {
+    category: 'attacking_corners' as const,
+    handler: SP_HANDLERS.attacking_corners,
+    kind: 5,
+    name: 'Shared Pool Stress Routine',
+    swing: 0,
+    strategy: 0,
+    groups: [
+      [1, 2, 1], // group 0: 3 aerialThreats
+      [],
+      [],
+      [6, 7], // group 3: 2 recoveryDefenders
+      [],
+      [],
+      [10, 10], // group 6: 2 more aerialThreats (shares pool with group 0)
+      [6], // group 7: 1 more recoveryDefender (shares pool with group 3)
+    ],
+    priority: [0, 6, 3, 7],
+    backups: [[0, 0, 0], [], [], [0, 0], [], [], [0, 0], [0]],
+    frequency: 1,
+    opaqueFlags: 0,
+  };
+
+  const rev60Stream = encodeRev60RoutineStream(sharedPoolRoutine);
+  const archiveBytes = buildCompressedFmfV8Archive(
+    'attacking_corners',
+    'Shared Pool Stress Routine',
+    rev60Stream,
+  );
+  const decoded = parseFmfV8Archive(archiveBytes);
+
+  // 4-player squad: 3 top aerial threats + 1 recovery defender (also in aerialThreats[3])
+  // Across 8 total slots (5 aerial across groups 0 & 6, 3 recovery across groups 3 & 7),
+  // only 4 unique players can ever be assigned and every remaining slot must be a shortage gap.
+  const thinSquad = [
+    makeTestPlayer('p1', 'Tall Defender', 'D (C)', {
+      jumpingReach: 18,
+      heading: 17,
+      pace: 14,
+      acceleration: 14,
+    }),
+    makeTestPlayer('p2', 'Target Striker', 'ST (C)', {
+      jumpingReach: 17,
+      heading: 16,
+      pace: 14,
+      acceleration: 14,
+    }),
+    makeTestPlayer('p3', 'Box Midfielder', 'M (C)', {
+      jumpingReach: 16,
+      heading: 15,
+      pace: 15,
+      acceleration: 15,
+    }),
+    makeTestPlayer('p4', 'Quick Fullback', 'D (R)', {
+      jumpingReach: 14,
+      heading: 14,
+      pace: 17,
+      acceleration: 17,
+    }),
+  ];
+
+  const audit = auditImportedFmfRoutine(decoded, thinSquad, 'shared-pool.acspr');
+  assert.equal(audit.totalSlots, 8);
+
+  const assignedNames = audit.rows
+    .map((r) => r.specialistName)
+    .filter((name) => name !== 'Unassigned');
+  assert.equal(assignedNames.length, 4, 'Only 4 unique players exist in the thin squad');
+  assert.equal(new Set(assignedNames).size, 4, 'No player may appear in two slots');
+
+  const unassignedRows = audit.rows.filter((r) => r.specialistName === 'Unassigned');
+  assert.equal(unassignedRows.length, 4);
+  assert.ok(unassignedRows.every((r) => r.status === 'gap'));
+  assert.ok(unassignedRows.every((r) => /already assigned/i.test(r.fitReason)));
+});
+
+test('R498: formatFmfImportError maps raw parser, Zstandard, and metadata errors to plain English', () => {
+  const cases: Array<{ input: unknown; expectedPattern: RegExp }> = [
+    {
+      input: new Error('Invalid FMF v8 archive: magic mismatch'),
+      expectedPattern: /not a recognised FM27 set-piece routine/i,
+    },
+    {
+      input: new Error('Invalid Zstandard frame: magic mismatch'),
+      expectedPattern: /compressed data is damaged/i,
+    },
+    {
+      input: new Error('Unsupported FMF version: 7'),
+      expectedPattern: /unsupported Football Manager format version/i,
+    },
+    {
+      input: new Error('Unsupported set-piece stream revision: 59 (expected 60)'),
+      expectedPattern: /unsupported Football Manager format version/i,
+    },
+    {
+      input: new Error('Unsupported FMF routine handler: UNKNOWN_HANDLER'),
+      expectedPattern: /not a supported set-piece routine or pack/i,
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: missing _data/details.aom metadata'),
+      expectedPattern: /missing required Football Manager set-piece details/i,
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: no set-piece routine payload found'),
+      expectedPattern: /No set-piece routines were found/i,
+    },
+    {
+      input: new Error('Invalid FMF binary stream: truncated string length'),
+      expectedPattern: /incomplete or corrupted/i,
+    },
+    {
+      input: new Error('Invalid FMF v8 archive: file size exceeds 4 MiB limit'),
+      expectedPattern: /too large to import/i,
+    },
+    {
+      input: new Error('Unexpected internal failure xyz'),
+      expectedPattern: /Could not read this set-piece file/i,
+    },
+    {
+      input: null,
+      expectedPattern: /Could not read this set-piece file/i,
+    },
+  ];
+
+  for (const { input, expectedPattern } of cases) {
+    const formatted = formatFmfImportError(input);
+    assert.match(formatted, expectedPattern);
+    assert.doesNotMatch(
+      formatted,
+      /Zstandard|zstd|_data\/details\.aom|rev-60|FMF v8|magic mismatch|UNKNOWN_HANDLER/i,
+    );
+  }
 });
