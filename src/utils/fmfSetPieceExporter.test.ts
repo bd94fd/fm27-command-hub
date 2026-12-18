@@ -1,14 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { zstdCompressSync } from 'node:zlib';
 import {
+  AOM_V4_HEADER,
+  FMF_REV60_STREAM_REVISION,
+  FMF_V8_HEADER,
   FMF_V8_MAGIC,
   FMF_V8_VERSION,
+  SET_PIECE_PACK_HANDLER,
+  SP_CATEGORY_SPECS,
   SP_EXTENSIONS,
   SP_HANDLERS,
   ZSTD_MAGIC,
+  auditImportedFmfRoutine,
+  buildAomDetails,
+  buildRev60RoutineData,
+  decodeRev60RoutineStream,
+  decodeZstdFrame,
   decodeZstdRawFrame,
+  encodeRev60RoutineStream,
   encodeZstdRawFrame,
+  expandRev60Slots,
   getFmfExtensionForCategory,
+  parseAomDetails,
   parseFmfV8Archive,
   serializeSetPiecePackFmf,
   serializeSetPieceRoutineFmf,
@@ -85,77 +99,176 @@ function makeTestPlayer(
   };
 }
 
-test('R371: encodeZstdRawFrame and decodeZstdRawFrame produce valid RFC 8878 Zstandard framing', () => {
-  const sample = new TextEncoder().encode(
-    'FM27 Set Piece Routine Payload · Visible Attributes Only',
-  );
-  const frame = encodeZstdRawFrame(sample);
+function writeUint32LE(target: Uint8Array, offset: number, value: number): void {
+  const v = value >>> 0;
+  target[offset] = v & 0xff;
+  target[offset + 1] = (v >>> 8) & 0xff;
+  target[offset + 2] = (v >>> 16) & 0xff;
+  target[offset + 3] = (v >>> 24) & 0xff;
+}
 
-  assert.deepEqual(Array.from(frame.subarray(0, 4)), Array.from(ZSTD_MAGIC));
-  assert.equal(frame[4], 0xa0); // Single_Segment=1, 4-byte FCS
-  const decoded = decodeZstdRawFrame(frame);
-  assert.deepEqual(decoded, sample);
+function writeUint64LE(target: Uint8Array, offset: number, value: number): void {
+  const lo = value >>> 0;
+  const hi = Math.floor(value / 0x1_0000_0000) >>> 0;
+  writeUint32LE(target, offset, lo);
+  writeUint32LE(target, offset + 4, hi);
+}
+
+function encodeLpString(value: string): Uint8Array {
+  const raw = new TextEncoder().encode(value);
+  const out = new Uint8Array(4 + raw.byteLength);
+  writeUint32LE(out, 0, raw.byteLength);
+  out.set(raw, 4);
+  return out;
+}
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  const total = parts.reduce((acc, p) => acc + p.byteLength, 0);
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const part of parts) {
+    out.set(part, pos);
+    pos += part.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Builds a real Zstandard-compressed FMF v8 archive (like FM27 writes on disk)
+ * using Node's native `zstdCompressSync` for all chunks and TOC.
+ */
+function buildCompressedFmfV8Archive(
+  category: SetPieceCategoryKey,
+  title: string,
+  payloadBytes: Uint8Array,
+  handlerOverride?: string,
+): Uint8Array {
+  const spec = SP_CATEGORY_SPECS[category];
+  const detailsBytes = buildAomDetails(
+    handlerOverride ?? spec.handler,
+    title,
+    'Compressed FM27 test',
+  );
+  const chunk0 = new Uint8Array(zstdCompressSync(payloadBytes));
+  const chunk1 = new Uint8Array(zstdCompressSync(detailsBytes));
+
+  const encodeEntry = (name: string, ext: string, offset: number, stored: number, raw: number) => {
+    const meta = new Uint8Array(40);
+    writeUint64LE(meta, 0, offset);
+    writeUint64LE(meta, 8, stored);
+    writeUint64LE(meta, 16, raw);
+    writeUint64LE(meta, 24, 1_700_000_000);
+    writeUint64LE(meta, 32, 1_700_000_000);
+    return concatBytes([encodeLpString(name), encodeLpString(ext), meta]);
+  };
+
+  const one = new Uint8Array(4);
+  writeUint32LE(one, 0, 1);
+  const zero = new Uint8Array(4);
+
+  const toc = concatBytes([
+    encodeLpString(title),
+    one,
+    encodeEntry(title, spec.extension, 0, chunk0.byteLength, payloadBytes.byteLength),
+    one,
+    encodeLpString('_data'),
+    one,
+    encodeEntry('details', '.aom', chunk0.byteLength, chunk1.byteLength, detailsBytes.byteLength),
+    zero,
+  ]);
+
+  const body = concatBytes([chunk0, chunk1]);
+  const compressedToc = new Uint8Array(zstdCompressSync(toc));
+
+  const dirPointer = new Uint8Array(17);
+  writeUint64LE(dirPointer, 0, 17 + body.byteLength);
+  writeUint64LE(dirPointer, 8, 17);
+  dirPointer[16] = 3;
+
+  return concatBytes([FMF_V8_HEADER, dirPointer, body, FMF_V8_HEADER, compressedToc]);
+}
+
+const SAMPLE_SQUAD: PlayerRecord[] = [
+  makeTestPlayer('cb1', 'Josip Sutalo', 'D (C)', { jumpingReach: 17, heading: 16, marking: 16 }),
+  makeTestPlayer('st1', 'Brian Brobbey', 'ST (C)', {
+    jumpingReach: 15,
+    heading: 15,
+    finishing: 16,
+  }),
+  makeTestPlayer('cm1', 'Branco van den Boomen', 'M (C)', {
+    freeKicks: 17,
+    corners: 16,
+    longShots: 15,
+    penalties: 16,
+    composure: 16,
+  }),
+  makeTestPlayer('am1', 'Steven Berghuis', 'AM (RC)', {
+    freeKicks: 16,
+    crossing: 16,
+    technique: 17,
+    penalties: 15,
+    composure: 15,
+  }),
+  makeTestPlayer('lb1', 'Jorrel Hato', 'D (LC)', {
+    pace: 16,
+    acceleration: 16,
+    longThrows: 15,
+    strength: 14,
+  }),
+  makeTestPlayer('rb1', 'Devyne Rensch', 'D (R)', {
+    pace: 15,
+    acceleration: 15,
+    tackling: 15,
+    longThrows: 13,
+  }),
+];
+
+test('R447: encodeZstdRawFrame and decodeZstdFrame handle raw-block and compressed RFC 8878 Zstandard frames', () => {
+  const sample = new TextEncoder().encode(
+    'FM27 Set Piece Routine Payload · Visible Attributes Only · '.repeat(20),
+  );
+
+  // Raw-block Zstd round-trip
+  const rawFrame = encodeZstdRawFrame(sample);
+  assert.deepEqual(Array.from(rawFrame.subarray(0, 4)), Array.from(ZSTD_MAGIC));
+  assert.equal(rawFrame[4], 0xa0); // Single_Segment=1, 4-byte FCS
+  assert.deepEqual(decodeZstdFrame(rawFrame), sample);
+  assert.deepEqual(decodeZstdRawFrame(rawFrame), sample);
+
+  // Real compressed Zstandard frame (FSE/Huffman compressed blocks)
+  const compressedFrame = new Uint8Array(zstdCompressSync(sample));
+  assert.ok(compressedFrame.byteLength < sample.byteLength, 'Expected actual Zstd compression');
+  assert.deepEqual(decodeZstdFrame(compressedFrame), sample);
 
   // Empty payload round-trips cleanly
   const emptyFrame = encodeZstdRawFrame(new Uint8Array(0));
-  assert.deepEqual(decodeZstdRawFrame(emptyFrame), new Uint8Array(0));
+  assert.deepEqual(decodeZstdFrame(emptyFrame), new Uint8Array(0));
 
-  // Multi-block payload (>128 KiB) round-trips cleanly
+  // Multi-block payload (>64 KiB) round-trips cleanly
   const largePayload = new Uint8Array(140_000);
   for (let i = 0; i < largePayload.length; i += 1) {
     largePayload[i] = i & 0xff;
   }
   const largeFrame = encodeZstdRawFrame(largePayload);
-  assert.deepEqual(decodeZstdRawFrame(largeFrame), largePayload);
-
-  // Invalid frames are rejected
-  assert.throws(() => decodeZstdRawFrame(new Uint8Array(4)), /too short/);
-  const badMagic = new Uint8Array(frame);
-  badMagic[0] = 0x00;
-  assert.throws(() => decodeZstdRawFrame(badMagic), /magic mismatch/);
-  const badFhd = new Uint8Array(frame);
-  badFhd[4] = 0x00;
-  assert.throws(() => decodeZstdRawFrame(badFhd), /Unsupported Zstandard frame header/);
+  assert.deepEqual(decodeZstdFrame(largeFrame), largePayload);
 });
 
-test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 categories with exact extensions and zero raw CA/PA', () => {
-  const squad: PlayerRecord[] = [
-    makeTestPlayer('cb1', 'Josip Sutalo', 'D (C)', { jumpingReach: 17, heading: 16, marking: 16 }),
-    makeTestPlayer('st1', 'Brian Brobbey', 'ST (C)', {
-      jumpingReach: 15,
-      heading: 15,
-      finishing: 16,
-    }),
-    makeTestPlayer('cm1', 'Branco van den Boomen', 'M (C)', {
-      freeKicks: 17,
-      corners: 16,
-      longShots: 15,
-      penalties: 16,
-      composure: 16,
-    }),
-    makeTestPlayer('am1', 'Steven Berghuis', 'AM (RC)', {
-      freeKicks: 16,
-      crossing: 16,
-      technique: 17,
-      penalties: 15,
-      composure: 15,
-    }),
-    makeTestPlayer('lb1', 'Jorrel Hato', 'D (LC)', {
-      pace: 16,
-      acceleration: 16,
-      longThrows: 15,
-      strength: 14,
-    }),
-    makeTestPlayer('rb1', 'Devyne Rensch', 'D (R)', {
-      pace: 15,
-      acceleration: 15,
-      tackling: 15,
-      longThrows: 13,
-    }),
-  ];
-
-  const summary = buildDynamicSetPieceRoutines(squad);
+test('R447: serializeSetPieceRoutineFmf emits spec-compliant FMF v8 binary archives for all 10 categories with exact handlers and zero CA/PA', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
   const coveredCategories = new Set<SetPieceCategoryKey>();
+
+  const expectedHandlers: Record<SetPieceCategoryKey, string> = {
+    defending_corners: 'DEFEND_CORNER_ROUTINE_TYPE_HANDLER',
+    defending_fk_direct: 'DEFEND_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    defending_fk_wide: 'DEFEND_ID_WIDE_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    defending_fk_indirect: 'DEFEND_ID_DEEP_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    defending_throw_ins: 'DEFEND_LONG_THROW_IN_ROUTINE_TYPE_HANDLER',
+    attacking_corners: 'ATTACK_CORNER_ROUTINE_TYPE_HANDLER',
+    attacking_fk_direct: 'ATTACK_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    attacking_fk_wide: 'ATTACK_ID_WIDE_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    attacking_fk_indirect: 'ATTACK_ID_DEEP_FREE_KICK_ROUTINE_TYPE_HANDLER',
+    attacking_throw_ins: 'THROW_IN_ROUTINE_TYPE_HANDLER',
+  };
 
   for (const routine of summary.routines) {
     assert.ok(routine.category, `Expected category on routine ${routine.id}`);
@@ -164,21 +277,45 @@ test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 c
     const file = serializeSetPieceRoutineFmf(routine, 'AFC Ajax');
     assert.equal(file.extension, SP_EXTENSIONS[routine.category]);
     assert.equal(file.extension, getFmfExtensionForCategory(routine.category));
+    assert.equal(file.handler, expectedHandlers[routine.category]);
     assert.equal(file.handler, SP_HANDLERS[routine.category]);
     assert.ok(file.filename.endsWith(file.extension));
     assert.ok(file.filename.startsWith('afc-ajax-'));
 
-    // Verify FMF v8 outer header
+    // Verify 9-byte FMF v8 header (0201666d662e080000) and 17-byte directory pointer
     assert.deepEqual(Array.from(file.bytes.subarray(0, 6)), Array.from(FMF_V8_MAGIC));
+    assert.deepEqual(Array.from(file.bytes.subarray(0, 9)), Array.from(FMF_V8_HEADER));
+    assert.equal(file.bytes[17], 17); // bodyOffset low byte = 17
+    assert.equal(file.bytes[25], 3); // flags = 3
+
+    // Round-trip decode via parseFmfV8Archive
     const parsed = parseFmfV8Archive(file.bytes);
     assert.equal(parsed.version, FMF_V8_VERSION);
-    assert.equal(parsed.handler, SP_HANDLERS[routine.category]);
-    assert.match(parsed.payloadText, /format="fmf_v8"/);
-    assert.match(parsed.payloadText, /AFC Ajax/);
+    assert.equal(parsed.revision, FMF_REV60_STREAM_REVISION);
+    assert.equal(parsed.handler, expectedHandlers[routine.category]);
+    assert.equal(parsed.category, routine.category);
+    assert.equal(parsed.isPack, false);
+    assert.equal(parsed.entryCount, 1);
+    assert.equal(parsed.routine.groups.length, 8);
+    assert.equal(parsed.routine.frequency, 1);
+    assert.ok(parsed.slots.length > 0, `Expected decoded slots for ${routine.category}`);
 
-    // Zero raw CA/PA exposure guarantee
+    const spec = SP_CATEGORY_SPECS[routine.category];
+    if (spec.hasSwing) {
+      assert.ok(parsed.routine.swing === 0 || parsed.routine.swing === 1);
+    } else {
+      assert.equal(parsed.routine.swing, 255);
+    }
+    if (spec.hasStrategy) {
+      assert.notEqual(parsed.routine.strategy, 255);
+    } else {
+      assert.equal(parsed.routine.strategy, 255);
+    }
+
+    // Zero raw CA/PA exposure in binary archive bytes or decoded metadata
+    const rawAscii = new TextDecoder('latin1').decode(file.bytes);
     assert.doesNotMatch(
-      parsed.payloadText,
+      rawAscii,
       /\b(?:current_ability|potential_ability|raw CA|raw PA|CA\/PA)\b/i,
     );
   }
@@ -189,147 +326,341 @@ test('R371: serializeSetPieceRoutineFmf emits valid FMF v8 archives for all 10 c
     'Expected all 10 FM27 set-piece categories to be covered',
   );
 
-  // Combined pack archive verification
+  // Combined FMF v8 pack archive verification
   const pack = serializeSetPiecePackFmf(summary.routines, 'AFC Ajax');
   assert.equal(pack.filename, 'afc-ajax-set-pieces-pack.fmf');
   assert.equal(pack.entries.length, summary.routines.length);
+  assert.deepEqual(Array.from(pack.bytes.subarray(0, 9)), Array.from(FMF_V8_HEADER));
   const parsedPack = parseFmfV8Archive(pack.bytes);
   assert.equal(parsedPack.version, FMF_V8_VERSION);
-  assert.equal(parsedPack.handler, 'sp_pack');
-  assert.match(parsedPack.payloadText, /handler="set_piece_pack"/);
-
-  // Invalid FMF archive rejections
-  assert.throws(() => parseFmfV8Archive(new Uint8Array(10)), /too short/);
-  const badFmf = new Uint8Array(pack.bytes);
-  badFmf[0] = 0xff;
-  assert.throws(() => parseFmfV8Archive(badFmf), /magic mismatch/);
+  assert.equal(parsedPack.handler, SET_PIECE_PACK_HANDLER);
+  assert.equal(parsedPack.isPack, true);
+  assert.equal(parsedPack.entryCount, summary.routines.length);
 
   // Safe no-op in headless Node (no document)
   assert.doesNotThrow(() => triggerFmfDownload(pack.filename, pack.bytes));
 });
 
-function writeUint32LE(target: Uint8Array, offset: number, value: number): void {
-  const v = value >>> 0;
-  target[offset] = v & 0xff;
-  target[offset + 1] = (v >>> 8) & 0xff;
-  target[offset + 2] = (v >>> 16) & 0xff;
-  target[offset + 3] = (v >>> 24) & 0xff;
-}
+test('R447: parseFmfV8Archive decodes real Zstandard-compressed FM27 archives with backups and custom frequency', () => {
+  const routineData = {
+    category: 'attacking_corners' as const,
+    handler: SP_HANDLERS.attacking_corners,
+    kind: 5,
+    name: 'Near Post Overload',
+    swing: 0, // Inswinger
+    strategy: 0, // Near Post
+    groups: [[1, 2], [4], [5], [6, 7], [], [0], [], []],
+    priority: [0, 1, 2, 3, 5],
+    backups: [[2, 1], [5], [0], [0, 0], [], [0], [], []],
+    frequency: 2, // More often
+    opaqueFlags: 1,
+  };
 
-function buildRawFmfV8Archive(inner: Uint8Array, compressedSizeOverride?: number): Uint8Array {
-  const zstdFrame = encodeZstdRawFrame(inner);
-  const archive = new Uint8Array(18 + zstdFrame.byteLength);
-  archive.set(FMF_V8_MAGIC, 0);
-  writeUint32LE(archive, 6, FMF_V8_VERSION);
-  writeUint32LE(archive, 10, inner.byteLength);
-  writeUint32LE(archive, 14, compressedSizeOverride ?? zstdFrame.byteLength);
-  archive.set(zstdFrame, 18);
-  return archive;
-}
+  const rev60Stream = encodeRev60RoutineStream(routineData);
+  const compressedArchive = buildCompressedFmfV8Archive(
+    'attacking_corners',
+    'Near Post Overload',
+    rev60Stream,
+  );
 
-test('R400: serializeSetPiecePackFmf emits well-formed XML with a single top-level prolog and handles empty packs', () => {
-  const squad: PlayerRecord[] = [
-    makeTestPlayer('cb1', 'Josip Sutalo', 'D (C)', { jumpingReach: 17, heading: 16, marking: 16 }),
-    makeTestPlayer('cm1', 'Branco van den Boomen', 'M (C)', { corners: 16, freeKicks: 17 }),
-  ];
-  const routines = buildDynamicSetPieceRoutines(squad).routines;
-  const twoRoutinePack = serializeSetPiecePackFmf(routines.slice(0, 2), 'AFC Ajax');
-  const parsedTwo = parseFmfV8Archive(twoRoutinePack.bytes);
-
-  assert.ok(parsedTwo.payloadText.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'));
-  const declarations = parsedTwo.payloadText.match(/<\?xml\b[^?]*\?>/g) ?? [];
-  assert.equal(declarations.length, 1, 'Multi-routine pack must emit exactly one XML declaration');
-  assert.equal(parsedTwo.payloadText.indexOf('<?xml', 1), -1);
-  assert.match(parsedTwo.payloadText, /<list id="routines">\n<record format="fmf_v8"/);
-
-  // Full 10-routine pack also has exactly one prolog while standalone entries retain theirs
-  const fullPack = serializeSetPiecePackFmf(routines, 'AFC Ajax');
-  const parsedFull = parseFmfV8Archive(fullPack.bytes);
-  assert.equal((parsedFull.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
-  for (const entry of fullPack.entries) {
-    const parsedEntry = parseFmfV8Archive(entry.bytes);
-    assert.ok(parsedEntry.payloadText.startsWith('<?xml version="1.0" encoding="utf-8"?>\n'));
-    assert.equal((parsedEntry.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
-  }
-
-  // Empty routines pack emits a valid empty <list id="routines"> element
-  const emptyPack = serializeSetPiecePackFmf([], 'AFC Ajax');
-  assert.equal(emptyPack.entries.length, 0);
-  const parsedEmpty = parseFmfV8Archive(emptyPack.bytes);
-  assert.equal((parsedEmpty.payloadText.match(/<\?xml\b/g) ?? []).length, 1);
-  assert.match(parsedEmpty.payloadText, /count="0"/);
-  assert.match(parsedEmpty.payloadText, /<list id="routines">\n {2}<\/list>/);
+  const decoded = parseFmfV8Archive(compressedArchive);
+  assert.equal(decoded.version, 8);
+  assert.equal(decoded.revision, 60);
+  assert.equal(decoded.category, 'attacking_corners');
+  assert.equal(decoded.handler, 'ATTACK_CORNER_ROUTINE_TYPE_HANDLER');
+  assert.equal(decoded.title, 'Near Post Overload');
+  assert.equal(decoded.deliveryLabel, 'Inswinger · Aim For Near Post');
+  assert.equal(decoded.takerFootLabel, 'Opposite (Inswing)');
+  assert.equal(decoded.frequency, 2);
+  assert.equal(decoded.frequencyLabel, 'More Often');
+  assert.deepEqual(decoded.routine.groups, routineData.groups);
+  assert.deepEqual(decoded.routine.priority, routineData.priority);
+  assert.deepEqual(decoded.routine.backups, routineData.backups);
+  assert.equal(decoded.routine.opaqueFlags, 1);
+  assert.equal(decoded.slots.length, 7);
+  assert.equal(decoded.slots[0].instruction, 'Attack Near Post');
+  assert.equal(decoded.slots[0].backupTaskId, 2);
 });
 
-test('R400: decodeZstdRawFrame rejects oversized FCS before allocating untrusted buffers', () => {
+test('R447: decodeZstdFrame enforces strict pre-allocation FCS, frame-size, and decompressed-byte caps', () => {
+  // Invalid magic and too-short frames
+  assert.throws(() => decodeZstdFrame(new Uint8Array(4)), /too short/);
+  const badMagic = encodeZstdRawFrame(new TextEncoder().encode('hello'));
+  badMagic[0] = 0x00;
+  assert.throws(() => decodeZstdFrame(badMagic), /magic mismatch/);
+
+  // Oversized declared FCS rejected before allocation
   for (const oversizedFcs of [1, 256 * 1024 * 1024, 4_294_674_813, 0xffff_ffff]) {
     const malformedFrame = new Uint8Array(12);
     malformedFrame.set(ZSTD_MAGIC, 0);
     malformedFrame[4] = 0xa0;
     writeUint32LE(malformedFrame, 5, oversizedFcs);
-    // Minimal last raw block of size 0
     malformedFrame[9] = 0x01;
     malformedFrame[10] = 0x00;
     malformedFrame[11] = 0x00;
 
     assert.throws(
-      () => decodeZstdRawFrame(malformedFrame),
-      /declared content size exceeds frame length/,
+      () => decodeZstdFrame(malformedFrame),
+      /exceeds/,
       `Expected oversized FCS=${oversizedFcs} to throw before allocation`,
     );
   }
 
-  // Off-by-one FCS on a non-empty frame is also rejected
-  const validFrame = encodeZstdRawFrame(new TextEncoder().encode('hello'));
-  const offByOne = new Uint8Array(validFrame);
-  writeUint32LE(offByOne, 5, offByOne.byteLength - 12 + 1);
-  assert.throws(() => decodeZstdRawFrame(offByOne), /declared content size exceeds frame length/);
+  // Custom frame size and decompressed byte caps
+  const sample = new TextEncoder().encode('A'.repeat(2048));
+  const compressed = new Uint8Array(zstdCompressSync(sample));
+  assert.throws(() => decodeZstdFrame(compressed, { maxFrameBytes: 10 }), /exceeds 10 byte limit/);
+  assert.throws(
+    () => decodeZstdFrame(compressed, { maxDecompressedBytes: 512 }),
+    /exceeds 512 byte limit/,
+  );
 });
 
-test('R400: parseFmfV8Archive validates outer compressed frame and inner record slice bounds', () => {
-  // 1. Outer compressedSize exceeds available bytes (18 + compressedSize > bytes.byteLength)
-  const validInner = new Uint8Array([
-    0x02, 0x00, 0x73, 0x70, 0x03, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
-  ]);
-  const truncatedOuter = buildRawFmfV8Archive(
-    validInner,
-    encodeZstdRawFrame(validInner).byteLength + 1,
+test('R447: parseFmfV8Archive, parseAomDetails, and decodeRev60RoutineStream reject malformed/corrupted archives', () => {
+  // 1. Too short / bad magic / bad version
+  assert.throws(() => parseFmfV8Archive(new Uint8Array(20)), /too short/);
+  const routine = buildDynamicSetPieceRoutines(SAMPLE_SQUAD).routines[0];
+  const validBytes = serializeSetPieceRoutineFmf(routine, 'AFC Ajax').bytes;
+
+  const badMagic = new Uint8Array(validBytes);
+  badMagic[0] = 0xff;
+  assert.throws(() => parseFmfV8Archive(badMagic), /magic mismatch/);
+
+  const badVersion = new Uint8Array(validBytes);
+  badVersion[6] = 7;
+  assert.throws(() => parseFmfV8Archive(badVersion), /Unsupported FMF version/);
+
+  // 2. Corrupted trailing header / directory pointer out of bounds
+  const badPointer = new Uint8Array(validBytes);
+  writeUint64LE(badPointer, 9, 999_999);
+  assert.throws(() => parseFmfV8Archive(badPointer), /directory pointer out of bounds/);
+
+  // 3. Unknown routine handler inside _data/details.aom
+  const rev60 = encodeRev60RoutineStream(buildRev60RoutineData(routine, 'attacking_corners'));
+  const unknownHandlerArchive = buildCompressedFmfV8Archive(
+    'attacking_corners',
+    'Unknown',
+    rev60,
+    'UNKNOWN_CUSTOM_HANDLER',
   );
-  assert.throws(() => parseFmfV8Archive(truncatedOuter), /truncated compressed frame/);
+  assert.throws(() => parseFmfV8Archive(unknownHandlerArchive), /Unsupported FMF routine handler/);
 
-  const hugeOuter = buildRawFmfV8Archive(validInner, 0xffff_ffff);
-  assert.throws(() => parseFmfV8Archive(hugeOuter), /truncated compressed frame/);
+  // 4. AOM v4 validation
+  assert.throws(() => parseAomDetails(new Uint8Array(4)), /too short/);
+  const badAom = new Uint8Array(AOM_V4_HEADER.byteLength + 8);
+  badAom.set(AOM_V4_HEADER, 0);
+  badAom[6] = 9; // bad version
+  assert.throws(() => parseAomDetails(badAom), /Unsupported _data\/details\.aom version/);
 
-  // 2. Inner record shorter than minimum 6-byte header (2-byte handlerLen + 4-byte payloadLen)
-  const shortInnerArchive = buildRawFmfV8Archive(new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x00]));
-  assert.throws(() => parseFmfV8Archive(shortInnerArchive), /inner record too short/);
+  // 5. Rev-60 stream validation (bad revision and bad sentinel)
+  const badRev = new Uint8Array(rev60);
+  badRev[6] = 59;
+  assert.throws(
+    () => decodeRev60RoutineStream(badRev, 'attacking_corners'),
+    /Unsupported set-piece stream revision/,
+  );
+  const badSentinel = new Uint8Array(rev60);
+  badSentinel[badSentinel.byteLength - 2] = 0x00;
+  assert.throws(
+    () => decodeRev60RoutineStream(badSentinel, 'attacking_corners'),
+    /sentinel mismatch/,
+  );
+});
 
-  // 3. Handler length overruns inner record before 4-byte payloadLen
-  const badHandlerInner = new Uint8Array([0x10, 0x00, 0x61, 0x62, 0x00, 0x00, 0x00, 0x00]);
-  const badHandlerArchive = buildRawFmfV8Archive(badHandlerInner);
-  assert.throws(() => parseFmfV8Archive(badHandlerArchive), /truncated handler header/);
+test('R447: auditImportedFmfRoutine evaluates side-by-side Match and Gap badges from visible attributes only', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const cornerRoutine = summary.routines.find((r) => r.category === 'attacking_corners');
+  assert.ok(cornerRoutine);
+  const exported = serializeSetPieceRoutineFmf(cornerRoutine, 'AFC Ajax');
+  const decoded = parseFmfV8Archive(exported.bytes);
 
-  // 4. Truncated payload (declared payloadLen=255, only 3 bytes "<r>" present)
-  const truncatedPayloadInner = new Uint8Array([
-    0x02, 0x00, 0x73, 0x70, 0xff, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
+  const strongAudit = auditImportedFmfRoutine(decoded, SAMPLE_SQUAD, exported.filename);
+  assert.equal(strongAudit.filename, exported.filename);
+  assert.equal(strongAudit.totalSlots, decoded.slots.length);
+  assert.ok(strongAudit.matchedCount > 0, 'Expected strong squad to match multiple slots');
+  assert.equal(strongAudit.matchedCount + strongAudit.gapCount, strongAudit.totalSlots);
+
+  // Weak squad produces Gap badges
+  const weakSquad = [
+    makeTestPlayer('w1', 'Youth Player 1', 'D (C)', {
+      jumpingReach: 9,
+      heading: 9,
+      pace: 10,
+      acceleration: 10,
+      corners: 8,
+      crossing: 8,
+      passing: 9,
+      longShots: 8,
+      technique: 9,
+    }),
+  ];
+  const weakAudit = auditImportedFmfRoutine(decoded, weakSquad, exported.filename);
+  assert.equal(weakAudit.matchedCount, 0);
+  assert.equal(weakAudit.gapCount, weakAudit.totalSlots);
+  assert.ok(weakAudit.rows.every((r) => r.status === 'gap'));
+});
+
+test('R447: decodeZstdFrame rejects omitted-FCS RLE bombs, oversized blocks, and concatenated frames before decompression', () => {
+  // Helper to build a 3-byte RFC 8878 block header
+  const makeBlockHeader = (isLast: boolean, blockType: number, blockSize: number): Uint8Array => {
+    const val = ((blockSize << 3) | ((blockType & 3) << 1) | (isLast ? 1 : 0)) >>> 0;
+    return new Uint8Array([val & 0xff, (val >>> 8) & 0xff, (val >>> 16) & 0xff]);
+  };
+
+  // 1. Omitted-FCS RLE bomb (fcsFlag = 0, singleSegment = false -> FHD = 0x00, Window_Descriptor = 0x00)
+  // 4 RLE blocks * 128 KiB = 512 KiB output in only 22 bytes; rejected against 256 KiB cap before zstdDecompress
+  const rleBlocks: Uint8Array[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    rleBlocks.push(makeBlockHeader(i === 3, 1, 128 * 1024));
+    rleBlocks.push(new Uint8Array([0x41]));
+  }
+  const omittedFcsRleBomb = concatBytes([ZSTD_MAGIC, new Uint8Array([0x00, 0x00]), ...rleBlocks]);
+  assert.throws(
+    () => decodeZstdFrame(omittedFcsRleBomb, { maxDecompressedBytes: 256 * 1024 }),
+    /exceeds 262144 byte limit/,
+  );
+
+  // 2. Single block exceeding 128 KiB RFC 8878 block limit
+  const oversizedBlockFrame = concatBytes([
+    ZSTD_MAGIC,
+    new Uint8Array([0x00, 0x00]),
+    makeBlockHeader(true, 1, 128 * 1024 + 1),
+    new Uint8Array([0x41]),
   ]);
-  const truncatedPayloadArchive = buildRawFmfV8Archive(truncatedPayloadInner);
-  assert.throws(() => parseFmfV8Archive(truncatedPayloadArchive), /payload length mismatch/);
+  assert.throws(
+    () => decodeZstdFrame(oversizedBlockFrame),
+    /block size .* exceeds 131072 byte limit/,
+  );
 
-  // 5. Trailing unconsumed bytes (declared payloadLen=2, 3 bytes "<r>" present)
-  const trailingPayloadInner = new Uint8Array([
-    0x02, 0x00, 0x73, 0x70, 0x02, 0x00, 0x00, 0x00, 0x3c, 0x72, 0x3e,
-  ]);
-  const trailingPayloadArchive = buildRawFmfV8Archive(trailingPayloadInner);
-  assert.throws(() => parseFmfV8Archive(trailingPayloadArchive), /payload length mismatch/);
+  // 3. Concatenated multi-frame Zstandard payload rejected
+  const frameA = encodeZstdRawFrame(new TextEncoder().encode('frame-A'));
+  const frameB = encodeZstdRawFrame(new TextEncoder().encode('frame-B'));
+  const concatenatedFrames = concatBytes([frameA, frameB]);
+  assert.throws(() => decodeZstdFrame(concatenatedFrames), /trailing or concatenated frames/);
 
-  // 6. Valid exact-length inner record (including empty payload) parses cleanly
-  const parsedValid = parseFmfV8Archive(buildRawFmfV8Archive(validInner));
-  assert.equal(parsedValid.handler, 'sp');
-  assert.equal(parsedValid.payloadText, '<r>');
+  // 4. Trailing bytes after a valid compressed frame rejected
+  const compressed = new Uint8Array(
+    zstdCompressSync(new TextEncoder().encode('FM27 valid payload'.repeat(10))),
+  );
+  const withTrailing = concatBytes([compressed, new Uint8Array([0x00])]);
+  assert.throws(() => decodeZstdFrame(withTrailing), /trailing or concatenated frames/);
 
-  const emptyPayloadInner = new Uint8Array([0x02, 0x00, 0x73, 0x70, 0x00, 0x00, 0x00, 0x00]);
-  const parsedEmptyPayload = parseFmfV8Archive(buildRawFmfV8Archive(emptyPayloadInner));
-  assert.equal(parsedEmptyPayload.handler, 'sp');
-  assert.equal(parsedEmptyPayload.payloadText, '');
+  // 5. Raw/RLE declared FCS smaller than actual raw block output rejected pre-decompression
+  const underDeclaredFcs = new Uint8Array(frameA);
+  writeUint32LE(underDeclaredFcs, 5, 2); // actual raw block output is 7 bytes
+  assert.throws(() => decodeZstdFrame(underDeclaredFcs), /does not match raw\/RLE block output/);
+});
+
+test('R447: parseFmfV8Archive probes candidate categories for SET_PIECE_PACK_HANDLER packs starting with direct/indirect/wide free kicks', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const categoriesToProbe: SetPieceCategoryKey[] = [
+    'attacking_fk_direct',
+    'attacking_fk_wide',
+    'attacking_fk_indirect',
+    'defending_fk_direct',
+    'defending_fk_wide',
+    'defending_fk_indirect',
+  ];
+
+  for (const cat of categoriesToProbe) {
+    const routine = summary.routines.find((r) => r.category === cat);
+    assert.ok(routine, `Expected routine for ${cat}`);
+
+    // Pack exported with this routine as the first entry
+    const pack = serializeSetPiecePackFmf([routine], 'AFC Ajax');
+    const decodedPack = parseFmfV8Archive(pack.bytes);
+    assert.equal(decodedPack.isPack, true);
+    assert.equal(decodedPack.handler, SET_PIECE_PACK_HANDLER);
+    assert.equal(decodedPack.category, cat);
+    assert.ok(decodedPack.slots.length > 0);
+
+    // Pack with an unhinted entry filename ("routine-1") so extension probing alone must succeed
+    const rev60Data = buildRev60RoutineData(routine, cat);
+    const rev60 = encodeRev60RoutineStream(rev60Data);
+    const unhintedPack = buildCompressedFmfV8Archive(
+      cat,
+      'routine-1',
+      rev60,
+      SET_PIECE_PACK_HANDLER,
+    );
+    const decodedUnhinted = parseFmfV8Archive(unhintedPack);
+    assert.equal(decodedUnhinted.isPack, true);
+    assert.equal(decodedUnhinted.extension, SP_CATEGORY_SPECS[cat].extension);
+    assert.equal(decodedUnhinted.routine.name, rev60Data.name);
+    assert.ok(decodedUnhinted.slots.length > 0);
+  }
+});
+
+test('R447: inferTaskId prioritizes zonal, long throw, marking, wall, disrupt, and keeper instructions over generic post keywords', () => {
+  const routine = {
+    id: 'task-id-priority-check',
+    category: 'defending_corners' as const,
+    name: 'Task ID Priority Check',
+    delivery: 'Zonal Mix',
+    leftTaker: 'P3',
+    rightTaker: 'P3',
+    auditNote: 'Task ID priority verification',
+    assignments: [
+      { code: 'A1', role: 'Aerial Target', player: 'P1', instruction: 'Zonal Mark Near Post' },
+      { code: 'A2', role: 'Aerial Target', player: 'P2', instruction: 'Zonal Mark Far Post' },
+      {
+        code: 'T1',
+        role: 'Throw Taker',
+        player: 'P3',
+        instruction: 'Launch Long Throw (Near Post)',
+      },
+      {
+        code: 'M1',
+        role: 'Marker',
+        player: 'P4',
+        instruction: 'Man Mark Near Post Runner',
+      },
+      { code: 'W1', role: 'Wall', player: 'P5', instruction: 'Form Wall Near Post' },
+      {
+        code: 'B1',
+        role: 'Box Threat',
+        player: 'P6',
+        instruction: 'Disrupt Sightline Near Post',
+      },
+      { code: 'B2', role: 'Box Threat', player: 'P7', instruction: 'Mark Keeper Near Post' },
+      { code: 'A3', role: 'Aerial Target', player: 'P8', instruction: 'Attack Near Post' },
+      { code: 'A4', role: 'Aerial Target', player: 'P9', instruction: 'Attack Far Post' },
+    ],
+  };
+
+  const rev60 = buildRev60RoutineData(routine, 'defending_corners');
+  // Group 0 (Aerial): Zonal Near (8), Zonal Far (8), Attack Near (1), Attack Far (2)
+  assert.deepEqual(rev60.groups[0], [8, 8, 1, 2]);
+  // Group 5 (Taker): Launch Long Throw (Near Post) -> 14
+  assert.deepEqual(rev60.groups[5], [14]);
+  // Group 4 (Marker): Man Mark Near Post Runner -> 9
+  assert.deepEqual(rev60.groups[4], [9]);
+  // Group 6 (Wall): Form Wall Near Post -> 10
+  assert.deepEqual(rev60.groups[6], [10]);
+  // Group 1 (Box Threat): Disrupt Sightline Near Post (13), Mark Keeper Near Post (3)
+  assert.deepEqual(rev60.groups[1], [13, 3]);
+});
+
+test('R447: expandRev60Slots deduplicates priority group IDs and filters out-of-range group IDs', () => {
+  const slots = expandRev60Slots({
+    category: 'attacking_corners',
+    handler: SP_HANDLERS.attacking_corners,
+    kind: 5,
+    name: 'Duplicate Priority Test',
+    swing: 0,
+    strategy: 0,
+    groups: [[1, 2], [4], [], [6], [], [0], [], []],
+    priority: [0, 0, 1, -1, 99, 1, 3, 0],
+    backups: [[0, 0], [0], [], [0], [], [0], [], []],
+    frequency: 1,
+    opaqueFlags: 0,
+  });
+
+  // Total tasks across groups: 2 + 1 + 1 + 1 = 5 (no duplicates from repeated priority IDs)
+  assert.equal(slots.length, 5);
+  assert.deepEqual(
+    slots.map((s) => s.slotCode),
+    ['A1', 'A2', 'B1', 'D1', 'T1'],
+  );
+  assert.equal(new Set(slots.map((s) => s.slotCode)).size, slots.length);
 });

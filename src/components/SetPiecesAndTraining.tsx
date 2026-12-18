@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Crosshair, Download, Shield } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Crosshair, Download, Shield, Upload } from 'lucide-react';
 import { EmptyStatePanel } from './EmptyStatePanel';
 import { DataTable } from './DataTable';
 import { MobileViewLensPicker, type MobileViewLensOption } from './mobile/MobileViewLensPicker';
+import {
+  SetPieceImportAuditDrawer,
+  type ImportedRoutineErrorState,
+} from './SetPieceImportAuditDrawer';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
 import { EMPTY_STATES } from '../utils/emptyStateCopy';
@@ -15,9 +19,13 @@ import {
   formatDecodedSetPiecesSummary,
 } from '../utils/trainingPlanner';
 import {
+  MAX_FMF_ARCHIVE_BYTES,
+  auditImportedFmfRoutine,
+  parseFmfV8Archive,
   serializeSetPiecePackFmf,
   serializeSetPieceRoutineFmf,
   triggerFmfDownload,
+  type ImportedRoutineAuditResult,
 } from '../utils/fmfSetPieceExporter';
 import { feedback } from '../utils/feedbackBus';
 import type { DecodedMentoringGroup } from '../utils/mentoringOptimizer';
@@ -96,6 +104,10 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
   const [activeCategory, setActiveCategory] = useState<SetPieceHubGroup>('corners');
   const [activePhase, setActivePhase] = useState<SetPiecePhase>('attacking');
   const [selectedRoutineByKey, setSelectedRoutineByKey] = useState<Record<string, string>>({});
+  const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
+  const [importedAudit, setImportedAudit] = useState<ImportedRoutineAuditResult | null>(null);
+  const [importError, setImportError] = useState<ImportedRoutineErrorState | null>(null);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   if (players.length === 0) {
     return (
@@ -306,6 +318,46 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
     );
   };
 
+  const handleRequestRoutineImport = () => {
+    importFileInputRef.current?.click();
+  };
+
+  const handleImportRoutineFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (file.size > MAX_FMF_ARCHIVE_BYTES) {
+      setImportedAudit(null);
+      setImportError({
+        filename: file.name,
+        message: `File exceeds the ${Math.round(MAX_FMF_ARCHIVE_BYTES / (1024 * 1024))} MiB FMF routine archive safety limit.`,
+      });
+      setAuditDrawerOpen(true);
+      return;
+    }
+
+    try {
+      const buffer = await file.arrayBuffer();
+      const decoded = parseFmfV8Archive(new Uint8Array(buffer));
+      const auditResult = auditImportedFmfRoutine(decoded, players, file.name);
+      setImportError(null);
+      setImportedAudit(auditResult);
+      setAuditDrawerOpen(true);
+      feedback.success(
+        `Audited ${file.name} (${auditResult.matchedCount}/${auditResult.totalSlots} slots matched)`,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to parse FMF v8 archive.';
+      setImportedAudit(null);
+      setImportError({
+        filename: file.name,
+        message,
+      });
+      setAuditDrawerOpen(true);
+    }
+  };
+
   return (
     <div className="space-y-4 sm:space-y-6">
       {/* 1. Category Control Bar */}
@@ -376,6 +428,27 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               })}
             </div>
           )}
+
+          <input
+            ref={importFileInputRef}
+            type="file"
+            accept=".acspr,.dcspr,.afkspr,.dfkspr,.tispr,.fmf"
+            onChange={handleImportRoutineFile}
+            aria-label="Import FM27 set-piece routine file"
+            className="sr-only"
+          />
+
+          <button
+            type="button"
+            onClick={handleRequestRoutineImport}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-2 px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Upload
+              className="h-4 w-4 text-slate-600 dark:text-slate-300 shrink-0"
+              aria-hidden="true"
+            />
+            <span>Import Routine (.fmf)</span>
+          </button>
 
           <button
             type="button"
@@ -767,6 +840,14 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
           )
         )}
       </div>
+      <SetPieceImportAuditDrawer
+        open={auditDrawerOpen}
+        audit={importedAudit}
+        error={importError}
+        clubName={displayClub}
+        onClose={() => setAuditDrawerOpen(false)}
+        onImportAnother={handleRequestRoutineImport}
+      />
     </div>
   );
 };
