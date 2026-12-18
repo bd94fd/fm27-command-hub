@@ -37,15 +37,27 @@ export function persistedStateTimestamp(state: FmHubPersistedState | null | unde
 }
 
 /**
- * An IndexedDB snapshot may replace the localStorage session when it is strictly
- * newer and non-empty, OR when localStorage had to be quota-compacted and the
- * full-fidelity IndexedDB snapshot is at least as recent.
+ * An IndexedDB snapshot may replace the localStorage session when:
+ * - localStorage holds a compacted shell lacking `hydratedFmSave` while IndexedDB
+ *   carries a full snapshot with `hydratedFmSave` (recovering stranded shells even
+ *   if `localRev > idbRev`),
+ * - IndexedDB is strictly newer and non-empty, OR
+ * - localStorage had to be quota-compacted and the full-fidelity IndexedDB snapshot
+ *   is at least as recent.
  */
 export function isIndexedDbSnapshotNewer(
   idbState: FmHubPersistedState | null | undefined,
   localState: FmHubPersistedState | null | undefined,
 ): boolean {
   if (!hasPersistedContent(idbState)) return false;
+  if (
+    Boolean(localState?.localStorageCompacted) &&
+    !localState?.hydratedFmSave &&
+    !idbState.localStorageCompacted &&
+    Boolean(idbState.hydratedFmSave)
+  ) {
+    return true;
+  }
   const idbRev =
     typeof idbState.syncRevision === 'number' && Number.isInteger(idbState.syncRevision)
       ? idbState.syncRevision
