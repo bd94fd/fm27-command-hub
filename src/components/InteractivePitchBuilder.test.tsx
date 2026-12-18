@@ -476,4 +476,69 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.notEqual(pointsByStage.get('Midfield'), pointsByStage.get('Final Third'));
     assert.notEqual(pointsByStage.get('Build-Up'), pointsByStage.get('Final Third'));
   });
+
+  test('R464: Opposition popover moves focus inside on open, keeps stable toggle accessible name, restores focus on Escape, and preserves desktop outside-click dismissal', async () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    const trigger = screen.getByRole('button', { name: /Opposition/i }) as HTMLButtonElement;
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(
+      trigger.getAttribute('aria-controls'),
+      null,
+      'Collapsed Opposition trigger must not expose a dangling aria-controls',
+    );
+
+    // Open popover -> focus moves inside panel and aria-controls resolves to mounted panel ID
+    fireEvent.click(trigger);
+    const panel = await waitFor(() => {
+      const region = screen.getByRole('region', {
+        name: 'Opposition overlay controls',
+      }) as HTMLDivElement;
+      assert.ok(region);
+      return region;
+    });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(trigger.getAttribute('aria-controls'), panel.id);
+    assert.equal(panel.getAttribute('tabindex'), '-1');
+    assert.ok(
+      panel.contains(harness.document.activeElement),
+      'Opening Opposition popover must move focus inside the popover panel',
+    );
+
+    // Opponent shape overlay ToggleButton keeps a stable accessible name across pressed states
+    const overlayToggle = screen.getByRole('button', {
+      name: 'Opponent shape overlay',
+    }) as HTMLButtonElement;
+    assert.equal(overlayToggle.getAttribute('aria-pressed'), 'false');
+    fireEvent.click(overlayToggle);
+    assert.equal(overlayToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(overlayToggle.getAttribute('aria-label'), 'Opponent shape overlay');
+
+    // Pressing Escape closes the popover and restores focus to the Opposition trigger button
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('region', { name: 'Opposition overlay controls' }), null);
+    });
+    assert.ok(
+      harness.document.activeElement === trigger,
+      'Pressing Escape in Opposition popover must restore focus to Opposition trigger button',
+    );
+    assert.equal(trigger.getAttribute('aria-controls'), null);
+
+    // Re-open and click outside on desktop -> closes without snapping focus back to trigger
+    fireEvent.click(trigger);
+    await waitFor(() => {
+      assert.ok(screen.getByRole('region', { name: 'Opposition overlay controls' }));
+    });
+    const outsideButton = screen.getByRole('radio', { name: 'Rest Def' }) as HTMLButtonElement;
+    outsideButton.focus();
+    fireEvent.mouseDown(outsideButton);
+    await waitFor(() => {
+      assert.equal(screen.queryByRole('region', { name: 'Opposition overlay controls' }), null);
+    });
+    assert.ok(
+      harness.document.activeElement !== trigger,
+      'Desktop outside click must close Opposition popover without snapping focus back to trigger',
+    );
+  });
 });

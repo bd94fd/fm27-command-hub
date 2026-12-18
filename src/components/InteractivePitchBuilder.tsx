@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { usePopoverDialog } from '../hooks/usePopoverDialog';
 import { DisclosureButton } from './DisclosureButton';
 import { MobileViewLensPicker } from './mobile/MobileViewLensPicker';
 import { ToggleButton } from './ToggleButton';
@@ -502,7 +503,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const [opponentFormation, setOpponentFormation] = useState<OpponentFormationKey>('4-4-2');
   const [opponentBlockHeight, setOpponentBlockHeight] = useState<OpponentBlockHeight>('mid-block');
   const [showOpponentPopover, setShowOpponentPopover] = useState(false);
-  const opponentPopoverRef = useRef<HTMLDivElement | null>(null);
+  const opponentTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const opponentPanelRef = useRef<HTMLDivElement | null>(null);
   const [showSetup, setShowSetup] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
@@ -513,28 +515,14 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
   const laneDetailPanelId = `${disclosureIdPrefix}-lane-detail`;
   const [selectedLaneName, setSelectedLaneName] = useState<string | null>(null);
-  useEffect(() => {
-    if (!showOpponentPopover) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShowOpponentPopover(false);
-      }
-    };
-    const onPointerDown = (event: MouseEvent) => {
-      if (
-        opponentPopoverRef.current &&
-        !opponentPopoverRef.current.contains(event.target as Node)
-      ) {
-        setShowOpponentPopover(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('mousedown', onPointerDown);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('mousedown', onPointerDown);
-    };
-  }, [showOpponentPopover]);
+  usePopoverDialog({
+    isOpen: showOpponentPopover,
+    isNarrow: false,
+    autoFocus: true,
+    onClose: () => setShowOpponentPopover(false),
+    triggerRef: opponentTriggerRef,
+    panelRef: opponentPanelRef,
+  });
   useEffect(() => {
     if (!showSetup) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1456,12 +1444,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </div>
 
           {/* Opposition Overlay Toggle & Popover */}
-          <div ref={opponentPopoverRef} className="relative shrink-0">
-            <button
-              type="button"
+          <div className="relative shrink-0">
+            <DisclosureButton
+              ref={opponentTriggerRef}
               onClick={() => setShowOpponentPopover((v) => !v)}
-              aria-expanded={showOpponentPopover}
-              aria-controls={opponentPopoverId}
+              expanded={showOpponentPopover}
+              controlsId={showOpponentPopover ? opponentPopoverId : undefined}
               className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                 showOpponentOverlay
                   ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1480,14 +1468,16 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
               ) : (
                 <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
               )}
-            </button>
+            </DisclosureButton>
 
             {showOpponentPopover && (
               <div
+                ref={opponentPanelRef}
                 id={opponentPopoverId}
+                tabIndex={-1}
                 role="region"
                 aria-label="Opposition overlay controls"
-                className="absolute right-0 top-full mt-1 w-64 rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100"
+                className="absolute right-0 top-full mt-1 w-64 rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100 focus:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="type-meta font-mono uppercase tracking-wider text-slate-300">
@@ -1495,6 +1485,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </span>
                   <ToggleButton
                     pressed={showOpponentOverlay}
+                    aria-label="Opponent shape overlay"
                     onClick={() => setShowOpponentOverlay((prev) => !prev)}
                     className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
                       showOpponentOverlay

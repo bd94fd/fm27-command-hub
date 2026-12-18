@@ -211,7 +211,6 @@ export const AgentQuoteEditorModal: React.FC<AgentQuoteEditorModalProps> = ({
             {interest !== 'not_interested' && (
               <button
                 type="button"
-                aria-pressed={showDismissPicker}
                 onClick={() => {
                   if (showDismissPicker) {
                     setDismissPickerOpen(false);

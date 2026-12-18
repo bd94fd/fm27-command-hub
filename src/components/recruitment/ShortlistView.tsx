@@ -36,6 +36,7 @@ import {
   sortShortlistItems,
 } from '../../utils/listSortHelpers';
 import { CompactListToolbar } from '../CompactListToolbar';
+import { DisclosureButton } from '../DisclosureButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
 import { getShortlistTierTone } from '../../design/statusTokens';
@@ -1259,11 +1260,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           </option>
         ))}
       </select>
-      <button
-        type="button"
+      <DisclosureButton
+        expanded={filtersOpen}
+        controlsId={filtersOpen ? 'shortlist-filter-drawer' : undefined}
         onClick={() => setFiltersOpen((open) => !open)}
-        aria-expanded={filtersOpen}
-        aria-controls="shortlist-filter-drawer"
         className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
@@ -1275,7 +1275,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           Filters
           {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
         </span>
-      </button>
+      </DisclosureButton>
       {(hiddenCount > 0 || showUnavailableTargets) && (
         <button
           type="button"
@@ -2397,7 +2397,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           )}
 
           {nearMisses.length > 0 && (
-            <div
+            <section
               className="rounded-xl border border-amber-500/35 bg-amber-950/15 p-4 space-y-3"
               aria-label="Closest shortlist near misses"
             >
@@ -2473,7 +2473,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </section>
           )}
 
           {filteredItems.length > visibleItems.length &&

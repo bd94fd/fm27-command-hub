@@ -591,7 +591,6 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
           {players.length > 0 && (
             <button
               type="button"
-              aria-pressed={isEditing}
               onClick={() => {
                 setIsEditing((prev) => !prev);
                 setExpandedOnMobile(true);

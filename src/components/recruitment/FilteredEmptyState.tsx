@@ -60,6 +60,7 @@ export const FilteredEmptyState: React.FC<FilteredEmptyStateProps> = ({
     )}
     {activeFilters.length > 0 && (
       <div
+        role="group"
         className="flex flex-wrap items-center justify-center gap-1.5 mt-3"
         aria-label="Active filters"
       >
