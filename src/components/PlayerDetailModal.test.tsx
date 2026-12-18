@@ -347,4 +347,68 @@ describe('PlayerDetailModal interactive component tests', () => {
       'Ball-Playing Goalkeeper must not inherit base Goalkeeper Throwing highlight',
     );
   });
+
+  test('R419: renders clean AMR position badge, single-column RoleFitExplainability with title tooltips, and compact desktop switcher', () => {
+    const squad = makeComponentSquad();
+    const saka = makeComponentPlayer({
+      id: 'am-r-saka',
+      number: 1,
+      name: 'Bukayo Saka',
+      position: 'AM (R)',
+      positionRatings: { AMR: 20, AML: 15 },
+    });
+    const allPlayers = [saka, ...squad];
+    let selectedId = saka.id;
+
+    renderWithProviders(
+      <PlayerDetailModal
+        player={saka}
+        squadPlayers={allPlayers}
+        shortlists={[]}
+        isManagedClubPlayer
+        onSelectPlayer={(next) => {
+          selectedId = next.id;
+        }}
+        onClose={() => {}}
+        onAddRecruitment={() => {}}
+        onAddToShortlist={() => {}}
+      />,
+    );
+
+    // Avatar badge displays clean "AMR" instead of truncated "AM ("
+    const avatarBadge = screen.getByTitle('Primary Position: AMR');
+    assert.equal(avatarBadge.textContent?.trim(), 'AMR');
+    assert.ok(!avatarBadge.textContent?.includes('('));
+
+    // RoleFitExplainability renders single-column grid-cols-1 with native title tooltips on every attribute label
+    const whyHeadings = screen.getAllByText('Why this score');
+    assert.ok(whyHeadings.length >= 1);
+    for (const heading of whyHeadings) {
+      const card = heading.parentElement;
+      assert.ok(card);
+      const grid = card.querySelector('.grid');
+      assert.ok(grid);
+      assert.ok(grid.className.includes('grid-cols-1'));
+      assert.ok(
+        !grid.className.includes('sm:grid-cols-2'),
+        'RoleFitExplainability must not use a 2-column sub-grid on desktop',
+      );
+      const labelSpans = grid.querySelectorAll('span.truncate');
+      assert.ok(labelSpans.length > 0);
+      for (const span of labelSpans) {
+        const title = span.getAttribute('title');
+        assert.ok(
+          title && title.trim().length > 0,
+          `Expected non-empty title tooltip on attribute label "${span.textContent}"`,
+        );
+        assert.equal(title, span.textContent?.trim());
+      }
+    }
+
+    // Compact desktop switcher shows 1/N and switches to next player
+    const nextButtons = screen.getAllByRole('button', { name: 'Next player' });
+    assert.ok(nextButtons.length >= 2, 'Expected both mobile and compact desktop Next buttons');
+    fireEvent.click(nextButtons[nextButtons.length - 1]);
+    assert.equal(selectedId, allPlayers[1].id);
+  });
 });

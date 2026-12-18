@@ -25,6 +25,7 @@ export interface StatusPillOverflowProps {
   maxVisible: number;
   mobileMaxVisible?: number;
   mobileTwoRow?: boolean;
+  desktopSingleRow?: boolean;
   popoverAriaLabel?: string;
   size?: 'xs' | 'sm';
   className?: string;
@@ -39,6 +40,7 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
   maxVisible,
   mobileMaxVisible,
   mobileTwoRow = false,
+  desktopSingleRow = false,
   popoverAriaLabel = 'Additional player status',
   size = 'xs',
   className = '',
@@ -207,10 +209,11 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
     ) : null;
 
   if (mobileTwoRow) {
+    const desktopRowClass = desktopSingleRow
+      ? 'sm:inline-flex sm:flex-row sm:flex-nowrap sm:items-center sm:overflow-x-auto no-scrollbar sm:max-w-full'
+      : 'sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center';
     return (
-      <div
-        className={`flex flex-col gap-1.5 sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center min-w-0 ${className}`.trim()}
-      >
+      <div className={`flex flex-col gap-1.5 ${desktopRowClass} min-w-0 ${className}`.trim()}>
         <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden min-w-0 sm:contents">
           {leadingSlot}
           {visiblePills}

@@ -73,6 +73,8 @@ export interface MobileSheetFrameProps {
   header?: React.ReactNode;
   /** Optional action controls placed next to the sticky 44px close button. */
   headerActions?: React.ReactNode;
+  /** Optional full-width second row rendered inside the sticky header beneath the main header row. */
+  headerBottom?: React.ReactNode;
   /** Fully custom sticky header (must render its own 44px close control, e.g. CommandPalette). */
   customHeader?: React.ReactNode;
   /** Optional sticky sub-header pinned directly beneath the main header (e.g. tab strip). */
@@ -100,6 +102,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
   zIndexClass = 'z-50',
   header,
   headerActions,
+  headerBottom,
   customHeader,
   subHeader,
   footer,
@@ -179,19 +182,22 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
             {customHeader}
           </div>
         ) : (
-          <div className="shrink-0 flex items-start justify-between gap-2 sm:gap-3 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-3 short-viewport:py-1.5 backdrop-blur">
-            <div className="min-w-0 flex-1">{header}</div>
-            <div className="flex items-center gap-2 shrink-0">
-              {headerActions}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label={closeAriaLabel}
-                className={closeButtonClass}
-              >
-                <X className="h-5 w-5" />
-              </button>
+          <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-2 short-viewport:py-1.5 backdrop-blur space-y-2 short-viewport:space-y-1">
+            <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3">
+              <div className="min-w-0 flex-1">{header}</div>
+              <div className="flex items-center gap-2 shrink-0">
+                {headerActions}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label={closeAriaLabel}
+                  className={closeButtonClass}
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
             </div>
+            {headerBottom ? <div className="min-w-0">{headerBottom}</div> : null}
           </div>
         )}
 

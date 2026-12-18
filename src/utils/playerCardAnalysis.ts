@@ -227,8 +227,29 @@ export function getRealShirtNumber(player: PlayerRecord): number | null {
 export function getPrimaryPositionCode(position: string): string {
   const clean = (position || '').trim();
   if (!clean) return 'PL';
-  const first = clean.split(/[,/]/)[0].trim();
-  return first.slice(0, 4).toUpperCase();
+  const firstClause = clean.split(',')[0].trim();
+  if (!firstClause) return 'PL';
+
+  const parenMatch = /^([A-Za-z]+(?:\s*\/\s*[A-Za-z]+)*)\s*\(([^)]*)\)/.exec(firstClause);
+  if (parenMatch) {
+    const base = parenMatch[1].split('/')[0].trim().toUpperCase();
+    const sides = parenMatch[2].replace(/[^A-Za-z]/g, '').toUpperCase();
+    if (base === 'ST' || base === 'GK' || base === 'DM') {
+      return base;
+    }
+    if (sides.length === 1 && (sides === 'L' || sides === 'R' || sides === 'C')) {
+      return `${base}${sides}`;
+    }
+    return base.slice(0, 4) || 'PL';
+  }
+
+  const firstToken = firstClause
+    .split(/[/\s(]+/)[0]
+    .replace(/[^A-Za-z]/g, '')
+    .toUpperCase();
+  if (!firstToken) return 'PL';
+  if (firstToken === 'STC') return 'ST';
+  return firstToken.slice(0, 4);
 }
 
 export function getPositionRelevantAttrKeys(
