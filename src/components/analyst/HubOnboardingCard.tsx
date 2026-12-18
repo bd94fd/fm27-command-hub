@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, ChevronDown, Download, Lock, Sparkles, Upload, Zap } from 'lucide-react';
 import {
   DECODE_HELP,
@@ -17,7 +17,11 @@ import {
   STARTER_CSV_TEMPLATE_HREF,
 } from '../../utils/onboardingCopy';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
-import { captureEvent } from '../../utils/telemetry';
+import {
+  trackOnboardingViewed,
+  type OnboardingSurface,
+  type ViewportClass,
+} from '../../utils/activationFunnel';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading, type SectionHeadingLevel } from '../ui/SectionHeading';
 import { StatusBadge } from '../ui/StatusBadge';
@@ -49,6 +53,9 @@ export interface HubOnboardingCardProps {
   isLoadingSampleClub?: boolean;
   headingLevel?: SectionHeadingLevel;
   importError?: HubOnboardingImportError | null;
+  isVisible?: boolean;
+  onboardingSurface?: OnboardingSurface;
+  viewportClass?: ViewportClass;
 }
 
 export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
@@ -67,20 +74,24 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   isLoadingSampleClub = false,
   headingLevel = 1,
   importError = null,
+  isVisible = true,
+  onboardingSurface = 'hub_onboarding_card',
+  viewportClass = 'desktop',
 }) => {
   const needsOfflineWarning = decodeTarget === 'server' && !isDeviceOnline;
   const needsServerUnavailableWarning =
     decodeTarget === 'server' && isDeviceOnline && serverDecodeAvailable === false;
   const needsServerWarning = needsOfflineWarning || needsServerUnavailableWarning;
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsServerWarning);
-  const hasTrackedOnboardingViewRef = useRef(false);
 
   useEffect(() => {
-    if (hasTrackedOnboardingViewRef.current) return;
-    hasTrackedOnboardingViewRef.current = true;
-    const safeDecodeTarget = decodeTarget === 'server' ? 'server' : 'local';
-    captureEvent('onboarding_viewed', { decode_target: safeDecodeTarget });
-  }, [decodeTarget]);
+    if (!isVisible || mobileHubView !== 'chat') return;
+    trackOnboardingViewed({
+      surface: onboardingSurface,
+      viewportClass,
+      decodeTarget,
+    });
+  }, [decodeTarget, isVisible, mobileHubView, onboardingSurface, viewportClass]);
 
   useEffect(() => {
     if (needsServerWarning) {

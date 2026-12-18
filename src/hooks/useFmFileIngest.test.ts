@@ -1271,7 +1271,7 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
     });
     await ingest([brokenRtf]);
 
-    // 6. Unsupported file -> import_started with file_kind: 'unsupported'
+    // 6. Unsupported file -> emits ZERO import_started events (R438)
     await ingest([makeFile('private_notes.pdf', 'application/pdf')]);
 
     // Verify all 5 formats emitted squad_view_imported
@@ -1300,17 +1300,75 @@ test('R297: structured Squad View imports (.csv, .html, .htm, .rtf, .txt) emit i
       ],
     );
 
-    // Verify import_started events
+    // Verify import_started events (8 squad_view files; unsupported file excluded)
     const startedEvents = posthogEvents.filter((e) => e.event === 'import_started');
-    assert.equal(startedEvents.length, 9);
+    assert.equal(startedEvents.length, 8);
     assert.deepEqual(startedEvents[0].properties, {
       entry_point: 'file_ingest',
       file_kind: 'squad_view',
+      is_retry: false,
     });
-    assert.deepEqual(startedEvents[8].properties, {
-      entry_point: 'file_ingest',
-      file_kind: 'unsupported',
+    assert.equal(
+      startedEvents.some((e) => e.properties?.file_kind === 'unsupported'),
+      false,
+    );
+
+    // R438: image and unsupported files emit zero import_started events
+    const countBeforeNonImport = posthogEvents.length;
+    const imageFile = makeFile('tactic_shot.png', 'image/png');
+    const ingestWithImageStub = useFmFileIngest(
+      makeOptions(captured, {
+        deps: {
+          imageCompression: {
+            compressImageFile: async () => ({
+              base64: 'ZmFrZQ==',
+              mimeType: 'image/png',
+              name: 'tactic_shot.png',
+            }),
+          },
+        },
+      }),
+    );
+    await ingestWithImageStub([imageFile, makeFile('readme.pdf', 'application/pdf')], {
+      entryPoint: 'paste',
     });
+    assert.equal(
+      posthogEvents.slice(countBeforeNonImport).filter((e) => e.event === 'import_started').length,
+      0,
+    );
+
+    // R438: offline server-route guard emits import_started (with entry_point/is_retry) AND fm_save_import_failed
+    const countBeforeOffline = posthogEvents.length;
+    const offlineIngest = useFmFileIngest(
+      makeOptions(captured, { decodeTarget: 'server', isDeviceOnline: false }),
+    );
+    await offlineIngest([makeFile('career.fm', 'application/octet-stream')], {
+      entryPoint: 'quick_sync',
+      isRetry: false,
+    });
+    await offlineIngest([makeFile('career.fm', 'application/octet-stream')], {
+      entryPoint: 'onboarding',
+      isRetry: true,
+    });
+    const offlineEvents = posthogEvents.slice(countBeforeOffline);
+    assert.deepEqual(offlineEvents, [
+      {
+        event: 'import_started',
+        properties: { entry_point: 'quick_sync', file_kind: 'fm_save', is_retry: false },
+      },
+      {
+        event: 'fm_save_import_failed',
+        properties: { transport: 'server', reason: 'offline_server_route' },
+      },
+      {
+        event: 'import_started',
+        properties: { entry_point: 'onboarding', file_kind: 'fm_save', is_retry: true },
+      },
+      {
+        event: 'fm_save_import_failed',
+        properties: { transport: 'server', reason: 'offline_server_route' },
+      },
+    ]);
 
     // Verify squad_view_import usage signals were queued for all 5 successful imports
     const usageSignals = takeQueuedUsageSignals();

@@ -1,5 +1,5 @@
 import { emitStorageQuotaWarning, feedback } from '../utils/feedbackBus';
-import { captureEvent } from '../utils/telemetry';
+import { trackOnboardingViewed, type ImportEntryPoint } from '../utils/activationFunnel';
 import { useAnalystDispatch } from '../hooks/useAnalystDispatch';
 import {
   NON_FALLBACK_FM_ERROR_CODES,
@@ -300,6 +300,7 @@ interface AutoSyncWorkspaceProps {
   pendingPrompt?: string | null;
   onClearPendingPrompt?: () => void;
   externalFmFile?: File | null;
+  externalFmFileEntryPoint?: ImportEntryPoint;
   onClearExternalFmFile?: () => void;
   onBusyStateChange?: (busy: boolean) => void;
   developerDiagnosticsEnabled?: boolean;
@@ -390,6 +391,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   pendingPrompt = null,
   onClearPendingPrompt,
   externalFmFile = null,
+  externalFmFileEntryPoint = 'quick_sync',
   onClearExternalFmFile,
   onBusyStateChange,
   developerDiagnosticsEnabled = false,
@@ -948,33 +950,54 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     uploadControlRef,
   });
 
-  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pendingImportRef = useRef<{ entryPoint: ImportEntryPoint; isRetry: boolean } | null>(null);
+  const lastImportEntryPointRef = useRef<ImportEntryPoint>('file_ingest');
+
+  const retryImport = (
+    file: File,
+    extra: { forceLocal?: boolean; fastSyncOverride?: boolean; forceRefresh?: boolean } = {},
+  ) =>
+    void processIncomingFiles([file], {
+      ...extra,
+      entryPoint: lastImportEntryPointRef.current,
+      isRetry: true,
+    });
+
+  const handleFilesSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    fallbackEntryPoint: ImportEntryPoint = 'chat_upload',
+  ) => {
     const files = Array.from(e.target.files || []);
-    await processIncomingFiles(files);
+    const pending = pendingImportRef.current;
+    pendingImportRef.current = null;
+    const entryPoint = pending?.entryPoint ?? fallbackEntryPoint;
+    if (files.length > 0) {
+      lastImportEntryPointRef.current = entryPoint;
+    }
+    await processIncomingFiles(files, { entryPoint, isRetry: pending?.isRetry ?? false });
     e.target.value = '';
   };
 
-  const handleWelcomeImportClick = () => {
-    captureEvent('import_started', { entry_point: 'onboarding' });
+  const openImportPicker = (entryPoint: ImportEntryPoint, inputEl: HTMLInputElement | null) => {
+    pendingImportRef.current = { entryPoint, isRetry: false };
     if (decodeTarget === 'local') {
       void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
     }
-    welcomeFileInputRef.current?.click();
+    inputEl?.click();
   };
+
+  const handleWelcomeImportClick = () =>
+    openImportPicker('onboarding', welcomeFileInputRef.current);
 
   const handleHubEmptyStateImportClick = (
     entryPoint: 'finances_empty_state' | 'league_empty_state' | 'journey_empty_state',
-  ) => {
-    captureEvent('import_started', { entry_point: entryPoint });
-    if (decodeTarget === 'local') {
-      void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
-    }
-    const inputEl =
+  ) =>
+    openImportPicker(
+      entryPoint,
       financesFileInputRef.current ??
-      welcomeFileInputRef.current ??
-      (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null);
-    inputEl?.click();
-  };
+        welcomeFileInputRef.current ??
+        (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null),
+    );
 
   const handleFinancesImportClick = () => handleHubEmptyStateImportClick('finances_empty_state');
 
@@ -988,14 +1011,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   useEffect(() => {
     if (!externalFmFile) return;
     onClearExternalFmFile?.();
-    void processIncomingFilesRef.current([externalFmFile]);
-  }, [externalFmFile, onClearExternalFmFile]);
+    lastImportEntryPointRef.current = externalFmFileEntryPoint;
+    void processIncomingFilesRef.current([externalFmFile], {
+      entryPoint: externalFmFileEntryPoint,
+    });
+  }, [externalFmFile, externalFmFileEntryPoint, onClearExternalFmFile]);
 
   const handleDropFiles = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDraggingFile(false);
     const files = Array.from(e.dataTransfer.files || []);
-    await processIncomingFiles(files);
+    pendingImportRef.current = null;
+    if (files.length > 0) {
+      lastImportEntryPointRef.current = 'drag_drop';
+    }
+    await processIncomingFiles(files, { entryPoint: 'drag_drop' });
   };
 
   const handleRemoveImage = (index: number) => {
@@ -1112,7 +1142,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     }
     if (imageFiles.length > 0) {
       e.preventDefault();
-      await processIncomingFiles(imageFiles);
+      await processIncomingFiles(imageFiles, { entryPoint: 'paste' });
     }
   };
 
@@ -1134,7 +1164,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           }
         }
         if (pastedFiles.length > 0) {
-          await processIncomingFiles(pastedFiles);
+          await processIncomingFiles(pastedFiles, { entryPoint: 'paste' });
         }
         if (pastedText.trim()) {
           setMessageInput((prev) =>
@@ -1313,6 +1343,31 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       : 'On this device';
   const isOnboardingActive =
     !hasLoadedSave && turns.length === 0 && !fmDecodeStage && mobileHubView === 'chat';
+  const isAutoSyncVisible = isActive && (!isCompactShell || !isMobileHomeOpen);
+  const isHubOnboardingCardVisible =
+    isAutoSyncVisible && mobileHubView === 'chat' && (!isCompactShell || mobileOnboardingExpanded);
+  const isMobileOnboardingBannerVisible =
+    isAutoSyncVisible && isOnboardingActive && isCompactShell && mobileHubView === 'chat';
+  const isHubSubTabEmptyStateVisible =
+    isAutoSyncVisible &&
+    !hasLoadedSave &&
+    !fmDecodeStage &&
+    (mobileHubView === 'finances' || mobileHubView === 'league' || mobileHubView === 'journey');
+
+  useEffect(() => {
+    if (isMobileOnboardingBannerVisible) {
+      trackOnboardingViewed({
+        surface: 'mobile_onboarding_banner',
+        viewportClass: 'mobile',
+        decodeTarget,
+      });
+    } else if (isHubSubTabEmptyStateVisible) {
+      trackOnboardingViewed({
+        surface: 'non_hub_empty_state',
+        viewportClass: isCompactShell ? 'mobile' : 'desktop',
+      });
+    }
+  }, [decodeTarget, isCompactShell, isHubSubTabEmptyStateVisible, isMobileOnboardingBannerVisible]);
 
   useEffect(() => {
     if (!chatError || isOnboardingActive) {
@@ -1333,15 +1388,17 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             : 'Retry',
         onRetry: isFormatFmImportError
           ? () => {
+              pendingImportRef.current = {
+                entryPoint: lastImportEntryPointRef.current,
+                isRetry: true,
+              };
               (
                 welcomeFileInputRef.current ??
                 (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
               )?.click();
             }
           : failedFmImport
-            ? () => {
-                void processIncomingFiles([failedFmImport.file]);
-              }
+            ? () => retryImport(failedFmImport.file)
             : lastFailedDispatch
               ? () => void handleRetryLastDispatch()
               : undefined,
@@ -1360,7 +1417,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 disabled={Boolean(fmDecodeStage)}
                 onClick={() => {
                   setDecodeTarget('local');
-                  void processIncomingFiles([localFallbackFile], { forceLocal: true });
+                  retryImport(localFallbackFile, { forceLocal: true });
                 }}
                 className={secondaryBtnCls}
               >
@@ -1377,7 +1434,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 onClick={() => {
                   fastSyncManuallyToggledRef.current = true;
                   setFastSync(true);
-                  void processIncomingFiles([fastSyncFile], { fastSyncOverride: true });
+                  retryImport(fastSyncFile, { fastSyncOverride: true });
                 }}
                 className={secondaryBtnCls}
               >
@@ -1558,7 +1615,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 mobileHubView={mobileHubView}
                 welcomeFileInputRef={welcomeFileInputRef}
                 onWelcomeImportClick={handleWelcomeImportClick}
-                onFilesSelected={handleFilesSelected}
+                onFilesSelected={(e) => handleFilesSelected(e, 'onboarding')}
                 decodeTarget={decodeTarget}
                 onChangeDecodeTarget={setDecodeTarget}
                 localDecodeLabel={localDecodeLabel}
@@ -1568,6 +1625,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}
                 headingLevel={2}
+                isVisible={isHubOnboardingCardVisible}
+                onboardingSurface={
+                  isCompactShell ? 'mobile_onboarding_guide' : 'hub_onboarding_card'
+                }
+                viewportClass={isCompactShell ? 'mobile' : 'desktop'}
                 importError={
                   !isMobileMd || mobileOnboardingExpanded ? activeImportErrorProps : null
                 }
@@ -1981,7 +2043,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                         const fileToRefresh = cacheHitFile;
                         setCacheHitNotice(null);
                         setCacheHitFile(null);
-                        void processIncomingFiles([fileToRefresh], { forceRefresh: true });
+                        retryImport(fileToRefresh, { forceRefresh: true });
                       }}
                       className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                     >
@@ -2423,7 +2485,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   aria-label="Import .fm save file for club finances"
                   type="file"
                   accept={FM_IMPORT_ACCEPT}
-                  onChange={handleFilesSelected}
+                  onChange={(e) => handleFilesSelected(e, 'finances_empty_state')}
                   className="hidden"
                 />
                 <div className="flex flex-wrap items-center gap-2">

@@ -69,37 +69,30 @@ test('R244: AutoSyncWorkspace probes /api/fm27/decode-status on [decodeTarget, i
   );
 });
 
-test('R297: HubOnboardingCard emits a single onboarding_viewed event per mount with allowlisted decode_target only', () => {
+test('R297/R438: HubOnboardingCard delegates onboarding_viewed to trackOnboardingViewed gated on visibility', () => {
   const cardSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/analyst/HubOnboardingCard.tsx'),
     'utf8',
   );
-  assert.match(cardSrc, /hasTrackedOnboardingViewRef\s*=\s*useRef\(false\)/);
-  assert.match(
-    cardSrc,
-    /const safeDecodeTarget = decodeTarget === 'server' \? 'server' : 'local';/,
-  );
-  assert.match(
-    cardSrc,
-    /captureEvent\('onboarding_viewed',\s*\{\s*decode_target:\s*safeDecodeTarget\s*\}\);/,
-  );
+  assert.match(cardSrc, /if\s*\(!isVisible\s*\|\|\s*mobileHubView !== 'chat'\)\s*return;/);
+  assert.match(cardSrc, /trackOnboardingViewed\(\{/);
+  assert.doesNotMatch(cardSrc, /captureEvent\('onboarding_viewed'/);
 });
 
-test('R297: onboarding and quick_sync import CTAs emit allowlisted import_started events', () => {
+test('R297/R438: onboarding, finances, and quick_sync click handlers do not emit import_started before file selection', () => {
   const workspaceSrc = fs.readFileSync(
     path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
     'utf8',
   );
   const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/CommandHubApp.tsx'), 'utf8');
 
+  assert.doesNotMatch(workspaceSrc, /captureEvent\('import_started'/);
+  assert.doesNotMatch(appSrc, /captureEvent\('import_started'/);
   assert.match(
     workspaceSrc,
-    /const handleWelcomeImportClick = \(\) => \{[\s\S]{0,120}captureEvent\('import_started',\s*\{\s*entry_point:\s*'onboarding'\s*\}\);/,
+    /const handleWelcomeImportClick = \(\) =>\s*openImportPicker\('onboarding',/,
   );
-  assert.match(
-    appSrc,
-    /const handleMobileQuickSyncClick = useCallback\(\(\) => \{[\s\S]{0,220}captureEvent\('import_started',\s*\{\s*entry_point:\s*'quick_sync'\s*\}\);/,
-  );
+  assert.match(appSrc, /externalFmFileEntryPoint=\{[\s\S]{0,120}'quick_sync'/);
 });
 
 test('R306: HubOnboardingCard renders Try Sample Club CTA, Download Starter CSV Template link, and no Ctrl+P/Cmd+P', () => {
