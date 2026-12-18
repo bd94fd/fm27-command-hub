@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   buildOfflineTacticalBriefing,
   classifyOfflineBriefingIntent,
+  type OfflineBriefingIntent,
 } from './offlineBriefingEngine.ts';
+import { ANALYST_CITATION_SECTIONS } from './analystCitations.ts';
 import { checkFm27ResponseWarnings } from './fm27AccuracyCheck.ts';
 import { PlayerRecord } from '../types/fm27.ts';
 import { PERSONAL_PLAYBOOK_STORAGE_KEY } from './personalPlaybookSchema.ts';
@@ -291,13 +293,10 @@ describe('offlineBriefingEngine', () => {
       true,
       'Playbook local replies must not trip FM27 retired-role warnings',
     );
-    assert.ok(
-      res.sourceCitations.some((c) =>
-        /^(Developer Primary|Reproducible Test|Community Benchmark) · .+ \(verified 27\.\d+\.\d+\)$/.test(
-          c,
-        ),
-      ),
-      `Expected tier-and-build citation, got: ${JSON.stringify(res.sourceCitations)}`,
+    assert.deepEqual(
+      res.sourceCitations,
+      ['Knowledge Base'],
+      `Expected canonical Knowledge Base citation, got: ${JSON.stringify(res.sourceCitations)}`,
     );
     assert.equal(
       res.sourceCitations.some((c) => c.startsWith('FM27 Playbook ·')),
@@ -1050,7 +1049,7 @@ describe('offlineBriefingEngine', () => {
     );
     assert.equal(
       classifyOfflineBriefingIntent('Who do we play next?', null, players),
-      'form_and_finances',
+      'fixture_run_in_and_opponent',
     );
     assert.equal(
       classifyOfflineBriefingIntent('Give me your general take on the mood here', null, players),
@@ -1072,7 +1071,7 @@ describe('offlineBriefingEngine', () => {
       ...baseInput,
       userQuery: 'Who do we play next?',
     });
-    assert.match(nextFixtureRes.screenDetected, /Form & Finances/);
+    assert.match(nextFixtureRes.screenDetected, /Fixture Run-In & Opponent Scouting/);
     assert.match(nextFixtureRes.analysisMarkdown, /Next Fixture:\*\* Jong Cercle \(A\)/);
 
     const rotateRes = buildOfflineTacticalBriefing({
@@ -1471,5 +1470,679 @@ describe('offlineBriefingEngine', () => {
       );
       assert.ok(hydratedOnlyRes.analysisMarkdown.includes(sym));
     }
+  });
+
+  it('R493: gates empty-save playbook replies strictly on playbook_guide and returns Awaiting .fm Save for save-domain queries', () => {
+    const emptyBase = {
+      clubName: '--',
+      saveDate: '--',
+      nextFixture: '--',
+      leagueStandingSub: '--',
+      wageSpend: '--',
+      balance: '--',
+      players: [] as PlayerRecord[],
+      matches: [],
+    };
+
+    for (const saveQuery of [
+      'Who are our best strikers?',
+      'What is our club balance and wage spend?',
+      'Who is injured right now?',
+      'Review our backroom coaching staff',
+      'Which expiring contracts should I renew?',
+    ]) {
+      const res = buildOfflineTacticalBriefing({
+        ...emptyBase,
+        userQuery: saveQuery,
+      });
+      assert.equal(
+        res.screenDetected,
+        'Offline Briefing — Awaiting .fm Save',
+        `Empty save query "${saveQuery}" must return Awaiting .fm Save`,
+      );
+      assert.deepEqual(res.sourceCitations, ['Hub · Auto-Sync']);
+    }
+
+    const mechanicsRes = buildOfflineTacticalBriefing({
+      ...emptyBase,
+      userQuery: 'Explain how Dual-Phase IP/OOP tactics work in FM27',
+    });
+    assert.match(mechanicsRes.screenDetected, /Local Briefing — Playbook/);
+    assert.deepEqual(mechanicsRes.sourceCitations, ['Knowledge Base']);
+  });
+
+  it('R493: routes opponent scouting, player scout reports, signing affordability, aerial recruitment, fixture run-in, training, morale, and staff scouting accurately', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK' }),
+      makePlayer({ id: 'st-1', name: 'Mbey Epolo', position: 'ST' }),
+    ];
+
+    assert.equal(
+      classifyOfflineBriefingIntent('Scout our next opponent', null, players),
+      'fixture_run_in_and_opponent',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Give me an opponent scouting report', null, players),
+      'fixture_run_in_and_opponent',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Give me a scout report on Mbey Epolo', null, players),
+      'player_evaluation',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Can we afford any new signings?', null, players),
+      'form_and_finances',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Do we have the budget for new signings?', null, players),
+      'form_and_finances',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'Find an aerial threat striker on the shortlist',
+        null,
+        players,
+      ),
+      'shortlist_and_recruitment',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Scout an aerial threat striker for us', null, players),
+      'shortlist_and_recruitment',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('How tough is our upcoming fixture run-in?', null, players),
+      'fixture_run_in_and_opponent',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('What should our weekly training focus be?', null, players),
+      'training_focus',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'How is squad morale and our playing-time promises?',
+        null,
+        players,
+      ),
+      'morale_and_promises',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent('Should I hire a chief scout?', null, players),
+      'staff_review',
+    );
+    assert.equal(
+      classifyOfflineBriefingIntent(
+        'Audit our scouting staff and backroom coverage',
+        null,
+        players,
+      ),
+      'staff_review',
+    );
+    // Set pieces still routes cleanly when not asking about recruitment/shortlist
+    assert.equal(
+      classifyOfflineBriefingIntent('Who is our biggest aerial threat on corners?', null, players),
+      'set_pieces',
+    );
+  });
+
+  it('R493: matches plural position terms and preserves RB filter and Pace sort across a two-turn shortlist follow-up', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK', ability: 3.5 }),
+      makePlayer({ id: 'dr-1', name: 'Bram Incumbent', position: 'DR', ability: 3.0 }),
+    ];
+
+    const trackedTargets = [
+      {
+        uid: 3001,
+        name: 'Slow Centre-Back',
+        primaryPosition: 'DC',
+        secondaryPositions: [],
+        age: 24,
+        nationality: 'BEL',
+        currentClub: 'Lokeren',
+        isFreeAgent: true,
+        currentWagePw: 500,
+        demandedWageEur: 500,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Professional',
+        attributes: { pace: 11, stamina: 14, jumpingReach: 16, tackling: 15 },
+      },
+      {
+        uid: 3002,
+        name: 'Turbo Right-Back',
+        primaryPosition: 'DR',
+        secondaryPositions: ['WBR'],
+        age: 21,
+        nationality: 'BEL',
+        currentClub: 'Beveren',
+        isFreeAgent: true,
+        currentWagePw: 600,
+        demandedWageEur: 600,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Driven',
+        attributes: { pace: 17, stamina: 15, tackling: 13, crossing: 13 },
+      },
+      {
+        uid: 3003,
+        name: 'Steady Right-Back',
+        primaryPosition: 'DR',
+        secondaryPositions: [],
+        age: 23,
+        nationality: 'BEL',
+        currentClub: 'Deinze',
+        isFreeAgent: true,
+        currentWagePw: 550,
+        demandedWageEur: 550,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Professional',
+        attributes: { pace: 13, stamina: 15, tackling: 14, crossing: 12 },
+      },
+      {
+        uid: 3004,
+        name: 'Rapid Left-Back',
+        primaryPosition: 'DL',
+        secondaryPositions: ['WBL'],
+        age: 22,
+        nationality: 'BEL',
+        currentClub: 'Lierse',
+        isFreeAgent: true,
+        currentWagePw: 600,
+        demandedWageEur: 600,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Professional',
+        attributes: { pace: 16, stamina: 15, tackling: 13 },
+      },
+      {
+        uid: 3005,
+        name: 'Agile Keeper',
+        primaryPosition: 'GK',
+        secondaryPositions: [],
+        age: 23,
+        nationality: 'BEL',
+        currentClub: 'Aalst',
+        isFreeAgent: true,
+        currentWagePw: 500,
+        demandedWageEur: 500,
+        transferValue: 0,
+        expires: '2027-06-30',
+        contractExpiryMonths: 0,
+        personality: 'Professional',
+        attributes: { reflexes: 15, handling: 14 },
+      },
+    ];
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '2027-02-14',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      trackedTargets,
+    };
+
+    // Turn 1: plural "right-backs" + "fast" (Pace)
+    const turn1 = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me fast right-backs on my shortlist',
+    });
+    assert.match(turn1.screenDetected, /Shortlist & Recruitment/);
+    assert.match(turn1.analysisMarkdown, /Filtered for \*\*RB\*\*/);
+    assert.match(turn1.analysisMarkdown, /Sorted by Requested Attribute:\*\* Pace/);
+    assert.ok(
+      turn1.analysisMarkdown.indexOf('Turbo Right-Back') <
+        turn1.analysisMarkdown.indexOf('Steady Right-Back'),
+      'Turn 1 must sort faster RB ahead of slower RB',
+    );
+    assert.doesNotMatch(turn1.analysisMarkdown, /Slow Centre-Back/);
+
+    // Turn 2: short follow-up "More details?" keeps RB filter and Pace sort via prior user turn
+    const turn2 = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'More details?',
+      priorTurnsForHistory: [
+        {
+          id: 'u-rb-1',
+          role: 'user',
+          userText: 'Show me fast right-backs on my shortlist',
+        },
+        {
+          id: 'a-rb-1',
+          role: 'assistant',
+          screenDetected: turn1.screenDetected,
+          analysisMarkdown: turn1.analysisMarkdown,
+        },
+      ],
+    });
+    assert.match(turn2.screenDetected, /Shortlist & Recruitment/);
+    assert.match(turn2.analysisMarkdown, /Filtered for \*\*RB\*\*/);
+    assert.match(turn2.analysisMarkdown, /Sorted by Requested Attribute:\*\* Pace/);
+    assert.ok(
+      turn2.analysisMarkdown.indexOf('Turbo Right-Back') <
+        turn2.analysisMarkdown.indexOf('Steady Right-Back'),
+      'Turn 2 follow-up must preserve RB filter and Pace sort',
+    );
+    assert.doesNotMatch(turn2.analysisMarkdown, /Slow Centre-Back/);
+
+    // Verify other plural position buckets: left-backs, centre-backs, goalkeepers, right wing-backs
+    const lbRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me left-backs on my shortlist',
+    });
+    assert.match(lbRes.analysisMarkdown, /Filtered for \*\*LB\*\*/);
+    assert.match(lbRes.analysisMarkdown, /Rapid Left-Back/);
+
+    const cbRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me centre-backs on my shortlist',
+    });
+    assert.match(cbRes.analysisMarkdown, /Filtered for \*\*CB\*\*/);
+    assert.match(cbRes.analysisMarkdown, /Slow Centre-Back/);
+
+    const gkRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me goalkeepers on my shortlist',
+    });
+    assert.match(gkRes.analysisMarkdown, /Filtered for \*\*GK\*\*/);
+    assert.match(gkRes.analysisMarkdown, /Agile Keeper/);
+
+    const wbRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Show me right wing-backs on my shortlist',
+    });
+    assert.match(wbRes.analysisMarkdown, /Filtered for \*\*RB\*\*/);
+  });
+
+  it('R493: surfaces R448 fixture run-in, opponent standing, and Full Sync nextOpponentScout vs Fast Sync note', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({ id: 'gk-1', name: 'Jan Keeper', position: 'GK', positionRatings: { GK: 20 } }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Lars Striker',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        attributes: {
+          pace: 16,
+          acceleration: 15,
+          passing: 13,
+          vision: 13,
+          firstTouch: 14,
+          technique: 14,
+          tackling: 8,
+          marking: 7,
+          positioning: 9,
+          jumpingReach: 14,
+          heading: 14,
+          bravery: 13,
+          stamina: 15,
+          strength: 14,
+          balance: 14,
+          agility: 14,
+          naturalFitness: 15,
+          decisions: 14,
+          anticipation: 14,
+          composure: 14,
+          concentration: 13,
+          workRate: 15,
+          teamwork: 14,
+        },
+      }),
+    ];
+
+    const upcomingFixtures = [
+      {
+        dateIso: '2027-02-17',
+        dateDmy: '17/02/2027',
+        competition: 'Eerste Nationale VV',
+        opponent: 'Jong Cercle',
+        venue: 'A' as const,
+      },
+      {
+        dateIso: '2027-02-20',
+        dateDmy: '20/02/2027',
+        competition: 'Eerste Nationale VV',
+        opponent: 'KVK Ninove',
+        venue: 'H' as const,
+      },
+      {
+        dateIso: '2027-02-27',
+        dateDmy: '27/02/2027',
+        competition: 'Eerste Nationale VV',
+        opponent: 'KSC Lokeren',
+        venue: 'A' as const,
+      },
+    ];
+
+    const leagueStanding = {
+      competitionName: 'Eerste Nationale VV',
+      position: 3,
+      totalTeams: 16,
+      points: 42,
+      played: 21,
+      nextOpponentStanding: {
+        clubName: 'Jong Cercle',
+        position: 2,
+        points: 45,
+        played: 21,
+        goalDiff: 18,
+      },
+      rows: [
+        {
+          clubUid: 10,
+          clubName: 'Jong Cercle',
+          position: 2,
+          played: 21,
+          won: 14,
+          drawn: 3,
+          lost: 4,
+          goalsFor: 38,
+          goalsAgainst: 20,
+          goalDifference: 18,
+          points: 45,
+        },
+        {
+          clubUid: 11,
+          clubName: 'KVK Ninove',
+          position: 14,
+          played: 21,
+          won: 5,
+          drawn: 6,
+          lost: 10,
+          goalsFor: 20,
+          goalsAgainst: 32,
+          goalDifference: -12,
+          points: 21,
+        },
+      ],
+    };
+
+    // 1. Full Sync save with nextOpponentScout
+    const fullSyncRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Scout our next opponent and check our fixture run-in',
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          upcomingFixtures,
+          leagueStanding,
+          nextOpponentScout: {
+            clubUid: 10,
+            clubName: 'Jong Cercle',
+            last5Results: [
+              {
+                dateIso: '2027-02-10',
+                dateDmy: '10/02/2027',
+                competition: 'Eerste Nationale VV',
+                opponent: 'KVK Ninove',
+                venue: 'H',
+                result: 'W',
+                score: '2-0',
+              },
+              {
+                dateIso: '2027-02-03',
+                dateDmy: '03/02/2027',
+                competition: 'Eerste Nationale VV',
+                opponent: 'KSC Lokeren',
+                venue: 'A',
+                result: 'D',
+                score: '1-1',
+              },
+            ],
+            absences: [
+              {
+                playerUid: 501,
+                playerName: 'Daan Winger',
+                position: 'AMR',
+                kind: 'injured',
+                detail: 'Hamstring Strain',
+                expectedReturn: '2 weeks',
+              },
+            ],
+            outfieldAttributes: {
+              pace: 13.5,
+              passing: 12.2,
+              defending: 11.4,
+              aerial: 12.0,
+              physical: 13.0,
+              mental: 12.5,
+              sampleSize: 18,
+            },
+            source: 'full_sync',
+          },
+        },
+      } as never,
+    });
+
+    assert.equal(fullSyncRes.screenDetected, 'Local Briefing — Fixture Run-In & Opponent Scouting');
+    assert.match(fullSyncRes.analysisMarkdown, /Opponent Standing:\*\* Jong Cercle \(#2, 45 pts/);
+    assert.match(fullSyncRes.analysisMarkdown, /Jong Cercle Last 2 Form \(1W-1D-0L\)/);
+    assert.match(fullSyncRes.analysisMarkdown, /Daan Winger \(AMR, injured: Hamstring Strain/);
+    assert.match(
+      fullSyncRes.analysisMarkdown,
+      /Outfield Attribute Comparison \(KVV Zelzate XI vs Jong Cercle/,
+    );
+    assert.match(fullSyncRes.analysisMarkdown, /Pace: 15\.5 vs 13\.5 \(\+2\.0\)/);
+    assert.match(fullSyncRes.analysisMarkdown, /Fixture Run-In \(3 upcoming\):/);
+    assert.match(fullSyncRes.analysisMarkdown, /Congested \(3d rest\)/);
+    assert.doesNotMatch(fullSyncRes.analysisMarkdown, /Fast Sync Note/);
+
+    // 2. Fast Sync save without nextOpponentScout
+    const fastSyncRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'Scout our next opponent',
+      hydratedFmSave: {
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '14/02/2027' },
+          upcomingFixtures,
+          leagueStanding,
+          nextOpponentScout: null,
+        },
+      } as never,
+    });
+
+    assert.equal(fastSyncRes.screenDetected, 'Local Briefing — Fixture Run-In & Opponent Scouting');
+    assert.match(fastSyncRes.analysisMarkdown, /Fast Sync Note:/);
+    assert.match(fastSyncRes.analysisMarkdown, /Run a Full Sync decode/i);
+    assert.match(fastSyncRes.analysisMarkdown, /Opponent Standing:\*\* Jong Cercle/);
+    assert.match(fastSyncRes.analysisMarkdown, /Fixture Run-In \(3 upcoming\):/);
+  });
+
+  it('R493: builds dedicated training_focus and morale_and_promises briefings using decoded save state', () => {
+    const players: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        rawMorale: 18,
+        morale: 'Superb',
+        isCaptain: true,
+        sharpness: 60,
+      }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Lars Striker',
+        position: 'ST',
+        rawMorale: 6,
+        morale: 'Fairly Poor',
+        sharpness: 85,
+      }),
+    ];
+
+    const trainingRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      userQuery: 'What should our weekly training focus be?',
+    });
+    assert.equal(trainingRes.screenDetected, 'Local Briefing — Weekly Training Focus');
+    assert.match(trainingRes.analysisMarkdown, /Jan Keeper \(60%\)/);
+    assert.match(
+      trainingRes.analysisMarkdown,
+      /Build Up, Chance Creation, and Pressing Intensity|Post-Match Recovery \+ Rest/,
+    );
+
+    const moraleRes = buildOfflineTacticalBriefing({
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players,
+      matches: [],
+      liveGovernance: {
+        playerPromiseAudits: [
+          {
+            playerId: 'st-1',
+            playerName: 'Lars Striker',
+            position: 'ST',
+            promisedPlayingTime: 'Regular Starter',
+            minutesPlayed: 180,
+            actualMinutesSharePct: 18,
+            status: 'at_risk',
+            note: 'Low minutes',
+          },
+        ],
+      } as never,
+      userQuery: 'How is squad morale and playing-time promises?',
+    });
+    assert.equal(moraleRes.screenDetected, 'Local Briefing — Squad Morale & Promises');
+    assert.match(moraleRes.analysisMarkdown, /Decoded Squad Morale \(2 players\)/);
+    assert.match(moraleRes.analysisMarkdown, /Lars Striker \(ST, Fairly Poor\)/);
+    assert.match(moraleRes.analysisMarkdown, /Priority Promise Risks:\*\* Lars Striker/);
+    assert.match(moraleRes.analysisMarkdown, /Jan Keeper \(Captain\)/);
+  });
+
+  it('R493 contract: every OfflineBriefingIntent emits only canonical ANALYST_CITATION_SECTIONS and populates accuracyWarnings on legacy FM24 roles', () => {
+    const canonicalSet = new Set<string>(ANALYST_CITATION_SECTIONS);
+    const cleanPlayers: PlayerRecord[] = [
+      makePlayer({
+        id: 'gk-1',
+        name: 'Jan Keeper',
+        position: 'GK',
+        positionRatings: { GK: 20 },
+        contractExpiryMonths: 4,
+      }),
+      makePlayer({
+        id: 'st-1',
+        name: 'Mbey Epolo',
+        position: 'ST',
+        positionRatings: { ST: 20 },
+        status: 'Injured',
+      }),
+    ];
+
+    const intentQueries: Record<OfflineBriefingIntent, string> = {
+      player_evaluation: 'Evaluate Mbey Epolo',
+      shortlist_and_recruitment: 'Who should I sign from my shortlist?',
+      staff_review: 'Review my backroom coaching staff',
+      tactics_and_xi: 'Show my strongest IP/OOP lineup',
+      contracts_and_transfers: 'Which expiring contracts should I renew vs. release?',
+      injuries_and_availability: 'Who is injured or suspended for the next match?',
+      fixture_run_in_and_opponent: 'Scout our next opponent and fixture run-in',
+      training_focus: 'What should our weekly training focus be?',
+      morale_and_promises: 'How is squad morale and playing-time promises?',
+      set_pieces: 'Who should take our corners and set pieces?',
+      form_and_finances: 'How are our finances and league standing?',
+      playbook_guide: 'How does Tactical Effectiveness work in FM27?',
+      full_briefing: '',
+    };
+
+    const baseInput = {
+      clubName: 'KVV Zelzate',
+      saveDate: '14/02/2027',
+      nextFixture: 'Jong Cercle (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: '€18,400 p/w',
+      balance: '€245,000',
+      players: cleanPlayers,
+      matches: [],
+    };
+
+    for (const [expectedIntent, query] of Object.entries(intentQueries) as Array<
+      [OfflineBriefingIntent, string]
+    >) {
+      assert.equal(
+        classifyOfflineBriefingIntent(query, null, cleanPlayers),
+        expectedIntent,
+        `Contract query "${query}" must classify as ${expectedIntent}`,
+      );
+      const res = buildOfflineTacticalBriefing({ ...baseInput, userQuery: query });
+      assert.ok(
+        res.sourceCitations.length > 0,
+        `Intent ${expectedIntent} must return at least one citation`,
+      );
+      for (const citation of res.sourceCitations) {
+        assert.ok(
+          canonicalSet.has(citation),
+          `Intent ${expectedIntent} emitted non-canonical citation "${citation}"`,
+        );
+      }
+    }
+
+    // Also verify screenshot-unavailable and empty-save paths emit only canonical citations
+    const screenshotRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      userQuery: 'Analyse this screenshot',
+      attachedImageCount: 1,
+    });
+    for (const citation of screenshotRes.sourceCitations) {
+      assert.ok(
+        canonicalSet.has(citation),
+        `Screenshot-unavailable path emitted non-canonical citation "${citation}"`,
+      );
+    }
+
+    // Verify accuracyWarnings is populated when a legacy FM24 role appears in player records
+    const legacyRolePlayers: PlayerRecord[] = [
+      makePlayer({
+        id: 'mc-legacy',
+        name: 'Legacy Midfielder',
+        position: 'MC',
+        ipRole: 'Mezzala',
+        oopRole: 'Central Midfielder',
+      }),
+    ];
+    const flaggedRes = buildOfflineTacticalBriefing({
+      ...baseInput,
+      players: legacyRolePlayers,
+      userQuery: 'Evaluate Legacy Midfielder',
+    });
+    assert.ok(
+      Array.isArray(flaggedRes.accuracyWarnings) && flaggedRes.accuracyWarnings.length > 0,
+      'Expected accuracyWarnings when legacy FM24 role "Mezzala" appears in offline briefing',
+    );
+    assert.ok(
+      flaggedRes.accuracyWarnings.some((w) => /Mezzala/i.test(w)),
+      `Expected Mezzala warning, got: ${JSON.stringify(flaggedRes.accuracyWarnings)}`,
+    );
   });
 });
