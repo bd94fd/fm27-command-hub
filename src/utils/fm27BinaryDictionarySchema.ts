@@ -109,6 +109,48 @@ export interface NormalizeFm27BinaryDictionaryOptions {
   fallbackUpdatedAtIso?: string;
 }
 
+function hasNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isValidDictionaryEntry(
+  mapKey: Fm27BinaryDictionaryMapKey,
+  entry: Record<string, unknown>,
+): boolean {
+  switch (mapKey) {
+    case 'roleMappings':
+      return hasNonEmptyString(entry.key) && hasNonEmptyString(entry.roleName);
+    case 'teamInstructionMappings':
+      return (
+        hasNonEmptyString(entry.key) &&
+        hasNonEmptyString(entry.label) &&
+        typeof entry.byteIndex === 'number' &&
+        Number.isInteger(entry.byteIndex) &&
+        entry.byteIndex >= 0 &&
+        entry.byteIndex <= 18 &&
+        typeof entry.matchValue === 'number' &&
+        Number.isFinite(entry.matchValue)
+      );
+    case 'styleCodeMappings':
+      return (
+        typeof entry.styleCode === 'number' &&
+        Number.isFinite(entry.styleCode) &&
+        hasNonEmptyString(entry.styleName)
+      );
+    case 'playerInstructionMappings':
+      return hasNonEmptyString(entry.key) && hasNonEmptyString(entry.label);
+    case 'governanceOffsetRules':
+      return (
+        hasNonEmptyString(entry.id) &&
+        hasNonEmptyString(entry.section) &&
+        hasNonEmptyString(entry.anchorLabel) &&
+        typeof entry.relOffset === 'number' &&
+        Number.isInteger(entry.relOffset) &&
+        entry.relOffset >= 0
+      );
+  }
+}
+
 export function normalizeFm27BinaryDictionary(
   raw: unknown,
   options?: NormalizeFm27BinaryDictionaryOptions,
@@ -142,7 +184,7 @@ export function normalizeFm27BinaryDictionary(
     const src = raw[key];
     if (isRecord(src)) {
       for (const [k, v] of Object.entries(src)) {
-        if (k.trim() && isRecord(v)) {
+        if (k.trim() && isRecord(v) && isValidDictionaryEntry(key, v)) {
           clean[k] = v;
         }
       }

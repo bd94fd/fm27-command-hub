@@ -25,6 +25,7 @@ import {
   normalizeShortlistFilterPresets,
   normalizeShortlistNationality,
   normalizeShortlistPreferredFoot,
+  normalizeShortlistPresetName,
   normalizeShortlistRanges,
   type ShortlistFilterPreset,
 } from './shortlistFilterPresetsSchema';
@@ -79,7 +80,7 @@ export function createShortlistFilterPreset(
   existing: readonly ShortlistFilterPreset[],
   input: CreateShortlistFilterPresetInput,
 ): { preset: ShortlistFilterPreset; next: ShortlistFilterPreset[] } {
-  const trimmedName = input.name.trim() || 'Saved Filter';
+  const trimmedName = normalizeShortlistPresetName(input.name, 'Saved Filter');
   const preset: ShortlistFilterPreset = {
     id: `sl-preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: trimmedName,
@@ -104,7 +105,7 @@ export function renameShortlistFilterPreset(
   id: string,
   nextName: string,
 ): ShortlistFilterPreset[] {
-  const trimmed = nextName.trim();
+  const trimmed = normalizeShortlistPresetName(nextName);
   if (!trimmed) return [...existing];
   return existing.map((preset) => (preset.id === id ? { ...preset, name: trimmed } : preset));
 }
