@@ -1347,4 +1347,40 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       'Ball-Playing Goalkeeper',
     );
   });
+
+  test('R425: CommandHubApp handleExitDemoMode rehydrates saved campaign with pause/toast guards and handleExitDemoForRealImport cancels pending restore', () => {
+    const appSource = readRepoFile('src/CommandHubApp.tsx');
+
+    // Shared Demo Mode cleanup clears Demo Mode state, restores scouting targets, and resets transient state
+    assert.match(
+      appSource,
+      /const clearDemoModeWorkspace = useCallback\(\(\) => \{[\s\S]*?exitDemoMode\(\);[\s\S]*?setTrackedTargets\(loadTrackedScoutTargets\(\)\);[\s\S]*?resetTransientWorkspaceState\(\);/,
+    );
+
+    // handleExitDemoForRealImport stays dedicated to real imports and cancels any earlier exit read
+    assert.match(
+      appSource,
+      /const handleExitDemoForRealImport = useCallback\(\(\) => \{[\s\S]*?persistence\.cancelPendingRestore\(\);[\s\S]*?clearDemoModeWorkspace\(\);[\s\S]*?persistence\.resumeAutosave\(\);/,
+    );
+
+    // handleExitDemoMode pauses autosave, clears Demo Mode workspace, calls persistence.loadLatestFromStorage({ fromDemoExit: true }),
+    // and shows restore vs clean-state toast
+    assert.match(
+      appSource,
+      /const handleExitDemoMode = useCallback\(\(\) => \{[\s\S]*?persistence\.pauseAutosave\(\);[\s\S]*?clearDemoModeWorkspace\(\);[\s\S]*?persistence\.loadLatestFromStorage\(\{\s*fromDemoExit:\s*true\s*\}\)\.then\(/,
+    );
+    assert.match(appSource, /Exited Demo Mode — restored your saved campaign\./);
+    assert.match(appSource, /Exited Demo Mode — workspace reset to clean state\./);
+
+    // handleExitDemoMode no longer delegates to handleExitDemoForRealImport
+    const exitDemoMatch = appSource.match(
+      /const handleExitDemoMode = useCallback\(\(\) => \{([\s\S]*?)\}, \[[^\]]+\]\);/,
+    );
+    assert.ok(exitDemoMatch, 'Expected handleExitDemoMode definition');
+    assert.equal(
+      exitDemoMatch[1].includes('handleExitDemoForRealImport('),
+      false,
+      'handleExitDemoMode must not delegate to handleExitDemoForRealImport',
+    );
+  });
 });
