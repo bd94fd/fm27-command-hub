@@ -9,8 +9,9 @@
  * feed both the app and the AI Analyst.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Edit3, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 import { useInlineConfirm } from '../../hooks/useInlineConfirm';
 import { subscribeCrossTabStore } from '../../services/crossTabSync';
 import { emitFeedback, emitStorageQuotaWarning } from '../../utils/feedbackBus';
@@ -28,7 +29,10 @@ import {
 } from '../../utils/personalPlaybook';
 
 export const PersonalPlaybookManager: React.FC = () => {
-  const [store, setStore] = useState<PersonalPlaybookStore>(() => readPersonalPlaybookStore());
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const [store, setStore] = useState<PersonalPlaybookStore>(() =>
+    readPersonalPlaybookStore(sessionStorage),
+  );
   const [editingDraft, setEditingDraft] = useState<PersonalPlaybook | null>(null);
   const [nonNegotiablesText, setNonNegotiablesText] = useState<string>('');
   const deleteConfirm = useInlineConfirm<string>({
@@ -40,20 +44,36 @@ export const PersonalPlaybookManager: React.FC = () => {
     restoreFocusOnCancel: true,
   });
   const confirmDeleteId = deleteConfirm.armedKey;
+  const cancelDeleteConfirm = deleteConfirm.cancel;
+  const lastSessionKeyRef = useRef<string>(`${isDemoMode}::${sessionResetNonce}`);
+  const lastStorageRef = useRef(sessionStorage);
 
   useEffect(() => {
+    const nextSessionKey = `${isDemoMode}::${sessionResetNonce}`;
+    if (lastSessionKeyRef.current !== nextSessionKey || lastStorageRef.current !== sessionStorage) {
+      lastSessionKeyRef.current = nextSessionKey;
+      lastStorageRef.current = sessionStorage;
+      setStore(readPersonalPlaybookStore(sessionStorage));
+      setEditingDraft(null);
+      setNonNegotiablesText('');
+      cancelDeleteConfirm({ restoreFocus: false, silent: true });
+    }
+  }, [isDemoMode, sessionResetNonce, sessionStorage, cancelDeleteConfirm]);
+
+  useEffect(() => {
+    if (isDemoMode) return;
     return subscribeCrossTabStore('personalPlaybook', () => {
-      setStore(readPersonalPlaybookStore());
+      setStore(readPersonalPlaybookStore(sessionStorage));
       emitFeedback({ text: 'Personal playbooks updated from another tab.', tone: 'info' });
     });
-  }, []);
+  }, [isDemoMode, sessionStorage]);
 
   const allPlaybooks = useMemo(() => getAllPlaybooks(store), [store]);
   const activePlaybook = useMemo(() => getActivePlaybook(store), [store]);
 
   const persistStore = (next: PersonalPlaybookStore) => {
     setStore(next);
-    const result = writePersonalPlaybookStore(next);
+    const result = writePersonalPlaybookStore(next, sessionStorage);
     if (!result.ok) {
       emitStorageQuotaWarning({
         storeKey: PERSONAL_PLAYBOOK_STORAGE_KEY,

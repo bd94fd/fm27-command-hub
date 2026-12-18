@@ -9,6 +9,7 @@ import {
 } from '../types/fmSave';
 import { normalizeTacticPositionToPlannerCode } from './squadPlannerHelper';
 import { VERIFIED_FM27_PATCH } from '../data/fm27GuidanceRegistry';
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 
 export const FM27_DICTIONARY_SCHEMA_VERSION = 1;
 export const FM27_DICTIONARY_STORAGE_KEY = 'fm27_binary_dictionary_v1';
@@ -390,13 +391,15 @@ export function createSeedFm27BinaryDictionary(
   };
 }
 
-export function loadFm27BinaryDictionary(): Fm27BinaryDictionary {
+export function loadFm27BinaryDictionary(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): Fm27BinaryDictionary {
   const seed = createSeedFm27BinaryDictionary();
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (!storage) {
     return seed;
   }
   try {
-    const raw = window.localStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
+    const raw = storage.getItem(FM27_DICTIONARY_STORAGE_KEY);
     if (!raw) return seed;
     const parsed = JSON.parse(raw) as Partial<Fm27BinaryDictionary>;
     if (!parsed || typeof parsed !== 'object') return seed;
@@ -436,15 +439,18 @@ export function loadFm27BinaryDictionary(): Fm27BinaryDictionary {
   }
 }
 
-export function saveFm27BinaryDictionary(dict: Fm27BinaryDictionary): Fm27BinaryDictionary {
+export function saveFm27BinaryDictionary(
+  dict: Fm27BinaryDictionary,
+  storage: StorageLike | null = resolveBrowserStorage(),
+): Fm27BinaryDictionary {
   const updated: Fm27BinaryDictionary = {
     ...dict,
     schemaVersion: FM27_DICTIONARY_SCHEMA_VERSION,
     updatedAtIso: new Date().toISOString(),
   };
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (storage) {
     try {
-      window.localStorage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(updated));
+      storage.setItem(FM27_DICTIONARY_STORAGE_KEY, JSON.stringify(updated));
     } catch {
       // Ignore storage quota errors
     }
@@ -454,9 +460,10 @@ export function saveFm27BinaryDictionary(dict: Fm27BinaryDictionary): Fm27Binary
 
 export function resetFm27BinaryDictionary(
   fmBuild: string = VERIFIED_FM27_PATCH,
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   const seed = createSeedFm27BinaryDictionary(fmBuild);
-  return saveFm27BinaryDictionary(seed);
+  return saveFm27BinaryDictionary(seed, storage);
 }
 
 // ── Dictionary Mutators (Auto-Learning & Calibration Lab) ────────────────────
@@ -473,6 +480,7 @@ export function upsertRoleDictionaryMapping(
     provenance?: DictionaryProvenance;
     notes?: string;
   },
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): Fm27BinaryDictionary {
   const key = buildRoleDictionaryKey(params);
   if (!key || !params.roleName.trim()) return dict;
@@ -496,7 +504,7 @@ export function upsertRoleDictionaryMapping(
       [key]: entry,
     },
   };
-  return saveFm27BinaryDictionary(next);
+  return saveFm27BinaryDictionary(next, storage);
 }
 
 export function upsertTeamInstructionMapping(

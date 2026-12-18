@@ -243,7 +243,10 @@ test('all seven writable companion stores report failure cleanly without throwin
 
 test('all companion UI callers check write results and emit deduplicated warnings', () => {
   const playbookManager = read('src/components/playbook/PersonalPlaybookManager.tsx');
-  assert.match(playbookManager, /const result = writePersonalPlaybookStore\(next\);/);
+  assert.match(
+    playbookManager,
+    /const result = writePersonalPlaybookStore\(next(?:,\s*sessionStorage)?\);/,
+  );
   assert.match(playbookManager, /if \(!result\.ok\)\s*\{[\s\S]*?emitStorageQuotaWarning\(/);
 
   const recruitment = read('src/components/RecruitmentWorkspace.tsx');
@@ -266,7 +269,10 @@ test('all companion UI callers check write results and emit deduplicated warning
   assert.equal(recruitmentWarnings.length, 4);
 
   const autoSync = read('src/components/AutoSyncWorkspace.tsx');
-  assert.match(autoSync, /const saved = saveClubChatHistory\(targetClubKey, nextTurns\);/);
+  assert.match(
+    autoSync,
+    /const saved = saveClubChatHistory\(targetClubKey, nextTurns(?:,\s*activeStorage)?\);/,
+  );
   assert.match(autoSync, /if \(!saved\)\s*\{[\s\S]*?emitStorageQuotaWarning\(/);
 
   const warRoom = read('src/components/TacticalWarRoom.tsx');

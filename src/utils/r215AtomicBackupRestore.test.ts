@@ -132,10 +132,10 @@ test('R265: AutoSyncWorkspace rehydrates chat history on snapshotResetNonce with
   );
 
   // Direct mutation persistence remains intact in updateTurnsForClub and handleConfirmClearChat
-  assert.match(autoSync, /saveClubChatHistory\(targetClubKey,\s*nextTurns\)/);
+  assert.match(autoSync, /saveClubChatHistory\(targetClubKey,\s*nextTurns(?:,\s*activeStorage)?\)/);
   assert.match(
     autoSync,
-    /handleConfirmClearChat\s*=\s*useCallback\(\(\)\s*=>\s*\{[\s\S]*?clearClubChatHistory\(chatClubKey\);[\s\S]*?setTurns\(\[\]\);/,
+    /handleConfirmClearChat\s*=\s*useCallback\(\(\)\s*=>\s*\{[\s\S]*?clearClubChatHistory\(chatClubKey(?:,\s*activeStorage)?\);[\s\S]*?setTurns\(\[\]\);/,
   );
 });
 

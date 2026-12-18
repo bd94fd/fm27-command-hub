@@ -1,5 +1,6 @@
 import { PlayerRecord } from '../types/fm27';
 import { hasRecordedAppearances } from './attributeValidity';
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 import { isPlaceholderValue } from './displayValue';
 import { classifyPositionGroup } from './positionGroup';
 
@@ -474,14 +475,15 @@ export const ALL_CUSTOMISABLE_COLUMNS: SquadColumnId[] = [
   'devStage',
 ];
 
-const COLUMN_PREFS_STORAGE_KEY = 'fm27_squad_custom_columns_v1';
+export const COLUMN_PREFS_STORAGE_KEY = 'fm27_squad_custom_columns_v1';
 
 export type PersistedColumnMap = Partial<Record<SquadViewPresetId, SquadColumnId[]>>;
 
-export function loadPersistedSquadColumns(): PersistedColumnMap {
+export function loadPersistedSquadColumns(storage?: StorageLike | null): PersistedColumnMap {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return {};
-    const raw = window.localStorage.getItem(COLUMN_PREFS_STORAGE_KEY);
+    const store = storage === undefined ? resolveBrowserStorage() : storage;
+    if (!store) return {};
+    const raw = store.getItem(COLUMN_PREFS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
@@ -501,10 +503,14 @@ export function loadPersistedSquadColumns(): PersistedColumnMap {
   }
 }
 
-export function savePersistedSquadColumns(map: PersistedColumnMap): void {
+export function savePersistedSquadColumns(
+  map: PersistedColumnMap,
+  storage?: StorageLike | null,
+): void {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(COLUMN_PREFS_STORAGE_KEY, JSON.stringify(map));
+    const store = storage === undefined ? resolveBrowserStorage() : storage;
+    if (!store) return;
+    store.setItem(COLUMN_PREFS_STORAGE_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage quota / private mode failures
   }

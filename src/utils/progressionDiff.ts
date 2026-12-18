@@ -6,7 +6,12 @@
 import { PlayerRecord } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
-import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+} from './browserStorage';
 import { evaluatePlayerClubDna, loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { FM27_ATTRIBUTE_LABELS, isCanonicalAttributeKey } from './fm27AttributeRegistry';
 import { parseFmDate } from './fmDate';
@@ -559,7 +564,9 @@ export function saveProgressionArchive(
         raw: JSON.stringify(working),
         parsed: working.slice(),
       });
-      publishCrossTabUpdate('progressionArchive');
+      if (!isMemoryStorage(store)) {
+        publishCrossTabUpdate('progressionArchive');
+      }
       return {
         saved: true,
         ok: true,
@@ -589,7 +596,9 @@ export function saveProgressionArchive(
   const emptyResult = writeJsonStorage(FM27_PROGRESSION_ARCHIVE_KEY, [], store);
   if (emptyResult.ok) {
     progressionArchiveCache.set(store, { raw: JSON.stringify([]), parsed: [] });
-    publishCrossTabUpdate('progressionArchive');
+    if (!isMemoryStorage(store)) {
+      publishCrossTabUpdate('progressionArchive');
+    }
   } else {
     progressionArchiveCache.delete(store);
   }
@@ -681,7 +690,9 @@ export function clearProgressionArchive(storage?: StorageLike | null): boolean {
   try {
     store.removeItem(FM27_PROGRESSION_ARCHIVE_KEY);
     progressionArchiveCache.delete(store);
-    publishCrossTabUpdate('progressionArchive');
+    if (!isMemoryStorage(store)) {
+      publishCrossTabUpdate('progressionArchive');
+    }
     return true;
   } catch {
     progressionArchiveCache.delete(store);
