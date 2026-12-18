@@ -557,7 +557,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     type="button"
                     onClick={() => void handleSelectChapter(item.chapter.id)}
                     aria-pressed={isSelected}
-                    className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-lg"
+                    className="w-full min-h-[44px] desktop-shell:min-h-[36px] py-1 desktop-shell:py-0 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 rounded-lg"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="font-mono type-meta uppercase text-sky-700 dark:text-sky-300 truncate">

@@ -230,7 +230,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
 
       {/* Diverging vertical pulse bars */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-        <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5 items-center">
+        <div className="flex overflow-x-auto no-scrollbar gap-1.5 items-center desktop-shell:grid desktop-shell:grid-cols-10">
           {pulse.map((item, idx) => {
             const isSelected = idx === activeIndex;
             const barHeightPct = Math.min(
@@ -245,7 +245,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
                 onClick={() => setSelectedIndex(idx)}
                 aria-pressed={isSelected}
                 aria-label={`${item.match.result} — ${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff >= 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
-                className={`min-h-[72px] rounded-lg border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
+                className={`min-h-[72px] min-w-[44px] flex-1 shrink-0 rounded-lg border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
                   isSelected
                     ? 'border-emerald-500/60 bg-slate-200/70 dark:bg-slate-900'
                     : 'border-transparent hover:border-slate-300 dark:hover:border-slate-700'

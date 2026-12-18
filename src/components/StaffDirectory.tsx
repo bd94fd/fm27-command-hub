@@ -400,7 +400,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
   );
 
   const desktopSummaryBar = (
-    <div className="hidden md:block">
+    <div className="hidden desktop-shell:block">
       <StaffActionPlanPanel
         plan={actionPlan}
         onSelectStaff={onSelectStaff}
@@ -463,6 +463,8 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
       <MobileSummaryBar
         expanded={showMobileSummary}
         onToggle={() => setShowMobileSummary((prev) => !prev)}
+        hideAt="none"
+        className="desktop-shell:hidden"
         summaryContent={
           <span className="truncate">
             {staff.length} staff · {kpi.weeklyPayrollLabel}
@@ -471,7 +473,7 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
         }
       />
 
-      <div className={showMobileSummary ? 'md:hidden space-y-2.5' : 'hidden'}>
+      <div className={showMobileSummary ? 'desktop-shell:hidden space-y-2.5' : 'hidden'}>
         <StaffMetrics kpi={kpi} />
 
         <StaffActionPlanPanel

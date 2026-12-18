@@ -85,12 +85,14 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     mobileDockRef,
     compareTrayTargets.length > 0,
     compareTrayTargets.length,
+    { layer: 'compare-dock' },
   );
   useBottomOverlayOffset(
     'selection-compare-dock-desktop',
     desktopDockRef,
     compareTrayTargets.length > 0,
     compareTrayTargets.length,
+    { layer: 'compare-dock' },
   );
 
   const effectiveEntries = useMemo(() => {
@@ -148,14 +150,14 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
     <>
       {compareTrayTargets.length > 0 && (
         <>
-          {/* Compact mobile floating compare dock (< 768px) */}
+          {/* Compact mobile floating compare dock (< desktop-shell) */}
           <aside
             ref={mobileDockRef}
             aria-label="Player comparison dock"
             style={{
-              bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))',
+              bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
             }}
-            className="md:hidden fixed left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-md rounded-2xl border border-emerald-500/35 bg-slate-900/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
+            className="desktop-shell:hidden fixed left-1/2 -translate-x-1/2 z-40 m-0 w-[calc(100%-24px)] max-w-md rounded-2xl border border-emerald-500/35 bg-slate-900/95 px-3.5 py-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md"
           >
             <div className="flex items-center justify-between gap-2.5">
               <div className="min-w-0 flex-1">
@@ -186,8 +188,8 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
             </div>
           </aside>
 
-          {/* Desktop floating compare dock (>= 768px) */}
-          <div className="hidden md:block">
+          {/* Desktop floating compare dock (desktop-shell) */}
+          <div className="hidden desktop-shell:block">
             <div
               ref={desktopDockRef}
               className="fixed bottom-4 right-6 z-40 max-w-xl rounded-2xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
@@ -239,13 +241,17 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
         closeAriaLabel="Close multi-player comparison"
         maxWidthClass="sm:max-w-2xl"
         bodyClassName="p-4 sm:p-5 space-y-4"
+        footerClassName="py-2 desktop-shell:pt-3"
         header={
           <div className="min-w-0">
             <div className="type-label font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
               <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-              Player Comparison (Head-to-Head · Radar · Pizza % · Bars)
+              <span className="desktop-shell:hidden">Player Comparison</span>
+              <span className="hidden desktop-shell:inline">
+                Player Comparison (Head-to-Head · Radar · Pizza % · Bars)
+              </span>
             </div>
-            <h3 className="text-base font-bold text-white mt-0.5 break-words">
+            <h3 className="text-base font-bold text-white mt-0.5 break-words line-clamp-2 desktop-shell:line-clamp-none">
               {effectiveEntries.map((entry) => entry.name).join(' vs ')}
             </h3>
           </div>
@@ -278,7 +284,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                 type="button"
                 onClick={() => handleToggleCompareTray(t)}
                 aria-label={`Remove ${t.name} from comparison`}
-                className="inline-flex items-center gap-1.5 min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-2.5 py-1 type-meta font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-full bg-slate-800 border border-slate-700 px-3 py-1 type-meta font-medium text-slate-200 hover:border-rose-500/50 cursor-pointer"
                 title="Remove from tray"
               >
                 <span className="truncate max-w-[120px]">{t.name}</span>
@@ -289,7 +295,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
           <button
             type="button"
             onClick={() => clearCompareTray()}
-            className="min-h-[36px] px-2.5 rounded-lg border border-slate-700 bg-slate-800/70 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
+            className="min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border border-slate-700 bg-slate-800/70 type-meta font-semibold text-slate-300 hover:text-white cursor-pointer shrink-0"
           >
             Clear
           </button>
@@ -304,7 +310,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
               <button
                 key={tab.id}
                 {...trayTablist.getTabProps(tab.id, index)}
-                className={`min-h-[40px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   isActive
                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -348,7 +354,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
                     type="button"
                     aria-pressed={pairKey === pair.id}
                     onClick={() => setPairKey(pair.id)}
-                    className={`min-h-[36px] px-2.5 rounded-lg border font-semibold cursor-pointer transition ${
+                    className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg border font-semibold cursor-pointer transition ${
                       pairKey === pair.id
                         ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200'
                         : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'

@@ -285,9 +285,125 @@ describe('R380: DOM integration for bottom docks, sticky VS header, and DataTabl
     mockElementRect(mobileAside, { top: 632, bottom: 708, height: 76 });
     window.dispatchEvent(new Event('resize'));
     assert.equal(document.documentElement.style.getPropertyValue('--bottom-dock-offset'), '88px');
+    assert.equal(
+      document.documentElement.style.getPropertyValue('--bottom-overlay-compare-height'),
+      '76px',
+    );
 
     view.unmount();
     assert.equal(document.documentElement.style.getPropertyValue('--bottom-dock-offset'), '0px');
+    assert.equal(
+      document.documentElement.style.getPropertyValue('--bottom-overlay-compare-height'),
+      '0px',
+    );
+  });
+
+  test('R472: PwaStatusBanners yields while BulkSelectionBar or SelectionCompareDock is active and restores once docks close', () => {
+    const view = render(
+      <>
+        <PwaStatusBanners
+          isOnline
+          clubName="Arsenal"
+          hasLoadedSave
+          showUpdateBanner={false}
+          onApplyUpdate={() => {}}
+          onDismissUpdate={() => {}}
+          showInstallBanner
+          canPromptInstall
+          isIosSafari={false}
+          onPromptInstall={() => {}}
+          onDismissInstall={() => {}}
+        />
+        <BulkSelectionBar selectedCount={0} onClear={() => {}} hasCompareDock={false} />
+      </>,
+    );
+
+    assert.ok(
+      view.container.querySelector('[aria-label="Install FM27 Command Hub"]'),
+      'Install banner should render when no task bottom dock is active',
+    );
+
+    // Showing BulkSelectionBar suppresses the floating install banner
+    view.rerender(
+      <>
+        <PwaStatusBanners
+          isOnline
+          clubName="Arsenal"
+          hasLoadedSave
+          showUpdateBanner={false}
+          onApplyUpdate={() => {}}
+          onDismissUpdate={() => {}}
+          showInstallBanner
+          canPromptInstall
+          isIosSafari={false}
+          onPromptInstall={() => {}}
+          onDismissInstall={() => {}}
+        />
+        <BulkSelectionBar selectedCount={2} onClear={() => {}} hasCompareDock={false} />
+      </>,
+    );
+    assert.equal(
+      view.container.querySelector('[aria-label="Install FM27 Command Hub"]'),
+      null,
+      'Install banner must yield while BulkSelectionBar is active',
+    );
+
+    // Closing BulkSelectionBar restores the install banner
+    view.rerender(
+      <>
+        <PwaStatusBanners
+          isOnline
+          clubName="Arsenal"
+          hasLoadedSave
+          showUpdateBanner={false}
+          onApplyUpdate={() => {}}
+          onDismissUpdate={() => {}}
+          showInstallBanner
+          canPromptInstall
+          isIosSafari={false}
+          onPromptInstall={() => {}}
+          onDismissInstall={() => {}}
+        />
+        <BulkSelectionBar selectedCount={0} onClear={() => {}} hasCompareDock={false} />
+      </>,
+    );
+    assert.ok(
+      view.container.querySelector('[aria-label="Install FM27 Command Hub"]'),
+      'Install banner should restore once BulkSelectionBar closes',
+    );
+
+    // Registering a compare-dock layer publishes independent --bottom-overlay-compare-height and suppresses install banner
+    act(() => {
+      registerBottomOverlayOffset('selection-compare-dock-mobile', 94, {
+        heightPx: 82,
+        layer: 'compare-dock',
+        active: true,
+      });
+    });
+    assert.equal(
+      document.documentElement.style.getPropertyValue('--bottom-overlay-compare-height'),
+      '82px',
+    );
+    assert.equal(document.documentElement.style.getPropertyValue('--bottom-dock-offset'), '94px');
+    assert.equal(
+      view.container.querySelector('[aria-label="Install FM27 Command Hub"]'),
+      null,
+      'Install banner must yield while SelectionCompareDock is active',
+    );
+
+    act(() => {
+      unregisterBottomOverlayOffset('selection-compare-dock-mobile');
+    });
+    assert.equal(
+      document.documentElement.style.getPropertyValue('--bottom-overlay-compare-height'),
+      '0px',
+    );
+    assert.ok(
+      view.container.querySelector('[aria-label="Install FM27 Command Hub"]'),
+      'Install banner should restore once SelectionCompareDock closes',
+    );
+
+    view.unmount();
   });
 
   test('SquadCompareView publishes --sub-header-offset for its sticky VS header and zeroes on unmount', () => {

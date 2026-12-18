@@ -5,7 +5,10 @@
 
 import React, { useRef } from 'react';
 import { AlertTriangle, Download, RefreshCw, Share, WifiOff, X } from 'lucide-react';
-import { useBottomOverlayOffset } from '../hooks/useViewportScrollOffset';
+import {
+  useBottomOverlayOffset,
+  useHasActiveTaskBottomDock,
+} from '../hooks/useViewportScrollOffset';
 import type { SaveRevisionConflictReason } from '../services/fmStorage';
 import { StatusBanner } from './StatusBanner';
 
@@ -54,14 +57,22 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
   onDismissInstall,
 }) => {
   const installBannerRef = useRef<HTMLDivElement | null>(null);
-  useBottomOverlayOffset('pwa-install-banner', installBannerRef, showInstallBanner);
+  const hasActiveTaskDock = useHasActiveTaskBottomDock();
+  const showEffectiveInstallBanner = showInstallBanner && !hasActiveTaskDock;
+  useBottomOverlayOffset(
+    'pwa-install-banner',
+    installBannerRef,
+    showEffectiveInstallBanner,
+    undefined,
+    { layer: 'install-banner' },
+  );
 
   if (
     isOnline &&
     !showStorageWarning &&
     !showCrossTabConflict &&
     !showUpdateBanner &&
-    !showInstallBanner
+    !showEffectiveInstallBanner
   ) {
     return null;
   }
@@ -229,17 +240,17 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
       )}
 
       {/* Android Native Install Prompt / iOS Safari 2-Step Tip — fixed overlay to prevent CLS */}
-      {showInstallBanner && (
+      {showEffectiveInstallBanner && (
         <div
           ref={installBannerRef}
-          className="desktop-shell:hidden fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none"
+          className="desktop-shell:hidden fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 pointer-events-none"
         >
           <div
             role="region"
             aria-label="Install FM27 Command Hub"
-            className="pointer-events-auto rounded-xl border border-sky-500/35 bg-white dark:bg-slate-900/95 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-slate-800 dark:text-slate-200 shadow-lg backdrop-blur-sm"
+            className="pointer-events-auto max-h-[38dvh] overflow-y-auto rounded-xl border border-sky-500/35 bg-white dark:bg-slate-900/95 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-800 dark:text-slate-200 shadow-lg backdrop-blur-sm"
           >
-            <div className="flex items-start gap-2.5 min-w-0">
+            <div className="flex items-start gap-2 min-w-[160px] flex-1">
               {canPromptInstall ? (
                 <Download className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
               ) : (
@@ -249,7 +260,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
                 <div className="font-semibold text-slate-900 dark:text-white">
                   Install FM27 Hub on your phone
                 </div>
-                <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">
+                <p className="text-xs leading-snug text-slate-600 dark:text-slate-400 mt-0.5">
                   {canPromptInstall
                     ? 'Opens full-screen like a native app with instant offline access and home-screen shortcuts.'
                     : isIosSafari
@@ -259,7 +270,7 @@ export const PwaStatusBanners: React.FC<PwaStatusBannersProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2 ml-auto shrink-0">
               {canPromptInstall && (
                 <button
                   type="button"
