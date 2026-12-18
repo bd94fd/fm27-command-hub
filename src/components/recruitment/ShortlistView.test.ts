@@ -460,7 +460,11 @@ test('BulkSelectionBar coordinates non-overlapping offset with SelectionCompareD
   assert.equal(standalone.dockStacked, false);
   assert.equal(stacked.dockStacked, true);
   assert.notEqual(standalone.containerPositionClass, stacked.containerPositionClass);
-  assert.match(stacked.containerPositionClass, /md:bottom-36/);
+  assert.match(stacked.containerPositionClass, /--bottom-overlay-compare-height/);
+  assert.match(stacked.containerPositionClass, /desktop-shell:bottom-/);
+  assert.doesNotMatch(stacked.containerPositionClass, /\bmd:bottom-/);
+  assert.match(standalone.containerPositionClass, /desktop-shell:bottom-4/);
+  assert.doesNotMatch(standalone.containerPositionClass, /\bmd:bottom-/);
 
   const hiddenHtml = renderToStaticMarkup(
     React.createElement(BulkSelectionBar, {

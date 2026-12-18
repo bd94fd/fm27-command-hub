@@ -10,7 +10,14 @@
  */
 
 export type RootScrollOffsetVar =
-  '--app-header-offset' | '--sub-header-offset' | '--bottom-dock-offset';
+  | '--app-header-offset'
+  | '--sub-header-offset'
+  | '--bottom-dock-offset'
+  | '--bottom-overlay-compare-height'
+  | '--bottom-overlay-bulk-height'
+  | '--bottom-overlay-install-height';
+
+export type BottomOverlayLayer = 'compare-dock' | 'bulk-bar' | 'install-banner' | 'other';
 
 export interface ElementRectLike {
   top: number;
@@ -18,8 +25,29 @@ export interface ElementRectLike {
   height: number;
 }
 
-const bottomOverlayOffsets = new Map<string, number>();
+interface BottomOverlayEntry {
+  occupiedPx: number;
+  heightPx: number;
+  layer: BottomOverlayLayer;
+  active: boolean;
+}
+
+const bottomOverlayOffsets = new Map<string, BottomOverlayEntry>();
 const subHeaderOffsets = new Map<string, number>();
+const bottomOverlayListeners = new Set<() => void>();
+
+function notifyBottomOverlayListeners(): void {
+  for (const listener of bottomOverlayListeners) {
+    listener();
+  }
+}
+
+export function subscribeBottomOverlayState(listener: () => void): () => void {
+  bottomOverlayListeners.add(listener);
+  return () => {
+    bottomOverlayListeners.delete(listener);
+  };
+}
 
 function getRootElement(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
@@ -67,7 +95,8 @@ export function measureBottomOverlayOccupiedPx(
 }
 
 /**
- * Measures the visible height of a sticky top sub-header in CSS pixels.
+ * Measures the visible height of an overlay or sticky top sub-header in CSS pixels,
+ * independent of its computed bottom/top viewport offset (avoiding ResizeObserver loops).
  */
 export function measureElementHeightPx(rect: Pick<ElementRectLike, 'height'>): number {
   return normalizePx(rect.height);
@@ -81,32 +110,99 @@ function getMaxOffset(registry: ReadonlyMap<string, number>): number {
   return maxPx;
 }
 
-function syncRegistryToRoot(
-  registry: ReadonlyMap<string, number>,
-  varName: '--bottom-dock-offset' | '--sub-header-offset',
-): number {
-  const maxPx = getMaxOffset(registry);
-  setRootScrollOffsetVar(varName, `${maxPx}px`);
+function getMaxBottomOccupiedPx(): number {
+  let maxPx = 0;
+  for (const entry of bottomOverlayOffsets.values()) {
+    if (entry.occupiedPx > maxPx) maxPx = entry.occupiedPx;
+  }
   return maxPx;
 }
 
-export function registerBottomOverlayOffset(id: string, occupiedPx: number): number {
-  const normalized = normalizePx(occupiedPx);
-  if (normalized > 0) {
-    bottomOverlayOffsets.set(id, normalized);
+export function getBottomOverlayLayerHeightPx(layer: BottomOverlayLayer): number {
+  let maxPx = 0;
+  for (const entry of bottomOverlayOffsets.values()) {
+    if (entry.layer === layer && entry.heightPx > maxPx) {
+      maxPx = entry.heightPx;
+    }
+  }
+  return maxPx;
+}
+
+export function hasActiveTaskBottomDock(): boolean {
+  for (const entry of bottomOverlayOffsets.values()) {
+    if (entry.active && (entry.layer === 'compare-dock' || entry.layer === 'bulk-bar')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function syncBottomOverlayRegistryToRoot(): number {
+  const maxPx = getMaxBottomOccupiedPx();
+  const compareHeightPx = getBottomOverlayLayerHeightPx('compare-dock');
+  const bulkHeightPx = getBottomOverlayLayerHeightPx('bulk-bar');
+  const installHeightPx = getBottomOverlayLayerHeightPx('install-banner');
+
+  setRootScrollOffsetVar('--bottom-dock-offset', `${maxPx}px`);
+  setRootScrollOffsetVar('--bottom-overlay-compare-height', `${compareHeightPx}px`);
+  setRootScrollOffsetVar('--bottom-overlay-bulk-height', `${bulkHeightPx}px`);
+  setRootScrollOffsetVar('--bottom-overlay-install-height', `${installHeightPx}px`);
+  return maxPx;
+}
+
+function syncSubHeaderRegistryToRoot(): number {
+  const maxPx = getMaxOffset(subHeaderOffsets);
+  setRootScrollOffsetVar('--sub-header-offset', `${maxPx}px`);
+  return maxPx;
+}
+
+export function registerBottomOverlayOffset(
+  id: string,
+  occupiedPx: number,
+  options?: {
+    heightPx?: number;
+    layer?: BottomOverlayLayer;
+    active?: boolean;
+  },
+): number {
+  const normalizedOccupied = normalizePx(occupiedPx);
+  const existing = bottomOverlayOffsets.get(id);
+  const layer = options?.layer ?? existing?.layer ?? 'other';
+  const normalizedHeight =
+    options?.heightPx !== undefined ? normalizePx(options.heightPx) : normalizedOccupied;
+  const active = options?.active ?? normalizedOccupied > 0;
+  const prevHasTaskDock = hasActiveTaskBottomDock();
+
+  if (normalizedOccupied > 0 || normalizedHeight > 0 || active) {
+    bottomOverlayOffsets.set(id, {
+      occupiedPx: normalizedOccupied,
+      heightPx: normalizedHeight,
+      layer,
+      active,
+    });
   } else {
     bottomOverlayOffsets.delete(id);
   }
-  return syncRegistryToRoot(bottomOverlayOffsets, '--bottom-dock-offset');
+
+  const maxPx = syncBottomOverlayRegistryToRoot();
+  if (hasActiveTaskBottomDock() !== prevHasTaskDock) {
+    notifyBottomOverlayListeners();
+  }
+  return maxPx;
 }
 
 export function unregisterBottomOverlayOffset(id: string): number {
+  const prevHasTaskDock = hasActiveTaskBottomDock();
   bottomOverlayOffsets.delete(id);
-  return syncRegistryToRoot(bottomOverlayOffsets, '--bottom-dock-offset');
+  const maxPx = syncBottomOverlayRegistryToRoot();
+  if (hasActiveTaskBottomDock() !== prevHasTaskDock) {
+    notifyBottomOverlayListeners();
+  }
+  return maxPx;
 }
 
 export function getBottomDockOffsetPx(): number {
-  return getMaxOffset(bottomOverlayOffsets);
+  return getMaxBottomOccupiedPx();
 }
 
 export function registerSubHeaderOffset(id: string, heightPx: number): number {
@@ -116,12 +212,12 @@ export function registerSubHeaderOffset(id: string, heightPx: number): number {
   } else {
     subHeaderOffsets.delete(id);
   }
-  return syncRegistryToRoot(subHeaderOffsets, '--sub-header-offset');
+  return syncSubHeaderRegistryToRoot();
 }
 
 export function unregisterSubHeaderOffset(id: string): number {
   subHeaderOffsets.delete(id);
-  return syncRegistryToRoot(subHeaderOffsets, '--sub-header-offset');
+  return syncSubHeaderRegistryToRoot();
 }
 
 export function getSubHeaderOffsetPx(): number {
@@ -132,6 +228,10 @@ export function resetViewportScrollOffsetsForTest(): void {
   bottomOverlayOffsets.clear();
   subHeaderOffsets.clear();
   clearRootScrollOffsetVar('--bottom-dock-offset');
+  clearRootScrollOffsetVar('--bottom-overlay-compare-height');
+  clearRootScrollOffsetVar('--bottom-overlay-bulk-height');
+  clearRootScrollOffsetVar('--bottom-overlay-install-height');
   clearRootScrollOffsetVar('--sub-header-offset');
   clearRootScrollOffsetVar('--app-header-offset');
+  notifyBottomOverlayListeners();
 }

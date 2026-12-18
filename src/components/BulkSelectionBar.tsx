@@ -20,18 +20,21 @@ export interface BulkSelectionBarOffset {
 
 /**
  * Pure offset contract between BulkSelectionBar and SelectionCompareDock.
- * SelectionCompareDock sits at bottom 0.75rem (+ safe-area) on mobile and bottom-4 on desktop;
- * when it is visible, BulkSelectionBar stacks cleanly above it with a 12px+ vertical gap.
+ * SelectionCompareDock sits at bottom 12px (+ safe-area) on compact viewports and bottom-4 on
+ * desktop-shell; when it is visible, BulkSelectionBar stacks cleanly above its live measured
+ * `--bottom-overlay-compare-height` with a 12px vertical gap.
  */
 export function getBulkSelectionBarOffset(hasCompareDock: boolean): BulkSelectionBarOffset {
   if (hasCompareDock) {
     return {
-      containerPositionClass: 'bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:bottom-36',
+      containerPositionClass:
+        'bottom-[calc(var(--bottom-overlay-compare-height,68px)+24px+env(safe-area-inset-bottom,0px))] desktop-shell:bottom-[calc(var(--bottom-overlay-compare-height,68px)+28px)]',
       dockStacked: true,
     };
   }
   return {
-    containerPositionClass: 'bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] md:bottom-4',
+    containerPositionClass:
+      'bottom-[calc(12px+env(safe-area-inset-bottom,0px))] desktop-shell:bottom-4',
     dockStacked: false,
   };
 }
@@ -92,6 +95,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
     barRef,
     selectedCount > 0,
     `${hasCompareDock}:${selectedCount}`,
+    { layer: 'bulk-bar' },
   );
 
   useEffect(() => {
@@ -126,7 +130,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
         aria-label="Bulk selection actions"
         data-testid="bulk-selection-bar"
         data-stacked={hasCompareDock ? 'true' : 'false'}
-        className={`fixed left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl ${containerPositionClass}`}
+        className={`fixed left-1/2 -translate-x-1/2 z-40 m-0 w-[calc(100%-24px)] max-w-3xl ${containerPositionClass}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-slate-900/95 backdrop-blur-md border border-emerald-500/60 shadow-2xl">
           <span className="text-xs font-semibold text-emerald-400 pr-2 border-r border-slate-700 whitespace-nowrap tabular-nums">

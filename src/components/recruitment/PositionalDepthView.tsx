@@ -350,7 +350,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         key={`cov-${p.id}`}
                         type="button"
                         onClick={() => onSelectPlayer(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25 px-2 py-1 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-0 desktop-shell:min-w-0 rounded-lg bg-sky-500/10 border border-sky-500/25 px-3 py-1 desktop-shell:px-2 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span className="font-medium">{p.name}</span>
                         <span className="type-meta font-mono text-sky-300">
@@ -421,7 +421,7 @@ export const PositionalDepthView: React.FC<PositionalDepthViewProps> = ({
                         key={`loan-${p.id}`}
                         type="button"
                         onClick={() => onSelectPlayer(p)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2 py-1 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] desktop-shell:min-h-0 desktop-shell:min-w-0 rounded-lg bg-sky-500/10 border border-sky-500/30 px-3 py-1 desktop-shell:px-2 type-meta text-sky-200 hover:border-sky-400 transition cursor-pointer"
                       >
                         <span>{p.name}</span>
                         <span className="font-mono type-meta text-amber-300">

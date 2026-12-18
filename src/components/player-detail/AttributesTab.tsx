@@ -259,7 +259,7 @@ export function AttributesTab({
             key={grp.id}
             type="button"
             onClick={() => onMobileAttrGroupChange(grp.id)}
-            className={`min-h-[40px] rounded-lg text-xs font-semibold transition cursor-pointer ${
+            className={`min-h-[44px] desktop-shell:min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer ${
               mobileAttrGroup === grp.id
                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                 : 'text-slate-400 hover:text-slate-200 border border-transparent'

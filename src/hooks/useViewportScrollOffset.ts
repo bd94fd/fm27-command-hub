@@ -4,14 +4,17 @@
  */
 
 import type React from 'react';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import {
+  hasActiveTaskBottomDock,
   measureBottomOverlayOccupiedPx,
   measureElementHeightPx,
   registerBottomOverlayOffset,
   registerSubHeaderOffset,
+  subscribeBottomOverlayState,
   unregisterBottomOverlayOffset,
   unregisterSubHeaderOffset,
+  type BottomOverlayLayer,
 } from '../utils/viewportScrollOffsets';
 
 function observeOverlayElement(
@@ -68,7 +71,12 @@ export function useBottomOverlayOffset(
   elementRef: React.RefObject<HTMLElement | null>,
   active: boolean,
   layoutKey?: string | number | boolean,
+  options?: {
+    layer?: BottomOverlayLayer;
+  },
 ): void {
+  const layer = options?.layer;
+
   useEffect(() => {
     if (!active) {
       unregisterBottomOverlayOffset(id);
@@ -81,16 +89,28 @@ export function useBottomOverlayOffset(
     }
 
     const measure = () => {
+      const rect = element.getBoundingClientRect();
       const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 0;
-      const occupiedPx = measureBottomOverlayOccupiedPx(
-        element.getBoundingClientRect(),
-        viewportHeight,
-      );
-      registerBottomOverlayOffset(id, occupiedPx);
+      const occupiedPx = measureBottomOverlayOccupiedPx(rect, viewportHeight);
+      const heightPx = measureElementHeightPx(rect);
+      registerBottomOverlayOffset(id, occupiedPx, {
+        heightPx,
+        layer,
+        active: true,
+      });
     };
 
     return observeOverlayElement(element, measure, () => unregisterBottomOverlayOffset(id));
-  }, [active, elementRef, id, layoutKey]);
+  }, [active, elementRef, id, layer, layoutKey]);
+}
+
+/**
+ * Returns `true` whenever a task-focused bottom dock (`SelectionCompareDock` or
+ * `BulkSelectionBar`) is currently active so passive bottom overlays like the
+ * PWA install banner can yield cleanly and restore once docks close.
+ */
+export function useHasActiveTaskBottomDock(): boolean {
+  return useSyncExternalStore(subscribeBottomOverlayState, hasActiveTaskBottomDock, () => false);
 }
 
 /**

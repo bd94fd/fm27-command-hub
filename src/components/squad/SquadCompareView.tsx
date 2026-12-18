@@ -308,12 +308,12 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                 onChange={setActiveTab}
                 prefix="View"
                 dialogTitle="Player Comparison View"
-                className="md:hidden w-full"
+                className="desktop-shell:hidden w-full"
               />
               {/* Streamlined 3-Tab Switcher (Head-to-Head · Charts · Attributes) */}
               <div
                 {...compareTablist.getTablistProps()}
-                className="hidden md:grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
+                className="hidden desktop-shell:grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-900 p-1"
               >
                 {COMPARE_TABS.map((tab, index) => {
                   const isActive = activeTab === tab.id;
@@ -321,7 +321,7 @@ export const SquadCompareView: React.FC<SquadCompareViewProps> = ({
                     <button
                       key={tab.id}
                       {...compareTablist.getTabProps(tab.id, index)}
-                      className={`min-h-[40px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                         isActive
                           ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                           : 'text-slate-400 hover:text-slate-200 border border-transparent'
