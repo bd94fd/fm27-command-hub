@@ -868,6 +868,7 @@ export function resolveSlotDualPhaseRoles(params: {
   tacticKey: string;
   overrides?: StoredTacticRoleOverrides;
   dictionary?: Fm27BinaryDictionary;
+  storage?: StorageLike | null;
   alreadyPickedIpRolesInSameBucket?: string[];
   alreadyPickedOopRolesInSameBucket?: string[];
 }): ResolvedSlotDualPhaseRoles {
@@ -880,11 +881,12 @@ export function resolveSlotDualPhaseRoles(params: {
     tacticKey,
     overrides,
     dictionary,
+    storage,
     alreadyPickedIpRolesInSameBucket = [],
     alreadyPickedOopRolesInSameBucket = [],
   } = params;
 
-  const activeDict = dictionary ?? loadFm27BinaryDictionary();
+  const activeDict = dictionary ?? loadFm27BinaryDictionary(storage);
 
   const ipPos = slot.position || 'MC';
   const oopPos = slot.outOfPossessionPosition || slot.position || 'MC';

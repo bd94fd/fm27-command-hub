@@ -7,12 +7,14 @@ import { useEffect, useState } from 'react';
 import type { ClubGovernanceState, LastMatchTacticBlueprint } from '../types/fmSave';
 import type { PlayerRecord } from '../types/fm27';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
+import type { StorageLike } from '../utils/browserStorage';
 
 interface LiveGovernanceOptions {
   hydratedFmSave: HydratedSaveState | null;
   players: PlayerRecord[];
   dictionaryVersion: number;
   selectedSavedTacticIndex?: number;
+  storage?: StorageLike | null;
 }
 
 /**
@@ -28,6 +30,7 @@ export function useLiveGovernance({
   players,
   dictionaryVersion,
   selectedSavedTacticIndex = 0,
+  storage,
 }: LiveGovernanceOptions) {
   const [derivedGovernance, setDerivedGovernance] = useState<ClubGovernanceState | null>(null);
   const [derivedTacticState, setDerivedTacticState] = useState<{
@@ -69,7 +72,7 @@ export function useLiveGovernance({
           { resolveActiveSavedTacticIndex },
         ]) => {
           if (cancelled || !hydratedFmSave.decodedPayload) return;
-          const dict = loadFm27BinaryDictionary();
+          const dict = loadFm27BinaryDictionary(storage);
           const clampedTacticIndex = resolveActiveSavedTacticIndex(
             hydratedFmSave.decodedPayload.tactics,
             selectedSavedTacticIndex,
@@ -77,15 +80,16 @@ export function useLiveGovernance({
           const hasMultiTacticNonZeroSlot =
             (hydratedFmSave.decodedPayload.tactics?.length ?? 0) > 1 && clampedTacticIndex > 0;
           setDerivedGovernance(
-            buildClubGovernanceState(hydratedFmSave.decodedPayload, players, dict),
+            buildClubGovernanceState(hydratedFmSave.decodedPayload, players, dict, storage),
           );
           const derivedBlueprint =
             buildLastMatchTacticBlueprint(
               hydratedFmSave.decodedPayload,
               players,
               clampedTacticIndex,
-              loadTacticRoleOverrides(),
+              loadTacticRoleOverrides(storage),
               dict,
+              storage,
             ) ?? (hasMultiTacticNonZeroSlot ? null : (hydratedFmSave.lastMatchTactic ?? null));
           setDerivedTacticState({
             save: hydratedFmSave,
@@ -100,7 +104,7 @@ export function useLiveGovernance({
     return () => {
       cancelled = true;
     };
-  }, [hydratedFmSave, players, dictionaryVersion, selectedSavedTacticIndex]);
+  }, [hydratedFmSave, players, dictionaryVersion, selectedSavedTacticIndex, storage]);
 
   const liveGovernance = hydratedFmSave
     ? (derivedGovernance ?? hydratedFmSave.governance ?? null)

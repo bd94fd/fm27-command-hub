@@ -16,6 +16,7 @@ import type {
 } from '../types/fmSave';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator';
 import type { ShortlistAuditSummary } from '../utils/shortlistAdviceEngine';
+import type { StorageLike } from '../utils/browserStorage';
 
 export interface UseOverlayShortlistAuditOptions {
   enabled: boolean;
@@ -25,6 +26,7 @@ export interface UseOverlayShortlistAuditOptions {
   liveGovernance: ClubGovernanceState | null;
   liveLastMatchTactic: LastMatchTacticBlueprint | null;
   saveDate: string;
+  storage?: StorageLike | null;
 }
 
 export function useOverlayShortlistAudit({
@@ -35,6 +37,7 @@ export function useOverlayShortlistAudit({
   liveGovernance,
   liveLastMatchTactic,
   saveDate,
+  storage,
 }: UseOverlayShortlistAuditOptions): ShortlistAuditSummary | null {
   const [auditSummary, setAuditSummary] = useState<ShortlistAuditSummary | null>(null);
 
@@ -76,7 +79,7 @@ export function useOverlayShortlistAudit({
         audit,
         divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
         lastMatchTactic: liveLastMatchTactic ?? hydratedFmSave?.lastMatchTactic ?? null,
-        clubDnaWeights: dnaMod.loadPersistedClubDnaWeights(),
+        clubDnaWeights: dnaMod.loadPersistedClubDnaWeights(storage),
         transferBudgetRemaining: finances?.transferBudgetRemaining ?? null,
       });
       setAuditSummary(summary);
@@ -93,6 +96,7 @@ export function useOverlayShortlistAudit({
     liveGovernance,
     liveLastMatchTactic,
     saveDate,
+    storage,
   ]);
 
   return auditSummary;

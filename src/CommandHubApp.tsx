@@ -267,6 +267,7 @@ export function CommandHubApp() {
     players,
     dictionaryVersion,
     selectedSavedTacticIndex,
+    storage: sessionStorage,
   });
 
   const [backgroundSyncStatus, setBackgroundSyncStatus] = useState<BackgroundSyncStatus | null>(
@@ -1042,6 +1043,7 @@ export function CommandHubApp() {
     liveGovernance,
     liveLastMatchTactic,
     saveDate,
+    storage: sessionStorage,
   });
 
   const overlayShortlistAdviceByUid = useMemo(() => {

@@ -52,7 +52,9 @@ import {
   decodeFm27RoleFromBinary,
   decodeFm27TeamInstructionsFromBytes,
 } from '../utils/fm27NativeBinaryDecoder';
-import { listSaveHistoryPoints, SaveHistoryPoint } from '../services/saveCache';
+import { SaveHistoryPoint } from '../services/saveCache';
+import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { decodeFmSaveFile } from '../services/fmSaveReader';
 import {
   buildFm27AgentHandoff,
@@ -100,6 +102,16 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   onClose,
   onDictionaryChanged,
 }) => {
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const snapshotStorage = useMemo(
+    () =>
+      createSnapshotHistoryStorageAdapter({
+        isDemoMode,
+        storage: sessionStorage,
+        sessionResetNonce,
+      }),
+    [isDemoMode, sessionStorage, sessionResetNonce],
+  );
   const rootRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   useModalDialog({ isOpen, onClose, surfaceRef, rootRef });
@@ -112,7 +124,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     ariaLabel: 'Calibration sections',
     idPrefix: 'calibration-lab',
   });
-  const [dict, setDict] = useState<Fm27BinaryDictionary>(() => loadFm27BinaryDictionary());
+  const [dict, setDict] = useState<Fm27BinaryDictionary>(() =>
+    loadFm27BinaryDictionary(sessionStorage),
+  );
   const [selectedTacticIdx, setSelectedTacticIdx] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
@@ -151,12 +165,13 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
-      setDict(loadFm27BinaryDictionary());
-      listSaveHistoryPoints()
+      setDict(loadFm27BinaryDictionary(sessionStorage));
+      snapshotStorage
+        .listSaveHistoryPoints()
         .then((pts) => setHistorySnapshots(pts.filter((p) => Boolean(p.binaryDiffSnapshot))))
         .catch(() => setHistorySnapshots([]));
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, sessionStorage, snapshotStorage]);
 
   useEffect(() => {
     if (!statusNotice) return;
@@ -327,15 +342,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     const roleBits = phase === 'ip' ? slot.ipRoleBits : slot.oopRoleBits;
     const trailBits = phase === 'ip' ? slot.ipTrailBits : slot.oopTrailBits;
     const coreSig = phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature;
-    const next = upsertRoleDictionaryMapping(dict, {
-      positionCode: pos,
-      phase,
-      roleBits,
-      trailBits,
-      roleCoreSignature: coreSig,
-      roleName,
-      provenance,
-    });
+    const next = upsertRoleDictionaryMapping(
+      dict,
+      {
+        positionCode: pos,
+        phase,
+        roleBits,
+        trailBits,
+        roleCoreSignature: coreSig,
+        roleName,
+        provenance,
+      },
+      sessionStorage,
+    );
     notifySaved(
       next,
       `Bound ${pos} ${phase.toUpperCase()} (${coreSig || roleBits || 'bits'}) → ${roleName}`,
@@ -350,15 +369,19 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     category: string,
     label: string,
   ) => {
-    const next = upsertTeamInstructionMapping(dict, {
-      byteIndex,
-      matchType,
-      matchValue: byteVal,
-      phase,
-      category,
-      label,
-      provenance: 'diff_calibrated',
-    });
+    const next = upsertTeamInstructionMapping(
+      dict,
+      {
+        byteIndex,
+        matchType,
+        matchValue: byteVal,
+        phase,
+        category,
+        label,
+        provenance: 'diff_calibrated',
+      },
+      sessionStorage,
+    );
     notifySaved(
       next,
       `Bound TI[${String(byteIndex).padStart(2, '0')}] = 0x${(byteVal & 0xff).toString(16).padStart(2, '0')} → ${label}`,
@@ -367,12 +390,16 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   const handleBindPiUnit = (phase: 'ip' | 'oop', unit: RawTacticSettingUnit, label: string) => {
     if (!label) return;
-    const next = upsertPlayerInstructionMapping(dict, {
-      phase,
-      unitSignature: unit.signature,
-      label,
-      provenance: 'diff_calibrated',
-    });
+    const next = upsertPlayerInstructionMapping(
+      dict,
+      {
+        phase,
+        unitSignature: unit.signature,
+        label,
+        provenance: 'diff_calibrated',
+      },
+      sessionStorage,
+    );
     notifySaved(next, `Bound ${phase.toUpperCase()} unit ${unit.signature} → ${label}`);
   };
 
@@ -383,14 +410,18 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
     targetField: GovernanceTargetField,
     encoding: GovernanceValueEncoding,
   ) => {
-    const next = upsertGovernanceOffsetRule(dict, {
-      targetField,
-      section,
-      anchorLabel,
-      relOffset,
-      encoding,
-      provenance: 'diff_calibrated',
-    });
+    const next = upsertGovernanceOffsetRule(
+      dict,
+      {
+        targetField,
+        section,
+        anchorLabel,
+        relOffset,
+        encoding,
+        provenance: 'diff_calibrated',
+      },
+      sessionStorage,
+    );
     notifySaved(next, `Bound ${section}.${anchorLabel} +${relOffset} → ${targetField}`);
   };
 
@@ -405,7 +436,12 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
 
   const handleApplyImportMerge = () => {
     if (!mergePreview?.valid || !mergePreview.incoming) return;
-    const next = applyDictionaryMerge(dict, mergePreview.incoming, overwriteConflicts);
+    const next = applyDictionaryMerge(
+      dict,
+      mergePreview.incoming,
+      overwriteConflicts,
+      sessionStorage,
+    );
     setImportJsonText('');
     setMergePreview(null);
     notifySaved(
@@ -889,6 +925,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           activeTactic.teamInstructions!.styleCode!,
                           e.target.value,
                           'user_confirmed',
+                          sessionStorage,
                         );
                         notifySaved(
                           next,

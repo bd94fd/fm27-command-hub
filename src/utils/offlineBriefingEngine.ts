@@ -26,6 +26,7 @@ import {
 } from './clubGovernanceAndTactics';
 import { loadTacticRoleOverrides } from './fm27TacticRoleInference';
 import { loadFm27BinaryDictionary } from './fm27BinaryDictionary';
+import type { StorageLike } from './browserStorage';
 import { resolveActiveSavedTacticIndex } from './pitchTacticHelpers';
 import {
   FM27_KNOWLEDGE_BASE,
@@ -98,6 +99,8 @@ export interface OfflineBriefingInput {
   fallbackReason?: string;
   attachedImageCount?: number;
   priorTurnsForHistory?: readonly ChatTurnPayload[];
+  /** Optional session-scoped storage adapter (e.g. Demo Mode memory storage). */
+  storage?: StorageLike | null;
 }
 
 export interface OfflineBriefingResponse {
@@ -841,8 +844,8 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   );
   const compSummary = computeCompetitiveSummary(allMatches, saveDate);
 
-  const liveDict = loadFm27BinaryDictionary();
-  const roleOverrides = loadTacticRoleOverrides();
+  const liveDict = loadFm27BinaryDictionary(input.storage);
+  const roleOverrides = loadTacticRoleOverrides(input.storage);
   const savedTactics = decoded?.tactics;
   const activeTacticIndex = resolveActiveSavedTacticIndex(
     savedTactics,
@@ -858,6 +861,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           activeTacticIndex,
           roleOverrides,
           liveDict,
+          input.storage,
         ) ?? (isNonZeroMultiTacticSlot ? null : (hydrated?.lastMatchTactic ?? null)))
       : (hydrated?.lastMatchTactic ?? null));
   const savedTacticCount = savedTactics?.length ?? 0;
@@ -866,7 +870,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
   const governance =
     input.liveGovernance ??
     (decoded
-      ? buildClubGovernanceState(decoded, input.players, liveDict)
+      ? buildClubGovernanceState(decoded, input.players, liveDict, input.storage)
       : (hydrated?.governance ?? null));
   const resolvedStaff =
     input.staff && input.staff.length > 0 ? input.staff : (hydrated?.updatedStaff ?? []);
