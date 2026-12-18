@@ -925,6 +925,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     fastSync,
     getLatestJourneyReportAsync,
     importScope,
+    isDemoMode: effectiveIsDemoMode,
     isDeviceOnline,
     latestJourneyReport,
     messageInput,

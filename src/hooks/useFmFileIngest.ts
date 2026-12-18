@@ -151,6 +151,7 @@ export interface FmFileIngestOptions {
   getLatestJourneyReportAsync?: () => Promise<DeepJourneyReport | null>;
   fastSync: boolean;
   importScope: FmImportScope;
+  isDemoMode?: boolean;
   isDeviceOnline: boolean;
   latestJourneyReport?: DeepJourneyReport | null;
   messageInput: string;
@@ -214,6 +215,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
     getLatestJourneyReportAsync,
     fastSync,
     importScope,
+    isDemoMode = false,
     isDeviceOnline,
     latestJourneyReport,
     messageInput,
@@ -300,6 +302,8 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
         });
         let ingestStage = 'read';
         let fallbackLocalRan = false;
+        let isCacheHit = false;
+        const fromDemo = Boolean(isDemoMode);
         try {
           setExtractionWarnings([]);
           setLastStepTimingsMs({});
@@ -380,6 +384,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
                   decoded = assertValidDecodedFmSavePayload(cached, {
                     allowPartialCheckpoint: false,
                   });
+                  isCacheHit = true;
                   markSaveLoadCacheHit(benchmarkId);
                   markSaveLoadStage(benchmarkId, 'upload_complete');
                   markSaveLoadStage(benchmarkId, 'decode_start');
@@ -531,15 +536,19 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               })
             : undefined;
           markSaveLoadStage(benchmarkId, 'hydrate_complete');
-          const { recordFm27BuildRun } =
-            deps?.fm27BuildMemory ?? (await import('../utils/fm27BuildMemory'));
+          const [{ recordFm27BuildRun }, { trackFmSaveImported }] = await Promise.all([
+            deps?.fm27BuildMemory ?? import('../utils/fm27BuildMemory'),
+            import('../utils/returnSignals'),
+          ]);
           recordFm27BuildRun(decoded);
           trackFeatureOpen('save_import', {
             transport: routeTarget === 'server' ? 'server' : 'phone',
           });
-          captureEvent('fm_save_imported', {
+          trackFmSaveImported({
             transport: routeTarget === 'server' ? 'server' : 'phone',
-            warning_count: nonFatalWarnings.length,
+            warningCount: nonFatalWarnings.length,
+            isCacheHit,
+            fromDemo,
           });
           onBackgroundSyncStatusChange?.(null);
 
@@ -586,15 +595,11 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
           captureEvent('fm_save_import_failed', {
             transport,
           });
-          try {
-            captureException(err, {
-              transport,
-              stage: ingestStage,
-              fileType: 'fm',
-            });
-          } catch {
-            // Telemetry failures must never break file import fallbacks.
-          }
+          captureException(err, {
+            transport,
+            stage: ingestStage,
+            fileType: 'fm',
+          });
           onRollbackInterimSave?.('error');
           const rawMessage = err instanceof Error ? err.message : '';
           const rawTechnicalDetail =
@@ -631,28 +636,40 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             await Promise.all([file.text(), import('../utils/fmFileImporter')]);
           const parsed = parseFmStructuredExport(text, file.name);
 
+          const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+          const trackSquadViewSuccess = (playerCount: number) => {
+            trackFeatureOpen('squad_view_import');
+            captureEvent('squad_view_imported', {
+              file_format: fileFormat,
+              player_count: playerCount,
+              attribute_coverage_count: parsed.attributeCoverageCount,
+              has_wages: parsed.hasWagesSynced,
+            });
+          };
+          const reportEmptySquadView = () => {
+            const failureReason: SquadViewFailureReason =
+              parsed.validation.status === 'missing_columns' ? 'missing_columns' : 'no_player_rows';
+            captureEvent('squad_view_import_failed', {
+              file_format: fileFormat,
+              failure_reason: failureReason,
+            });
+            const headersHint =
+              parsed.validation.detectedHeaders.length > 0
+                ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
+                : '';
+            const baseMessage =
+              parsed.validation.message ??
+              `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
+            setChatError(`${baseMessage}${headersHint}`);
+            emitFeedback({
+              tone: 'error',
+              text: baseMessage,
+            });
+          };
+
           if (effectiveDestination === 'recruitment_shortlist') {
             if (parsed.parsedPlayers.length === 0) {
-              const failureReason: SquadViewFailureReason =
-                parsed.validation.status === 'missing_columns'
-                  ? 'missing_columns'
-                  : 'no_player_rows';
-              captureEvent('squad_view_import_failed', {
-                file_format: fileFormat,
-                failure_reason: failureReason,
-              });
-              const headersHint =
-                parsed.validation.detectedHeaders.length > 0
-                  ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
-                  : '';
-              const baseMessage =
-                parsed.validation.message ??
-                `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
-              setChatError(`${baseMessage}${headersHint}`);
-              emitFeedback({
-                tone: 'error',
-                text: baseMessage,
-              });
+              reportEmptySquadView();
               continue;
             }
 
@@ -677,18 +694,10 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               });
               continue;
             }
-            trackFeatureOpen('squad_view_import');
-            captureEvent('squad_view_imported', {
-              file_format: fileFormat,
-              player_count: mappedTargets.length,
-              attribute_coverage_count: parsed.attributeCoverageCount,
-              has_wages: parsed.hasWagesSynced,
-            });
-            const playerLabel =
-              mappedTargets.length === 1 ? '1 target' : `${mappedTargets.length} targets`;
+            trackSquadViewSuccess(mappedTargets.length);
             emitFeedback({
               tone: 'success',
-              text: `Imported ${playerLabel} from ${file.name} to Recruitment Shortlist (managed squad unchanged).`,
+              text: `Imported ${plural(mappedTargets.length, 'target')} from ${file.name} to Recruitment Shortlist (managed squad unchanged).`,
             });
             continue;
           }
@@ -734,24 +743,7 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             onUpdateSaveDate(validDetectedDate);
           }
           if (parsed.parsedPlayers.length === 0) {
-            const failureReason: SquadViewFailureReason =
-              parsed.validation.status === 'missing_columns' ? 'missing_columns' : 'no_player_rows';
-            captureEvent('squad_view_import_failed', {
-              file_format: fileFormat,
-              failure_reason: failureReason,
-            });
-            const headersHint =
-              parsed.validation.detectedHeaders.length > 0
-                ? ` Detected headers: ${parsed.validation.detectedHeaders.slice(0, 8).join(', ')}.`
-                : '';
-            const baseMessage =
-              parsed.validation.message ??
-              `Could not read players from ${file.name}. Missing required columns: Player Name, and at least 3 attributes, season stats, or wages.`;
-            setChatError(`${baseMessage}${headersHint}`);
-            emitFeedback({
-              tone: 'error',
-              text: baseMessage,
-            });
+            reportEmptySquadView();
             setAttachedFmFiles((prev) => [
               ...prev,
               {
@@ -765,30 +757,16 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
               },
             ]);
           } else {
-            trackFeatureOpen('squad_view_import');
-            captureEvent('squad_view_imported', {
-              file_format: fileFormat,
-              player_count: parsed.parsedPlayers.length,
-              attribute_coverage_count: parsed.attributeCoverageCount,
-              has_wages: parsed.hasWagesSynced,
-            });
-            const playerLabel =
-              parsed.parsedPlayers.length === 1
-                ? '1 player'
-                : `${parsed.parsedPlayers.length} players`;
-            const wageLabel = parsed.hasWagesSynced ? 'wages synced' : 'no wages';
-            const countDesc = `${playerLabel} · ${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}`;
+            trackSquadViewSuccess(parsed.parsedPlayers.length);
+            const playerLabel = plural(parsed.parsedPlayers.length, 'player');
+            const detail = `${parsed.attributeCoverageCount}/47 attrs · ${parsed.hasWagesSynced ? 'wages synced' : 'no wages'}`;
+            const countDesc = `${playerLabel} · ${detail}`;
             const attachedId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
             if (initialMergeResult?.mode === 'replace') {
-              const replacedLabel =
-                initialMergeResult.replacedCount === 1
-                  ? '1 player'
-                  : `${initialMergeResult.replacedCount} players`;
               const importedCount = initialMergeResult.addedCount || parsed.parsedPlayers.length;
-              const importedLabel = importedCount === 1 ? '1 player' : `${importedCount} players`;
               feedback.undo(
-                `Replaced ${replacedLabel} with ${importedLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
+                `Replaced ${plural(initialMergeResult.replacedCount, 'player')} with ${plural(importedCount, 'player')} from ${file.name} (${detail}).`,
                 () => {
                   initialMergeResult.undo?.();
                   undoMetadata?.();
@@ -798,18 +776,17 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             } else if (initialMergeResult?.mode === 'merge') {
               const updatedCount = initialMergeResult.matchedCount;
               const addedCount = initialMergeResult.addedCount;
-              const mergeSummary =
-                addedCount > 0
-                  ? `Squad updated from ${file.name}: ${updatedCount} updated, ${addedCount} added (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`
-                  : `Updated ${updatedCount === 1 ? '1 player' : `${updatedCount} players`} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`;
               emitFeedback({
                 tone: 'success',
-                text: mergeSummary,
+                text:
+                  addedCount > 0
+                    ? `Squad updated from ${file.name}: ${updatedCount} updated, ${addedCount} added (${detail}).`
+                    : `Updated ${plural(updatedCount, 'player')} from ${file.name} (${detail}).`,
               });
             } else {
               emitFeedback({
                 tone: 'success',
-                text: `Imported ${playerLabel} from ${file.name} (${parsed.attributeCoverageCount}/47 attrs · ${wageLabel}).`,
+                text: `Imported ${playerLabel} from ${file.name} (${detail}).`,
               });
             }
 
@@ -831,15 +808,11 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             file_format: fileFormat,
             failure_reason: 'parse_error',
           });
-          try {
-            captureException(err, {
-              transport: 'local',
-              stage: 'export_import',
-              fileType: fileFormat,
-            });
-          } catch {
-            // Telemetry failures must never break file import fallbacks.
-          }
+          captureException(err, {
+            transport: 'local',
+            stage: 'export_import',
+            fileType: fileFormat,
+          });
           setChatError(`Could not parse ${file.name}.`);
         }
       } else if (fileKind === 'image') {
@@ -851,15 +824,11 @@ export function useFmFileIngest(options: FmFileIngestOptions): ProcessIncomingFi
             setUploadedImages((prev) => [...prev, compressed]);
           }
         } catch (err: unknown) {
-          try {
-            captureException(err, {
-              transport: 'local',
-              stage: 'image_import',
-              fileType: 'image',
-            });
-          } catch {
-            // Telemetry failures must never break file import fallbacks.
-          }
+          captureException(err, {
+            transport: 'local',
+            stage: 'image_import',
+            fileType: 'image',
+          });
           setChatError(`Could not read image ${file.name}.`);
         }
       } else {
