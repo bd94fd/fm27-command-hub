@@ -907,26 +907,10 @@ export async function savePersistedFmState(
   const isStillCurrent = () =>
     writeGeneration === idbWriteGeneration && writeSeq === localWriteSequence;
 
-  let priorLocalRaw: string | null = null;
-  if (useCompactShellOnly && storage) {
-    if (inFlightCompactShellCount > 0 && inFlightCompactShellBaseRaw !== undefined) {
-      priorLocalRaw = inFlightCompactShellBaseRaw;
-    } else {
-      try {
-        priorLocalRaw = storage.getItem(FM27_STORAGE_KEY);
-      } catch {
-        priorLocalRaw = null;
-      }
-      inFlightCompactShellBaseRaw = priorLocalRaw;
-    }
-  }
-
-  // Enqueue full-fidelity IndexedDB persistence immediately before writing the
-  // synchronous localStorage shell so both share `syncedAt` and IDB writes start
-  // without waiting on multi-megabyte localStorage serialization.
-  // When IndexedDB is available, store the lightweight campaign record without
-  // duplicating hydratedFmSave inline; hydratedFmSave is written to its own key
-  // only when the object reference changes.
+  // Enqueue full-fidelity IndexedDB persistence. When IndexedDB is available,
+  // store the lightweight campaign record without duplicating hydratedFmSave
+  // inline; hydratedFmSave is written to its own key only when the object
+  // reference changes.
   const idbStateRecord = hasIndexedDb ? buildPayload({ dropHydrated: true }) : buildPayload();
   const idbWritePromise = hasIndexedDb
     ? enqueueIndexedDbStateWrite(
@@ -937,60 +921,9 @@ export async function savePersistedFmState(
     : Promise.resolve(false);
 
   if (useCompactShellOnly) {
-    inFlightCompactShellCount += 1;
-  }
-
-  try {
-    let localSaved = false;
-    let compactShellRaw: string | null = null;
-    if (storage) {
-      // When IndexedDB is available and a decoded save is attached, write a single
-      // compact shell to localStorage (skipping the three multi-MB retry tiers) so
-      // cold start paints immediately and upgrades from IndexedDB via recency check.
-      const localTiers: Array<() => FmHubPersistedState> = useCompactShellOnly
-        ? [
-            () => ({
-              ...idbStateRecord,
-              localStorageCompacted: true,
-            }),
-          ]
-        : [
-            () => idbStateRecord,
-            () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
-            () =>
-              buildPayload({
-                maxTargets: 40,
-                slimDecoded: true,
-                localStorageCompacted: true,
-              }),
-            () =>
-              buildPayload({
-                maxTargets: 0,
-                dropHydrated: true,
-                localStorageCompacted: true,
-              }),
-          ];
-      let lastLocalErr: unknown = null;
-      for (const makeTierPayload of localTiers) {
-        try {
-          const serialized = JSON.stringify(makeTierPayload());
-          storage.setItem(FM27_STORAGE_KEY, serialized);
-          localSaved = true;
-          if (useCompactShellOnly) {
-            compactShellRaw = serialized;
-          } else {
-            inFlightCompactShellBaseRaw = undefined;
-          }
-          break;
-        } catch (err) {
-          lastLocalErr = err;
-        }
-      }
-      if (!localSaved && lastLocalErr) {
-        console.warn('Failed to save FM27 state to localStorage:', lastLocalErr);
-      }
-    }
-
+    // Commit full-fidelity IndexedDB before updating the compacted localStorage
+    // shell so an aborted tab-close write can never leave a higher-revision
+    // stripped shell shadowing the full IndexedDB save on reload.
     let idbSaved = false;
     try {
       idbSaved = await idbWritePromise;
@@ -998,83 +931,106 @@ export async function savePersistedFmState(
       console.warn('Failed to save FM27 state to IndexedDB:', err);
     }
 
-    if (useCompactShellOnly) {
-      if (idbSaved) {
-        if (compactShellRaw !== null && inFlightCompactShellCount > 1) {
-          inFlightCompactShellBaseRaw = compactShellRaw;
-        }
-        await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
-        return true;
-      }
-
+    if (idbSaved) {
       if (!isStillCurrent()) {
-        return false;
+        return writeGeneration === idbWriteGeneration;
       }
-
       if (storage) {
-        const hydratedFallbackTiers: Array<() => FmHubPersistedState> = [
-          () => buildPayload(),
-          () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
-          () =>
-            buildPayload({
-              maxTargets: 40,
-              slimDecoded: true,
-              localStorageCompacted: true,
-            }),
-        ];
-        let lastFallbackErr: unknown = null;
-        for (const makeFallbackPayload of hydratedFallbackTiers) {
-          try {
-            storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeFallbackPayload()));
-            await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
-            return true;
-          } catch (err) {
-            lastFallbackErr = err;
-          }
-        }
-        if (lastFallbackErr) {
-          console.warn(
-            'Failed to save hydrated FM27 state fallback to localStorage:',
-            lastFallbackErr,
-          );
-        }
-
-        if (localSaved && isStillCurrent()) {
-          try {
-            if (priorLocalRaw !== null) {
-              storage.setItem(FM27_STORAGE_KEY, priorLocalRaw);
-            } else {
-              storage.removeItem(FM27_STORAGE_KEY);
-            }
-          } catch (rollbackErr) {
-            if (priorLocalRaw !== null) {
-              try {
-                storage.removeItem(FM27_STORAGE_KEY);
-              } catch {
-                // ignore secondary rollback failure
-              }
-            }
-            console.warn('Failed to roll back FM27 localStorage shell:', rollbackErr);
-          }
+        try {
+          const serialized = JSON.stringify({
+            ...idbStateRecord,
+            localStorageCompacted: true,
+          });
+          storage.setItem(FM27_STORAGE_KEY, serialized);
+        } catch (err) {
+          console.warn('Failed to save FM27 state to localStorage:', err);
         }
       }
+      await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+      return true;
+    }
 
+    if (!isStillCurrent()) {
       return false;
     }
 
-    const savedAny = localSaved || idbSaved;
-    if (savedAny) {
-      await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
-    }
-    return savedAny;
-  } finally {
-    if (useCompactShellOnly) {
-      inFlightCompactShellCount = Math.max(0, inFlightCompactShellCount - 1);
-      if (inFlightCompactShellCount === 0) {
-        inFlightCompactShellBaseRaw = undefined;
+    if (storage) {
+      const hydratedFallbackTiers: Array<() => FmHubPersistedState> = [
+        () => buildPayload(),
+        () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
+        () =>
+          buildPayload({
+            maxTargets: 40,
+            slimDecoded: true,
+            localStorageCompacted: true,
+          }),
+      ];
+      let lastFallbackErr: unknown = null;
+      for (const makeFallbackPayload of hydratedFallbackTiers) {
+        try {
+          storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeFallbackPayload()));
+          await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+          return true;
+        } catch (err) {
+          lastFallbackErr = err;
+        }
+      }
+      if (lastFallbackErr) {
+        console.warn(
+          'Failed to save hydrated FM27 state fallback to localStorage:',
+          lastFallbackErr,
+        );
       }
     }
+
+    return false;
   }
+
+  let localSaved = false;
+  if (storage) {
+    const localTiers: Array<() => FmHubPersistedState> = [
+      () => idbStateRecord,
+      () => buildPayload({ maxTargets: 150, localStorageCompacted: true }),
+      () =>
+        buildPayload({
+          maxTargets: 40,
+          slimDecoded: true,
+          localStorageCompacted: true,
+        }),
+      () =>
+        buildPayload({
+          maxTargets: 0,
+          dropHydrated: true,
+          localStorageCompacted: true,
+        }),
+    ];
+    let lastLocalErr: unknown = null;
+    for (const makeTierPayload of localTiers) {
+      try {
+        storage.setItem(FM27_STORAGE_KEY, JSON.stringify(makeTierPayload()));
+        localSaved = true;
+        break;
+      } catch (err) {
+        lastLocalErr = err;
+      }
+    }
+    if (!localSaved && lastLocalErr) {
+      console.warn('Failed to save FM27 state to localStorage:', lastLocalErr);
+    }
+  }
+
+  let idbSaved = false;
+  try {
+    idbSaved = await idbWritePromise;
+  } catch (err) {
+    console.warn('Failed to save FM27 state to IndexedDB:', err);
+  }
+
+  const savedAny = localSaved || idbSaved;
+  if (savedAny) {
+    await notifyCrossTab('campaign', { revision: nextRevision, syncedAt });
+  }
+  return savedAny;
 }
 
 const IDB_DB_NAME = 'fm27_command_hub_idb';
@@ -1122,8 +1078,6 @@ let queuedIdbPayloadGeneration = 0;
 let queuedIdbWaiters: Array<(ok: boolean) => void> = [];
 let idbWriteGeneration = 0;
 let localWriteSequence = 0;
-let inFlightCompactShellCount = 0;
-let inFlightCompactShellBaseRaw: string | null | undefined = undefined;
 
 function enqueueIndexedDbStateWrite(
   stateRecord: FmHubPersistedState,
@@ -1377,7 +1331,6 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
  */
 export async function clearPersistedFmState(): Promise<void> {
   localWriteSequence += 1;
-  inFlightCompactShellBaseRaw = undefined;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
       window.localStorage.removeItem(FM27_STORAGE_KEY);

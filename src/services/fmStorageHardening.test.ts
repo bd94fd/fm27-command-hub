@@ -1275,8 +1275,8 @@ test('R270: IndexedDB open failure falls back through hydrated localStorage tier
     assert.equal(fullFallbackOk, true);
     assert.equal(
       setCalls,
-      2,
-      'should write compact shell first, then full hydrated fallback after IDB open fails',
+      1,
+      'should skip pre-commit compact shell and write full hydrated fallback directly after IDB open fails',
     );
     const fullLoaded = loadPersistedFmState();
     assert.ok(fullLoaded?.hydratedFmSave, 'hydratedFmSave must survive IDB open failure');
@@ -1293,8 +1293,8 @@ test('R270: IndexedDB open failure falls back through hydrated localStorage tier
     const slimFallbackOk = await savePersistedFmState(payload);
     assert.equal(slimFallbackOk, true);
     assert.ok(
-      setCalls >= 3,
-      `expected compact shell + failing full tier + succeeding slim tier (setCalls=${setCalls})`,
+      setCalls >= 2,
+      `expected failing full tier + succeeding slim tier after IDB open fails (setCalls=${setCalls})`,
     );
     const slimLoaded = loadPersistedFmState();
     assert.ok(slimLoaded?.hydratedFmSave, 'slimmed hydrated fallback must keep hydratedFmSave');
@@ -1627,14 +1627,10 @@ test('R270: rollback errors in strict privacy or full storage never throw unhand
     },
   };
 
-  const throwingRollbackStorage = {
+  const throwingFallbackStorage = {
     getItem: (key: string) => storageMap.get(key) ?? null,
-    setItem: (key: string, val: string) => {
+    setItem: () => {
       setCalls += 1;
-      if (setCalls === 1) {
-        storageMap.set(key, val);
-        return;
-      }
       const err = new Error('QuotaExceededError');
       err.name = 'QuotaExceededError';
       throw err;
@@ -1647,7 +1643,7 @@ test('R270: rollback errors in strict privacy or full storage never throw unhand
 
   const prevWindow = (globalThis as unknown as { window?: unknown }).window;
   (globalThis as unknown as { window: unknown }).window = {
-    localStorage: throwingRollbackStorage,
+    localStorage: throwingFallbackStorage,
     indexedDB: failingOpenIdb,
   };
 
@@ -1666,7 +1662,17 @@ test('R270: rollback errors in strict privacy or full storage never throw unhand
       staff: hydrated.updatedStaff,
       hydratedFmSave: hydrated,
     });
-    assert.equal(ok, false, 'failed save with throwing rollback must resolve cleanly to false');
+    assert.equal(ok, false, 'failed save with throwing storage must resolve cleanly to false');
+    assert.equal(
+      storageMap.get(FM27_STORAGE_KEY),
+      '{"prior":true}',
+      'prior localStorage entry must remain untouched when IDB and fallback tiers fail',
+    );
+    assert.equal(
+      setCalls,
+      3,
+      'should attempt all three hydrated fallback tiers without a pre-commit shell',
+    );
   } finally {
     console.warn = originalWarn;
     if (prevWindow === undefined) {
@@ -2160,6 +2166,348 @@ test('R271: IndexedDB history write failure rolls back core, tracked targets, co
       delete (globalThis as unknown as { indexedDB?: unknown }).indexedDB;
     } else {
       (globalThis as unknown as { indexedDB?: unknown }).indexedDB = prevIndexedDb;
+    }
+  }
+});
+
+test('R420: two-session unload interruption leaves localStorage and IndexedDB at the prior committed revision and never deletes FM27_HYDRATED_SAVE_KEY', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const deletedIdbKeys: string[] = [];
+  let abortNextIdbWrite = false;
+  let pendingAbortedTx: (() => void) | null = null;
+
+  const makeSessionIdb = () => ({
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const stagedPuts: Array<[string, unknown]> = [];
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  stagedPuts.push([key, val]);
+                  if (stagedPuts.length === 1) {
+                    queueMicrotask(() => {
+                      if (abortNextIdbWrite) {
+                        // Simulate browser tab termination during pagehide: transaction
+                        // never commits staged puts to IndexedDB.
+                        pendingAbortedTx = () => {
+                          if (typeof tx.onabort === 'function') (tx.onabort as () => void)();
+                        };
+                        return;
+                      }
+                      for (const [k, v] of stagedPuts) {
+                        idbStore.set(k, v);
+                      }
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  }
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = idbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  deletedIdbKeys.push(key);
+                  idbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  });
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => storageMap.set(key, val),
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: makeSessionIdb(),
+  };
+
+  const baseState = {
+    saveDate: '12/04/2028',
+    nextFixture: 'vs Deinze',
+    leagueStandingSub: '#2',
+    wageSpend: hydrated.wageComplianceLabel || '--',
+    balance: hydrated.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydrated.updatedSquad,
+    matches: hydrated.updatedMatches,
+    staff: hydrated.updatedStaff,
+    hydratedFmSave: hydrated,
+  };
+
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try {
+    // Session 1: commit rev 1 cleanly to IndexedDB and compact localStorage shell.
+    assert.equal(await savePersistedFmState(baseState), true);
+    const rev1Local = loadPersistedFmState();
+    const rev1Idb = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(rev1Local?.syncRevision, 1);
+    assert.equal(rev1Local?.localStorageCompacted, true);
+    assert.equal(rev1Local?.hydratedFmSave, null);
+    assert.equal(rev1Idb?.syncRevision, 1);
+    assert.ok(rev1Idb?.hydratedFmSave, 'rev 1 IndexedDB must hold full hydratedFmSave');
+
+    // Trigger rev 2 edit right before tab close (IndexedDB transaction aborted by unload).
+    abortNextIdbWrite = true;
+    const interruptedSave = savePersistedFmState({
+      ...baseState,
+      nextFixture: 'vs Beerschot (uncommitted)',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Before IDB commits, localStorage MUST still be at rev 1 (never speculatively bumped to rev 2).
+    const localDuringUnload = loadPersistedFmState();
+    assert.equal(localDuringUnload?.syncRevision, 1);
+    assert.equal(localDuringUnload?.nextFixture, 'vs Deinze');
+
+    // Snapshot on-disk storage at the exact moment Session 1's tab terminates.
+    const session2LocalMap = new Map(storageMap);
+    const session2IdbStore = new Map(idbStore);
+
+    // Drain Session 1's aborted mock transaction against Session 1's dead-tab storage
+    // so the shared module queue is idle before Session 2 boots.
+    const abortCallback = pendingAbortedTx as (() => void) | null;
+    pendingAbortedTx = null;
+    if (abortCallback) abortCallback();
+    await interruptedSave;
+
+    // Boot Session 2 from the exact on-disk state captured at Session 1 tab termination.
+    abortNextIdbWrite = false;
+    storageMap.clear();
+    for (const [k, v] of session2LocalMap) storageMap.set(k, v);
+    idbStore.clear();
+    for (const [k, v] of session2IdbStore) idbStore.set(k, v);
+    (globalThis as unknown as { window: unknown }).window = {
+      localStorage: mockLocalStorage,
+      indexedDB: makeSessionIdb(),
+    };
+
+    const session2Local = loadPersistedFmState();
+    const session2Idb = await loadPersistedFmStateFromIndexedDb();
+    assert.equal(session2Local?.syncRevision, 1);
+    assert.equal(session2Idb?.syncRevision, 1);
+    assert.ok(session2Idb?.hydratedFmSave);
+    assert.equal(
+      isIndexedDbSnapshotNewer(session2Idb, session2Local),
+      true,
+      'Session 2 reload must upgrade from rev 1 compact shell to full IndexedDB save',
+    );
+
+    // Backup export in Session 2 must include full hydratedFmSave.
+    const backupJson = await exportFmStateBackupJson();
+    assert.ok(backupJson);
+    const parsedBackup = JSON.parse(backupJson) as { hydratedFmSave?: unknown };
+    assert.ok(parsedBackup.hydratedFmSave, 'backup export must retain hydratedFmSave');
+
+    // Subsequent edit in Session 2 updates IndexedDB cleanly without deleting FM27_HYDRATED_SAVE_KEY.
+    assert.ok(session2Idb);
+    const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...restoredEditable } = session2Idb;
+    const rev2Ok = await savePersistedFmState(
+      { ...restoredEditable, nextFixture: 'vs Club NXT (committed)' },
+      { expectedRevision: session2Idb.syncRevision },
+    );
+    assert.equal(rev2Ok, true);
+    assert.equal(
+      deletedIdbKeys.includes(FM27_HYDRATED_SAVE_KEY),
+      false,
+      'FM27_HYDRATED_SAVE_KEY must never be deleted after reload + edit',
+    );
+
+    const finalIdb = await loadPersistedFmStateFromIndexedDb();
+    const finalLocal = loadPersistedFmState();
+    assert.equal(finalIdb?.syncRevision, 2);
+    assert.equal(finalLocal?.syncRevision, 2);
+    assert.equal(finalIdb?.nextFixture, 'vs Club NXT (committed)');
+    assert.ok(finalIdb?.hydratedFmSave, 'hydratedFmSave must remain intact after subsequent edit');
+  } finally {
+    console.warn = originalWarn;
+    abortNextIdbWrite = false;
+    const abortCallback = pendingAbortedTx as (() => void) | null;
+    if (abortCallback) abortCallback();
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
+test('R420: stranded higher-revision localStorageCompacted shell recovers full IndexedDB save on reload, backup export, and subsequent edit', async () => {
+  const decoded = buildLargeSyntheticDecodedSave();
+  const hydrated = hydrateAppFromDecodedFmSave(decoded, [], []);
+  const storageMap = new Map<string, string>();
+  const idbStore = new Map<string, unknown>();
+  const deletedIdbKeys: string[] = [];
+
+  const mockIdb = {
+    open: () => {
+      const req: Record<string, unknown> = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore: () => {},
+          close: () => {},
+          transaction: () => {
+            const tx: Record<string, unknown> = {
+              objectStore: () => ({
+                put: (val: unknown, key: string) => {
+                  idbStore.set(key, val);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+                get: (key: string) => {
+                  const getReq: Record<string, unknown> = {};
+                  queueMicrotask(() => {
+                    getReq.result = idbStore.get(key);
+                    if (typeof getReq.onsuccess === 'function') (getReq.onsuccess as () => void)();
+                  });
+                  return getReq;
+                },
+                delete: (key: string) => {
+                  deletedIdbKeys.push(key);
+                  idbStore.delete(key);
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
+              }),
+            };
+            return tx;
+          },
+        },
+      };
+      queueMicrotask(() => {
+        if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+      });
+      return req;
+    },
+  };
+
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, val: string) => storageMap.set(key, val),
+    removeItem: (key: string) => storageMap.delete(key),
+    clear: () => storageMap.clear(),
+  };
+
+  const prevWindow = (globalThis as unknown as { window?: unknown }).window;
+  (globalThis as unknown as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+    indexedDB: mockIdb,
+  };
+
+  // Seed an already-stranded profile from before R420:
+  // - IndexedDB has full rev 1 snapshot with hydratedFmSave
+  // - localStorage has stranded rev 2 compacted shell with hydratedFmSave: null
+  const rev1IdbRecord = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-15T12:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '12/04/2028',
+    nextFixture: 'vs Deinze',
+    leagueStandingSub: '#2',
+    wageSpend: hydrated.wageComplianceLabel || '--',
+    balance: hydrated.balanceLabel || '--',
+    clubName: decoded.meta.clubName,
+    players: hydrated.updatedSquad,
+    matches: hydrated.updatedMatches,
+    staff: hydrated.updatedStaff,
+    hydratedFmSave: null,
+  };
+  const strandedRev2Local = {
+    ...rev1IdbRecord,
+    lastSyncedAt: '2026-12-15T12:05:00.000Z',
+    syncRevision: 2,
+    nextFixture: 'vs Stranded Shell',
+    localStorageCompacted: true,
+    hydratedFmSave: null,
+  };
+  idbStore.set(FM27_STORAGE_KEY, rev1IdbRecord);
+  idbStore.set(FM27_HYDRATED_SAVE_KEY, hydrated);
+  storageMap.set(FM27_STORAGE_KEY, JSON.stringify(strandedRev2Local));
+
+  try {
+    const localLoaded = loadPersistedFmState();
+    const idbLoaded = await loadPersistedFmStateFromIndexedDb();
+    assert.ok(localLoaded);
+    assert.ok(idbLoaded);
+    assert.equal(localLoaded.syncRevision, 2);
+    assert.equal(idbLoaded.syncRevision, 1);
+    assert.ok(idbLoaded.hydratedFmSave);
+
+    assert.equal(
+      isIndexedDbSnapshotNewer(idbLoaded, localLoaded),
+      true,
+      'full rev 1 IndexedDB save must beat stranded rev 2 localStorageCompacted shell',
+    );
+
+    const backupJson = await exportFmStateBackupJson();
+    assert.ok(backupJson);
+    const parsedBackup = JSON.parse(backupJson) as {
+      hydratedFmSave?: { saveDateLabel?: string } | null;
+      nextFixture?: string;
+    };
+    assert.ok(
+      parsedBackup.hydratedFmSave,
+      'exportFmStateBackupJson must prefer full IndexedDB save over stranded compact shell',
+    );
+    assert.equal(parsedBackup.nextFixture, 'vs Deinze');
+
+    // Subsequent edit after recovery advances monotonically to rev 3 without deleting FM27_HYDRATED_SAVE_KEY.
+    const { version: _v, lastSyncedAt: _l, syncRevision: _r, ...editable } = idbLoaded;
+    const savedRev3 = await savePersistedFmState(
+      { ...editable, nextFixture: 'vs Recovered Edit' },
+      { expectedRevision: Math.max(localLoaded.syncRevision ?? 0, idbLoaded.syncRevision ?? 0) },
+    );
+    assert.equal(savedRev3, true);
+    assert.equal(
+      deletedIdbKeys.includes(FM27_HYDRATED_SAVE_KEY),
+      false,
+      'subsequent edit after stranded-shell recovery must not delete FM27_HYDRATED_SAVE_KEY',
+    );
+
+    const finalIdb = await loadPersistedFmStateFromIndexedDb();
+    const finalLocal = loadPersistedFmState();
+    assert.equal(finalIdb?.syncRevision, 3);
+    assert.equal(finalLocal?.syncRevision, 3);
+    assert.ok(finalIdb?.hydratedFmSave);
+  } finally {
+    await clearPersistedFmState();
+    if (prevWindow === undefined) {
+      delete (globalThis as unknown as { window?: unknown }).window;
+    } else {
+      (globalThis as unknown as { window?: unknown }).window = prevWindow;
     }
   }
 });

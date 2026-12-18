@@ -107,3 +107,56 @@ test('IndexedDB restores when localStorage is missing or older, but never when e
   assert.equal(isIndexedDbSnapshotNewer(staleIdbWithoutTimestamp, makeState()), false);
   assert.equal(isIndexedDbSnapshotNewer(staleIdbWithoutTimestamp, null), false);
 });
+
+test('R420: full IndexedDB snapshot with hydratedFmSave beats a stranded localStorageCompacted shell even when localRev > idbRev', () => {
+  const strandedCompactLocal = makeState({
+    syncRevision: 2,
+    lastSyncedAt: '2026-11-22T12:05:00.000Z',
+    localStorageCompacted: true,
+    hydratedFmSave: null,
+  });
+  const fullIdb = makeState({
+    syncRevision: 1,
+    lastSyncedAt: '2026-11-22T12:00:00.000Z',
+    hydratedFmSave: { saveDateLabel: '22/11/2026' } as never,
+  });
+
+  assert.equal(
+    isIndexedDbSnapshotNewer(fullIdb, strandedCompactLocal),
+    true,
+    'full IndexedDB snapshot with hydratedFmSave must recover over a higher-revision stranded compact shell',
+  );
+});
+
+test('R420: intentional non-compacted clearing of hydratedFmSave and newer hydrated quota-compacted fallbacks are preserved', () => {
+  const fullIdb = makeState({
+    syncRevision: 1,
+    lastSyncedAt: '2026-11-22T12:00:00.000Z',
+    hydratedFmSave: { saveDateLabel: '22/11/2026' } as never,
+  });
+
+  // Intentional clear of hydratedFmSave writes without localStorageCompacted (useCompactShellOnly is false).
+  const intentionallyClearedLocal = makeState({
+    syncRevision: 2,
+    lastSyncedAt: '2026-11-22T12:05:00.000Z',
+    hydratedFmSave: null,
+  });
+  assert.equal(
+    isIndexedDbSnapshotNewer(fullIdb, intentionallyClearedLocal),
+    false,
+    'non-compacted newer localStorage state with hydratedFmSave: null must remain authoritative',
+  );
+
+  // Newer quota-compacted fallback that still carries hydratedFmSave remains authoritative over older IDB.
+  const newerHydratedFallback = makeState({
+    syncRevision: 2,
+    lastSyncedAt: '2026-11-22T12:05:00.000Z',
+    localStorageCompacted: true,
+    hydratedFmSave: { saveDateLabel: '23/11/2026' } as never,
+  });
+  assert.equal(
+    isIndexedDbSnapshotNewer(fullIdb, newerHydratedFallback),
+    false,
+    'newer quota-compacted localStorage snapshot retaining hydratedFmSave must not be downgraded',
+  );
+});

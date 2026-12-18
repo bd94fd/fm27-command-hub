@@ -493,3 +493,366 @@ test('R270: persistSnapshotWithFeedback fires onPersistFailed on double quota fa
     }
   }
 });
+
+test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload and stranded compact shells recover via cold start and loadLatestFromStorage', async () => {
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: void | (() => void);
+  };
+  type HookSlot =
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const createHookRunner = () => {
+    const hooks: HookSlot[] = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const dispatcher = {
+          useRef<T>(initialValue: T) {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+            const ref = { current: initialValue };
+            hooks[idx] = { kind: 'ref', ref };
+            return ref;
+          },
+          useCallback<T>(fn: T, deps: readonly unknown[]): T {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              const entry: EffectEntry = { effect, deps: nextDeps };
+              pendingEffects.push({ idx, entry });
+            }
+          },
+        };
+        const prev = internals.H;
+        internals.H = dispatcher;
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const hydratedSave = {
+    saveDateLabel: '15/01/2027',
+    updatedSquad: [{ id: 'p1', name: 'Keeper' }],
+  };
+  const rev1Record: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-15T12:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '15/01/2027',
+    nextFixture: 'vs Lommel',
+    leagueStandingSub: '#4',
+    wageSpend: '£10K',
+    balance: '£500K',
+    players: [{ id: 'p1', name: 'Keeper' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const localMap = new Map<string, string>([
+    [FM27_STORAGE_KEY, JSON.stringify({ ...rev1Record, localStorageCompacted: true })],
+  ]);
+  const idbStore = new Map<string, unknown>([
+    [FM27_STORAGE_KEY, rev1Record],
+    [FM27_HYDRATED_SAVE_KEY, hydratedSave],
+  ]);
+  const deletedIdbKeys: string[] = [];
+  let abortIdbWrites = false;
+  const pendingAborts: Array<() => void> = [];
+
+  const makeMockEnv = () => {
+    const windowListeners = new Map<string, Set<() => void>>();
+    const scheduledTimers = new Map<number, () => void>();
+    let nextTimerId = 1;
+    const mockWindow = {
+      setTimeout: (cb: () => void) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, cb);
+        return id;
+      },
+      clearTimeout: (id: number) => {
+        scheduledTimers.delete(id);
+      },
+      addEventListener: (event: string, cb: () => void) => {
+        const set = windowListeners.get(event) ?? new Set<() => void>();
+        set.add(cb);
+        windowListeners.set(event, set);
+      },
+      removeEventListener: (event: string, cb: () => void) => {
+        windowListeners.get(event)?.delete(cb);
+      },
+      localStorage: {
+        getItem: (k: string) => localMap.get(k) ?? null,
+        setItem: (k: string, v: string) => localMap.set(k, v),
+        removeItem: (k: string) => localMap.delete(k),
+      },
+      indexedDB: {
+        open: () => {
+          const req: Record<string, unknown> = {
+            result: {
+              objectStoreNames: { contains: () => true },
+              close: () => {},
+              transaction: () => {
+                const staged: Array<[string, unknown]> = [];
+                const tx: Record<string, unknown> = {
+                  objectStore: () => ({
+                    get: (key: string) => {
+                      const getReq: Record<string, unknown> = {};
+                      queueMicrotask(() => {
+                        getReq.result = idbStore.get(key);
+                        if (typeof getReq.onsuccess === 'function') {
+                          (getReq.onsuccess as () => void)();
+                        }
+                      });
+                      return getReq;
+                    },
+                    put: (val: unknown, key: string) => {
+                      staged.push([key, val]);
+                      if (staged.length === 1) {
+                        queueMicrotask(() => {
+                          if (abortIdbWrites) {
+                            pendingAborts.push(() => {
+                              if (typeof tx.onabort === 'function') (tx.onabort as () => void)();
+                            });
+                            return;
+                          }
+                          for (const [k, v] of staged) idbStore.set(k, v);
+                          if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                        });
+                      }
+                    },
+                    delete: (key: string) => {
+                      deletedIdbKeys.push(key);
+                      idbStore.delete(key);
+                      queueMicrotask(() => {
+                        if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                      });
+                    },
+                  }),
+                };
+                return tx;
+              },
+            },
+          };
+          queueMicrotask(() => {
+            if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+          });
+          return req;
+        },
+      },
+    };
+    return {
+      mockWindow,
+      firePageHide: () => {
+        for (const cb of windowListeners.get('pagehide') ?? []) cb();
+      },
+      flushTimers: () => {
+        for (const [id, cb] of Array.from(scheduledTimers.entries())) {
+          scheduledTimers.delete(id);
+          cb();
+        }
+      },
+    };
+  };
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+
+  const session1 = createHookRunner();
+  const session2 = createHookRunner();
+  const session3 = createHookRunner();
+
+  try {
+    // Session 1: boot from rev 1, edit tactics, then fire pagehide while IDB write aborts.
+    const env1 = makeMockEnv();
+    (globalThis as { window?: unknown }).window = env1.mockWindow;
+
+    const restored1: FmHubPersistedState[] = [];
+    const baseProps1 = {
+      onRestore: (saved: FmHubPersistedState) => restored1.push(saved),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+    };
+    session1.render({ ...baseProps1, snapshot: empty() });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(restored1.length, 2);
+    const hydratedRestored = restored1[1];
+    assert.ok(hydratedRestored?.hydratedFmSave);
+
+    // Apply restored snapshot (skipped via pendingRestoreSkipRef), then make an edit.
+    const { version: _v1, lastSyncedAt: _l1, syncRevision: _r1, ...editable1 } = hydratedRestored;
+    session1.render({ ...baseProps1, snapshot: editable1 });
+    abortIdbWrites = true;
+    session1.render({
+      ...baseProps1,
+      snapshot: { ...editable1, nextFixture: 'vs Uncommitted Tab Close' },
+    });
+    env1.firePageHide();
+    await new Promise((r) => setTimeout(r, 10));
+
+    // Unload aborted IDB: localStorage must STILL be at rev 1.
+    const rawAfterPageHide = JSON.parse(
+      localMap.get(FM27_STORAGE_KEY) || '{}',
+    ) as FmHubPersistedState;
+    assert.equal(rawAfterPageHide.syncRevision, 1);
+    assert.equal(rawAfterPageHide.nextFixture, 'vs Lommel');
+
+    // Snapshot on-disk storage at Session 1 tab termination, then drain Session 1's
+    // aborted mock IDB transaction so the shared module write queue is idle for Session 2.
+    const diskLocalAtTabClose = new Map(localMap);
+    const diskIdbAtTabClose = new Map(idbStore);
+    session1.unmount();
+    while (pendingAborts.length > 0) pendingAborts.shift()?.();
+    await new Promise((r) => setTimeout(r, 15));
+
+    // Session 2: reload in a fresh tab from the exact on-disk state captured at tab close.
+    abortIdbWrites = false;
+    localMap.clear();
+    for (const [k, v] of diskLocalAtTabClose) localMap.set(k, v);
+    idbStore.clear();
+    for (const [k, v] of diskIdbAtTabClose) idbStore.set(k, v);
+    const env2 = makeMockEnv();
+    (globalThis as { window?: unknown }).window = env2.mockWindow;
+
+    const restored2: FmHubPersistedState[] = [];
+    const baseProps2 = {
+      onRestore: (saved: FmHubPersistedState) => restored2.push(saved),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+    };
+    session2.render({ ...baseProps2, snapshot: empty() });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(restored2.length, 2);
+    assert.ok(restored2[1]?.hydratedFmSave, 'Session 2 must restore hydratedFmSave from rev 1');
+
+    const { version: _v2, lastSyncedAt: _l2, syncRevision: _r2, ...editable2 } = restored2[1];
+    session2.render({ ...baseProps2, snapshot: editable2 });
+    session2.render({
+      ...baseProps2,
+      snapshot: { ...editable2, nextFixture: 'vs Committed Session 2' },
+    });
+    env2.flushTimers();
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(
+      deletedIdbKeys.includes(FM27_HYDRATED_SAVE_KEY),
+      false,
+      'Session 2 edit must not delete FM27_HYDRATED_SAVE_KEY',
+    );
+    assert.equal(
+      (JSON.parse(localMap.get(FM27_STORAGE_KEY) || '{}') as FmHubPersistedState).syncRevision,
+      2,
+    );
+    session2.unmount();
+
+    // Session 3: simulate an already-stranded rev 5 compact shell in localStorage vs rev 2 in IDB.
+    localMap.set(
+      FM27_STORAGE_KEY,
+      JSON.stringify({
+        ...rev1Record,
+        syncRevision: 5,
+        lastSyncedAt: '2026-12-16T12:00:00.000Z',
+        nextFixture: 'vs Stranded Rev 5',
+        localStorageCompacted: true,
+        hydratedFmSave: null,
+      }),
+    );
+    const env3 = makeMockEnv();
+    (globalThis as { window?: unknown }).window = env3.mockWindow;
+
+    const restored3: FmHubPersistedState[] = [];
+    const api3 = session3.render({
+      snapshot: empty(),
+      onRestore: (saved) => restored3.push(saved),
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(
+      restored3.length,
+      2,
+      'cold start must upgrade stranded rev 5 shell from rev 2 IDB',
+    );
+    assert.ok(restored3[1]?.hydratedFmSave);
+
+    // loadLatestFromStorage (readLatestPersistedCampaign) must also prefer full IDB save.
+    const loadedLatest = await api3.loadLatestFromStorage();
+    assert.equal(loadedLatest, true);
+    assert.ok(
+      restored3[restored3.length - 1]?.hydratedFmSave,
+      'readLatestPersistedCampaign must prefer full IndexedDB save over stranded compact shell',
+    );
+    session3.unmount();
+  } finally {
+    abortIdbWrites = false;
+    while (pendingAborts.length > 0) pendingAborts.shift()?.();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
