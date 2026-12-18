@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=72"
+MAPPER_CACHE_BUSTER = "?v=73"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -4132,7 +4132,7 @@ def _extract_manager_shortlist(
 
 
 _MARKET_SCAN_BUDGET_SECONDS = 4.0 if _IS_PYODIDE else 6.0
-_MARKET_SCAN_MAX_TARGETS = 250
+_MARKET_SCAN_MAX_TARGETS = 360
 
 
 def _estimate_club_wage_cap_pw() -> int:
@@ -4207,9 +4207,29 @@ def _extract_expiring_market_scan(
         t0 = time.monotonic()
         club_team_ids = set(_STATE.get("club_team_ids") or ())
         seen_uids = set(squad_uids) | excluded_shortlist
-        out_mock: list[dict[str, Any]] = []
+        by_cohort: dict[str, list[dict[str, Any]]] = {
+            "expiring": [],
+            "release_clause": [],
+            "surplus_pool": [],
+        }
+        classify_fn = (
+            getattr(_fmsave_adapter, "classify_market_scan_cohort", None)
+            if _fmsave_adapter is not None
+            else None
+        )
+        sort_key_fn = (
+            getattr(_fmsave_adapter, "market_cohort_sort_key", None)
+            if _fmsave_adapter is not None
+            else None
+        )
+        select_fn = (
+            getattr(_fmsave_adapter, "select_bounded_market_cohorts", None)
+            if _fmsave_adapter is not None
+            else None
+        )
+
         for raw_p in market_fn() or ():
-            if len(out_mock) >= max_targets or (time.monotonic() - t0) >= budget:
+            if (time.monotonic() - t0) >= budget:
                 break
             p_cuid = getattr(raw_p, "club_uid", None)
             if club_uid is not None and p_cuid == club_uid:
@@ -4223,29 +4243,51 @@ def _extract_expiring_market_scan(
             uid_val = int(built.get("uid") or 0)
             if uid_val in seen_uids:
                 continue
-            is_fa = bool(built.get("isFreeAgent"))
-            exp_m = _int(built.get("contractExpiryMonths"), 0) or 0
-            if not is_fa and not (0 < exp_m <= 12):
+            if callable(classify_fn):
+                cohort = classify_fn(raw_p, built, club_wage_cap_pw=club_wage_cap_pw)
+            else:
+                is_fa = bool(built.get("isFreeAgent"))
+                exp_m = _int(built.get("contractExpiryMonths"), 0) or 0
+                cohort = "expiring" if (is_fa or (0 < exp_m <= 12)) else None
+            if cohort is None:
                 continue
+            built["marketCohort"] = cohort
             seen_uids.add(uid_val)
-            out_mock.append(built)
-        out_mock.sort(
-            key=lambda target: (
-                0
-                if (
-                    bool(target.get("isFreeAgent"))
-                    or int(target.get("currentWagePw") or 0) <= 0
-                    or (club_wage_cap_pw > 0 and int(target.get("currentWagePw") or 0) <= club_wage_cap_pw)
+            by_cohort[cohort].append(deep_scrub_ca_pa(built))
+
+        for cohort_name, cohort_items in by_cohort.items():
+            if callable(sort_key_fn):
+                cohort_items.sort(
+                    key=lambda target, c=cohort_name: sort_key_fn(c, target, club_wage_cap_pw)
                 )
-                else 1,
-                0
-                if bool(target.get("isFreeAgent"))
-                else (1 if int(target.get("contractExpiryMonths") or 12) <= 6 else 2),
-                int(target.get("contractExpiryMonths") or 0),
-                int(target.get("currentWagePw") or 0),
-            )
-        )
-        return out_mock[:max_targets]
+            else:
+                cohort_items.sort(
+                    key=lambda target: (
+                        0
+                        if (
+                            bool(target.get("isFreeAgent"))
+                            or int(target.get("currentWagePw") or 0) <= 0
+                            or (
+                                club_wage_cap_pw > 0
+                                and int(target.get("currentWagePw") or 0) <= club_wage_cap_pw
+                            )
+                        )
+                        else 1,
+                        0
+                        if bool(target.get("isFreeAgent"))
+                        else (1 if int(target.get("contractExpiryMonths") or 12) <= 6 else 2),
+                        int(target.get("contractExpiryMonths") or 0),
+                        int(target.get("currentWagePw") or 0),
+                    )
+                )
+        if callable(select_fn):
+            return [deep_scrub_ca_pa(item) for item in select_fn(by_cohort, max_targets)]
+        out_mock = [
+            *by_cohort["expiring"],
+            *by_cohort["release_clause"],
+            *by_cohort["surplus_pool"],
+        ]
+        return [deep_scrub_ca_pa(item) for item in out_mock[:max_targets]]
 
     if _fmsave_adapter is None:
         return []
@@ -6537,11 +6579,23 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
     gc.collect()
 
     elapsed_ms = _record_step_timing("step_3_4_market_scan", t0)
+    cohort_counts = {
+        "expiring": sum(
+            1 for t in market_scan_targets if (t.get("marketCohort") or "expiring") == "expiring"
+        ),
+        "release_clause": sum(
+            1 for t in market_scan_targets if t.get("marketCohort") == "release_clause"
+        ),
+        "surplus_pool": sum(
+            1 for t in market_scan_targets if t.get("marketCohort") == "surplus_pool"
+        ),
+    }
     return json.dumps({
         "skipped": False,
         "recruitmentTargets": len(recruitment_targets),
         "inGameTargets": len(in_game_targets),
         "marketScanTargets": len(market_scan_targets),
+        "marketCohortCounts": cohort_counts,
         "marketScanSkipped": use_fast,
         "elapsedMs": elapsed_ms,
     })

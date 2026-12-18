@@ -1034,6 +1034,13 @@ export const DECODER_FIELD_EXPECTATIONS: DecoderFieldExpectation[] = [
   ),
   row(
     'Recruitment',
+    'recruitmentTargets[].marketCohort',
+    'Market scan cohort',
+    false,
+    'decoder-optional',
+  ),
+  row(
+    'Recruitment',
     'recruitmentTargets[].shortlistDate',
     'Shortlist date',
     false,

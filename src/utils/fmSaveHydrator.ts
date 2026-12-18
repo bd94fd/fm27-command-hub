@@ -427,6 +427,21 @@ export function hydrateAppFromDecodedFmSave(
       delete cleanRecord.ca;
       delete cleanRecord.pa;
       delete cleanRecord.internalReliability;
+      delete cleanRecord.currentAbility;
+      delete cleanRecord.potentialAbility;
+      delete cleanRecord.hiddenPersonality;
+      const rawCohort = cleanRecord.marketCohort;
+      if (
+        rawCohort === 'expiring' ||
+        rawCohort === 'release_clause' ||
+        rawCohort === 'surplus_pool'
+      ) {
+        cleanRecord.marketCohort = rawCohort;
+      } else if (cleanRecord.shortlistOrigin === 'save_market_scan') {
+        cleanRecord.marketCohort = 'expiring';
+      } else {
+        delete cleanRecord.marketCohort;
+      }
       return cleanRecord as unknown as RecruitmentTarget;
     });
 

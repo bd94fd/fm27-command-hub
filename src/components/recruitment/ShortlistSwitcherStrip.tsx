@@ -13,10 +13,14 @@ import type { ShortlistRecord } from '../../types/fm27';
 
 export const IN_GAME_SHORTLIST_ID = '__in_game__';
 export const EXPIRING_MARKET_LIST_ID = '__expiring_market__';
+export const RELEASE_CLAUSES_MARKET_LIST_ID = '__release_clauses_market__';
+export const SURPLUS_POOL_MARKET_LIST_ID = '__surplus_pool_market__';
 
 export interface ShortlistSwitcherStripProps {
   inGameCount: number;
   expiringMarketCount?: number;
+  releaseClausesCount?: number;
+  surplusPoolCount?: number;
   shortlists: readonly ShortlistRecord[];
   activeListId: string;
   onSelectList: (listId: string) => void;
@@ -27,6 +31,8 @@ export interface ShortlistSwitcherStripProps {
 export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   inGameCount,
   expiringMarketCount = 0,
+  releaseClausesCount = 0,
+  surplusPoolCount = 0,
   shortlists,
   activeListId,
   onSelectList,
@@ -58,7 +64,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
           type="button"
           aria-pressed={activeListId === IN_GAME_SHORTLIST_ID}
           onClick={() => onSelectList(IN_GAME_SHORTLIST_ID)}
-          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
             activeListId === IN_GAME_SHORTLIST_ID
               ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -77,7 +83,33 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
           }`}
         >
-          <span>Expiring Market ({expiringMarketCount})</span>
+          <span>Expiring ({expiringMarketCount})</span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={activeListId === RELEASE_CLAUSES_MARKET_LIST_ID}
+          onClick={() => onSelectList(RELEASE_CLAUSES_MARKET_LIST_ID)}
+          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+            activeListId === RELEASE_CLAUSES_MARKET_LIST_ID
+              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+              : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+          }`}
+        >
+          <span>Release Clauses ({releaseClausesCount})</span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={activeListId === SURPLUS_POOL_MARKET_LIST_ID}
+          onClick={() => onSelectList(SURPLUS_POOL_MARKET_LIST_ID)}
+          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-semibold transition cursor-pointer shrink-0 whitespace-nowrap ${
+            activeListId === SURPLUS_POOL_MARKET_LIST_ID
+              ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+              : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+          }`}
+        >
+          <span>Surplus / League Pool ({surplusPoolCount})</span>
         </button>
 
         {shortlists.map((list) => {

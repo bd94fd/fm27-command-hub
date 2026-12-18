@@ -601,6 +601,8 @@ export interface FinancialRunway {
   status: 'Critical' | 'Warning' | 'Healthy';
 }
 
+export type MarketScanCohort = 'expiring' | 'release_clause' | 'surplus_pool';
+
 export interface RecruitmentTarget {
   uid: number;
   name: string;
@@ -612,6 +614,7 @@ export interface RecruitmentTarget {
   currentClub?: string;
   shortlistOrigin?:
     'in_game_shortlist' | 'save_market_scan' | 'manual_tracked' | 'scouting_view_import';
+  marketCohort?: MarketScanCohort;
   shortlistDate?: string | null;
   personality?: string | null;
   preferredFoot?: 'Left' | 'Right' | 'Either' | null;

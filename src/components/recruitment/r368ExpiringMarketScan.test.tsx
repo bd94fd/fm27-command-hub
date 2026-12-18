@@ -163,7 +163,7 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
     );
 
     const inGameBtn = screen.getByRole('button', { name: 'In-Game Shortlist (14)' });
-    const marketBtn = screen.getByRole('button', { name: 'Expiring Market (148)' });
+    const marketBtn = screen.getByRole('button', { name: 'Expiring (148)' });
     assert.equal(inGameBtn.getAttribute('aria-pressed'), 'true');
     assert.equal(marketBtn.getAttribute('aria-pressed'), 'false');
 
@@ -247,10 +247,10 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
     assert.ok(screen.getByText('In-Game Prospect'));
     assert.equal(Boolean(screen.queryByText('Quentin Merlin')), false);
     assert.ok(screen.getByRole('button', { name: 'In-Game Shortlist (1)' }));
-    assert.ok(screen.getByRole('button', { name: 'Expiring Market (3)' }));
+    assert.ok(screen.getByRole('button', { name: 'Expiring (3)' }));
 
-    // Switch to Expiring Market
-    fireEvent.click(screen.getByRole('button', { name: 'Expiring Market (3)' }));
+    // Switch to Expiring
+    fireEvent.click(screen.getByRole('button', { name: 'Expiring (3)' }));
     assert.ok(screen.getByText('Quentin Merlin'));
     assert.ok(screen.getByText('Jonathan David'));
     assert.ok(screen.getByText('Morten Frendrup'));
@@ -318,9 +318,9 @@ describe('R368: Expiring Market filter engine, switcher strip, and ShortlistView
       </CurrencyProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expiring Market (0)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expiring (0)' }));
     assert.ok(screen.getByText('Fast Sync Active'));
-    assert.ok(screen.getByText('Expiring Market Scan Requires Full Sync'));
+    assert.ok(screen.getByText('Market Scan Requires Full Sync'));
     assert.ok(screen.getByText(/Re-import your \.fm save with Full Sync enabled/i));
   });
 });

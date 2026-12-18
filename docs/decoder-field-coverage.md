@@ -429,6 +429,7 @@ Re-running `npm run audit:decoder` on `auto_save.fm` decoded with `fmsave 0.17.0
 | Recruitment | Target position ratings | `recruitmentTargets[].positionRatings` | decoder-optional | 219/219 | supplied |  |
 | Recruitment | Target current club | `recruitmentTargets[].currentClub` | decoder-optional | 219/219 | supplied |  |
 | Recruitment | Shortlist origin | `recruitmentTargets[].shortlistOrigin` | decoder-optional | 219/219 | supplied |  |
+| Recruitment | Market scan cohort | `recruitmentTargets[].marketCohort` | decoder-optional | 0/219 | optional | Populated on Full Sync bounded market scan targets (`expiring`, `release_clause`, `surplus_pool`; R451) |
 | Recruitment | Shortlist date | `recruitmentTargets[].shortlistDate` | decoder-optional | 219/219 | supplied |  |
 | Recruitment | Target personality | `recruitmentTargets[].personality` | decoder-optional | 219/219 | supplied |  |
 | Recruitment | Target preferred foot | `recruitmentTargets[].preferredFoot` | decoder-optional | 219/219 | supplied |  |

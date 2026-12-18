@@ -474,6 +474,257 @@ class TestExpiringMarketScan(unittest.TestCase):
         self.assertNotIn(9003, returned_uids)
         self.assertNotIn(9005, returned_uids)
 
+    def test_r451_multi_cohort_classification_quotas_fast_sync_and_scrubbing(self) -> None:
+        clock = date(2027, 1, 15)
+        expiring_p = _make_player_obj(
+            401, "Expiring Mid", club_uid=40, team_id=4001, wage=25_000, contract_end=date(2027, 6, 30)
+        )
+        rc_low = _make_player_obj(
+            402, "Release Clause Bargain", club_uid=41, team_id=4002, wage=18_000, contract_end=date(2029, 6, 30)
+        )
+        rc_low.contract.minimum_fee_release_clause = 6_500_000
+        rc_high = _make_player_obj(
+            403, "Release Clause Higher", club_uid=42, team_id=4003, wage=22_000, contract_end=date(2029, 6, 30)
+        )
+        rc_high.contract.clauses = [types.SimpleNamespace(type="Minimum Fee Release", amount=14_000_000)]
+
+        surplus_listed = _make_player_obj(
+            404, "Transfer Listed Reserve", club_uid=43, team_id=4004, wage=15_000, contract_end=date(2029, 6, 30)
+        )
+        surplus_listed.transfer_listed = True
+        surplus_fringe = _make_player_obj(
+            405, "Bigger Club Fringe", club_uid=44, team_id=4005, wage=28_000, contract_end=date(2030, 6, 30)
+        )
+        surplus_fringe.contract.squad_status = "Fringe Player"
+
+        plain_long = _make_player_obj(
+            406, "Untouchable Star", club_uid=45, team_id=4006, wage=90_000, contract_end=date(2030, 6, 30)
+        )
+
+        class _MultiCohortSave:
+            def shortlist(self):
+                return []
+
+            def market_scan_candidates(self):
+                return [expiring_p, rc_high, rc_low, surplus_fringe, surplus_listed, plain_long]
+
+        mapper._STATE["save"] = _MultiCohortSave()
+        mapper._STATE["club_uid"] = 10
+        mapper._STATE["game_date"] = clock
+        mapper._STATE["club_team_ids"] = {1001}
+        mapper._STATE["players_out"] = [{"uid": 101, "wagePw": 40_000}]
+
+        summary = json.loads(mapper.step_3_4_market_scan_and_release_gamedb(fast_sync=False))
+        self.assertFalse(summary["marketScanSkipped"])
+        self.assertEqual(summary["marketScanTargets"], 5)
+        self.assertEqual(
+            summary["marketCohortCounts"],
+            {"expiring": 1, "release_clause": 2, "surplus_pool": 2},
+        )
+
+        targets = mapper._STATE["recruitment_targets"]
+        self.assertTrue(all(t["shortlistOrigin"] == "save_market_scan" for t in targets))
+        cohorts_by_uid = {t["uid"]: t["marketCohort"] for t in targets}
+        self.assertEqual(
+            cohorts_by_uid,
+            {
+                401: "expiring",
+                402: "release_clause",
+                403: "release_clause",
+                404: "surplus_pool",
+                405: "surplus_pool",
+            },
+        )
+        # Release clauses sorted lowest clause first within affordability tier
+        rc_uids = [t["uid"] for t in targets if t["marketCohort"] == "release_clause"]
+        self.assertEqual(rc_uids, [402, 403])
+        _assert_zero_prohibited_keys(targets)
+
+        # Fast Sync skips all 3 cohorts cleanly
+        mapper.step_close()
+        mapper._STATE["save"] = _MultiCohortSave()
+        mapper._STATE["club_uid"] = 10
+        mapper._STATE["game_date"] = clock
+        mapper._STATE["club_team_ids"] = {1001}
+        mapper._STATE["players_out"] = [{"uid": 101, "wagePw": 40_000}]
+        fast_summary = json.loads(mapper.step_3_4_market_scan_and_release_gamedb(fast_sync=True))
+        self.assertTrue(fast_summary["marketScanSkipped"])
+        self.assertEqual(fast_summary["marketScanTargets"], 0)
+        self.assertEqual(
+            fast_summary["marketCohortCounts"],
+            {"expiring": 0, "release_clause": 0, "surplus_pool": 0},
+        )
+
+    def test_r451_single_pass_byte_adapter_extracts_all_three_cohorts_and_caps_budget(self) -> None:
+        clock = date(2027, 1, 15)
+        tag = b"\x01\x00\x6c\x07"
+        buf = bytearray(1024)
+        rec_offsets = [64, 192, 320, 448, 576]
+        team_off = 8
+        # pos 0 (uid 601): expiring 5m, external team 7001
+        # pos 1 (uid 602): long contract + release clause, external team 7002
+        # pos 2 (uid 603): long contract + reserve team 7102 (bigger club reserve), external
+        # pos 3 (uid 604): free agent (team_id=0)
+        # pos 4 (uid 605): own club team 1001 (must be excluded)
+        struct.pack_into("<I", buf, rec_offsets[0] + team_off, 7001)
+        struct.pack_into("<I", buf, rec_offsets[1] + team_off, 7002)
+        struct.pack_into("<I", buf, rec_offsets[2] + team_off, 7102)
+        struct.pack_into("<I", buf, rec_offsets[3] + team_off, 0)
+        struct.pack_into("<I", buf, rec_offsets[4] + team_off, 1001)
+
+        def _write_contract(chain_off: int, pindex: int, team_id: int, wage: int, end_dt: date) -> None:
+            tail_off = chain_off - 32
+            buf[tail_off + 0] = 0xAA
+            struct.pack_into("<I", buf, tail_off + 1, 0x11223344)
+            buf[tail_off + 5] = 0
+            buf[tail_off + 8 : tail_off + 12] = _pack_fm_date(end_dt)
+            buf[chain_off : chain_off + 4] = tag
+            struct.pack_into("<I", buf, chain_off + 4, pindex + 1)
+            struct.pack_into("<I", buf, chain_off + 8, team_id)
+            struct.pack_into("<I", buf, chain_off + 12, wage)
+
+        _write_contract(120, 0, 7001, 20_000, date(2027, 6, 30))
+        _write_contract(248, 1, 7002, 22_000, date(2029, 6, 30))
+        _write_contract(376, 2, 7102, 16_000, date(2029, 6, 30))
+        _write_contract(632, 4, 1001, 15_000, date(2027, 6, 30))
+
+        game_db_bytes = bytes(buf)
+        pr = types.SimpleNamespace(
+            record_offsets=rec_offsets,
+            pindexes=[0, 1, 2, 3, 4],
+            uids=[601, 602, 603, 604, 605],
+            ambiguous_positions=frozenset(),
+            layout=types.SimpleNamespace(team_id_offset=team_off),
+        )
+        contract_layout = types.SimpleNamespace(
+            tag=tag,
+            chain_window_start_offset=-30,
+            selector_offset=4,
+            team_id_offset=8,
+            wage_offset=12,
+            tail_base_offset=32,
+            tail_step_bytes=16,
+            tail_max_event_count=2,
+            tail_sentinel_byte_offset=0,
+            tail_sentinel_byte_value=0xAA,
+            tail_sentinel_word_offset=1,
+            tail_sentinel_word_value=0x11223344,
+            tail_event_count_offset=5,
+            tail_end_offset=8,
+        )
+
+        p_exp = _make_player_obj(601, "Expiring Target", club_uid=70, team_id=7001, wage=20_000, contract_end=date(2027, 6, 30))
+        p_rc = _make_player_obj(602, "Clause Target", club_uid=71, team_id=7002, wage=22_000, contract_end=date(2029, 6, 30))
+        p_rc.contract.minimum_fee_release_clause = 9_500_000
+        p_surplus = _make_player_obj(603, "Reserve Target", club_uid=72, team_id=7102, wage=16_000, contract_end=date(2029, 6, 30))
+        p_fa = _make_player_obj(604, "Free Agent Target", is_free_agent=True)
+        p_own = _make_player_obj(605, "Own Club Player", club_uid=10, team_id=1001, contract_end=date(2027, 6, 30))
+
+        decoded_by_off = {
+            rec_offsets[0]: p_exp,
+            rec_offsets[1]: p_rc,
+            rec_offsets[2]: p_surplus,
+            rec_offsets[3]: p_fa,
+            rec_offsets[4]: p_own,
+        }
+
+        our_club = types.SimpleNamespace(uid=10, division_uid=500, reputation=6500, teams=[types.SimpleNamespace(team_id=1001, is_first_team=True)])
+        bigger_club = types.SimpleNamespace(
+            uid=72,
+            division_uid=500,
+            reputation=8500,
+            teams=[
+                types.SimpleNamespace(team_id=7101, is_first_team=True),
+                types.SimpleNamespace(team_id=7102, is_first_team=False),
+            ],
+        )
+
+        class _FakeDecoder:
+            def decode(self, _db, off, _end, **_kw):
+                return decoded_by_off[off], None
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                game_date=clock,
+                section_schemas={"game_db": None},
+                build="27.2.0+2531741",
+                file_name="test.fm",
+            )
+
+            @contextmanager
+            def section(self, _name):
+                yield game_db_bytes
+
+            def club_index(self):
+                return types.SimpleNamespace(
+                    club_by_uid={10: our_club, 72: bigger_club},
+                    team_to_club={7102: bigger_club},
+                )
+
+            def player_records(self):
+                return pr
+
+            def name_pools(self):
+                return None
+
+        fake_save = types.SimpleNamespace(_context=_FakeCtx())
+        fake_layouts_mod = types.ModuleType("fmsave._layouts")
+        fake_layouts_mod.ContractLayout = object
+        fake_layouts_mod.PersonBlockLayout = object
+        fake_layouts_mod.find_layout = lambda cls, *_a, **_kw: types.SimpleNamespace(layout=contract_layout)
+        fake_save_mod = types.ModuleType("fmsave._save")
+        fake_save_mod.GAME_DB_SECTION = "game_db"
+        fake_pscan_mod = types.ModuleType("fmsave.readers.player_scan")
+        fake_pscan_mod.window_end = lambda _pr, pos, db_len: (
+            rec_offsets[pos + 1] if pos + 1 < len(rec_offsets) else db_len
+        )
+        fake_players_mod = types.ModuleType("fmsave.readers.players")
+        fake_players_mod.build_player_decoder = lambda *_a, **_kw: _FakeDecoder()
+
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "fmsave._layouts": fake_layouts_mod,
+                "fmsave._save": fake_save_mod,
+                "fmsave.readers.player_scan": fake_pscan_mod,
+                "fmsave.readers.players": fake_players_mod,
+            },
+        ):
+            results = adapter.extract_expiring_market_scan_fast(
+                fake_save,
+                club_uid=10,
+                game_date=clock,
+                state={"club_team_ids": {1001}, "club_reputation": 6500},
+                squad_uids=set(),
+                existing_shortlist_uids=set(),
+                nation_lookup={},
+                build_shortlist_target=mapper._build_shortlist_target_dict,
+                club_wage_cap_pw=50_000,
+                time_budget_s=4.0,
+                max_targets=360,
+            )
+
+        cohorts_by_uid = {t["uid"]: t["marketCohort"] for t in results}
+        self.assertEqual(
+            cohorts_by_uid,
+            {604: "expiring", 601: "expiring", 602: "release_clause", 603: "surplus_pool"},
+        )
+        self.assertNotIn(605, cohorts_by_uid)
+        self.assertTrue(all(t["shortlistOrigin"] == "save_market_scan" for t in results))
+        _assert_zero_prohibited_keys(results)
+
+        # Verify bounded 360-target quota partitioning across abundant 3-cohort candidates
+        abundant = {
+            "expiring": [{"uid": i, "marketCohort": "expiring"} for i in range(1, 250)],
+            "release_clause": [{"uid": 1000 + i, "marketCohort": "release_clause"} for i in range(1, 250)],
+            "surplus_pool": [{"uid": 2000 + i, "marketCohort": "surplus_pool"} for i in range(1, 250)],
+        }
+        bounded = adapter.select_bounded_market_cohorts(abundant, 360)
+        self.assertEqual(len(bounded), 360)
+        self.assertEqual(sum(1 for t in bounded if t["marketCohort"] == "expiring"), 144)
+        self.assertEqual(sum(1 for t in bounded if t["marketCohort"] == "release_clause"), 108)
+        self.assertEqual(sum(1 for t in bounded if t["marketCohort"] == "surplus_pool"), 108)
+
 
 if __name__ == "__main__":
     unittest.main()
