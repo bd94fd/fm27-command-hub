@@ -22,9 +22,9 @@ export const PRIVACY_COPY = {
   browserOptOutActiveNote:
     'Paused because browser Do Not Track or Global Privacy Control is active.',
   commandPaletteOnSubtitle:
-    'Background usage signals, page speed, and redacted error reports only (cookieless, memory-only; AI Analyst & Server Decode send only on your action). Tap to turn off.',
+    'Cookieless usage signals, page speed, and redacted error reports only (AI Analyst & Server Decode send only on your action). Tap to turn off.',
   commandPaletteOffSubtitle:
-    'Background usage signals, page speed, and automatic error reports are off on this device. Tap to turn on.',
+    'Usage signals, page speed, and automatic error reports are off on this device. Tap to turn on.',
   commandPaletteBrowserOptOutSubtitle:
-    'Background signals and automatic error reports are paused by browser Do Not Track or Global Privacy Control.',
+    'Usage signals and automatic error reports are paused by browser Do Not Track or GPC.',
 } as const;

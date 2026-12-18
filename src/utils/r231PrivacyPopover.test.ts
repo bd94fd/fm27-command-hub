@@ -102,6 +102,13 @@ test('R231: privacy disclosure copy is centralized and shared across AppHeader, 
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /AI Analyst/);
   assert.match(PRIVACY_COPY.commandPaletteOnSubtitle, /Server Decode/);
   assert.match(PRIVACY_COPY.commandPaletteOffSubtitle, /error reports/i);
+  assert.match(PRIVACY_COPY.commandPaletteBrowserOptOutSubtitle, /error reports/i);
+
+  // R477: Command Palette subtitles wrap up to two lines with native tooltips
+  assert.match(paletteSrc, /maxWidthClass="sm:max-w-2xl"/);
+  assert.match(paletteSrc, /className="type-meta text-slate-400 line-clamp-2"/);
+  assert.match(paletteSrc, /title=\{item\.title\}/);
+  assert.match(paletteSrc, /title=\{item\.subtitle\}/);
 });
 
 test('R231: MobileMoreSheet surfaces Usage signals status and switch visibly even while storage details are collapsed', () => {
