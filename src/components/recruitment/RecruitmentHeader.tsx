@@ -53,6 +53,7 @@ interface RecruitmentHeaderProps {
   scoutedTargets: RecruitmentTarget[];
   trackedTargets: RecruitmentTarget[];
   tabIdPrefix?: string;
+  showSubTabs?: boolean;
   onOpenKnowledgeBase?: (topicQuery?: string) => void;
   /**
    * 'header' renders the single-row shell header + sub-tabs + mobile summary drawer.
@@ -87,12 +88,14 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
   scoutedTargets,
   trackedTargets,
   tabIdPrefix = 'transfers-views',
+  showSubTabs,
   onOpenKnowledgeBase,
   layoutMode = 'full',
 }) => {
   const { currencySymbol } = useCurrency();
   const { clubProfile } = audit;
   const hasPlayers = players.length > 0;
+  const shouldShowSubTabs = showSubTabs ?? (hasPlayers || scoutedTargets.length > 0);
   const activeOffersSummary = formatActiveTransferOffersSummary(
     activeTransferOffers,
     currencySymbol,
@@ -423,7 +426,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
               )}
             </>
           }
-          trailing={subTabsBar}
+          trailing={shouldShowSubTabs ? subTabsBar : undefined}
         />
 
         {/* Mobile/tablet (< lg) collapsible 1-line summary bar */}
@@ -570,7 +573,7 @@ export const RecruitmentHeader: React.FC<RecruitmentHeaderProps> = ({
         {strategyAndMetricsBlock}
       </div>
 
-      <div className="order-1 md:order-2">{subTabsBar}</div>
+      {shouldShowSubTabs && <div className="order-1 md:order-2">{subTabsBar}</div>}
     </div>
   );
 };
