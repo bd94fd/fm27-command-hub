@@ -37,7 +37,13 @@ import {
   createPayloadSecurityGuard,
   createPreBodySecurityGuard,
 } from '../middleware/securityGuard.ts';
-import { buildClientErrorEvent, buildServerErrorEvent, logServerError } from '../errorReporting.ts';
+import {
+  buildClientErrorEvent,
+  buildServerErrorEvent,
+  getServerSentryRuntime,
+  logServerError,
+} from '../errorReporting.ts';
+import type { ServerSentrySink } from '../sentryObservability.ts';
 import {
   getUsageSummary,
   recordUsageEvent,
@@ -62,6 +68,7 @@ function sanitizeOptionalBuildField(raw: unknown): string | undefined {
 
 export interface Fm27RoutesOptions {
   geminiService?: GeminiService;
+  sentryRuntime?: ServerSentrySink;
   securityGuard?: express.RequestHandler;
   preBodySecurityGuard?: express.RequestHandler;
   payloadSecurityGuard?: express.RequestHandler;
@@ -173,6 +180,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         error,
         context: { scope: 'fm27Routes' },
       }),
+      options.sentryRuntime ? { sentryRuntime: options.sentryRuntime } : undefined,
     );
   };
 
@@ -218,7 +226,7 @@ export function createFm27Router(options: Fm27RoutesOptions = {}): express.Route
         posthogEnabled: Boolean(config.posthogApiKey),
         posthogHostOrigin: resolvePostHogHostOrigin(config.posthogHost),
         posthogHostMismatch: Boolean(config.posthogHostMismatchWarning),
-        sentryEnabled: Boolean(config.sentryDsn),
+        sentryEnabled: Boolean((options.sentryRuntime ?? getServerSentryRuntime())?.enabled),
       },
     });
   });

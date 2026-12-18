@@ -7,7 +7,9 @@ import path from 'node:path';
 import express from 'express';
 import { createApp } from '../server.ts';
 import { loadServerConfig } from './config.ts';
+import { setServerSentryRuntime } from './errorReporting.ts';
 import { AnalystOverloadError, AnalystTimeoutError, GeminiService } from './geminiService.ts';
+import type { ServerSentryCaptureContext, ServerSentryRuntime } from './sentryObservability.ts';
 import { createFm27Router } from './routes/fm27Routes.ts';
 import {
   buildPythonSubprocessEnv,
@@ -3358,5 +3360,172 @@ printf '{"py":"3.13.1","fm":"0.18.5"}\\n'
       body: JSON.stringify({ message: 'Hello', reasoningMode: 'invalid_mode' }),
     });
     assert.equal(badModeRes.status, 400);
+  });
+
+  it('reports /api/health telemetry.sentryEnabled from active ServerSentryRuntime rather than raw SENTRY_DSN', async () => {
+    const configWithDsn = loadServerConfig({
+      GEMINI_API_KEY: 'test-key',
+      SENTRY_DSN: 'https://key@o1.ingest.de.sentry.io/4512606756012112',
+    } as NodeJS.ProcessEnv);
+    const disabledRuntime: ServerSentryRuntime = {
+      enabled: false,
+      setupExpressErrorHandler: () => {},
+      captureException: () => {},
+      flush: async () => {},
+    };
+    const appDisabled = await createApp({
+      config: configWithDsn,
+      sentryRuntime: disabledRuntime,
+      serveFrontend: false,
+    });
+    const srvDisabled = await startTestServer(appDisabled);
+    try {
+      const res = await fetch(`${srvDisabled.baseUrl}/api/health`);
+      assert.equal(res.status, 200);
+      const json = (await res.json()) as { telemetry?: { sentryEnabled?: boolean } };
+      assert.equal(json.telemetry?.sentryEnabled, false);
+    } finally {
+      await srvDisabled.close();
+      setServerSentryRuntime(null);
+    }
+
+    const configWithoutDsn = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const enabledRuntime: ServerSentryRuntime = {
+      enabled: true,
+      setupExpressErrorHandler: () => {},
+      captureException: () => {},
+      flush: async () => {},
+    };
+    const appEnabled = await createApp({
+      config: configWithoutDsn,
+      sentryRuntime: enabledRuntime,
+      serveFrontend: false,
+    });
+    const srvEnabled = await startTestServer(appEnabled);
+    activeClose = async () => {
+      await srvEnabled.close();
+      setServerSentryRuntime(null);
+    };
+    const res = await fetch(`${srvEnabled.baseUrl}/api/health`);
+    assert.equal(res.status, 200);
+    const json = (await res.json()) as { telemetry?: { sentryEnabled?: boolean } };
+    assert.equal(json.telemetry?.sentryEnabled, true);
+  });
+
+  it('forwards 5xx failures in fm27Routes and fmDecodeRoutes to Sentry once with allowlisted tags and excludes 4xx and client-error', async () => {
+    const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
+    const sentryRuntime: ServerSentryRuntime = {
+      enabled: true,
+      setupExpressErrorHandler: () => {},
+      captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
+        captured.push({ error, context });
+      },
+      flush: async () => {},
+    };
+
+    const config = loadServerConfig({ GEMINI_API_KEY: 'test-key' } as NodeJS.ProcessEnv);
+    const geminiService = new GeminiService({ config });
+    let nextFailure: Error = new AnalystTimeoutError(45_000);
+    geminiService.generateContent = (async () => {
+      throw nextFailure;
+    }) as typeof geminiService.generateContent;
+
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.requestId = 'req-route-sentry-1';
+      next();
+    });
+    app.use('/api', createFm27Router({ geminiService, sentryRuntime }));
+    app.use(
+      '/api',
+      createFmDecodeRouter({
+        sentryRuntime,
+        detectRuntime: async () => ({
+          available: true,
+          pythonBin: '/usr/bin/python3',
+          pythonVersion: '3.14.0',
+          fmsaveVersion: '0.18.6',
+          checkedAtMs: Date.now(),
+        }),
+        openFile: (async () => {
+          throw new Error('Disk full while opening auto_save.fm');
+        }) as unknown as typeof fs.promises.open,
+      }),
+    );
+
+    const srv = await startTestServer(app);
+    activeClose = async () => {
+      await srv.close();
+      setServerSentryRuntime(null);
+    };
+
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      // 1. 504 timeout in fm27Routes -> captured once with allowlisted tags
+      const res504 = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat?token=should-not-leak`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'How should we press?' }),
+      });
+      assert.equal(res504.status, 504);
+      assert.equal(captured.length, 1);
+      assert.deepEqual(captured[0].context, {
+        tags: {
+          requestId: 'req-route-sentry-1',
+          route: '/api/fm27/tactical-chat',
+          method: 'POST',
+          status: '504',
+          scope: 'fm27Routes',
+        },
+      });
+
+      // 2. 429 overload in fm27Routes -> excluded from Sentry
+      nextFailure = new AnalystOverloadError('Quota exceeded', 429);
+      const res429 = await fetch(`${srv.baseUrl}/api/fm27/tactical-chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Rate limit check' }),
+      });
+      assert.equal(res429.status, 429);
+      assert.equal(captured.length, 1);
+
+      // 3. POST /api/fm27/client-error -> excluded from server Sentry
+      const resClientErr = await fetch(`${srv.baseUrl}/api/fm27/client-error`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          report: {
+            scope: 'window.error',
+            route: '/hub',
+            error: { name: 'Error', message: 'client-side error' },
+          },
+        }),
+      });
+      assert.equal(resClientErr.status, 202);
+      assert.equal(captured.length, 1);
+
+      // 4. 500 in fmDecodeRoutes (/init) -> captured once with allowlisted tags
+      const resDecode500 = await fetch(`${srv.baseUrl}/api/fm27/decode-save/init`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: 'auto_save.fm', totalBytes: 1024 }),
+      });
+      assert.equal(resDecode500.status, 500);
+      assert.equal(captured.length, 2);
+      assert.ok(captured[1].error instanceof Error);
+      assert.doesNotMatch((captured[1].error as Error).message, /auto_save\.fm/);
+      assert.deepEqual(captured[1].context, {
+        tags: {
+          requestId: 'req-route-sentry-1',
+          route: '/api/fm27/decode-save/init',
+          method: 'POST',
+          status: '500',
+          scope: 'fmDecodeRoutes',
+        },
+      });
+    } finally {
+      console.error = originalConsoleError;
+    }
   });
 });

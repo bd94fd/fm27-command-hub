@@ -16,8 +16,24 @@ import {
   sanitizeErrorText,
   type SanitizedErrorDetails,
 } from '../src/utils/errorRedaction.ts';
+import type { ServerSentrySink } from './sentryObservability.ts';
 
 export type ErrorDetails = SanitizedErrorDetails;
+
+export interface LogServerErrorOptions {
+  sentryRuntime?: ServerSentrySink | null;
+  skipSentry?: boolean;
+}
+
+let activeServerSentryRuntime: ServerSentrySink | null = null;
+
+export function setServerSentryRuntime(runtime: ServerSentrySink | null): void {
+  activeServerSentryRuntime = runtime;
+}
+
+export function getServerSentryRuntime(): ServerSentrySink | null {
+  return activeServerSentryRuntime;
+}
 
 export interface ServerErrorEvent {
   type: 'server' | 'client';
@@ -94,6 +110,48 @@ export function buildClientErrorEvent(
   };
 }
 
-export function logServerError(event: ServerErrorEvent): void {
+function buildSentryExceptionFromEvent(event: ServerErrorEvent): Error {
+  const err = new Error(sanitizeErrorText(event.error.message, 1200) || 'Server error.');
+  err.name = sanitizeErrorText(event.error.name, 80) || 'Error';
+  if (event.error.stack) {
+    err.stack = sanitizeErrorText(event.error.stack, 6000);
+  } else {
+    delete err.stack;
+  }
+  return err;
+}
+
+function buildAllowlistedSentryTags(event: ServerErrorEvent): Record<string, string> {
+  const tags: Record<string, string> = {};
+  const requestId = sanitizeErrorText(event.requestId, 120);
+  if (requestId) tags.requestId = requestId;
+  const route = sanitizeErrorPath(event.route || event.path, 240, '/');
+  if (route) tags.route = route;
+  const method = sanitizeErrorText(event.method, 16);
+  if (method) tags.method = method;
+  if (typeof event.status === 'number' && Number.isFinite(event.status)) {
+    tags.status = String(Math.trunc(event.status));
+  }
+  const rawScope =
+    event.scope ?? (typeof event.context?.scope === 'string' ? event.context.scope : undefined);
+  const scope = sanitizeErrorText(rawScope, 80);
+  if (scope) tags.scope = scope;
+  return tags;
+}
+
+export function logServerError(event: ServerErrorEvent, options?: LogServerErrorOptions): void {
   console.error(`[FM27 ${event.type} error]`, JSON.stringify(event));
+  if (options?.skipSentry) return;
+  if (event.type !== 'server') return;
+  if (typeof event.status !== 'number' || event.status < 500) return;
+  const runtime =
+    options && 'sentryRuntime' in options ? options.sentryRuntime : activeServerSentryRuntime;
+  if (!runtime?.enabled) return;
+  try {
+    runtime.captureException(buildSentryExceptionFromEvent(event), {
+      tags: buildAllowlistedSentryTags(event),
+    });
+  } catch {
+    // Never allow Sentry forwarding failures to disrupt logging or HTTP responses
+  }
 }

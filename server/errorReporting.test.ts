@@ -1,6 +1,13 @@
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildClientErrorEvent, buildServerErrorEvent } from './errorReporting.ts';
+import {
+  buildClientErrorEvent,
+  buildServerErrorEvent,
+  getServerSentryRuntime,
+  logServerError,
+  setServerSentryRuntime,
+} from './errorReporting.ts';
+import type { ServerSentryCaptureContext } from './sentryObservability.ts';
 
 describe('server error reporting', () => {
   it('builds a structured server event without request bodies or save data', () => {
@@ -151,5 +158,148 @@ describe('server error reporting', () => {
       invalidContextEvent.error.message,
       'A non-Error value was thrown. Payload omitted.',
     );
+  });
+
+  afterEach(() => {
+    setServerSentryRuntime(null);
+  });
+
+  it('forwards server 5xx events from logServerError to active ServerSentryRuntime with allowlisted tags only', () => {
+    const captured: Array<{ error: unknown; context?: ServerSentryCaptureContext }> = [];
+    const runtime = {
+      enabled: true,
+      captureException: (error: unknown, context?: ServerSentryCaptureContext) => {
+        captured.push({ error, context });
+      },
+    };
+    setServerSentryRuntime(runtime);
+    assert.equal(getServerSentryRuntime(), runtime);
+
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      const event = buildServerErrorEvent({
+        requestId: 'req-503',
+        method: 'POST',
+        path: '/api/fm27/tactical-chat?token=secret-value',
+        status: 503,
+        error: new Error(
+          'Upstream failure on auto_save.fm with GEMINI_API_KEY=AIzaSySecret123456789012345',
+        ),
+        context: {
+          scope: 'fm27Routes',
+          stage: 'gemini_call',
+          jobId: 'job-99',
+          players: [{ name: 'John Smith' }],
+        },
+      });
+      logServerError(event);
+
+      assert.equal(captured.length, 1);
+      assert.ok(captured[0].error instanceof Error);
+      assert.doesNotMatch((captured[0].error as Error).message, /auto_save\.fm|AIzaSySecret/);
+      assert.deepEqual(captured[0].context, {
+        tags: {
+          requestId: 'req-503',
+          route: '/api/fm27/tactical-chat',
+          method: 'POST',
+          status: '503',
+          scope: 'fm27Routes',
+        },
+      });
+    } finally {
+      console.error = originalConsoleError;
+    }
+  });
+
+  it('skips Sentry forwarding for client events, 4xx responses, missing status, skipSentry, and disabled runtimes', () => {
+    const captured: unknown[] = [];
+    const enabledRuntime = {
+      enabled: true,
+      captureException: (error: unknown) => {
+        captured.push(error);
+      },
+    };
+    setServerSentryRuntime(enabledRuntime);
+
+    const originalConsoleError = console.error;
+    console.error = () => {};
+    try {
+      logServerError(
+        buildClientErrorEvent(
+          { scope: 'Hub', route: '/hub', error: { name: 'Error', message: 'client crash' } },
+          { requestId: 'req-client-skip' },
+        ),
+      );
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-429',
+          method: 'POST',
+          path: '/api/fm27/tactical-chat',
+          status: 429,
+          error: new Error('rate limited'),
+        }),
+      );
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-no-status',
+          method: 'POST',
+          path: '/api/fm27/tactical-chat',
+          error: new Error('no status'),
+        }),
+      );
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-dedup',
+          method: 'POST',
+          path: '/api/fm27/boom',
+          status: 500,
+          error: new Error('already captured'),
+        }),
+        { skipSentry: true },
+      );
+      logServerError(
+        buildServerErrorEvent({
+          requestId: 'req-disabled',
+          method: 'POST',
+          path: '/api/fm27/boom',
+          status: 500,
+          error: new Error('disabled runtime'),
+        }),
+        {
+          sentryRuntime: {
+            enabled: false,
+            captureException: (error: unknown) => {
+              captured.push(error);
+            },
+          },
+        },
+      );
+
+      assert.equal(captured.length, 0);
+
+      // Never throws if captureException itself throws
+      assert.doesNotThrow(() =>
+        logServerError(
+          buildServerErrorEvent({
+            requestId: 'req-throw',
+            method: 'POST',
+            path: '/api/fm27/boom',
+            status: 500,
+            error: new Error('boom'),
+          }),
+          {
+            sentryRuntime: {
+              enabled: true,
+              captureException: () => {
+                throw new Error('sentry down');
+              },
+            },
+          },
+        ),
+      );
+    } finally {
+      console.error = originalConsoleError;
+    }
   });
 });

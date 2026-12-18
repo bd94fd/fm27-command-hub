@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 import { buildServerErrorEvent, logServerError } from '../errorReporting.ts';
+import type { ServerSentrySink } from '../sentryObservability.ts';
 import { extractClientIp } from '../middleware/securityGuard.ts';
 
 const execFileAsync = promisify(execFile);
@@ -700,21 +701,25 @@ const GENERIC_SERVER_DECODE_ERROR =
   'Server .fm decode failed. Please try again or use the local browser decoder.';
 
 function logDecodeRouteError(input: {
+  requestId?: string;
   method?: string;
   path: string;
   status?: number;
   error: unknown;
   context?: Record<string, unknown>;
+  sentryRuntime?: ServerSentrySink;
 }): void {
   try {
     logServerError(
       buildServerErrorEvent({
+        requestId: input.requestId,
         method: input.method ?? 'POST',
         path: input.path,
         status: input.status ?? 500,
         error: input.error,
-        context: input.context,
+        context: { scope: 'fmDecodeRoutes', ...input.context },
       }),
+      input.sentryRuntime ? { sentryRuntime: input.sentryRuntime } : undefined,
     );
   } catch {
     // Never allow diagnostic logging failures to disrupt error responses
@@ -745,6 +750,7 @@ interface DecodeJobRuntimeHooks {
   maxStdoutBytes: number;
   spawnProcess: typeof spawn;
   createWriteStream: typeof fs.createWriteStream;
+  sentryRuntime?: ServerSentrySink;
 }
 
 function startAsyncNativeFmDecodeJob(
@@ -886,6 +892,7 @@ function startAsyncNativeFmDecodeJob(
       status: 500,
       error: err,
       context: { stage: 'spawn_decoder', jobId },
+      sentryRuntime: hooks.sentryRuntime,
     });
     job.status = 'error';
     job.error = GENERIC_SERVER_DECODE_ERROR;
@@ -938,6 +945,7 @@ function startAsyncNativeFmDecodeJob(
         status: 500,
         error: cause,
         context: { stage: stage ?? 'decode_job', jobId },
+        sentryRuntime: hooks.sentryRuntime,
       });
     }
     job.status = 'error';
@@ -1160,6 +1168,7 @@ function startAsyncNativeFmDecodeJob(
         status: 500,
         error: new Error(rawFailure),
         context: { stage: 'decoder_nonzero_exit', jobId, exitCode: code },
+        sentryRuntime: hooks.sentryRuntime,
       });
       job.status = 'error';
       job.error = mapNativeDecoderError(rawFailure);
@@ -1201,6 +1210,7 @@ function startAsyncNativeFmDecodeJob(
               status: 500,
               error: new Error('Decoded JSON output exceeded maximum allowed size'),
               context: { stage: 'decode_max_stdout', jobId },
+              sentryRuntime: hooks.sentryRuntime,
             });
             job.status = 'error';
             job.error = 'Decoded JSON output exceeded maximum allowed size.';
@@ -1230,6 +1240,7 @@ function startAsyncNativeFmDecodeJob(
             status: 500,
             error: parseErr,
             context: { stage: 'validate_decoded_json', jobId },
+            sentryRuntime: hooks.sentryRuntime,
           });
           job.status = 'error';
           job.error =
@@ -1243,6 +1254,7 @@ function startAsyncNativeFmDecodeJob(
           status: 500,
           error: streamErr,
           context: { stage: 'finalize_decoded_output', jobId },
+          sentryRuntime: hooks.sentryRuntime,
         });
         job.status = 'error';
         job.error =
@@ -1271,6 +1283,7 @@ export interface FmDecodeRouterOptions {
   openFile?: typeof fs.promises.open;
   createWriteStream?: typeof fs.createWriteStream;
   createReadStream?: typeof fs.createReadStream;
+  sentryRuntime?: ServerSentrySink;
 }
 
 export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.Router {
@@ -1423,11 +1436,13 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
     } catch (err: unknown) {
       await disposePendingUpload(uploadId, entry, true);
       logDecodeRouteError({
+        requestId: res.locals.requestId as string | undefined,
         method: req.method,
         path: '/api/fm27/decode-save/init',
         status: 500,
         error: err,
         context: { stage: 'init_upload' },
+        sentryRuntime: options?.sentryRuntime,
       });
       return res.status(500).json({
         error: 'Failed to initialize save upload. Please try again.',
@@ -1582,11 +1597,13 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
         return res.json({ ok: true, bytesReceived: entry.bytesReceived });
       } catch (err: unknown) {
         logDecodeRouteError({
+          requestId: res.locals.requestId as string | undefined,
           method: req.method,
           path: '/api/fm27/decode-save/chunk',
           status: 500,
           error: err,
           context: { stage: 'write_chunk' },
+          sentryRuntime: options?.sentryRuntime,
         });
         return res.status(500).json({
           error: 'Failed to write save chunk. Please retry the upload.',
@@ -1750,6 +1767,7 @@ export function createFmDecodeRouter(options?: FmDecodeRouterOptions): express.R
         maxStdoutBytes,
         spawnProcess,
         createWriteStream,
+        sentryRuntime: options?.sentryRuntime,
       },
     );
 
