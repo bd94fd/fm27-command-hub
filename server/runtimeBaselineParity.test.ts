@@ -507,10 +507,31 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
     /^FROM\s+node:26-slim\s+AS\s+runtime$/m,
     'Dockerfile must define a node:26-slim runtime stage',
   );
+  assert.doesNotMatch(
+    dockerfile,
+    /^COPY\s+package\.json\s+package-lock\.json\s+\.\//m,
+    'Dockerfile must key npm ci stages on package-lock.json rather than full package.json',
+  );
+  const lockfileCopies = dockerfile.match(/^COPY\s+package-lock\.json\s+\.\//gm) ?? [];
+  assert.equal(
+    lockfileCopies.length,
+    2,
+    'Dockerfile must copy only package-lock.json in both prod-deps and builder stages',
+  );
   assert.match(
     dockerfile,
-    /^RUN\s+npm\s+ci\s+--omit=dev$/m,
-    'Dockerfile prod-deps stage must install production dependencies with npm ci --omit=dev',
+    /npm\s+ci\s+--omit=dev\s+--ignore-scripts\b/,
+    'Dockerfile prod-deps stage must install production dependencies with npm ci --omit=dev --ignore-scripts',
+  );
+  assert.match(
+    dockerfile,
+    /npm\s+ci\s+--ignore-scripts\b/,
+    'Dockerfile builder stage must install dependencies with npm ci --ignore-scripts',
+  );
+  assert.match(
+    dockerfile,
+    /npm\s+run\s+build:server\b/,
+    'Dockerfile builder stage must run npm run build:server',
   );
   assert.doesNotMatch(
     dockerfile,
@@ -527,8 +548,33 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
     /COPY\s+--from=prod-deps\s+--chown=node:node\s+\/app\/node_modules\s+\.\/node_modules/,
     'Dockerfile runtime stage must copy /app/node_modules from prod-deps',
   );
+  assert.match(
+    dockerfile,
+    /COPY\s+--from=builder\s+--chown=node:node\s+\/app\/dist-server\/server\.mjs\s+\.\/dist-server\/server\.mjs/,
+    'Dockerfile runtime stage must copy the bundled dist-server/server.mjs from builder',
+  );
+  assert.match(
+    dockerfile,
+    /^CMD\s+\["node",\s*"dist-server\/server\.mjs"\]$/m,
+    'Dockerfile runtime stage must boot with node dist-server/server.mjs',
+  );
+  const runtimeStageMatch = dockerfile.match(/^FROM\s+node:26-slim\s+AS\s+runtime$([\s\S]*)$/m);
+  assert.ok(runtimeStageMatch, 'Dockerfile must define a runtime stage');
+  const runtimeStage = runtimeStageMatch[1];
+  for (const forbiddenCopy of [
+    '/app/src',
+    '/app/server',
+    '/app/server.ts',
+    '/app/package-lock.json',
+  ]) {
+    assert.ok(
+      !runtimeStage.includes(forbiddenCopy),
+      `Dockerfile runtime stage must not copy ${forbiddenCopy}`,
+    );
+  }
 
   const packageJson = JSON.parse(read('package.json')) as {
+    scripts?: Record<string, string>;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
@@ -548,7 +594,6 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
     'express',
     'helmet',
     'posthog-node',
-    'tsx',
   ]);
 
   const frontendAndBuildPackages = [
@@ -559,10 +604,12 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
     '@tailwindcss/vite',
     '@vercel/speed-insights',
     '@vitejs/plugin-react',
+    'esbuild',
     'lucide-react',
     'posthog-js',
     'react',
     'react-dom',
+    'tsx',
     'virtua',
     'vite',
     'vite-plugin-pwa',
@@ -570,6 +617,18 @@ test('Dockerfile caches prod-deps separately and keeps frontend packages and vit
   for (const pkg of frontendAndBuildPackages) {
     assert.ok(devDeps.has(pkg), `package.json devDependencies must include ${pkg}`);
   }
+  assert.match(
+    packageJson.scripts?.['build:server'] ?? '',
+    /esbuild\s+server\.ts\b.*--bundle.*--platform=node.*--format=esm.*--packages=external.*--outfile=dist-server\/server\.mjs/,
+    'package.json must define build:server using esbuild to output dist-server/server.mjs',
+  );
+  assert.match(
+    packageJson.scripts?.clean ?? '',
+    /\bdist-server\b/,
+    'package.json clean script must remove dist-server',
+  );
+  const dockerignore = read('.dockerignore');
+  assert.match(dockerignore, /^dist-server$/m, '.dockerignore must exclude dist-server');
 
   const serverSrc = read('server.ts');
   assert.doesNotMatch(
