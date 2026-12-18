@@ -448,8 +448,8 @@ describe('R450: Find Similar replacements workflow', () => {
     );
   });
 
-  test('ReplacementCompareOverlay renders QuickCompareSheet comparing replacement candidate against departing player', () => {
-    const departing = makePlayer();
+  test('ReplacementCompareOverlay renders QuickCompareSheet comparing replacement candidate against departing player above the drawer with departing-player copy', () => {
+    const departing = makePlayer({ status: 'Rotation' });
     const candidate = makeTarget();
     let closed = false;
 
@@ -467,6 +467,14 @@ describe('R450: Find Similar replacements workflow', () => {
       </CurrencyProvider>,
     );
 
+    const dialog = screen.getByRole('dialog', {
+      name: 'Compare replacement Lukas Bergstrom against departing player Marcus Lindholm',
+    });
+    assert.ok(dialog.className.includes('z-[65]'));
+    assert.ok(screen.getByText('Replacement Compare vs Departing Player'));
+    assert.ok(screen.getByText('Departing Player'));
+    assert.equal(screen.queryByText('1-Tap Compare vs Current Senior Starter'), null);
+    assert.equal(screen.queryByText('Current Starter'), null);
     assert.ok(screen.getAllByText('Lukas Bergstrom').length >= 1);
     assert.ok(screen.getAllByText('Marcus Lindholm').length >= 1);
 

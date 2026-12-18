@@ -566,6 +566,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         <OverlayBoundary
           scopeLabel="Scouted Target Profile"
           size="lg"
+          zIndexClass={findSimilarPlayer ? 'z-[65]' : undefined}
           onClose={onCloseShortlistTarget}
         >
           <ScoutTargetDetailModal
@@ -581,6 +582,7 @@ export function AppOverlays(props: AppOverlaysProps) {
             })}
             onToggleTrack={(target) => onToggleTrackTarget?.(target)}
             onClose={onCloseShortlistTarget}
+            zIndexClass={findSimilarPlayer ? 'z-[65]' : undefined}
           />
         </OverlayBoundary>
       )}
@@ -589,6 +591,7 @@ export function AppOverlays(props: AppOverlaysProps) {
         <OverlayBoundary
           scopeLabel="Compare Replacement"
           size="lg"
+          zIndexClass="z-[65]"
           onClose={onCloseCompareReplacement}
         >
           <ReplacementCompareOverlay
@@ -602,6 +605,7 @@ export function AppOverlays(props: AppOverlaysProps) {
               onOpenShortlistTarget(target);
             }}
             onToggleTrack={onToggleTrackTarget}
+            zIndexClass="z-[65]"
           />
         </OverlayBoundary>
       )}

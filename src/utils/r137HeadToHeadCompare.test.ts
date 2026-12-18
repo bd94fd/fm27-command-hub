@@ -265,6 +265,10 @@ test('R137: QuickCompareSheet renders both Squad VS Squad and Shortlist Target m
   );
   assert.match(targetHtml, /Lukas De Vries/);
   assert.match(targetHtml, /Bram Peeters/);
+  assert.match(targetHtml, /1-Tap Compare vs Current Senior Starter/);
+  assert.match(targetHtml, /Current Starter/);
+  assert.match(targetHtml, /Compare Lukas De Vries against current senior starter/);
+  assert.match(targetHtml, /\bz-50\b/);
   assert.match(targetHtml, /-£150\/wk/);
   assert.match(targetHtml, /Open Full Card/);
   assert.match(targetHtml, /\+ Track/);

@@ -461,4 +461,210 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     assert.deepEqual(calClose, [false]);
     await harness.flushMicrotasks(10);
   });
+
+  test('R500: elevates ScoutTargetDetailModal and ReplacementCompareOverlay above FindSimilarReplacementsDrawer (z-[60] < z-[65] < z-[70] toast) with stacked Escape dismissal and replacement copy', async () => {
+    const departingPlayer = makeComponentPlayer({
+      id: 'rotation-mc-1',
+      uid: 7771,
+      name: 'Kobe Vermeulen',
+      position: 'MC',
+      status: 'Rotation',
+    });
+    const candidateTarget = {
+      uid: 8801,
+      name: 'Lukas Bergstrom',
+      age: 24,
+      nationality: 'Sweden',
+      primaryPosition: 'MC',
+      currentClub: 'Malmo FF',
+      isFreeAgent: false,
+      contractExpiryMonths: 14,
+      demandedWageEur: 42_000,
+      attributes: {
+        vision: 16,
+        passing: 15,
+        workRate: 16,
+        stamina: 15,
+        decisions: 15,
+        pace: 13,
+      },
+    };
+    const olderCandidateTarget = {
+      uid: 8802,
+      name: 'Tomasz Zielinski',
+      age: 30,
+      nationality: 'Poland',
+      primaryPosition: 'MC',
+      currentClub: 'Lech Poznan',
+      isFreeAgent: false,
+      contractExpiryMonths: 10,
+      demandedWageEur: 65_000,
+      attributes: {
+        vision: 15,
+        passing: 15,
+        workRate: 14,
+        stamina: 14,
+        decisions: 15,
+        pace: 11,
+      },
+    };
+
+    let drawerCloseCalls = 0;
+    let profileCloseCalls = 0;
+    let compareCloseCalls = 0;
+    const openedProfileUids: number[] = [];
+
+    const sharedProps = makeBaseOverlayProps({
+      findSimilarPlayer: departingPlayer,
+      similarCandidates: [candidateTarget, olderCandidateTarget],
+      feedbackMessage: {
+        id: 91,
+        text: 'Tracked Lukas Bergstrom',
+        tone: 'success',
+        durationMs: 6000,
+      },
+      onCloseFindSimilar: () => {
+        drawerCloseCalls += 1;
+      },
+      onOpenShortlistTarget: (target) => {
+        openedProfileUids.push(target.uid);
+      },
+      onCloseShortlistTarget: () => {
+        profileCloseCalls += 1;
+      },
+      onCompareReplacement: () => {},
+      onCloseCompareReplacement: () => {
+        compareCloseCalls += 1;
+      },
+    });
+
+    // 1. Mount FindSimilarReplacementsDrawer and pick U26 Succession filter
+    const { rerender } = render(<AppOverlays {...sharedProps} />);
+
+    await waitFor(() => {
+      assert.ok(screen.getByTestId('find-similar-drawer'));
+      assert.equal(getModalStackDepth(), 1);
+    });
+
+    const drawerBackdrop = screen.getByTestId('find-similar-drawer').parentElement as HTMLElement;
+    assert.ok(drawerBackdrop.className.includes('z-[60]'));
+
+    const toastContainer = screen
+      .getByText('Tracked Lukas Bergstrom')
+      .closest('.fixed') as HTMLElement;
+    assert.ok(toastContainer.className.includes('z-[70]'));
+
+    const u26Chip = screen.getByRole('button', { name: 'U26 Succession' });
+    fireEvent.click(u26Chip);
+    assert.equal(u26Chip.getAttribute('aria-pressed'), 'true');
+    assert.equal(screen.queryByText('Tomasz Zielinski'), null);
+
+    // 2. Open ScoutTargetDetailModal while drawer stays mounted -> renders at z-[65]
+    rerender(<AppOverlays {...sharedProps} selectedShortlistTarget={candidateTarget} />);
+
+    await waitFor(() => {
+      assert.ok(
+        screen.getByRole('dialog', { name: 'Shortlist player profile for Lukas Bergstrom' }),
+      );
+      assert.equal(getModalStackDepth(), 2);
+    });
+
+    const profileDialog = screen.getByRole('dialog', {
+      name: 'Shortlist player profile for Lukas Bergstrom',
+    });
+    assert.ok(profileDialog.className.includes('z-[65]'));
+
+    // Pressing Escape closes only the topmost profile modal, not the drawer beneath
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(profileCloseCalls, 1);
+    assert.equal(drawerCloseCalls, 0);
+
+    // Unmount profile modal -> drawer remains mounted with U26 filter intact and focus inside drawer
+    rerender(<AppOverlays {...sharedProps} selectedShortlistTarget={null} />);
+    await waitFor(() => {
+      assert.equal(getModalStackDepth(), 1);
+    });
+    assert.equal(
+      screen.getByRole('button', { name: 'U26 Succession' }).getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.ok(screen.getByTestId('find-similar-drawer').contains(harness.document.activeElement));
+
+    // 3. Open ReplacementCompareOverlay while drawer stays mounted -> renders at z-[65] with departing-player copy
+    rerender(
+      <AppOverlays
+        {...sharedProps}
+        compareReplacement={{ target: candidateTarget, departingPlayer }}
+      />,
+    );
+
+    await waitFor(() => {
+      assert.ok(
+        screen.getByRole('dialog', {
+          name: 'Compare replacement Lukas Bergstrom against departing player Kobe Vermeulen',
+        }),
+      );
+      assert.equal(getModalStackDepth(), 2);
+    });
+
+    const compareDialog = screen.getByRole('dialog', {
+      name: 'Compare replacement Lukas Bergstrom against departing player Kobe Vermeulen',
+    });
+    assert.ok(compareDialog.className.includes('z-[65]'));
+    assert.ok(screen.getByText('Replacement Compare vs Departing Player'));
+    assert.equal(screen.queryByText('1-Tap Compare vs Current Senior Starter'), null);
+
+    // Pressing Escape closes only the compare overlay
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(compareCloseCalls, 1);
+    assert.equal(drawerCloseCalls, 0);
+
+    // Clicking Open Full Card closes compare and requests opening the target profile
+    const compareCloseBeforeFullCard = compareCloseCalls;
+    fireEvent.click(screen.getByRole('button', { name: 'Open Full Card' }));
+    assert.ok(compareCloseCalls > compareCloseBeforeFullCard);
+    assert.deepEqual(openedProfileUids, [8801]);
+
+    // Transition from compare -> profile while drawer remains active underneath
+    rerender(
+      <AppOverlays
+        {...sharedProps}
+        compareReplacement={null}
+        selectedShortlistTarget={candidateTarget}
+      />,
+    );
+    await waitFor(() => {
+      assert.ok(
+        screen.getByRole('dialog', { name: 'Shortlist player profile for Lukas Bergstrom' }),
+      );
+      assert.equal(getModalStackDepth(), 2);
+    });
+    const transitionedProfileDialog = screen.getByRole('dialog', {
+      name: 'Shortlist player profile for Lukas Bergstrom',
+    });
+    assert.ok(transitionedProfileDialog.className.includes('z-[65]'));
+    assert.ok(screen.getByTestId('find-similar-drawer'));
+
+    // 4. Standalone ScoutTargetDetailModal without drawer keeps default z-50
+    rerender(
+      <AppOverlays
+        {...sharedProps}
+        findSimilarPlayer={null}
+        compareReplacement={null}
+        selectedShortlistTarget={candidateTarget}
+      />,
+    );
+    await waitFor(() => {
+      assert.ok(
+        screen.getByRole('dialog', { name: 'Shortlist player profile for Lukas Bergstrom' }),
+      );
+    });
+    const standaloneProfileDialog = screen.getByRole('dialog', {
+      name: 'Shortlist player profile for Lukas Bergstrom',
+    });
+    assert.ok(standaloneProfileDialog.className.includes('z-50'));
+    assert.equal(standaloneProfileDialog.className.includes('z-[65]'), false);
+
+    await harness.flushMicrotasks(10);
+  });
 });
