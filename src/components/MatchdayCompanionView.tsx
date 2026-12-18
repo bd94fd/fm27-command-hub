@@ -285,7 +285,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 ? 'Prevent phone or tablet screen from sleeping during live match'
                 : 'Screen Wake Lock is not supported by this browser'
             }
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-45 ${
+            className={`inline-flex items-center gap-1.5 min-h-[44px] desktop-shell:min-h-[30px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-45 ${
               wakeLockEnabled && wakeLockActive
                 ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/40'
                 : wakeLockEnabled
@@ -325,7 +325,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 setLocalCheckedItems(previousChecked);
               });
             }}
-            className="rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition cursor-pointer"
+            className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[30px] rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 transition cursor-pointer"
           >
             Reset Match Checklist
           </button>

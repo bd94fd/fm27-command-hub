@@ -925,11 +925,20 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             : (adj?.restY ?? slot.y);
       return { slotId: slot.slotId, x, y };
     });
+    const parsedRootFontPx =
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function' &&
+      typeof document !== 'undefined' &&
+      document.documentElement
+        ? parseFloat(window.getComputedStyle(document.documentElement).fontSize)
+        : 16;
+    const rootFontScale =
+      Number.isFinite(parsedRootFontPx) && parsedRootFontPx > 0 ? parsedRootFontPx / 16 : 1;
     return resolveMobilePitchCoordinates(rawCoords, {
       pitchWidthPx: pitchCanvasSize?.width ?? (isNarrowMobilePitch ? 270 : 340),
-      pitchHeightPx: pitchCanvasSize?.height ?? 470,
+      pitchHeightPx: pitchCanvasSize?.height ?? Math.round(470 * rootFontScale),
       nodeWidthPx: mobileNodeWidthPx,
-      nodeHeightPx: 56,
+      nodeHeightPx: Math.round(56 * rootFontScale),
       minGapPx: 4,
     });
   }, [
@@ -1372,7 +1381,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   ? 'warning'
                   : 'critical'
             }
-            className="hidden sm:inline-flex font-mono shrink-0"
+            wrap
+            className="hidden sm:inline-flex font-mono max-w-full text-left"
           >
             {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
             {restDefenseMatrix.stabilityScore}
@@ -1477,7 +1487,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                 tabIndex={-1}
                 role="region"
                 aria-label="Opposition overlay controls"
-                className="absolute right-0 top-full mt-1 w-64 rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100 focus:outline-none"
+                className="absolute left-0 right-auto md:left-auto md:right-0 top-full mt-1 w-[min(16rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-xl bg-slate-900 border border-sky-500/35 p-3 z-40 shadow-xl space-y-2 text-slate-100 focus:outline-none"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="type-meta font-mono uppercase tracking-wider text-slate-300">
@@ -1487,7 +1497,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     pressed={showOpponentOverlay}
                     aria-label="Opponent shape overlay"
                     onClick={() => setShowOpponentOverlay((prev) => !prev)}
-                    className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
+                    className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[28px] desktop-shell:min-w-0 px-2 rounded-md border text-xs font-semibold transition cursor-pointer ${
                       showOpponentOverlay
                         ? 'bg-emerald-700 text-white dark:bg-emerald-500 dark:text-slate-950 border-emerald-500'
                         : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'
@@ -1638,7 +1648,8 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     ? 'warning'
                     : 'critical'
               }
-              className="font-mono"
+              wrap
+              className="font-mono max-w-full text-left"
             >
               {restDefenseMatrix.structureLabel.replace('Rest-Defense', 'Rest Def')} ·{' '}
               {restDefenseMatrix.stabilityScore}
@@ -2115,7 +2126,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             <div
               role="group"
               aria-label="Game phase stage"
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 w-full md:w-auto md:shrink-0"
+              className="flex flex-wrap gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 w-full md:w-auto md:shrink-0"
             >
               {GAME_PHASE_STAGES.map((stage) => {
                 const active = gamePhaseStage === stage.id;
@@ -2124,7 +2135,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     key={stage.id}
                     pressed={active}
                     onClick={() => setGamePhaseStage(stage.id)}
-                    className={`min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-nowrap ${
+                    className={`flex-1 min-w-[5.5rem] min-h-[44px] desktop-shell:min-h-[28px] px-2 py-1 rounded-lg text-xs font-semibold transition cursor-pointer text-center whitespace-normal leading-tight ${
                       active
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/45'
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -2184,7 +2195,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           <div
             ref={pitchCanvasRef}
             data-swipe-ignore="true"
-            className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[470px] sm:min-h-[450px] select-none"
+            className="relative rounded-xl overflow-hidden border border-emerald-700/40 bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 min-h-[30rem] select-none"
           >
             {/* Floating Touch Drag-and-Swap Status Pill (zero layout shift during drag) */}
             {pointerDragPreview && (
@@ -2683,7 +2694,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       setSelectedLaneName((curr) => (curr === lane.lane ? null : lane.lane))
                     }
                     title={lane.detail}
-                    className={`rounded-lg border px-1.5 sm:px-2 py-1.5 text-center transition cursor-pointer ${badgeCls} ${
+                    className={`min-h-[44px] desktop-shell:min-h-0 flex flex-col justify-center rounded-lg border px-1.5 sm:px-2 py-1.5 text-center transition cursor-pointer ${badgeCls} ${
                       isActiveLane ? 'ring-2 ring-white/80' : ''
                     }`}
                   >
@@ -2717,7 +2728,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                     <button
                       type="button"
                       onClick={() => setSelectedLaneName(null)}
-                      className="text-slate-400 hover:text-white type-meta font-semibold shrink-0 cursor-pointer"
+                      className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[30px] desktop-shell:min-w-0 px-2.5 rounded-md text-slate-400 hover:text-white type-meta font-semibold shrink-0 cursor-pointer"
                     >
                       Close
                     </button>
@@ -2842,7 +2853,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                       onClick={() => {
                         if (selectedSlot.player) onSelectPlayer(selectedSlot.player);
                       }}
-                      className="min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                      className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
                     >
                       View Card
                     </button>
@@ -2850,7 +2861,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   <button
                     type="button"
                     onClick={() => setShowCoverSheet(true)}
-                    className="min-h-[36px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[30px] px-2.5 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-200 transition cursor-pointer"
                   >
                     Cover ({selectedSlotCoverCandidates.length})
                   </button>

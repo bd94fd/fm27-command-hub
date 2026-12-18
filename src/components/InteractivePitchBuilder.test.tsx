@@ -541,4 +541,123 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       'Desktop outside click must close Opposition popover without snapping focus back to trigger',
     );
   });
+
+  test('R471: clamps Opposition popover, wraps Game Phase & Rest-Defence badge, scales pitch height in rem, and enforces 44px mobile touch targets', async () => {
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    // 1. Opposition popover uses viewport-clamped mobile positioning and 44px min-width Off toggle
+    const trigger = screen.getByRole('button', { name: /Opposition/i });
+    fireEvent.click(trigger);
+    const panel = await waitFor(() =>
+      screen.getByRole('region', { name: 'Opposition overlay controls' }),
+    );
+    assert.ok(panel.className.includes('left-0'));
+    assert.ok(panel.className.includes('right-auto'));
+    assert.ok(panel.className.includes('md:left-auto'));
+    assert.ok(panel.className.includes('md:right-0'));
+    assert.ok(panel.className.includes('w-[min(16rem,calc(100vw-2rem))]'));
+    assert.ok(panel.className.includes('max-h-[calc(100dvh-8rem)]'));
+    assert.ok(panel.className.includes('overflow-y-auto'));
+
+    const overlayToggle = screen.getByRole('button', { name: 'Opponent shape overlay' });
+    assert.ok(overlayToggle.className.includes('min-h-[44px]'));
+    assert.ok(overlayToggle.className.includes('min-w-[44px]'));
+    assert.ok(overlayToggle.className.includes('desktop-shell:min-w-0'));
+
+    // 2. Game Phase bar uses wrapping flex layout instead of nowrap 3-col grid
+    const phaseGroup = screen.getByRole('group', { name: 'Game phase stage' });
+    assert.ok(phaseGroup.className.includes('flex'));
+    assert.ok(phaseGroup.className.includes('flex-wrap'));
+    assert.ok(!phaseGroup.className.includes('grid-cols-3'));
+    for (const label of ['Build-Up', 'Midfield', 'Final Third']) {
+      const btn = screen.getByRole('button', { name: label });
+      assert.ok(btn.className.includes('flex-1'));
+      assert.ok(btn.className.includes('min-w-[5.5rem]'));
+      assert.ok(btn.className.includes('whitespace-normal'));
+      assert.ok(btn.className.includes('leading-tight'));
+    }
+
+    // 3. Mobile Rest-Defence StatusBadge wraps cleanly inside Setup drawer
+    fireEvent.click(screen.getByRole('button', { name: /Setup/i }));
+    const restDefBadges = Array.from(harness.document.querySelectorAll('span')).filter((el) =>
+      (el.textContent ?? '').includes('Rest Def'),
+    );
+    assert.ok(
+      restDefBadges.some(
+        (el) =>
+          el.className.includes('whitespace-normal') &&
+          el.className.includes('max-w-full') &&
+          el.className.includes('text-left'),
+      ),
+      'Expected mobile Rest-Defence StatusBadge to render with wrap + max-w-full + text-left',
+    );
+
+    // 4. Pitch canvas uses rem-scaled min-h-[30rem]
+    const pitchCanvas = harness.document.querySelector('[data-swipe-ignore="true"]') as HTMLElement;
+    assert.ok(pitchCanvas, 'Expected pitch canvas container');
+    assert.ok(pitchCanvas.className.includes('min-h-[30rem]'));
+    assert.ok(!pitchCanvas.className.includes('min-h-[470px]'));
+
+    // 5. Rest-Defence corridor buttons, Close button, and slot Cover button enforce 44px mobile height
+    const laneButtons = Array.from(
+      harness.document.querySelectorAll('button[aria-expanded]'),
+    ).filter((btn) => (btn.textContent ?? '').includes('(') && btn.className.includes('flex-col'));
+    assert.equal(laneButtons.length, 5, 'Expected 5 Rest-Defence corridor buttons');
+    for (const btn of laneButtons) {
+      assert.ok(btn.className.includes('min-h-[44px]'));
+      assert.ok(btn.className.includes('desktop-shell:min-h-0'));
+    }
+    fireEvent.click(laneButtons[0]);
+    const closeLaneBtn = screen.getByRole('button', { name: 'Close' });
+    assert.ok(closeLaneBtn.className.includes('min-h-[44px]'));
+    assert.ok(closeLaneBtn.className.includes('min-w-[44px]'));
+    assert.ok(closeLaneBtn.className.includes('desktop-shell:min-h-[30px]'));
+    assert.ok(closeLaneBtn.className.includes('desktop-shell:min-w-0'));
+
+    const coverBtns = screen.getAllByRole('button', { name: /^Cover \(/i }) as HTMLButtonElement[];
+    assert.ok(coverBtns.length >= 1, 'Expected at least one Cover button');
+    for (const btn of coverBtns) {
+      assert.ok(btn.className.includes('min-h-[44px]'));
+    }
+    assert.ok(
+      coverBtns.some((btn: HTMLButtonElement) =>
+        btn.className.includes('desktop-shell:min-h-[30px]'),
+      ),
+      'Expected slot editor Cover button to keep desktop-shell:min-h-[30px]',
+    );
+  });
+
+  test('R471: scales compact mobile pitch collision geometry when root font size is 200% (32px)', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({ width: 390, height: 844 });
+    harness.document.documentElement.style.fontSize = '32px';
+
+    render(<StatefulPitchBuilder onSnapshot={() => {}} />);
+
+    const tiles = Array.from(
+      harness.document.querySelectorAll('button[draggable]'),
+    ) as HTMLButtonElement[];
+    assert.equal(tiles.length, 11, 'Expected 11 pitch tiles');
+
+    const parsed = tiles.map((tile) => ({
+      title: tile.title,
+      x: parseFloat(tile.style.left),
+      y: parseFloat(tile.style.top),
+    }));
+
+    // Verify all tiles have finite percentage coordinates within pitch bounds and GK stays below CBs
+    for (const item of parsed) {
+      assert.ok(Number.isFinite(item.x) && item.x > 0 && item.x < 100);
+      assert.ok(Number.isFinite(item.y) && item.y > 0 && item.y < 100);
+    }
+    const gk = parsed.find((p) => p.title.startsWith('GK:'));
+    const cbs = parsed.filter((p) => p.title.startsWith('LCB:') || p.title.startsWith('RCB:'));
+    assert.ok(gk && cbs.length === 2, 'Expected GK, LCB, and RCB tiles');
+    for (const cb of cbs) {
+      assert.ok(
+        gk.y - cb.y >= 10,
+        `Expected GK (${gk.y}%) and ${cb.title} (${cb.y}%) to stay vertically separated at 200% root font scale`,
+      );
+    }
+  });
 });
