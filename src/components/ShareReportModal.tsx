@@ -3,14 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Download,
   FileText,
   Image as ImageIcon,
   Link2,
+  Loader2,
   Printer,
+  RefreshCw,
   Share2,
 } from 'lucide-react';
 import type { MatchLogEntry, PlayerRecord, ShortlistRecord, StaffRecord } from '../types/fm27';
@@ -26,7 +28,7 @@ import type {
 } from '../utils/shortlistShareBuilder';
 import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAwards';
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
-import type { enrichChronicleChapters } from '../utils/saveChronicle';
+import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
   REPORT_KINDS,
@@ -61,6 +63,86 @@ import { useCurrency } from '../context/CurrencyContext';
 import { DEFAULT_CURRENCY_SYMBOL, resolveCurrencySymbol } from '../utils/formatting';
 import { MobileSheetFrame } from './MobileSheetFrame';
 
+export type ReportDependencyKey =
+  'finances' | 'tactics' | 'shortlist' | 'season_recap' | 'save_chronicle';
+
+export type ReportDependencyPhase = 'idle' | 'loading' | 'ready' | 'error';
+
+export interface ReportDependencyState {
+  phase: ReportDependencyPhase;
+  error: string | null;
+}
+
+export interface ShareReportLoaders {
+  loadFinances: () => Promise<typeof import('../utils/clubFinances')>;
+  loadTactics: () => Promise<typeof import('../utils/pitchTacticHelpers')>;
+  loadShortlist: () => Promise<typeof import('../utils/shortlistShareBuilder')>;
+  loadSeasonRecap: () => Promise<typeof import('../utils/seasonRecapAwards')>;
+  loadChronicleStorage: () => Promise<typeof import('../services/chronicleStorage')>;
+  loadChronicleEnricher: () => Promise<typeof import('../utils/saveChronicle')>;
+  loadChronicleExport: () => Promise<typeof import('../utils/chronicleExport')>;
+}
+
+const DEFAULT_SHARE_REPORT_LOADERS: ShareReportLoaders = {
+  loadFinances: () => import('../utils/clubFinances'),
+  loadTactics: () => import('../utils/pitchTacticHelpers'),
+  loadShortlist: () => import('../utils/shortlistShareBuilder'),
+  loadSeasonRecap: () => import('../utils/seasonRecapAwards'),
+  loadChronicleStorage: () => import('../services/chronicleStorage'),
+  loadChronicleEnricher: () => import('../utils/saveChronicle'),
+  loadChronicleExport: () => import('../utils/chronicleExport'),
+};
+
+const INITIAL_DEPENDENCIES: Record<ReportDependencyKey, ReportDependencyState> = {
+  finances: { phase: 'idle', error: null },
+  tactics: { phase: 'idle', error: null },
+  shortlist: { phase: 'idle', error: null },
+  season_recap: { phase: 'idle', error: null },
+  save_chronicle: { phase: 'idle', error: null },
+};
+
+const INITIAL_RETRY_NONCES: Record<ReportDependencyKey, number> = {
+  finances: 0,
+  tactics: 0,
+  shortlist: 0,
+  season_recap: 0,
+  save_chronicle: 0,
+};
+
+const DEPENDENCY_ERROR_MESSAGES: Record<ReportDependencyKey, string> = {
+  finances: 'Could not load Finances report data. Check your connection and try again.',
+  tactics: 'Could not load Tactics report data. Check your connection and try again.',
+  shortlist: 'Could not load Shortlist report data. Check your connection and try again.',
+  season_recap: 'Could not load Season Recap report data. Check your connection and try again.',
+  save_chronicle: 'Could not load Save Chronicle chapters. Check your connection and try again.',
+};
+
+function getRequiredDependenciesForKind(
+  kind: ReportKind,
+  hasProvidedFinances: boolean,
+): ReportDependencyKey[] {
+  switch (kind) {
+    case 'finances':
+      return hasProvidedFinances ? [] : ['finances'];
+    case 'tactics':
+      return ['tactics'];
+    case 'shortlist':
+      return ['shortlist'];
+    case 'season_recap':
+      return ['season_recap'];
+    case 'save_chronicle':
+      return ['season_recap', 'save_chronicle'];
+    default:
+      return [];
+  }
+}
+
+interface ChronicleLoadResult {
+  chapters: ChronicleChapter[];
+  snapshots: SaveHistoryPoint[];
+  enricher: typeof enrichChronicleChapters;
+}
+
 interface ShareReportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -83,6 +165,7 @@ interface ShareReportModalProps {
   activePresetTeamInstructions?: PresetTeamInstructions;
   selectedSavedTacticIndex?: number;
   onToast?: (message: string, tone?: FeedbackTone) => void;
+  loaders?: Partial<ShareReportLoaders>;
 }
 
 export const REPORT_HINTS: Record<ReportKind, string> = {
@@ -127,15 +210,24 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   activePresetTeamInstructions,
   selectedSavedTacticIndex = 0,
   onToast,
+  loaders,
 }) => {
   const { currencySymbol } = useCurrency();
   const { isDemoMode, sessionResetNonce, storage } = useWorkspaceSession();
+  const resolvedLoaders = useMemo<ShareReportLoaders>(
+    () => ({
+      ...DEFAULT_SHARE_REPORT_LOADERS,
+      ...loaders,
+    }),
+    [loaders],
+  );
   const [kind, setKind] = useState<ReportKind>(initialKind);
   const [selectedShortlistId, setSelectedShortlistId] = useState<string>('');
-  const [busy, setBusy] = useState<null | 'png' | 'link'>(null);
+  const [busy, setBusy] = useState<null | 'html' | 'markdown' | 'png' | 'link'>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [chronicleChapters, setChronicleChapters] = useState<ChronicleChapter[]>([]);
   const [chronicleSnapshots, setChronicleSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [loadedChronicleKey, setLoadedChronicleKey] = useState<string | null>(null);
   const [idbSyncNonce, setIdbSyncNonce] = useState<number>(0);
   const [seasonRecapBuilder, setSeasonRecapBuilder] = useState<
     ((input: SeasonRecapInput) => SeasonRecapReport) | null
@@ -150,91 +242,272 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [chronicleEnricher, setChronicleEnricher] = useState<typeof enrichChronicleChapters | null>(
     null,
   );
+  const [dependencies, setDependencies] =
+    useState<Record<ReportDependencyKey, ReportDependencyState>>(INITIAL_DEPENDENCIES);
+  const [retryNonces, setRetryNonces] =
+    useState<Record<ReportDependencyKey, number>>(INITIAL_RETRY_NONCES);
+  const failedDepsRef = useRef<Set<ReportDependencyKey>>(new Set());
+  const failedChronicleKeyRef = useRef<string | null>(null);
+  const chronicleLoadRef = useRef<{
+    key: string;
+    promise: Promise<ChronicleLoadResult>;
+  } | null>(null);
+  const chronicleEnricherRef = useRef<typeof enrichChronicleChapters | null>(null);
+  chronicleEnricherRef.current = chronicleEnricher;
+
+  const chronicleDataKey = `${clubName}|${isDemoMode ? 'demo' : 'real'}|${sessionResetNonce}|${idbSyncNonce}`;
+
+  const setDependencyState = useCallback(
+    (key: ReportDependencyKey, next: ReportDependencyState) => {
+      setDependencies((prev) =>
+        prev[key].phase === next.phase && prev[key].error === next.error
+          ? prev
+          : { ...prev, [key]: next },
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
     if (isOpen) {
       setKind(initialKind);
       setShareUrl(null);
+      if (failedDepsRef.current.size > 0) {
+        failedDepsRef.current.clear();
+        failedChronicleKeyRef.current = null;
+        setDependencies((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const key of Object.keys(prev) as ReportDependencyKey[]) {
+            if (prev[key].phase === 'error') {
+              next[key] = { phase: 'idle', error: null };
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
     }
   }, [isOpen, initialKind]);
 
+  const needsFinances = isOpen && finances === undefined;
   useEffect(() => {
-    if (!isOpen) return;
+    if (!needsFinances || financesBuilder || failedDepsRef.current.has('finances')) return;
     let cancelled = false;
-
-    if (finances === undefined && !financesBuilder) {
-      void import('../utils/clubFinances').then((mod) => {
-        if (!cancelled) {
-          setFinancesBuilder(() => mod.buildFinancesPanelFromSave);
-        }
-      });
-    }
-
-    if (kind === 'tactics' && !tacticsBuilder) {
-      void import('../utils/pitchTacticHelpers').then((mod) => {
-        if (!cancelled) {
-          setTacticsBuilder(() => mod.buildTacticsReportData);
-        }
-      });
-    }
-
-    if (kind === 'shortlist' && !shortlistBuilder) {
-      void import('../utils/shortlistShareBuilder').then((mod) => {
-        if (!cancelled) {
-          setShortlistBuilder(() => mod.buildShareableShortlistOptions);
-        }
-      });
-    }
-
-    if ((kind === 'season_recap' || kind === 'save_chronicle') && !seasonRecapBuilder) {
-      void import('../utils/seasonRecapAwards').then((mod) => {
-        if (!cancelled) {
-          setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
-        }
-      });
-    }
-
-    if (kind === 'save_chronicle') {
-      void Promise.all([
-        import('../services/chronicleStorage'),
-        chronicleEnricher ? Promise.resolve(null) : import('../utils/saveChronicle'),
-      ]).then(([storageMod, chronicleMod]) => {
+    setDependencyState('finances', { phase: 'loading', error: null });
+    void resolvedLoaders
+      .loadFinances()
+      .then((mod) => {
         if (cancelled) return;
-        if (chronicleMod) {
-          setChronicleEnricher(() => chronicleMod.enrichChronicleChapters);
-        }
-        const adapter = storageMod.createChronicleStorageAdapter({
-          isDemoMode,
-          storage,
-          sessionResetNonce,
+        setFinancesBuilder(() => mod.buildFinancesPanelFromSave);
+        setDependencyState('finances', { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add('finances');
+        setDependencyState('finances', {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES.finances,
         });
-        return Promise.all([adapter.listChapters(clubName), adapter.listHistoryPoints()]).then(
-          ([loadedChapters, loadedSnapshots]) => {
-            if (cancelled) return;
-            setChronicleChapters(loadedChapters);
-            setChronicleSnapshots(loadedSnapshots);
-          },
-        );
       });
+    return () => {
+      cancelled = true;
+      setDependencies((prev) =>
+        prev.finances.phase === 'loading'
+          ? { ...prev, finances: { phase: 'idle', error: null } }
+          : prev,
+      );
+    };
+  }, [needsFinances, financesBuilder, retryNonces.finances, resolvedLoaders, setDependencyState]);
+
+  const needsTactics = isOpen && kind === 'tactics';
+  useEffect(() => {
+    if (!needsTactics || tacticsBuilder || failedDepsRef.current.has('tactics')) return;
+    let cancelled = false;
+    setDependencyState('tactics', { phase: 'loading', error: null });
+    void resolvedLoaders
+      .loadTactics()
+      .then((mod) => {
+        if (cancelled) return;
+        setTacticsBuilder(() => mod.buildTacticsReportData);
+        setDependencyState('tactics', { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add('tactics');
+        setDependencyState('tactics', {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES.tactics,
+        });
+      });
+    return () => {
+      cancelled = true;
+      setDependencies((prev) =>
+        prev.tactics.phase === 'loading'
+          ? { ...prev, tactics: { phase: 'idle', error: null } }
+          : prev,
+      );
+    };
+  }, [needsTactics, tacticsBuilder, retryNonces.tactics, resolvedLoaders, setDependencyState]);
+
+  const needsShortlist = isOpen && kind === 'shortlist';
+  useEffect(() => {
+    if (!needsShortlist || shortlistBuilder || failedDepsRef.current.has('shortlist')) return;
+    let cancelled = false;
+    setDependencyState('shortlist', { phase: 'loading', error: null });
+    void resolvedLoaders
+      .loadShortlist()
+      .then((mod) => {
+        if (cancelled) return;
+        setShortlistBuilder(() => mod.buildShareableShortlistOptions);
+        setDependencyState('shortlist', { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add('shortlist');
+        setDependencyState('shortlist', {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES.shortlist,
+        });
+      });
+    return () => {
+      cancelled = true;
+      setDependencies((prev) =>
+        prev.shortlist.phase === 'loading'
+          ? { ...prev, shortlist: { phase: 'idle', error: null } }
+          : prev,
+      );
+    };
+  }, [
+    needsShortlist,
+    shortlistBuilder,
+    retryNonces.shortlist,
+    resolvedLoaders,
+    setDependencyState,
+  ]);
+
+  const needsSeasonRecap = isOpen && (kind === 'season_recap' || kind === 'save_chronicle');
+  useEffect(() => {
+    if (!needsSeasonRecap || seasonRecapBuilder || failedDepsRef.current.has('season_recap'))
+      return;
+    let cancelled = false;
+    setDependencyState('season_recap', { phase: 'loading', error: null });
+    void resolvedLoaders
+      .loadSeasonRecap()
+      .then((mod) => {
+        if (cancelled) return;
+        setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
+        setDependencyState('season_recap', { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add('season_recap');
+        setDependencyState('season_recap', {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES.season_recap,
+        });
+      });
+    return () => {
+      cancelled = true;
+      setDependencies((prev) =>
+        prev.season_recap.phase === 'loading'
+          ? { ...prev, season_recap: { phase: 'idle', error: null } }
+          : prev,
+      );
+    };
+  }, [
+    needsSeasonRecap,
+    seasonRecapBuilder,
+    retryNonces.season_recap,
+    resolvedLoaders,
+    setDependencyState,
+  ]);
+
+  const loadChronicleData = useCallback(async (): Promise<ChronicleLoadResult> => {
+    const existingEnricher = chronicleEnricherRef.current;
+    const [storageMod, chronicleMod] = await Promise.all([
+      resolvedLoaders.loadChronicleStorage(),
+      existingEnricher ? Promise.resolve(null) : resolvedLoaders.loadChronicleEnricher(),
+    ]);
+    const enricher = chronicleMod ? chronicleMod.enrichChronicleChapters : existingEnricher;
+    if (!enricher) {
+      throw new Error('Chronicle enricher unavailable');
     }
+    const adapter = storageMod.createChronicleStorageAdapter({
+      isDemoMode,
+      storage,
+      sessionResetNonce,
+    });
+    const [loadedChapters, loadedSnapshots] = await Promise.all([
+      adapter.listChapters(clubName),
+      adapter.listHistoryPoints(),
+    ]);
+    return {
+      chapters: loadedChapters,
+      snapshots: loadedSnapshots,
+      enricher,
+    };
+  }, [resolvedLoaders, isDemoMode, storage, sessionResetNonce, clubName]);
+
+  const needsSaveChronicle = isOpen && kind === 'save_chronicle';
+  useEffect(() => {
+    if (!needsSaveChronicle) return;
+    if (loadedChronicleKey === chronicleDataKey && chronicleEnricherRef.current) return;
+    if (
+      failedDepsRef.current.has('save_chronicle') &&
+      failedChronicleKeyRef.current === chronicleDataKey
+    ) {
+      return;
+    }
+    failedDepsRef.current.delete('save_chronicle');
+    failedChronicleKeyRef.current = null;
+
+    let cancelled = false;
+    setDependencyState('save_chronicle', { phase: 'loading', error: null });
+
+    const loadPromise = loadChronicleData();
+    chronicleLoadRef.current = { key: chronicleDataKey, promise: loadPromise };
+
+    void loadPromise
+      .then((result) => {
+        if (cancelled) return;
+        setChronicleEnricher(() => result.enricher);
+        setChronicleChapters(result.chapters);
+        setChronicleSnapshots(result.snapshots);
+        setLoadedChronicleKey(chronicleDataKey);
+        setDependencyState('save_chronicle', { phase: 'ready', error: null });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        failedDepsRef.current.add('save_chronicle');
+        failedChronicleKeyRef.current = chronicleDataKey;
+        if (chronicleLoadRef.current?.promise === loadPromise) {
+          chronicleLoadRef.current = null;
+        }
+        setDependencyState('save_chronicle', {
+          phase: 'error',
+          error: DEPENDENCY_ERROR_MESSAGES.save_chronicle,
+        });
+      });
 
     return () => {
       cancelled = true;
+      if (chronicleLoadRef.current?.promise === loadPromise) {
+        chronicleLoadRef.current = null;
+      }
+      setDependencies((prev) =>
+        prev.save_chronicle.phase === 'loading'
+          ? { ...prev, save_chronicle: { phase: 'idle', error: null } }
+          : prev,
+      );
     };
   }, [
-    isOpen,
-    kind,
-    clubName,
-    finances,
-    financesBuilder,
-    tacticsBuilder,
-    shortlistBuilder,
-    seasonRecapBuilder,
-    chronicleEnricher,
-    isDemoMode,
-    storage,
-    sessionResetNonce,
-    idbSyncNonce,
+    needsSaveChronicle,
+    loadedChronicleKey,
+    chronicleDataKey,
+    retryNonces.save_chronicle,
+    loadChronicleData,
+    setDependencyState,
   ]);
 
   useEffect(() => {
@@ -242,15 +515,17 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     let active = true;
     let unsubChronicle: (() => void) | null = null;
     let unsubSnapshots: (() => void) | null = null;
-    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
-      if (!active) return;
-      const bump = () => {
+    void import('../services/crossTabSync')
+      .then(({ subscribeCrossTabStore }) => {
         if (!active) return;
-        setIdbSyncNonce((nonce) => nonce + 1);
-      };
-      unsubChronicle = subscribeCrossTabStore('chronicleChapters', bump);
-      unsubSnapshots = subscribeCrossTabStore('snapshotHistory', bump);
-    });
+        const bump = () => {
+          if (!active) return;
+          setIdbSyncNonce((nonce) => nonce + 1);
+        };
+        unsubChronicle = subscribeCrossTabStore('chronicleChapters', bump);
+        unsubSnapshots = subscribeCrossTabStore('snapshotHistory', bump);
+      })
+      .catch(() => {});
     return () => {
       active = false;
       unsubChronicle?.();
@@ -362,53 +637,73 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     return merged;
   }, [hydratedFmSave, trackedTargets]);
 
+  const requiredDependencies = useMemo(
+    () => getRequiredDependenciesForKind(kind, finances !== undefined),
+    [kind, finances],
+  );
+
+  const isDependencyReady = useCallback(
+    (dep: ReportDependencyKey): boolean => {
+      switch (dep) {
+        case 'finances':
+          return finances !== undefined || Boolean(financesBuilder);
+        case 'tactics':
+          return Boolean(tacticsBuilder);
+        case 'shortlist':
+          return Boolean(shortlistBuilder);
+        case 'season_recap':
+          return Boolean(seasonRecapBuilder);
+        case 'save_chronicle':
+          return (
+            dependencies.save_chronicle.phase === 'ready' &&
+            loadedChronicleKey === chronicleDataKey &&
+            Boolean(chronicleEnricher)
+          );
+      }
+    },
+    [
+      finances,
+      financesBuilder,
+      tacticsBuilder,
+      shortlistBuilder,
+      seasonRecapBuilder,
+      dependencies.save_chronicle.phase,
+      loadedChronicleKey,
+      chronicleDataKey,
+      chronicleEnricher,
+    ],
+  );
+
+  const failedRequiredDependencies = useMemo(
+    () => requiredDependencies.filter((dep) => dependencies[dep].phase === 'error'),
+    [requiredDependencies, dependencies],
+  );
+
+  const activeReportError = useMemo(() => {
+    const firstFailed = failedRequiredDependencies[0];
+    return firstFailed
+      ? (dependencies[firstFailed].error ?? DEPENDENCY_ERROR_MESSAGES[firstFailed])
+      : null;
+  }, [failedRequiredDependencies, dependencies]);
+
+  const isActiveReportReady = useMemo(
+    () =>
+      failedRequiredDependencies.length === 0 &&
+      requiredDependencies.every((dep) => isDependencyReady(dep)),
+    [failedRequiredDependencies.length, requiredDependencies, isDependencyReady],
+  );
+
+  const isActiveReportLoading = !isActiveReportReady && activeReportError === null;
+
   const shortlistOptions: ResolvedShortlistOption[] = useMemo(() => {
-    if (shortlistBuilder) {
-      return shortlistBuilder({
-        shortlists,
-        recruitmentTargets: recruitmentPool,
-        players,
-        clubName,
-        currency: shareCurrency,
-      });
-    }
-    const fallback: ResolvedShortlistOption[] = shortlists.map((sl) => ({
-      id: sl.id,
-      name: sl.name,
-      description: sl.description || '',
-      targets: sl.playerIds.map((pid) => ({
-        name: pid,
-        position: '',
-        age: null,
-        currentClub: '',
-        tierLabel: '',
-        bestIpRole: '',
-        ipRoleFitPct: null,
-        feeLabel: '',
-        contractLabel: '',
-      })),
-      csvRows: [],
-    }));
-    if (recruitmentPool.length > 0) {
-      fallback.push({
-        id: 'fm-in-game-shortlist',
-        name: `${clubName} Recruitment Shortlist`,
-        description: 'Live recruitment targets',
-        targets: recruitmentPool.map((t) => ({
-          name: t.name,
-          position: t.primaryPosition || '',
-          age: t.age ?? null,
-          currentClub: t.currentClub || '',
-          tierLabel: '',
-          bestIpRole: t.primaryPosition || '',
-          ipRoleFitPct: null,
-          feeLabel: '',
-          contractLabel: t.expires || '',
-        })),
-        csvRows: [],
-      });
-    }
-    return fallback;
+    if (!shortlistBuilder) return [];
+    return shortlistBuilder({
+      shortlists,
+      recruitmentTargets: recruitmentPool,
+      players,
+      clubName,
+      currency: shareCurrency,
+    });
   }, [shortlistBuilder, shortlists, recruitmentPool, players, clubName, shareCurrency]);
 
   const activeShortlist = useMemo(() => {
@@ -418,7 +713,10 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     );
   }, [shortlistOptions, selectedShortlistId]);
 
-  const isShortlistEmpty = kind === 'shortlist' && (activeShortlist?.targets.length ?? 0) === 0;
+  const isShortlistEmpty =
+    kind === 'shortlist' && isActiveReportReady && (activeShortlist?.targets.length ?? 0) === 0;
+
+  const isExportBlocked = !isActiveReportReady || isShortlistEmpty;
 
   const seasonRecapInput: SeasonRecapInput = useMemo(
     () => ({
@@ -514,17 +812,26 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     let totalTargets: number | undefined;
 
     if (activeLinkMode === 'tactics') {
+      if (!tacticsReport) {
+        return {
+          token: null,
+          length: 0,
+          trimmed: false,
+          trimReasons: [] as string[],
+          payload: null as SharePayload | null,
+        };
+      }
       payload = buildTacticsSharePayload({
         clubName: context.clubName,
         saveDate: context.saveDate,
-        formation: tacticsReport?.formation ?? activeShape,
-        presetName: tacticsReport?.presetName ?? activePresetName,
-        mentality: tacticsReport?.mentality ?? activePresetMentality,
-        restDefenseStructure: tacticsReport?.restDefenseStructure ?? '3+2',
-        restDefenseScore: tacticsReport?.restDefenseScore ?? 0,
-        avgFitPct: tacticsReport?.avgFitPct ?? 0,
-        teamInstructions: tacticsReport?.teamInstructions ?? null,
-        slots: (tacticsReport?.slots ?? []).map((slot) => ({
+        formation: tacticsReport.formation,
+        presetName: tacticsReport.presetName ?? activePresetName,
+        mentality: tacticsReport.mentality ?? activePresetMentality,
+        restDefenseStructure: tacticsReport.restDefenseStructure,
+        restDefenseScore: tacticsReport.restDefenseScore,
+        avgFitPct: tacticsReport.avgFitPct,
+        teamInstructions: tacticsReport.teamInstructions,
+        slots: tacticsReport.slots.map((slot) => ({
           slotId: slot.slotId,
           label: slot.label,
           playerName: slot.playerName,
@@ -537,6 +844,15 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         })),
       });
     } else if (activeLinkMode === 'shortlist') {
+      if (!shortlistBuilder) {
+        return {
+          token: null,
+          length: 0,
+          trimmed: false,
+          trimReasons: [] as string[],
+          payload: null as SharePayload | null,
+        };
+      }
       const targets = activeShortlist?.targets ?? [];
       totalTargets = targets.length;
       payload = buildShortlistSharePayload({
@@ -566,6 +882,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     activeLinkMode,
     context,
     tacticsReport,
+    shortlistBuilder,
     activeShape,
     activePresetName,
     activePresetMentality,
@@ -574,9 +891,11 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   ]);
 
   const shareContents = useMemo(
-    () => describeSharePayload(shareEncodeResult.payload),
+    () => (shareEncodeResult.payload ? describeSharePayload(shareEncodeResult.payload) : []),
     [shareEncodeResult.payload],
   );
+
+  const shareClubTitle = shareEncodeResult.payload?.club ?? clubName;
 
   const linkMeta = useMemo(() => {
     if (activeLinkMode === 'tactics') {
@@ -584,7 +903,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         buttonLabel: 'Share tactic pitch link',
         buttonHint: 'Interactive 2D pitch, 11 IP/OOP slots & instructions',
         disclosureHeading: 'What the tactic pitch link shows',
-        shareTitle: `${shareEncodeResult.payload.club} — FM27 tactic pitch`,
+        shareTitle: `${shareClubTitle} — FM27 tactic pitch`,
         shareText: 'Read-only FM27 dual-phase tactic pitch.',
         sharedToast: 'Tactic pitch link shared.',
         copiedToast: 'Read-only tactic pitch link copied to your clipboard.',
@@ -595,7 +914,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         buttonLabel: 'Share shortlist link',
         buttonHint: 'Read-only recruitment targets (visible stats only)',
         disclosureHeading: 'What the shortlist link shows',
-        shareTitle: `${shareEncodeResult.payload.club} — FM27 recruitment shortlist`,
+        shareTitle: `${shareClubTitle} — FM27 recruitment shortlist`,
         shareText: 'Read-only FM27 recruitment shortlist.',
         sharedToast: 'Shortlist link shared.',
         copiedToast: 'Read-only shortlist link copied to your clipboard.',
@@ -605,12 +924,12 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       buttonLabel: 'Share club summary link',
       buttonHint: `Read-only club overview (not ${REPORT_LABELS[kind].toLowerCase()}-only)`,
       disclosureHeading: 'What the club summary link shows',
-      shareTitle: `${shareEncodeResult.payload.club} — FM27 club summary`,
+      shareTitle: `${shareClubTitle} — FM27 club summary`,
       shareText: 'Read-only FM27 club summary.',
       sharedToast: 'Club summary link shared.',
       copiedToast: 'Read-only club summary link copied to your clipboard.',
     };
-  }, [activeLinkMode, kind, shareEncodeResult.payload.club]);
+  }, [activeLinkMode, kind, shareClubTitle]);
 
   const lengthPct = Math.min(
     100,
@@ -618,7 +937,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   );
   const lengthBarTone =
     shareEncodeResult.token === null
-      ? 'bg-rose-500'
+      ? isActiveReportLoading
+        ? 'bg-slate-600'
+        : 'bg-rose-500'
       : lengthPct >= 85
         ? 'bg-amber-400'
         : 'bg-emerald-500';
@@ -630,73 +951,149 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     setShareUrl(null);
   };
 
+  const handleRetryActiveReport = () => {
+    if (failedRequiredDependencies.length === 0) return;
+    for (const dep of failedRequiredDependencies) {
+      failedDepsRef.current.delete(dep);
+      if (dep === 'save_chronicle') {
+        failedChronicleKeyRef.current = null;
+      }
+    }
+    setDependencies((prev) => {
+      const next = { ...prev };
+      for (const dep of failedRequiredDependencies) {
+        next[dep] = { phase: 'idle', error: null };
+      }
+      return next;
+    });
+    setRetryNonces((prev) => {
+      const next = { ...prev };
+      for (const dep of failedRequiredDependencies) {
+        next[dep] = prev[dep] + 1;
+      }
+      return next;
+    });
+  };
+
   const resolveSeasonRecapReport = async (): Promise<SeasonRecapReport> => {
     if (seasonRecapReport) return seasonRecapReport;
-    const mod = await import('../utils/seasonRecapAwards');
+    const mod = await resolvedLoaders.loadSeasonRecap();
     setSeasonRecapBuilder(() => mod.buildSeasonRecapReport);
+    setDependencyState('season_recap', { phase: 'ready', error: null });
     return mod.buildSeasonRecapReport(seasonRecapInput);
   };
 
-  const handleExportStandaloneHtml = async () => {
-    const isChronicle = kind === 'save_chronicle';
-    const [recap, exportMod] = await Promise.all([
-      resolveSeasonRecapReport(),
-      import('../utils/chronicleExport'),
-    ]);
-    const html = isChronicle
-      ? exportMod.buildSaveChronicleHtml({
-          clubName,
-          saveDate,
-          chapters: enrichedChronicleChapters,
-          recap: recap.hasData ? recap : null,
-        })
-      : exportMod.buildSeasonRecapHtml(recap);
-    const filename = exportMod.buildChronicleExportFilename(
+  const resolveChronicleChapters = async (
+    recap: SeasonRecapReport,
+  ): Promise<EnrichedChronicleChapter[]> => {
+    if (loadedChronicleKey === chronicleDataKey && chronicleEnricher) {
+      return chronicleEnricher({
+        clubName,
+        chapters: chronicleChapters,
+        snapshots: chronicleSnapshots,
+        matches,
+        recapReport: recap,
+        currencySymbol: shareCurrency,
+      });
+    }
+    const inFlight =
+      chronicleLoadRef.current?.key === chronicleDataKey
+        ? chronicleLoadRef.current.promise
+        : loadChronicleData();
+    const result = await inFlight;
+    setChronicleEnricher(() => result.enricher);
+    setChronicleChapters(result.chapters);
+    setChronicleSnapshots(result.snapshots);
+    setLoadedChronicleKey(chronicleDataKey);
+    setDependencyState('save_chronicle', { phase: 'ready', error: null });
+    return result.enricher({
       clubName,
-      saveDate,
-      isChronicle ? 'save-chronicle' : 'season-recap',
-      'html',
-    );
-    const ok = downloadTextFile(filename, html, 'text/html');
-    if (ok) {
-      captureEvent('report_exported', { report_kind: kind, format: 'html' });
-      notify(`${REPORT_LABELS[kind]} HTML saved.`);
-    } else {
-      notify('Could not save the HTML file in this browser.', 'error');
+      chapters: result.chapters,
+      snapshots: result.snapshots,
+      matches,
+      recapReport: recap,
+      currencySymbol: shareCurrency,
+    });
+  };
+
+  const handleExportStandaloneHtml = async () => {
+    if (!isActiveReportReady) return;
+    const isChronicle = kind === 'save_chronicle';
+    setBusy('html');
+    try {
+      const [recap, exportMod] = await Promise.all([
+        resolveSeasonRecapReport(),
+        resolvedLoaders.loadChronicleExport(),
+      ]);
+      const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const html = isChronicle
+        ? exportMod.buildSaveChronicleHtml({
+            clubName,
+            saveDate,
+            chapters,
+            recap: recap.hasData ? recap : null,
+          })
+        : exportMod.buildSeasonRecapHtml(recap);
+      const filename = exportMod.buildChronicleExportFilename(
+        clubName,
+        saveDate,
+        isChronicle ? 'save-chronicle' : 'season-recap',
+        'html',
+      );
+      const ok = downloadTextFile(filename, html, 'text/html');
+      if (ok) {
+        captureEvent('report_exported', { report_kind: kind, format: 'html' });
+        notify(`${REPORT_LABELS[kind]} HTML saved.`);
+      } else {
+        notify('Could not save the HTML file in this browser.', 'error');
+      }
+    } catch {
+      notify(`Could not prepare the ${REPORT_LABELS[kind]} HTML export.`, 'error');
+    } finally {
+      setBusy(null);
     }
   };
 
   const handleExportMarkdown = async () => {
+    if (!isActiveReportReady) return;
     const isChronicle = kind === 'save_chronicle';
-    const [recap, exportMod] = await Promise.all([
-      resolveSeasonRecapReport(),
-      import('../utils/chronicleExport'),
-    ]);
-    const markdown = isChronicle
-      ? exportMod.buildSaveChronicleMarkdown({
-          clubName,
-          saveDate,
-          chapters: enrichedChronicleChapters,
-          recap: recap.hasData ? recap : null,
-        })
-      : exportMod.buildSeasonRecapMarkdown(recap);
-    const filename = exportMod.buildChronicleExportFilename(
-      clubName,
-      saveDate,
-      isChronicle ? 'save-chronicle' : 'season-recap',
-      'md',
-    );
-    const ok = downloadTextFile(filename, markdown, 'text/markdown');
-    if (ok) {
-      captureEvent('report_exported', { report_kind: kind, format: 'markdown' });
-      notify(`${REPORT_LABELS[kind]} Markdown saved.`);
-    } else {
-      notify('Could not save the Markdown file in this browser.', 'error');
+    setBusy('markdown');
+    try {
+      const [recap, exportMod] = await Promise.all([
+        resolveSeasonRecapReport(),
+        resolvedLoaders.loadChronicleExport(),
+      ]);
+      const chapters = isChronicle ? await resolveChronicleChapters(recap) : [];
+      const markdown = isChronicle
+        ? exportMod.buildSaveChronicleMarkdown({
+            clubName,
+            saveDate,
+            chapters,
+            recap: recap.hasData ? recap : null,
+          })
+        : exportMod.buildSeasonRecapMarkdown(recap);
+      const filename = exportMod.buildChronicleExportFilename(
+        clubName,
+        saveDate,
+        isChronicle ? 'save-chronicle' : 'season-recap',
+        'md',
+      );
+      const ok = downloadTextFile(filename, markdown, 'text/markdown');
+      if (ok) {
+        captureEvent('report_exported', { report_kind: kind, format: 'markdown' });
+        notify(`${REPORT_LABELS[kind]} Markdown saved.`);
+      } else {
+        notify('Could not save the Markdown file in this browser.', 'error');
+      }
+    } catch {
+      notify(`Could not prepare the ${REPORT_LABELS[kind]} Markdown export.`, 'error');
+    } finally {
+      setBusy(null);
     }
   };
 
   const handleCsv = () => {
-    if (isShortlistEmpty) return;
+    if (isExportBlocked) return;
     const csv = buildReportCsv(kind, context);
     const filename = buildReportFileName(kind, context, 'csv');
     const ok = downloadTextFile(filename, csv, 'text/csv');
@@ -709,7 +1106,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handlePng = async () => {
-    if (isShortlistEmpty) return;
+    if (isExportBlocked) return;
     setBusy('png');
     try {
       const ok = await downloadReportCardPng(cardSvg, buildReportFileName(kind, context, 'png'));
@@ -725,7 +1122,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handlePrint = () => {
-    if (isShortlistEmpty) return;
+    if (isExportBlocked) return;
     const report = buildPrintableReportHtml(cardModel, buildReportRows(kind, context));
     const ok = printHtmlDocument(report.html);
     if (ok) {
@@ -737,7 +1134,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   };
 
   const handleShareLink = async () => {
-    if (isShortlistEmpty) return;
+    if (isExportBlocked) return;
     setBusy('link');
     try {
       const { token } = shareEncodeResult;
@@ -856,21 +1253,63 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           )}
         </section>
 
-        <section className="space-y-2" aria-label="Export actions">
+        <section
+          className="space-y-2"
+          aria-label="Export actions"
+          aria-busy={isActiveReportLoading}
+        >
           <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
             2. Export {REPORT_LABELS[kind]}
           </h3>
+          {activeReportError && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <div
+                role="alert"
+                aria-live="assertive"
+                aria-atomic="true"
+                className="flex items-center gap-2 min-w-0 flex-1"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-300" aria-hidden="true" />
+                <span>{activeReportError}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleRetryActiveReport}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-500/20 hover:bg-rose-500/30 px-3 text-xs font-semibold text-rose-100 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            </div>
+          )}
+          {isActiveReportLoading && (
+            <div
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2 text-xs text-slate-300"
+            >
+              <Loader2
+                className="w-4 h-4 shrink-0 text-emerald-400 animate-spin"
+                aria-hidden="true"
+              />
+              <span>Loading {REPORT_LABELS[kind]} report…</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {(kind === 'season_recap' || kind === 'save_chronicle') && (
               <>
                 <button
                   type="button"
                   onClick={() => void handleExportStandaloneHtml()}
+                  disabled={busy === 'html' || !isActiveReportReady}
                   className={actionClass}
                 >
                   <Download className="w-4 h-4 text-sky-400 shrink-0" />
                   <span className="min-w-0">
-                    Export {REPORT_LABELS[kind]} HTML
+                    {busy === 'html' ? 'Preparing HTML…' : `Export ${REPORT_LABELS[kind]} HTML`}
                     <span className="block type-meta font-normal text-slate-400">
                       Self-contained offline HTML magazine
                     </span>
@@ -879,11 +1318,14 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleExportMarkdown()}
+                  disabled={busy === 'markdown' || !isActiveReportReady}
                   className={actionClass}
                 >
                   <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span className="min-w-0">
-                    Export {REPORT_LABELS[kind]} Markdown
+                    {busy === 'markdown'
+                      ? 'Preparing Markdown…'
+                      : `Export ${REPORT_LABELS[kind]} Markdown`}
                     <span className="block type-meta font-normal text-slate-400">
                       Portable .md story for notes or posts
                     </span>
@@ -894,7 +1336,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={handleCsv}
-              disabled={isShortlistEmpty}
+              disabled={isExportBlocked}
               className={actionClass}
             >
               <Download className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -908,7 +1350,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handlePng()}
-              disabled={busy === 'png' || isShortlistEmpty}
+              disabled={busy === 'png' || isExportBlocked}
               className={actionClass}
             >
               <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
@@ -922,7 +1364,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              disabled={isShortlistEmpty}
+              disabled={isExportBlocked}
               className={actionClass}
             >
               <Printer className="w-4 h-4 text-amber-400 shrink-0" />
@@ -936,7 +1378,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
             <button
               type="button"
               onClick={() => void handleShareLink()}
-              disabled={busy === 'link' || !shareEncodeResult.token || isShortlistEmpty}
+              disabled={busy === 'link' || !shareEncodeResult.token || isExportBlocked}
               className={actionClass}
             >
               <Share2 className="w-4 h-4 text-sky-400 shrink-0" />
