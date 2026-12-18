@@ -319,9 +319,10 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
     if (!oppName) return null;
 
     const firstRunInItem = fixtureRunIn.items[0] ?? null;
-    const played = Math.max(1, opponentStanding?.played || 1);
     const ppg = opponentStanding
-      ? opponentStanding.points / played
+      ? opponentStanding.played > 0
+        ? opponentStanding.points / opponentStanding.played
+        : null
       : (firstRunInItem?.opponentPpg ?? null);
 
     const fullRow: LeagueTableRow | undefined = leagueStanding?.rows?.find(
@@ -461,6 +462,11 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
               </SectionHeading>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs tabular-nums">
+              {oppositionIntel.truncated && (
+                <StatusBadge tone="warning" data-testid="opponent-scout-truncated-badge">
+                  Partial Scan
+                </StatusBadge>
+              )}
               {oppositionIntel.difficultyTier && (
                 <StatusBadge
                   tone={
@@ -503,194 +509,251 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                   ? 'Fast Sync skips opponent squad, recent form, and injury/suspension lookups to stay fast. Run Full Sync to load the next opponent’s last 5 results, unavailable players, and visible 1-20 outfield attribute matchups.'
                   : 'Table context and the 8-match fixture run-in remain available above. Run a Full Sync of a complete .fm save to populate opponent form, absences, and visible 1-20 outfield attribute comparisons.'}
               </p>
+              {onRequestImport && (
+                <div className="pt-1.5">
+                  <button
+                    type="button"
+                    onClick={onRequestImport}
+                    className="inline-flex items-center justify-center min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500"
+                  >
+                    Run Full Sync
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              {/* Left Column: Last 5 Form + Unavailable Players */}
-              <div className="lg:col-span-5 flex flex-col gap-3">
-                {/* Last 5 Form */}
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                      Last 5 Form
-                    </span>
-                    <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
-                      {oppositionIntel.last5Results.length > 0
-                        ? `${oppositionIntel.last5Points} pts / ${oppositionIntel.last5MaxPoints}`
-                        : MISSING_VALUE}
-                    </span>
+            <div className="space-y-3">
+              {oppositionIntel.truncated && (
+                <div
+                  data-testid="opponent-scout-truncated-caveat"
+                  className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 p-3 text-xs text-amber-950 dark:text-amber-200"
+                >
+                  <AlertTriangle
+                    className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Opponent scan stopped early due to the scan time limit. Unavailable players and
+                    outfield averages below may be incomplete.
+                  </span>
+                </div>
+              )}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Left Column: Last 5 Form + Unavailable Players */}
+                <div className="lg:col-span-5 flex flex-col gap-3">
+                  {/* Last 5 Form */}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Last 5 Form
+                      </span>
+                      <span className="font-mono text-xs tabular-nums text-slate-600 dark:text-slate-400">
+                        {oppositionIntel.last5Results.length > 0
+                          ? `${oppositionIntel.last5Points} pts / ${oppositionIntel.last5MaxPoints}`
+                          : MISSING_VALUE}
+                      </span>
+                    </div>
+                    {oppositionIntel.last5Results.length > 0 ? (
+                      <div className="grid grid-cols-5 gap-1.5" data-testid="opponent-last5-form">
+                        {oppositionIntel.last5Results.slice(0, 5).map((entry, idx) => {
+                          const pillCls =
+                            entry.result === 'W'
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                              : entry.result === 'L'
+                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-800 dark:text-rose-300'
+                                : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300';
+                          return (
+                            <div
+                              key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
+                              title={`${entry.dateDmy || entry.dateIso || ''} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
+                              className={`flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
+                            >
+                              <span>
+                                {entry.result} {(entry.score ?? '').replace(/\s+/g, '')}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        No recent played results found for {oppositionIntel.oppName} in this save.
+                      </p>
+                    )}
                   </div>
-                  {oppositionIntel.last5Results.length > 0 ? (
-                    <div className="grid grid-cols-5 gap-1.5" data-testid="opponent-last5-form">
-                      {oppositionIntel.last5Results.slice(0, 5).map((entry, idx) => {
-                        const pillCls =
-                          entry.result === 'W'
-                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
-                            : entry.result === 'L'
-                              ? 'bg-rose-500/15 border-rose-500/35 text-rose-800 dark:text-rose-300'
-                              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300';
-                        return (
+
+                  {/* Unavailable Players */}
+                  <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex-1 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Unavailable Players
+                      </span>
+                      <span
+                        className={`font-mono text-xs font-semibold tabular-nums ${
+                          oppositionIntel.absences.length > 0
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : oppositionIntel.truncated
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {oppositionIntel.truncated
+                          ? oppositionIntel.absences.length > 0
+                            ? `${oppositionIntel.absences.length}+ Out`
+                            : 'Scan Incomplete'
+                          : `${oppositionIntel.absences.length} Out`}
+                      </span>
+                    </div>
+                    {oppositionIntel.absences.length > 0 ? (
+                      <div
+                        className="divide-y divide-slate-200 dark:divide-slate-800"
+                        data-testid="opponent-absences-list"
+                      >
+                        {oppositionIntel.absences.map((absence, idx) => (
                           <div
-                            key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
-                            title={`${entry.dateDmy || entry.dateIso || ''} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
-                            className={`flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
+                            key={`${absence.playerUid ?? absence.playerName}-${absence.kind}-${idx}`}
+                            className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
                           >
-                            <span>
-                              {entry.result} {(entry.score ?? '').replace(/\s+/g, '')}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {absence.playerName}
+                                </span>
+                                {absence.position && (
+                                  <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:text-slate-300 shrink-0">
+                                    {absence.position}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                                {absence.detail}
+                                {absence.expectedReturn
+                                  ? ` · Return ${absence.expectedReturn}`
+                                  : ''}
+                              </div>
+                            </div>
+                            <StatusBadge
+                              tone={absence.kind === 'injured' ? 'critical' : 'warning'}
+                              className="shrink-0"
+                            >
+                              {absence.kind === 'injured' ? 'INJURED' : 'SUSPENDED'}
+                            </StatusBadge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
+                        {oppositionIntel.truncated
+                          ? `Opponent scan stopped early — injury and suspension availability for ${oppositionIntel.oppName} could not be fully verified.`
+                          : `No active injuries or suspensions recorded for ${oppositionIntel.oppName}.`}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Right Column: Visible 1-20 Outfield Attribute Comparison */}
+                <div className="lg:col-span-7 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Outfield Attribute Comparison (Visible 1-20)
+                    </span>
+                    <div className="flex items-center gap-3 font-mono text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full bg-emerald-500"
+                          aria-hidden="true"
+                        />
+                        Our XI
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
+                        <span className="w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
+                        Opponent Fit XI
+                      </span>
+                    </div>
+                  </div>
+
+                  {oppositionIntel.outfieldAttributes && managedXiOutfieldProfile ? (
+                    <div className="space-y-2.5" data-testid="opponent-attribute-comparison">
+                      {(
+                        [
+                          { key: 'pace', label: 'Pace' },
+                          { key: 'passing', label: 'Passing' },
+                          { key: 'defending', label: 'Defending' },
+                          { key: 'aerial', label: 'Aerial' },
+                          { key: 'physical', label: 'Physical' },
+                          { key: 'mental', label: 'Mental' },
+                        ] as const
+                      ).map(({ key, label }) => {
+                        const rawOurVal = managedXiOutfieldProfile[key];
+                        const rawOppVal = oppositionIntel.outfieldAttributes![key];
+                        const ourVal =
+                          typeof rawOurVal === 'number' &&
+                          Number.isFinite(rawOurVal) &&
+                          rawOurVal > 0
+                            ? rawOurVal
+                            : null;
+                        const oppVal =
+                          typeof rawOppVal === 'number' &&
+                          Number.isFinite(rawOppVal) &&
+                          rawOppVal > 0
+                            ? rawOppVal
+                            : null;
+                        const ourPct =
+                          ourVal !== null ? Math.max(0, Math.min(100, (ourVal / 20) * 100)) : 0;
+                        const oppPct =
+                          oppVal !== null ? Math.max(0, Math.min(100, (oppVal / 20) * 100)) : 0;
+                        return (
+                          <div key={key} className="space-y-1">
+                            <div className="flex items-center justify-between font-mono text-xs">
+                              <span className="text-slate-900 dark:text-slate-100 font-semibold">
+                                {label}
+                              </span>
+                              <div className="flex items-center gap-2 tabular-nums">
+                                <span
+                                  className={
+                                    ourVal !== null
+                                      ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                      : 'text-slate-500 dark:text-slate-400 font-semibold'
+                                  }
+                                >
+                                  {ourVal !== null ? ourVal.toFixed(1) : MISSING_VALUE}
+                                </span>
+                                <span className="text-slate-500 dark:text-slate-400">vs</span>
+                                <span
+                                  className={
+                                    oppVal !== null
+                                      ? 'text-sky-700 dark:text-sky-400 font-semibold'
+                                      : 'text-slate-500 dark:text-slate-400 font-semibold'
+                                  }
+                                >
+                                  {oppVal !== null ? oppVal.toFixed(1) : MISSING_VALUE}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${ourVal !== null ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+                                  style={{ width: `${ourPct}%` }}
+                                />
+                              </div>
+                              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${oppVal !== null ? 'bg-sky-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+                                  style={{ width: `${oppPct}%` }}
+                                />
+                              </div>
+                            </div>
                           </div>
                         );
                       })}
                     </div>
                   ) : (
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      No recent played results found for {oppositionIntel.oppName} in this save.
+                      Visible outfield attribute averages are unavailable for this matchup.
                     </p>
                   )}
                 </div>
-
-                {/* Unavailable Players */}
-                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex-1 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                      Unavailable Players
-                    </span>
-                    <span
-                      className={`font-mono text-xs font-semibold tabular-nums ${
-                        oppositionIntel.absences.length > 0
-                          ? 'text-rose-700 dark:text-rose-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
-                    >
-                      {oppositionIntel.absences.length} Out
-                    </span>
-                  </div>
-                  {oppositionIntel.absences.length > 0 ? (
-                    <div
-                      className="divide-y divide-slate-200 dark:divide-slate-800"
-                      data-testid="opponent-absences-list"
-                    >
-                      {oppositionIntel.absences.map((absence, idx) => (
-                        <div
-                          key={`${absence.playerUid ?? absence.playerName}-${absence.kind}-${idx}`}
-                          className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {absence.playerName}
-                              </span>
-                              {absence.position && (
-                                <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-xs text-slate-600 dark:text-slate-300 shrink-0">
-                                  {absence.position}
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
-                              {absence.detail}
-                              {absence.expectedReturn ? ` · Return ${absence.expectedReturn}` : ''}
-                            </div>
-                          </div>
-                          <StatusBadge
-                            tone={absence.kind === 'injured' ? 'critical' : 'warning'}
-                            className="shrink-0"
-                          >
-                            {absence.kind === 'injured' ? 'INJURED' : 'SUSPENDED'}
-                          </StatusBadge>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      No active injuries or suspensions recorded for {oppositionIntel.oppName}.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Column: Visible 1-20 Outfield Attribute Comparison */}
-              <div className="lg:col-span-7 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                    Outfield Attribute Comparison (Visible 1-20)
-                  </span>
-                  <div className="flex items-center gap-3 font-mono text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full bg-emerald-500"
-                        aria-hidden="true"
-                      />
-                      Our XI
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-sky-500" aria-hidden="true" />
-                      Opponent Fit XI
-                    </span>
-                  </div>
-                </div>
-
-                {oppositionIntel.outfieldAttributes && managedXiOutfieldProfile ? (
-                  <div className="space-y-2.5" data-testid="opponent-attribute-comparison">
-                    {(
-                      [
-                        { key: 'pace', label: 'Pace' },
-                        { key: 'passing', label: 'Passing' },
-                        { key: 'defending', label: 'Defending' },
-                        { key: 'aerial', label: 'Aerial' },
-                        { key: 'physical', label: 'Physical' },
-                        { key: 'mental', label: 'Mental' },
-                      ] as const
-                    ).map(({ key, label }) => {
-                      const ourVal = managedXiOutfieldProfile[key];
-                      const oppVal = oppositionIntel.outfieldAttributes![key];
-                      const ourPct =
-                        ourVal !== null ? Math.max(0, Math.min(100, (ourVal / 20) * 100)) : 0;
-                      const oppPct = Math.max(0, Math.min(100, (oppVal / 20) * 100));
-                      return (
-                        <div key={key} className="space-y-1">
-                          <div className="flex items-center justify-between font-mono text-xs">
-                            <span className="text-slate-900 dark:text-slate-100 font-semibold">
-                              {label}
-                            </span>
-                            <div className="flex items-center gap-2 tabular-nums">
-                              <span
-                                className={
-                                  ourVal !== null
-                                    ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                                    : 'text-slate-500 dark:text-slate-400 font-semibold'
-                                }
-                              >
-                                {ourVal !== null ? ourVal.toFixed(1) : MISSING_VALUE}
-                              </span>
-                              <span className="text-slate-500 dark:text-slate-400">vs</span>
-                              <span className="text-sky-700 dark:text-sky-400 font-semibold">
-                                {oppVal.toFixed(1)}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="space-y-1">
-                            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${ourVal !== null ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-                                style={{ width: `${ourPct}%` }}
-                              />
-                            </div>
-                            <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                              <div
-                                className="h-full bg-sky-500 rounded-full"
-                                style={{ width: `${oppPct}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Visible outfield attribute averages are unavailable for this matchup.
-                  </p>
-                )}
               </div>
             </div>
           )}

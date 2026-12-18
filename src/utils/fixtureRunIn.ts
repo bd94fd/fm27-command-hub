@@ -12,7 +12,8 @@ import { MISSING_VALUE } from './formatting';
 export const FIXTURE_CONGESTION_DAYS = DOUBLE_GW_CONGESTION_DAYS;
 export const MAX_FIXTURE_RUN_IN_ITEMS = 8;
 
-export type FixtureDifficultyTier = 'Top 4' | 'Mid-Table' | 'Bottom 4' | 'Cup/Non-League';
+export type FixtureDifficultyTier =
+  'Top 4' | 'Mid-Table' | 'Bottom 4' | 'Cup/Non-League' | 'Unranked';
 
 export interface FixtureRunInStandingInput {
   competitionId?: number | null;
@@ -268,14 +269,17 @@ export function buildFixtureRunInSummary(
         ? Math.round((opponentPoints / opponentPlayed) * 100) / 100
         : null;
 
-    const isCupOrNonLeague =
-      isCupOrNonLeagueCompetition({ competitionId, competition }, leagueStanding) ||
-      opponentRank === null;
+    const isCupOrNonLeague = isCupOrNonLeagueCompetition(
+      { competitionId, competition },
+      leagueStanding,
+    );
 
     let difficultyTier: FixtureDifficultyTier;
     if (isCupOrNonLeague) {
       difficultyTier = 'Cup/Non-League';
       cupOrNonLeagueCount += 1;
+    } else if (opponentRank === null) {
+      difficultyTier = 'Unranked';
     } else if (opponentRank <= 4) {
       difficultyTier = 'Top 4';
       top4Count += 1;
@@ -450,11 +454,19 @@ export function isMatchPrepQuery(userQuery?: string | null): boolean {
   return MATCH_PREP_QUERY_PATTERN.test(trimmed);
 }
 
-function formatOutfieldDelta(us: number | null, opp: number): string {
-  if (us === null) return `${opp.toFixed(1)}`;
-  const diff = Math.round((us - opp) * 10) / 10;
+function toValidOutfieldAttr(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function formatOutfieldDelta(us: number | null, opp: number | null): string {
+  const usValid = toValidOutfieldAttr(us);
+  const oppValid = toValidOutfieldAttr(opp);
+  if (usValid === null && oppValid === null) return MISSING_VALUE;
+  if (usValid === null) return `${oppValid!.toFixed(1)}`;
+  if (oppValid === null) return `${usValid.toFixed(1)} vs ${MISSING_VALUE}`;
+  const diff = Math.round((usValid - oppValid) * 10) / 10;
   const sign = diff > 0 ? '+' : '';
-  return `${us.toFixed(1)} vs ${opp.toFixed(1)} (${sign}${diff.toFixed(1)})`;
+  return `${usValid.toFixed(1)} vs ${oppValid.toFixed(1)} (${sign}${diff.toFixed(1)})`;
 }
 
 const OUTFIELD_GROUPS = [
@@ -546,18 +558,25 @@ export function formatMatchPrepContextForAnalyst(
         );
         compactLines.push(
           `Outfield Us/Opp: ${OUTFIELD_GROUPS.map(([, short, key]) => {
-            const us = managedProfile[key];
-            return `${short} ${us !== null ? us.toFixed(1) : '--'}/${opp[key].toFixed(1)}`;
+            const us = toValidOutfieldAttr(managedProfile[key]);
+            const oppVal = toValidOutfieldAttr(opp[key]);
+            return `${short} ${us !== null ? us.toFixed(1) : MISSING_VALUE}/${oppVal !== null ? oppVal.toFixed(1) : MISSING_VALUE}`;
           }).join(' ')}`,
         );
       } else {
         fullLines.push(
           `Opponent Outfield 6-Group Profile (${nextOppName} n=${opp.sampleSize}): ${OUTFIELD_GROUPS.map(
-            ([label, , key]) => `${label} ${opp[key].toFixed(1)}`,
+            ([label, , key]) => {
+              const oppVal = toValidOutfieldAttr(opp[key]);
+              return `${label} ${oppVal !== null ? oppVal.toFixed(1) : MISSING_VALUE}`;
+            },
           ).join(' | ')}`,
         );
         compactLines.push(
-          `Opp Outfield: ${OUTFIELD_GROUPS.map(([, short, key]) => `${short} ${opp[key].toFixed(1)}`).join(' ')}`,
+          `Opp Outfield: ${OUTFIELD_GROUPS.map(([, short, key]) => {
+            const oppVal = toValidOutfieldAttr(opp[key]);
+            return `${short} ${oppVal !== null ? oppVal.toFixed(1) : MISSING_VALUE}`;
+          }).join(' ')}`,
         );
       }
     }
