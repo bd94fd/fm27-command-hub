@@ -24,10 +24,47 @@ export function defaultDecodeTarget(isMobile: boolean): DecodeTarget {
   return isMobile ? 'local' : 'server';
 }
 
+export function isExplicitDecodeTarget(storedValue: unknown): storedValue is DecodeTarget {
+  return storedValue === 'local' || storedValue === 'server';
+}
+
+export function readStoredDecodeTarget(
+  storage: Pick<StorageLike, 'getItem'> | null = resolveBrowserStorage(),
+): DecodeTarget | null {
+  if (!storage) return null;
+  try {
+    const stored = storage.getItem(DECODE_TARGET_STORAGE_KEY);
+    return isExplicitDecodeTarget(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredDecodeTarget(
+  target: DecodeTarget,
+  storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(DECODE_TARGET_STORAGE_KEY, target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveDecodeTargetState(
+  storedValue: unknown,
+  isMobile: boolean,
+): { target: DecodeTarget; isExplicit: boolean } {
+  if (isExplicitDecodeTarget(storedValue)) {
+    return { target: storedValue, isExplicit: true };
+  }
+  return { target: defaultDecodeTarget(isMobile), isExplicit: false };
+}
+
 export function resolveDecodeTarget(storedValue: unknown, isMobile: boolean): DecodeTarget {
-  return storedValue === 'local' || storedValue === 'server'
-    ? storedValue
-    : defaultDecodeTarget(isMobile);
+  return resolveDecodeTargetState(storedValue, isMobile).target;
 }
 
 export function shouldPrewarmLocalDecoder(params: {

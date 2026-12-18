@@ -8,12 +8,52 @@ import { defineConfig } from 'vite';
 import { analyzer } from 'vite-bundle-analyzer';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const SAFE_RELEASE_RE = /^[0-9A-Za-z._-]{1,32}$/;
+const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
+
+function normalizeBuildRelease(rawValue: string | undefined): string | undefined {
+  if (typeof rawValue !== 'string') return undefined;
+  const trimmed = rawValue.trim();
+  if (!trimmed) return undefined;
+  if (GIT_SHA_RE.test(trimmed)) {
+    return trimmed.slice(0, 12).toLowerCase();
+  }
+  if (SAFE_RELEASE_RE.test(trimmed)) {
+    return trimmed;
+  }
+  const sanitized = trimmed
+    .replace(/[^0-9A-Za-z._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+    .replace(/-+$/g, '');
+  return sanitized.length > 0 && SAFE_RELEASE_RE.test(sanitized) ? sanitized : undefined;
+}
+
 export default defineConfig(({ command, mode }) => {
   // Prevent a shell-level NODE_ENV=development from leaking React dev-runtime
   // (jsx-dev-runtime + react-dom.development.js) into production builds while
   // leaving local dev server & HMR completely untouched.
   if (command === 'build' && mode === 'production') {
     process.env.NODE_ENV = 'production';
+  }
+
+  // Derive a SAFE_VERSION_RE-compliant client release identifier from platform
+  // commit SHAs when VITE_SENTRY_RELEASE / VITE_APP_VERSION are unset.
+  const resolvedRelease = normalizeBuildRelease(
+    process.env.VITE_SENTRY_RELEASE ||
+      process.env.VITE_APP_VERSION ||
+      process.env.SENTRY_RELEASE ||
+      process.env.RENDER_GIT_COMMIT ||
+      process.env.VERCEL_GIT_COMMIT_SHA ||
+      process.env.GITHUB_SHA,
+  );
+  if (command === 'build' && resolvedRelease) {
+    if (!process.env.VITE_SENTRY_RELEASE) {
+      process.env.VITE_SENTRY_RELEASE = resolvedRelease;
+    }
+    if (!process.env.VITE_APP_VERSION) {
+      process.env.VITE_APP_VERSION = resolvedRelease;
+    }
   }
 
   const removePycacheFromDist = () => {
@@ -178,9 +218,9 @@ for arg in sys.argv[1:]:
           // runs on the welcome screen downloads Pyodide outside Cache Storage.
           clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,svg,png,woff2,json,py}'],
-          // Keep Python bytecode out of the precache while precaching the worker
-          // and Python decoder scripts for atomic offline PWA updates (R484).
-          globIgnores: ['**/__pycache__/**', '**/*.pyc'],
+          // Keep Python bytecode and hidden source maps out of the precache while
+          // precaching the worker and Python decoder scripts for atomic offline PWA updates (R484).
+          globIgnores: ['**/__pycache__/**', '**/*.pyc', '**/*.map'],
           ignoreURLParametersMatching: [/^v$/],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
@@ -276,6 +316,7 @@ for arg in sys.argv[1:]:
       },
     ],
     build: {
+      sourcemap: mode === 'production' ? 'hidden' : false,
       rolldownOptions: {
         output: {
           codeSplitting: {

@@ -31,6 +31,9 @@ if (!urls.includes('index.html'))
 if (!urls.some((u) => u.startsWith('assets/') && u.endsWith('.js'))) {
   problems.push('no JavaScript bundles are precached');
 }
+if (urls.some((u) => u.endsWith('.map'))) {
+  problems.push('hidden source map (.map) files must never be precached');
+}
 
 if (problems.length > 0) {
   console.error(`FAIL: service worker precache looks wrong (${urls.length} entries):`);

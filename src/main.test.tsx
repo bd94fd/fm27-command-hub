@@ -16,6 +16,7 @@ import {
 } from './test/domTestHarness';
 import { buildShareSummary, encodeShareSummary } from './utils/shareSummary';
 import { clearLastErrorReport, getLastErrorReport } from './utils/errorReport';
+import { initTelemetry, resetTelemetryStateForTests } from './utils/telemetry';
 
 // Stub Vite CSS side-effect imports (`import './index.css'`) when running in Node.
 registerHooks({
@@ -108,6 +109,53 @@ describe('src/main.tsx bootstrap, share-link isolation, error reporting, and tel
       assert.ok(warnings.length >= 2);
     } finally {
       console.warn = origWarn;
+    }
+  });
+
+  test('R496: deferred startup errors buffer into Sentry queuedExceptions and flush once Sentry initializes', async () => {
+    const mainMod = await import('./main.tsx');
+    resetTelemetryStateForTests();
+    clearLastErrorReport();
+
+    const origWarn = console.warn;
+    console.warn = () => {};
+    const capturedSentryErrors: Array<{ error: unknown; context?: unknown }> = [];
+
+    try {
+      mainMod.installDeferredGlobalErrorReporting();
+
+      const errEvent = new harness.window.Event('error') as ErrorEvent;
+      Object.defineProperty(errEvent, 'error', { value: new Error('cold-start-sentry-crash') });
+      harness.window.dispatchEvent(errEvent);
+
+      await waitFor(() => {
+        assert.equal(getLastErrorReport()?.error.message, 'cold-start-sentry-crash');
+      });
+
+      const result = await initTelemetry(
+        { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (error, context) => {
+              capturedSentryErrors.push({ error, context });
+            },
+          }),
+        },
+      );
+
+      assert.equal(result.sentry, true);
+      assert.ok(
+        capturedSentryErrors.some(
+          (entry) =>
+            entry.error instanceof Error && entry.error.message.includes('cold-start-sentry-crash'),
+        ),
+        'Expected deferred startup error to flush into Sentry on initialization',
+      );
+    } finally {
+      console.warn = origWarn;
+      resetTelemetryStateForTests();
+      clearLastErrorReport();
     }
   });
 

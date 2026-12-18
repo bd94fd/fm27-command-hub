@@ -12,6 +12,7 @@ import {
   installUsageSignalTelemetryBridge,
   isAllowListedAnalyticsEvent,
   normalizeEnvValue,
+  normalizeSentryRelease,
   resetTelemetryStateForTests,
   sanitizeAnalyticsProperties,
   SENTRY_QUEUE_LIMIT,
@@ -1979,5 +1980,58 @@ describe('telemetry', () => {
     captureEvent('pwa_app_installed');
     captureEvent('pwa_install_banner_dismissed');
     assert.equal(captured.length, 4);
+  });
+
+  test('R496: defaults PostHog host to EU, normalizes git-SHA Sentry releases, and allow-lists backup failure reasons', async () => {
+    assert.equal(DEFAULT_POSTHOG_HOST, 'https://eu.i.posthog.com');
+
+    assert.equal(
+      normalizeSentryRelease('8bc6674e34f13f315ccf20000a335b7b41002e1f'),
+      '8bc6674e34f1',
+    );
+    assert.equal(normalizeSentryRelease('v1.2.3'), 'v1.2.3');
+    assert.equal(
+      normalizeSentryRelease('fm27-command-hub@1.0.0+build/extra-long-release-tag'),
+      'fm27-command-hub-1.0.0-build-ext',
+    );
+    assert.equal(normalizeSentryRelease('   '), undefined);
+    assert.equal(normalizeSentryRelease('!!!'), undefined);
+
+    assert.equal(isAllowListedAnalyticsEvent('campaign_backup_export_failed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('campaign_backup_restore_failed'), true);
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('campaign_backup_export_failed', {
+        reason: 'download_failed',
+        clubName: 'Secret FC',
+      }),
+      { reason: 'download_failed' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('campaign_backup_restore_failed', {
+        reason: 'invalid_schema',
+        fileName: 'secret.json',
+      }),
+      { reason: 'invalid_schema' },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('campaign_backup_restore_failed', { reason: 'bogus_code' }),
+      undefined,
+    );
+
+    let capturedRelease: string | undefined;
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        sentryRelease: '8bc6674e34f13f315ccf20000a335b7b41002e1f',
+      },
+      {
+        loadSentry: async () => ({
+          init: (options) => {
+            capturedRelease = options.release;
+          },
+        }),
+      },
+    );
+    assert.equal(capturedRelease, '8bc6674e34f1');
   });
 });

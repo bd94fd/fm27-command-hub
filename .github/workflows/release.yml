@@ -56,6 +56,27 @@ jobs:
       - name: Run verification gate
         run: npm run verify:gate -- --browser=browser-e2e
 
+      - name: Upload hidden source maps to Sentry (when configured)
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "Sentry source-map upload skipped (SENTRY_AUTH_TOKEN, SENTRY_ORG, or SENTRY_PROJECT not configured)."
+            exit 0
+          fi
+          RELEASE_ID="${RELEASE_TAG:-${COMMIT_SHA:0:12}}"
+          npx --yes @sentry/cli releases new "$RELEASE_ID" || true
+          npx --yes @sentry/cli sourcemaps inject dist/assets
+          npx --yes @sentry/cli sourcemaps upload --release "$RELEASE_ID" dist/assets
+          npx --yes @sentry/cli releases finalize "$RELEASE_ID"
+
+      - name: Strip hidden source maps before packaging release archive
+        run: find dist -type f -name '*.map' -delete
+
       - name: Build release notes
         env:
           TAG: ${{ github.ref_name }}

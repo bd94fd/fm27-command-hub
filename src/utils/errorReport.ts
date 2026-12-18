@@ -57,6 +57,16 @@ declare global {
 }
 
 let lastReport: ErrorReport | null = null;
+let clientErrorEndpointUnavailable = false;
+
+export function isClientErrorEndpointUnavailable(): boolean {
+  return clientErrorEndpointUnavailable;
+}
+
+export function resetErrorReportStateForTests(): void {
+  clearLastErrorReport();
+  clientErrorEndpointUnavailable = false;
+}
 
 function currentRoute(): string {
   if (typeof window === 'undefined') return '';
@@ -142,7 +152,11 @@ export function clearLastErrorReport(): void {
 }
 
 export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
-  if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
+  if (
+    clientErrorEndpointUnavailable ||
+    typeof window === 'undefined' ||
+    typeof window.fetch !== 'function'
+  ) {
     return false;
   }
   if (parseShareToken(window.location?.search ?? '')) {
@@ -162,6 +176,10 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
       },
       { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false },
     );
+    if (response.status === 404) {
+      clientErrorEndpointUnavailable = true;
+      return false;
+    }
     return response.ok;
   } catch {
     return false;
@@ -187,6 +205,11 @@ export function installGlobalErrorReporting(): () => void {
     rememberLastErrorReport(report);
     console.warn(`[FM27 ${scope}]`, report.error.message);
     void sendErrorReport(report);
+    void import('./telemetry.ts')
+      .then(({ captureException }) => {
+        captureException(error, { scope });
+      })
+      .catch(() => {});
   };
 
   const onError = (event: ErrorEvent) => {

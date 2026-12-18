@@ -35,6 +35,28 @@ test('loadServerConfig loads optional server Sentry settings with environment-aw
   });
   assert.equal(explicitRate.sentryEnvironment, 'staging');
   assert.equal(explicitRate.sentryTracesSampleRate, 0.25);
+
+  const renderCommitFallback = loadServerConfig({
+    RENDER_GIT_COMMIT: '8bc6674e34f13f315ccf20000a335b7b41002e1f',
+    VERCEL_GIT_COMMIT_SHA: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  });
+  assert.equal(renderCommitFallback.sentryRelease, '8bc6674e34f1');
+
+  const vercelCommitFallback = loadServerConfig({
+    VERCEL_GIT_COMMIT_SHA: 'ABCDEF1234567890abcdef1234567890abcdef12',
+  });
+  assert.equal(vercelCommitFallback.sentryRelease, 'abcdef123456');
+
+  const githubShaFallback = loadServerConfig({
+    GITHUB_SHA: '1234567890abcdef1234567890abcdef12345678',
+  });
+  assert.equal(githubShaFallback.sentryRelease, '1234567890ab');
+
+  const explicitOverridesGitSha = loadServerConfig({
+    SENTRY_RELEASE: 'v2.3.4',
+    RENDER_GIT_COMMIT: '8bc6674e34f13f315ccf20000a335b7b41002e1f',
+  });
+  assert.equal(explicitOverridesGitSha.sentryRelease, 'v2.3.4');
 });
 
 test('createServerSentryRuntime is a strict no-op when SENTRY_DSN is unset', async () => {

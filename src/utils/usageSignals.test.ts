@@ -6,9 +6,11 @@ import {
   buildUsageSignal,
   flushUsageSignals,
   hasPrivacyOptOutSignal,
+  isUsageEndpointUnavailable,
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
   resetUsageSignalStateForTests,
+  sendUsageSignals,
   setUsageSignalsEnabled,
   subscribeUsageSignalsPreference,
   takeQueuedUsageSignals,
@@ -352,5 +354,45 @@ describe('usage signals', () => {
       }
     });
     assert.deepEqual(partial, ['section_viewed']);
+  });
+
+  it('R496: trips a session-scoped 404 circuit-breaker on /api/fm27/usage while keeping PostHog telemetry sink active', async () => {
+    let fetchCalls = 0;
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        fetch: async () => {
+          fetchCalls += 1;
+          return new Response('Not Found', { status: 404 });
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+
+    const forwarded: UsageSignalTelemetryEvent[] = [];
+    const unregister = registerUsageSignalTelemetrySink((event) => {
+      forwarded.push(event);
+    });
+
+    assert.equal(isUsageEndpointUnavailable(), false);
+    const first = await sendUsageSignals([
+      buildUsageSignal({ name: 'section_view', section: 'hub' }),
+    ]);
+    assert.equal(first, false);
+    assert.equal(fetchCalls, 1);
+    assert.equal(isUsageEndpointUnavailable(), true);
+
+    // Subsequent sends short-circuit without additional fetch requests
+    const second = await sendUsageSignals([
+      buildUsageSignal({ name: 'section_view', section: 'squad' }),
+    ]);
+    assert.equal(second, false);
+    assert.equal(fetchCalls, 1);
+
+    // PostHog telemetry sink forwarding continues normally
+    trackSectionView('tactics');
+    trackFeatureOpen('share_open');
+    assert.deepEqual(forwarded, ['section_viewed', 'feature_opened']);
+    unregister();
   });
 });

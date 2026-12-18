@@ -60,7 +60,12 @@ let queue: UsageSignal[] = [];
 let pendingTelemetrySignals: UsageSignal[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let telemetrySink: UsageSignalTelemetrySink | null = null;
+let usageEndpointUnavailable = false;
 const preferenceListeners = new Set<() => void>();
+
+export function isUsageEndpointUnavailable(): boolean {
+  return usageEndpointUnavailable;
+}
 
 export function hasPrivacyOptOutSignal(): boolean {
   const nav =
@@ -257,7 +262,12 @@ export function clearUsageSignalQueue(): void {
 }
 
 export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> {
-  if (events.length === 0 || typeof window === 'undefined' || typeof window.fetch !== 'function') {
+  if (
+    usageEndpointUnavailable ||
+    events.length === 0 ||
+    typeof window === 'undefined' ||
+    typeof window.fetch !== 'function'
+  ) {
     return false;
   }
   try {
@@ -271,6 +281,10 @@ export async function sendUsageSignals(events: UsageSignal[]): Promise<boolean> 
       },
       { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false },
     );
+    if (response.status === 404) {
+      usageEndpointUnavailable = true;
+      return false;
+    }
     return response.ok;
   } catch {
     return false;
@@ -318,5 +332,6 @@ export function resetUsageSignalStateForTests(): void {
   lastTrackedSection = null;
   clearUsageSignalQueue();
   telemetrySink = null;
+  usageEndpointUnavailable = false;
   preferenceListeners.clear();
 }

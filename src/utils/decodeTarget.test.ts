@@ -4,9 +4,13 @@ import {
   DECODE_TARGET_STORAGE_KEY,
   clearDecodeTarget,
   defaultDecodeTarget,
+  isExplicitDecodeTarget,
   isMobileUserAgent,
+  readStoredDecodeTarget,
   resolveDecodeTarget,
+  resolveDecodeTargetState,
   shouldPrewarmLocalDecoder,
+  writeStoredDecodeTarget,
 } from './decodeTarget.ts';
 
 test('phone decode is the default on mobile and server is opt-in', () => {
@@ -50,6 +54,57 @@ test('R485: clearDecodeTarget removes stored preference safely and handles missi
     clearDecodeTarget({
       removeItem: () => {
         throw new Error('SecurityError');
+      },
+    }),
+    false,
+  );
+});
+
+test('R496: explicit decode target helpers distinguish unchosen defaults from user choices', () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      store.set(key, value);
+    },
+  };
+
+  assert.equal(isExplicitDecodeTarget('local'), true);
+  assert.equal(isExplicitDecodeTarget('server'), true);
+  assert.equal(isExplicitDecodeTarget(null), false);
+  assert.equal(isExplicitDecodeTarget('auto'), false);
+
+  // Unchosen desktop default is not explicit and does not write to storage
+  assert.equal(readStoredDecodeTarget(storage), null);
+  assert.deepEqual(resolveDecodeTargetState(readStoredDecodeTarget(storage), false), {
+    target: 'server',
+    isExplicit: false,
+  });
+  assert.equal(store.size, 0);
+
+  // Explicit selection persists and marks isExplicit: true
+  assert.equal(writeStoredDecodeTarget('local', storage), true);
+  assert.equal(readStoredDecodeTarget(storage), 'local');
+  assert.deepEqual(resolveDecodeTargetState(readStoredDecodeTarget(storage), false), {
+    target: 'local',
+    isExplicit: true,
+  });
+
+  // Missing or throwing storage is handled gracefully
+  assert.equal(readStoredDecodeTarget(null), null);
+  assert.equal(writeStoredDecodeTarget('server', null), false);
+  assert.equal(
+    readStoredDecodeTarget({
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+    }),
+    null,
+  );
+  assert.equal(
+    writeStoredDecodeTarget('server', {
+      setItem: () => {
+        throw new Error('QuotaExceededError');
       },
     }),
     false,
