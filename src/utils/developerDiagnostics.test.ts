@@ -232,6 +232,14 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
     }),
   );
   assert.match(paletteOffHtml, /Developer diagnostics: Off/);
+  assert.match(paletteOffHtml, /sm:max-w-2xl/);
+  assert.match(paletteOffHtml, /items-start/);
+  assert.match(paletteOffHtml, /line-clamp-2/);
+  assert.match(paletteOffHtml, /title="Developer diagnostics: Off"/);
+  assert.match(
+    paletteOffHtml,
+    /title="Show save verification, coverage, and binary calibration lab\."/,
+  );
 
   const paletteOnHtml = renderToStaticMarkup(
     React.createElement(CommandPaletteModal, {
@@ -253,6 +261,11 @@ test('R185: MobileMoreSheet renders Tactics in 3x3 Jump To grid and CommandPalet
     }),
   );
   assert.match(paletteOnHtml, /Developer diagnostics: On/);
+  assert.match(paletteOnHtml, /title="Developer diagnostics: On"/);
+  assert.match(
+    paletteOnHtml,
+    /title="Save verification, coverage, and calibration lab are shown\. Tap to turn off\."/,
+  );
 });
 
 test('R246: Today mobile admin tiles show Analyst routing to sync/analyst without duplicating primary Tactics tab', () => {

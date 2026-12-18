@@ -268,43 +268,6 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     return [...byLead.values()];
   }, [unifiedMatrix]);
 
-  const staffPageTitle =
-    clubName && clubName !== '--' ? `${clubName} · Backroom Staff` : 'Backroom Staff';
-
-  if (!staff || staff.length === 0) {
-    return (
-      <div className="space-y-4">
-        <SectionHeading
-          level={1}
-          scale="page"
-          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
-        >
-          {staffPageTitle}
-        </SectionHeading>
-        <StaffMetrics kpi={kpi} />
-        <EmptyStatePanel
-          copy={
-            importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
-          }
-          onRequestImport={onRequestImport}
-          onTrySampleClub={onTrySampleClub}
-          isLoadingSampleClub={isLoadingSampleClub}
-          icon={<UserCheck className="h-5 w-5" />}
-          headingLevel={2}
-        />
-      </div>
-    );
-  }
-
-  const filterLabels: Record<StaffDirectoryFilter, string> = {
-    all: `All (${staff.length})`,
-    coaching: `Coaching (${counts.coaching})`,
-    scouting: `Scouting (${counts.scouting})`,
-    medical: `Medical (${counts.medical})`,
-    board: `Board (${counts.board})`,
-    expiring: `Expiring Soon (${counts.expiring})`,
-  };
-
   const staffTableColumns: ReadonlyArray<DataTableColumn<StaffRecord>> = useMemo(
     () => [
       {
@@ -398,6 +361,43 @@ export const StaffDirectory: React.FC<StaffDirectoryProps> = ({
     ],
     [saveDate, currencySymbol],
   );
+
+  const staffPageTitle =
+    clubName && clubName !== '--' ? `${clubName} · Backroom Staff` : 'Backroom Staff';
+
+  if (!staff || staff.length === 0) {
+    return (
+      <div className="space-y-4">
+        <SectionHeading
+          level={1}
+          scale="page"
+          className="sr-only desktop-shell:not-sr-only text-slate-900 dark:text-white"
+        >
+          {staffPageTitle}
+        </SectionHeading>
+        <StaffMetrics kpi={kpi} />
+        <EmptyStatePanel
+          copy={
+            importCoverage === 'squad_view' ? PARTIAL_IMPORT_EMPTY_STATES.staff : EMPTY_STATES.staff
+          }
+          onRequestImport={onRequestImport}
+          onTrySampleClub={onTrySampleClub}
+          isLoadingSampleClub={isLoadingSampleClub}
+          icon={<UserCheck className="h-5 w-5" />}
+          headingLevel={2}
+        />
+      </div>
+    );
+  }
+
+  const filterLabels: Record<StaffDirectoryFilter, string> = {
+    all: `All (${staff.length})`,
+    coaching: `Coaching (${counts.coaching})`,
+    scouting: `Scouting (${counts.scouting})`,
+    medical: `Medical (${counts.medical})`,
+    board: `Board (${counts.board})`,
+    expiring: `Expiring Soon (${counts.expiring})`,
+  };
 
   const desktopSummaryBar = (
     <div className="hidden desktop-shell:block">

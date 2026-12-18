@@ -315,8 +315,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 ? 'Developer diagnostics: On'
                 : 'Developer diagnostics: Off',
               subtitle: developerDiagnosticsEnabled
-                ? 'Save verification cards, extraction coverage, and calibration lab are shown. Tap to turn off.'
-                : 'Show save verification cards, extraction coverage, and binary calibration lab.',
+                ? 'Save verification, coverage, and calibration lab are shown. Tap to turn off.'
+                : 'Show save verification, coverage, and binary calibration lab.',
               badge: 'Developer',
               keywords: ['dev', 'debug', 'diagnostics', 'calibration', 'quality', 'proof'],
               onSelect: () => {
@@ -496,7 +496,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       ariaLabel="Quick-Jump Command Palette"
-      maxWidthClass="sm:max-w-xl"
+      maxWidthClass="sm:max-w-2xl"
       alignTopDesktop
       onKeyDown={handleKeyDown}
       bodyClassName="p-2"
@@ -579,22 +579,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 aria-selected={isSelected}
                 onMouseEnter={() => setActiveIndex(idx)}
                 onClick={item.onSelect}
-                className={`w-full min-h-[44px] flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
+                className={`w-full min-h-[44px] flex items-start justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-500/20 border border-emerald-500/40 text-white'
                     : 'border border-transparent hover:bg-slate-800/70 text-slate-200'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {renderCategoryIcon(item.category)}
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="mt-0.5 shrink-0">{renderCategoryIcon(item.category)}</span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs sm:text-sm font-bold truncate">{item.title}</span>
+                      <span className="text-xs sm:text-sm font-bold truncate" title={item.title}>
+                        {item.title}
+                      </span>
                       <span className="type-label font-mono text-slate-400 shrink-0">
                         {item.category}
                       </span>
                     </div>
-                    <div className="type-meta text-slate-400 truncate">{item.subtitle}</div>
+                    <div className="type-meta text-slate-400 line-clamp-2" title={item.subtitle}>
+                      {item.subtitle}
+                    </div>
                   </div>
                 </div>
                 {item.badge && (
