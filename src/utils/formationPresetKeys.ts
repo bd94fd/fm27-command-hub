@@ -1,0 +1,13 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export type FormationPresetKey = '4-3-3 DM Wide' | '4-2-3-1 DM AM Wide' | '4-4-2' | '3-4-2-1';
+
+export const FORMATION_PRESET_KEYS: readonly FormationPresetKey[] = [
+  '4-3-3 DM Wide',
+  '4-2-3-1 DM AM Wide',
+  '4-4-2',
+  '3-4-2-1',
+];

@@ -10,13 +10,9 @@ import {
 } from '../utils/staffRatings';
 import { MobileSheetFrame } from './MobileSheetFrame';
 import { DetailEntitySwitcherBar } from './DetailEntitySwitcherBar';
-import {
-  formatAge,
-  formatContractExpiry,
-  formatNation,
-  formatWeeklyWage,
-} from '../utils/squadViewHelpers';
-import { formatStaffScoutingKnowledgeSummary } from '../utils/clubGovernanceAndTactics';
+import { formatAge, formatContractExpiry, formatNation } from '../utils/displayValue';
+import { formatWeeklyWage } from '../utils/formatting';
+import { formatStaffScoutingKnowledgeSummary } from '../utils/staffScoutingKnowledge';
 import { useCurrency } from '../context/CurrencyContext';
 import { SectionHeading } from './ui/SectionHeading';
 

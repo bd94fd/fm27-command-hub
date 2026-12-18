@@ -12,7 +12,7 @@ import {
   EXPIRING_CONTRACT_WINDOW_MONTHS,
   resolvePlayerContractMonthsLeft,
 } from './contractExpiryHelper';
-import { classifyStaffDepartment, staffContractDaysRemaining } from './staffRatings';
+import { classifyStaffRoleDepartment, staffContractDaysRemaining } from './staffContractHelpers';
 
 export interface RankableItem {
   title: string;
@@ -105,7 +105,7 @@ export function buildStaffSearchKeywords(
   member: Pick<StaffRecord, 'expires' | 'role' | 'secondaryJob'>,
   saveDate?: string | null,
 ): string[] {
-  const keywords: string[] = [classifyStaffDepartment(member as StaffRecord)];
+  const keywords: string[] = [classifyStaffRoleDepartment(member.role)];
   const daysLeft = staffContractDaysRemaining(member.expires, saveDate ?? undefined);
   if (daysLeft !== null && daysLeft <= 365) {
     keywords.push('expiring', 'expiring contract', 'contract');

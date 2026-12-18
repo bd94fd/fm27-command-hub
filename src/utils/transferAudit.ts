@@ -18,7 +18,7 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { readValidAttribute } from './attributeValidity';
-import { formatAge } from './squadViewHelpers';
+import { formatAge } from './displayValue';
 import {
   parseContractDate as parseContractDateShared,
   resolvePlayerContractMonthsLeft,

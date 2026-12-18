@@ -12,7 +12,7 @@ import type { PlayerRecord, RecruitmentCase } from '../types/fm27';
 import type { RecruitmentTarget } from '../types/fmSave';
 import type { ShortlistAuditSummary, ShortlistTargetAdvice } from './shortlistAdviceEngine';
 import { DEFAULT_CURRENCY_SYMBOL, type CurrencySymbol } from './formatting';
-import { formatAge } from './squadViewHelpers';
+import { formatAge } from './displayValue';
 
 export type ShortlistAttributeKey = keyof PlayerRecord['attributes'];
 

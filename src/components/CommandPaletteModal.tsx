@@ -16,11 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { PlayerRecord, StaffRecord } from '../types/fm27';
-import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
+import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27PatchVersion';
 import { RecruitmentTarget } from '../types/fmSave';
-import { FORMATION_PRESETS, FormationPresetKey } from '../utils/bestXiSolver';
+import { FORMATION_PRESET_KEYS, type FormationPresetKey } from '../utils/formationPresetKeys';
 import { MobileSheetFrame } from './MobileSheetFrame';
-import { formatAge } from '../utils/squadViewHelpers';
+import { formatAge } from '../utils/displayValue';
 import {
   buildPlayerSearchStatus,
   buildScoutTargetSearchKeywords,
@@ -328,7 +328,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         : []),
     ];
 
-    (Object.keys(FORMATION_PRESETS) as FormationPresetKey[]).forEach((shape) => {
+    FORMATION_PRESET_KEYS.forEach((shape) => {
       items.push({
         id: `shape-${shape}`,
         category: 'Formation Preset',
