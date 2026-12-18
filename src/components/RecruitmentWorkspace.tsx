@@ -844,8 +844,12 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     scoutedTargets,
     trackedTargets,
     tabIdPrefix: 'transfers-views',
+    showSubTabs: players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0,
     onOpenKnowledgeBase,
   } as const;
+
+  const hasTransfersSubTabs =
+    players.length > 0 || scoutedTargets.length > 0 || shortlists.length > 0;
 
   return (
     <div className="space-y-3">
@@ -860,7 +864,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
         railClassName="hidden lg:block"
         contentClassName={players.length === 0 ? 'p-4' : view === 'decisions' ? '' : 'p-3 sm:p-4'}
       >
-        <div {...getTabPanelProps('transfers-views', view)}>
+        <div {...(hasTransfersSubTabs ? getTabPanelProps('transfers-views', view) : {})}>
           {players.length === 0 &&
           !(view === 'shortlist' && (scoutedTargets.length > 0 || shortlists.length > 0)) ? (
             <EmptyStatePanel

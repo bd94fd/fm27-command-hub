@@ -1952,3 +1952,89 @@ test('R493: offline failover turns forward accuracyWarnings onto ChatTurnPayload
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R503: offline_fallback sets canRetryLive true on recoverable errors and false on missing key or 404, preserving fmFiles', async () => {
+  const originalFetch = globalThis.fetch;
+  const attachedSave = makeAttachedSave();
+
+  try {
+    // 1. Recoverable HTTP 429 -> canRetryLive: true, fmFiles preserved
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Rate limit exceeded' }), {
+        status: 429,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const captured429: ChatTurnPayload[] = [];
+    const dispatch429 = useAnalystDispatch(makeOptions(captured429));
+    const outcome429 = await dispatch429({
+      promptText: 'Analyse our midfield pressing',
+      imagesToSend: [{ base64: 'AAA', mimeType: 'image/png', name: 'tactics.png' }],
+      fmFilesToSend: [attachedSave],
+    });
+    assert.equal(outcome429.status, 'offline_fallback');
+    if (outcome429.status === 'offline_fallback') {
+      assert.equal(outcome429.canRetryLive, true);
+      assert.equal(outcome429.fmFiles.length, 1);
+      assert.equal(outcome429.fmFiles[0]?.name, attachedSave.name);
+    }
+
+    // 2. Recoverable network error -> canRetryLive: true
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    const capturedNet: ChatTurnPayload[] = [];
+    const dispatchNet = useAnalystDispatch(makeOptions(capturedNet));
+    const outcomeNet = await dispatchNet({
+      promptText: 'Check squad injuries',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(outcomeNet.status, 'offline_fallback');
+    if (outcomeNet.status === 'offline_fallback') {
+      assert.equal(outcomeNet.canRetryLive, true);
+      assert.equal(outcomeNet.fmFiles.length, 0);
+    }
+
+    // 3. Non-retryable AI_KEY_MISSING -> canRetryLive: false
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ code: 'AI_KEY_MISSING', error: 'API key missing' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const capturedMissingKey: ChatTurnPayload[] = [];
+    const dispatchMissingKey = useAnalystDispatch(makeOptions(capturedMissingKey));
+    const outcomeMissingKey = await dispatchMissingKey({
+      promptText: 'Suggest corner routines',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(outcomeMissingKey.status, 'offline_fallback');
+    if (outcomeMissingKey.status === 'offline_fallback') {
+      assert.equal(outcomeMissingKey.canRetryLive, false);
+    }
+
+    // 4. Non-retryable HTTP 404 -> canRetryLive: false
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const captured404: ChatTurnPayload[] = [];
+    const dispatch404 = useAnalystDispatch(makeOptions(captured404));
+    const outcome404 = await dispatch404({
+      promptText: 'Review wingers',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(outcome404.status, 'offline_fallback');
+    if (outcome404.status === 'offline_fallback') {
+      assert.equal(outcome404.canRetryLive, false);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
