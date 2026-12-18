@@ -57,9 +57,9 @@ export function MobileSubTabBar<T extends string = string>({
   const labelWrapCls = isGridLayout ? 'whitespace-normal break-words' : 'truncate';
   const containerCls =
     layout === 'grid2'
-      ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] md:grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+      ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] md:grid-cols-2 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 desktop-shell:flex desktop-shell:flex-nowrap desktop-shell:items-center desktop-shell:gap-1.5 desktop-shell:p-0 desktop-shell:rounded-none desktop-shell:border-0 desktop-shell:bg-transparent dark:desktop-shell:bg-transparent'
       : layout === 'grid3'
-        ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] md:grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+        ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] md:grid-cols-3 gap-1 p-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 desktop-shell:flex desktop-shell:flex-nowrap desktop-shell:items-center desktop-shell:gap-1.5 desktop-shell:p-0 desktop-shell:rounded-none desktop-shell:border-0 desktop-shell:bg-transparent dark:desktop-shell:bg-transparent'
         : layout === 'wrap'
           ? 'flex flex-wrap gap-1.5'
           : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
@@ -86,7 +86,7 @@ export function MobileSubTabBar<T extends string = string>({
             data-active-chip={isActive ? 'true' : undefined}
             className={`${
               isGridLayout
-                ? 'min-w-0 px-2 whitespace-normal text-center leading-tight break-words'
+                ? 'min-w-0 px-2 whitespace-normal text-center leading-tight break-words desktop-shell:shrink-0 desktop-shell:px-3'
                 : 'shrink-0 px-3 whitespace-nowrap'
             } inline-flex items-center justify-center gap-1.5 min-h-[44px] desktop-shell:min-h-[36px] rounded-lg py-1.5 text-xs font-semibold border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               isActive

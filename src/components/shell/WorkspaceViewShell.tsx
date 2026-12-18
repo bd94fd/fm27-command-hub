@@ -13,6 +13,8 @@ import React from 'react';
 export interface WorkspaceViewShellProps {
   /** Single-row header strip: title, scope switcher, and MobileSubTabBar. */
   header: React.ReactNode;
+  /** Optional classes applied to the header strip wrapper (e.g. "hidden desktop-shell:block"). */
+  headerClassName?: string;
   /** Optional compact single-row toolbar placed directly above the primary canvas. */
   toolbar?: React.ReactNode;
   /** Primary elevated workspace content (table, pitch canvas, expiring contracts, etc.). */
@@ -31,8 +33,45 @@ export interface WorkspaceViewShellProps {
   bareContent?: boolean;
 }
 
+export interface WorkspaceHeaderRowProps {
+  /** Left-side heading, badges, or scope controls. */
+  leading: React.ReactNode;
+  /** Right-side sub-tab bar and optional trailing actions. */
+  trailing?: React.ReactNode;
+  /** Optional extra classes on the outer header row container. */
+  className?: string;
+  /** Optional extra classes on the leading cluster wrapper. */
+  leadingClassName?: string;
+  /** Optional extra classes on the trailing cluster wrapper. */
+  trailingClassName?: string;
+}
+
+export const WorkspaceHeaderRow: React.FC<WorkspaceHeaderRowProps> = ({
+  leading,
+  trailing,
+  className = '',
+  leadingClassName = '',
+  trailingClassName = '',
+}) => (
+  <div
+    className={`flex flex-col desktop-shell:flex-row desktop-shell:items-center desktop-shell:justify-between gap-2 min-w-0 ${className}`.trim()}
+  >
+    <div className={`flex flex-wrap items-center gap-2 min-w-0 ${leadingClassName}`.trim()}>
+      {leading}
+    </div>
+    {trailing && (
+      <div
+        className={`flex flex-wrap items-center gap-2 min-w-0 desktop-shell:shrink-0 desktop-shell:justify-end ${trailingClassName}`.trim()}
+      >
+        {trailing}
+      </div>
+    )}
+  </div>
+);
+
 export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
   header,
+  headerClassName = '',
   toolbar,
   children,
   rail,
@@ -60,7 +99,10 @@ export const WorkspaceViewShell: React.FC<WorkspaceViewShellProps> = ({
       data-view-shell="workspace"
       className={`space-y-2.5 sm:space-y-3 min-w-0 ${className}`.trim()}
     >
-      <div data-surface="strip" className="surface-strip pb-2 sm:pb-2.5 min-w-0">
+      <div
+        data-surface="strip"
+        className={`surface-strip pb-2 sm:pb-2.5 min-w-0 ${headerClassName}`.trim()}
+      >
         {header}
       </div>
 

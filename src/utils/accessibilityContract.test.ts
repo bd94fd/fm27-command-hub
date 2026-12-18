@@ -429,15 +429,11 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
   assert.match(tactics, /tacticsTablist\.getPanelProps\('pitch'\)/);
   assert.match(tactics, /tacticsTablist\.getPanelProps\('prep'\)/);
   assert.match(tactics, /tacticsTablist\.getPanelProps\('setpieces'\)/);
-  // Knowledge Base button must sit outside the role="tablist" container
-  const tablistBlockStart = tactics.indexOf('<MobileSubTabBar');
-  const kbButtonIdx = tactics.indexOf('CANONICAL_LABELS.knowledgeBase');
-  assert.ok(tablistBlockStart > -1 && kbButtonIdx > tablistBlockStart);
-  const betweenTablistAndKb = tactics.slice(tablistBlockStart, kbButtonIdx);
-  assert.match(
-    betweenTablistAndKb,
-    /\/>\s*\{onOpenKnowledgeBase\s*&&/,
-    'Knowledge Base button must be rendered outside the tactics role="tablist" wrapper',
+  // R416: duplicate inline FM27 KB button is removed from TacticalWarRoom (top AppHeader owns FM27 KB)
+  assert.doesNotMatch(
+    tactics,
+    /CANONICAL_LABELS\.knowledgeBase/,
+    'TacticalWarRoom must not render a duplicate inline FM27 KB button beside its sub-tabs',
   );
 
   const lab = read('src/components/Fm27BinaryCalibrationLab.tsx');
@@ -524,20 +520,18 @@ test('R232 WCAG 2.2: TacticalWarRoom and Fm27BinaryCalibrationLab adopt useRovin
   assert.match(matchLog, /getTabPanelProps\('matches-views',\s*'trends'\)/);
   assert.match(matchLog, /getTabPanelProps\('matches-views',\s*'matches'\)/);
 
-  // R329: AutoSyncWorkspace adopts useRovingTablist, filters quality when diagnostics are off, and binds all 4 hub panels
+  // R329/R416: AutoSyncWorkspace adopts MobileSubTabBar (backed by useRovingTablist), filters quality when diagnostics are off, and binds all hub panels
   const workspace = read('src/components/AutoSyncWorkspace.tsx');
   assert.match(
     workspace,
-    /import\s*\{\s*useRovingTablist\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
+    /import\s*\{\s*getTabPanelProps\s*\}\s*from\s*'\.\.\/hooks\/useRovingTablist'/,
   );
   assert.match(workspace, /HUB_PANELS\.filter\(\(panelId\)\s*=>\s*panelId\s*!==\s*'quality'\)/);
-  assert.match(workspace, /useRovingTablist<HubPanel>\(/);
-  assert.match(workspace, /hubTablist\.getTablistProps\(\)/);
-  assert.match(workspace, /hubTablist\.getTabProps\(/);
-  assert.match(workspace, /hubTablist\.getPanelProps\('analyst'\)/);
-  assert.match(workspace, /hubTablist\.getPanelProps\('finances'\)/);
-  assert.match(workspace, /hubTablist\.getPanelProps\('quality'\)/);
-  assert.match(workspace, /hubTablist\.getPanelProps\('journey'\)/);
+  assert.match(workspace, /<MobileSubTabBar[\s\S]*?idPrefix="hub"[\s\S]*?ariaLabel="Hub sections"/);
+  assert.match(workspace, /getTabPanelProps\('hub',\s*'analyst'\)/);
+  assert.match(workspace, /getTabPanelProps\('hub',\s*'finances'\)/);
+  assert.match(workspace, /getTabPanelProps\('hub',\s*'quality'\)/);
+  assert.match(workspace, /getTabPanelProps\('hub',\s*'journey'\)/);
 });
 
 test('R232 + R250 WCAG 2.2: BulkSelectionBar renders its shortlist picker in MobileSheetFrame and exposes dialog ARIA attributes', () => {
