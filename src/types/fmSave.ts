@@ -743,6 +743,55 @@ export type FmImportScope =
   | 'full_league'
   | 'full_save';
 
+export interface UpcomingFixtureRecord {
+  dateIso: string | null;
+  dateDmy: string | null;
+  competitionId?: number | null;
+  competition: string;
+  opponent: string;
+  opponentClubUid?: number | null;
+  venue: 'H' | 'A';
+}
+
+export interface OpponentScoutResultEntry {
+  dateIso: string | null;
+  dateDmy: string | null;
+  competition: string;
+  opponent: string;
+  venue: 'H' | 'A';
+  result: 'W' | 'D' | 'L';
+  score: string;
+}
+
+export interface OpponentScoutAbsence {
+  playerUid: number | null;
+  playerName: string;
+  position: string;
+  kind: 'injured' | 'suspended';
+  detail: string;
+  expectedReturn: string | null;
+}
+
+export interface OpponentOutfieldAttributeGroups {
+  pace: number;
+  passing: number;
+  defending: number;
+  aerial: number;
+  physical: number;
+  mental: number;
+  sampleSize: number;
+}
+
+export interface NextOpponentScout {
+  clubUid: number | null;
+  clubName: string;
+  last5Results: OpponentScoutResultEntry[];
+  absences: OpponentScoutAbsence[];
+  outfieldAttributes: OpponentOutfieldAttributeGroups | null;
+  source: 'full_sync';
+  truncated?: boolean;
+}
+
 export function clampAttributeValue(val: number): number {
   if (typeof val !== 'number' || Number.isNaN(val) || !Number.isFinite(val)) {
     return 1;
