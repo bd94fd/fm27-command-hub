@@ -133,7 +133,7 @@ export interface AnalystDispatchOptions {
 
 export type AnalystDispatchOutcome =
   | { status: 'completed' }
-  | { status: 'offline_fallback' }
+  | { status: 'offline_fallback'; fmFiles: AttachedFmFile[]; canRetryLive: boolean }
   | { status: 'aborted'; fmFiles: AttachedFmFile[] }
   | { status: 'failed'; errorMessage: string; fmFiles: AttachedFmFile[] };
 
@@ -632,7 +632,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             }),
           );
           await appendOfflineBriefing(formatOfflineFallbackReason(failure));
-          return { status: 'offline_fallback' };
+          return { status: 'offline_fallback', fmFiles: resolvedFmFiles, canRetryLive: false };
         }
 
         let fastSucceeded = false;
@@ -700,7 +700,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
               }),
             );
             await appendOfflineBriefing(formatOfflineFallbackReason(failure));
-            return { status: 'offline_fallback' };
+            return { status: 'offline_fallback', fmFiles: resolvedFmFiles, canRetryLive: true };
           }
           emitAnalystOutcome(
             'analyst_request_failed',
@@ -864,7 +864,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           }),
         );
         await appendOfflineBriefing(formatOfflineFallbackReason(err));
-        return { status: 'offline_fallback' };
+        return { status: 'offline_fallback', fmFiles: resolvedFmFiles, canRetryLive: true };
       } catch (fallbackErr: unknown) {
         captureEvent('analyst_request_failed', {
           reasoning_mode: reasoningModeOverride ?? reasoningMode,

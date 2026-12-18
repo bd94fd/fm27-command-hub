@@ -1023,7 +1023,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     openImportPicker('onboarding', welcomeFileInputRef.current);
 
   const handleHubEmptyStateImportClick = (
-    entryPoint: 'finances_empty_state' | 'league_empty_state' | 'journey_empty_state',
+    entryPoint:
+      'finances_empty_state' | 'league_empty_state' | 'journey_empty_state' | 'file_ingest',
   ) =>
     openImportPicker(
       entryPoint,
@@ -1269,6 +1270,17 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       restoreComposerDraft(payload, outcome.fmFiles);
       setLastFailedDispatch(retryPayload);
       setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
+      return;
+    }
+    if (outcome.status === 'offline_fallback') {
+      const retryPayload: AnalystDispatchParams = {
+        ...payload,
+        fmFilesToSend: outcome.fmFiles,
+      };
+      if (payload.imagesToSend.length > 0) {
+        restoreComposerDraft(payload, outcome.fmFiles);
+      }
+      setLastFailedDispatch(outcome.canRetryLive ? retryPayload : null);
       return;
     }
     setLastFailedDispatch(null);
@@ -2145,6 +2157,59 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           </div>
         )}
 
+        {/* SHARED IMPORT / AI ERROR BANNER & EXPORT GUIDE (visible across all Hub sub-tabs; never duplicated during onboarding) */}
+        {!isOnboardingActive && activeImportErrorProps && (
+          <div className="px-4 sm:px-5 pt-3 space-y-2">
+            {chatError && (
+              <InlineAiErrorBanner
+                {...activeImportErrorProps}
+                message={activeImportErrorProps.message}
+              />
+            )}
+            {showInlineExportGuide && (
+              <div
+                id="inline-squad-view-export-guide"
+                className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    How to export a squad view
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineExportGuide(false)}
+                    aria-label="Hide export guide"
+                    className="min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    Hide
+                  </button>
+                </div>
+                <div className="space-y-2.5 type-body text-slate-600 dark:text-slate-400">
+                  <ol className="list-decimal pl-4 space-y-1.5">
+                    {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+                  <div className="pt-1">
+                    <a
+                      href={STARTER_CSV_TEMPLATE_HREF}
+                      download={STARTER_CSV_TEMPLATE_FILENAME}
+                      className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Download
+                        className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        aria-hidden="true"
+                      />
+                      <span>Download Starter CSV Template</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* CLEAN MOBILE SECTION BANNER FOR LEAGUE, FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
         {mobileHubView !== 'chat' && (
           <div className="md:hidden p-2 border-b surface-recessed">
@@ -2314,65 +2379,49 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             )}
 
             {chatFallbackNotice && (
-              <div
-                role="status"
-                className="p-3 bg-amber-500/10 border border-amber-500/35 rounded-lg flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200"
-              >
-                <Zap className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                <span className="leading-snug min-w-0 break-words">{chatFallbackNotice}</span>
-              </div>
-            )}
-
-            {!isOnboardingActive && activeImportErrorProps && (
-              <>
-                {chatError && (
-                  <InlineAiErrorBanner
-                    {...activeImportErrorProps}
-                    message={activeImportErrorProps.message}
+              <StatusBanner
+                severity="status"
+                className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 sm:gap-3 rounded-xl border border-amber-500/35 bg-amber-50 dark:bg-amber-950/35 p-3 text-xs text-amber-900 dark:text-amber-200"
+                bodyClassName="flex items-start gap-2 min-w-0 flex-1"
+                actionsClassName="flex flex-wrap sm:flex-nowrap min-w-0 max-w-full w-full sm:w-auto sm:shrink-0 items-center justify-end gap-2 ml-auto self-end sm:self-center"
+                icon={
+                  <Zap
+                    className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
                   />
-                )}
-                {showInlineExportGuide && (
-                  <div
-                    id="inline-squad-view-export-guide"
-                    className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        How to export a squad view
-                      </h3>
+                }
+                message={
+                  <p className="min-w-0 flex-1 break-words font-medium leading-snug">
+                    {chatFallbackNotice}
+                  </p>
+                }
+                actions={
+                  <>
+                    {lastFailedDispatch && (
                       <button
                         type="button"
-                        onClick={() => setShowInlineExportGuide(false)}
-                        aria-label="Hide export guide"
-                        className="min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        disabled={isSending}
+                        onClick={() => void handleRetryLastDispatch()}
+                        className="min-h-[44px] desktop-shell:min-h-[36px] compact-shell:min-h-[44px] max-w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white dark:bg-amber-400 dark:hover:bg-amber-300 dark:text-slate-950 disabled:opacity-50 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-normal text-center shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                       >
-                        Hide
+                        <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Retry Live AI</span>
                       </button>
-                    </div>
-                    <div className="space-y-2.5 type-body text-slate-600 dark:text-slate-400">
-                      <ol className="list-decimal pl-4 space-y-1.5">
-                        {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
-                          <li key={step}>{step}</li>
-                        ))}
-                      </ol>
-                      <p>{SQUAD_VIEW_EXPORT_TIP}</p>
-                      <div className="pt-1">
-                        <a
-                          href={STARTER_CSV_TEMPLATE_HREF}
-                          download={STARTER_CSV_TEMPLATE_FILENAME}
-                          className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                        >
-                          <Download
-                            className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-                            aria-hidden="true"
-                          />
-                          <span>Download Starter CSV Template</span>
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Dismiss fallback notice"
+                      onClick={() => {
+                        setChatFallbackNotice(null);
+                        setLastFailedDispatch(null);
+                      }}
+                      className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] compact-shell:min-h-[44px] compact-shell:min-w-[44px] inline-flex items-center justify-center rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 dark:hover:bg-amber-900/50 hover:text-amber-950 dark:hover:text-amber-100 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </>
+                }
+              />
             )}
 
             {(attachedFmFiles.length > 0 || uploadedImages.length > 0) && (
@@ -2651,15 +2700,42 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <SaveCompatibilityPanel compatibility={saveCompatibility} />
               </LazyBoundary>
             ) : (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-1.5">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  {CANONICAL_LABELS.diagnostics} &amp; Compatibility
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {importCoverage === 'squad_view'
-                    ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
-                    : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
-                </p>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
+                <div className="space-y-1.5">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    {CANONICAL_LABELS.diagnostics} &amp; Compatibility
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    {importCoverage === 'squad_view'
+                      ? 'Your squad view is loaded, but decoded save coverage, patch compatibility, and save structure checks require a full .fm save.'
+                      : 'Import a .fm save file to inspect decoded coverage, patch compatibility, and save structure checks.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleHubEmptyStateImportClick('file_ingest')}
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  >
+                    <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import .fm Save</span>
+                  </button>
+                  {onTrySampleClub && (
+                    <button
+                      type="button"
+                      onClick={onTrySampleClub}
+                      disabled={isLoadingSampleClub}
+                      aria-busy={isLoadingSampleClub || undefined}
+                      className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    >
+                      <Sparkles
+                        aria-hidden="true"
+                        className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
+                      />
+                      <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -2712,20 +2788,24 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   });
                 }}
               />
-              <SaveChroniclePanel
-                clubName={hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'}
-                saveDate={hydratedFmSave?.saveDateLabel || '--'}
-                players={players}
-                matches={matches}
-                leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
-                bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
-                runwayLabel={
-                  hydratedFmSave?.financialRunway?.status
-                    ? `Runway: ${hydratedFmSave.financialRunway.status}`
-                    : null
-                }
-                refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
-              />
+              {hasLoadedSave && (
+                <SaveChroniclePanel
+                  clubName={
+                    hydratedFmSave?.decodedPayload?.meta?.clubName || clubName || 'Your Club'
+                  }
+                  saveDate={hydratedFmSave?.saveDateLabel || '--'}
+                  players={players}
+                  matches={matches}
+                  leagueStanding={hydratedFmSave?.decodedPayload?.leagueStanding ?? null}
+                  bankBalance={hydratedFmSave?.decodedPayload?.finances?.balance ?? null}
+                  runwayLabel={
+                    hydratedFmSave?.financialRunway?.status
+                      ? `Runway: ${hydratedFmSave.financialRunway.status}`
+                      : null
+                  }
+                  refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
+                />
+              )}
               <SaveSnapshotDiffPanel
                 refreshToken={`${hydratedFmSave?.saveDateLabel || ''}-${players.length}-${snapshotResetNonce ?? 0}`}
                 liveMatches={matches}

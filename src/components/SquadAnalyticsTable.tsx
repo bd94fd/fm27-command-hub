@@ -703,58 +703,62 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
         >
           {sectionTitle}
         </SectionHeading>
-        <div className="flex shrink-0 items-center gap-1">
-          <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 type-meta font-mono font-semibold text-slate-700 dark:text-slate-200">
-            {firstTeamCount} 1st Team
-          </span>
-          <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-600 dark:text-slate-300">
-            {squadPoolCounts.fullPool} Pool
-          </span>
-        </div>
+        {players.length > 0 && (
+          <div className="flex shrink-0 items-center gap-1">
+            <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-0.5 type-meta font-mono font-semibold text-slate-700 dark:text-slate-200">
+              {firstTeamCount} 1st Team
+            </span>
+            <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-600 dark:text-slate-300">
+              {squadPoolCounts.fullPool} Pool
+            </span>
+          </div>
+        )}
       </div>
 
-      <MobileSubTabBar
-        idPrefix="squad-views"
-        ariaLabel="Squad views"
-        layout="wrap"
-        className="desktop-shell:shrink-0"
-        activeId={viewMode}
-        onChange={setViewMode}
-        items={[
-          {
-            id: 'table',
-            label: 'Players',
-            icon: <Table2 className="w-3.5 h-3.5 hidden sm:inline" />,
-          },
-          {
-            id: 'analytics',
-            label: 'Analytics',
-            icon: <BarChart3 className="w-3.5 h-3.5 hidden sm:inline" />,
-          },
-          {
-            id: 'compare',
-            label: 'Compare',
-            icon: <GitCompare className="w-3.5 h-3.5 hidden sm:inline" />,
-          },
-          {
-            id: 'training',
-            label: 'Training',
-            icon: <Calendar className="w-3.5 h-3.5 hidden sm:inline" />,
-          },
-          {
-            id: 'progression',
-            label: 'Progress',
-            icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" />,
-          },
-        ]}
-      />
+      {players.length > 0 && (
+        <MobileSubTabBar
+          idPrefix="squad-views"
+          ariaLabel="Squad views"
+          layout="wrap"
+          className="desktop-shell:shrink-0"
+          activeId={viewMode}
+          onChange={setViewMode}
+          items={[
+            {
+              id: 'table',
+              label: 'Players',
+              icon: <Table2 className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
+            {
+              id: 'analytics',
+              label: 'Analytics',
+              icon: <BarChart3 className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
+            {
+              id: 'compare',
+              label: 'Compare',
+              icon: <GitCompare className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
+            {
+              id: 'training',
+              label: 'Training',
+              icon: <Calendar className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
+            {
+              id: 'progression',
+              label: 'Progress',
+              icon: <TrendingUp className="w-3.5 h-3.5 hidden sm:inline" />,
+            },
+          ]}
+        />
+      )}
     </div>
   );
 
   return (
     <div className="space-y-2.5 sm:space-y-3">
       <WorkspaceViewShell header={shellHeader} contentClassName="p-2.5 sm:p-3">
-        <div {...getTabPanelProps('squad-views', viewMode)}>
+        <div {...(players.length > 0 ? getTabPanelProps('squad-views', viewMode) : {})}>
           {players.length === 0 ? (
             <div className="py-6">
               <EmptyStatePanel

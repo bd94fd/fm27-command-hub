@@ -193,3 +193,49 @@ test('R251: layoutMode="header" hides scope toggle when youthReservesCount is 0 
   assert.doesNotMatch(html, /First Team \(/);
   assert.match(html, /FM27 Why/);
 });
+
+test('R503: RecruitmentHeader hides the 3-tab bar when empty with no shortlists or targets, and shows it when players or shortlists exist', () => {
+  const emptyFullHtml = renderHeader([]);
+  assert.doesNotMatch(emptyFullHtml, /aria-label="Transfers views"/);
+  assert.doesNotMatch(emptyFullHtml, /Decisions \(0\)/);
+
+  const emptyHeaderHtml = renderCompactHeader({
+    players: [],
+    firstTeamPlayers: [],
+    youthReservesCount: 0,
+  });
+  assert.doesNotMatch(emptyHeaderHtml, /aria-label="Transfers views"/);
+  assert.match(emptyHeaderHtml, /Transfers &amp; Audit/);
+
+  const shortlistOnlyHtml = renderToStaticMarkup(
+    React.createElement(RecruitmentHeader, {
+      saveDate: '--',
+      youthReservesCount: 0,
+      includeYouthInAudit: false,
+      setIncludeYouthInAudit: () => {},
+      firstTeamPlayers: [],
+      players: [],
+      transferWindows: null,
+      financialRunway: null,
+      audit: emptyAudit,
+      registrationCheck: null,
+      competitionRules: null,
+      thinPositions: [],
+      successionGapPositions: [],
+      view: 'shortlist',
+      setView: () => {},
+      scopedPlayerAdvice: [],
+      expiringPlayerCount: 0,
+      expiringStaffCount: 0,
+      scoutedTargets: [],
+      trackedTargets: [],
+      showSubTabs: true,
+      layoutMode: 'header',
+    }),
+  );
+  assert.match(shortlistOnlyHtml, /aria-label="Transfers views"/);
+  assert.match(shortlistOnlyHtml, /Shortlist \(0\)/);
+
+  const loadedHtml = renderHeader([{} as unknown as PlayerRecord]);
+  assert.match(loadedHtml, /aria-label="Transfers views"/);
+});
