@@ -2,6 +2,7 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, GitBranch, ShieldAlert } from 'lucide-react';
 import {
   FM27_SAVE_COMPATIBILITY_MATRIX,
+  formatPlainSaveAdvisory,
   type SaveCompatibilityLevel,
   type SaveCompatibilityResolution,
 } from '../utils/fm27SaveCompatibility';
@@ -37,11 +38,17 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
   compatibility,
 }) => {
   const Icon =
-    compatibility.level === 'verified'
-      ? CheckCircle2
-      : compatibility.level === 'unsupported'
-        ? ShieldAlert
-        : AlertTriangle;
+    compatibility.level === 'unsupported'
+      ? ShieldAlert
+      : compatibility.needsAttention
+        ? AlertTriangle
+        : compatibility.level === 'verified'
+          ? CheckCircle2
+          : AlertTriangle;
+  const plainAdvisory = compatibility.advisory
+    ? formatPlainSaveAdvisory(compatibility.advisory)
+    : null;
+  const showAdvisoryNote = Boolean(plainAdvisory && !compatibility.message.includes(plainAdvisory));
 
   return (
     <section
@@ -136,6 +143,13 @@ export const SaveCompatibilityPanel: React.FC<SaveCompatibilityPanelProps> = ({
             ))}
           </ul>
         </div>
+      )}
+
+      {showAdvisoryNote && plainAdvisory && (
+        <p className="rounded-lg border border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 type-body text-amber-800 dark:text-amber-200">
+          <span className="font-semibold">Decoder note: </span>
+          {plainAdvisory}
+        </p>
       )}
 
       {compatibility.fieldsChanged.length > 0 && (

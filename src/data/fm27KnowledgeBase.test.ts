@@ -825,3 +825,84 @@ test('R285: KnowledgeBasePanel renders lifecycle Status filter defaulting to Act
   assert.match(kbSource, /opacity-65/);
   assert.match(kbSource, /scrollIntoView/);
 });
+
+test('R458: verifyFm27Accuracy deduplicates dual-phase roles, masks compound roles longest-first, preserves text order, and caps at 8', () => {
+  // 1. Dual-phase roles appear once (no duplicates)
+  const dualPhase = verifyFm27Accuracy(
+    'Play a Centre-Back, Full-Back, Winger, and Centre Forward with clear IP/OOP spacing.',
+  );
+  assert.equal(dualPhase.passed, true);
+  assert.deepEqual(dualPhase.citedVerifiedRoles, [
+    'Centre-Back',
+    'Full-Back',
+    'Winger',
+    'Centre Forward',
+  ]);
+
+  // 2. Compound roles do not falsely cite shorter base roles (even when repeated)
+  const compoundOnly = verifyFm27Accuracy(
+    'Use Ball-Playing Centre-Back, Holding Full-Back, and Tracking Centre Forward. Keep the Ball-Playing Centre-Back high.',
+  );
+  assert.equal(compoundOnly.passed, true);
+  assert.deepEqual(compoundOnly.citedVerifiedRoles, [
+    'Ball-Playing Centre-Back',
+    'Holding Full-Back',
+    'Tracking Centre Forward',
+  ]);
+
+  // 3. Combined compound + separate base role mentions cite both in text order
+  const compoundThenBase = verifyFm27Accuracy(
+    'Pair a Ball-Playing Centre-Back alongside a traditional Centre-Back.',
+  );
+  assert.deepEqual(compoundThenBase.citedVerifiedRoles, [
+    'Ball-Playing Centre-Back',
+    'Centre-Back',
+  ]);
+
+  const baseThenCompound = verifyFm27Accuracy(
+    'Start a Centre-Back next to a Ball-Playing Centre-Back.',
+  );
+  assert.deepEqual(baseThenCompound.citedVerifiedRoles, [
+    'Centre-Back',
+    'Ball-Playing Centre-Back',
+  ]);
+
+  // 4. Text order preservation across mixed compound and simple roles
+  const ordered = verifyFm27Accuracy(
+    'Transition from Tracking Centre Forward to Inside Forward, supported by Holding Full-Back and Ball-Playing Centre-Back.',
+  );
+  assert.deepEqual(ordered.citedVerifiedRoles, [
+    'Tracking Centre Forward',
+    'Inside Forward',
+    'Holding Full-Back',
+    'Ball-Playing Centre-Back',
+  ]);
+
+  // 5. 8-item cap applied last after deduplication and masking so real roles are not dropped
+  const tenRoles = verifyFm27Accuracy(
+    [
+      'Ball-Playing Centre-Back',
+      'Holding Full-Back',
+      'Tracking Winger',
+      'Inside Forward',
+      'Deep-Lying Playmaker',
+      'Tracking Centre Forward',
+      'Box-to-Box Midfielder',
+      'Inside Wing-Back',
+      'Sweeper Keeper',
+      'Advanced Playmaker',
+    ].join(', '),
+  );
+  assert.equal(tenRoles.passed, true);
+  assert.deepEqual(tenRoles.citedVerifiedRoles, [
+    'Ball-Playing Centre-Back',
+    'Holding Full-Back',
+    'Tracking Winger',
+    'Inside Forward',
+    'Deep-Lying Playmaker',
+    'Tracking Centre Forward',
+    'Box-to-Box Midfielder',
+    'Inside Wing-Back',
+  ]);
+  assert.equal(tenRoles.citedVerifiedRoles.length, 8);
+});
