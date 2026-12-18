@@ -43,6 +43,7 @@ import { MatchSplitsBreakdown } from './MatchSplitsBreakdown';
 import { WorkspaceHeaderRow, WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { MISSING_VALUE } from '../utils/formatting';
 import { mergeAnalystCitations } from '../utils/analystCitations';
+import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 
 const MatchXgMomentumChart = lazy(() =>
   import('./charts/MatchXgMomentumChart').then((m) => ({
@@ -250,6 +251,9 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
   const handleRequestAiDebrief = async (m: MatchLogEntry) => {
     setLoadingAiMatchId(m.id);
     handleDismissAiDebriefError(m.id);
+    captureEvent('ai_match_debrief_requested', {
+      has_tactic_summary: Boolean(activeTacticSummary),
+    });
     try {
       const res = await hubAuthFetch('/api/fm27/match-debrief', {
         method: 'POST',
@@ -277,6 +281,10 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
         }),
       });
       if (res.status === 404) {
+        captureEvent('ai_match_debrief_failed', {
+          reason: 'endpoint_not_found',
+          http_status: 404,
+        });
         setAiDebriefErrorByMatchId((prev) => ({
           ...prev,
           [m.id]: formatAiErrorMessage({ status: 404 }, { surface: 'match-debrief' }),
@@ -316,13 +324,26 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
             source: 'Tactical Analyst',
           },
         }));
+        captureEvent('ai_match_debrief_completed', {
+          flaw_count: data.primaryTacticalFlaws.length,
+          recommendation_count: Array.isArray(data.inGameAdjustmentRecommendations)
+            ? data.inGameAdjustmentRecommendations.length
+            : 0,
+          citation_count: sourceCitations.length,
+        });
       } else {
+        captureEvent('ai_match_debrief_incomplete');
         setAiDebriefErrorByMatchId((prev) => ({
           ...prev,
           [m.id]: 'AI debrief response was incomplete — showing deterministic Playbook audit.',
         }));
       }
     } catch (err) {
+      const classified = classifyAiFailure(err);
+      captureEvent('ai_match_debrief_failed', {
+        reason: classified.reason,
+        http_status: classified.httpStatus,
+      });
       setAiDebriefErrorByMatchId((prev) => ({
         ...prev,
         [m.id]: formatAiErrorMessage(err, { surface: 'match-debrief' }),

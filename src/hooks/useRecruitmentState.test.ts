@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type React from 'react';
+import React from 'react';
+import { createComponentTestHarness, render } from '../test/domTestHarness.ts';
 import {
   addPlayersToShortlistWithFeedback,
   deleteCaseWithUndo,
@@ -9,7 +10,10 @@ import {
   removePlayersFromShortlistWithUndo,
   setTargetsTrackedBulkWithUndo,
   undoShortlistRemoval,
+  useRecruitmentState,
 } from './useRecruitmentState.ts';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry.ts';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals.ts';
 import type { RecruitmentCase, ShortlistRecord } from '../types/fm27.ts';
 import { loadTrackedScoutTargets, saveTrackedScoutTargets } from '../services/fmStorage.ts';
 import {
@@ -379,5 +383,120 @@ test('addPlayersToShortlistWithFeedback deduplicates playerIds when computing to
     assert.match(received[1]?.text ?? '', /already in "Priority CMs"/);
   } finally {
     off();
+  }
+});
+
+test('R440: recruitment actions emit safe telemetry for cases, shortlists, target toggles, and bulk tracking with zero PII', async () => {
+  const harness = createComponentTestHarness();
+  const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  await initTelemetry(
+    { posthogKey: 'phc_r440_recruitment' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          events.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  try {
+    let cases: RecruitmentCase[] = [];
+    let shortlists: ShortlistRecord[] = [];
+    let tracked: RecruitmentTarget[] = [];
+    const setCases: React.Dispatch<React.SetStateAction<RecruitmentCase[]>> = (updater) => {
+      cases = typeof updater === 'function' ? updater(cases) : updater;
+    };
+    const setShortlists: React.Dispatch<React.SetStateAction<ShortlistRecord[]>> = (updater) => {
+      shortlists = typeof updater === 'function' ? updater(shortlists) : updater;
+    };
+    const setTracked: React.Dispatch<React.SetStateAction<RecruitmentTarget[]>> = (updater) => {
+      tracked = typeof updater === 'function' ? updater(tracked) : updater;
+    };
+    let latestActions: ReturnType<typeof useRecruitmentState> | null = null;
+
+    function HookHarness() {
+      latestActions = useRecruitmentState({
+        recruitmentCases: cases,
+        setRecruitmentCases: setCases,
+        shortlists,
+        setShortlists,
+        trackedTargets: tracked,
+        setTrackedTargets: setTracked,
+        hydratedFmSave: null,
+        onSelectTab: () => {},
+        onSelectPlayer: () => {},
+      });
+      return null;
+    }
+
+    render(React.createElement(HookHarness));
+    assert.ok(latestActions);
+    const actions: ReturnType<typeof useRecruitmentState> = latestActions;
+
+    const {
+      id: _ignoreId,
+      updatedAt: _ignoreUpdatedAt,
+      ...baseCase
+    } = makeCase('tmp', 'Joris De Vries');
+    actions.addCase({
+      ...baseCase,
+      currentClub: 'KVV Zelzate',
+      stage: 'Scouted',
+      interest: 'Very Interested',
+      notes: 'Private scouting note about Joris',
+    });
+    const createdCaseId = cases[0]?.id ?? '';
+    actions.updateCase(createdCaseId, { stage: 'Shortlisted', notes: 'Updated private note' });
+    deleteCaseWithUndo(cases, createdCaseId, setCases);
+
+    actions.createShortlist('Priority CMs', 'Central midfield targets', ['101', '202']);
+    const createdShortlistId = shortlists[0]?.id ?? '';
+    deleteShortlistWithUndo(shortlists, createdShortlistId, setShortlists);
+
+    const t1 = makeTarget('Joris De Vries', 101);
+    const t2 = makeTarget('Milan Peeters', 202);
+    actions.toggleTrackTarget(t1);
+    setTargetsTrackedBulkWithUndo(
+      tracked,
+      [t1, t2],
+      true,
+      (next) => {
+        tracked = next;
+      },
+      { saveTargets: () => true },
+    );
+
+    assert.deepEqual(events, [
+      {
+        event: 'recruitment_case_created',
+        properties: { stage: 'Scouted', interest: 'Very Interested' },
+      },
+      {
+        event: 'recruitment_case_updated',
+        properties: { updated_stage: true, updated_interest: false, updated_notes: true },
+      },
+      { event: 'recruitment_case_deleted', properties: undefined },
+      { event: 'recruitment_shortlist_created', properties: { initial_player_count: 2 } },
+      { event: 'recruitment_shortlist_deleted', properties: { player_count: 2 } },
+      {
+        event: 'recruitment_target_toggled',
+        properties: { tracked: true, total_tracked_count: 1 },
+      },
+      {
+        event: 'recruitment_targets_bulk_toggled',
+        properties: { tracked: true, changed_count: 1, total_tracked_count: 2 },
+      },
+    ]);
+
+    const serialized = JSON.stringify(events);
+    assert.doesNotMatch(serialized, /Joris|Milan|Zelzate|Priority CMs|Private scouting/i);
+  } finally {
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    harness.cleanup();
   }
 });

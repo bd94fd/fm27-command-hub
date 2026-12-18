@@ -21,7 +21,17 @@ import {
   toggleCompareTrayEntry,
   type CompareTrayToggleResult,
 } from '../utils/compareTray';
+import type { AnalyticsEventName, AnalyticsEventProperties } from '../utils/telemetry';
 import { useWorkspaceSession } from './WorkspaceSessionContext';
+
+function emitCompareTrayEvent<E extends AnalyticsEventName>(
+  event: E,
+  properties?: AnalyticsEventProperties[E],
+): void {
+  void import('../utils/telemetry').then(({ captureEvent }) => {
+    captureEvent(event, properties);
+  });
+}
 
 interface CompareTrayContextValue {
   targets: RecruitmentTarget[];
@@ -44,29 +54,53 @@ export const CompareTrayProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const toggle = useCallback((target: RecruitmentTarget): CompareTrayToggleResult => {
     const outcome = toggleCompareTrayEntry(targetsRef.current, target);
-    if (outcome.result === 'full') return 'full';
+    if (outcome.result === 'full') {
+      emitCompareTrayEvent('compare_tray_full_rejected', {
+        tray_count: targetsRef.current.length,
+      });
+      return 'full';
+    }
 
     targetsRef.current = outcome.targets;
     setTargets(outcome.targets);
-    if (outcome.result === 'removed' && outcome.targets.length === 0) {
-      setOpen(false);
+    if (outcome.result === 'added') {
+      emitCompareTrayEvent('compare_tray_player_added', {
+        tray_count: outcome.targets.length,
+      });
+    } else if (outcome.result === 'removed') {
+      emitCompareTrayEvent('compare_tray_player_removed', {
+        tray_count: outcome.targets.length,
+      });
+      if (outcome.targets.length === 0) {
+        setOpen(false);
+      }
     }
     return outcome.result;
   }, []);
 
-  const clear = useCallback(() => {
+  const resetTray = useCallback(() => {
     targetsRef.current = [];
     setTargets([]);
     setOpen(false);
   }, []);
 
+  const clear = useCallback(() => {
+    const clearedCount = targetsRef.current.length;
+    resetTray();
+    if (clearedCount > 0) {
+      emitCompareTrayEvent('compare_tray_cleared', {
+        cleared_count: clearedCount,
+      });
+    }
+  }, [resetTray]);
+
   useEffect(() => {
     const nextSessionKey = `${clubKey}::${sessionResetNonce}`;
     if (lastSessionKeyRef.current !== nextSessionKey) {
       lastSessionKeyRef.current = nextSessionKey;
-      clear();
+      resetTray();
     }
-  }, [clubKey, sessionResetNonce, clear]);
+  }, [clubKey, sessionResetNonce, resetTray]);
 
   const value = useMemo<CompareTrayContextValue>(
     () => ({

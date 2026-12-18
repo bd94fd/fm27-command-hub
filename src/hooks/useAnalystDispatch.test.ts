@@ -7,6 +7,8 @@ import type { ChatTurnPayload } from '../services/chatStorage.ts';
 import { MISSING_VALUE } from '../utils/displayValue.ts';
 import type { HydratedSaveState } from '../utils/fmSaveHydrator.ts';
 import { installFakeTimers } from '../testUtils/clientRecoveryTestHelpers.ts';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry.ts';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals.ts';
 
 /**
  * The hook reads and writes state the workspace owns. These tests stand in for
@@ -1359,5 +1361,191 @@ test('R411: appendOfflineBriefing assembles full assistant turn on HTTP 404 and 
     } finally {
       globalThis.fetch = originalFetch;
     }
+  }
+});
+
+test('R440: AI Analyst emits safe telemetry for abort, hard failure, fast_lite downgrade, and offline fallback with zero PII', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storageMap = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => storageMap.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        storageMap.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storageMap.delete(key);
+      },
+    },
+    configurable: true,
+    writable: true,
+  });
+  const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+  await initTelemetry(
+    { posthogKey: 'phc_r440_analyst_test' },
+    {
+      loadPostHog: async () => ({
+        init: () => {},
+        capture: (event, properties) => {
+          events.push({ event, properties });
+        },
+      }),
+    },
+  );
+
+  try {
+    // 1. User abort during initial request
+    const abortRef: { current: AbortController | null } = { current: null };
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+        queueMicrotask(() => abortRef.current?.abort());
+      })) as typeof fetch;
+
+    const dispatchAbort = useAnalystDispatch(
+      makeOptions([], { analystAbortRef: abortRef, reasoningMode: 'deep_high' }),
+    );
+    const abortOutcome = await dispatchAbort({
+      promptText: 'Secret prompt mentioning KVV Zelzate and Brian Brobbey',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(abortOutcome.status, 'aborted');
+    assert.ok(
+      events.some(
+        (e) =>
+          e.event === 'analyst_request_aborted' &&
+          e.properties?.reasoning_mode === 'deep_high' &&
+          e.properties?.stage === 'initial',
+      ),
+    );
+
+    // 2. Non-recoverable HTTP 400 hard failure
+    events.length = 0;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Raw server error about KVV Zelzate' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const dispatchFail = useAnalystDispatch(makeOptions([], { reasoningMode: 'fast_lite' }));
+    const failOutcome = await dispatchFail({
+      promptText: 'Secret tactical prompt',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(failOutcome.status, 'failed');
+    assert.ok(
+      events.some(
+        (e) =>
+          e.event === 'analyst_request_failed' &&
+          e.properties?.reasoning_mode === 'fast_lite' &&
+          e.properties?.reason === 'http_error' &&
+          e.properties?.http_status === 400 &&
+          e.properties?.after_fast_retry === false,
+      ),
+    );
+
+    // 3. HTTP 404 offline fallback
+    events.length = 0;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const dispatchOffline = useAnalystDispatch(
+      makeOptions([], {
+        reasoningMode: 'fast_lite',
+        clubName: 'KVV Zelzate',
+        hydratedFmSave: makeHydratedSave(),
+      }),
+    );
+    const offlineOutcome = await dispatchOffline({
+      promptText: 'Give me a squad review',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(offlineOutcome.status, 'offline_fallback');
+    assert.ok(
+      events.some(
+        (e) =>
+          e.event === 'analyst_offline_fallback' &&
+          e.properties?.reasoning_mode === 'fast_lite' &&
+          e.properties?.reason === 'endpoint_not_found' &&
+          e.properties?.http_status === 404 &&
+          e.properties?.after_fast_retry === false,
+      ),
+    );
+
+    // 4. Deep mode downgrades to fast_lite after recoverable 500 error and succeeds
+    events.length = 0;
+    const fakeTimers = installFakeTimers();
+    let callCount = 0;
+    globalThis.fetch = (async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return new Response(JSON.stringify({ error: 'Upstream timeout for KVV Zelzate' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          analysisMarkdown: 'Fast lite answer',
+          immediateClicks: [],
+          followUpQuestions: [],
+          playerUpdates: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    try {
+      const dispatchDowngrade = useAnalystDispatch(makeOptions([], { reasoningMode: 'deep_high' }));
+      const promise = dispatchDowngrade({
+        promptText: 'Deep analysis for KVV Zelzate',
+        imagesToSend: [],
+        fmFilesToSend: [],
+      });
+      for (let i = 0; i < 20 && fakeTimers.activeCount() === 0; i += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      fakeTimers.fireByDelay(600);
+      const downgradeOutcome = await promise;
+      assert.equal(downgradeOutcome.status, 'completed');
+      assert.ok(
+        events.some(
+          (e) =>
+            e.event === 'analyst_mode_downgraded' &&
+            e.properties?.from_mode === 'deep_high' &&
+            e.properties?.to_mode === 'fast_lite' &&
+            e.properties?.reason === 'server_error' &&
+            e.properties?.http_status === 500 &&
+            e.properties?.succeeded === true,
+        ),
+      );
+    } finally {
+      fakeTimers.restore();
+    }
+
+    // Zero PII, club names, player names, or raw error text in any emitted payload
+    const serialized = JSON.stringify(events);
+    assert.doesNotMatch(serialized, /Zelzate|Brobbey|Secret|Upstream timeout|Raw server error/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
   }
 });

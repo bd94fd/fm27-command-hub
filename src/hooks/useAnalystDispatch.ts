@@ -52,7 +52,7 @@ import type {
   SquadMergeResult,
 } from '../utils/fmFileImporter';
 import { hubAuthFetch } from '../utils/hubAuth';
-import { captureEvent } from '../utils/telemetry';
+import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import type {
   AnalystReasoningMode,
   ExtendedPlayerAutoUpdate,
@@ -512,16 +512,36 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       const isDeepAnalystMode =
         effectiveReasoningMode === 'deep_high' || effectiveReasoningMode === 'max_xhigh';
       const primaryModeLabel = formatAnalystModeLabel(effectiveReasoningMode);
+      const emitAnalystOutcome = (
+        ev: 'analyst_offline_fallback' | 'analyst_request_failed',
+        reason: ReturnType<typeof classifyAiFailure>['reason'],
+        httpStatus: number,
+        afterFastRetry = false,
+      ) =>
+        captureEvent(ev, {
+          reasoning_mode: effectiveReasoningMode,
+          reason,
+          http_status: httpStatus,
+          after_fast_retry: afterFastRetry,
+        });
+      const handleAbortedTurn = (stage: 'initial' | 'retry' | 'fast_fallback') => {
+        captureEvent('analyst_request_aborted', {
+          reasoning_mode: effectiveReasoningMode,
+          stage,
+        });
+        updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
+        setChatFallbackNotice(null);
+        return { status: 'aborted' as const, fmFiles: resolvedFmFiles };
+      };
 
       let data: AnalystChatResponse | null = null;
       let failure: ApiResponseError | null = null;
+      let currentStage: 'initial' | 'retry' | 'fast_fallback' = 'initial';
       try {
         data = parseAnalystChatResponse(await postTacticalChat(effectiveReasoningMode));
       } catch (firstErr) {
         if (requestAbort?.signal.aborted) {
-          updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-          setChatFallbackNotice(null);
-          return { status: 'aborted', fmFiles: resolvedFmFiles };
+          return handleAbortedTurn('initial');
         }
         failure = toApiResponseError(firstErr);
         // Cheap transient gateway glitches are worth one same-mode retry. Real
@@ -534,20 +554,17 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             failure.isHtml ||
             failure.status === 502);
         if (shouldRetrySameMode) {
+          currentStage = 'retry';
           await new Promise((resolve) => setTimeout(resolve, 900));
           if (requestAbort?.signal.aborted) {
-            updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-            setChatFallbackNotice(null);
-            return { status: 'aborted', fmFiles: resolvedFmFiles };
+            return handleAbortedTurn('retry');
           }
           try {
             data = parseAnalystChatResponse(await postTacticalChat(effectiveReasoningMode));
             failure = null;
           } catch (retryErr) {
             if (requestAbort?.signal.aborted) {
-              updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-              setChatFallbackNotice(null);
-              return { status: 'aborted', fmFiles: resolvedFmFiles };
+              return handleAbortedTurn('retry');
             }
             failure = toApiResponseError(retryErr);
           }
@@ -560,6 +577,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         const keyMissing = isMissingAiKeyError(failure);
 
         if (keyMissing || failure.status === 404) {
+          const classified = classifyAiFailure(failure);
+          emitAnalystOutcome(
+            'analyst_offline_fallback',
+            keyMissing ? 'missing_api_key' : classified.reason,
+            classified.httpStatus,
+          );
           setChatFallbackNotice(
             formatAnalystFallbackNotice(failure, {
               hasLoadedSave,
@@ -571,6 +594,7 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         }
 
         let fastSucceeded = false;
+        let attemptedFastRetry = false;
         // On HTTP 429/503 the server already ran retries and failed over across
         // Deep -> Fast -> Emergency models. Skip a redundant second client HTTP
         // round-trip so the user gets an instant Offline Briefing instead of waiting twice.
@@ -580,6 +604,17 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           failure.status !== 429 &&
           failure.status !== 503;
         if (shouldClientRetryFast) {
+          attemptedFastRetry = true;
+          currentStage = 'fast_fallback';
+          const triggerFailure = classifyAiFailure(failure);
+          const emitDowngrade = (succeeded: boolean) =>
+            captureEvent('analyst_mode_downgraded', {
+              from_mode: effectiveReasoningMode,
+              to_mode: 'fast_lite',
+              reason: triggerFailure.reason,
+              http_status: triggerFailure.httpStatus,
+              succeeded,
+            });
           setChatFallbackNotice(
             formatAnalystFallbackNotice(failure, {
               hasLoadedSave,
@@ -589,26 +624,31 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
           );
           await new Promise((resolve) => setTimeout(resolve, 600));
           if (requestAbort?.signal.aborted) {
-            updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-            setChatFallbackNotice(null);
-            return { status: 'aborted', fmFiles: resolvedFmFiles };
+            return handleAbortedTurn('fast_fallback');
           }
           try {
             data = parseAnalystChatResponse(await postTacticalChat('fast_lite'));
             failure = null;
             fastSucceeded = true;
+            emitDowngrade(true);
           } catch (fastErr) {
             if (requestAbort?.signal.aborted) {
-              updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
-              setChatFallbackNotice(null);
-              return { status: 'aborted', fmFiles: resolvedFmFiles };
+              return handleAbortedTurn('fast_fallback');
             }
+            emitDowngrade(false);
             failure = toApiResponseError(fastErr);
           }
         }
 
         if (failure) {
+          const classified = classifyAiFailure(failure);
           if (isRecoverableAnalystFailure(failure)) {
+            emitAnalystOutcome(
+              'analyst_offline_fallback',
+              classified.reason,
+              classified.httpStatus,
+              attemptedFastRetry,
+            );
             setChatFallbackNotice(
               formatAnalystFallbackNotice(failure, {
                 hasLoadedSave,
@@ -619,6 +659,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
             await appendOfflineBriefing(formatOfflineFallbackReason(failure));
             return { status: 'offline_fallback' };
           }
+          emitAnalystOutcome(
+            'analyst_request_failed',
+            classified.reason,
+            classified.httpStatus,
+            attemptedFastRetry,
+          );
           const errorMessage = formatAiErrorMessage(failure, { surface: 'analyst' });
           updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
           setChatFallbackNotice(null);
@@ -640,6 +686,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       const assignedEventNum = nextEventNum;
 
       if (!data) {
+        emitAnalystOutcome(
+          'analyst_request_failed',
+          'empty_response',
+          0,
+          currentStage === 'fast_fallback',
+        );
         const errorMessage = 'Live AI Analyst returned no usable answer. Try again.';
         updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
         setChatFallbackNotice(null);
@@ -723,11 +775,22 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
       return { status: 'completed' };
     } catch (err: unknown) {
       if (requestAbort?.signal.aborted) {
+        captureEvent('analyst_request_aborted', {
+          reasoning_mode: reasoningModeOverride ?? reasoningMode,
+          stage: 'initial',
+        });
         updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
         setChatFallbackNotice(null);
         return { status: 'aborted', fmFiles: resolvedFmFiles };
       }
+      const classified = classifyAiFailure(err);
       if (err instanceof ApiResponseError && !isRecoverableAnalystFailure(err)) {
+        captureEvent('analyst_request_failed', {
+          reasoning_mode: reasoningModeOverride ?? reasoningMode,
+          reason: classified.reason,
+          http_status: classified.httpStatus,
+          after_fast_retry: false,
+        });
         const errorMessage = formatAiErrorMessage(err, { surface: 'analyst' });
         updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
         setChatFallbackNotice(null);
@@ -735,6 +798,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         return { status: 'failed', errorMessage, fmFiles: resolvedFmFiles };
       }
       try {
+        captureEvent('analyst_offline_fallback', {
+          reasoning_mode: reasoningModeOverride ?? reasoningMode,
+          reason: classified.reason,
+          http_status: classified.httpStatus,
+          after_fast_retry: false,
+        });
         setChatFallbackNotice(
           formatAnalystFallbackNotice(err, {
             hasLoadedSave: effectivePlayers.length > 0,
@@ -744,6 +813,12 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         await appendOfflineBriefing(formatOfflineFallbackReason(err));
         return { status: 'offline_fallback' };
       } catch (fallbackErr: unknown) {
+        captureEvent('analyst_request_failed', {
+          reasoning_mode: reasoningModeOverride ?? reasoningMode,
+          reason: 'fallback_error',
+          http_status: classified.httpStatus,
+          after_fast_retry: false,
+        });
         const errorMessage = formatAiErrorMessage(fallbackErr ?? err, { surface: 'analyst' });
         updateTurnsForClub(targetClubKey, (prev) => prev.filter((t) => t.id !== userTurn.id));
         setChatFallbackNotice(null);

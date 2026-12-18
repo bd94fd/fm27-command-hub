@@ -9,6 +9,7 @@
 
 import { useCallback } from 'react';
 import { feedback } from '../utils/feedbackBus';
+import { captureEvent } from '../utils/telemetry';
 import { saveTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { buildScoutTargetFromPlayer } from '../utils/scoutTargetFromPlayer';
 import {
@@ -93,6 +94,7 @@ export function deleteCaseWithUndo(
   const next = removeRecruitmentCase(previous, id);
   if (!target) return next;
   setRecruitmentCases(next);
+  captureEvent('recruitment_case_deleted');
   feedback.undo(`Deleted recruitment case for ${target.playerName}`, () => {
     setRecruitmentCases(previous);
   });
@@ -108,6 +110,9 @@ export function deleteShortlistWithUndo(
   const next = removeShortlist(previous, id);
   if (!target) return next;
   setShortlists(next);
+  captureEvent('recruitment_shortlist_deleted', {
+    player_count: target.playerIds.length,
+  });
   feedback.undo(`Deleted shortlist "${target.name}"`, () => {
     setShortlists(previous);
   });
@@ -186,6 +191,11 @@ export function setTargetsTrackedBulkWithUndo(
   }
 
   setTrackedTargets(next);
+  captureEvent('recruitment_targets_bulk_toggled', {
+    tracked: track,
+    changed_count: changedCount,
+    total_tracked_count: next.length,
+  });
   const saved = saveTargets(next);
   if (!saved) {
     notifyError('Updated pinned targets in memory, but could not save to browser storage.');
@@ -240,10 +250,19 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
   const addCase = (entry: Omit<RecruitmentCase, 'id' | 'updatedAt'>) => {
     const id = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setRecruitmentCases((prev) => appendRecruitmentCase(prev, entry, id, new Date().toISOString()));
+    captureEvent('recruitment_case_created', {
+      stage: entry.stage,
+      interest: entry.interest,
+    });
   };
 
   const updateCase = (id: string, patch: Partial<RecruitmentCase>) => {
     setRecruitmentCases((prev) => patchRecruitmentCase(prev, id, patch, new Date().toISOString()));
+    captureEvent('recruitment_case_updated', {
+      updated_stage: patch.stage !== undefined,
+      updated_interest: patch.interest !== undefined,
+      updated_notes: patch.notes !== undefined,
+    });
   };
 
   const deleteCase = useCallback(
@@ -271,6 +290,9 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
           uniqueInitial,
         ),
       );
+      captureEvent('recruitment_shortlist_created', {
+        initial_player_count: uniqueInitial.length,
+      });
       if (uniqueInitial.length > 0) {
         const noun = uniqueInitial.length === 1 ? 'player' : 'players';
         feedback.success(`Created "${trimmedName}" with ${uniqueInitial.length} ${noun}`);
@@ -332,6 +354,10 @@ export function useRecruitmentState(options: UseRecruitmentStateOptions): Recrui
           ? toggleTrackedScoutTarget(target, previous, storage)
           : toggleTrackedScoutTarget(target, previous);
       setTrackedTargets(next);
+      captureEvent('recruitment_target_toggled', {
+        tracked,
+        total_tracked_count: next.length,
+      });
       if (tracked) {
         feedback.success(`Added ${target.name} to Shortlist`);
       } else {

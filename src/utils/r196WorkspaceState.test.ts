@@ -369,7 +369,7 @@ test('R196: InteractivePitchBuilder renders saved-draft badge, per-formation sav
   );
   assert.match(
     pitchSource,
-    /const handlePreviewBestXi = \(\) => \{\s*setLineupMode\('best'\);\s*\};/,
+    /const handlePreviewBestXi = \(\) => \{\s*(?:captureEvent\('tactics_best_xi_previewed'\);\s*)?setLineupMode\('best'\);\s*\};/,
   );
   assert.match(pitchSource, /Apply Best XI to Custom/);
   assert.match(pitchSource, /Return to Custom XI/);

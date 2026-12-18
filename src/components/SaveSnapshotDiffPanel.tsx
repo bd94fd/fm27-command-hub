@@ -1,6 +1,7 @@
 import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
+import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -167,8 +168,13 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     async (forceRefresh = false, silentOnFailure = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;
       if (!forceRefresh && aiBriefingRef.current) return;
+      const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
       setAiLoading(true);
       setAiError(null);
+      captureEvent('ai_journey_briefing_requested', {
+        trigger,
+        force_refresh: Boolean(forceRefresh),
+      });
       try {
         const res = await hubAuthFetch('/api/fm27/journey-report', {
           method: 'POST',
@@ -245,8 +251,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           generatedAtIso: new Date().toISOString(),
         };
         setAiBriefing(withTime);
+        captureEvent('ai_journey_briefing_completed', {
+          trigger,
+          citation_count: normalizedCitations.length,
+          action_count: withTime.priorityNextActions.length,
+        });
         await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
       } catch (err) {
+        const classified = classifyAiFailure(err);
+        captureEvent('ai_journey_briefing_failed', {
+          trigger,
+          reason: classified.reason,
+          http_status: classified.httpStatus,
+        });
         if (!silentOnFailure) {
           setAiError(formatAiErrorMessage(err, { surface: 'journey' }));
         }

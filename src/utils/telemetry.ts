@@ -10,6 +10,14 @@
  */
 
 import {
+  USAGE_FEATURES,
+  USAGE_SECTIONS,
+  USAGE_TRANSPORTS,
+  type UsageFeature,
+  type UsageSection,
+  type UsageTransport,
+} from '../types/usageSignals';
+import {
   normalizeErrorDetails,
   redactSensitiveText,
   sanitizeErrorContext,
@@ -25,6 +33,389 @@ import {
 
 export const DEFAULT_POSTHOG_HOST = 'https://us.i.posthog.com';
 export const SENTRY_QUEUE_LIMIT = 10;
+
+const SAFE_VERSION_RE = /^[0-9A-Za-z._-]{1,32}$/;
+const MAX_SAFE_ANALYTICS_INT = 1_000_000;
+
+const E = (list: string): readonly string[] => list.split('|');
+
+type OnboardingSurfaceValue =
+  | 'hub_onboarding_card'
+  | 'mobile_club_home'
+  | 'mobile_onboarding_banner'
+  | 'mobile_onboarding_guide'
+  | 'non_hub_empty_state';
+type ViewportClassValue = 'mobile' | 'desktop';
+type DecodeTargetValue = 'local' | 'server';
+type ImportEntryPointValue =
+  | 'file_ingest'
+  | 'onboarding'
+  | 'quick_sync'
+  | 'finances_empty_state'
+  | 'league_empty_state'
+  | 'journey_empty_state'
+  | 'chat_upload'
+  | 'drag_drop'
+  | 'paste'
+  | 'pwa_launch';
+type ImportFileKindValue = 'fm_save' | 'squad_view';
+type DaysSinceVisitBucketValue =
+  'first_visit' | '0d' | '1d' | '2_3d' | '4_7d' | '8_14d' | '15_30d' | '31d_plus';
+type SaveSyncCountBucketValue = '0' | '1' | '2_3' | '4_9' | '10_plus';
+type FmSaveFailureReasonValue = 'offline_server_route';
+type SquadViewFormatValue = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
+type SquadViewFailureReasonValue = 'missing_columns' | 'no_player_rows' | 'parse_error';
+type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
+type ReportKindValue =
+  | 'squad'
+  | 'staff'
+  | 'matches'
+  | 'finances'
+  | 'contracts'
+  | 'tactics'
+  | 'shortlist'
+  | 'season_recap'
+  | 'save_chronicle';
+type ReportFormatValue = 'html' | 'markdown' | 'csv' | 'png' | 'print';
+type ShareLinkMethodValue = 'shared' | 'copied';
+type ShareLinkModeValue = 'club' | 'tactics' | 'shortlist';
+type AnalystReasoningModeValue = 'deep_high' | 'max_xhigh' | 'fast_lite';
+type DeepReasoningModeValue = 'deep_high' | 'max_xhigh';
+type FastReasoningModeValue = 'fast_lite';
+type AnalystAbortStageValue = 'initial' | 'retry' | 'fast_fallback';
+type SampleClubExitReasonValue = 'manual' | 'real_import';
+type AiBriefingTriggerValue = 'manual' | 'auto';
+type DealStageValue =
+  | 'Scouted'
+  | 'Shortlisted'
+  | 'Agent Enquiry'
+  | 'Bid Submitted'
+  | 'Contract Talks'
+  | 'Agreed'
+  | 'Rejected';
+type InterestStatusValue =
+  'Extremely Interested' | 'Very Interested' | 'Interested' | 'Unsure' | 'Dubious' | 'No Interest';
+
+export type AiFailureReason =
+  | 'missing_api_key'
+  | 'endpoint_not_found'
+  | 'rate_limit'
+  | 'timeout'
+  | 'server_error'
+  | 'network'
+  | 'non_json'
+  | 'http_error'
+  | 'empty_response'
+  | 'fallback_error'
+  | 'unknown';
+
+export const AI_FAILURE_REASONS = E(
+  'missing_api_key|endpoint_not_found|rate_limit|timeout|server_error|network|non_json|http_error|empty_response|fallback_error|unknown',
+) as readonly AiFailureReason[];
+
+export type AnalyticsPropertyRule = 'b' | 'i' | 'v' | readonly string[];
+export type AnalyticsEventSchema = Readonly<Record<string, AnalyticsPropertyRule>>;
+
+const RULE_ENUMS: Record<string, readonly string[]> = {
+  S: USAGE_SECTIONS,
+  F: USAGE_FEATURES,
+  T: USAGE_TRANSPORTS,
+  A: AI_FAILURE_REASONS,
+  D: E('first_visit|0d|1d|2_3d|4_7d|8_14d|15_30d|31d_plus'),
+  B: E('0|1|2_3|4_9|10_plus'),
+  Q: E('csv|html|htm|rtf|txt'),
+  R: E('deep_high|max_xhigh|fast_lite'),
+  G: E('manual|auto'),
+  O: E(
+    'hub_onboarding_card|mobile_club_home|mobile_onboarding_banner|mobile_onboarding_guide|non_hub_empty_state',
+  ),
+  V: E('mobile|desktop'),
+  L: E('local|server'),
+  P: E(
+    'file_ingest|onboarding|quick_sync|finances_empty_state|league_empty_state|journey_empty_state|chat_upload|drag_drop|paste|pwa_launch',
+  ),
+  K: E('fm_save|squad_view'),
+  U: E('offline_server_route'),
+  W: E('missing_columns|no_player_rows|parse_error'),
+  M: E('MANUAL|FM_SAVE|BASELINE|CHAT'),
+  N: E('squad|staff|matches|finances|contracts|tactics|shortlist|season_recap|save_chronicle'),
+  X: E('html|markdown|csv|png|print'),
+  H: E('shared|copied'),
+  C: E('club|tactics|shortlist'),
+  J: E('initial|retry|fast_fallback'),
+  Y: E('deep_high|max_xhigh'),
+  Z: E('fast_lite'),
+  E: E('manual|real_import'),
+  I: E('Scouted|Shortlisted|Agent Enquiry|Bid Submitted|Contract Talks|Agreed|Rejected'),
+  U2: E('Extremely Interested|Very Interested|Interested|Unsure|Dubious|No Interest'),
+};
+
+const CATALOG_SPEC = [
+  'section_viewed:section=S,app_version=v',
+  'feature_opened:feature=F,transport=T,app_version=v',
+  'onboarding_viewed:surface=O,viewport_class=V,decode_target=L',
+  'import_started:entry_point=P,file_kind=K,is_retry=b',
+  'session_started:is_returning_user=b,has_existing_save=b,days_since_last_visit_bucket=D,days_since_first_visit_bucket=D,save_sync_count_bucket=B',
+  'fm_save_imported:transport=T,warning_count=i,is_repeat_sync=b,is_cache_hit=b,from_demo=b',
+  'fm_save_import_failed:transport=T,reason=U',
+  'squad_view_imported:file_format=Q,player_count=i,attribute_coverage_count=i,has_wages=b',
+  'squad_view_import_failed:file_format=Q,failure_reason=W',
+  'all_data_cleared:',
+  'campaign_backup_exported:',
+  'campaign_backup_restored:player_count=i',
+  'campaign_backup_restore_failed:',
+  'match_logged:source=M',
+  'report_exported:report_kind=N,format=X',
+  'club_summary_link_shared:method=H,mode=C',
+  'analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b',
+  'analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b',
+  'analyst_request_aborted:reasoning_mode=R,stage=J',
+  'analyst_mode_downgraded:from_mode=Y,to_mode=Z,reason=A,http_status=i,succeeded=b',
+  'analyst_offline_fallback:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b',
+  'analyst_request_failed:reasoning_mode=R,reason=A,http_status=i,after_fast_retry=b',
+  'ai_match_debrief_requested:has_tactic_summary=b',
+  'ai_match_debrief_completed:flaw_count=i,recommendation_count=i,citation_count=i',
+  'ai_match_debrief_incomplete:',
+  'ai_match_debrief_failed:reason=A,http_status=i',
+  'ai_journey_briefing_requested:trigger=G,force_refresh=b',
+  'ai_journey_briefing_completed:trigger=G,citation_count=i,action_count=i',
+  'ai_journey_briefing_failed:trigger=G,reason=A,http_status=i',
+  'sample_club_load_started:',
+  'sample_club_loaded:player_count=i',
+  'sample_club_load_failed:',
+  'sample_club_exited:reason=E',
+  'tactics_slot_updated:has_player_change=b,has_role_change=b',
+  'tactics_slots_swapped:',
+  'tactics_best_xi_previewed:',
+  'tactics_best_xi_applied:filled_slot_count=i',
+  'tactics_slots_reset:cleared_slot_count=i',
+  'recruitment_case_created:stage=I,interest=U2',
+  'recruitment_case_updated:updated_stage=b,updated_interest=b,updated_notes=b',
+  'recruitment_case_deleted:',
+  'recruitment_shortlist_created:initial_player_count=i',
+  'recruitment_shortlist_deleted:player_count=i',
+  'recruitment_target_toggled:tracked=b,total_tracked_count=i',
+  'recruitment_targets_bulk_toggled:tracked=b,changed_count=i,total_tracked_count=i',
+  'compare_tray_player_added:tray_count=i',
+  'compare_tray_player_removed:tray_count=i',
+  'compare_tray_full_rejected:tray_count=i',
+  'compare_tray_cleared:cleared_count=i',
+];
+
+export type AnalyticsEventProperties = {
+  section_viewed: { section: UsageSection; app_version?: string };
+  feature_opened: { feature: UsageFeature; transport?: UsageTransport; app_version?: string };
+  onboarding_viewed: {
+    surface: OnboardingSurfaceValue;
+    viewport_class: ViewportClassValue;
+    decode_target?: DecodeTargetValue;
+  };
+  import_started: {
+    entry_point: ImportEntryPointValue;
+    file_kind: ImportFileKindValue;
+    is_retry: boolean;
+  };
+  session_started: {
+    is_returning_user: boolean;
+    has_existing_save: boolean;
+    days_since_last_visit_bucket: DaysSinceVisitBucketValue;
+    days_since_first_visit_bucket: DaysSinceVisitBucketValue;
+    save_sync_count_bucket: SaveSyncCountBucketValue;
+  };
+  fm_save_imported: {
+    transport: UsageTransport;
+    warning_count?: number;
+    is_repeat_sync?: boolean;
+    is_cache_hit?: boolean;
+    from_demo?: boolean;
+  };
+  fm_save_import_failed: {
+    transport: UsageTransport;
+    reason?: FmSaveFailureReasonValue;
+  };
+  squad_view_imported: {
+    file_format: SquadViewFormatValue;
+    player_count: number;
+    attribute_coverage_count: number;
+    has_wages: boolean;
+  };
+  squad_view_import_failed: {
+    file_format: SquadViewFormatValue;
+    failure_reason: SquadViewFailureReasonValue;
+  };
+  all_data_cleared: Record<string, never>;
+  campaign_backup_exported: Record<string, never>;
+  campaign_backup_restored: { player_count: number };
+  campaign_backup_restore_failed: Record<string, never>;
+  match_logged: { source: MatchSourceValue };
+  report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
+  club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
+  analyst_prompt_submitted: {
+    reasoning_mode: AnalystReasoningModeValue;
+    image_count: number;
+    fm_file_count: number;
+    is_fm_save_import: boolean;
+    is_journey_comparison: boolean;
+  };
+  analyst_response_received: {
+    reasoning_mode: AnalystReasoningModeValue;
+    player_updates_applied: number;
+    is_match_result: boolean;
+  };
+  analyst_request_aborted: {
+    reasoning_mode: AnalystReasoningModeValue;
+    stage: AnalystAbortStageValue;
+  };
+  analyst_mode_downgraded: {
+    from_mode: DeepReasoningModeValue;
+    to_mode: FastReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    succeeded: boolean;
+  };
+  analyst_offline_fallback: {
+    reasoning_mode: AnalystReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    after_fast_retry: boolean;
+  };
+  analyst_request_failed: {
+    reasoning_mode: AnalystReasoningModeValue;
+    reason: AiFailureReason;
+    http_status: number;
+    after_fast_retry: boolean;
+  };
+  ai_match_debrief_requested: { has_tactic_summary: boolean };
+  ai_match_debrief_completed: {
+    flaw_count: number;
+    recommendation_count: number;
+    citation_count: number;
+  };
+  ai_match_debrief_incomplete: Record<string, never>;
+  ai_match_debrief_failed: { reason: AiFailureReason; http_status: number };
+  ai_journey_briefing_requested: { trigger: AiBriefingTriggerValue; force_refresh: boolean };
+  ai_journey_briefing_completed: {
+    trigger: AiBriefingTriggerValue;
+    citation_count: number;
+    action_count: number;
+  };
+  ai_journey_briefing_failed: {
+    trigger: AiBriefingTriggerValue;
+    reason: AiFailureReason;
+    http_status: number;
+  };
+  sample_club_load_started: Record<string, never>;
+  sample_club_loaded: { player_count: number };
+  sample_club_load_failed: Record<string, never>;
+  sample_club_exited: { reason: SampleClubExitReasonValue };
+  tactics_slot_updated: { has_player_change: boolean; has_role_change: boolean };
+  tactics_slots_swapped: Record<string, never>;
+  tactics_best_xi_previewed: Record<string, never>;
+  tactics_best_xi_applied: { filled_slot_count: number };
+  tactics_slots_reset: { cleared_slot_count: number };
+  recruitment_case_created: { stage: DealStageValue; interest: InterestStatusValue };
+  recruitment_case_updated: {
+    updated_stage: boolean;
+    updated_interest: boolean;
+    updated_notes: boolean;
+  };
+  recruitment_case_deleted: Record<string, never>;
+  recruitment_shortlist_created: { initial_player_count: number };
+  recruitment_shortlist_deleted: { player_count: number };
+  recruitment_target_toggled: { tracked: boolean; total_tracked_count: number };
+  recruitment_targets_bulk_toggled: {
+    tracked: boolean;
+    changed_count: number;
+    total_tracked_count: number;
+  };
+  compare_tray_player_added: { tray_count: number };
+  compare_tray_player_removed: { tray_count: number };
+  compare_tray_full_rejected: { tray_count: number };
+  compare_tray_cleared: { cleared_count: number };
+};
+
+export type AnalyticsEventName = keyof AnalyticsEventProperties;
+
+export const ANALYTICS_EVENT_CATALOG: Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>> =
+  Object.fromEntries(
+    CATALOG_SPEC.map((entry) => {
+      const [name, fields] = entry.split(':');
+      const schema: Record<string, AnalyticsPropertyRule> = {};
+      if (fields) {
+        for (const pair of fields.split(',')) {
+          const [key, code] = pair.split('=');
+          schema[key] =
+            code === 'b' || code === 'i' || code === 'v' ? code : (RULE_ENUMS[code] ?? []);
+        }
+      }
+      return [name, schema];
+    }),
+  ) as Readonly<Record<AnalyticsEventName, AnalyticsEventSchema>>;
+
+export function isAllowListedAnalyticsEvent(event: string): event is AnalyticsEventName {
+  return Object.prototype.hasOwnProperty.call(ANALYTICS_EVENT_CATALOG, event);
+}
+
+export function sanitizeAnalyticsProperties(
+  event: AnalyticsEventName,
+  properties?: Record<string, unknown>,
+): Record<string, boolean | number | string> | undefined {
+  if (!properties || typeof properties !== 'object') return undefined;
+  const schema = ANALYTICS_EVENT_CATALOG[event] as AnalyticsEventSchema;
+  const sanitized: Record<string, boolean | number | string> = {};
+  let hasAny = false;
+
+  for (const [key, rule] of Object.entries(schema)) {
+    const raw = properties[key];
+    if (raw === undefined) continue;
+    const valid =
+      rule === 'b'
+        ? typeof raw === 'boolean'
+        : rule === 'i'
+          ? typeof raw === 'number' &&
+            Number.isInteger(raw) &&
+            raw >= 0 &&
+            raw <= MAX_SAFE_ANALYTICS_INT
+          : rule === 'v'
+            ? typeof raw === 'string' && SAFE_VERSION_RE.test(raw)
+            : typeof raw === 'string' && rule.includes(raw);
+    if (valid) {
+      sanitized[key] = raw as boolean | number | string;
+      hasAny = true;
+    }
+  }
+
+  return hasAny ? sanitized : undefined;
+}
+
+/**
+ * Classifies an AI request error into a safe allow-listed reason enum and
+ * numeric HTTP status code without ever returning raw error text.
+ */
+export function classifyAiFailure(err: unknown): { reason: AiFailureReason; httpStatus: number } {
+  if (err && typeof err === 'object') {
+    const candidate = err as { status?: unknown; kind?: unknown; isHtml?: unknown };
+    const status =
+      typeof candidate.status === 'number' &&
+      Number.isInteger(candidate.status) &&
+      candidate.status >= 0 &&
+      candidate.status <= 599
+        ? candidate.status
+        : 0;
+    if (status === 404) return { reason: 'endpoint_not_found', httpStatus: 404 };
+    if (status === 429) return { reason: 'rate_limit', httpStatus: 429 };
+    if (status === 408 || status === 504) return { reason: 'timeout', httpStatus: status };
+    if (status >= 500) return { reason: 'server_error', httpStatus: status };
+    if (candidate.kind === 'network' || (status === 0 && candidate.kind !== 'non-json')) {
+      return { reason: 'network', httpStatus: 0 };
+    }
+    if (candidate.kind === 'non-json' || candidate.isHtml === true) {
+      return { reason: 'non_json', httpStatus: status };
+    }
+    if (status > 0) return { reason: 'http_error', httpStatus: status };
+  }
+  return { reason: 'unknown', httpStatus: 0 };
+}
 
 export interface TelemetryConfig {
   sentryDsn?: string;
@@ -261,7 +652,18 @@ function ensurePreferenceSubscription(): void {
 export function installUsageSignalTelemetryBridge(): () => void {
   if (!unregisterUsageSignalBridge) {
     unregisterUsageSignalBridge = registerUsageSignalTelemetrySink((event, properties) => {
-      captureEvent(event, properties);
+      if (event === 'section_viewed' && properties.section) {
+        captureEvent('section_viewed', {
+          section: properties.section,
+          app_version: properties.app_version,
+        });
+      } else if (event === 'feature_opened' && properties.feature) {
+        captureEvent('feature_opened', {
+          feature: properties.feature,
+          ...(properties.transport ? { transport: properties.transport } : {}),
+          app_version: properties.app_version,
+        });
+      }
     });
   }
   return () => {
@@ -298,18 +700,27 @@ export function captureException(error: unknown, context?: CaptureExceptionConte
 }
 
 /**
- * Capture a product-analytics event. Buffers up to USAGE_QUEUE_LIMIT events in
+ * Capture an allow-listed product-analytics event. Strips unknown keys and
+ * non-allow-listed values at runtime, buffers up to USAGE_QUEUE_LIMIT events in
  * memory while PostHog initialization is deferred, and drops or clears events
  * immediately when usage signals are disabled or PostHog is unconfigured.
  */
-export function captureEvent(event: string, properties?: Record<string, unknown>): void {
+export function captureEvent<E extends AnalyticsEventName>(
+  event: E,
+  properties?: AnalyticsEventProperties[E],
+): void {
   if (!isUsageSignalsEnabled()) return;
+  if (!isAllowListedAnalyticsEvent(event)) return;
+  const sanitizedProperties = sanitizeAnalyticsProperties(
+    event,
+    properties as Record<string, unknown> | undefined,
+  );
   if (!posthogInitialized) {
     if (posthogUnavailable) return;
     ensurePreferenceSubscription();
     queuedEvents.push({
       event,
-      properties: properties ? { ...properties } : undefined,
+      properties: sanitizedProperties,
     });
     if (queuedEvents.length > USAGE_QUEUE_LIMIT) {
       queuedEvents.splice(0, queuedEvents.length - USAGE_QUEUE_LIMIT);
@@ -318,7 +729,7 @@ export function captureEvent(event: string, properties?: Record<string, unknown>
   }
   if (!posthogClient?.capture) return;
   try {
-    posthogClient.capture(event, properties);
+    posthogClient.capture(event, sanitizedProperties);
   } catch {
     // Analytics must never interrupt the user's action.
   }

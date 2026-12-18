@@ -9,10 +9,13 @@ import {
   createComponentTestHarness,
   fireEvent,
   render,
+  screen,
   waitFor,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentHydratedSave } from '../test/componentFixtures';
+import { initTelemetry, resetTelemetryStateForTests } from '../utils/telemetry';
+import { resetUsageSignalStateForTests } from '../utils/usageSignals';
 import { MatchLogArchive } from './MatchLogArchive';
 
 describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
@@ -96,5 +99,109 @@ describe('MatchLogArchive R329 tablist-to-tabpanel contract', () => {
     assert.equal(harness.document.getElementById('matches-views-panel-trends'), null);
     assert.equal(harness.document.querySelector('[aria-labelledby^="matches-views-"]'), null);
     await harness.flushMicrotasks(10);
+  });
+
+  test('R440: emits AI Match Debrief requested, completed, incomplete, and failed telemetry with zero PII', async () => {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    await initTelemetry(
+      { posthogKey: 'phc_r440_debrief' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            events.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    try {
+      const hydrated = makeComponentHydratedSave();
+      const singleMatch = hydrated.updatedMatches.slice(0, 1);
+
+      // 1. Incomplete response (missing headlineVerdict / primaryTacticalFlaws)
+      harness.fetchStub.respondJson('/api/fm27/match-debrief', {
+        xgAndExecutionAudit: 'Partial payload only',
+      });
+
+      render(
+        <MatchLogArchive
+          matches={singleMatch}
+          clubName="KVV Zelzate"
+          saveDate={hydrated.saveDateLabel}
+          activeTacticSummary="4-3-3 DM Wide high press"
+          importCoverage="full_save"
+        />,
+      );
+
+      fireEvent.click(screen.getAllByRole('button', { name: /Debrief/i })[0]);
+      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'ai_match_debrief_incomplete'));
+      });
+      assert.deepEqual(events, [
+        { event: 'ai_match_debrief_requested', properties: { has_tactic_summary: true } },
+        { event: 'ai_match_debrief_incomplete', properties: undefined },
+      ]);
+
+      // 2. HTTP 404 failure
+      events.length = 0;
+      harness.fetchStub.reset();
+      harness.fetchStub.respondJson(
+        '/api/fm27/match-debrief',
+        { error: 'Not found for KVV Zelzate' },
+        { status: 404 },
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'ai_match_debrief_failed'));
+      });
+      assert.deepEqual(events, [
+        { event: 'ai_match_debrief_requested', properties: { has_tactic_summary: true } },
+        {
+          event: 'ai_match_debrief_failed',
+          properties: { reason: 'endpoint_not_found', http_status: 404 },
+        },
+      ]);
+
+      // 3. Successful completed response
+      events.length = 0;
+      harness.fetchStub.reset();
+      harness.fetchStub.respondJson('/api/fm27/match-debrief', {
+        headlineVerdict: 'Controlled win with high press',
+        xgAndExecutionAudit: 'Outperformed xG cleanly.',
+        primaryTacticalFlaws: ['Transition gap behind LB', 'Late fatigue in midfield'],
+        subOptimalRoleCombinations: [],
+        inGameAdjustmentRecommendations: ['Drop line of engagement after 70m'],
+        sourceCitations: [
+          {
+            title: 'FM27 Pressing Guide',
+            sourceType: 'knowledge_base',
+            reference: 'Playbook v2.0',
+          },
+        ],
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Deep AI Debrief/i }));
+
+      await waitFor(() => {
+        assert.ok(events.some((e) => e.event === 'ai_match_debrief_completed'));
+      });
+      const completed = (
+        events as Array<{ event: string; properties?: Record<string, unknown> }>
+      ).find((e) => e.event === 'ai_match_debrief_completed');
+      assert.equal(completed?.properties?.flaw_count, 2);
+      assert.equal(completed?.properties?.recommendation_count, 1);
+      assert.ok(typeof completed?.properties?.citation_count === 'number');
+
+      const serialized = JSON.stringify(events);
+      assert.doesNotMatch(serialized, /Zelzate|RWDM|Partial payload/i);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });

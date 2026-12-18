@@ -2,15 +2,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  ANALYTICS_EVENT_CATALOG,
   captureEvent,
   captureException,
+  classifyAiFailure,
   DEFAULT_POSTHOG_HOST,
   initClientTelemetry,
   initTelemetry,
   installUsageSignalTelemetryBridge,
+  isAllowListedAnalyticsEvent,
   normalizeEnvValue,
   resetTelemetryStateForTests,
+  sanitizeAnalyticsProperties,
   SENTRY_QUEUE_LIMIT,
+  type AnalyticsEventName,
   type PostHogInitOptions,
   type SentryCaptureContext,
   type SentryInitOptions,
@@ -590,7 +595,7 @@ describe('telemetry', () => {
     const totalEvents = USAGE_QUEUE_LIMIT + 5;
 
     for (let i = 1; i <= totalEvents; i += 1) {
-      captureEvent(`early_event_${i}`, { index: i });
+      captureEvent('fm_save_imported', { transport: 'phone', warning_count: i });
     }
 
     const result = await initTelemetry(
@@ -607,23 +612,26 @@ describe('telemetry', () => {
 
     assert.deepEqual(result, { sentry: false, posthog: true });
     assert.equal(captured.length, USAGE_QUEUE_LIMIT);
-    assert.deepEqual(captured[0], { event: 'early_event_6', properties: { index: 6 } });
+    assert.deepEqual(captured[0], {
+      event: 'fm_save_imported',
+      properties: { transport: 'phone', warning_count: 6 },
+    });
     assert.deepEqual(captured[USAGE_QUEUE_LIMIT - 1], {
-      event: `early_event_${totalEvents}`,
-      properties: { index: totalEvents },
+      event: 'fm_save_imported',
+      properties: { transport: 'phone', warning_count: totalEvents },
     });
   });
 
   test('pre-init opt-out clears buffered PostHog events immediately and does not queue while opted out', async () => {
     const captured: string[] = [];
 
-    captureEvent('early_before_opt_out', { step: 1 });
+    captureEvent('sample_club_load_started');
     setUsageSignalsEnabled(false);
-    captureEvent('while_opted_out', { step: 2 });
+    captureEvent('all_data_cleared');
 
     // Re-enabling later must not resurrect events queued before opting out
     setUsageSignalsEnabled(true);
-    captureEvent('after_re_opt_in', { step: 3 });
+    captureEvent('campaign_backup_exported');
 
     const result = await initTelemetry(
       { posthogKey: 'phc_optout_clear_key' },
@@ -638,18 +646,18 @@ describe('telemetry', () => {
     );
 
     assert.deepEqual(result, { sentry: false, posthog: true });
-    assert.deepEqual(captured, ['after_re_opt_in']);
+    assert.deepEqual(captured, ['campaign_backup_exported']);
   });
 
   test('unconfigured PostHog clears buffered events and stops queuing further pre-init events', async () => {
     const captured: string[] = [];
 
-    captureEvent('before_unconfigured_client_init');
+    captureEvent('sample_club_load_started');
     const clientResult = await initClientTelemetry();
     assert.deepEqual(clientResult, { sentry: false, posthog: false });
 
     // Further events after PostHog was marked unavailable must not be buffered
-    captureEvent('after_unconfigured_client_init');
+    captureEvent('campaign_backup_exported');
 
     const initResult = await initTelemetry(
       { posthogKey: 'phc_later_key' },
@@ -669,13 +677,13 @@ describe('telemetry', () => {
     // Also verify initTelemetry without a posthogKey clears and disables pre-init buffering
     resetTelemetryStateForTests();
     const capturedAfterSentryOnly: string[] = [];
-    captureEvent('before_sentry_only_init');
+    captureEvent('sample_club_load_started');
     const sentryOnly = await initTelemetry(
       { sentryDsn: 'https://public@o123.ingest.sentry.io/456' },
       { loadSentry: async () => ({ init: () => {} }) },
     );
     assert.deepEqual(sentryOnly, { sentry: true, posthog: false });
-    captureEvent('after_sentry_only_init');
+    captureEvent('campaign_backup_exported');
 
     const laterPostHog = await initTelemetry(
       { posthogKey: 'phc_after_sentry_only' },
@@ -695,10 +703,10 @@ describe('telemetry', () => {
   test('pre-init flush isolates throwing events and stops immediately if usage signals turn off mid-flush', async () => {
     const captured: string[] = [];
 
-    captureEvent('first_event');
-    captureEvent('throwing_event');
-    captureEvent('third_event');
-    captureEvent('fourth_event');
+    captureEvent('sample_club_load_started');
+    captureEvent('campaign_backup_restore_failed');
+    captureEvent('all_data_cleared');
+    captureEvent('campaign_backup_exported');
 
     const result = await initTelemetry(
       { posthogKey: 'phc_resilient_flush' },
@@ -706,11 +714,11 @@ describe('telemetry', () => {
         loadPostHog: async () => ({
           init: () => {},
           capture: (event) => {
-            if (event === 'throwing_event') {
+            if (event === 'campaign_backup_restore_failed') {
               throw new Error('flush error');
             }
             captured.push(event);
-            if (event === 'third_event') {
+            if (event === 'all_data_cleared') {
               setUsageSignalsEnabled(false);
             }
           },
@@ -719,7 +727,7 @@ describe('telemetry', () => {
     );
 
     assert.deepEqual(result, { sentry: false, posthog: true });
-    assert.deepEqual(captured, ['first_event', 'third_event']);
+    assert.deepEqual(captured, ['sample_club_load_started', 'all_data_cleared']);
   });
 
   test('Sentry beforeSend and beforeSendTransaction drop events on runtime opt-out and resume on opt-in', async () => {
@@ -1401,5 +1409,328 @@ describe('telemetry', () => {
     );
     assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
     assert.deepEqual(captured, []);
+  });
+
+  test('R440: allow-listed analytics catalog accepts every new workflow event and strips disallowed keys and invalid values', async () => {
+    const captured: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    await initTelemetry(
+      { posthogKey: 'phc_r440_catalog_key' },
+      {
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            captured.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const newEvents: Array<[AnalyticsEventName, Record<string, unknown> | undefined]> = [
+      ['analyst_request_aborted', { reasoning_mode: 'deep_high', stage: 'retry' }],
+      [
+        'analyst_mode_downgraded',
+        {
+          from_mode: 'deep_high',
+          to_mode: 'fast_lite',
+          reason: 'timeout',
+          http_status: 504,
+          succeeded: true,
+        },
+      ],
+      [
+        'analyst_offline_fallback',
+        {
+          reasoning_mode: 'fast_lite',
+          reason: 'rate_limit',
+          http_status: 429,
+          after_fast_retry: false,
+        },
+      ],
+      [
+        'analyst_request_failed',
+        {
+          reasoning_mode: 'max_xhigh',
+          reason: 'http_error',
+          http_status: 400,
+          after_fast_retry: true,
+        },
+      ],
+      ['ai_match_debrief_requested', { has_tactic_summary: true }],
+      ['ai_match_debrief_completed', { flaw_count: 2, recommendation_count: 3, citation_count: 4 }],
+      ['ai_match_debrief_incomplete', undefined],
+      ['ai_match_debrief_failed', { reason: 'endpoint_not_found', http_status: 404 }],
+      ['ai_journey_briefing_requested', { trigger: 'auto', force_refresh: false }],
+      ['ai_journey_briefing_completed', { trigger: 'manual', citation_count: 5, action_count: 2 }],
+      [
+        'ai_journey_briefing_failed',
+        { trigger: 'manual', reason: 'server_error', http_status: 500 },
+      ],
+      ['sample_club_load_started', undefined],
+      ['sample_club_loaded', { player_count: 28 }],
+      ['sample_club_load_failed', undefined],
+      ['sample_club_exited', { reason: 'manual' }],
+      ['sample_club_exited', { reason: 'real_import' }],
+      ['tactics_slot_updated', { has_player_change: true, has_role_change: false }],
+      ['tactics_slots_swapped', undefined],
+      ['tactics_best_xi_previewed', undefined],
+      ['tactics_best_xi_applied', { filled_slot_count: 11 }],
+      ['tactics_slots_reset', { cleared_slot_count: 4 }],
+      ['recruitment_case_created', { stage: 'Scouted', interest: 'Very Interested' }],
+      [
+        'recruitment_case_updated',
+        { updated_stage: true, updated_interest: false, updated_notes: true },
+      ],
+      ['recruitment_case_deleted', undefined],
+      ['recruitment_shortlist_created', { initial_player_count: 3 }],
+      ['recruitment_shortlist_deleted', { player_count: 3 }],
+      ['recruitment_target_toggled', { tracked: true, total_tracked_count: 7 }],
+      [
+        'recruitment_targets_bulk_toggled',
+        { tracked: false, changed_count: 2, total_tracked_count: 5 },
+      ],
+      ['compare_tray_player_added', { tray_count: 1 }],
+      ['compare_tray_player_removed', { tray_count: 0 }],
+      ['compare_tray_full_rejected', { tray_count: 4 }],
+      ['compare_tray_cleared', { cleared_count: 3 }],
+      ['report_exported', { report_kind: 'save_chronicle', format: 'html' }],
+      ['report_exported', { report_kind: 'save_chronicle', format: 'markdown' }],
+    ];
+
+    for (const [event, properties] of newEvents) {
+      assert.equal(isAllowListedAnalyticsEvent(event), true, `${event} must be allow-listed`);
+      captureEvent(event, properties as never);
+    }
+
+    assert.equal(captured.length, newEvents.length);
+    for (let i = 0; i < newEvents.length; i += 1) {
+      assert.equal(captured[i].event, newEvents[i][0]);
+      assert.deepEqual(captured[i].properties, newEvents[i][1]);
+    }
+
+    // Disallowed event name is dropped entirely
+    assert.equal(isAllowListedAnalyticsEvent('unlisted_custom_event'), false);
+    captureEvent(
+      'unlisted_custom_event' as AnalyticsEventName,
+      { clubName: 'KVV Zelzate' } as never,
+    );
+    assert.equal(captured.length, newEvents.length);
+
+    // Unknown/PII keys and invalid types/values are stripped at runtime
+    captured.length = 0;
+    captureEvent('sample_club_loaded', {
+      player_count: 26,
+      clubName: 'KVV Zelzate',
+      playerName: 'Brian Brobbey',
+      managerName: 'Bobby Dean',
+      fileName: 'career_2027.fm',
+      promptText: 'Should I sell my striker?',
+      errorMessage: 'Raw stack trace with secret',
+      userId: 'user-1234',
+    } as never);
+    assert.deepEqual(captured, [{ event: 'sample_club_loaded', properties: { player_count: 26 } }]);
+
+    // Invalid value types/ranges/enums are dropped by sanitizeAnalyticsProperties
+    assert.equal(
+      sanitizeAnalyticsProperties('sample_club_loaded', { player_count: -1 }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('sample_club_loaded', { player_count: 3.5 }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('sample_club_loaded', { player_count: Number.NaN }),
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('sample_club_exited', { reason: 'KVV Zelzate' }),
+      undefined,
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('tactics_slot_updated', {
+        has_player_change: 'yes',
+        has_role_change: true,
+      }),
+      { has_role_change: true },
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('section_viewed', {
+        section: 'hub',
+        app_version: '1.0.0; DROP TABLE users',
+      })?.app_version,
+      undefined,
+    );
+    assert.equal(
+      sanitizeAnalyticsProperties('section_viewed', {
+        section: 'hub',
+        app_version: '2026.12.1',
+      })?.app_version,
+      '2026.12.1',
+    );
+    assert.ok(Object.keys(ANALYTICS_EVENT_CATALOG).length >= 48);
+  });
+
+  test('R440: classifyAiFailure maps errors to safe reason enums and numeric HTTP statuses without raw text', () => {
+    assert.deepEqual(classifyAiFailure({ status: 404, message: 'Secret route /kvv-zelzate' }), {
+      reason: 'endpoint_not_found',
+      httpStatus: 404,
+    });
+    assert.deepEqual(classifyAiFailure({ status: 429 }), { reason: 'rate_limit', httpStatus: 429 });
+    assert.deepEqual(classifyAiFailure({ status: 408 }), { reason: 'timeout', httpStatus: 408 });
+    assert.deepEqual(classifyAiFailure({ status: 504 }), { reason: 'timeout', httpStatus: 504 });
+    assert.deepEqual(classifyAiFailure({ status: 503 }), {
+      reason: 'server_error',
+      httpStatus: 503,
+    });
+    assert.deepEqual(classifyAiFailure({ status: 0, kind: 'network' }), {
+      reason: 'network',
+      httpStatus: 0,
+    });
+    assert.deepEqual(classifyAiFailure({ status: 200, kind: 'non-json', isHtml: true }), {
+      reason: 'non_json',
+      httpStatus: 200,
+    });
+    assert.deepEqual(classifyAiFailure({ status: 400 }), { reason: 'http_error', httpStatus: 400 });
+    assert.deepEqual(classifyAiFailure('plain string error'), { reason: 'unknown', httpStatus: 0 });
+  });
+
+  test('R440: GPC, DNT, and opt-out suppress every new workflow event and leave pre-init queue empty', async () => {
+    const emitAllNewWorkflowEvents = () => {
+      captureEvent('sample_club_load_started');
+      captureEvent('sample_club_loaded', { player_count: 25 });
+      captureEvent('sample_club_load_failed');
+      captureEvent('sample_club_exited', { reason: 'real_import' });
+      captureEvent('analyst_request_aborted', { reasoning_mode: 'deep_high', stage: 'initial' });
+      captureEvent('analyst_mode_downgraded', {
+        from_mode: 'deep_high',
+        to_mode: 'fast_lite',
+        reason: 'server_error',
+        http_status: 500,
+        succeeded: true,
+      });
+      captureEvent('analyst_offline_fallback', {
+        reasoning_mode: 'fast_lite',
+        reason: 'endpoint_not_found',
+        http_status: 404,
+        after_fast_retry: false,
+      });
+      captureEvent('analyst_request_failed', {
+        reasoning_mode: 'fast_lite',
+        reason: 'http_error',
+        http_status: 400,
+        after_fast_retry: false,
+      });
+      captureEvent('ai_match_debrief_requested', { has_tactic_summary: true });
+      captureEvent('ai_match_debrief_completed', {
+        flaw_count: 1,
+        recommendation_count: 2,
+        citation_count: 3,
+      });
+      captureEvent('ai_match_debrief_incomplete');
+      captureEvent('ai_match_debrief_failed', { reason: 'server_error', http_status: 500 });
+      captureEvent('ai_journey_briefing_requested', { trigger: 'manual', force_refresh: true });
+      captureEvent('ai_journey_briefing_completed', {
+        trigger: 'manual',
+        citation_count: 2,
+        action_count: 2,
+      });
+      captureEvent('ai_journey_briefing_failed', {
+        trigger: 'auto',
+        reason: 'timeout',
+        http_status: 504,
+      });
+      captureEvent('tactics_slot_updated', { has_player_change: true, has_role_change: true });
+      captureEvent('tactics_slots_swapped');
+      captureEvent('tactics_best_xi_previewed');
+      captureEvent('tactics_best_xi_applied', { filled_slot_count: 11 });
+      captureEvent('tactics_slots_reset', { cleared_slot_count: 2 });
+      captureEvent('recruitment_case_created', { stage: 'Scouted', interest: 'Interested' });
+      captureEvent('recruitment_case_updated', {
+        updated_stage: true,
+        updated_interest: false,
+        updated_notes: false,
+      });
+      captureEvent('recruitment_case_deleted');
+      captureEvent('recruitment_shortlist_created', { initial_player_count: 2 });
+      captureEvent('recruitment_shortlist_deleted', { player_count: 2 });
+      captureEvent('recruitment_target_toggled', { tracked: true, total_tracked_count: 4 });
+      captureEvent('recruitment_targets_bulk_toggled', {
+        tracked: true,
+        changed_count: 2,
+        total_tracked_count: 6,
+      });
+      captureEvent('compare_tray_player_added', { tray_count: 1 });
+      captureEvent('compare_tray_player_removed', { tray_count: 0 });
+      captureEvent('compare_tray_full_rejected', { tray_count: 4 });
+      captureEvent('compare_tray_cleared', { cleared_count: 2 });
+      captureEvent('report_exported', { report_kind: 'save_chronicle', format: 'html' });
+    };
+
+    const scenarios: Array<{ name: string; enableGate: () => void; disableGate: () => void }> = [
+      {
+        name: 'opt-out',
+        enableGate: () => setUsageSignalsEnabled(false, storage),
+        disableGate: () => setUsageSignalsEnabled(true, storage),
+      },
+      {
+        name: 'DNT',
+        enableGate: () => setNavigator({ doNotTrack: '1' }),
+        disableGate: () => setNavigator({}),
+      },
+      {
+        name: 'GPC',
+        enableGate: () => setNavigator({ globalPrivacyControl: true }),
+        disableGate: () => setNavigator({}),
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+      storage = new FakeStorage();
+      installStorage(storage);
+      setNavigator({});
+
+      scenario.enableGate();
+      emitAllNewWorkflowEvents();
+
+      // Re-enable privacy gate before initTelemetry to verify the pre-init queue stayed empty
+      scenario.disableGate();
+      const flushed: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+      await initTelemetry(
+        { posthogKey: `phc_r440_${scenario.name}` },
+        {
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              flushed.push({ event, properties });
+            },
+          }),
+        },
+      );
+      assert.deepEqual(
+        flushed,
+        [],
+        `${scenario.name} must drop every new workflow event and keep pre-init queue empty`,
+      );
+    }
+  });
+
+  test('R440: CommandHubApp wires Sample Club lifecycle transitions cleanly', () => {
+    const appSource = readFileSync(new URL('../CommandHubApp.tsx', import.meta.url), 'utf8');
+    assert.match(appSource, /captureEvent\('sample_club_load_started'\)/);
+    assert.match(
+      appSource,
+      /captureEvent\('sample_club_loaded',\s*\{\s*player_count:\s*fixture\.players\.length\s*\}\)/,
+    );
+    assert.match(appSource, /captureEvent\('sample_club_load_failed'\)/);
+    assert.match(
+      appSource,
+      /handleExitDemoForRealImport[\s\S]*?captureEvent\('sample_club_exited',\s*\{\s*reason:\s*'real_import'\s*\}\)/,
+    );
+    assert.match(
+      appSource,
+      /handleExitDemoMode[\s\S]*?captureEvent\('sample_club_exited',\s*\{\s*reason:\s*'manual'\s*\}\)/,
+    );
   });
 });
