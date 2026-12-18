@@ -4,6 +4,8 @@
  * player-card, recruitment and club-DNA engines into first load.
  */
 
+import { formatDisplayDate } from './dateFormat';
+
 /**
  * The ONE missing-value placeholder for every squad/staff surface (UI and Analyst), so an empty
  * value never renders as `undefined`, `N/A`, `-` or an em dash in one place and `--` in another.
@@ -45,9 +47,9 @@ export function formatNation(nation?: string | null): string {
   return isPlaceholderValue(nation) ? MISSING_VALUE : String(nation).trim();
 }
 
-/** Raw contract expiry string, or MISSING_VALUE — never `undefined`/`N/A` leaking through. */
+/** Normalized ISO contract expiry string (YYYY-MM-DD), non-date label, or MISSING_VALUE. */
 export function formatContractExpiry(expires?: string | null): string {
-  return isPlaceholderValue(expires) ? MISSING_VALUE : String(expires).trim();
+  return isPlaceholderValue(expires) ? MISSING_VALUE : formatDisplayDate(expires);
 }
 
 /** Context-budget-friendly contract expiry (MM/YY), or MISSING_VALUE. */

@@ -1,5 +1,5 @@
 import type { PlayerRecord } from '../../types/fm27';
-import { parseFmDate } from '../../utils/fmDate';
+import { doesDateRangeSpanYears, formatShortChartDate } from '../../utils/dateFormat';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
@@ -193,50 +193,7 @@ export function computeDynamicScatterScale(
   };
 }
 
-const SHORT_MONTH_STR = 'JanFebMarAprMayJunJulAugSepOctNovDec';
-
-interface ParsedChartCalendarDate {
-  year: number;
-  monthIndex: number;
-  day: number;
-}
-
-function parseChartCalendarDate(rawDate: string): ParsedChartCalendarDate | null {
-  const parsed = parseFmDate(rawDate, { allowBareYear: false });
-  if (!parsed) return null;
-  return {
-    year: parsed.getUTCFullYear(),
-    monthIndex: parsed.getUTCMonth(),
-    day: parsed.getUTCDate(),
-  };
-}
-
-/**
- * Returns true when a sequence of chart dates spans more than one calendar year.
- */
-export function doesDateRangeSpanYears(dates: readonly string[]): boolean {
-  let firstYear: number | null = null;
-  for (const raw of dates) {
-    const parsed = parseChartCalendarDate(raw);
-    if (!parsed) continue;
-    if (firstYear === null) firstYear = parsed.year;
-    else if (parsed.year !== firstYear) return true;
-  }
-  return false;
-}
-
-/**
- * Formats ISO `YYYY-MM-DD` (or `DD/MM/YYYY`) strings into compact `DD MMM` chart ticks
- * such as `19 Oct` or `01 Nov`, appending `'YY` (e.g. `19 Oct '26`) when `includeYear` is true.
- */
-export function formatShortChartDate(rawDate: string, includeYear = false): string {
-  const trimmed = (rawDate || '').trim();
-  const parsed = parseChartCalendarDate(trimmed);
-  if (!parsed) return trimmed;
-  const dd = String(parsed.day).padStart(2, '0');
-  const mmm = SHORT_MONTH_STR.slice(parsed.monthIndex * 3, parsed.monthIndex * 3 + 3);
-  return includeYear ? `${dd} ${mmm} '${String(parsed.year).slice(-2)}` : `${dd} ${mmm}`;
-}
+export { doesDateRangeSpanYears, formatShortChartDate };
 
 export interface RadialSpokeLabelOptions {
   cx: number;

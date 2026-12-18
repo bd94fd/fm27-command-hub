@@ -1627,8 +1627,9 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     );
 
     // Demo Mode uses empty demoStorage, so real progression snapshots must not render
-    assert.equal(view.queryByText('01/09/2026'), null);
-    assert.equal(view.queryByText('01/12/2026'), null);
+    assert.equal(view.queryByText('01 Sep'), null);
+    assert.equal(view.queryByText('01 Dec'), null);
+    assert.equal(view.queryByText('2026-12-01'), null);
 
     // Exiting Demo Mode reads realStorage and displays the progression sparkline dates
     view.rerender(
@@ -1653,7 +1654,8 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       </WorkspaceSessionProvider>,
     );
 
-    assert.ok(view.getAllByText(/01\/09\/2026/).length > 0);
-    assert.ok(view.getAllByText(/01\/12\/2026/).length > 0);
+    assert.ok(view.getAllByText(/01 Sep/).length > 0);
+    assert.ok(view.getAllByText(/01 Dec/).length > 0);
+    assert.ok(view.getAllByText(/2026-12-01/).length > 0);
   });
 });

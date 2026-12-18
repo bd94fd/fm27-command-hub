@@ -10,6 +10,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import type { ShortlistRecord } from '../../types/fm27';
+import { useCurrency } from '../../context/CurrencyContext';
 
 export const IN_GAME_SHORTLIST_ID = '__in_game__';
 export const EXPIRING_MARKET_LIST_ID = '__expiring_market__';
@@ -39,6 +40,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
   onCreateShortlist,
   onDeleteShortlist,
 }) => {
+  const { currencySymbol } = useCurrency();
   const [isCreating, setIsCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftNote, setDraftNote] = useState('');
@@ -181,7 +183,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             type="text"
             value={draftNote}
             onChange={(e) => setDraftNote(e.target.value)}
-            placeholder="Optional note (e.g. Left-footed wingbacks <= €5M)"
+            placeholder={`Optional note (e.g. Left-footed wingbacks <= ${currencySymbol}5M)`}
             aria-label="Custom shortlist note"
             className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />

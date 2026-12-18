@@ -52,6 +52,8 @@ import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
 import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
+import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
+import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
 
 interface SaveSnapshotDiffPanelProps {
   /** Bumped whenever a new .fm save sync completes so the panel refreshes automatically */
@@ -70,6 +72,8 @@ interface SaveSnapshotDiffPanelProps {
   onTrySampleClub?: () => void;
   /** Disables the sample club button while loading */
   isLoadingSampleClub?: boolean;
+  /** Optional preloaded snapshots used for deterministic SSR/unit rendering */
+  initialSnapshots?: SaveHistoryPoint[];
 }
 
 type DiffTab = 'summary' | 'risers' | 'fallers' | 'stats' | 'contracts' | 'arrivals' | 'departed';
@@ -84,12 +88,19 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   onRequestImport,
   onTrySampleClub,
   isLoadingSampleClub = false,
+  initialSnapshots,
 }) => {
   const { currencySymbol } = useCurrency();
-  const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fromKey, setFromKey] = useState<string>('');
-  const [toKey, setToKey] = useState<string>('');
+  const initialPair =
+    initialSnapshots && initialSnapshots.length >= 2 ? selectJourneyPair(initialSnapshots) : null;
+  const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>(() => initialSnapshots ?? []);
+  const [loading, setLoading] = useState(() => !initialSnapshots);
+  const [fromKey, setFromKey] = useState<string>(
+    () => initialPair?.previous.cacheKey ?? initialSnapshots?.[0]?.cacheKey ?? '',
+  );
+  const [toKey, setToKey] = useState<string>(
+    () => initialPair?.latest.cacheKey ?? initialSnapshots?.[0]?.cacheKey ?? '',
+  );
   const [activeTab, setActiveTab] = useState<DiffTab>('summary');
   const [timelineMetric, setTimelineMetric] = useState<TimelineMetric>('avgAbility');
 
@@ -435,25 +446,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     const minV = Math.min(...vals);
     const maxV = Math.max(...vals);
     const span = Math.max(0.1, maxV - minV);
-    const w = 480;
-    const h = 110;
+    const includeYear = doesDateRangeSpanYears(pts.map((p) => p.inGameDate));
     const padX = 28;
     const padY = 18;
-    const plotW = w - padX * 2;
-    const plotH = h - padY * 2;
-
-    const coords = pts.map((pt, idx) => {
-      const v = vals[idx];
-      const norm = (v - minV) / span;
-      // Invert Y for leaguePosition (#1 is highest!)
-      const yFrac = timelineMetric === 'leaguePosition' ? 1 - norm : norm;
-      return {
-        x: padX + (idx / Math.max(1, pts.length - 1)) * plotW,
-        y: padY + plotH - yFrac * plotH,
-        pt,
-        v,
-      };
-    });
 
     const formatVal = (v: number) => {
       if (timelineMetric === 'avgAbility') return formatStarRating(v);
@@ -542,59 +537,93 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             ))}
           </div>
         </div>
-        <svg
-          viewBox={`0 0 ${w} ${h}`}
-          className="w-full h-auto"
-          role="img"
-          aria-label="Career journey trajectory chart"
-        >
-          {[0, 0.5, 1].map((frac) => {
-            const gy = padY + plotH * frac;
+        <ResponsiveChartFrame fallbackWidth={480} minWidth={240} height={110}>
+          {({ width, height }) => {
+            const plotW = width - padX * 2;
+            const plotH = height - padY * 2;
+            const coords = pts.map((pt, idx) => {
+              const v = vals[idx];
+              const norm = (v - minV) / span;
+              // Invert Y for leaguePosition (#1 is highest!)
+              const yFrac = timelineMetric === 'leaguePosition' ? 1 - norm : norm;
+              return {
+                x: padX + (idx / Math.max(1, pts.length - 1)) * plotW,
+                y: padY + plotH - yFrac * plotH,
+                pt,
+                v,
+              };
+            });
+
             return (
-              <line
-                key={frac}
-                x1={padX}
-                y1={gy}
-                x2={w - padX}
-                y2={gy}
-                stroke="rgba(51, 65, 85, 0.45)"
-                strokeDasharray="3 3"
-                strokeWidth={0.75}
-              />
-            );
-          })}
-          <polyline
-            fill="none"
-            stroke="#10b981"
-            strokeWidth={2.4}
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            points={coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')}
-          />
-          {coords.map((c, idx) => (
-            <g key={`${c.pt.cacheKey}-${idx}`}>
-              <circle cx={c.x} cy={c.y} r={4.5} fill="#10b981" stroke="#0f172a" strokeWidth={1.4} />
-              {(idx === 0 || idx === coords.length - 1 || coords.length <= 5) && (
-                <text
-                  x={c.x}
-                  y={Math.max(11, c.y - 8)}
-                  textAnchor={idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'}
-                  className="fill-emerald-300 type-meta font-mono tabular-nums font-semibold"
-                >
-                  {formatVal(c.v)}
-                </text>
-              )}
-              <text
-                x={c.x}
-                y={h - 3}
-                textAnchor={idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'}
-                className="fill-slate-400 type-meta font-mono"
+              <svg
+                width={width}
+                height={height}
+                viewBox={`0 0 ${width} ${height}`}
+                className="block w-full select-none"
+                role="img"
+                aria-label="Career journey trajectory chart"
               >
-                {c.pt.inGameDate.slice(0, 5)}
-              </text>
-            </g>
-          ))}
-        </svg>
+                {[0, 0.5, 1].map((frac) => {
+                  const gy = padY + plotH * frac;
+                  return (
+                    <line
+                      key={frac}
+                      x1={padX}
+                      y1={gy}
+                      x2={width - padX}
+                      y2={gy}
+                      stroke="rgba(51, 65, 85, 0.45)"
+                      strokeDasharray="3 3"
+                      strokeWidth={0.75}
+                    />
+                  );
+                })}
+                <polyline
+                  fill="none"
+                  stroke="#10b981"
+                  strokeWidth={2.4}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')}
+                />
+                {coords.map((c, idx) => (
+                  <g key={`${c.pt.cacheKey}-${idx}`}>
+                    <circle
+                      cx={c.x}
+                      cy={c.y}
+                      r={4.5}
+                      fill="#10b981"
+                      stroke="#0f172a"
+                      strokeWidth={1.4}
+                    />
+                    {(idx === 0 || idx === coords.length - 1 || coords.length <= 5) && (
+                      <text
+                        x={c.x}
+                        y={Math.max(11, c.y - 8)}
+                        textAnchor={
+                          idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
+                        }
+                        className="fill-emerald-300 type-meta font-mono tabular-nums font-semibold"
+                      >
+                        {formatVal(c.v)}
+                      </text>
+                    )}
+                    <text
+                      x={c.x}
+                      y={height - 3}
+                      textAnchor={
+                        idx === 0 ? 'start' : idx === coords.length - 1 ? 'end' : 'middle'
+                      }
+                      className="fill-slate-400 type-meta font-mono"
+                    >
+                      {formatShortChartDate(c.pt.inGameDate, includeYear)}
+                    </text>
+                  </g>
+                ))}
+              </svg>
+            );
+          }}
+        </ResponsiveChartFrame>
         {pts.length === 2 && (
           <div className="type-meta text-slate-400">
             2 save checkpoints tracked so far — import future dates to build a multi-month trend

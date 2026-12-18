@@ -8,7 +8,13 @@ import {
 } from '../../utils/mobileChartHelpers';
 import { useCompactChartViewport } from '../ChartRankedListToggle';
 import { ChartPointInspector } from './ChartPointInspector';
-import { buildRadialWedgePath, computeRadialSpokeLabelLayout } from './chartScaleHelpers';
+import {
+  buildRadialWedgePath,
+  computeRadialSpokeLabelLayout,
+  doesDateRangeSpanYears,
+  formatShortChartDate,
+} from './chartScaleHelpers';
+import { formatDisplayDate } from '../../utils/formatting';
 import { RadialConcentricRings, ResponsiveChartFrame } from './ResponsiveChartFrame';
 
 interface RadarAxis {
@@ -686,7 +692,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
 
   if (points.length < 2) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-400">
+      <div className="surface-recessed border rounded-xl p-3 text-xs text-slate-400">
         Save at least 2 `.fm` snapshots over time to unlock {playerName}&apos;s progression timeline
         (star rating &amp; attribute delta).
       </div>
@@ -694,22 +700,16 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
   }
 
   const box = getResponsiveChartBox('sparkline', isMobile);
-  const { width, height, padL: padX, padT: padY, plotW, plotH } = box;
+  const { padL: padX, padR, padT: padY, padB } = box;
 
   const deltas = points.map((p) => p.netDeltaFromStart);
   const minD = Math.min(0, ...deltas);
   const maxD = Math.max(2, ...deltas);
   const spanD = Math.max(1, maxD - minD);
 
-  const coords = points.map((pt, i) => {
-    const x = padX + (i / Math.max(1, points.length - 1)) * plotW;
-    const y = padY + plotH - ((pt.netDeltaFromStart - minD) / spanD) * plotH;
-    return { x, y, pt, i };
-  });
-
-  const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
   const latest = points[points.length - 1];
   const first = points[0];
+  const includeYear = doesDateRangeSpanYears(points.map((p) => p.saveDate));
   const activeIdx = resolveTouchTooltipSelection(
     pinnedIdx !== null && pinnedIdx < points.length ? pinnedIdx : null,
     hoveredIdx !== null && hoveredIdx < points.length ? hoveredIdx : null,
@@ -719,7 +719,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
   const deltaSign = activePoint.netDeltaFromStart > 0 ? '+' : '';
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
+    <div className="surface-recessed border rounded-xl p-3 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold text-slate-200">
           Progression Timeline ({points.length} saves)
@@ -737,55 +737,72 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
         </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`Progression timeline for ${playerName}`}
-        className="w-full h-auto select-none"
-      >
-        <line
-          x1={padX}
-          y1={padY + plotH - ((0 - minD) / spanD) * plotH}
-          x2={width - padX}
-          y2={padY + plotH - ((0 - minD) / spanD) * plotH}
-          stroke="rgba(148, 163, 184, 0.2)"
-          strokeDasharray="3 3"
-        />
-        <polyline
-          fill="none"
-          stroke={latest.netDeltaFromStart >= 0 ? '#10b981' : '#f43f5e'}
-          strokeWidth={2.2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          points={polyline}
-        />
-        {coords.map(({ x, y, pt, i }) => {
-          const isSel = activeIdx === i;
+      <ResponsiveChartFrame fallbackWidth={box.width} minWidth={240} height={box.height}>
+        {({ width, height }) => {
+          const plotW = width - padX - padR;
+          const plotH = height - padY - padB;
+          const coords = points.map((pt, i) => {
+            const x = padX + (i / Math.max(1, points.length - 1)) * plotW;
+            const y = padY + plotH - ((pt.netDeltaFromStart - minD) / spanD) * plotH;
+            return { x, y, pt, i };
+          });
+          const polyline = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
           return (
-            <g
-              key={`${pt.saveDate}-${i}`}
-              onMouseEnter={() => setHoveredIdx(i)}
-              onMouseLeave={() => setHoveredIdx((curr) => (curr === i ? null : curr))}
-              onClick={() => setPinnedIdx((curr) => (curr === i ? null : i))}
-              className="cursor-pointer"
+            <svg
+              width={width}
+              height={height}
+              viewBox={`0 0 ${width} ${height}`}
+              role="img"
+              aria-label={`Progression timeline for ${playerName}`}
+              className="block w-full select-none"
             >
-              <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
-              <circle
-                cx={x}
-                cy={y}
-                r={isSel ? box.selectedDotRadius : box.dotRadius}
-                fill={pt.netDeltaFromStart >= 0 ? '#10b981' : '#f43f5e'}
-                stroke={isSel ? '#ffffff' : '#0f172a'}
-                strokeWidth={isSel ? 1.8 : 1.2}
+              <line
+                x1={padX}
+                y1={padY + plotH - ((0 - minD) / spanD) * plotH}
+                x2={width - padR}
+                y2={padY + plotH - ((0 - minD) / spanD) * plotH}
+                stroke="rgba(148, 163, 184, 0.2)"
+                strokeDasharray="3 3"
               />
-            </g>
+              <polyline
+                fill="none"
+                stroke={latest.netDeltaFromStart >= 0 ? '#10b981' : '#f43f5e'}
+                strokeWidth={2.2}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                points={polyline}
+              />
+              {coords.map(({ x, y, pt, i }) => {
+                const isSel = activeIdx === i;
+                return (
+                  <g
+                    key={`${pt.saveDate}-${i}`}
+                    onMouseEnter={() => setHoveredIdx(i)}
+                    onMouseLeave={() => setHoveredIdx((curr) => (curr === i ? null : curr))}
+                    onClick={() => setPinnedIdx((curr) => (curr === i ? null : i))}
+                    className="cursor-pointer"
+                  >
+                    <circle cx={x} cy={y} r={box.hitRadius} fill="transparent" />
+                    <circle
+                      cx={x}
+                      cy={y}
+                      r={isSel ? box.selectedDotRadius : box.dotRadius}
+                      fill={pt.netDeltaFromStart >= 0 ? '#10b981' : '#f43f5e'}
+                      stroke={isSel ? '#ffffff' : '#0f172a'}
+                      strokeWidth={isSel ? 1.8 : 1.2}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
           );
-        })}
-      </svg>
+        }}
+      </ResponsiveChartFrame>
 
       <div className="flex flex-wrap items-center justify-between gap-2 type-meta font-mono text-slate-400">
-        <span>{first.saveDate}</span>
-        <span>{latest.saveDate}</span>
+        <span>{formatShortChartDate(first.saveDate, includeYear)}</span>
+        <span>{formatShortChartDate(latest.saveDate, includeYear)}</span>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
@@ -794,7 +811,7 @@ export const PlayerProgressionSparkline: React.FC<PlayerProgressionSparklineProp
           aria-atomic="true"
           className="min-w-0 flex-1 type-meta font-mono tabular-nums text-slate-200"
         >
-          <span>{activePoint.saveDate}</span>
+          <span>{formatDisplayDate(activePoint.saveDate)}</span>
           {' · '}
           <span
             className={activePoint.netDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}

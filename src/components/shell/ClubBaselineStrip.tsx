@@ -10,7 +10,7 @@ import type { computeCompetitiveSummary } from '../../utils/competitiveSummary';
 import type { HubPanel } from '../../utils/navigationUrl';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { useCurrency } from '../../context/CurrencyContext';
-import { MISSING_VALUE } from '../../utils/formatting';
+import { MISSING_VALUE, formatDisplayDate } from '../../utils/formatting';
 import { VERIFIED_FM27_PATCH_LABEL } from '../../data/fm27PatchVersion';
 import { SectionHeading } from '../ui/SectionHeading';
 
@@ -67,7 +67,8 @@ export function ClubBaselineStrip({
   const ownsPrimaryHeading = isPrimaryHeading ?? (!isCompactShell && activeTab === 'sync');
 
   const clubTitle = hydrated?.decodedPayload?.meta?.clubName || clubName || 'FM27 Command Hub';
-  const displaySaveDate = !saveDate || saveDate === 'Awaiting .fm Save' ? 'View Export' : saveDate;
+  const displaySaveDate =
+    !saveDate || saveDate === 'Awaiting .fm Save' ? 'View Export' : formatDisplayDate(saveDate);
   const leagueSummary =
     hydrated?.leagueStandingLabel ||
     (summary.played > 0 ? leagueStandingSub : null) ||

@@ -8,6 +8,7 @@
  * bundle load stays within budget.
  */
 
+import { formatDisplayDate, formatShortChartDate } from './dateFormat';
 import { MISSING_VALUE, isPlaceholderValue } from './displayValue';
 import { formatClubMoney, formatSignedClubMoney, formatWeeklyAmount } from './moneyFormat';
 
@@ -17,6 +18,8 @@ export {
   formatClubMoney,
   formatSignedClubMoney,
   formatWeeklyAmount,
+  formatDisplayDate,
+  formatShortChartDate,
 };
 
 export type CurrencySymbol = '£' | '€' | '$';

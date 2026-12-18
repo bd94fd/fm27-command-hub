@@ -117,13 +117,16 @@ function findSingleArgMoneyCalls(lines) {
   return hits;
 }
 
+const HARDCODED_CURRENCY_RX = /[£€]|\$(?=\s*\d)|['"`]\$['"`]|(?<=[\s'"`(])\$(?=[\s'"`),])/;
+
 const RULES = [
   {
     id: 'hardcoded-gbp',
     scope: 'components',
-    description: 'hardcoded "£" symbol in UI component (use src/utils/formatting + useCurrency)',
+    description:
+      'hardcoded currency symbol ("£", "€", or "$") in UI component (use src/utils/formatting + useCurrency)',
     test(line) {
-      if (!line.includes('£')) return false;
+      if (!HARDCODED_CURRENCY_RX.test(line)) return false;
       if (ALLOWLIST_PATTERNS.some((rx) => rx.test(line))) return false;
       if (isCommentLine(line)) return false;
       return true;

@@ -19,8 +19,14 @@ import { OutputPercentilePizzaChart } from './OutputPercentilePizzaChart.tsx';
 import {
   AttributeRadarChart,
   PercentilePizzaChart,
+  PlayerProgressionSparkline,
   RolePercentilePizzaChart,
 } from './PlayerRadarAndPizzaCharts.tsx';
+import { MultiPlayerComparisonChart } from './MultiPlayerComparisonChart.tsx';
+import { SaveSnapshotDiffPanel } from '../SaveSnapshotDiffPanel.tsx';
+import { buildMultiPlayerComparison } from '../../utils/playerComparisonEngine.ts';
+import type { PlayerProgressionPoint } from '../../utils/progressionDiff.ts';
+import { makeComponentSaveHistoryPoints } from '../../test/componentFixtures.ts';
 
 function makeMatch(overrides: Partial<MatchLogEntry> = {}): MatchLogEntry {
   return {
@@ -299,4 +305,92 @@ test('R362: SVG contrast overrides cover .dark .fill-slate-500 and reportExport 
   });
   assert.doesNotMatch(svg, /fill="#64748b"/);
   assert.match(svg, /fill="#94a3b8"/);
+});
+
+test('R476: SaveSnapshotDiffPanel career trajectory renders 1:1 ResponsiveChartFrame SVG with formatted short dates', () => {
+  const [olderBase, newerBase] = makeComponentSaveHistoryPoints();
+  const sameYearSnapshots = [
+    { ...olderBase, cacheKey: 'snap-1', inGameDate: '2027-06-30' },
+    { ...newerBase, cacheKey: 'snap-2', inGameDate: '2027-09-15' },
+  ];
+  const sameYearHtml = renderToStaticMarkup(
+    React.createElement(SaveSnapshotDiffPanel, {
+      refreshToken: 'r476-same-year',
+      initialSnapshots: sameYearSnapshots,
+    }),
+  );
+  assert.match(sameYearHtml, /width="480" height="110" viewBox="0 0 480 110"/);
+  assert.doesNotMatch(sameYearHtml, /class="w-full h-auto"/);
+  assert.ok(sameYearHtml.includes('>30 Jun<'), 'expected formatted 30 Jun tick');
+  assert.ok(sameYearHtml.includes('>15 Sep<'), 'expected formatted 15 Sep tick');
+  assert.doesNotMatch(sameYearHtml, />2027-</);
+
+  const multiYearSnapshots = [
+    { ...olderBase, cacheKey: 'snap-y1', inGameDate: '2026-11-15' },
+    { ...newerBase, cacheKey: 'snap-y2', inGameDate: '2027-06-30' },
+  ];
+  const multiYearHtml = renderToStaticMarkup(
+    React.createElement(SaveSnapshotDiffPanel, {
+      refreshToken: 'r476-multi-year',
+      initialSnapshots: multiYearSnapshots,
+    }),
+  );
+  assert.ok(multiYearHtml.includes('>15 Nov &#x27;26<'), "expected multi-year 15 Nov '26 tick");
+  assert.ok(multiYearHtml.includes('>30 Jun &#x27;27<'), "expected multi-year 30 Jun '27 tick");
+});
+
+test('R476: MultiPlayerComparisonChart radar renders 1:1 ResponsiveChartFrame SVG clamped to maxWidth 300', () => {
+  const p1 = makePlayer({ id: 'cmp-1', name: 'Liam Carter' });
+  const p2 = makePlayer({ id: 'cmp-2', name: 'Noah Brooks', position: 'M (C)' });
+  const dataset = buildMultiPlayerComparison([p1, p2], [p1, p2]);
+
+  const defaultHtml = renderToStaticMarkup(
+    React.createElement(MultiPlayerComparisonChart, { dataset }),
+  );
+  assert.match(defaultHtml, /width="280" height="280" viewBox="0 0 280 280"/);
+  assert.doesNotMatch(defaultHtml, /max-w-\[300px\] h-auto/);
+
+  const clampedHtml = renderToStaticMarkup(
+    React.createElement(MultiPlayerComparisonChart, { dataset, size: 360 }),
+  );
+  assert.match(clampedHtml, /width="300" height="300" viewBox="0 0 300 300"/);
+});
+
+test('R476: PlayerProgressionSparkline renders 1:1 ResponsiveChartFrame SVG with formatted endpoint and summary dates', () => {
+  const points: PlayerProgressionPoint[] = [
+    {
+      saveDate: '15/10/2026',
+      capturedAt: '2026-10-15T10:00:00.000Z',
+      age: 21,
+      abilityStars: 3.0,
+      potentialStars: 4.5,
+      avgCoreAttr: 13.2,
+      netDeltaFromStart: 0,
+    },
+    {
+      saveDate: '30/06/2027',
+      capturedAt: '2027-06-30T10:00:00.000Z',
+      age: 22,
+      abilityStars: 3.5,
+      potentialStars: 4.5,
+      avgCoreAttr: 13.8,
+      netDeltaFromStart: 6,
+    },
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(PlayerProgressionSparkline, {
+      points,
+      playerName: 'Liam Carter',
+    }),
+  );
+  assert.match(html, /width="360" height="110" viewBox="0 0 360 110"/);
+  assert.match(html, /surface-recessed/);
+  assert.doesNotMatch(html, /bg-slate-950\/60/);
+  assert.ok(html.includes('>15 Oct &#x27;26<'), "expected compact start endpoint 15 Oct '26");
+  assert.ok(html.includes('>30 Jun &#x27;27<'), "expected compact latest endpoint 30 Jun '27");
+  assert.ok(
+    html.includes('>2027-06-30<'),
+    'expected normalized ISO date in selected point summary',
+  );
 });

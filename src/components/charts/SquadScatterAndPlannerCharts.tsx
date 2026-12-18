@@ -799,7 +799,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
                         x={bestCornerPos.x}
                         y={bestCornerPos.y}
                         textAnchor={bestCornerPos.textAnchor}
-                        className="fill-emerald-400/75 font-semibold type-meta"
+                        className="fill-emerald-400 font-semibold type-meta"
                       >
                         {cornerLabels.bestLabel}
                       </text>

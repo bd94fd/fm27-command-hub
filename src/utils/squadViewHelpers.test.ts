@@ -340,7 +340,8 @@ test('Placeholder contract (§9): every empty marker is recognised and renders a
   assert.equal(isPlaceholderValue(undefined), true);
 
   assert.equal(isPlaceholderValue('30/06/2028'), false);
-  assert.equal(formatContractExpiry('30/06/2028'), '30/06/2028');
+  assert.equal(formatContractExpiry('30/06/2028'), '2028-06-30');
+  assert.equal(formatContractExpiry('End of season'), 'End of season');
   assert.equal(formatShortContractExpiry('30/06/2028'), '06/28');
   assert.equal(formatShortContractExpiry('2028-06-30'), '06/28');
   // Unknown shapes pass through rather than being invented.

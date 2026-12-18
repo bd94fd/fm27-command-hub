@@ -821,6 +821,8 @@ test('R236 status contrast contract: StatusBadge enforces rounded-md + 12px full
   const DIM_SMALL_LABEL_ALLOWLIST = new Set(['src/components/MatchLogArchive.tsx']);
 
   const alphaTextRe = /\btext-(?:slate|emerald|rose|amber|sky|white)-\d+\/(?:[1-8]\d|90)\b/g;
+  const alphaSvgFillRe = /\bfill-(?:slate|emerald|rose|amber|sky|white)-\d+\/(?:[1-8]\d|90)\b/g;
+  const svgTextTagRe = /<text\b[^>]*>/g;
   const dimOpacityRe = /\bopacity-(?:70|75|80)\b/;
   const smallLabelRe = /\b(?:text-2xs|text-micro|type-meta|type-label|text-xs)\b/;
 
@@ -840,6 +842,16 @@ test('R236 status contrast contract: StatusBadge enforces rounded-md + 12px full
         const alphaMatches = src.match(alphaTextRe);
         if (alphaMatches) {
           offenders.push(`${rel}: alpha-dimmed text (${[...new Set(alphaMatches)].join(', ')})`);
+        }
+      }
+
+      const svgTextTags = src.match(svgTextTagRe);
+      if (svgTextTags) {
+        const svgFillMatches = svgTextTags.flatMap((tag) => tag.match(alphaSvgFillRe) ?? []);
+        if (svgFillMatches.length > 0) {
+          offenders.push(
+            `${rel}: alpha-dimmed SVG <text> fill (${[...new Set(svgFillMatches)].join(', ')})`,
+          );
         }
       }
 

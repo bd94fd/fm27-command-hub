@@ -6,6 +6,11 @@ export const PITCH_ALLOWED_FILES = new Set(['InteractivePitchBuilder.tsx', 'Pitc
 export const SVG_CHART_FILES = new Set([
   'OutputPercentilePizzaChart.tsx',
   'RollingXgTrendChart.tsx',
+  'MatchXgMomentumChart.tsx',
+  'MultiPlayerComparisonChart.tsx',
+  'PlayerRadarAndPizzaCharts.tsx',
+  'SquadScatterAndPlannerCharts.tsx',
+  'SaveSnapshotDiffPanel.tsx',
 ]);
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
