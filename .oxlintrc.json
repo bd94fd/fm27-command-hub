@@ -9,5 +9,13 @@
     "unicorn/no-useless-spread": "off",
     "unicorn/prefer-string-starts-ends-with": "off"
   },
+  "overrides": [
+    {
+      "files": ["public/fm-save-worker.js"],
+      "env": {
+        "worker": true
+      }
+    }
+  ],
   "ignorePatterns": ["dist/**", "node_modules/**", ".agents/**", ".agents_tmp/**"]
 }

@@ -17,12 +17,20 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = process.cwd();
 const PYCACHE_DIR = '/tmp/fm27-pycache';
-const PRETTIER_ROOT_FILES = new Set([
+const OXLINT_EXACT_FILES = new Set([
+  'server.ts',
+  'vite.config.ts',
+  'public/fm-save-worker.js',
+  'evals/analyst/fm27-provider.mjs',
+]);
+const PRETTIER_EXACT_FILES = new Set([
   'package.json',
   'tsconfig.json',
   'vercel.json',
   'server.ts',
   'vite.config.ts',
+  'public/fm-save-worker.js',
+  'evals/analyst/fm27-provider.mjs',
 ]);
 const FMSAVE_SYNC_FILES = new Set([
   'config/fmsave-release.json',
@@ -61,11 +69,12 @@ function getStagedFiles() {
 }
 
 export function isOxlintFile(file) {
+  if (OXLINT_EXACT_FILES.has(file)) return true;
   return /^(?:src|server|scripts)\/.*\.(?:ts|tsx|js|mjs)$/.test(file);
 }
 
 export function isPrettierFile(file) {
-  if (PRETTIER_ROOT_FILES.has(file)) return true;
+  if (PRETTIER_EXACT_FILES.has(file)) return true;
   if (/^\.github\/.*\.yml$/.test(file)) return true;
   if (/^scripts\/.*\.mjs$/.test(file)) return true;
   if (/^server\/.*\.ts$/.test(file)) return true;
