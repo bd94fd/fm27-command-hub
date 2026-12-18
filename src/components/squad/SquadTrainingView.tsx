@@ -170,6 +170,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
         players={players}
         existingGroups={mentoringGroups}
         clubName={clubName}
+        saveDate={saveDate}
         snapshotResetNonce={snapshotResetNonce}
         onAskAnalyst={onAskAnalyst}
         onOpenKnowledgeBase={onOpenKnowledgeBase}

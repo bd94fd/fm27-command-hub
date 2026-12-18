@@ -20,7 +20,7 @@ export type { ReadonlyStorage as ReadableStorage, WritableStorage };
 
 export const MENTORING_PLAN_STORAGE_KEY = 'fm27_mentoring_plan_v1';
 export const MENTORING_PLAN_MAX_CLUBS = 12;
-export const MENTORING_PLAN_MAX_GROUPS = 8;
+export const MENTORING_PLAN_MAX_GROUPS = 16;
 export const MENTORING_PLAN_MAX_MEMBERS_PER_GROUP = 12;
 
 export interface SavedMentoringGroup {
@@ -31,9 +31,16 @@ export interface SavedMentoringGroup {
   applied: boolean;
 }
 
+export interface ObservedMentoringGroupSnapshot {
+  groupNumber: number;
+  label: string;
+  members: string[];
+}
+
 export interface ClubMentoringPlan {
   groups: SavedMentoringGroup[];
   updatedAt: string;
+  lastObservedActiveGroups?: ObservedMentoringGroupSnapshot[];
 }
 
 export interface StoredMentoringPlan {
@@ -82,20 +89,45 @@ export function normalizeMentoringClubKey(clubName?: string | null): string {
   return cleaned ? `club:${cleaned}` : 'club:default';
 }
 
+function normalizeObservedGroups(raw: unknown): ObservedMentoringGroupSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ObservedMentoringGroupSnapshot[] = [];
+  const seenGroupNumbers = new Set<number>();
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!isRecord(entry)) continue;
+    const rawNum =
+      typeof entry.groupNumber === 'number' &&
+      Number.isInteger(entry.groupNumber) &&
+      entry.groupNumber > 0
+        ? entry.groupNumber
+        : i + 1;
+    const groupNumber = seenGroupNumbers.has(rawNum) ? i + 1 : rawNum;
+    seenGroupNumbers.add(groupNumber);
+    const label = readCleanString(entry.label, `Group ${groupNumber}`, 80);
+    const members = normalizeIdList(entry.members);
+    if (members.length === 0) continue;
+    out.push({ groupNumber, label, members });
+    if (out.length >= MENTORING_PLAN_MAX_GROUPS) break;
+  }
+  return out;
+}
+
 export function normalizeMentoringPlanStore(raw: unknown): StoredMentoringPlan {
   const empty: StoredMentoringPlan = { v: 1, clubs: {} };
   if (!isRecord(raw) || !isRecord(raw.clubs)) return empty;
 
   const out: StoredMentoringPlan = { v: 1, clubs: {} };
   for (const [clubKey, rawClubPlan] of Object.entries(raw.clubs)) {
-    if (!isClubKey(clubKey) || !isRecord(rawClubPlan) || !Array.isArray(rawClubPlan.groups)) {
+    if (!isClubKey(clubKey) || !isRecord(rawClubPlan)) {
       continue;
     }
 
+    const rawGroups = Array.isArray(rawClubPlan.groups) ? rawClubPlan.groups : [];
     const groups: SavedMentoringGroup[] = [];
     const seenGroupIds = new Set<string>();
-    for (let i = 0; i < rawClubPlan.groups.length; i += 1) {
-      const entry = rawClubPlan.groups[i];
+    for (let i = 0; i < rawGroups.length; i += 1) {
+      const entry = rawGroups[i];
       if (!isRecord(entry)) continue;
       const id = readCleanString(entry.id, `group-${i + 1}`, 64);
       if (seenGroupIds.has(id)) continue;
@@ -114,10 +146,13 @@ export function normalizeMentoringPlanStore(raw: unknown): StoredMentoringPlan {
       if (groups.length >= MENTORING_PLAN_MAX_GROUPS) break;
     }
 
-    if (groups.length > 0) {
+    const lastObservedActiveGroups = normalizeObservedGroups(rawClubPlan.lastObservedActiveGroups);
+
+    if (groups.length > 0 || lastObservedActiveGroups.length > 0) {
       out.clubs[clubKey] = {
         groups,
         updatedAt: readCleanString(rawClubPlan.updatedAt, new Date(0).toISOString(), 40),
+        lastObservedActiveGroups,
       };
       if (Object.keys(out.clubs).length >= MENTORING_PLAN_MAX_CLUBS) break;
     }
@@ -149,6 +184,13 @@ export function readClubMentoringPlan(
   }
 }
 
+export function readClubObservedMentoringGroups(
+  storage: ReadonlyStorage | null,
+  clubKey: string,
+): ObservedMentoringGroupSnapshot[] {
+  return readClubMentoringPlan(storage, clubKey)?.lastObservedActiveGroups ?? [];
+}
+
 export function writeClubMentoringPlan(
   storage: WritableStorage | null,
   clubKey: string,
@@ -157,20 +199,29 @@ export function writeClubMentoringPlan(
   if (!storage || !isClubKey(clubKey)) {
     return { plan: null, ok: false, quotaExceeded: false, unavailable: !storage };
   }
-  const normalizedCandidate = normalizeMentoringPlanStore({
-    v: 1,
-    clubs: { [clubKey]: plan },
-  }).clubs[clubKey];
-
-  if (!normalizedCandidate) {
-    return clearClubMentoringPlan(storage, clubKey);
-  }
-
   let stored: StoredMentoringPlan;
   try {
     stored = parseMentoringPlanStore(storage.getItem(MENTORING_PLAN_STORAGE_KEY));
   } catch {
     stored = { v: 1, clubs: {} };
+  }
+
+  const existingObserved = stored.clubs[clubKey]?.lastObservedActiveGroups ?? [];
+  const candidateInput: ClubMentoringPlan = {
+    ...plan,
+    lastObservedActiveGroups:
+      plan.lastObservedActiveGroups !== undefined
+        ? plan.lastObservedActiveGroups
+        : existingObserved,
+  };
+
+  const normalizedCandidate = normalizeMentoringPlanStore({
+    v: 1,
+    clubs: { [clubKey]: candidateInput },
+  }).clubs[clubKey];
+
+  if (!normalizedCandidate) {
+    return clearClubMentoringPlan(storage, clubKey);
   }
 
   const nextClubs: Record<string, ClubMentoringPlan> = {
@@ -195,6 +246,22 @@ export function writeClubMentoringPlan(
     plan: normalizedCandidate,
     ...write,
   };
+}
+
+export function writeClubObservedMentoringGroups(
+  storage: WritableStorage | null,
+  clubKey: string,
+  observedGroups: readonly ObservedMentoringGroupSnapshot[],
+): MentoringPlanWriteResult {
+  if (!storage || !isClubKey(clubKey)) {
+    return { plan: null, ok: false, quotaExceeded: false, unavailable: !storage };
+  }
+  const existing = readClubMentoringPlan(storage, clubKey);
+  return writeClubMentoringPlan(storage, clubKey, {
+    groups: existing?.groups ?? [],
+    updatedAt: existing?.updatedAt ?? new Date().toISOString(),
+    lastObservedActiveGroups: [...observedGroups],
+  });
 }
 
 export function clearClubMentoringPlan(

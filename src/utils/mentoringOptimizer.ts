@@ -116,86 +116,112 @@ export interface YouthPromotionCandidate {
   reason: string;
 }
 
+export type MentoringLifecycleAlertKind =
+  'mentor_succession' | 'low_minutes' | 'dropped_from_group';
+
+export interface MentoringLifecycleAlert {
+  id: string;
+  kind: MentoringLifecycleAlertKind;
+  playerId: string;
+  name: string;
+  position: string;
+  age: number;
+  tag: string;
+  summary: string;
+  detail: string;
+  previousGroupLabel?: string;
+  contractMonthsLeft?: number | null;
+  minutes?: number;
+  minutesPct?: number;
+}
+
+export interface MentoringPlanOptions {
+  saveDate?: string;
+  previousActiveGroups?: readonly DecodedMentoringGroup[];
+}
+
 export interface MentoringOptimizationPlan {
   badInfluences: BadInfluenceAlert[];
   existingGroupAudits: ExistingGroupAudit[];
   recommendedGroups: RecommendedMentoringGroup[];
   worthPromoting: YouthPromotionCandidate[];
+  lifecycleAlerts: MentoringLifecycleAlert[];
   mentorCount: number;
   menteeCount: number;
   headline: string;
 }
 
-const ELITE_PERSONALITY_SCORES: ReadonlyArray<[RegExp, number]> = [
-  [/^model citizen$/i, 100],
-  [/^model professional$/i, 96],
-  [/^perfectionist$/i, 94],
-  [/^resolute$/i, 92],
-  [/^iron willed$/i, 90],
-  [/^resilient$/i, 89],
-  [/^driven$/i, 88],
-  [/^professional$/i, 88],
-  [/^spirited$/i, 86],
-  [/^fairly professional$/i, 84],
-];
+const ELITE_PERSONALITY_SCORES: Record<string, number> = {
+  'model citizen': 100,
+  'model professional': 96,
+  perfectionist: 94,
+  resolute: 92,
+  'iron willed': 90,
+  resilient: 89,
+  driven: 88,
+  professional: 88,
+  spirited: 86,
+  'fairly professional': 84,
+};
 
-const SOLID_PERSONALITY_SCORES: ReadonlyArray<[RegExp, number]> = [
-  [/^born leader$/i, 82],
-  [/^charismatic leader$/i, 81],
-  [/^leader$/i, 80],
-  [/^determined$/i, 80],
-  [/^fairly determined$/i, 76],
-  [/^very ambitious$/i, 75],
-  [/^ambitious$/i, 74],
-  [/^fairly ambitious$/i, 72],
-  [/^devoted$/i, 76],
-  [/^very loyal$/i, 74],
-  [/^loyal$/i, 73],
-  [/^fairly loyal$/i, 72],
-  [/^honest$/i, 74],
-  [/^sporting$/i, 73],
-  [/^fairly sporting$/i, 72],
-  [/^jovial$/i, 72],
-  [/^light-?hearted$/i, 72],
-];
+const SOLID_PERSONALITY_SCORES: Record<string, number> = {
+  'born leader': 82,
+  'charismatic leader': 81,
+  leader: 80,
+  determined: 80,
+  'fairly determined': 76,
+  'very ambitious': 75,
+  ambitious: 74,
+  'fairly ambitious': 72,
+  devoted: 76,
+  'very loyal': 74,
+  loyal: 73,
+  'fairly loyal': 72,
+  honest: 74,
+  sporting: 73,
+  'fairly sporting': 72,
+  jovial: 72,
+  'light-hearted': 72,
+  lighthearted: 72,
+};
 
-const RISK_PERSONALITY_PATTERNS: ReadonlyArray<[RegExp, number, string]> = [
-  [/^slack$/i, 20, 'Slack personality drags down mentee professionalism and training effort.'],
-  [/^casual$/i, 25, 'Casual personality lowers training standards in mentoring groups.'],
-  [/^spineless$/i, 25, 'Spineless personality harms pressure handling and resolve.'],
-  [/^low self-?belief$/i, 28, 'Low Self-Belief weakens mentee composure and resilience.'],
-  [/^low determination$/i, 30, 'Low Determination pulls down mentee Determination over time.'],
-  [/^easily discouraged$/i, 30, 'Easily Discouraged hurts mentee mental resilience.'],
-  [/^unambitious$/i, 34, 'Unambitious slows youth drive and long-term development.'],
-  [/^temperamental$/i, 35, 'Temperamental can pass poor temperament onto young players.'],
-  [/^volatile$/i, 36, 'Volatile personality creates disciplinary and temperament risk.'],
-  [/^confrontational$/i, 36, 'Confrontational personality risks passing poor temperament.'],
-  [/^fickle$/i, 38, 'Fickle personality reduces loyalty and stability in youth prospects.'],
-  [/^mercenary$/i, 38, 'Mercenary personality lowers loyalty in young mentees.'],
-];
+const RISK_PERSONALITY_SCORES: Record<string, [number, string]> = {
+  slack: [20, 'Slack personality drags down mentee professionalism and training effort.'],
+  casual: [25, 'Casual personality lowers training standards in mentoring groups.'],
+  spineless: [25, 'Spineless personality harms pressure handling and resolve.'],
+  'low self-belief': [28, 'Low Self-Belief weakens mentee composure and resilience.'],
+  'low selfbelief': [28, 'Low Self-Belief weakens mentee composure and resilience.'],
+  'low determination': [30, 'Low Determination pulls down mentee Determination over time.'],
+  'easily discouraged': [30, 'Easily Discouraged hurts mentee mental resilience.'],
+  unambitious: [34, 'Unambitious slows youth drive and long-term development.'],
+  temperamental: [35, 'Temperamental can pass poor temperament onto young players.'],
+  volatile: [36, 'Volatile personality creates disciplinary and temperament risk.'],
+  confrontational: [36, 'Confrontational personality risks passing poor temperament.'],
+  fickle: [38, 'Fickle personality reduces loyalty and stability in youth prospects.'],
+  mercenary: [38, 'Mercenary personality lowers loyalty in young mentees.'],
+};
 
 export function scoreVisiblePersonality(
   personality: string | null | undefined,
   determination: number | null | undefined,
 ): PersonalityAssessment {
   const label = (personality || '').trim() || 'Unknown';
+  const key = label.toLowerCase();
   const det = readValidAttribute(determination);
 
-  for (const [re, score] of ELITE_PERSONALITY_SCORES) {
-    if (re.test(label)) {
-      return {
-        tier: 'elite',
-        score,
-        label,
-        reason: `${label} is a top-tier FM27 mentoring personality.`,
-      };
-    }
+  const eliteScore = ELITE_PERSONALITY_SCORES[key];
+  if (eliteScore !== undefined) {
+    return {
+      tier: 'elite',
+      score: eliteScore,
+      label,
+      reason: `${label} is a top-tier FM27 mentoring personality.`,
+    };
   }
 
-  for (const [re, score, reason] of RISK_PERSONALITY_PATTERNS) {
-    if (re.test(label)) {
-      return { tier: 'risk', score, label, reason };
-    }
+  const riskEntry = RISK_PERSONALITY_SCORES[key];
+  if (riskEntry) {
+    return { tier: 'risk', score: riskEntry[0], label, reason: riskEntry[1] };
   }
 
   if (det !== null && det <= 8) {
@@ -207,18 +233,17 @@ export function scoreVisiblePersonality(
     };
   }
 
-  for (const [re, score] of SOLID_PERSONALITY_SCORES) {
-    if (re.test(label)) {
-      return {
-        tier: 'solid',
-        score,
-        label,
-        reason: `${label} provides a positive senior example.`,
-      };
-    }
+  const solidScore = SOLID_PERSONALITY_SCORES[key];
+  if (solidScore !== undefined) {
+    return {
+      tier: 'solid',
+      score: solidScore,
+      label,
+      reason: `${label} provides a positive senior example.`,
+    };
   }
 
-  if (/^balanced$/i.test(label) && det !== null && det >= 14) {
+  if (key === 'balanced' && det !== null && det >= 14) {
     return {
       tier: 'solid',
       score: 74,
@@ -384,7 +409,7 @@ export function evaluateGroupHealth(group: {
   };
 }
 
-function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemberSlot {
+export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemberSlot {
   return {
     playerId: p.id,
     name: p.name,
@@ -407,9 +432,232 @@ function normalizeName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+const MAX_LOCAL_SEARCH_ITERATIONS = 40;
+const KEEP_EXISTING_TRIO_BONUS = 60;
+const LOW_MINUTES_SQUAD_MAX_FLOOR = 450;
+const LOW_MINUTES_RATIO_THRESHOLD = 0.15;
+const MENTOR_SUCCESSION_MAX_MONTHS = 6;
+const MENTOR_SUCCESSION_MAX_DAYS = 183;
+const MENTOR_SUCCESSION_MIN_AGE = 33;
+
+interface SolverTrio {
+  mentors: PlayerRecord[];
+  mentees: PlayerRecord[];
+}
+
+interface PlayerSolverMeta {
+  personalityScore: number;
+  det: number | null;
+  leadership: number;
+  leadershipWeight: number;
+  unit: TacticalUnit;
+  headroom: number;
+  potential: number;
+}
+
+function buildPlayerSolverMeta(players: readonly PlayerRecord[]): Map<string, PlayerSolverMeta> {
+  const map = new Map<string, PlayerSolverMeta>();
+  for (const p of players) {
+    const det = readValidAttribute(p.attributes.determination);
+    const lead = readValidAttribute(p.attributes.leadership);
+    map.set(p.id, {
+      personalityScore: scoreVisiblePersonality(p.personality, p.attributes.determination).score,
+      det,
+      leadership: lead ?? 10,
+      leadershipWeight: lead !== null && lead > 0 ? lead : 10,
+      unit: classifyTacticalUnit(p.position),
+      headroom: Math.max(0, p.potential - p.ability),
+      potential: p.potential,
+    });
+  }
+  return map;
+}
+
+function computeMentorWeightedDet(
+  mentors: readonly PlayerRecord[],
+  metaById: ReadonlyMap<string, PlayerSolverMeta>,
+): number | null {
+  let sum = 0;
+  let weightTotal = 0;
+  for (const mentor of mentors) {
+    const meta = metaById.get(mentor.id);
+    if (!meta || meta.det === null) continue;
+    sum += meta.det * meta.leadershipWeight;
+    weightTotal += meta.leadershipWeight;
+  }
+  return weightTotal > 0 ? Math.round((sum / weightTotal) * 10) / 10 : null;
+}
+
+function isSlipSafeTrio(
+  mentors: readonly PlayerRecord[],
+  mentees: readonly PlayerRecord[],
+  metaById: ReadonlyMap<string, PlayerSolverMeta>,
+): boolean {
+  const total = mentors.length + mentees.length;
+  if (total !== 3 || mentors.length === 0 || mentees.length === 0) return false;
+  const mentorDet = computeMentorWeightedDet(mentors, metaById);
+  if (mentorDet === null) return true;
+  for (const mentee of mentees) {
+    const meta = metaById.get(mentee.id);
+    if (!meta || meta.det === null) continue;
+    const gap = Math.round((meta.det - mentorDet) * 10) / 10;
+    if (gap >= 2) return false;
+  }
+  return true;
+}
+
+function trioSignature(mentors: readonly PlayerRecord[], mentees: readonly PlayerRecord[]): string {
+  const ids =
+    mentors.length === 1
+      ? [mentors[0]!.id, mentees[0]!.id, mentees[1]!.id]
+      : [mentors[0]!.id, mentors[1]!.id, mentees[0]!.id];
+  ids.sort();
+  return `${ids[0]}|${ids[1]}|${ids[2]}`;
+}
+
+function scoreSolverTrio(
+  mentors: readonly PlayerRecord[],
+  mentees: readonly PlayerRecord[],
+  cleanExistingSignatures: ReadonlySet<string>,
+  metaById: ReadonlyMap<string, PlayerSolverMeta>,
+): number {
+  if (!isSlipSafeTrio(mentors, mentees, metaById)) return Number.NEGATIVE_INFINITY;
+
+  let mentorQuality = 0;
+  for (const m of mentors) {
+    const meta = metaById.get(m.id)!;
+    mentorQuality += meta.personalityScore + meta.leadership * 1.5;
+  }
+  mentorQuality /= mentors.length;
+
+  let menteePriority = 0;
+  for (const y of mentees) {
+    const meta = metaById.get(y.id)!;
+    menteePriority += meta.headroom * 12 + meta.potential * 4;
+  }
+  menteePriority /= mentees.length;
+
+  const u0 = metaById.get(mentors[0]!.id)!.unit;
+  const u1 = metaById.get(mentors.length > 1 ? mentors[1]!.id : mentees[0]!.id)!.unit;
+  const u2 = metaById.get(mentors.length > 1 ? mentees[0]!.id : mentees[1]!.id)!.unit;
+  const unitCohesion = u0 === u1 && u1 === u2 ? 24 : u0 === u1 || u1 === u2 || u0 === u2 ? 8 : 0;
+
+  let detBonus = 0;
+  const mentorDet = computeMentorWeightedDet(mentors, metaById);
+  if (mentorDet !== null) {
+    for (const y of mentees) {
+      const yDet = metaById.get(y.id)!.det;
+      if (yDet === null) continue;
+      if (mentorDet >= yDet) detBonus += 6;
+      else if (yDet - mentorDet <= 1) detBonus += 2;
+    }
+  }
+
+  const ratioBonus = mentors.length === 1 && mentees.length === 2 ? 4 : 0;
+  const stabilityBonus =
+    cleanExistingSignatures.size > 0 && cleanExistingSignatures.has(trioSignature(mentors, mentees))
+      ? KEEP_EXISTING_TRIO_BONUS
+      : 0;
+
+  return mentorQuality + menteePriority + unitCohesion + detBonus + ratioBonus + stabilityBonus;
+}
+
+function resolveTrioUnitLabel(
+  mentors: readonly PlayerRecord[],
+  mentees: readonly PlayerRecord[],
+): string {
+  const units = new Set([...mentors, ...mentees].map((p) => classifyTacticalUnit(p.position)));
+  if (units.size === 1) {
+    const [onlyUnit] = units;
+    return `${onlyUnit} Unit`;
+  }
+  return 'Mixed Trio';
+}
+
+function parseVisibleDateMs(raw: string | undefined): number | null {
+  const s = raw?.trim();
+  if (!s || s === '-' || s === MISSING_VALUE) return null;
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  const ms = dmy ? Date.UTC(+dmy[3]!, +dmy[2]! - 1, +dmy[1]!) : Date.parse(s);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function buildShortlist(
+  primary: readonly PlayerRecord[],
+  fallback: readonly PlayerRecord[],
+): PlayerRecord[] {
+  const out: PlayerRecord[] = [];
+  const seen = new Set<string>();
+  for (const p of [...primary, ...fallback]) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push(p);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+function pickBestConstructiveTrio(
+  remMentors: readonly PlayerRecord[],
+  remMentees: readonly PlayerRecord[],
+  shape: '1m2y' | '2m1y',
+  cleanExistingSignatures: ReadonlySet<string>,
+  metaById: ReadonlyMap<string, PlayerSolverMeta>,
+): SolverTrio | null {
+  let bestTrio: SolverTrio | null = null;
+  let bestScore = Number.NEGATIVE_INFINITY;
+  let bestSig = '';
+
+  const consider = (mentors: PlayerRecord[], mentees: PlayerRecord[]) => {
+    const score = scoreSolverTrio(mentors, mentees, cleanExistingSignatures, metaById);
+    if (!Number.isFinite(score)) return;
+    if (score > bestScore + 1e-6) {
+      bestScore = score;
+      bestSig = '';
+      bestTrio = { mentors, mentees };
+    } else if (Math.abs(score - bestScore) <= 1e-6) {
+      if (!bestSig && bestTrio) bestSig = trioSignature(bestTrio.mentors, bestTrio.mentees);
+      const sig = trioSignature(mentors, mentees);
+      if (sig < bestSig) {
+        bestScore = score;
+        bestSig = sig;
+        bestTrio = { mentors, mentees };
+      }
+    }
+  };
+
+  const is12 = shape === '1m2y';
+  const anchors = is12 ? remMentors : remMentees;
+  const partners = is12 ? remMentees : remMentors;
+  if (anchors.length < 1 || partners.length < 2) return null;
+
+  const limit = Math.min(anchors.length, 6);
+  for (let ai = 0; ai < limit; ai += 1) {
+    const anchor = anchors[ai]!;
+    const aUnit = metaById.get(anchor.id)!.unit;
+    const eligible = is12
+      ? partners.filter((y) => isSlipSafeTrio([anchor], [y, y], metaById))
+      : partners;
+    if (eligible.length < 2) continue;
+    const shortlist = buildShortlist(
+      eligible.filter((p) => metaById.get(p.id)!.unit === aUnit),
+      eligible,
+    );
+    for (let i = 0; i < shortlist.length; i += 1) {
+      for (let j = i + 1; j < shortlist.length; j += 1) {
+        if (is12) consider([anchor], [shortlist[i]!, shortlist[j]!]);
+        else consider([shortlist[i]!, shortlist[j]!], [anchor]);
+      }
+    }
+  }
+
+  return bestTrio;
+}
+
 export function buildMentoringOptimizationPlan(
   players: PlayerRecord[],
   existingGroups: DecodedMentoringGroup[] = [],
+  options?: MentoringPlanOptions,
 ): MentoringOptimizationPlan {
   if (players.length === 0) {
     return {
@@ -417,6 +665,7 @@ export function buildMentoringOptimizationPlan(
       existingGroupAudits: [],
       recommendedGroups: [],
       worthPromoting: [],
+      lifecycleAlerts: [],
       mentorCount: 0,
       menteeCount: 0,
       headline: 'Import a .fm save to audit mentoring groups and flag bad influences.',
@@ -453,7 +702,8 @@ export function buildMentoringOptimizationPlan(
       if (bActive !== aActive) return bActive - aActive;
       return (
         (b.player.attributes.leadership ?? 0) - (a.player.attributes.leadership ?? 0) ||
-        b.player.age - a.player.age
+        b.player.age - a.player.age ||
+        a.player.id.localeCompare(b.player.id)
       );
     })
     .map(({ player, assessment }) => ({
@@ -514,7 +764,7 @@ export function buildMentoringOptimizationPlan(
     };
   });
 
-  // 3. Build recommended First Team mentoring groups (prefer matching tactical units)
+  // 3. Deterministic, bounded local-search solver for exact 3-player slip-safe trios (uncapped)
   const mentorCandidates = firstTeam
     .filter((p) => {
       const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
@@ -525,7 +775,11 @@ export function buildMentoringOptimizationPlan(
       const sa = scoreVisiblePersonality(a.personality, a.attributes.determination).score;
       const sb = scoreVisiblePersonality(b.personality, b.attributes.determination).score;
       if (sb !== sa) return sb - sa;
-      return (b.attributes.leadership ?? 0) - (a.attributes.leadership ?? 0) || b.age - a.age;
+      return (
+        (b.attributes.leadership ?? 0) - (a.attributes.leadership ?? 0) ||
+        b.age - a.age ||
+        a.id.localeCompare(b.id)
+      );
     });
 
   const mentorIdSet = new Set(mentorCandidates.map((m) => m.id));
@@ -540,142 +794,359 @@ export function buildMentoringOptimizationPlan(
     .sort((a, b) => {
       const headroomDiff = b.potential - b.ability - (a.potential - a.ability);
       if (headroomDiff !== 0) return headroomDiff;
-      return b.potential - a.potential || a.age - b.age;
+      return b.potential - a.potential || a.age - b.age || a.id.localeCompare(b.id);
     });
 
-  const usedMentorIds = new Set<string>();
-  const usedMenteeIds = new Set<string>();
-  const recommendedGroups: RecommendedMentoringGroup[] = [];
+  const menteeIdSet = new Set(menteeCandidates.map((y) => y.id));
+  const metaById = buildPlayerSolverMeta([...mentorCandidates, ...menteeCandidates]);
+  const usedPlayerIds = new Set<string>();
+  const cleanExistingSignatures = new Set<string>();
+  const cleanExistingOrder = new Map<string, number>();
+  const trios: SolverTrio[] = [];
 
-  const isGroupAlreadySetUp = (members: readonly PlayerRecord[]): boolean => {
-    const groupMemberNames = new Set(members.map((p) => normalizeName(p.name)));
-    return existingGroups.some((eg) => {
-      const egSet = new Set((eg.members || []).map(normalizeName));
-      let overlap = 0;
-      for (const n of groupMemberNames) {
-        if (egSet.has(n)) overlap++;
+  // 3a. Seed from clean active 3-player groups in existingGroups
+  for (let egIdx = 0; egIdx < existingGroups.length; egIdx += 1) {
+    const eg = existingGroups[egIdx]!;
+    const resolved: PlayerRecord[] = [];
+    const seenInGroup = new Set<string>();
+    for (const memberName of eg.members || []) {
+      const player = byNormName.get(normalizeName(memberName));
+      if (!player || !isFirstTeamPool(player) || seenInGroup.has(player.id)) continue;
+      seenInGroup.add(player.id);
+      resolved.push(player);
+    }
+    if (resolved.length !== 3) continue;
+    if (resolved.some((p) => usedPlayerIds.has(p.id))) continue;
+
+    const seededMentors = resolved.filter((p) => mentorIdSet.has(p.id));
+    const seededMentees = resolved.filter((p) => menteeIdSet.has(p.id));
+    if (
+      seededMentors.length + seededMentees.length !== 3 ||
+      seededMentors.length === 0 ||
+      seededMentees.length === 0
+    ) {
+      continue;
+    }
+    if (!isSlipSafeTrio(seededMentors, seededMentees, metaById)) continue;
+
+    const healthCheck = evaluateGroupHealth({
+      mentors: seededMentors.map((m) => toMemberSlot(m, 'mentor')),
+      mentees: seededMentees.map((y) => toMemberSlot(y, 'mentee')),
+    });
+    if (!healthCheck.isValid || healthCheck.determinationSlipRisks.length > 0) continue;
+
+    const sig = trioSignature(seededMentors, seededMentees);
+    cleanExistingSignatures.add(sig);
+    cleanExistingOrder.set(sig, egIdx);
+    trios.push({ mentors: seededMentors, mentees: seededMentees });
+    for (const p of resolved) usedPlayerIds.add(p.id);
+  }
+
+  // 3b. Constructive slip-safe trio builder (uncapped)
+  while (true) {
+    const remMentors = mentorCandidates.filter((m) => !usedPlayerIds.has(m.id));
+    const remMentees = menteeCandidates.filter((y) => !usedPlayerIds.has(y.id));
+    if (
+      remMentors.length === 0 ||
+      remMentees.length === 0 ||
+      remMentors.length + remMentees.length < 3
+    ) {
+      break;
+    }
+
+    const capAfter = (dM: number, dY: number) =>
+      Math.min(
+        remMentors.length - dM,
+        remMentees.length - dY,
+        Math.floor((remMentors.length + remMentees.length - 3) / 3),
+      );
+
+    const can12 = remMentors.length >= 1 && remMentees.length >= 2;
+    const can21 = remMentors.length >= 2 && remMentees.length >= 1;
+    const cap12 = can12 ? capAfter(1, 2) : -1;
+    const cap21 = can21 ? capAfter(2, 1) : -1;
+
+    let chosen: SolverTrio | null = null;
+    const tryPick = (shape: '1m2y' | '2m1y') =>
+      pickBestConstructiveTrio(remMentors, remMentees, shape, cleanExistingSignatures, metaById);
+    if (cap12 > cap21) {
+      chosen = tryPick('1m2y') ?? (can21 ? tryPick('2m1y') : null);
+    } else if (cap21 > cap12) {
+      chosen = tryPick('2m1y') ?? (can12 ? tryPick('1m2y') : null);
+    } else {
+      const c12 = can12 ? tryPick('1m2y') : null;
+      const c21 = can21 ? tryPick('2m1y') : null;
+      chosen =
+        c12 && c21
+          ? scoreSolverTrio(c12.mentors, c12.mentees, cleanExistingSignatures, metaById) >=
+            scoreSolverTrio(c21.mentors, c21.mentees, cleanExistingSignatures, metaById)
+            ? c12
+            : c21
+          : (c12 ?? c21);
+    }
+
+    if (!chosen) break;
+    trios.push(chosen);
+    for (const m of chosen.mentors) usedPlayerIds.add(m.id);
+    for (const y of chosen.mentees) usedPlayerIds.add(y.id);
+  }
+
+  // 3c. Bounded deterministic local-search swaps (hard-blocking Det slips, rewarding stability)
+  const unassigned = {
+    mentors: mentorCandidates.filter((m) => !usedPlayerIds.has(m.id)),
+    mentees: menteeCandidates.filter((y) => !usedPlayerIds.has(y.id)),
+  };
+  const scoreTrio = (t: SolverTrio) =>
+    scoreSolverTrio(t.mentors, t.mentees, cleanExistingSignatures, metaById);
+
+  for (let iter = 0; iter < MAX_LOCAL_SEARCH_ITERATIONS; iter += 1) {
+    let bestDelta = 1e-6;
+    let bestApply: (() => void) | null = null;
+
+    for (let i = 0; i < trios.length; i += 1) {
+      const ti = trios[i]!;
+      const scoreI = scoreTrio(ti);
+      for (const key of ['mentees', 'mentors'] as const) {
+        for (let j = i + 1; j < trios.length; j += 1) {
+          const tj = trios[j]!;
+          const basePair = scoreI + scoreTrio(tj);
+          for (let ai = 0; ai < ti[key].length; ai += 1) {
+            for (let bj = 0; bj < tj[key].length; bj += 1) {
+              const nextI = [...ti[key]];
+              const nextJ = [...tj[key]];
+              nextI[ai] = tj[key][bj]!;
+              nextJ[bj] = ti[key][ai]!;
+              const delta =
+                scoreTrio({ ...ti, [key]: nextI }) + scoreTrio({ ...tj, [key]: nextJ }) - basePair;
+              if (delta > bestDelta) {
+                bestDelta = delta;
+                bestApply = () => {
+                  ti[key] = nextI;
+                  tj[key] = nextJ;
+                };
+              }
+            }
+          }
+        }
+        const pool = unassigned[key];
+        for (let ai = 0; ai < ti[key].length; ai += 1) {
+          for (let u = 0; u < pool.length; u += 1) {
+            const nextList = [...ti[key]];
+            const replaced = ti[key][ai]!;
+            nextList[ai] = pool[u]!;
+            const delta = scoreTrio({ ...ti, [key]: nextList }) - scoreI;
+            if (delta > bestDelta) {
+              bestDelta = delta;
+              bestApply = () => {
+                ti[key] = nextList;
+                pool[u] = replaced;
+              };
+            }
+          }
+        }
       }
-      return overlap >= Math.min(3, groupMemberNames.size);
-    });
+    }
+
+    if (!bestApply) break;
+    bestApply();
+  }
+
+  const unitRank = (label: string): number => {
+    if (label.startsWith('Defenders')) return 0;
+    if (label.startsWith('Midfielders')) return 1;
+    if (label.startsWith('Attackers')) return 2;
+    if (label.startsWith('Goalkeepers')) return 3;
+    return 4;
   };
 
-  const pushRecommendedGroup = (
-    unitLabel: string,
-    pickedMentors: PlayerRecord[],
-    pickedMentees: PlayerRecord[],
-    rationale: string,
-  ): void => {
-    const mentorSlots = pickedMentors.map((m) => toMemberSlot(m, 'mentor'));
-    const menteeSlots = pickedMentees.map((m) => toMemberSlot(m, 'mentee'));
+  trios.sort((a, b) => {
+    const sigA = trioSignature(a.mentors, a.mentees);
+    const sigB = trioSignature(b.mentors, b.mentees);
+    const keptA = cleanExistingOrder.has(sigA) ? 0 : 1;
+    const keptB = cleanExistingOrder.has(sigB) ? 0 : 1;
+    if (keptA !== keptB) return keptA - keptB;
+    if (keptA === 0)
+      return (cleanExistingOrder.get(sigA) ?? 0) - (cleanExistingOrder.get(sigB) ?? 0);
+    const labelA = resolveTrioUnitLabel(a.mentors, a.mentees);
+    const labelB = resolveTrioUnitLabel(b.mentors, b.mentees);
+    const rankDiff = unitRank(labelA) - unitRank(labelB);
+    if (rankDiff !== 0) return rankDiff;
+    const scoreDiff =
+      scoreSolverTrio(b.mentors, b.mentees, cleanExistingSignatures, metaById) -
+      scoreSolverTrio(a.mentors, a.mentees, cleanExistingSignatures, metaById);
+    if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
+    return sigA.localeCompare(sigB);
+  });
+
+  const recommendedGroups: RecommendedMentoringGroup[] = trios.map((trio, idx) => {
+    const mentorSlots = trio.mentors.map((m) => toMemberSlot(m, 'mentor'));
+    const menteeSlots = trio.mentees.map((y) => toMemberSlot(y, 'mentee'));
     const health = evaluateGroupHealth({ mentors: mentorSlots, mentees: menteeSlots });
-    recommendedGroups.push({
-      groupIndex: recommendedGroups.length + 1,
+    const unitLabel = resolveTrioUnitLabel(trio.mentors, trio.mentees);
+    const sig = trioSignature(trio.mentors, trio.mentees);
+    const alreadySetUp = cleanExistingSignatures.has(sig);
+    const leadMentor = trio.mentors[0]!;
+    const leadLabel = `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE})`;
+    const rationale = alreadySetUp
+      ? `Clean 3-player trio kept intact from save around ${leadLabel}.`
+      : unitLabel === 'Mixed Trio'
+        ? `Slip-safe 3-player mixed trio led by ${leadLabel}.`
+        : `${leadLabel} anchors a slip-safe 3-player ${unitLabel.toLowerCase()} trio.`;
+
+    return {
+      groupIndex: idx + 1,
       unitLabel,
-      alreadySetUp: isGroupAlreadySetUp([...pickedMentors, ...pickedMentees]),
+      alreadySetUp,
       undersized: health.isUndersized,
       mentors: mentorSlots,
       mentees: menteeSlots,
       health,
       rationale,
+    };
+  });
+
+  // 4. Visible-data Lifecycle Alerts (Mentor Succession, Low Minutes, Dropped From Group)
+  const lifecycleAlerts: MentoringLifecycleAlert[] = [];
+  const referenceDateMs = parseVisibleDateMs(options?.saveDate) ?? Date.now();
+  const MS_PER_DAY = 86_400_000;
+
+  // 4a. Mentor Succession (<6m contract or expires within 183 days, or age >= 33)
+  const activeMentorsById = new Map<string, PlayerRecord>();
+  for (const trio of trios) {
+    for (const m of trio.mentors) activeMentorsById.set(m.id, m);
+  }
+  for (const g of existingGroups) {
+    for (const memberName of g.members || []) {
+      const p = byNormName.get(normalizeName(memberName));
+      if (p && mentorIdSet.has(p.id)) {
+        activeMentorsById.set(p.id, p);
+      }
+    }
+  }
+  const successionMentors = [...activeMentorsById.values()].sort(
+    (a, b) =>
+      (a.contractExpiryMonths ?? 999) - (b.contractExpiryMonths ?? 999) ||
+      b.age - a.age ||
+      a.name.localeCompare(b.name),
+  );
+  for (const mentor of successionMentors) {
+    const monthsLeft =
+      typeof mentor.contractExpiryMonths === 'number' &&
+      Number.isFinite(mentor.contractExpiryMonths)
+        ? mentor.contractExpiryMonths
+        : null;
+    const expiryMs = monthsLeft === null ? parseVisibleDateMs(mentor.expires) : null;
+    const daysLeft =
+      expiryMs !== null ? Math.round((expiryMs - referenceDateMs) / MS_PER_DAY) : null;
+    const isExpiringSoon =
+      (monthsLeft !== null && monthsLeft < MENTOR_SUCCESSION_MAX_MONTHS) ||
+      (daysLeft !== null && daysLeft <= MENTOR_SUCCESSION_MAX_DAYS);
+    const isAging = mentor.age >= MENTOR_SUCCESSION_MIN_AGE;
+
+    if (!isExpiringSoon && !isAging) continue;
+
+    const effectiveMonths =
+      monthsLeft !== null
+        ? Math.max(0, Math.round(monthsLeft))
+        : daysLeft !== null
+          ? Math.max(0, Math.round(daysLeft / 30))
+          : null;
+    const tag =
+      isAging && isExpiringSoon ? 'Age 33+ · <6m' : isExpiringSoon ? '<6m contract' : 'Age 33+';
+    const contractSuffix =
+      isExpiringSoon && effectiveMonths !== null ? ` · Contract ${effectiveMonths}m` : '';
+    lifecycleAlerts.push({
+      id: `succession-${mentor.id}`,
+      kind: 'mentor_succession',
+      playerId: mentor.id,
+      name: mentor.name,
+      position: mentor.position,
+      age: mentor.age,
+      tag,
+      summary: `${mentor.name} (${mentor.position}, ${mentor.age}y${contractSuffix})`,
+      detail: isExpiringSoon
+        ? 'Line up successor mentor before contract expires'
+        : 'Plan successor mentor for veteran role model',
+      contractMonthsLeft: effectiveMonths,
     });
-  };
-
-  const unitsOrder: TacticalUnit[] = ['Defenders', 'Midfielders', 'Attackers', 'Goalkeepers'];
-  for (const unit of unitsOrder) {
-    if (recommendedGroups.length >= 4) break;
-    const unitMentors = mentorCandidates.filter(
-      (m) => !usedMentorIds.has(m.id) && classifyTacticalUnit(m.position) === unit,
-    );
-    const unitMentees = menteeCandidates.filter(
-      (m) => !usedMenteeIds.has(m.id) && classifyTacticalUnit(m.position) === unit,
-    );
-
-    if (unitMentors.length === 0 || unitMentees.length === 0) continue;
-    // Defer 2-player unit pairs so they can fold into a valid 3+ cross-unit group.
-    if (unitMentors.length + unitMentees.length < 3) continue;
-
-    const pickedMentors = unitMentors.slice(
-      0,
-      unitMentees.length === 1 ? 2 : Math.min(2, unitMentors.length),
-    );
-    const pickedMentees = unitMentees.slice(0, 3);
-    for (const m of pickedMentors) usedMentorIds.add(m.id);
-    for (const m of pickedMentees) usedMenteeIds.add(m.id);
-
-    const leadMentor = pickedMentors[0]!;
-    pushRecommendedGroup(
-      `${unit} Unit`,
-      pickedMentors,
-      pickedMentees,
-      `${leadMentor.name} (${leadMentor.personality || 'Solid'}, Det ${readValidAttribute(leadMentor.attributes.determination) ?? MISSING_VALUE}) anchors ${pickedMentees.length} ${unit.toLowerCase()} prospect${pickedMentees.length === 1 ? '' : 's'} training in the same unit.`,
-    );
   }
 
-  // Cross-unit fallback: fold remaining mentors and mentees (including deferred 2-player unit pairs)
-  // into valid 3+ player mixed groups.
-  while (recommendedGroups.length < 4) {
-    const remainingMentors = mentorCandidates.filter((m) => !usedMentorIds.has(m.id));
-    const remainingMentees = menteeCandidates.filter((m) => !usedMenteeIds.has(m.id));
-    if (
-      remainingMentors.length === 0 ||
-      remainingMentees.length === 0 ||
-      remainingMentors.length + remainingMentees.length < 3
-    ) {
-      break;
+  // 4b. Low Minutes (<15% of squad max once squad max >= 450 mins)
+  const squadMaxMinutes = firstTeam.reduce(
+    (max, p) => (Number.isFinite(p.minutes) && p.minutes > max ? p.minutes : max),
+    0,
+  );
+  if (squadMaxMinutes >= LOW_MINUTES_SQUAD_MAX_FLOOR) {
+    const activeMenteesById = new Map<string, PlayerRecord>();
+    for (const trio of trios) {
+      for (const y of trio.mentees) activeMenteesById.set(y.id, y);
     }
-    const pickedMentors = remainingMentors.slice(
-      0,
-      remainingMentees.length === 1 ? 2 : Math.min(2, remainingMentors.length),
-    );
-    const pickedMentees = remainingMentees.slice(0, 3);
-    for (const m of pickedMentors) usedMentorIds.add(m.id);
-    for (const m of pickedMentees) usedMenteeIds.add(m.id);
+    for (const g of existingGroups) {
+      for (const memberName of g.members || []) {
+        const p = byNormName.get(normalizeName(memberName));
+        if (p && !mentorIdSet.has(p.id) && (menteeIdSet.has(p.id) || p.age <= 22)) {
+          activeMenteesById.set(p.id, p);
+        }
+      }
+    }
+    const lowMinuteThreshold = squadMaxMinutes * LOW_MINUTES_RATIO_THRESHOLD;
+    const lowMinuteMentees = [...activeMenteesById.values()]
+      .filter((p) => {
+        const mins = Number.isFinite(p.minutes) ? Math.max(0, p.minutes) : 0;
+        return mins < lowMinuteThreshold;
+      })
+      .sort((a, b) => (a.minutes ?? 0) - (b.minutes ?? 0) || a.name.localeCompare(b.name));
 
-    const leadMentor = pickedMentors[0]!;
-    pushRecommendedGroup(
-      'Mixed First-Team Group',
-      pickedMentors,
-      pickedMentees,
-      `Pairs remaining role model ${leadMentor.name} (${leadMentor.personality || 'Solid'}) with ${pickedMentees.length} unpaired first-team prospect${pickedMentees.length === 1 ? '' : 's'}.`,
-    );
-  }
-
-  // Handle a leftover 2-player pair (1 mentor + 1 mentee): fold into an existing group with room
-  // (up to 5 players) if one exists, otherwise emit marked explicitly as undersized (< 3 players).
-  const finalMentors = mentorCandidates.filter((m) => !usedMentorIds.has(m.id));
-  const finalMentees = menteeCandidates.filter((m) => !usedMenteeIds.has(m.id));
-  if (finalMentors.length > 0 && finalMentees.length > 0) {
-    const leftoverMentor = finalMentors[0]!;
-    const leftoverMentee = finalMentees[0]!;
-    const expandable = recommendedGroups.find((g) => g.mentors.length + g.mentees.length <= 3);
-    if (expandable) {
-      usedMentorIds.add(leftoverMentor.id);
-      usedMenteeIds.add(leftoverMentee.id);
-      expandable.mentors = [...expandable.mentors, toMemberSlot(leftoverMentor, 'mentor')];
-      expandable.mentees = [...expandable.mentees, toMemberSlot(leftoverMentee, 'mentee')];
-      expandable.unitLabel = 'Mixed First-Team Group';
-      expandable.health = evaluateGroupHealth({
-        mentors: expandable.mentors,
-        mentees: expandable.mentees,
+    for (const mentee of lowMinuteMentees) {
+      const mins = Number.isFinite(mentee.minutes) ? Math.max(0, Math.round(mentee.minutes)) : 0;
+      const pct = Math.round((mins / squadMaxMinutes) * 100);
+      lifecycleAlerts.push({
+        id: `low-minutes-${mentee.id}`,
+        kind: 'low_minutes',
+        playerId: mentee.id,
+        name: mentee.name,
+        position: mentee.position,
+        age: mentee.age,
+        tag: 'Under 15%',
+        summary: `${mentee.name} (${mentee.position}, ${mentee.age}y · ${mins} mins, ${pct}% of max)`,
+        detail: 'Needs match minutes or loan review',
+        minutes: mins,
+        minutesPct: pct,
       });
-      expandable.undersized = expandable.health.isUndersized;
-      expandable.rationale = `${expandable.mentors[0]?.name ?? leftoverMentor.name} anchors a mixed ${expandable.mentors.length + expandable.mentees.length}-player group folding in ${leftoverMentor.name} and ${leftoverMentee.name} so every group meets FM27's 3-player minimum.`;
-    } else if (recommendedGroups.length < 4) {
-      usedMentorIds.add(leftoverMentor.id);
-      usedMenteeIds.add(leftoverMentee.id);
-      const mentorUnit = classifyTacticalUnit(leftoverMentor.position);
-      const menteeUnit = classifyTacticalUnit(leftoverMentee.position);
-      const label = mentorUnit === menteeUnit ? `${mentorUnit} Unit` : 'Mixed First-Team Group';
-      pushRecommendedGroup(
-        label,
-        [leftoverMentor],
-        [leftoverMentee],
-        `Undersized 2-player pairing (${leftoverMentor.name} + ${leftoverMentee.name}) — promote a youth prospect or add a third player before creating this group in FM27.`,
-      );
     }
   }
 
-  // 4. U21 / U18 Youth "Worth Promoting" to First Team for mentoring
+  // 4c. Dropped From Group (previously grouped prospect now ungrouped on save reload)
+  const previousActiveGroups = options?.previousActiveGroups ?? [];
+  if (previousActiveGroups.length > 0) {
+    const seenDroppedIds = new Set<string>();
+    for (const priorGroup of previousActiveGroups) {
+      const priorLabel = priorGroup.label || `Group ${priorGroup.groupNumber}`;
+      for (const memberName of priorGroup.members || []) {
+        const norm = normalizeName(memberName);
+        if (activeGroupByMember.has(norm)) continue;
+        const player = byNormName.get(norm);
+        if (!player || seenDroppedIds.has(player.id)) continue;
+        if (mentorIdSet.has(player.id)) continue;
+        if (!menteeIdSet.has(player.id) && player.age > 22) continue;
+        seenDroppedIds.add(player.id);
+        lifecycleAlerts.push({
+          id: `dropped-${player.id}`,
+          kind: 'dropped_from_group',
+          playerId: player.id,
+          name: player.name,
+          position: player.position,
+          age: player.age,
+          tag: `Was in ${priorLabel}`,
+          summary: `${player.name} (${player.position}, ${player.age}y)`,
+          detail: 'Ungrouped since previous save reload',
+          previousGroupLabel: priorLabel,
+        });
+      }
+    }
+  }
+
+  // 5. U21 / U18 Youth "Worth Promoting" to First Team for mentoring
   const worthPromoting: YouthPromotionCandidate[] =
     mentorCandidates.length === 0
       ? []
@@ -709,20 +1180,27 @@ export function buildMentoringOptimizationPlan(
           });
 
   const activeBadCount = badInfluences.filter((b) => b.inActiveGroup !== null).length;
+  const alertSuffix =
+    lifecycleAlerts.length > 0
+      ? ` · ${lifecycleAlerts.length} lifecycle alert${lifecycleAlerts.length === 1 ? '' : 's'}`
+      : '';
   const headline =
     activeBadCount > 0
-      ? `${activeBadCount} bad influence${activeBadCount === 1 ? '' : 's'} currently inside active mentoring groups — remove first.`
+      ? `${activeBadCount} bad influence${activeBadCount === 1 ? '' : 's'} currently inside active mentoring groups — remove first${alertSuffix}.`
       : badInfluences.length > 0
-        ? `${badInfluences.length} senior bad influence${badInfluences.length === 1 ? '' : 's'} flagged to keep out · ${recommendedGroups.length} recommended group${recommendedGroups.length === 1 ? '' : 's'}.`
+        ? `${badInfluences.length} senior bad influence${badInfluences.length === 1 ? '' : 's'} flagged to keep out · ${recommendedGroups.length} slip-safe 3-player trio${recommendedGroups.length === 1 ? '' : 's'}${alertSuffix}.`
         : recommendedGroups.length > 0
-          ? `Zero bad-influence seniors detected · ${recommendedGroups.length} clean mentoring group${recommendedGroups.length === 1 ? '' : 's'} ready (${worthPromoting.length} youth worth promoting).`
-          : 'No eligible senior mentor + U21 mentee pairings in the current first-team squad.';
+          ? `Zero bad-influence seniors · ${recommendedGroups.length} slip-safe 3-player trio${recommendedGroups.length === 1 ? '' : 's'} ready${alertSuffix}`
+          : lifecycleAlerts.length > 0
+            ? `No 3-player first-team trios available${alertSuffix}.`
+            : 'No eligible senior mentor + U21 mentee trios in the current first-team squad.';
 
   return {
     badInfluences,
     existingGroupAudits,
     recommendedGroups,
     worthPromoting,
+    lifecycleAlerts,
     mentorCount: mentorCandidates.length,
     menteeCount: menteeCandidates.length,
     headline,
@@ -743,11 +1221,19 @@ export function formatMentoringPlanForAnalyst(plan: MentoringOptimizationPlan): 
     lines.push(`- Bad Influences to Keep Out: ${badList}`);
   }
 
+  if (plan.lifecycleAlerts.length > 0) {
+    const alertList = plan.lifecycleAlerts
+      .slice(0, 4)
+      .map((a) => `${a.summary} [${a.tag}]`)
+      .join('; ');
+    lines.push(`- Lifecycle Alerts: ${alertList}`);
+  }
+
   for (const g of plan.recommendedGroups) {
     const mentors = g.mentors.map((m) => `${m.name} (${m.position}, ${m.personality})`).join(', ');
     const mentees = g.mentees.map((m) => `${m.name} (${m.position}, ${m.age}y)`).join(', ');
     lines.push(
-      `- ${g.unitLabel}${g.alreadySetUp ? ' [Already Set Up]' : ''}: Mentors=[${mentors}] -> Mentees=[${mentees}]`,
+      `- ${g.unitLabel}${g.alreadySetUp ? ' [Kept from Save]' : ''}: Mentors=[${mentors}] -> Mentees=[${mentees}]`,
     );
   }
 
@@ -794,7 +1280,9 @@ export function formatMentoringPlanChecklist(
     const check = group.applied ? '[x]' : '[ ]';
     const sizeNote = health.isUndersized
       ? `${health.totalPlayers} players, undersized (<3)`
-      : `${health.totalPlayers} players, 3+ valid`;
+      : health.totalPlayers === 3
+        ? '3 players, Trio valid'
+        : `${health.totalPlayers} players, 3+ valid`;
     lines.push('');
     lines.push(`${check} Group ${idx + 1} · ${group.label} (${sizeNote})`);
     const mentorsText =
