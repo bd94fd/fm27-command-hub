@@ -85,11 +85,9 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
       ref={panelRef}
       id={popoverId}
       tabIndex={-1}
-      className={
-        compact
-          ? 'absolute right-0 top-full mt-1.5 z-50 w-72 rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 shadow-2xl focus:outline-none'
-          : 'rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 shadow-lg focus:outline-none'
-      }
+      className={`${
+        compact ? 'absolute right-0 top-full mt-1.5 z-50 w-72 shadow-2xl' : 'shadow-lg'
+      } rounded-xl border border-slate-700 bg-slate-950 p-2 space-y-1.5 focus:outline-none`}
     >
       {items.length > 6 && (
         <div className="relative">
@@ -155,9 +153,12 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
     </div>
   ) : null;
 
-  const navBtnClass = compact
-    ? 'min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-0 inline-flex items-center justify-center px-2 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors'
-    : 'min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors shrink-0';
+  const btnBase = 'hover:bg-slate-800 cursor-pointer transition-colors';
+  const navBtnClass = `${btnBase} inline-flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed ${
+    compact
+      ? 'desktop-shell:min-h-[36px] desktop-shell:min-w-0 px-2 text-slate-300 hover:text-white'
+      : 'rounded-lg border border-slate-700/80 bg-slate-800/70 text-slate-200 shrink-0'
+  }`;
 
   const chevronClass = compact ? 'w-3.5 h-3.5' : 'w-4 h-4';
 
@@ -179,7 +180,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           aria-label={`Previous ${entityLabel}`}
           title={neighbors.prev ? `Previous: ${neighbors.prev.name}` : `At first ${entityLabel}`}
           onClick={() => neighbors.prev && onSelectId(neighbors.prev.id)}
-          className={navBtnClass}
+          className={`min-h-[44px] min-w-[44px] ${navBtnClass}`}
         >
           <ChevronLeft className={chevronClass} />
         </button>
@@ -191,11 +192,11 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           aria-controls={pickerOpen ? popoverId : undefined}
           title={compact ? `Switch ${entityLabel} (${currentItem.name})` : undefined}
           onClick={() => setPickerOpen((prev) => !prev)}
-          className={
+          className={`min-h-[44px] ${btnBase} border-slate-700/80 ${
             compact
-              ? 'min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-1.5 text-xs font-mono tabular-nums font-medium text-slate-200 hover:text-white hover:bg-slate-800 border-x border-slate-700/80 cursor-pointer transition-colors'
-              : 'flex-1 min-w-0 min-h-[44px] px-2.5 py-1 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-slate-100 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors'
-          }
+              ? 'desktop-shell:min-h-[36px] inline-flex items-center justify-center px-1.5 text-xs font-mono tabular-nums font-medium text-slate-200 hover:text-white border-x'
+              : 'flex-1 min-w-0 px-2.5 py-1 rounded-lg border bg-slate-800/70 text-slate-100 flex items-center justify-between gap-2 text-left'
+          }`}
         >
           {compact ? (
             <>
@@ -242,7 +243,7 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
           aria-label={`Next ${entityLabel}`}
           title={neighbors.next ? `Next: ${neighbors.next.name}` : `At last ${entityLabel}`}
           onClick={() => neighbors.next && onSelectId(neighbors.next.id)}
-          className={navBtnClass}
+          className={`min-h-[44px] min-w-[44px] ${navBtnClass}`}
         >
           <ChevronRight className={chevronClass} />
         </button>

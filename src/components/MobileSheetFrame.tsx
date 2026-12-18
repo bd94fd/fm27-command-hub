@@ -182,7 +182,7 @@ export const MobileSheetFrame: React.FC<MobileSheetFrameProps> = ({
             {customHeader}
           </div>
         ) : (
-          <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 sm:py-2 short-viewport:py-1.5 backdrop-blur space-y-2 short-viewport:space-y-1">
+          <div className="shrink-0 border-b border-slate-800 bg-slate-900/95 px-3.5 sm:px-5 py-2 short-viewport:py-1.5 backdrop-blur space-y-2 short-viewport:space-y-1">
             <div className="flex items-start sm:items-center justify-between gap-2 sm:gap-3">
               <div className="min-w-0 flex-1">{header}</div>
               <div className="flex items-center gap-2 shrink-0">

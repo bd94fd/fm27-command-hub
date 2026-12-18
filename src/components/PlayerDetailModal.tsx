@@ -626,6 +626,24 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
         }
       : null;
 
+  const quickActionBar = (
+    <PlayerQuickActionBar
+      player={player}
+      isManagedClubPlayer={isManagedClubPlayer}
+      isTracked={isTracked}
+      shortlists={shortlists}
+      selectedShortlistId={selectedShortlistId}
+      onSelectShortlistId={setSelectedShortlistId}
+      exportFeedback={exportFeedback}
+      shortlistFeedback={shortlistFeedback}
+      onExportPng={handleExportPlayerCardPng}
+      onToggleTrack={onToggleTrack}
+      onAddRecruitment={onAddRecruitment}
+      onShortlistAdd={handleShortlistAdd}
+    />
+  );
+  const desktopMetaClass = 'hidden sm:inline short-viewport:hidden';
+
   return (
     <MobileSheetFrame
       isOpen={Boolean(player)}
@@ -636,7 +654,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       bodyClassName="p-4 sm:p-5 space-y-4"
       hideMobileDoneFooter
       header={
-        <div className="space-y-1.5 sm:space-y-0 short-viewport:space-y-1 min-w-0">
+        <div className="space-y-1.5 short-viewport:space-y-1 min-w-0">
           {switcherProps && (
             <div className="sm:hidden short-viewport:block">
               <DetailEntitySwitcherBar {...switcherProps} />
@@ -651,11 +669,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <h2
-                className={
-                  switcherProps
-                    ? 'sr-only sm:not-sr-only short-viewport:sr-only text-base sm:text-lg font-bold text-white leading-tight truncate'
-                    : 'text-base sm:text-lg font-bold text-white leading-tight truncate'
-                }
+                className={`${switcherProps ? 'sr-only sm:not-sr-only short-viewport:sr-only ' : ''}text-base sm:text-lg font-bold text-white leading-tight truncate`}
               >
                 {player.name}
               </h2>
@@ -663,19 +677,13 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
                 Age {formatAge(player.age)} · {formatNation(player.nation)} ·{' '}
                 {formatFootLabel(player)}
                 {player.heightCm ? (
-                  <span className="hidden sm:inline short-viewport:hidden">
-                    {' '}
-                    · {player.heightCm} cm
-                  </span>
+                  <span className={desktopMetaClass}> · {player.heightCm} cm</span>
                 ) : null}
                 {player.personality ? (
-                  <span className="hidden sm:inline short-viewport:hidden">
-                    {' '}
-                    · {player.personality}
-                  </span>
+                  <span className={desktopMetaClass}> · {player.personality}</span>
                 ) : null}{' '}
                 · {formatWeeklyWage(player.wagePw, currencySymbol)}
-                <span className="hidden sm:inline short-viewport:hidden">
+                <span className={desktopMetaClass}>
                   {' '}
                   (exp {formatContractExpiry(player.expires)})
                 </span>
@@ -691,22 +699,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
       }
       headerActions={
         <div className="hidden sm:flex short-viewport:hidden items-center gap-2 shrink-0">
-          <div className="hidden sm:block short-viewport:hidden">
-            <PlayerQuickActionBar
-              player={player}
-              isManagedClubPlayer={isManagedClubPlayer}
-              isTracked={isTracked}
-              shortlists={shortlists}
-              selectedShortlistId={selectedShortlistId}
-              onSelectShortlistId={setSelectedShortlistId}
-              exportFeedback={exportFeedback}
-              shortlistFeedback={shortlistFeedback}
-              onExportPng={handleExportPlayerCardPng}
-              onToggleTrack={onToggleTrack}
-              onAddRecruitment={onAddRecruitment}
-              onShortlistAdd={handleShortlistAdd}
-            />
-          </div>
+          <div className="hidden sm:block short-viewport:hidden">{quickActionBar}</div>
           {switcherProps && <DetailEntitySwitcherBar compact {...switcherProps} />}
         </div>
       }
@@ -790,20 +783,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
     >
       {/* Mobile-only & short-viewport 44px quick action bar (status pills live in the unified header StatusPillOverflow) */}
       <div className="sm:hidden short-viewport:block rounded-xl border surface-recessed p-3">
-        <PlayerQuickActionBar
-          player={player}
-          isManagedClubPlayer={isManagedClubPlayer}
-          isTracked={isTracked}
-          shortlists={shortlists}
-          selectedShortlistId={selectedShortlistId}
-          onSelectShortlistId={setSelectedShortlistId}
-          exportFeedback={exportFeedback}
-          shortlistFeedback={shortlistFeedback}
-          onExportPng={handleExportPlayerCardPng}
-          onToggleTrack={onToggleTrack}
-          onAddRecruitment={onAddRecruitment}
-          onShortlistAdd={handleShortlistAdd}
-        />
+        {quickActionBar}
       </div>
 
       {player.activeSuspensions &&

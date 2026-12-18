@@ -209,11 +209,13 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
     ) : null;
 
   if (mobileTwoRow) {
-    const desktopRowClass = desktopSingleRow
-      ? 'sm:inline-flex sm:flex-row sm:flex-nowrap sm:items-center sm:overflow-x-auto no-scrollbar sm:max-w-full'
-      : 'sm:inline-flex sm:flex-row sm:flex-wrap sm:items-center';
+    const desktopWrapClass = desktopSingleRow
+      ? 'sm:flex-nowrap sm:overflow-x-auto no-scrollbar max-w-full'
+      : 'sm:flex-wrap';
     return (
-      <div className={`flex flex-col gap-1.5 ${desktopRowClass} min-w-0 ${className}`.trim()}>
+      <div
+        className={`flex flex-col gap-1.5 sm:inline-flex sm:flex-row sm:items-center ${desktopWrapClass} min-w-0 ${className}`.trim()}
+      >
         <div className="flex items-center gap-1.5 flex-nowrap overflow-hidden min-w-0 sm:contents">
           {leadingSlot}
           {visiblePills}
