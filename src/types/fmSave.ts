@@ -776,12 +776,12 @@ export interface OpponentScoutAbsence {
 }
 
 export interface OpponentOutfieldAttributeGroups {
-  pace: number;
-  passing: number;
-  defending: number;
-  aerial: number;
-  physical: number;
-  mental: number;
+  pace: number | null;
+  passing: number | null;
+  defending: number | null;
+  aerial: number | null;
+  physical: number | null;
+  mental: number | null;
   sampleSize: number;
 }
 
