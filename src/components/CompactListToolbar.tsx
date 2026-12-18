@@ -34,7 +34,7 @@ interface CompactListToolbarProps<K extends string, F extends string = string> {
   chipsAriaLabel?: string;
   extraControl?: React.ReactNode;
   accent?: 'emerald' | 'sky';
-  chipLayout?: 'scroll' | 'wrap';
+  chipLayout?: 'scroll' | 'wrap' | 'single-row';
   inlineChips?: boolean;
 }
 
@@ -71,7 +71,9 @@ export function CompactListToolbar<K extends string, F extends string = string>(
   const chipsBaseClass =
     chipLayout === 'wrap'
       ? 'flex flex-wrap gap-1.5'
-      : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
+      : chipLayout === 'single-row'
+        ? 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade gap-1.5 pr-4'
+        : 'flex flex-nowrap overflow-x-auto no-scrollbar mobile-strip-fade sm:flex-wrap gap-1.5';
 
   return (
     <div
@@ -135,7 +137,9 @@ export function CompactListToolbar<K extends string, F extends string = string>(
                 ? 'ascending — switch to descending'
                 : 'descending — switch to ascending'
             }`}
-            title={sortDir === 'asc' ? 'Ascending (tap to reverse)' : 'Descending (tap to reverse)'}
+            title={
+              sortDir === 'asc' ? 'Ascending (select to reverse)' : 'Descending (select to reverse)'
+            }
             className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[34px] desktop-shell:min-w-[34px] inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 ${ringClass}`}
           >
             {sortDir === 'asc' ? (

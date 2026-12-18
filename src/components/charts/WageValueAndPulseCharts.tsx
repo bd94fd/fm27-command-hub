@@ -73,7 +73,7 @@ export const WageValueChart: React.FC<WageValueChartProps> = ({ players, onSelec
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
             Impact per {formatExactMoney(100, currencySymbol)}/wk (players with real wages only) —
-            tap to inspect
+            select to inspect
           </p>
         </div>
 
@@ -219,8 +219,8 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
           </div>
           <p className="type-body text-slate-500 dark:text-slate-400">
             {scopeLabel
-              ? `Last ${pulse.length} fixture${pulse.length === 1 ? '' : 's'} in ${scopeLabel} — tap a bar`
-              : `Last ${pulse.length} competitive fixtures (League & Cup only) — tap a bar`}
+              ? `Last ${pulse.length} fixture${pulse.length === 1 ? '' : 's'} in ${scopeLabel} — select a bar`
+              : `Last ${pulse.length} competitive fixtures (League & Cup only) — select a bar`}
           </p>
         </div>
         <span className="type-meta font-mono text-slate-500 dark:text-slate-400">

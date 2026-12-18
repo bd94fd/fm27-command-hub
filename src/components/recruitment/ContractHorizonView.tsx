@@ -47,7 +47,7 @@ export const ContractHorizonView: React.FC<ContractHorizonViewProps> = ({
           Longer-term contracts (12m+) · {contractHorizonSummary.watch18m.length} watch (12–18m) ·{' '}
           {contractHorizonSummary.secure18mPlus.length} secure (18m+)
         </span>
-        <span className="type-meta font-mono text-slate-400">Tap to view</span>
+        <span className="type-meta font-mono text-slate-400">View details</span>
       </summary>
       <div className="p-4 space-y-3">
         {/* 2-Tier Longer-Term Horizon Matrix (12-18m and 18m+ only — <=12m lives exclusively in Expiring Soon above) */}

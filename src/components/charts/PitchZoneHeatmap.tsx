@@ -90,7 +90,7 @@ export const PitchZoneHeatmap: React.FC<PitchZoneHeatmapProps> = ({ players, onS
             Pitch Zone Strength Heatmap
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
-            Tap any zone to inspect real squad cover &amp; top star rating
+            Select any zone to inspect real squad cover &amp; top star rating
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 type-meta font-semibold">

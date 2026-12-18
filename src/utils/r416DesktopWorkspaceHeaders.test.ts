@@ -105,3 +105,41 @@ test('R416: all six core workspaces adopt WorkspaceViewShell header standardizat
     /flex flex-col desktop-shell:flex-row desktop-shell:items-center desktop-shell:justify-between/,
   );
 });
+
+test('R478: desktop-visible recruitment, drawer, toolbar, and chart components use device-neutral phrasing instead of Tap prompts', () => {
+  const squadAdvice = readSrc('src/components/recruitment/SquadAdviceView.tsx');
+  assert.match(squadAdvice, /Open full Player Card →/);
+  assert.doesNotMatch(squadAdvice, /Tap for full Player Card/);
+
+  const contractHorizon = readSrc('src/components/recruitment/ContractHorizonView.tsx');
+  assert.match(contractHorizon, />View details</);
+  assert.doesNotMatch(contractHorizon, /Tap to view/);
+
+  const kbPanel = readSrc('src/components/KnowledgeBasePanel.tsx');
+  assert.match(kbPanel, /group-open:hidden[\s\S]*?Open guide/);
+  assert.match(kbPanel, /group-open:inline[\s\S]*?Hide guide/);
+  assert.doesNotMatch(kbPanel, /Tap to read guide/);
+
+  const pitchHeatmap = readSrc('src/components/charts/PitchZoneHeatmap.tsx');
+  assert.match(pitchHeatmap, /Select any zone to inspect real squad cover/);
+  assert.doesNotMatch(pitchHeatmap, /Tap any zone/);
+
+  const scatterCharts = readSrc('src/components/charts/SquadScatterAndPlannerCharts.tsx');
+  assert.match(scatterCharts, /Select any marker to inspect player or target details/);
+  assert.doesNotMatch(scatterCharts, /Tap any marker/);
+
+  const ageCurve = readSrc('src/components/charts/AgeMinutesCurveChart.tsx');
+  assert.match(ageCurve, /select any player/);
+  assert.doesNotMatch(ageCurve, /tap any player/i);
+
+  const wagePulse = readSrc('src/components/charts/WageValueAndPulseCharts.tsx');
+  assert.match(wagePulse, /select to inspect/);
+  assert.match(wagePulse, /select a bar/);
+  assert.doesNotMatch(wagePulse, /tap to inspect/i);
+  assert.doesNotMatch(wagePulse, /tap a bar/i);
+
+  const toolbar = readSrc('src/components/CompactListToolbar.tsx');
+  assert.match(toolbar, /Ascending \(select to reverse\)/);
+  assert.match(toolbar, /Descending \(select to reverse\)/);
+  assert.doesNotMatch(toolbar, /tap to reverse/i);
+});

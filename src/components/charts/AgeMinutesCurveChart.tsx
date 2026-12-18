@@ -72,7 +72,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">
             {hasMinutes
-              ? 'Share of real season minutes across football age bands — tap any player'
+              ? 'Share of real season minutes across football age bands — select any player'
               : 'Squad age distribution — minutes share updates once matches are played'}
           </p>
         </div>

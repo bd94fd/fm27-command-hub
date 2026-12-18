@@ -25,7 +25,7 @@ import {
   subscribeFeedback,
   type FeedbackMessage,
 } from '../../utils/feedbackBus';
-import { ShortlistView } from './ShortlistView';
+import { ShortlistView, splitFeeLabel } from './ShortlistView';
 
 function makeTarget(
   overrides: Partial<RecruitmentTarget> & { uid: number; name: string; primaryPosition: string },
@@ -644,5 +644,73 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     // Editing a drawer filter via withPresetReset clears activePresetId
     fireEvent.change(screen.getByLabelText('Nationality filter'), { target: { value: 'Belgium' } });
     assert.equal(presetBtn.getAttribute('aria-pressed'), 'false');
+  });
+
+  test('R478: splitFeeLabel splits parenthetical qualifiers and desktop ShortlistView renders single-row chips and KPI/headline tooltips', () => {
+    assert.deepEqual(splitFeeLabel('Val £49.00M (asking price unverified)'), {
+      primary: 'Val £49.00M',
+      qualifier: 'Asking price unverified',
+    });
+    assert.deepEqual(splitFeeLabel('£0 Pre-Contract (5m left)'), {
+      primary: '£0 Pre-Contract',
+      qualifier: '5m left',
+    });
+    assert.deepEqual(splitFeeLabel('£300K'), {
+      primary: '£300K',
+      qualifier: null,
+    });
+
+    const fx = buildFixtures();
+    const unverifiedAdvice = makeAdvice(fx.cmTarget, {
+      bucketCode: 'CM',
+      exactSlot: 'MC',
+      tier: 'monitor_budget_blocked',
+      tierLabel: 'Watch · Fee/Wage Blocked',
+      badgeTone: 'amber',
+      headline: 'Elite wide pace & 1v1 threat requiring extra wage headroom before bidding',
+      budget: {
+        ...fx.cmAdvice.budget,
+        feeLabel: 'Val £49.00M (asking price unverified)',
+      },
+    });
+
+    const { container } = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit([unverifiedAdvice])}
+          trackedTargets={[]}
+          clubName="Arsenal"
+          handleAskAnalystCompareShortlist={() => {}}
+          handleOpenTargetCard={() => {}}
+          setCompareTarget={() => {}}
+          handleToggleTrack={() => {}}
+          handleToggleCompareTray={() => {}}
+          compareTrayTargets={[]}
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Single-row tier chip group without sm:flex-wrap
+    const tierGroup = screen.getByRole('group', {
+      name: 'Filter shortlist by recommendation tier',
+    });
+    assert.ok(tierGroup.className.includes('flex-nowrap'));
+    assert.ok(tierGroup.className.includes('overflow-x-auto'));
+    assert.ok(tierGroup.className.includes('mobile-strip-fade'));
+    assert.equal(tierGroup.className.includes('sm:flex-wrap'), false);
+
+    // Split Deal / Fee cell with primary value, muted qualifier, and full title attribute
+    const feeCell = container.querySelector('[title="Val £49.00M (asking price unverified)"]');
+    assert.ok(feeCell, 'expected Deal / Fee cell with full feeLabel title');
+    assert.ok(feeCell.textContent?.includes('Val £49.00M'));
+    assert.ok(feeCell.textContent?.includes('Asking price unverified'));
+
+    // Headline and KPI values carry matching title tooltips
+    const headlineEl = container.querySelector(
+      '[title="Elite wide pace & 1v1 threat requiring extra wage headroom before bidding"]',
+    );
+    assert.ok(headlineEl, 'expected headline span with title attribute');
+    assert.ok(container.querySelector('[title="84% · Deep-Lying Playmaker"]'));
+    assert.ok(container.querySelector('[title="Resolute"]'));
   });
 });
