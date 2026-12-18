@@ -27,15 +27,13 @@ import { JourneyPanelSkeleton } from './WorkspaceSkeletons';
 import {
   AiJourneyBriefingResult,
   buildDeepJourneyReport,
-  clearSaveHistoryPoints,
   DeepJourneyReport,
-  deleteSaveHistoryPoint,
   getCachedJourneyBriefing,
-  listSaveHistoryPoints,
-  putSaveHistoryPoint,
   putCachedJourneyBriefing,
   SaveHistoryPoint,
 } from '../services/saveCache';
+import { createSnapshotHistoryStorageAdapter } from '../services/snapshotHistoryStorage';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { formatAge } from '../utils/squadViewHelpers';
 import {
   MISSING_VALUE,
@@ -91,6 +89,21 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   initialSnapshots,
 }) => {
   const { currencySymbol } = useCurrency();
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
+  const {
+    listSaveHistoryPoints,
+    putSaveHistoryPoint,
+    deleteSaveHistoryPoint,
+    clearSaveHistoryPoints,
+  } = useMemo(
+    () =>
+      createSnapshotHistoryStorageAdapter({
+        isDemoMode,
+        storage: sessionStorage,
+        sessionResetNonce,
+      }),
+    [isDemoMode, sessionStorage, sessionResetNonce],
+  );
   const initialPair =
     initialSnapshots && initialSnapshots.length >= 2 ? selectJourneyPair(initialSnapshots) : null;
   const [snapshots, setSnapshots] = useState<SaveHistoryPoint[]>(() => initialSnapshots ?? []);
@@ -152,7 +165,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       setFromKey('');
     }
     setLoading(false);
-  }, []);
+  }, [listSaveHistoryPoints]);
 
   useEffect(() => {
     void loadSnapshots();
@@ -278,7 +291,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           citation_count: normalizedCitations.length,
           action_count: withTime.priorityNextActions.length,
         });
-        await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
+        if (!isDemoMode) {
+          await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
+        }
       } catch (err) {
         const classified = classifyAiFailure(err);
         captureEvent('ai_journey_briefing_failed', {
@@ -293,7 +308,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         setAiLoading(false);
       }
     },
-    [journey, fromSnapshot, toSnapshot, currencySymbol, activeBuild],
+    [journey, fromSnapshot, toSnapshot, currencySymbol, activeBuild, isDemoMode],
   );
 
   // Load cached AI briefing when pair changes — and auto-trigger once for newly synced uncached pairs
@@ -305,7 +320,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       return;
     }
     const pairKey = `${fromSnapshot.cacheKey}::${toSnapshot.cacheKey}`;
-    void getCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey).then((cached) => {
+    const cachedPromise = isDemoMode
+      ? Promise.resolve<AiJourneyBriefingResult | null>(null)
+      : getCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey);
+    void cachedPromise.then((cached) => {
       if (!active) return;
       if (cached) {
         setAiBriefing(cached);
@@ -320,7 +338,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [fromSnapshot, toSnapshot, journey, handleGenerateAiBriefing]);
+  }, [fromSnapshot, toSnapshot, journey, handleGenerateAiBriefing, isDemoMode]);
 
   const handleDeleteSnapshot = async (cacheKey: string) => {
     const removed = snapshots.find((point) => point.cacheKey === cacheKey);

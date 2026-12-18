@@ -543,11 +543,25 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [serverDecodeAvailable, setServerDecodeAvailable] = useState<boolean | null>(null);
   const [decodeTarget, setDecodeTarget] = useState<DecodeTarget>(() => {
     if (typeof window === 'undefined') return 'local';
-    return resolveDecodeTarget(
-      window.localStorage.getItem(DECODE_TARGET_STORAGE_KEY),
-      isMobileUserAgent(navigator.userAgent),
-    );
+    let stored: string | null = null;
+    try {
+      stored = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
+    } catch {
+      stored = null;
+    }
+    return resolveDecodeTarget(stored, isMobileUserAgent(navigator.userAgent));
   });
+  const handleChangeDecodeTarget = useCallback(
+    (nextTarget: DecodeTarget) => {
+      setDecodeTarget(nextTarget);
+      try {
+        sessionStorage?.setItem(DECODE_TARGET_STORAGE_KEY, nextTarget);
+      } catch {
+        // Storage can be unavailable in private mode; the default still applies.
+      }
+    },
+    [sessionStorage],
+  );
   const fastSyncManuallyToggledRef = useRef<boolean>(false);
   const [fastSync, setFastSync] = useState<boolean>(false);
   const [extractionWarnings, setExtractionWarnings] = useState<string[]>([]);
@@ -636,6 +650,15 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
       });
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      if (typeof window !== 'undefined') {
+        let storedTarget: string | null = null;
+        try {
+          storedTarget = sessionStorage?.getItem(DECODE_TARGET_STORAGE_KEY) ?? null;
+        } catch {
+          storedTarget = null;
+        }
+        setDecodeTarget(resolveDecodeTarget(storedTarget, isMobileUserAgent(navigator.userAgent)));
+      }
       return;
     }
     if (nextState) {
@@ -708,6 +731,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             applyToAnalystOnly,
             liveGovernance,
             liveLastMatchTactic,
+            storage: sessionStorage,
           });
           setLivePreFlightValidation(validation);
         })
@@ -752,6 +776,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     applyToAnalystOnly,
     liveGovernance,
     liveLastMatchTactic,
+    sessionStorage,
   ]);
 
   // Reset stale dispatch override when a new save or squad state is imported
@@ -767,14 +792,6 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       onClearPendingPrompt?.();
     }
   }, [pendingPrompt, onClearPendingPrompt]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(DECODE_TARGET_STORAGE_KEY, decodeTarget);
-    } catch {
-      // Storage can be unavailable in private mode; the default still applies.
-    }
-  }, [decodeTarget]);
 
   useEffect(() => {
     if (!isDeviceOnline) {
@@ -906,6 +923,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     reasoningMode,
     recruitmentCases,
     selectedSavedTacticIndex,
+    sessionStorage,
     setChatError,
     setChatFallbackNotice,
     setDismissedPreFlightSignature,
@@ -1423,7 +1441,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 type="button"
                 disabled={Boolean(fmDecodeStage)}
                 onClick={() => {
-                  setDecodeTarget('local');
+                  handleChangeDecodeTarget('local');
                   retryImport(localFallbackFile, { forceLocal: true });
                 }}
                 className={secondaryBtnCls}
@@ -1624,7 +1642,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 onWelcomeImportClick={handleWelcomeImportClick}
                 onFilesSelected={(e) => handleFilesSelected(e, 'onboarding')}
                 decodeTarget={decodeTarget}
-                onChangeDecodeTarget={setDecodeTarget}
+                onChangeDecodeTarget={handleChangeDecodeTarget}
                 localDecodeLabel={localDecodeLabel}
                 isDeviceOnline={isDeviceOnline}
                 serverDecodeAvailable={serverDecodeAvailable}
@@ -2372,7 +2390,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               isDecoding={Boolean(fmDecodeStage)}
               hasLoadedSave={hasLoadedSave}
               decodeTarget={decodeTarget}
-              onDecodeTargetChange={setDecodeTarget}
+              onDecodeTargetChange={handleChangeDecodeTarget}
               fastSync={fastSync}
               onFastSyncToggle={(checked) => {
                 fastSyncManuallyToggledRef.current = true;

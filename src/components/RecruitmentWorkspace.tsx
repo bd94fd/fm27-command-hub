@@ -237,18 +237,18 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | TransferActionVerdict>('ALL');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [clubDnaWeights, setClubDnaWeights] = useState<ClubDnaPillarWeights>(() =>
-    loadPersistedClubDnaWeights(),
-  );
-  const [contractHorizonTier, setContractHorizonTier] = useState<
-    'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
-  >('ALL');
   const {
     isDemoMode: isSessionDemoMode,
     clubKey: sessionClubKey,
     sessionResetNonce,
     storage: sessionStorage,
   } = useWorkspaceSession();
+  const [clubDnaWeights, setClubDnaWeights] = useState<ClubDnaPillarWeights>(() =>
+    loadPersistedClubDnaWeights(sessionStorage),
+  );
+  const [contractHorizonTier, setContractHorizonTier] = useState<
+    'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
+  >('ALL');
   const [localTrackedTargets, setLocalTrackedTargets] = useState<RecruitmentTarget[]>(() =>
     loadTrackedScoutTargets(sessionStorage),
   );
@@ -626,7 +626,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     readShortlistAgentQuotes(sessionStorage),
   );
   useEffect(() => {
-    setClubDnaWeights(loadPersistedClubDnaWeights());
+    setClubDnaWeights(loadPersistedClubDnaWeights(sessionStorage));
     setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
   }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
 
@@ -637,7 +637,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       emitFeedback({ text: 'Shortlist agent quotes updated from another tab.', tone: 'info' });
     });
     const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
-      setClubDnaWeights(loadPersistedClubDnaWeights());
+      setClubDnaWeights(loadPersistedClubDnaWeights(sessionStorage));
       emitFeedback({ text: 'Club DNA weights updated from another tab.', tone: 'info' });
     });
     return () => {

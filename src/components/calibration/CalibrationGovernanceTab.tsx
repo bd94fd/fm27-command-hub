@@ -15,6 +15,7 @@ import { LabeledTextarea } from '../form/FormField';
 import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
+import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
   clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -80,6 +81,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
   onNotifySaved,
   onSetStatusNotice,
 }) => {
+  const { storage: sessionStorage } = useWorkspaceSession();
   const forensics = decodedPayload?.binaryForensics ?? null;
 
   return (
@@ -217,6 +219,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               onClick={() => {
                 const cleared = resetFm27BinaryDictionary(
                   decodedPayload?.meta?.build || dict.fmBuild,
+                  sessionStorage,
                 );
                 onNotifySaved(cleared, 'Reset FM27 Binary Dictionary to clean baseline.');
               }}
@@ -294,7 +297,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 <IconButton
                   onClick={() =>
                     onNotifySaved(
-                      deleteDictionaryRule(dict, 'roleMappings', r.key),
+                      deleteDictionaryRule(dict, 'roleMappings', r.key, sessionStorage),
                       `Removed role rule ${r.key}`,
                     )
                   }
@@ -317,7 +320,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 <IconButton
                   onClick={() =>
                     onNotifySaved(
-                      deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key),
+                      deleteDictionaryRule(dict, 'teamInstructionMappings', ti.key, sessionStorage),
                       `Removed TI rule ${ti.key}`,
                     )
                   }
@@ -342,7 +345,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                 <IconButton
                   onClick={() =>
                     onNotifySaved(
-                      deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id),
+                      deleteDictionaryRule(dict, 'governanceOffsetRules', gr.id, sessionStorage),
                       `Removed governance rule ${gr.id}`,
                     )
                   }

@@ -43,6 +43,7 @@ import {
   Fm27BinaryDictionary,
   loadFm27BinaryDictionary,
 } from './fm27BinaryDictionary';
+import type { StorageLike } from './browserStorage';
 import { decodeFm27TeamInstructionsFromBytes } from './fm27NativeBinaryDecoder';
 import { getRolePositionFamiliarity } from './fm27RoleMatcher';
 import { parseFmDate } from './fmDate';
@@ -79,8 +80,9 @@ export function buildClubGovernanceState(
   decoded: DecodedFmSavePayload | null | undefined,
   players: PlayerRecord[],
   dictionary?: Fm27BinaryDictionary,
+  storage?: StorageLike | null,
 ): ClubGovernanceState {
-  const activeDict = dictionary ?? loadFm27BinaryDictionary();
+  const activeDict = dictionary ?? loadFm27BinaryDictionary(storage);
   const dictGov = decodeGovernanceFromDictionary(activeDict, decoded?.binaryForensics);
   const rawGov = decoded?.governance ?? null;
   const managerName =
@@ -825,13 +827,14 @@ export function buildLastMatchTacticBlueprint(
   tacticIndex = 0,
   roleOverrides?: StoredTacticRoleOverrides,
   dictionary?: Fm27BinaryDictionary,
+  storage?: StorageLike | null,
 ): LastMatchTacticBlueprint | null {
   const tactics: DeepTacticRecord[] = decoded?.tactics || [];
   const chosenTactic = tactics[tacticIndex] || tactics[0] || null;
   if (!chosenTactic) return null;
 
-  const activeDict = dictionary ?? loadFm27BinaryDictionary();
-  const effectiveOverrides = roleOverrides ?? loadTacticRoleOverrides();
+  const activeDict = dictionary ?? loadFm27BinaryDictionary(storage);
+  const effectiveOverrides = roleOverrides ?? loadTacticRoleOverrides(storage);
   const tacticKey = buildTacticOverrideKey(
     chosenTactic.name || 'Club Tactic',
     chosenTactic.index ?? tacticIndex,

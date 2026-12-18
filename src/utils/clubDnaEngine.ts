@@ -13,6 +13,7 @@ import {
   type ClubDnaPillarWeights,
 } from './clubDnaWeightsSchema';
 import { getPositionGroup } from './recruitmentHelpers';
+import { resolveBrowserStorage, type StorageLike } from './browserStorage';
 
 export { DEFAULT_CLUB_DNA_WEIGHTS, DNA_STORAGE_KEY, type ClubDnaPillarWeights };
 
@@ -147,12 +148,13 @@ export interface ClubDnaEvaluationResult {
   keyAttrChips: string[];
 }
 
-export function loadPersistedClubDnaWeights(): ClubDnaPillarWeights {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return { ...DEFAULT_CLUB_DNA_WEIGHTS };
-  }
+export function loadPersistedClubDnaWeights(storage?: StorageLike | null): ClubDnaPillarWeights {
   try {
-    const raw = window.localStorage.getItem(DNA_STORAGE_KEY);
+    const resolved = storage === undefined ? resolveBrowserStorage() : storage;
+    if (!resolved) {
+      return { ...DEFAULT_CLUB_DNA_WEIGHTS };
+    }
+    const raw = resolved.getItem(DNA_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_CLUB_DNA_WEIGHTS };
     return normalizeClubDnaWeights(JSON.parse(raw)) ?? { ...DEFAULT_CLUB_DNA_WEIGHTS };
   } catch {
