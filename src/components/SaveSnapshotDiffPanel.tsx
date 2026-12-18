@@ -49,7 +49,11 @@ import { deriveFootballSeasonLabel } from '../utils/matchScopeHelpers';
 import { selectJourneyPair } from '../utils/saveJourneyTimeline';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
 import { StatusBadge } from './ui/StatusBadge';
-import { mergeAnalystCitations, normalizeAnalystCitations } from '../utils/analystCitations';
+import {
+  mergeAnalystCitations,
+  normalizeAnalystCitations,
+  stripInlineCitations,
+} from '../utils/analystCitations';
 import { ResponsiveChartFrame } from './charts/ResponsiveChartFrame';
 import { doesDateRangeSpanYears, formatShortChartDate } from './charts/chartScaleHelpers';
 
@@ -1131,10 +1135,10 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       )}
                       <div>
                         <div className="text-sm font-bold text-emerald-300">
-                          {aiBriefing.headline}
+                          {stripInlineCitations(aiBriefing.headline)}
                         </div>
                         <p className="mt-1 text-slate-200 leading-relaxed">
-                          {aiBriefing.journeyArc}
+                          {stripInlineCitations(aiBriefing.journeyArc)}
                         </p>
                       </div>
 
@@ -1143,7 +1147,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-emerald-400">What Improved</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.whatImproved.map((item, idx) => (
-                              <li key={idx}>{item}</li>
+                              <li key={idx}>{stripInlineCitations(item)}</li>
                             ))}
                           </ul>
                         </div>
@@ -1151,7 +1155,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-rose-400">What Worsened</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.whatWorsened.map((item, idx) => (
-                              <li key={idx}>{item}</li>
+                              <li key={idx}>{stripInlineCitations(item)}</li>
                             ))}
                           </ul>
                         </div>
@@ -1159,7 +1163,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-amber-300">Things To Note</div>
                           <ul className="space-y-1 text-slate-200 list-disc pl-4">
                             {aiBriefing.thingsToNote.map((item, idx) => (
-                              <li key={idx}>{item}</li>
+                              <li key={idx}>{stripInlineCitations(item)}</li>
                             ))}
                           </ul>
                         </div>
@@ -1169,7 +1173,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                         <div className="surface-strip p-3">
                           <div className="type-label text-sky-400 mb-1">Tactical Evolution</div>
                           <p className="text-slate-200 leading-relaxed">
-                            {aiBriefing.tacticalEvolution}
+                            {stripInlineCitations(aiBriefing.tacticalEvolution)}
                           </p>
                         </div>
                         <div className="surface-strip p-3">
@@ -1177,7 +1181,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                             Governance &amp; Promises Audit
                           </div>
                           <p className="text-slate-200 leading-relaxed">
-                            {aiBriefing.governanceAndPromisesAudit}
+                            {stripInlineCitations(aiBriefing.governanceAndPromisesAudit)}
                           </p>
                         </div>
                       </div>
@@ -1187,7 +1191,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                           <div className="type-label text-emerald-300">Priority Next Actions</div>
                           <ol className="list-decimal pl-4 space-y-1 text-slate-200">
                             {aiBriefing.priorityNextActions.map((act, idx) => (
-                              <li key={idx}>{act}</li>
+                              <li key={idx}>{stripInlineCitations(act)}</li>
                             ))}
                           </ol>
                         </div>
