@@ -1,9 +1,9 @@
 {
-  "fmsaveVersion": "0.18.6",
+  "fmsaveVersion": "0.18.7",
   "pyodideVersion": "314.0.8",
   "verifiedFm27Patch": "27.2.1",
-  "testedFmsaveRange": "0.18.0 - 0.18.6",
-  "wheelFilename": "fmsave-0.18.6-py3-none-any.whl",
-  "wheelSha256": "2da42a9c7654843b258dd0059abc0ed00a9f13f3ab2dcb7ede2c5a8efdf7619d",
+  "testedFmsaveRange": "0.18.0 - 0.18.7",
+  "wheelFilename": "fmsave-0.18.7-py3-none-any.whl",
+  "wheelSha256": "1669584535fef8580c0d416f8e5940d75f022fd7c50475ca7c9914526eddd4f3",
   "verifiedBuilds": ["27.2.1+2536568", "27.2.0+2531741", "27.1.1+2511875", "27.1.0+2505117"]
 }

@@ -32,7 +32,7 @@ Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, match
 
 ```sh
 python -m py_compile public/*.py                # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
-python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.18.6)
+python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.18.7)
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows and configs
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
@@ -139,7 +139,7 @@ git push origin v1.2.3
 
 1. **`build-and-verify` (read-only):**
    - checks out the full history so the previous tag is visible,
-   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with cached `fmsave==0.18.6`,
+   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with cached `fmsave==0.18.7`,
    - runs `npm run audit:security`, `npm run licenses:check`, and `npm run verify:gate -- --browser=browser-e2e` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
    - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,

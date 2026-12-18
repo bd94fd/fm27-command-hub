@@ -157,6 +157,15 @@ test('upstream check script and weekly workflow are wired with watchlist parser 
   assert.match(reportDriftJob, /github\.rest\.issues\.createComment/);
   assert.match(reportDriftJob, /state:\s*'closed'/);
   assert.match(reportDriftJob, /!pypiError/);
+  assert.match(
+    reportDriftJob,
+    /const patchIssueTitle\s*=\s*'\[Upstream Watch\] FM27 patch drift detected'/,
+  );
+  assert.match(reportDriftJob, /const patchError\s*=\s*report\.fm27Patch\?\.error/);
+  assert.match(
+    reportDriftJob,
+    /else if \(!patchError\)[\s\S]*existingPatchIssue[\s\S]*verifiedFm27Patch[\s\S]*runUrl[\s\S]*github\.rest\.issues\.createComment[\s\S]*state:\s*'closed'/,
+  );
   assert.match(reportDriftJob, /Archived watched repositories/);
   assert.match(reportDriftJob, /Watched repository lookup errors/);
   assert.match(reportDriftJob, /PyPI lookup error/);
@@ -334,4 +343,60 @@ test('R301: computeUpstreamDrift and formatSummaryMarkdown propagate pypiError, 
   assert.match(summary, /Archived repositories.*`example\/archived-tool`/);
   assert.match(summary, /Lookup errors.*`example\/unreachable` \(HTTP 404\)/);
   assert.match(summary, /Skipped \(node_modules not installed\)/);
+  assert.match(summary, /Internal Pin Status:\*\*\s*All 1 sites synced/);
+});
+
+test('R452: formatSummaryMarkdown reports dynamic pin-site count (All 6 sites synced) and preserves mismatch branch', () => {
+  const sixPins = [
+    { site: 'Dockerfile', version: '0.18.7' },
+    { site: 'public/fm-save-worker.js', version: '0.18.7' },
+    { site: '.github/workflows/ci.yml (verify)', version: '0.18.7' },
+    { site: '.github/workflows/ci.yml (real-save-regression)', version: '0.18.7' },
+    { site: '.github/workflows/smoke-e2e.yml', version: '0.18.7' },
+    { site: '.github/workflows/release.yml', version: '0.18.7' },
+  ];
+  const basePatch = {
+    appId: 4530370,
+    verifiedPatch: '27.2.1',
+    latestPatch: '27.2.1',
+    behind: false,
+    announcements: [],
+    forumUrls: [],
+    error: null,
+  };
+
+  const syncedSummary = formatSummaryMarkdown({
+    hasFmsaveDrift: false,
+    fmsave: {
+      pins: sixPins,
+      missingSites: [],
+      uniquePinned: ['0.18.7'],
+      pinMismatch: false,
+      latest: '0.18.7',
+      behind: false,
+      pypiError: null,
+    },
+    watchedRepos: [],
+    npmOutdated: { count: 0, packages: [] },
+    fm27Patch: basePatch,
+  });
+  assert.match(syncedSummary, /Internal Pin Status:\*\*\s*All 6 sites synced/);
+  assert.doesNotMatch(syncedSummary, /All 5 sites synced/);
+
+  const mismatchedSummary = formatSummaryMarkdown({
+    hasFmsaveDrift: true,
+    fmsave: {
+      pins: sixPins,
+      missingSites: [],
+      uniquePinned: ['0.18.6', '0.18.7'],
+      pinMismatch: true,
+      latest: '0.18.7',
+      behind: false,
+      pypiError: null,
+    },
+    watchedRepos: [],
+    npmOutdated: { count: 0, packages: [] },
+    fm27Patch: basePatch,
+  });
+  assert.match(mismatchedSummary, /Internal Pin Status:\*\*\s*MISMATCH \/ MISSING/);
 });

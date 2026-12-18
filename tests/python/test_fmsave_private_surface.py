@@ -323,37 +323,61 @@ class TestFmsavePrivateSurface(unittest.TestCase):
 
         # Layout patcher monkey-patched callables must still be pristine upstream fmsave.* callables
         # before apply_fmsave_runtime_patches() runs (no **kwargs wrapper masking upstream signatures).
-        pristine_patched_targets = (
-            ("fmsave.readers.tactics._read_selection_part", tactics_reader._read_selection_part),
-            ("fmsave.readers.squad_planner._planner_start", planner_reader._planner_start),
-            ("fmsave.readers.squad_planner.read_planner_selectors", planner_reader.read_planner_selectors),
-            ("fmsave.readers.managed._summary_links", managed_reader._summary_links),
-            ("fmsave.readers.managed.scouting_budget", managed_reader.scouting_budget),
-            ("fmsave.readers.clubs.find_club_layouts", clubs_reader.find_club_layouts),
-            ("fmsave._layouts._build_modules", layouts_mod._build_modules),
-            ("fmsave._save.Save._fm27_manager_humans_layout", save_mod.Save._fm27_manager_humans_layout),
-            ("fmsave._save.Save._read_agent_contract_discussions", save_mod.Save._read_agent_contract_discussions),
-            ("fmsave._save.Save._read_pending_contract_renewals", save_mod.Save._read_pending_contract_renewals),
+        pristine_patched_targets: tuple[tuple[str, Any, int, tuple[str, ...]], ...] = (
+            ("fmsave.readers.tactics._read_selection_part", tactics_reader._read_selection_part, 5, ()),
+            (
+                "fmsave.readers.squad_planner._planner_start",
+                planner_reader._planner_start,
+                4,
+                ("first_multiplayer",),
+            ),
+            (
+                "fmsave.readers.squad_planner.read_planner_selectors",
+                planner_reader.read_planner_selectors,
+                5,
+                ("allow_absent",),
+            ),
+            ("fmsave.readers.managed._summary_links", managed_reader._summary_links, 3, ()),
+            ("fmsave.readers.managed.scouting_budget", managed_reader.scouting_budget, 2, ()),
+            ("fmsave.readers.clubs.find_club_layouts", clubs_reader.find_club_layouts, 2, ()),
+            ("fmsave._layouts._build_modules", layouts_mod._build_modules, 0, ()),
+            (
+                "fmsave._save.Save._fm27_manager_humans_layout",
+                save_mod.Save._fm27_manager_humans_layout,
+                1,
+                ("additional_builds",),
+            ),
+            (
+                "fmsave._save.Save._read_agent_contract_discussions",
+                save_mod.Save._read_agent_contract_discussions,
+                1,
+                (),
+            ),
+            (
+                "fmsave._save.Save._read_pending_contract_renewals",
+                save_mod.Save._read_pending_contract_renewals,
+                1,
+                (),
+            ),
         )
-        for label, fn in pristine_patched_targets:
+        for label, fn, expected_pos, expected_kwonly in pristine_patched_targets:
             fn_module = getattr(fn, "__module__", "")
             self.assertTrue(
                 fn_module.startswith("fmsave."),
                 f"{label} must belong to an fmsave.* module before patching (got {fn_module!r})",
             )
+            self.assertEqual(
+                len(_positional_params(fn)),
+                expected_pos,
+                f"{label} positional param count changed: {inspect.signature(fn)}",
+            )
+            self.assertEqual(
+                tuple(sorted(_keyword_only_names(fn))),
+                expected_kwonly,
+                f"{label} keyword-only params changed: {inspect.signature(fn)}",
+            )
 
-        self.assertEqual(len(_positional_params(tactics_reader._read_selection_part)), 5)
-        self.assertEqual(len(_positional_params(planner_reader._planner_start)), 4)
-        self.assertIn("first_multiplayer", _keyword_only_names(planner_reader._planner_start))
-        self.assertEqual(len(_positional_params(planner_reader.read_planner_selectors)), 5)
-        self.assertIn("allow_absent", _keyword_only_names(planner_reader.read_planner_selectors))
-        self.assertEqual(len(_positional_params(managed_reader._summary_links)), 3)
-        self.assertEqual(len(_positional_params(managed_reader.scouting_budget)), 2)
-        self.assertEqual(len(_positional_params(clubs_reader.find_club_layouts)), 2)
-        self.assertEqual(len(_positional_params(layouts_mod._build_modules)), 0)
-        self.assertEqual(len(_positional_params(save_mod.Save._fm27_manager_humans_layout)), 1)
-        self.assertEqual(len(_positional_params(save_mod.Save._read_agent_contract_discussions)), 1)
-        self.assertEqual(len(_positional_params(save_mod.Save._read_pending_contract_renewals)), 1)
+        self.assertIn("additional_builds", _keyword_only_names(save_mod.Save._fm27_manager_humans_layout))
 
     def test_fm27_27_2_layouts_and_dynamic_registration(self) -> None:
         """Verify 27.2.0, 27.2.1, and synthetic 27.2.2 layouts + 63-marker TACTICS on fmsave 0.18.6."""
@@ -592,6 +616,24 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                 save_mod.HumansLayout,
                 f"_fm27_manager_humans_layout failed on {target_build}",
             )
+
+        # R452: Patched _fm27_manager_humans_layout must forward keyword-only additional_builds (fmsave 0.18.7+)
+        stub_2721 = types.SimpleNamespace(
+            _info=types.SimpleNamespace(
+                game="FM27",
+                build="27.2.1+2536568",
+                file_name="27.2.1+2536568.fm",
+                section_schemas={save_mod.HUMANS_SECTION: save_mod.AGENT_DISCUSSIONS_SCHEMA},
+            )
+        )
+        mgr_layout_with_kw = save_mod.Save._fm27_manager_humans_layout(
+            stub_2721, additional_builds=("27.2.1+2536568",)
+        )
+        self.assertIsInstance(
+            mgr_layout_with_kw,
+            save_mod.HumansLayout,
+            "_fm27_manager_humans_layout must accept keyword-only additional_builds after patching",
+        )
 
         # Explicit 27.0 override disables _fm27_manager_humans_layout() until restored
         self.assertTrue(patcher.register_dynamic_fm27_build("27.2.1+2536568", layout_base="27.0"))

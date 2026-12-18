@@ -1,26 +1,30 @@
 # Upstream fmsave watch
 
-The Hub pins the `fmsave` decoder in three places:
+The Hub pins the `fmsave` decoder (currently `0.18.7`) in `config/fmsave-release.json` and across six active pin sites:
 
-- `Dockerfile`: native server decode.
-- `public/fm-save-worker.js`: browser Pyodide decode.
-- `.github/workflows/ci.yml`: real-save regression runner.
+- `Dockerfile`: native server decode (`fmsave==0.18.7`).
+- `public/fm-save-worker.js`: browser Pyodide decode (`FMSAVE_VERSION`, `FMSAVE_WHEEL_URL`, and `FMSAVE_WHEEL_SHA256`).
+- `.github/workflows/ci.yml` (`verify` job): CI Python contract and unit test venv.
+- `.github/workflows/ci.yml` (`real-save-regression` job): real-save regression runner.
+- `.github/workflows/smoke-e2e.yml`: real-save E2E smoke runner.
+- `.github/workflows/release.yml`: release build and verification venv.
 
-Run this before and during each roadmap item:
+Run these before and during each roadmap item:
 
 ```bash
 npm run check:fmsave
+npm run check:fmsave:sync
 ```
 
-It prints the pinned versions, asks PyPI for the latest release and says whether the Hub is behind. CI also runs it as an informational step, so a new release is visible on every pull request without blocking unrelated work.
+`npm run check:fmsave` prints all six pinned sites, asks PyPI for the latest release, and reports whether the Hub is behind. `npm run check:fmsave:sync` verifies offline that `config/fmsave-release.json` (including `wheelSha256`), all six pin sites, `FMSAVE_WHEEL_SHA256`, compatibility matrix, knowledge base, and docs agree with zero drift. CI runs `check:fmsave` as an informational step and `check:fmsave:sync` as a blocking gate inside `npm run verify:gate`.
 
 When a release is relevant:
 
-1. Read the upstream release notes.
-2. Bump the three pins together.
-3. Decode one real save with the old and new version and compare player, staff, warnings and extraction-manifest output.
-4. Run `npx tsc --noEmit && npm run lint && npm test && npm run build && npm run ui:audit`.
-5. Update `docs/save-compatibility-matrix.md` with the tested fmsave version.
+1. Read the upstream release notes and verify the wheel filename and SHA-256 digest from PyPI.
+2. Bump `config/fmsave-release.json` (`fmsaveVersion`, `testedFmsaveRange`, `wheelFilename`, `wheelSha256`), all six pin sites (including `FMSAVE_WHEEL_URL` and `FMSAVE_WHEEL_SHA256` in `public/fm-save-worker.js`), and the synced worker cache-buster query version (`?v=`).
+3. Run `npm run check:fmsave:sync` and `FM27_REQUIRE_FMSAVE=1 /tmp/fmsave-venv/bin/python3 scripts/run-python-tests.py -v` to confirm zero pin drift and private-surface signature parity.
+4. Decode one real save with the old and new version and compare player, staff, warnings, and extraction-manifest output.
+5. Run `npm run verify:gate -- --browser=browser-e2e` and update `docs/save-compatibility-matrix.md` and this log with the tested `fmsave` version.
 
 ## 25 November 2026
 
@@ -50,6 +54,13 @@ When a release is relevant:
 - `fmsave 0.18.6` pinned across all active pin sites (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL`, `.github/workflows/ci.yml`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`) with Python 3.14 aligned across CI and production.
 - Extended `public/fm_layout_patcher.py` with native `27.2` layout routing (`27.2.0+2531741`, `27.2.1+2536568`, and dynamic `27.2.x` inheritance) plus 63-marker `TACTICS` patching, and adapted `_extract_club_season_stats_fast` in `public/fm-save-mapper.py` for `0.18.6`'s 3-argument `_decode` signature while keeping `0.18.5` compatibility (`?v=54`).
 - Enforced `FM27_REQUIRE_FMSAVE=1` in CI `verify` and expanded `tests/python/test_fmsave_private_surface.py` to AST-scan both `public/fm-save-mapper.py` and `public/fm_layout_patcher.py` with `inspect.signature` checks.
+
+## 18 December 2026
+
+- `fmsave 0.18.7` pinned across `config/fmsave-release.json` (wheel `fmsave-0.18.7-py3-none-any.whl`, SHA-256 `1669584535fef8580c0d416f8e5940d75f022fd7c50475ca7c9914526eddd4f3`) and all six active pin sites (`Dockerfile`, `public/fm-save-worker.js` `FMSAVE_VERSION` + `FMSAVE_WHEEL_URL` + `FMSAVE_WHEEL_SHA256`, `.github/workflows/ci.yml` `verify` and `real-save-regression`, `.github/workflows/smoke-e2e.yml`, and `.github/workflows/release.yml`), with worker Python cache-busters bumped to `?v=74`.
+- Updated `_patched_fm27_manager_humans_layout` in `public/fm_layout_patcher.py` to accept and forward `*args, **kwargs` so `fmsave 0.18.7`'s keyword-only `additional_builds` parameter works without `TypeError` on FM27 `27.2.1+2536568` while preserving `0.18.6` compatibility.
+- Expanded `tests/python/test_fmsave_private_surface.py` to assert both positional and keyword-only parameter contracts on all monkey-patched targets (including `additional_builds` on `Save._fm27_manager_humans_layout`) plus a post-patch regression test.
+- Added `!patchError`-guarded auto-close for `[Upstream Watch] FM27 patch drift detected` issues in `.github/workflows/weekly-upstream-check.yml` and dynamic pin-site counting in `scripts/check-upstream.mjs`.
 
 ## FM27 Steam Patch Watch & Knowledge Sync (R282)
 

@@ -583,8 +583,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=73 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=73');
+test('Worker cache-buster is bumped to ?v=74 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=74');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1344,20 +1344,20 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8',
   );
 
-  // Worker, mapper, and reader cache-buster synced to ?v=73
-  assert.equal(WORKER_CACHE_BUSTER, '?v=73');
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=73/);
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=73/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=73"/);
+  // Worker, mapper, and reader cache-buster synced to ?v=74
+  assert.equal(WORKER_CACHE_BUSTER, '?v=74');
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=74/);
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=74/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=74"/);
   assert.match(readerSrc, /WORKER_CACHE_BUSTER/);
   assert.match(readerSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(readerSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
   assert.match(readerSrc, /type === 'checkpoint'/);
 
-  // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174 / R227 / R302: Direct pinned fmsave wheel URL with SHA-256 verification + Workbox CacheFirst route (no unverified PyPI fallback)
+  // R101 / R106 / R110 / R112 / R121 / R150 / R159 / R174 / R227 / R302 / R452: Direct pinned fmsave wheel URL with SHA-256 verification + Workbox CacheFirst route (no unverified PyPI fallback)
   assert.match(
     workerSrc,
-    /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.18\.6-py3-none-any\.whl'/,
+    /FMSAVE_WHEEL_URL\s*=\s*\n?\s*'https:\/\/files\.pythonhosted\.org\/packages\/[^']+\/fmsave-0\.18\.7-py3-none-any\.whl'/,
   );
   assert.match(workerSrc, /FMSAVE_WHEEL_SHA256\s*=\s*\n?\s*'[0-9a-f]{64}'/);
   assert.match(workerSrc, /fetch\(FMSAVE_WHEEL_URL\)/);

@@ -4,8 +4,8 @@
 [![Live App](https://img.shields.io/badge/Live_App-Render-46E3B7?logo=render&logoColor=white)](https://fm27-command-hub.onrender.com)
 
 A production-ready Football Manager 27 web application unifying:
-- **On-Phone Decode First, Server Decode on Request**: Full Sync on Android Chrome decodes the `.fm` on the phone by default with **Pyodide 3.14 (`314.0.8`) + zero-copy `WORKERFS` (`?v=46`)**. A 1 GB server route is opt-in when the user chooses it or the phone cannot finish: 2 MB slices sent four at a time (8 MB per-request cap) to native Python `fmsave` 0.18.4 on Render / Cloud Run.
-- **Verified FM27 (Patch 27.1.0) Knowledge Base & Dual-Phase IP/OOP Engine**: Grounded in Patch 27.1.0 Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) roles—never retired FM24 roles or legacy duties.
+- **On-Phone Decode First, Server Decode on Request**: Full Sync on Android Chrome decodes the `.fm` on the phone by default with **Pyodide 3.14 (`314.0.8`) + zero-copy `WORKERFS` (`?v=74`)**. A 1 GB server route is opt-in when the user chooses it or the phone cannot finish: 2 MB slices sent four at a time (8 MB per-request cap) to native Python `fmsave` 0.18.7 on Render / Cloud Run.
+- **Verified FM27 (Patch 27.2.1) Knowledge Base & Dual-Phase IP/OOP Engine**: Grounded in Patch 27.2.1 Dual-Phase In-Possession (IP) and Out-of-Possession (OOP) roles—never retired FM24 roles or legacy duties.
 - **AI Tactical Analyst (Fast vs. Deep) & Multi-Save Journey Diffs**: Multi-turn tactical co-pilot powered by `gemini-3.5-flash-lite` (Fast / Fallback) and `gemini-3.6-flash` (Deep), with automatic failover, offline tactical briefings, and same-club save-to-save Journey diffs.
 - **Dynamic Tactical War Room, Set Pieces, Training Planner (`fm27-trainer` JSON/CSV), Squad Analytics, Recruitment Pipeline, Staff Ratings & Local `fm-cli` Live Bridge (`http://127.0.0.1:7777`)**.
 
@@ -15,7 +15,7 @@ A production-ready Football Manager 27 web application unifying:
 
 1. **Zero Fake or Pre-Filled Data**: Boots cleanly into `"Awaiting .fm Save"` with empty tables and `--` KPIs until a real `.fm` save or structured FM27 export is imported.
 2. **Zero Raw CA/PA Guarantee**: Raw internal numeric CA/PA values are never displayed in any UI table, modal, receipt card, or AI prompt—only relative Star Ratings (`1.0★–5.0★`), qualitative Scout Report Badges, and custom FM27 Engine Metrics (Sprint Speed `m/s`, Aerial Jump Height, Physical Score `/100`, Role Fit %).
-3. **FM27 Patch 27.1.0 Dual-Phase IP/OOP Compliance**: Every AI prompt and fact-checker enforces authentic FM27 IP/OOP role pairings (e.g., *Tracking Winger OOP*, *Inside Forward IP*) and flags retired FM24 roles or legacy duties.
+3. **FM27 Patch 27.2.1 Dual-Phase IP/OOP Compliance**: Every AI prompt and fact-checker enforces authentic FM27 IP/OOP role pairings (e.g., *Tracking Winger OOP*, *Inside Forward IP*) and flags retired FM24 roles or legacy duties.
 4. **Cross-Session Persistence & Repo Map**: Persists squad, staff, matches, recruitment targets, shortlists, progression snapshots, and save history in IndexedDB + `localStorage`. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the subsystem map.
 
 ---

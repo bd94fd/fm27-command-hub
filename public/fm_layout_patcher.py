@@ -710,7 +710,9 @@ def apply_fmsave_runtime_patches() -> bool:
             if callable(orig_manager_humans_layout):
                 build_27_2_1_const = str(getattr(fm27_27_2_1, "BUILD", "") or "")
 
-                def _patched_fm27_manager_humans_layout(self: Any) -> Any:
+                def _patched_fm27_manager_humans_layout(
+                    self: Any, *args: Any, **kwargs: Any
+                ) -> Any:
                     info = getattr(self, "_info", None)
                     if info is None or getattr(info, "game", None) != "FM27":
                         return None
@@ -719,7 +721,7 @@ def apply_fmsave_runtime_patches() -> bool:
                     if override_base == "27.0":
                         return None
                     if override_base is None:
-                        native_layout = orig_manager_humans_layout(self)
+                        native_layout = orig_manager_humans_layout(self, *args, **kwargs)
                         if native_layout is not None:
                             return native_layout
                     schema = (getattr(info, "section_schemas", None) or {}).get(
