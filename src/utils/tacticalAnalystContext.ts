@@ -255,6 +255,24 @@ export function scrubRawCaPaTokens(text: string): string {
     .replace(/\b(?:CA|PA)\s+\d{2,3}\b/g, '[redacted]');
 }
 
+function appendOptionalCompactSuffix(
+  compactText: string | undefined,
+  suffix: string,
+): string | undefined {
+  if (!compactText || compactText.trim().length === 0) return undefined;
+  return `${compactText}${suffix}`;
+}
+
+function resolveValidCompactText(
+  compactText: string | undefined,
+  currentText: string | null | undefined,
+): string | null {
+  if (typeof compactText !== 'string') return null;
+  if (compactText.trim().length === 0) return null;
+  if (!currentText || compactText.length >= currentText.length) return null;
+  return compactText;
+}
+
 /**
  * Deterministically assembles priority-tiered context sections strictly within `maxChars`
  * without brute-force tail slicing that would chop critical P0 blocks (PosFam, IP/OOP
@@ -300,11 +318,12 @@ export function assemblePriorityBudgetedContext(
         const currentTxt = activeText.get(b.id);
         if (!currentTxt) continue;
         const avail = softMaxChars - (measureCurrent() - currentTxt.length);
+        const validCompact = resolveValidCompactText(b.compactText, currentTxt);
         if (b.renderToFit && avail > 180) {
           const fitted = b.renderToFit(avail);
           activeText.set(b.id, fitted.length > 0 ? fitted : null);
-        } else if (b.compactText && b.compactText.length < currentTxt.length) {
-          activeText.set(b.id, b.compactText);
+        } else if (validCompact) {
+          activeText.set(b.id, validCompact);
         } else {
           activeText.set(b.id, null);
         }
@@ -330,11 +349,12 @@ export function assemblePriorityBudgetedContext(
     const currentTxt = activeText.get(b.id) ?? '';
     const withoutThis = measureCurrent() - currentTxt.length - 2;
     const avail = maxChars - withoutThis - 2;
+    const validCompact = resolveValidCompactText(b.compactText, currentTxt);
     if (b.renderToFit && avail > 180) {
       const fitted = b.renderToFit(avail);
       activeText.set(b.id, fitted.length > 0 ? fitted : null);
-    } else if (b.compactText && withoutThis + 2 + b.compactText.length <= maxChars) {
-      activeText.set(b.id, b.compactText);
+    } else if (validCompact && withoutThis + 2 + validCompact.length <= maxChars) {
+      activeText.set(b.id, validCompact);
     } else {
       activeText.set(b.id, null);
     }
@@ -343,8 +363,10 @@ export function assemblePriorityBudgetedContext(
   // Step 2: Compact, then drop P2 supplementary blocks (recruitment, staff, squad planner)
   for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
     const b = nonEmpty[i];
-    if (b.tier !== 'P2' || !b.compactText) continue;
-    activeText.set(b.id, b.compactText);
+    if (b.tier !== 'P2') continue;
+    const validCompact = resolveValidCompactText(b.compactText, activeText.get(b.id));
+    if (!validCompact) continue;
+    activeText.set(b.id, validCompact);
   }
   for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
     const b = nonEmpty[i];
@@ -355,8 +377,10 @@ export function assemblePriorityBudgetedContext(
   // Step 3: Compact P1 high-priority blocks (preserving core signals)
   for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
     const b = nonEmpty[i];
-    if (b.tier !== 'P1' || !b.compactText) continue;
-    activeText.set(b.id, b.compactText);
+    if (b.tier !== 'P1') continue;
+    const validCompact = resolveValidCompactText(b.compactText, activeText.get(b.id));
+    if (!validCompact) continue;
+    activeText.set(b.id, validCompact);
   }
 
   // Step 4: Dynamically size any P0 renderToFit block (e.g. Squad Profiles) so complete lines fit cleanly
@@ -378,8 +402,10 @@ export function assemblePriorityBudgetedContext(
   // (never drops PosFam, IP/OOP blueprint, competition-scoped bans, promises, G/xG/A/xA, or Journey deltas)
   for (let i = nonEmpty.length - 1; i >= 0 && measureCurrent() > maxChars; i--) {
     const b = nonEmpty[i];
-    if (b.tier !== 'P0' || !b.compactText) continue;
-    activeText.set(b.id, b.compactText);
+    if (b.tier !== 'P0') continue;
+    const validCompact = resolveValidCompactText(b.compactText, activeText.get(b.id));
+    if (!validCompact) continue;
+    activeText.set(b.id, validCompact);
   }
   refitDynamicP0();
 
@@ -1601,15 +1627,12 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   const inGameShortlist: RecruitmentTarget[] = decoded?.recruitmentTargets || [];
+  const effectiveShortlistTargets: RecruitmentTarget[] =
+    inGameShortlist.length > 0 ? inGameShortlist : trackedTargets;
   const activeOffersLine = formatActiveTransferOffersSummary(decoded?.activeTransferOffers);
-  if (
-    inGameShortlist.length > 0 ||
-    trackedTargets.length > 0 ||
-    recruitmentCases.length > 0 ||
-    activeOffersLine
-  ) {
+  if (effectiveShortlistTargets.length > 0 || recruitmentCases.length > 0 || activeOffersLine) {
     const shortlistAudit = evaluateInGameShortlist({
-      shortlistTargets: inGameShortlist.length > 0 ? inGameShortlist : trackedTargets,
+      shortlistTargets: effectiveShortlistTargets,
       squadPlayers: players,
       audit: transferAudit,
       divisionBenchmarks: hydratedFmSave?.divisionBenchmarks ?? null,
@@ -1627,7 +1650,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
       id: 'recruitment',
       tier: shortlistBlock.tier,
       fullText: `${shortlistBlock.fullText}${offersSuffix}`,
-      compactText: `${shortlistBlock.compactText}${offersSuffix}`,
+      compactText: appendOptionalCompactSuffix(shortlistBlock.compactText, offersSuffix),
     });
   }
 
@@ -1721,11 +1744,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   // 7a-ii. Play vs Instructions tactical alignment, Pressing Leaders & 3-tier Squad Depth verdicts (R107, R113) — P3
-  const playVsInstr = buildPlayVsInstructionsReport(
-    matches,
-    hydratedFmSave?.lastMatchTactic ?? null,
-    players,
-  );
+  const playVsInstr = buildPlayVsInstructionsReport(matches, lastTactic ?? null, players);
   if (playVsInstr.hasEnoughData) {
     blocks.push({
       id: 'play_vs_instructions',
@@ -2129,14 +2148,18 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   // Verified FM27 Agent Quotes (R142 / R286): 0 chars when empty; promoted to P1 so
   // manager-logged interest, deal type, and quoted wage/fee survive the 10k soft cap.
   const storedAgentQuotes = readShortlistAgentQuotes();
-  const agentQuotesBlock = formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 650);
+  const agentQuotesBlock = formatAgentQuotesForAnalyst(
+    effectiveShortlistTargets,
+    storedAgentQuotes,
+    650,
+  );
   if (agentQuotesBlock) {
     blocks.push({
       id: 'shortlist_agent_quotes',
       tier: 'P1',
       fullText: agentQuotesBlock,
       compactText:
-        formatAgentQuotesForAnalyst(inGameShortlist, storedAgentQuotes, 260) || undefined,
+        formatAgentQuotesForAnalyst(effectiveShortlistTargets, storedAgentQuotes, 260) || undefined,
     });
   }
 
