@@ -437,4 +437,68 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     assert.equal(body.activeBuild, '27.2.1+2511875');
     assert.equal(body.currencySymbol, '€');
   });
+
+  test('R487: SaveSnapshotDiffPanel reloads on external snapshotHistory invalidation and stays isolated in Demo Mode', async () => {
+    const { CROSS_TAB_IDB_BEACON_KEYS, resetCrossTabSyncForTests } =
+      await import('../services/crossTabSync');
+    const { deleteSaveHistoryPoint } = await import('../services/saveCache');
+    const { WorkspaceSessionProvider } = await import('../context/WorkspaceSessionContext');
+    resetCrossTabSyncForTests('tab-diff-panel-b');
+
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older]);
+
+    const emitExternalSnapshotUpdate = (revision: number) => {
+      const StorageEventCtor = harness.window.StorageEvent;
+      harness.window.dispatchEvent(
+        new StorageEventCtor('storage', {
+          key: CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory,
+          newValue: JSON.stringify({
+            storeId: 'snapshotHistory',
+            revision,
+            sourceTabId: 'tab-remote-diff',
+            syncedAt: new Date(Date.now() + revision * 1000).toISOString(),
+          }),
+        }),
+      );
+    };
+
+    try {
+      const { unmount } = render(
+        <WorkspaceSessionProvider isDemoMode={false} clubKey="club:zelzate" sessionResetNonce={1}>
+          <SaveSnapshotDiffPanel refreshToken="r487-live-diff" />
+        </WorkspaceSessionProvider>,
+      );
+
+      await screen.findByLabelText('Baseline snapshot');
+
+      // Sibling tab deletes the older snapshot and emits snapshotHistory invalidation
+      await deleteSaveHistoryPoint(older.cacheKey);
+      emitExternalSnapshotUpdate(1);
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/1 snapshot stored:/));
+      });
+      unmount();
+
+      // Demo Mode ignores external snapshotHistory invalidations
+      render(
+        <WorkspaceSessionProvider isDemoMode={true} clubKey="club:demo" sessionResetNonce={2}>
+          <SaveSnapshotDiffPanel refreshToken="r487-demo-diff" />
+        </WorkspaceSessionProvider>,
+      );
+
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Save-to-Save Journey Report & Progression Archive/));
+      });
+      emitExternalSnapshotUpdate(2);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.ok(
+        screen.getByText(/Save-to-Save Journey Report & Progression Archive/),
+        'Demo Mode SaveSnapshotDiffPanel must ignore external IndexedDB invalidations',
+      );
+    } finally {
+      resetCrossTabSyncForTests();
+    }
+  });
 });

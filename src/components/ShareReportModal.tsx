@@ -136,6 +136,7 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [chronicleChapters, setChronicleChapters] = useState<ChronicleChapter[]>([]);
   const [chronicleSnapshots, setChronicleSnapshots] = useState<SaveHistoryPoint[]>([]);
+  const [idbSyncNonce, setIdbSyncNonce] = useState<number>(0);
   const [seasonRecapBuilder, setSeasonRecapBuilder] = useState<
     ((input: SeasonRecapInput) => SeasonRecapReport) | null
   >(null);
@@ -233,7 +234,29 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     isDemoMode,
     storage,
     sessionResetNonce,
+    idbSyncNonce,
   ]);
+
+  useEffect(() => {
+    if (!isOpen || kind !== 'save_chronicle' || isDemoMode) return;
+    let active = true;
+    let unsubChronicle: (() => void) | null = null;
+    let unsubSnapshots: (() => void) | null = null;
+    void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
+      if (!active) return;
+      const bump = () => {
+        if (!active) return;
+        setIdbSyncNonce((nonce) => nonce + 1);
+      };
+      unsubChronicle = subscribeCrossTabStore('chronicleChapters', bump);
+      unsubSnapshots = subscribeCrossTabStore('snapshotHistory', bump);
+    });
+    return () => {
+      active = false;
+      unsubChronicle?.();
+      unsubSnapshots?.();
+    };
+  }, [isOpen, kind, isDemoMode]);
 
   const resolvedInputCurrency = useMemo(
     () =>

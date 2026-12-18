@@ -6,9 +6,12 @@ import {
   buildSaveCacheKey,
   CHRONICLE_CHAPTERS_CLUB_INDEX,
   CHRONICLE_CHAPTERS_STORE,
+  clearAllSaveCache,
   clearChronicleChapters,
   clearSaveHistoryPoints,
   createSaveHistoryPoint,
+  deleteChronicleChapter,
+  deleteSaveHistoryPoint,
   diffSaveHistoryPoints,
   getCachedJourneyBriefing,
   getSaveCacheRecordCounts,
@@ -2029,6 +2032,294 @@ test('R469: getSaveCacheRecordCounts, clearChronicleChapters, saveChronicleChapt
       delete (globalThis as { indexedDB?: unknown }).indexedDB;
     } else {
       (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R487: replaceSaveHistoryAndChronicleChapters evicts only parsed_saves on quota retry and preserves 100% of snapshot_history when retry also fails', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const stores = new Map<string, Map<string, unknown>>([
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+    [CHRONICLE_CHAPTERS_STORE, new Map()],
+  ]);
+  const snap1 = makeBatchPoint(1);
+  const snap2 = makeBatchPoint(2);
+  const saveStore = stores.get(SAVE_CACHE_STORE)!;
+  const historyStore = stores.get(SNAPSHOT_HISTORY_STORE)!;
+  saveStore.set(snap1.cacheKey, {
+    key: snap1.cacheKey,
+    cachedAt: '2026-08-01T10:00:00.000Z',
+    payload: { clubName: 'KVV Zelzate' },
+  });
+  saveStore.set(snap2.cacheKey, {
+    key: snap2.cacheKey,
+    cachedAt: '2026-09-01T10:00:00.000Z',
+    payload: { clubName: 'KVV Zelzate' },
+  });
+  historyStore.set(snap1.cacheKey, snap1);
+  historyStore.set(snap2.cacheKey, snap2);
+
+  let replaceTxAttempts = 0;
+  const db = {
+    objectStoreNames: {
+      contains: (name: string) => stores.has(name),
+    },
+    close: () => {},
+    transaction: (storeNames: string | string[]) => {
+      const names = Array.isArray(storeNames) ? storeNames : [storeNames];
+      const isMultiStoreReplace =
+        names.includes(SNAPSHOT_HISTORY_STORE) && names.includes(CHRONICLE_CHAPTERS_STORE);
+      const snapshotsBeforeTx = new Map<string, Map<string, unknown>>();
+      for (const n of names) {
+        snapshotsBeforeTx.set(n, new Map(stores.get(n) ?? []));
+      }
+      const tx: {
+        error: DOMException | null;
+        oncomplete: (() => void) | null;
+        onerror: (() => void) | null;
+        onabort: (() => void) | null;
+        objectStore: (name: string) => unknown;
+      } = {
+        error: null,
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+        objectStore: (name: string) => {
+          const map = stores.get(name)!;
+          return {
+            clear: () => {
+              map.clear();
+            },
+            put: (value: unknown, key: string) => {
+              map.set(key, value);
+            },
+            delete: (key: string) => {
+              map.delete(key);
+            },
+            getAll: () => {
+              const req: { result: unknown[]; onsuccess: (() => void) | null } = {
+                result: [...map.values()],
+                onsuccess: null,
+              };
+              queueMicrotask(() => req.onsuccess?.());
+              return req;
+            },
+          };
+        },
+      };
+      if (isMultiStoreReplace) {
+        replaceTxAttempts += 1;
+        setTimeout(() => {
+          // Roll back aborted multi-store transaction (standard IDB atomic abort semantics)
+          for (const [n, prev] of snapshotsBeforeTx.entries()) {
+            stores.set(n, prev);
+          }
+          const err = new Error('QuotaExceededError') as DOMException;
+          Object.defineProperty(err, 'name', { value: 'QuotaExceededError' });
+          tx.error = err;
+          tx.onabort?.();
+        }, 0);
+      } else {
+        setTimeout(() => tx.oncomplete?.(), 0);
+      }
+      return tx;
+    },
+  };
+
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const req: { result: unknown; onsuccess: (() => void) | null } = {
+        result: db,
+        onsuccess: null,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  try {
+    const ok = await replaceSaveHistoryAndChronicleChapters([makeBatchPoint(99)], []);
+    assert.equal(ok, false);
+    assert.equal(replaceTxAttempts, 2, 'must attempt initial write + 1 quota retry');
+    assert.equal(
+      stores.get(SAVE_CACHE_STORE)!.size,
+      0,
+      'parsed_saves entries should be evicted on quota retry',
+    );
+    const remainingHistory = stores.get(SNAPSHOT_HISTORY_STORE)!;
+    assert.equal(
+      remainingHistory.size,
+      2,
+      'prior snapshot_history rows must remain 100% intact when replacement fails',
+    );
+    assert.equal(remainingHistory.has(snap1.cacheKey), true);
+    assert.equal(remainingHistory.has(snap2.cacheKey), true);
+  } finally {
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+  }
+});
+
+test('R487: saveCache IndexedDB mutations broadcast snapshotHistory and chronicleChapters invalidations and respect silentCrossTab', async () => {
+  const originalIndexedDb = (globalThis as { indexedDB?: unknown }).indexedDB;
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const { resetCrossTabSyncForTests } = await import('./crossTabSync.ts');
+  const stores = new Map<string, Map<string, unknown>>([
+    [SAVE_CACHE_STORE, new Map()],
+    [SNAPSHOT_HISTORY_STORE, new Map()],
+    [CHRONICLE_CHAPTERS_STORE, new Map()],
+  ]);
+  const db = {
+    objectStoreNames: { contains: (name: string) => stores.has(name) },
+    close: () => {},
+    transaction: () => {
+      const tx: {
+        error: DOMException | null;
+        oncomplete: (() => void) | null;
+        onerror: (() => void) | null;
+        onabort: (() => void) | null;
+        objectStore: (name: string) => unknown;
+      } = {
+        error: null,
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+        objectStore: (name: string) => {
+          const map = stores.get(name)!;
+          return {
+            clear: () => {
+              map.clear();
+            },
+            put: (value: unknown, key: string) => {
+              map.set(key, value);
+            },
+            delete: (key: string) => {
+              map.delete(key);
+            },
+            getAll: () => {
+              const req: { result: unknown[]; onsuccess: (() => void) | null } = {
+                result: [...map.values()],
+                onsuccess: null,
+              };
+              queueMicrotask(() => req.onsuccess?.());
+              return req;
+            },
+          };
+        },
+      };
+      setTimeout(() => tx.oncomplete?.(), 0);
+      return tx;
+    },
+  };
+  (globalThis as { indexedDB?: unknown }).indexedDB = {
+    open: () => {
+      const req: { result: unknown; onsuccess: (() => void) | null } = {
+        result: db,
+        onsuccess: null,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  const posted: Array<{ storeId: string; action?: string }> = [];
+  class StubBroadcastChannel {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    postMessage(msg: { storeId: string; action?: string }) {
+      posted.push(msg);
+    }
+    close() {}
+  }
+
+  (globalThis as { window?: unknown }).window = {
+    BroadcastChannel: StubBroadcastChannel,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-savecache-r487');
+
+  try {
+    const snap1 = makeBatchPoint(1);
+    const snap2 = makeBatchPoint(2);
+    const chapter1 = {
+      id: 'ch-r487-1',
+      clubScope: 'kvv_zelzate',
+      kicker: 'Chapter 1',
+      title: 'Opening Push',
+      startDate: '01/08/2026',
+      endDate: '01/09/2026',
+      pullQuote: '',
+      body: 'Strong start',
+      sortOrder: 0,
+      createdAt: '2026-08-01T10:00:00.000Z',
+      updatedAt: '2026-08-01T10:00:00.000Z',
+    };
+
+    assert.equal(await putSaveHistoryPointsBatch([snap1]), true);
+    assert.equal(posted.at(-1)?.storeId, 'snapshotHistory');
+
+    await putSaveHistoryPointAndList(snap2);
+    assert.equal(posted.at(-1)?.storeId, 'snapshotHistory');
+
+    assert.equal(await deleteSaveHistoryPoint(snap1.cacheKey), true);
+    assert.equal(posted.at(-1)?.storeId, 'snapshotHistory');
+
+    assert.equal(await clearSaveHistoryPoints(), true);
+    assert.equal(posted.at(-1)?.storeId, 'snapshotHistory');
+    assert.equal(posted.at(-1)?.action, 'clear');
+
+    assert.equal(await putChronicleChapter(chapter1), true);
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+
+    assert.equal(await saveChronicleChaptersOrder('KVV Zelzate', [chapter1.id]), true);
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+
+    assert.equal(await deleteChronicleChapter(chapter1.id), true);
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+
+    assert.equal(await clearChronicleChapters('KVV Zelzate'), true);
+    assert.equal(posted.at(-1)?.storeId, 'chronicleChapters');
+
+    const beforeSilent = posted.length;
+    assert.equal(
+      await replaceSaveHistoryAndChronicleChapters([snap1], [chapter1], { silentCrossTab: true }),
+      true,
+    );
+    assert.equal(
+      posted.length,
+      beforeSilent,
+      'silentCrossTab must suppress intermediate IDB broadcasts during atomic backup commit',
+    );
+
+    assert.equal(await replaceSaveHistoryAndChronicleChapters([snap2], [chapter1]), true);
+    assert.deepEqual(
+      posted.slice(-2).map((m) => m.storeId),
+      ['snapshotHistory', 'chronicleChapters'],
+    );
+
+    assert.equal(await clearAllSaveCache(), true);
+    assert.deepEqual(
+      posted.slice(-2).map((m) => [m.storeId, m.action]),
+      [
+        ['snapshotHistory', 'clear'],
+        ['chronicleChapters', 'clear'],
+      ],
+    );
+  } finally {
+    resetCrossTabSyncForTests();
+    if (originalIndexedDb === undefined) {
+      delete (globalThis as { indexedDB?: unknown }).indexedDB;
+    } else {
+      (globalThis as { indexedDB?: unknown }).indexedDB = originalIndexedDb;
+    }
+    if (originalWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = originalWindow;
     }
   }
 });

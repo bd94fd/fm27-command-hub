@@ -362,7 +362,9 @@ export async function evictOldestCachedSavesForQuota(
   db: IDBDatabase,
   excludeKey?: string,
   maxToEvict = 2,
+  options?: { preserveHistory?: boolean },
 ): Promise<number> {
+  const preserveHistory = Boolean(options?.preserveHistory);
   return new Promise((resolve) => {
     let settled = false;
     const finish = (evicted: number) => {
@@ -371,7 +373,13 @@ export async function evictOldestCachedSavesForQuota(
       resolve(evicted);
     };
     try {
-      const { tx, store, historyStore } = openSaveCacheWriteTx(db);
+      const txScope = preserveHistory
+        ? (() => {
+            const tx = db.transaction(SAVE_CACHE_STORE, 'readwrite');
+            return { tx, store: tx.objectStore(SAVE_CACHE_STORE), historyStore: null };
+          })()
+        : openSaveCacheWriteTx(db);
+      const { tx, store, historyStore } = txScope;
       let evictedCount = 0;
 
       const deleteOldest = (entries: Array<{ key: string; cachedAt: string }>) => {
@@ -386,8 +394,10 @@ export async function evictOldestCachedSavesForQuota(
           .slice(0, maxToEvict);
         for (const c of candidates) {
           store.delete(c.key);
-          // Only full-save cache entries own snapshot history rows.
-          if (!isBriefingCacheKey(c.key)) {
+          // Only full-save cache entries own snapshot history rows, and backup
+          // restore retries must never evict snapshot_history outside the atomic
+          // replacement transaction.
+          if (!preserveHistory && !isBriefingCacheKey(c.key)) {
             historyStore?.delete(c.key);
           }
           evictedCount += 1;

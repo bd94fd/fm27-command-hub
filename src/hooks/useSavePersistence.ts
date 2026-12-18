@@ -407,16 +407,20 @@ export function useSavePersistence({
   // writebacks, or pause autosave + raise a conflict banner on dirty tabs.
   useEffect(() => {
     let active = true;
-    let unsubscribe: (() => void) | null = null;
+    let journeyRefreshRequestId = 0;
+    let unsubscribeCampaign: (() => void) | null = null;
+    let unsubscribeSnapshotHistory: (() => void) | null = null;
     void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (!active) return;
-      unsubscribe = subscribeCrossTabStore('campaign', (message) => {
+      unsubscribeCampaign = subscribeCrossTabStore('campaign', (message) => {
         if (!active || autosaveGateRef.current || isDemoModeRef.current) return;
         const storedMeta = readStoredCampaignRevision();
         const isExplicitClear = message.action === 'clear';
-        const isCleared = isExplicitClear || (message.revision === 0 && storedMeta.revision === 0);
+        const isRollback = message.action === 'rollback';
+        const isCleared =
+          isExplicitClear || (!isRollback && message.revision === 0 && storedMeta.revision === 0);
 
-        const rehydrateFromStorage = (minRevision = 0) => {
+        const rehydrateFromStorage = (minRevision = 0, allowRollback = false) => {
           void readLatestPersistedCampaign().then((latest) => {
             if (!active || isDemoModeRef.current) return;
             if (!latest) {
@@ -427,17 +431,21 @@ export function useSavePersistence({
               applyExternalClear();
               return;
             }
-            const effectiveRev = Math.max(
+            const persistedRev = Math.max(
               readSyncRevision(latest),
               readStoredCampaignRevision().revision,
-              minRevision,
             );
-            if (effectiveRev > 0 && effectiveRev <= knownRevisionRef.current) return;
+            const effectiveRev = allowRollback ? persistedRev : Math.max(persistedRev, minRevision);
+            if (!allowRollback && effectiveRev > 0 && effectiveRev <= knownRevisionRef.current) {
+              return;
+            }
             if (hasUnsavedEditsRef.current) {
               pauseForConflict(effectiveRev, latest.lastSyncedAt, 'newer_revision');
               return;
             }
-            knownRevisionRef.current = Math.max(knownRevisionRef.current, effectiveRev);
+            knownRevisionRef.current = allowRollback
+              ? persistedRev
+              : Math.max(knownRevisionRef.current, effectiveRev);
             clearedExternallyRef.current = false;
             pendingRestoreSkipRef.current = true;
             callbacksRef.current.onRestore(latest);
@@ -462,6 +470,20 @@ export function useSavePersistence({
           return;
         }
 
+        if (isRollback) {
+          if (hasUnsavedEditsRef.current) {
+            pauseForConflict(
+              Math.max(storedMeta.revision, message.revision),
+              storedMeta.syncedAt ?? message.syncedAt,
+              'newer_revision',
+            );
+            return;
+          }
+          clearPendingTimer();
+          rehydrateFromStorage(0, true);
+          return;
+        }
+
         const incomingRevision = Math.max(message.revision, storedMeta.revision);
         if (incomingRevision > 0 && incomingRevision <= knownRevisionRef.current) {
           return;
@@ -478,10 +500,39 @@ export function useSavePersistence({
 
         rehydrateFromStorage(message.revision);
       });
+
+      unsubscribeSnapshotHistory = subscribeCrossTabStore('snapshotHistory', () => {
+        if (!active || isDemoModeRef.current) return;
+        const requestId = ++journeyRefreshRequestId;
+        void Promise.all([import('../services/saveCache'), import('../utils/saveJourneyTimeline')])
+          .then(([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) =>
+            listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
+              if (!active || isDemoModeRef.current || requestId !== journeyRefreshRequestId) {
+                return;
+              }
+              const pair = selectJourneyPair(items);
+              if (!pair) {
+                callbacksRef.current.onJourneyReport(null);
+                return;
+              }
+              const report = buildDeepJourneyReport(
+                pair.previous,
+                pair.latest,
+                pair.sameClub,
+                latestSnapshotRef.current.matches ?? [],
+              );
+              callbacksRef.current.onJourneyReport(report ?? null);
+            }),
+          )
+          .catch(() => {
+            // Best-effort journey report refresh
+          });
+      });
     });
     return () => {
       active = false;
-      unsubscribe?.();
+      unsubscribeCampaign?.();
+      unsubscribeSnapshotHistory?.();
     };
   }, [applyExternalClear, clearPendingTimer, pauseForConflict]);
 

@@ -175,20 +175,41 @@ function resolveLocalStorage(): Storage | null {
   }
 }
 
-function restoreLocalStorageKey(
+function rollbackLocalStorageKeys(
   storage: Storage | null,
-  key: string,
-  previousValue: string | null,
+  entries: ReadonlyArray<{ key: string; previousValue: string | null }>,
 ): void {
   if (!storage) return;
-  try {
-    if (previousValue !== null) {
-      storage.setItem(key, previousValue);
-    } else {
-      storage.removeItem(key);
+  // Phase 1: remove newly created keys and clear mutated keys first so tight
+  // localStorage quota is freed before writing previous values back, without
+  // deleting keys whose current value already matches their pre-restore value.
+  const keysToRestore: Array<{ key: string; previousValue: string }> = [];
+  for (const { key, previousValue } of entries) {
+    let currentValue: string | null | undefined;
+    try {
+      currentValue = storage.getItem(key);
+    } catch {
+      currentValue = undefined;
     }
-  } catch (err) {
-    console.warn(`Failed to roll back localStorage key "${key}":`, err);
+    if (currentValue === previousValue) continue;
+    if (currentValue !== null) {
+      try {
+        storage.removeItem(key);
+      } catch (err) {
+        console.warn(`Failed to clear localStorage key "${key}" during rollback:`, err);
+      }
+    }
+    if (previousValue !== null) {
+      keysToRestore.push({ key, previousValue });
+    }
+  }
+  // Phase 2: restore prior values after freeing space occupied by incoming data.
+  for (const { key, previousValue } of keysToRestore) {
+    try {
+      storage.setItem(key, previousValue);
+    } catch (err) {
+      console.warn(`Failed to roll back localStorage key "${key}":`, err);
+    }
   }
 }
 
@@ -324,6 +345,7 @@ export async function commitFmStateBackup(
   let previousCoreMetaRaw: string | null = null;
   let previousTrackedRaw: string | null = null;
   let previousCoreRevision = 0;
+  let previousCoreSyncedAt: string | null = null;
   const previousCompanionRaw = new Map<string, string | null>();
 
   if (storage) {
@@ -331,7 +353,9 @@ export async function commitFmStateBackup(
       previousCoreLocalRaw = storage.getItem(FM27_STORAGE_KEY);
       previousCoreMetaRaw = storage.getItem(FM27_STORAGE_META_KEY);
       previousTrackedRaw = storage.getItem(FM27_TRACKED_TARGETS_KEY);
-      previousCoreRevision = readStoredCampaignRevision(storage).revision;
+      const previousCoreMeta = readStoredCampaignRevision(storage);
+      previousCoreRevision = previousCoreMeta.revision;
+      previousCoreSyncedAt = previousCoreMeta.syncedAt;
       for (const entry of COMPANION_STORE_REGISTRY) {
         previousCompanionRaw.set(entry.storageKey, storage.getItem(entry.storageKey));
       }
@@ -347,9 +371,28 @@ export async function commitFmStateBackup(
     previousCoreIdb = null;
   }
 
-  const rollbackCoreState = async (): Promise<void> => {
-    restoreLocalStorageKey(storage, FM27_STORAGE_KEY, previousCoreLocalRaw);
-    restoreLocalStorageKey(storage, FM27_STORAGE_META_KEY, previousCoreMetaRaw);
+  if (previousCoreRevision === 0 && previousCoreIdb) {
+    const idbRev = previousCoreIdb.syncRevision;
+    if (typeof idbRev === 'number' && Number.isInteger(idbRev) && idbRev > 0) {
+      previousCoreRevision = idbRev;
+    }
+    if (!previousCoreSyncedAt && typeof previousCoreIdb.lastSyncedAt === 'string') {
+      previousCoreSyncedAt = previousCoreIdb.lastSyncedAt;
+    }
+  }
+
+  const coreRollbackEntries = (): Array<{ key: string; previousValue: string | null }> => [
+    { key: FM27_STORAGE_KEY, previousValue: previousCoreLocalRaw },
+    { key: FM27_STORAGE_META_KEY, previousValue: previousCoreMetaRaw },
+  ];
+
+  const companionRollbackEntries = (): Array<{ key: string; previousValue: string | null }> =>
+    COMPANION_STORE_REGISTRY.map((entry) => ({
+      key: entry.storageKey,
+      previousValue: previousCompanionRaw.get(entry.storageKey) ?? null,
+    }));
+
+  const rollbackCoreIdb = async (): Promise<void> => {
     try {
       if (previousCoreIdb !== null) {
         await savePersistedFmStateToIndexedDb(previousCoreIdb);
@@ -361,28 +404,17 @@ export async function commitFmStateBackup(
     }
   };
 
-  const rollbackCompanionStores = (): void => {
-    if (!storage) return;
-    for (const entry of COMPANION_STORE_REGISTRY) {
-      restoreLocalStorageKey(
-        storage,
-        entry.storageKey,
-        previousCompanionRaw.get(entry.storageKey) ?? null,
-      );
-    }
-  };
-
-  const publishRollbackInvalidations = (
-    mutatedStores: ReadonlyArray<CrossTabStoreId>,
-    attemptedCoreRevision: number,
-  ): void => {
-    const rollbackCampaignRevision = Math.max(previousCoreRevision, attemptedCoreRevision) + 1;
+  const publishRollbackInvalidations = (mutatedStores: ReadonlyArray<CrossTabStoreId>): void => {
     for (const storeId of mutatedStores) {
       if (storeId === 'campaign') {
         if (previousCoreLocalRaw === null && previousCoreIdb === null) {
           publishCrossTabUpdate('campaign', { revision: 0, action: 'clear' });
         } else {
-          publishCrossTabUpdate('campaign', { revision: rollbackCampaignRevision });
+          publishCrossTabUpdate('campaign', {
+            revision: previousCoreRevision,
+            syncedAt: previousCoreSyncedAt ?? undefined,
+            action: 'rollback',
+          });
         }
       } else {
         publishCrossTabUpdate(storeId);
@@ -397,13 +429,10 @@ export async function commitFmStateBackup(
     console.warn('Failed to persist core state during backup restore:', err);
     persisted = false;
   }
-  const attemptedCoreRevision = Math.max(
-    previousCoreRevision + 1,
-    readStoredCampaignRevision(storage).revision,
-  );
   if (!persisted) {
-    await rollbackCoreState();
-    publishRollbackInvalidations(['campaign'], attemptedCoreRevision);
+    rollbackLocalStorageKeys(storage, coreRollbackEntries());
+    await rollbackCoreIdb();
+    publishRollbackInvalidations(['campaign']);
     return makeFailedCommitResult(backup);
   }
 
@@ -412,9 +441,12 @@ export async function commitFmStateBackup(
       silentCrossTab: true,
     });
     if (!trackedOk) {
-      await rollbackCoreState();
-      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
-      publishRollbackInvalidations(['campaign', 'trackedTargets'], attemptedCoreRevision);
+      rollbackLocalStorageKeys(storage, [
+        ...coreRollbackEntries(),
+        { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
+      ]);
+      await rollbackCoreIdb();
+      publishRollbackInvalidations(['campaign', 'trackedTargets']);
       return makeFailedCommitResult(backup);
     }
 
@@ -422,13 +454,13 @@ export async function commitFmStateBackup(
       silentCrossTab: true,
     });
     if (!companionOk) {
-      await rollbackCoreState();
-      restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
-      rollbackCompanionStores();
-      publishRollbackInvalidations(
-        ['campaign', 'trackedTargets', ...allCompanionStoreIds],
-        attemptedCoreRevision,
-      );
+      rollbackLocalStorageKeys(storage, [
+        ...coreRollbackEntries(),
+        { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
+        ...companionRollbackEntries(),
+      ]);
+      await rollbackCoreIdb();
+      publishRollbackInvalidations(['campaign', 'trackedTargets', ...allCompanionStoreIds]);
       return makeFailedCommitResult(backup);
     }
   }
@@ -439,6 +471,7 @@ export async function commitFmStateBackup(
     idbExtrasOk = await replaceSaveHistoryAndChronicleChapters(
       backup.saveHistory,
       normalizedChapters,
+      { silentCrossTab: true },
     );
   } catch (err) {
     console.warn('Failed to restore save history and chronicle chapters from backup:', err);
@@ -446,12 +479,22 @@ export async function commitFmStateBackup(
   }
 
   if (!idbExtrasOk) {
-    await rollbackCoreState();
-    restoreLocalStorageKey(storage, FM27_TRACKED_TARGETS_KEY, previousTrackedRaw);
-    rollbackCompanionStores();
+    rollbackLocalStorageKeys(storage, [
+      ...coreRollbackEntries(),
+      { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
+      ...companionRollbackEntries(),
+    ]);
+    await rollbackCoreIdb();
     publishRollbackInvalidations(
-      storage ? ['campaign', 'trackedTargets', ...allCompanionStoreIds] : ['campaign'],
-      attemptedCoreRevision,
+      storage
+        ? [
+            'campaign',
+            'trackedTargets',
+            ...allCompanionStoreIds,
+            'snapshotHistory',
+            'chronicleChapters',
+          ]
+        : ['campaign', 'snapshotHistory', 'chronicleChapters'],
     );
     return makeFailedCommitResult(backup);
   }
@@ -469,6 +512,8 @@ export async function commitFmStateBackup(
   for (const storeId of allCompanionStoreIds) {
     publishCrossTabUpdate(storeId);
   }
+  publishCrossTabUpdate('snapshotHistory');
+  publishCrossTabUpdate('chronicleChapters');
 
   return {
     ok: true,
