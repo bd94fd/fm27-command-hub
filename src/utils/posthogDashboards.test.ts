@@ -1,0 +1,439 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, test } from 'node:test';
+import { ANALYTICS_EVENT_CATALOG } from './telemetry.ts';
+import {
+  DEFAULT_POSTHOG_SPEC_PATH,
+  extractTileQueryReferences,
+  loadDashboardSpec,
+  validateDashboardSpecAgainstCatalog,
+} from '../../scripts/lib/posthog-dashboard-spec.mjs';
+import {
+  normalizePostHogAppHost,
+  parseSyncArgs,
+  syncPostHogDashboards,
+} from '../../scripts/sync-posthog-dashboards.mjs';
+
+const REPO_ROOT = process.cwd();
+
+interface ManagedTile {
+  slug: string;
+  name: string;
+  description?: string;
+  tags: string[];
+  query: {
+    kind: string;
+    source: Record<string, unknown>;
+  };
+}
+
+interface ManagedDashboard {
+  slug: string;
+  name: string;
+  pinned?: boolean;
+  tags: string[];
+  tiles: ManagedTile[];
+}
+
+interface DashboardSpec {
+  schemaVersion: number;
+  host: string;
+  projectId: number;
+  managedTag?: string;
+  preservedDashboardIds?: number[];
+  legacyDashboards?: Array<{ id: number; name?: string; action: string }>;
+  dashboards: ManagedDashboard[];
+}
+
+function cloneSpec(spec: DashboardSpec): DashboardSpec {
+  return JSON.parse(JSON.stringify(spec)) as DashboardSpec;
+}
+
+describe('PostHog dashboard specification (R494)', () => {
+  test('config/posthog-dashboards.json validates cleanly against ANALYTICS_EVENT_CATALOG', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const result = validateDashboardSpecAgainstCatalog(spec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, true, `Spec validation errors:\n${result.errors.join('\n')}`);
+    assert.equal(spec.host, 'https://eu.posthog.com');
+    assert.equal(spec.projectId, 401618);
+    assert.ok(spec.preservedDashboardIds?.includes(1215047));
+    assert.ok(spec.legacyDashboards?.some((entry) => entry.id === 1215017));
+  });
+
+  test('spec covers all required activation, import reliability, demo, cookieless return, repeat sync, and navigation tiles', () => {
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const primary = spec.dashboards.find((d) => d.slug === 'fm27-activation-retention');
+    assert.ok(primary, 'Expected managed Activation & Retention dashboard');
+    assert.equal(primary.pinned, true);
+
+    const tileRefs = primary.tiles.map((tile) => ({
+      slug: tile.slug,
+      ...extractTileQueryReferences(tile.query),
+    }));
+
+    // Activation funnels: onboarding_viewed -> import_started -> fm_save_imported / squad_view_imported
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'FunnelsQuery' &&
+          t.events.includes('onboarding_viewed') &&
+          t.events.includes('import_started') &&
+          t.events.includes('fm_save_imported'),
+      ),
+      'Missing FM save activation funnel tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.sourceKind === 'FunnelsQuery' &&
+          t.events.includes('onboarding_viewed') &&
+          t.events.includes('import_started') &&
+          t.events.includes('squad_view_imported'),
+      ),
+      'Missing Squad view activation funnel tile',
+    );
+
+    // Import reliability
+    assert.ok(
+      tileRefs.some(
+        (t) => t.events.includes('fm_save_imported') && t.events.includes('fm_save_import_failed'),
+      ),
+      'Missing FM save import reliability tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.events.includes('squad_view_imported') && t.events.includes('squad_view_import_failed'),
+      ),
+      'Missing Squad view import reliability tile',
+    );
+
+    // Demo club conversion + exit reason
+    assert.ok(
+      tileRefs.some(
+        (t) =>
+          t.events.includes('sample_club_load_started') &&
+          t.events.includes('sample_club_loaded') &&
+          t.events.includes('sample_club_exited'),
+      ),
+      'Missing demo club lifecycle tile',
+    );
+    assert.ok(
+      tileRefs.some(
+        (t) => t.events.includes('sample_club_exited') && t.breakdowns.includes('reason'),
+      ),
+      'Missing sample_club_exited by reason tile',
+    );
+
+    // Cookieless return signals on session_started
+    for (const prop of [
+      'is_returning_user',
+      'has_existing_save',
+      'days_since_last_visit_bucket',
+      'days_since_first_visit_bucket',
+      'save_sync_count_bucket',
+    ]) {
+      assert.ok(
+        tileRefs.some((t) => t.events.includes('session_started') && t.breakdowns.includes(prop)),
+        `Missing session_started breakdown tile for "${prop}"`,
+      );
+    }
+
+    // Repeat syncs on fm_save_imported
+    for (const prop of ['is_repeat_sync', 'from_demo']) {
+      assert.ok(
+        tileRefs.some((t) => t.events.includes('fm_save_imported') && t.breakdowns.includes(prop)),
+        `Missing fm_save_imported breakdown tile for "${prop}"`,
+      );
+    }
+
+    // Core navigation
+    assert.ok(
+      tileRefs.some((t) => t.events.includes('section_viewed') && t.breakdowns.includes('section')),
+      'Missing section_viewed by section tile',
+    );
+    assert.ok(
+      tileRefs.some((t) => t.events.includes('feature_opened') && t.breakdowns.includes('feature')),
+      'Missing feature_opened by feature tile',
+    );
+  });
+
+  test('rejects unknown events and unknown breakdown properties', () => {
+    const base = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+
+    const unknownEventSpec = cloneSpec(base);
+    const tile0 = unknownEventSpec.dashboards[0].tiles[2];
+    (tile0.query.source.series as Array<Record<string, unknown>>)[0].event =
+      'nonexistent_custom_event';
+    const unknownEventResult = validateDashboardSpecAgainstCatalog(
+      unknownEventSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(unknownEventResult.valid, false);
+    assert.ok(
+      unknownEventResult.errors.some((msg) => msg.includes('nonexistent_custom_event')),
+      `Expected unknown event error, got: ${unknownEventResult.errors.join('; ')}`,
+    );
+
+    const unknownPropSpec = cloneSpec(base);
+    const navTile = unknownPropSpec.dashboards[0].tiles.find(
+      (t) => t.slug === 'fm27-navigation-sections-viewed',
+    );
+    assert.ok(navTile);
+    (
+      navTile.query.source.breakdownFilter as { breakdowns: Array<{ property: string }> }
+    ).breakdowns[0].property = 'not_in_catalog';
+    const unknownPropResult = validateDashboardSpecAgainstCatalog(
+      unknownPropSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(unknownPropResult.valid, false);
+    assert.ok(
+      unknownPropResult.errors.some((msg) => msg.includes('not_in_catalog')),
+      `Expected unknown breakdown property error, got: ${unknownPropResult.errors.join('; ')}`,
+    );
+  });
+
+  test('rejects disabled cookieless events ($pageview, $autocapture, $screen) and person-based RetentionQuery', () => {
+    const base = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+
+    for (const forbiddenEvent of ['$pageview', '$autocapture', '$screen']) {
+      const badSpec = cloneSpec(base);
+      const tile = badSpec.dashboards[0].tiles[2];
+      (tile.query.source.series as Array<Record<string, unknown>>)[0].event = forbiddenEvent;
+      const result = validateDashboardSpecAgainstCatalog(badSpec, ANALYTICS_EVENT_CATALOG);
+      assert.equal(result.valid, false, `Expected ${forbiddenEvent} to be rejected`);
+      assert.ok(
+        result.errors.some((msg) => msg.includes(forbiddenEvent)),
+        `Expected error mentioning ${forbiddenEvent}, got: ${result.errors.join('; ')}`,
+      );
+    }
+
+    const retentionSpec = cloneSpec(base);
+    retentionSpec.dashboards[0].tiles[6].query = {
+      kind: 'InsightVizNode',
+      source: {
+        kind: 'RetentionQuery',
+        retentionFilter: {
+          targetEntity: { id: 'session_started', type: 'events' },
+          returningEntity: { id: 'session_started', type: 'events' },
+        },
+      },
+    };
+    const retentionResult = validateDashboardSpecAgainstCatalog(
+      retentionSpec,
+      ANALYTICS_EVENT_CATALOG,
+    );
+    assert.equal(retentionResult.valid, false, 'Expected RetentionQuery to be rejected');
+    assert.ok(
+      retentionResult.errors.some((msg) => msg.includes('RetentionQuery')),
+      `Expected RetentionQuery error, got: ${retentionResult.errors.join('; ')}`,
+    );
+  });
+
+  test('rejects specs that attempt to modify preserved dashboard 1215047', () => {
+    const badSpec = cloneSpec(
+      loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec,
+    );
+    badSpec.legacyDashboards?.push({
+      id: 1215047,
+      name: 'Analytics basics (wizard)',
+      action: 'archive',
+    });
+    const result = validateDashboardSpecAgainstCatalog(badSpec, ANALYTICS_EVENT_CATALOG);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.some((msg) => msg.includes('1215047')));
+  });
+
+  test('preserves strict cookieless PostHog privacy configuration in src/utils/telemetry.ts', () => {
+    const telemetrySource = readFileSync(resolve(REPO_ROOT, 'src/utils/telemetry.ts'), 'utf8');
+    assert.match(telemetrySource, /autocapture:\s*false/);
+    assert.match(telemetrySource, /capture_pageview:\s*false/);
+    assert.match(telemetrySource, /capture_pageleave:\s*false/);
+    assert.match(telemetrySource, /persistence:\s*'memory'/);
+    assert.match(telemetrySource, /person_profiles:\s*'never'/);
+  });
+});
+
+describe('PostHog dashboard sync CLI & idempotency (R494)', () => {
+  test('normalizePostHogAppHost converts ingestion hosts to REST API app hosts', () => {
+    assert.equal(normalizePostHogAppHost('https://eu.i.posthog.com'), 'https://eu.posthog.com');
+    assert.equal(normalizePostHogAppHost('https://us.i.posthog.com/'), 'https://us.posthog.com');
+    assert.equal(normalizePostHogAppHost('https://eu.posthog.com'), 'https://eu.posthog.com');
+  });
+
+  test('parseSyncArgs defaults to --dry-run and rejects conflicting flags', () => {
+    assert.equal(parseSyncArgs([]).mode, 'dry-run');
+    assert.equal(parseSyncArgs(['--dry-run']).mode, 'dry-run');
+    assert.equal(parseSyncArgs(['--apply']).mode, 'apply');
+    assert.throws(() => parseSyncArgs(['--dry-run', '--apply']), /not both/);
+    assert.throws(() => parseSyncArgs(['--unknown-flag']), /Unknown argument/);
+  });
+
+  test('CLI --dry-run validates spec and prints planned operations with zero network writes', () => {
+    const result = spawnSync(
+      process.execPath,
+      ['scripts/sync-posthog-dashboards.mjs', '--dry-run'],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          POSTHOG_PERSONAL_API_KEY: '',
+        },
+      },
+    );
+    assert.equal(result.status, 0, `CLI exited ${result.status}: ${result.stderr}`);
+    assert.match(result.stdout, /PostHog dashboard sync \(dry-run\)/);
+    assert.match(result.stdout, /Host: https:\/\/eu\.posthog\.com/);
+    assert.match(result.stdout, /Project: 401618/);
+    assert.match(result.stdout, /Network writes: 0/);
+    assert.match(result.stdout, /\[upsert-dashboard\]/);
+    assert.match(result.stdout, /\[pin-dashboard\]/);
+    assert.match(result.stdout, /\[upsert-insight\]/);
+    assert.match(result.stdout, /\[unpin-dashboard\].*1215017/);
+    assert.match(result.stdout, /\[preserve-dashboard\].*1215047/);
+  });
+
+  test('--apply fails clearly when POSTHOG_PERSONAL_API_KEY is missing without calling fetch', async () => {
+    let fetchCalls = 0;
+    const fakeFetch = (async () => {
+      fetchCalls += 1;
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        syncPostHogDashboards({
+          mode: 'apply',
+          apiKey: '',
+          cwd: REPO_ROOT,
+          fetchImpl: fakeFetch,
+        }),
+      /Missing POSTHOG_PERSONAL_API_KEY/,
+    );
+    assert.equal(fetchCalls, 0);
+  });
+
+  test('--apply creates on first run and updates in place on second run while unpinning 1215017 and preserving 1215047', async () => {
+    let nextDashboardId = 2000001;
+    let nextInsightId = 9000001;
+    const dashboards = new Map<number, Record<string, unknown>>([
+      [
+        1215017,
+        {
+          id: 1215017,
+          name: 'Your starter dashboard',
+          pinned: true,
+          deleted: false,
+          tags: [],
+        },
+      ],
+      [
+        1215047,
+        {
+          id: 1215047,
+          name: 'Analytics basics (wizard)',
+          pinned: false,
+          deleted: false,
+          tags: ['wizard'],
+        },
+      ],
+    ]);
+    const insights = new Map<number, Record<string, unknown>>();
+    const touchedUrls: Array<{ method: string; url: string }> = [];
+
+    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? 'GET';
+      touchedUrls.push({ method, url });
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : null;
+
+      if (method === 'GET' && url.includes('/dashboards/')) {
+        return new Response(
+          JSON.stringify({ results: Array.from(dashboards.values()), next: null }),
+          { status: 200 },
+        );
+      }
+      if (method === 'GET' && url.includes('/insights/')) {
+        return new Response(
+          JSON.stringify({ results: Array.from(insights.values()), next: null }),
+          { status: 200 },
+        );
+      }
+      if (method === 'POST' && url.endsWith('/dashboards/')) {
+        const id = nextDashboardId++;
+        const record = { id, deleted: false, ...body };
+        dashboards.set(id, record);
+        return new Response(JSON.stringify(record), { status: 201 });
+      }
+      if (method === 'PATCH' && /\/dashboards\/(\d+)\/$/.test(url)) {
+        const match = url.match(/\/dashboards\/(\d+)\/$/);
+        const id = Number(match?.[1]);
+        const current = dashboards.get(id);
+        assert.ok(current, `Unexpected PATCH for missing dashboard ${id}`);
+        const updated = { ...current, ...body };
+        dashboards.set(id, updated);
+        return new Response(JSON.stringify(updated), { status: 200 });
+      }
+      if (method === 'POST' && url.endsWith('/insights/')) {
+        const id = nextInsightId++;
+        const record = { id, deleted: false, ...body };
+        insights.set(id, record);
+        return new Response(JSON.stringify(record), { status: 201 });
+      }
+      if (method === 'PATCH' && /\/insights\/(\d+)\/$/.test(url)) {
+        const match = url.match(/\/insights\/(\d+)\/$/);
+        const id = Number(match?.[1]);
+        const current = insights.get(id);
+        assert.ok(current, `Unexpected PATCH for missing insight ${id}`);
+        const updated = { ...current, ...body };
+        insights.set(id, updated);
+        return new Response(JSON.stringify(updated), { status: 200 });
+      }
+      throw new Error(`Unhandled mock fetch: ${method} ${url}`);
+    }) as typeof fetch;
+
+    const spec = loadDashboardSpec(DEFAULT_POSTHOG_SPEC_PATH, REPO_ROOT) as DashboardSpec;
+    const expectedTileCount = spec.dashboards[0].tiles.length;
+
+    // First run: creates managed dashboard + all tiles + unpins 1215017
+    const firstRun = await syncPostHogDashboards({
+      mode: 'apply',
+      apiKey: 'phx_test_personal_key',
+      cwd: REPO_ROOT,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(firstRun.mode, 'apply');
+    assert.equal(firstRun.networkWrites, 1 + expectedTileCount + 1);
+    assert.equal(dashboards.size, 3);
+    assert.equal(insights.size, expectedTileCount);
+    assert.equal(dashboards.get(2000001)?.pinned, true);
+    assert.equal(dashboards.get(1215017)?.pinned, false);
+    assert.equal(dashboards.get(1215047)?.deleted, false);
+    assert.equal(
+      touchedUrls.some((req) => req.url.includes('/dashboards/1215047/')),
+      false,
+      'Preserved dashboard 1215047 must never be mutated',
+    );
+
+    // Second run: updates in place with zero duplicates and skips already-unpinned 1215017
+    const secondRun = await syncPostHogDashboards({
+      mode: 'apply',
+      apiKey: 'phx_test_personal_key',
+      cwd: REPO_ROOT,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(dashboards.size, 3, 'Second run must not create duplicate dashboards');
+    assert.equal(insights.size, expectedTileCount, 'Second run must not create duplicate insights');
+    assert.equal(secondRun.networkWrites, 1 + expectedTileCount);
+    assert.ok(
+      secondRun.operations.some((op) => op.action === 'update-dashboard' && op.id === 2000001),
+    );
+    assert.ok(
+      secondRun.operations.some((op) => op.action === 'unpin-dashboard-noop' && op.id === 1215017),
+    );
+  });
+});
