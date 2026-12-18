@@ -14,7 +14,9 @@ import { PlayerRecord } from '../types/fm27';
 import { VERIFIED_FM27_PATCH_LABEL } from '../data/fm27GuidanceRegistry';
 import { DeepTacticRecord, LastMatchTacticBlueprint, TacticSlotAssignment } from '../types/fmSave';
 import { buildLastMatchTacticBlueprint } from '../utils/clubGovernanceAndTactics';
+import { loadFm27BinaryDictionary } from '../utils/fm27BinaryDictionary';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { describeFm27RoleBrief, filterMeaningfulInstructions } from '../utils/squadPlannerHelper';
 import {
   buildTacticOverrideKey,
@@ -88,6 +90,7 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   dictionaryVersion = 0,
   onAskAnalyst,
 }) => {
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [internalTacticIdx, setInternalTacticIdx] = useState(0);
   const selectedTacticIdx = controlledTacticIdx ?? internalTacticIdx;
   const setSelectedTacticIdx = (idx: number) => {
@@ -103,9 +106,18 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
   const blueprint = useMemo<LastMatchTacticBlueprint | null>(() => {
     void overrideNonce;
     void dictionaryVersion;
-    const overrides = loadTacticRoleOverrides();
+    void isDemoMode;
+    void sessionResetNonce;
+    const overrides = loadTacticRoleOverrides(sessionStorage);
+    const dictionary = loadFm27BinaryDictionary(sessionStorage);
     if (decodedPayload && savedTactics.length > 0) {
-      return buildLastMatchTacticBlueprint(decodedPayload, players, selectedTacticIdx, overrides);
+      return buildLastMatchTacticBlueprint(
+        decodedPayload,
+        players,
+        selectedTacticIdx,
+        overrides,
+        dictionary,
+      );
     }
     return defaultBlueprint;
   }, [
@@ -116,6 +128,9 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
     defaultBlueprint,
     overrideNonce,
     dictionaryVersion,
+    isDemoMode,
+    sessionResetNonce,
+    sessionStorage,
   ]);
 
   if (!blueprint) {
@@ -161,27 +176,32 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
 
   const handleConfirmRole = (slot: TacticSlotAssignment, phase: 'ip' | 'oop', roleName: string) => {
     if (!roleName) return;
-    saveTacticRoleOverride({
-      tacticKey,
-      slotIndex: slot.slotIndex,
-      phase,
-      roleName,
-      positionCode: phase === 'ip' ? slot.position : slot.outOfPossessionPosition || slot.position,
-      binaryFingerprint: phase === 'ip' ? slot.ipBinaryFingerprint : slot.oopBinaryFingerprint,
-      roleBits: phase === 'ip' ? slot.ipRoleBits : slot.oopRoleBits,
-      trailBits: phase === 'ip' ? slot.ipTrailBits : slot.oopTrailBits,
-      roleCoreSignature: phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature,
-    });
+    saveTacticRoleOverride(
+      {
+        tacticKey,
+        slotIndex: slot.slotIndex,
+        phase,
+        roleName,
+        positionCode:
+          phase === 'ip' ? slot.position : slot.outOfPossessionPosition || slot.position,
+        binaryFingerprint: phase === 'ip' ? slot.ipBinaryFingerprint : slot.oopBinaryFingerprint,
+        roleBits: phase === 'ip' ? slot.ipRoleBits : slot.oopRoleBits,
+        trailBits: phase === 'ip' ? slot.ipTrailBits : slot.oopTrailBits,
+        roleCoreSignature: phase === 'ip' ? slot.ipRoleCoreSignature : slot.oopRoleCoreSignature,
+      },
+      sessionStorage,
+    );
     setOverrideNonce((n) => n + 1);
   };
 
   const handleResetOverrides = () => {
-    const previousOverrides = loadTacticRoleOverrides();
+    const activeStorage = sessionStorage;
+    const previousOverrides = loadTacticRoleOverrides(activeStorage);
     const prefix = `${tacticKey}::`;
     const previousTacticSlotCount = Object.keys(previousOverrides.bySlot).filter((k) =>
       k.startsWith(prefix),
     ).length;
-    clearTacticRoleOverrides(tacticKey);
+    clearTacticRoleOverrides(tacticKey, activeStorage);
     setOverrideNonce((n) => n + 1);
     if (previousTacticSlotCount === 0) return;
 
@@ -193,7 +213,11 @@ export const LastMatchTacticBlueprintCard: React.FC<LastMatchTacticBlueprintCard
       () => {
         if (undone) return;
         undone = true;
-        const writeResult = restoreTacticRoleOverrides(previousOverrides, targetTacticKey);
+        const writeResult = restoreTacticRoleOverrides(
+          previousOverrides,
+          targetTacticKey,
+          activeStorage,
+        );
         if (!writeResult.ok) {
           emitStorageQuotaWarning({
             storeKey: TACTIC_ROLE_OVERRIDES_STORAGE_KEY,

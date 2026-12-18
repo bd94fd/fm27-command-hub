@@ -8,6 +8,7 @@
  */
 
 import {
+  isMemoryStorage,
   writeJsonStorage,
   type ReadonlyStorage,
   type StorageWriteResult,
@@ -187,7 +188,7 @@ export function writeClubMentoringPlan(
 
   const next: StoredMentoringPlan = { v: 1, clubs: nextClubs };
   const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok) {
+  if (write.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('mentoringPlan');
   }
   return {
@@ -213,7 +214,7 @@ export function clearClubMentoringPlan(
   delete nextClubs[clubKey];
   const next: StoredMentoringPlan = { v: 1, clubs: nextClubs };
   const write = writeJsonStorage(MENTORING_PLAN_STORAGE_KEY, next, storage);
-  if (write.ok) {
+  if (write.ok && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('mentoringPlan');
   }
   return {

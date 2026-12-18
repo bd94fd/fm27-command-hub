@@ -11,7 +11,12 @@
 
 import { PLAYBOOK_V2_REFERENCE_RULES } from '../data/matchAndTacticsData';
 import { publishCrossTabUpdate } from '../services/crossTabSync';
-import { resolveBrowserStorage, writeJsonStorage, type StorageWriteResult } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageWriteResult,
+} from './browserStorage';
 import {
   BUILT_IN_PLAYBOOK_NAMES,
   PERSONAL_PLAYBOOK_UPDATED_EVENT,
@@ -199,7 +204,9 @@ export function writePersonalPlaybookStore(
 ): StorageWriteResult {
   const result = writeJsonStorage(PERSONAL_PLAYBOOK_STORAGE_KEY, store, storage);
   if (result.ok) {
-    publishCrossTabUpdate('personalPlaybook');
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('personalPlaybook');
+    }
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       const evt =
         typeof CustomEvent === 'function'

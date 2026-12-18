@@ -46,8 +46,11 @@ import {
 } from '../utils/onboardingCopy';
 import {
   getActivePlaybookMeta as getActivePlaybook,
+  readPersonalPlaybookStore,
   subscribePersonalPlaybookUpdates,
 } from '../utils/personalPlaybookMeta';
+import { isMemoryStorage } from '../utils/browserStorage';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { IconButton } from './IconButton';
 import {
   Upload,
@@ -396,22 +399,36 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const currentSaveDate =
     saveDateProp && saveDateProp !== '--' ? saveDateProp : latestMatch?.date || '--';
 
+  const {
+    isDemoMode: sessionIsDemoMode,
+    sessionResetNonce,
+    storage: sessionStorage,
+  } = useWorkspaceSession();
+  const effectiveIsDemoMode = isDemoMode || sessionIsDemoMode;
   const chatClubKey = useMemo(
     () => resolveChatClubKey(clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid ?? null),
     [clubName, hydratedFmSave?.decodedPayload?.meta?.clubUid],
   );
   const chatClubKeyRef = useRef<string>(chatClubKey);
   chatClubKeyRef.current = chatClubKey;
-  const isDemoModeRef = useRef<boolean>(isDemoMode);
-  isDemoModeRef.current = isDemoMode;
+  const isDemoModeRef = useRef<boolean>(effectiveIsDemoMode);
+  isDemoModeRef.current = effectiveIsDemoMode;
+  const sessionStorageRef = useRef(sessionStorage);
+  sessionStorageRef.current = sessionStorage;
   const analystAbortRef = useRef<AbortController | null>(null);
 
   const [activePlaybookName, setActivePlaybookName] = useState<string>(
-    () => getActivePlaybook().name,
+    () => getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name,
   );
 
   useEffect(
-    () => subscribePersonalPlaybookUpdates(() => setActivePlaybookName(getActivePlaybook().name)),
+    () =>
+      subscribePersonalPlaybookUpdates(() => {
+        if (isDemoModeRef.current) return;
+        setActivePlaybookName(
+          getActivePlaybook(readPersonalPlaybookStore(sessionStorageRef.current)).name,
+        );
+      }),
     [],
   );
 
@@ -420,7 +437,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       subscribeCrossTabStore('chatHistory', () => {
         if (isDemoModeRef.current) return;
         const key = chatClubKeyRef.current;
-        setChatState({ clubKey: key, turns: loadClubChatHistory(key) });
+        setChatState({ clubKey: key, turns: loadClubChatHistory(key, sessionStorageRef.current) });
         feedback.info('Analyst chat updated from another tab.');
       }),
     [],
@@ -431,18 +448,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     turns: ChatTurnPayload[];
   }>(() => ({
     clubKey: chatClubKey,
-    turns: loadClubChatHistory(chatClubKey),
+    turns: loadClubChatHistory(chatClubKey, sessionStorage),
   }));
   const turns = chatState.clubKey === chatClubKey ? chatState.turns : [];
 
   const updateTurnsForClub = useCallback(
     (targetClubKey: string, action: React.SetStateAction<ChatTurnPayload[]>) => {
       setChatState((prev) => {
+        const activeStorage = sessionStorageRef.current;
         const baseTurns =
-          prev.clubKey === targetClubKey ? prev.turns : loadClubChatHistory(targetClubKey);
+          prev.clubKey === targetClubKey
+            ? prev.turns
+            : loadClubChatHistory(targetClubKey, activeStorage);
         const nextTurns = typeof action === 'function' ? action(baseTurns) : action;
-        if (!isDemoModeRef.current) {
-          const saved = saveClubChatHistory(targetClubKey, nextTurns);
+        if (!isDemoModeRef.current || isMemoryStorage(activeStorage)) {
+          const saved = saveClubChatHistory(targetClubKey, nextTurns, activeStorage);
           if (!saved) {
             emitStorageQuotaWarning({
               storeKey: FM27_CHAT_STORAGE_KEY,
@@ -569,30 +589,58 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
-  // Hydrate club-specific chat history when switching clubs or resetting memory.
+  const lastSessionHydrationKeyRef = useRef<string>(`${effectiveIsDemoMode}::${sessionResetNonce}`);
+  const lastSessionStorageRef = useRef(sessionStorage);
+
+  // Hydrate club-specific chat history when switching clubs, toggling Demo Mode, or resetting memory.
   // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
+    const nextSessionKey = `${effectiveIsDemoMode}::${sessionResetNonce}`;
+    const didSessionChange =
+      lastSessionHydrationKeyRef.current !== nextSessionKey ||
+      lastSessionStorageRef.current !== sessionStorage;
     const { nextState, didResetSnapshot } = resolveClubChatHydration({
       currentClubKey: chatState.clubKey,
       chatClubKey,
       snapshotResetNonce,
       lastSnapshotResetNonce: lastSnapshotResetNonceRef.current,
+      loadHistory: (key) => loadClubChatHistory(key, sessionStorage),
     });
     if (didResetSnapshot) {
       lastSnapshotResetNonceRef.current = snapshotResetNonce;
+      lastSessionHydrationKeyRef.current = nextSessionKey;
+      lastSessionStorageRef.current = sessionStorage;
       if (nextState) {
         setChatState(nextState);
       }
+      setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       setChatError(null);
       setChatFallbackNotice(null);
       clearFirstTasksDismissed();
       setDismissedFirstTasks(false);
       return;
     }
+    if (didSessionChange) {
+      lastSessionHydrationKeyRef.current = nextSessionKey;
+      lastSessionStorageRef.current = sessionStorage;
+      setChatState({
+        clubKey: chatClubKey,
+        turns: loadClubChatHistory(chatClubKey, sessionStorage),
+      });
+      setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      return;
+    }
     if (nextState) {
       setChatState(nextState);
     }
-  }, [chatClubKey, chatState.clubKey, snapshotResetNonce]);
+  }, [
+    chatClubKey,
+    chatState.clubKey,
+    snapshotResetNonce,
+    effectiveIsDemoMode,
+    sessionResetNonce,
+    sessionStorage,
+  ]);
 
   const { wakeLockActive } = useUploadWakeLock({
     keepAwake: Boolean(fmDecodeStage) && !fmDecodeStage?.paused,
@@ -1021,7 +1069,10 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   }, [turns.length, clearChatArmed, clearChatConfirm]);
 
   const handleConfirmClearChat = useCallback(() => {
-    clearClubChatHistory(chatClubKey);
+    const activeStorage = sessionStorageRef.current;
+    if (!isDemoModeRef.current || isMemoryStorage(activeStorage)) {
+      clearClubChatHistory(chatClubKey, activeStorage);
+    }
     setTurns([]);
     setChatError(null);
     setChatFallbackNotice(null);

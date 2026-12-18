@@ -13,7 +13,12 @@ import {
 
 export { getSlotPositionBucket, type SlotPositionBucket };
 import { decodeFm27RoleFromBinary } from './fm27NativeBinaryDecoder';
-import { writeJsonStorage, type StorageWriteResult } from './browserStorage';
+import {
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from './browserStorage';
 
 export type TacticRoleResolutionSource =
   'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
@@ -54,12 +59,14 @@ export function buildTacticOverrideKey(tacticName: string, tacticIndex = 0): str
   return `${clean}#${tacticIndex}`;
 }
 
-export function loadTacticRoleOverrides(): StoredTacticRoleOverrides {
-  if (typeof window === 'undefined' || !window.localStorage) {
+export function loadTacticRoleOverrides(
+  storage: StorageLike | null = resolveBrowserStorage(),
+): StoredTacticRoleOverrides {
+  if (!storage) {
     return { bySlot: {}, byFingerprint: {} };
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return { bySlot: {}, byFingerprint: {} };
     const parsed = JSON.parse(raw);
     return {
@@ -75,18 +82,21 @@ export function loadTacticRoleOverrides(): StoredTacticRoleOverrides {
   }
 }
 
-export function saveTacticRoleOverride(params: {
-  tacticKey: string;
-  slotIndex: number;
-  phase: 'ip' | 'oop';
-  roleName: string;
-  positionCode: string;
-  binaryFingerprint?: string | null;
-  roleBits?: string | null;
-  trailBits?: string | null;
-  roleCoreSignature?: string | null;
-}): StoredTacticRoleOverrides {
-  const current = loadTacticRoleOverrides();
+export function saveTacticRoleOverride(
+  params: {
+    tacticKey: string;
+    slotIndex: number;
+    phase: 'ip' | 'oop';
+    roleName: string;
+    positionCode: string;
+    binaryFingerprint?: string | null;
+    roleBits?: string | null;
+    trailBits?: string | null;
+    roleCoreSignature?: string | null;
+  },
+  storage: StorageLike | null = resolveBrowserStorage(),
+): StoredTacticRoleOverrides {
+  const current = loadTacticRoleOverrides(storage);
   const slotKey = `${params.tacticKey}::${params.slotIndex}`;
   const prev = current.bySlot[slotKey] || {};
   current.bySlot[slotKey] = {
@@ -102,21 +112,25 @@ export function saveTacticRoleOverride(params: {
 
   // Auto-learn decoupled role_bits + trail_bits into the shareable JSON binary dictionary
   if (params.roleBits || params.trailBits || params.roleCoreSignature) {
-    const dict = loadFm27BinaryDictionary();
-    upsertRoleDictionaryMapping(dict, {
-      positionCode: params.positionCode,
-      phase: params.phase,
-      roleBits: params.roleBits ?? null,
-      trailBits: params.trailBits ?? null,
-      roleCoreSignature: params.roleCoreSignature ?? null,
-      roleName: params.roleName,
-      provenance: 'user_confirmed',
-    });
+    const dict = loadFm27BinaryDictionary(storage);
+    upsertRoleDictionaryMapping(
+      dict,
+      {
+        positionCode: params.positionCode,
+        phase: params.phase,
+        roleBits: params.roleBits ?? null,
+        trailBits: params.trailBits ?? null,
+        roleCoreSignature: params.roleCoreSignature ?? null,
+        roleName: params.roleName,
+        provenance: 'user_confirmed',
+      },
+      storage,
+    );
   }
 
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (storage) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+      storage.setItem(STORAGE_KEY, JSON.stringify(current));
     } catch {
       // Ignore quota/private-mode errors
     }
@@ -124,27 +138,30 @@ export function saveTacticRoleOverride(params: {
   return current;
 }
 
-export function clearTacticRoleOverrides(tacticKey?: string): StoredTacticRoleOverrides {
+export function clearTacticRoleOverrides(
+  tacticKey?: string,
+  storage: StorageLike | null = resolveBrowserStorage(),
+): StoredTacticRoleOverrides {
   if (!tacticKey) {
-    if (typeof window !== 'undefined' && window.localStorage) {
+    if (storage) {
       try {
-        window.localStorage.removeItem(STORAGE_KEY);
+        storage.removeItem(STORAGE_KEY);
       } catch {
         // Ignore
       }
     }
     return { bySlot: {}, byFingerprint: {} };
   }
-  const current = loadTacticRoleOverrides();
+  const current = loadTacticRoleOverrides(storage);
   const prefix = `${tacticKey}::`;
   for (const k of Object.keys(current.bySlot)) {
     if (k.startsWith(prefix)) {
       delete current.bySlot[k];
     }
   }
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (storage) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+      storage.setItem(STORAGE_KEY, JSON.stringify(current));
     } catch {
       // Ignore
     }
@@ -155,6 +172,7 @@ export function clearTacticRoleOverrides(tacticKey?: string): StoredTacticRoleOv
 export function restoreTacticRoleOverrides(
   snapshot: StoredTacticRoleOverrides,
   tacticKey?: string,
+  storage: StorageLike | null = resolveBrowserStorage(),
 ): StorageWriteResult {
   const sanitizedSlotEntries: Record<string, { ipRole?: string; oopRole?: string }> = {};
   const sanitizedFingerprints: Record<string, string> = {};
@@ -176,7 +194,7 @@ export function restoreTacticRoleOverrides(
   if (!tacticKey) {
     next = { bySlot: sanitizedSlotEntries, byFingerprint: sanitizedFingerprints };
   } else {
-    const current = loadTacticRoleOverrides();
+    const current = loadTacticRoleOverrides(storage);
     const prefix = `${tacticKey}::`;
     for (const k of Object.keys(current.bySlot)) {
       if (k.startsWith(prefix)) {
@@ -194,7 +212,7 @@ export function restoreTacticRoleOverrides(
     };
   }
 
-  return writeJsonStorage(STORAGE_KEY, next);
+  return writeJsonStorage(STORAGE_KEY, next, storage);
 }
 
 const BUCKET_TO_FM27_GROUP: Record<SlotPositionBucket, string> = {

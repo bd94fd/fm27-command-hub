@@ -41,6 +41,7 @@ import {
   type ProgressionSnapshot,
 } from '../utils/progressionDiff';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import {
   FM27_TOUCHLINE_ROLES,
   evaluateDualPhaseRoles,
@@ -188,10 +189,25 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   useEffect(() => {
     writeViewPreference(browserViewStorage(), 'squadView', viewMode);
   }, [viewMode]);
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [activePresetId, setActivePresetId] = useState<SquadViewPresetId>('overview');
   const [customColumnsMap, setCustomColumnsMap] = useState<PersistedColumnMap>(() =>
-    loadPersistedSquadColumns(),
+    loadPersistedSquadColumns(sessionStorage),
   );
+  const lastColumnSessionKeyRef = useRef<string>(`${isDemoMode}::${sessionResetNonce}`);
+  const lastColumnStorageRef = useRef(sessionStorage);
+
+  useEffect(() => {
+    const nextSessionKey = `${isDemoMode}::${sessionResetNonce}`;
+    if (
+      lastColumnSessionKeyRef.current !== nextSessionKey ||
+      lastColumnStorageRef.current !== sessionStorage
+    ) {
+      lastColumnSessionKeyRef.current = nextSessionKey;
+      lastColumnStorageRef.current = sessionStorage;
+      setCustomColumnsMap(loadPersistedSquadColumns(sessionStorage));
+    }
+  }, [isDemoMode, sessionResetNonce, sessionStorage]);
   const [displayMode, setDisplayMode] = useState<ListDisplayMode>(() =>
     isCompactTouchViewport() ? 'cards' : 'table',
   );
@@ -482,14 +498,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
     }
     const updatedMap: PersistedColumnMap = { ...customColumnsMap, [activePresetId]: next };
     setCustomColumnsMap(updatedMap);
-    savePersistedSquadColumns(updatedMap);
+    savePersistedSquadColumns(updatedMap, sessionStorage);
   };
 
   const handleResetPresetColumns = () => {
     const updatedMap: PersistedColumnMap = { ...customColumnsMap };
     delete updatedMap[activePresetId];
     setCustomColumnsMap(updatedMap);
-    savePersistedSquadColumns(updatedMap);
+    savePersistedSquadColumns(updatedMap, sessionStorage);
   };
 
   const handleResetFilters = () => {
@@ -511,7 +527,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
       progressionClearConfirm.arm();
       return;
     }
-    const ok = clearProgressionArchive();
+    const ok = clearProgressionArchive(sessionStorage);
     if (!ok) {
       progressionClearConfirm.cancel({ restoreFocus: false, silent: true });
       feedback.error('Could not clear progression archive — storage is unavailable.');
@@ -527,18 +543,26 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   const needsTransferAudit =
     viewMode === 'analytics' || (viewMode === 'table' && displayMode === 'cards');
 
-  useEffect(
-    () =>
-      subscribeCrossTabStore('progressionArchive', () => {
-        setProgressionRefreshNonce((n) => n + 1);
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (isDemoMode) return;
+    return subscribeCrossTabStore('progressionArchive', () => {
+      setProgressionRefreshNonce((n) => n + 1);
+    });
+  }, [isDemoMode]);
 
-  const progressionArchive = useMemo(
-    () => (needsProgression ? loadProgressionArchive() : EMPTY_PROGRESSION_ARCHIVE),
-    [needsProgression, players, progressionRefreshNonce, snapshotResetNonce],
-  );
+  const progressionArchive = useMemo(() => {
+    void isDemoMode;
+    void sessionResetNonce;
+    return needsProgression ? loadProgressionArchive(sessionStorage) : EMPTY_PROGRESSION_ARCHIVE;
+  }, [
+    needsProgression,
+    players,
+    progressionRefreshNonce,
+    snapshotResetNonce,
+    isDemoMode,
+    sessionResetNonce,
+    sessionStorage,
+  ]);
 
   useEffect(() => {
     if (viewMode !== 'progression' || progressionArchive.length === 0) {

@@ -31,7 +31,7 @@ import {
 } from '../utils/mentoringOptimizer';
 import { readValidAttribute } from '../utils/attributeValidity';
 import { formatStarRating, MISSING_VALUE } from '../utils/formatting';
-import { resolveBrowserStorage } from '../utils/browserStorage';
+import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
 import { emitFeedback, emitStorageQuotaWarning } from '../utils/feedbackBus';
 import {
   clearClubMentoringPlan,
@@ -146,6 +146,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     return map;
   }, [players]);
 
+  const { isDemoMode, sessionResetNonce, storage: sessionStorage } = useWorkspaceSession();
   const [expandedOnMobile, setExpandedOnMobile] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [hasSavedCustomPlan, setHasSavedCustomPlan] = useState(false);
@@ -153,7 +154,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   const [copiedRecently, setCopiedRecently] = useState(false);
   const [storeSyncNonce, setStoreSyncNonce] = useState(0);
   const [draftGroups, setDraftGroups] = useState<EditableMentoringGroup[]>(() => {
-    const saved = readClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    const saved = readClubMentoringPlan(sessionStorage, clubKey);
     if (saved) {
       return savedToEditable(saved, new Set(players.map((p) => p.id)));
     }
@@ -161,14 +162,15 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   });
 
   useEffect(() => {
+    if (isDemoMode) return;
     return subscribeCrossTabStore('mentoringPlan', () => {
       setStoreSyncNonce((n) => n + 1);
     });
-  }, []);
+  }, [isDemoMode]);
 
   useEffect(() => {
     const validIds = new Set(players.map((p) => p.id));
-    const saved = readClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    const saved = readClubMentoringPlan(sessionStorage, clubKey);
     if (saved && saved.groups.length > 0) {
       setDraftGroups(savedToEditable(saved, validIds));
       setHasSavedCustomPlan(true);
@@ -178,7 +180,16 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       setHasSavedCustomPlan(false);
       setHasUnsavedChanges(false);
     }
-  }, [clubKey, players, plan.recommendedGroups, snapshotResetNonce, storeSyncNonce]);
+  }, [
+    clubKey,
+    players,
+    plan.recommendedGroups,
+    snapshotResetNonce,
+    storeSyncNonce,
+    isDemoMode,
+    sessionResetNonce,
+    sessionStorage,
+  ]);
 
   const resolvedGroups = useMemo(() => {
     return draftGroups.map((group) => {
@@ -231,7 +242,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   }, [draftGroups, players]);
 
   const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
-    const result = writeClubMentoringPlan(resolveBrowserStorage(), clubKey, {
+    const result = writeClubMentoringPlan(sessionStorage, clubKey, {
       groups: editableToSavedGroups(nextGroups),
       updatedAt: new Date().toISOString(),
     });
@@ -302,7 +313,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
   };
 
   const handleResetToAuto = () => {
-    const result = clearClubMentoringPlan(resolveBrowserStorage(), clubKey);
+    const result = clearClubMentoringPlan(sessionStorage, clubKey);
     if (!result.ok && !result.unavailable) {
       emitStorageQuotaWarning({
         storeKey: MENTORING_PLAN_STORAGE_KEY,

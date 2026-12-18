@@ -4,7 +4,12 @@
  */
 
 import { normalizeAnalystCitations } from '../utils/analystCitations';
-import { resolveBrowserStorage, writeJsonStorage, type StorageLike } from '../utils/browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+} from '../utils/browserStorage';
 import { resolveClubKey } from '../utils/clubKey';
 import { publishCrossTabUpdate } from './crossTabSync';
 
@@ -155,7 +160,9 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
   if (Object.keys(prunedStore.clubs).length === 0) {
     try {
       storage.removeItem(FM27_CHAT_STORAGE_KEY);
-      publishCrossTabUpdate('chatHistory');
+      if (!isMemoryStorage(storage)) {
+        publishCrossTabUpdate('chatHistory');
+      }
       return true;
     } catch {
       return false;
@@ -164,7 +171,9 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
 
   const firstAttempt = writeJsonStorage(FM27_CHAT_STORAGE_KEY, prunedStore, storage);
   if (firstAttempt.ok) {
-    publishCrossTabUpdate('chatHistory');
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('chatHistory');
+    }
     return true;
   }
   if (!firstAttempt.quotaExceeded) {
@@ -187,7 +196,7 @@ function writeStoreWithRetry(storage: StorageLike | null, store: PersistedChatSt
     { version: 1, clubs: compactClubs },
     storage,
   ).ok;
-  if (compactOk) {
+  if (compactOk && !isMemoryStorage(storage)) {
     publishCrossTabUpdate('chatHistory');
   }
   return compactOk;
@@ -241,7 +250,9 @@ export function clearAllChatHistory(storage: StorageLike | null = resolveBrowser
   if (!storage) return;
   try {
     storage.removeItem(FM27_CHAT_STORAGE_KEY);
-    publishCrossTabUpdate('chatHistory');
+    if (!isMemoryStorage(storage)) {
+      publishCrossTabUpdate('chatHistory');
+    }
   } catch {
     // Ignore storage errors
   }
