@@ -51,6 +51,8 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
     'src/data/fm27GuidanceRegistry.ts',
     'docs/save-compatibility-matrix.md',
     'docs/upstream-fmsave-watch.md',
+    'docs/release-process.md',
+    'AGENTS.md',
   ];
   for (const file of matched) {
     assert.equal(isFmsaveSyncFile(file), true, `Expected ${file} to match`);
@@ -62,7 +64,6 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
     'public/fm-save-mapper.py',
     '.github/dependabot.yml',
     '.github/workflows/nested/custom.yml',
-    'docs/release-process.md',
     'package.json',
     'README.md',
   ];
