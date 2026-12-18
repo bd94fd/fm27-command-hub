@@ -155,6 +155,43 @@ describe('trainingPlanner', () => {
     assert.equal(parsedNlCsv.days[0].slots[0].label, 'Snelheid');
     assert.equal(parsedNlCsv.days[6].slots[0].label, 'Herstel');
   });
+
+  it('R481: maps positional top-level JSON array day objects to Mon-Wed while honoring explicit day or date fields', () => {
+    const positionalJson = JSON.stringify([
+      { slots: ['Quickness', 'Match Tactics', 'Rest'] },
+      { slots: ['Attacking Movement', 'Ball Retention', 'Rest'] },
+      { slots: ['Defending Engaged', 'Set Pieces', 'Rest'] },
+    ]);
+    const parsed = parseFm27TrainerSchedule(positionalJson);
+    assert.ok(parsed);
+    assert.equal(parsed.days[0].dayShort, 'Mon');
+    assert.equal(parsed.days[0].slots[0].label, 'Quickness');
+    assert.equal(parsed.days[1].dayShort, 'Tue');
+    assert.equal(parsed.days[1].slots[0].label, 'Attacking Movement');
+    assert.equal(parsed.days[2].dayShort, 'Wed');
+    assert.equal(parsed.days[2].slots[0].label, 'Defending Engaged');
+    for (let idx = 3; idx < 7; idx += 1) {
+      assert.deepEqual(
+        parsed.days[idx].slots.map((s) => s.label),
+        ['Rest', 'Rest', 'Rest'],
+      );
+    }
+
+    const explicitJson = JSON.stringify([
+      { day: 'Friday', slots: ['Match Preview', 'Set Pieces', 'Rest'] },
+      { date: '2027-02-21', slots: ['Recovery', 'Match Review', 'Rest'] }, // Sunday
+    ]);
+    const parsedExplicit = parseFm27TrainerSchedule(explicitJson);
+    assert.ok(parsedExplicit);
+    assert.equal(parsedExplicit.days[4].dayShort, 'Fri');
+    assert.equal(parsedExplicit.days[4].slots[0].label, 'Match Preview');
+    assert.equal(parsedExplicit.days[6].dayShort, 'Sun');
+    assert.equal(parsedExplicit.days[6].slots[0].label, 'Recovery');
+    assert.deepEqual(
+      parsedExplicit.days[0].slots.map((s) => s.label),
+      ['Rest', 'Rest', 'Rest'],
+    );
+  });
 });
 
 describe('staffRatings coaching matrix & expiring contracts', () => {

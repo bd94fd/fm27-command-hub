@@ -660,3 +660,65 @@ test('R447: expandRev60Slots deduplicates priority group IDs and filters out-of-
   );
   assert.equal(new Set(slots.map((s) => s.slotCode)).size, slots.length);
 });
+
+test('R481: serializeSetPiecePackFmf round-trips shared-extension categories with neutral and conflicting routine IDs', () => {
+  const summary = buildDynamicSetPieceRoutines(SAMPLE_SQUAD);
+  const cases: Array<{ category: SetPieceCategoryKey; routineId: string }> = [
+    { category: 'attacking_fk_indirect', routineId: 'routine-neutral-1' },
+    { category: 'attacking_fk_indirect', routineId: 'wide-direct-decoy' },
+    { category: 'defending_fk_indirect', routineId: 'routine-neutral-2' },
+    { category: 'defending_fk_indirect', routineId: 'wide-direct-decoy' },
+    { category: 'attacking_throw_ins', routineId: 'routine-neutral-3' },
+    { category: 'attacking_throw_ins', routineId: 'defending-throw-ins-decoy' },
+  ];
+
+  for (const { category, routineId } of cases) {
+    const baseRoutine = summary.routines.find((r) => r.category === category);
+    assert.ok(baseRoutine, `Expected routine for ${category}`);
+    const customRoutine = { ...baseRoutine, id: routineId };
+    const pack = serializeSetPiecePackFmf([customRoutine], 'AFC Ajax');
+    const decoded = parseFmfV8Archive(pack.bytes);
+    assert.equal(decoded.isPack, true);
+    assert.equal(decoded.handler, SET_PIECE_PACK_HANDLER);
+    assert.equal(
+      decoded.category,
+      category,
+      `Expected ${category} to round-trip with routineId="${routineId}"`,
+    );
+    assert.equal(decoded.extension, SP_CATEGORY_SPECS[category].extension);
+  }
+});
+
+test('R481: decodeRev60RoutineStream rejects bad magic bytes, duplicate group IDs, and trailing bytes', () => {
+  const routine = buildDynamicSetPieceRoutines(SAMPLE_SQUAD).routines.find(
+    (r) => r.category === 'attacking_corners',
+  );
+  assert.ok(routine);
+  const rev60 = encodeRev60RoutineStream(buildRev60RoutineData(routine, 'attacking_corners'));
+
+  // 1. Bad 4-byte stream magic at bytes 2-5
+  const badMagic = new Uint8Array(rev60);
+  badMagic.set(new TextEncoder().encode('XXXX'), 2);
+  assert.throws(
+    () => decodeRev60RoutineStream(badMagic, 'attacking_corners'),
+    /stream magic mismatch/,
+  );
+
+  // 2. Duplicate groupId in the 8-group loop
+  // attacking_corners has hasSwing=true and hasStrategy=true, so group 0 starts at offset 10
+  const dupGroup = new Uint8Array(rev60);
+  const group0Len = dupGroup[11];
+  const group1Offset = 10 + 2 + group0Len;
+  dupGroup[group1Offset] = 0; // duplicate groupId 0
+  assert.throws(
+    () => decodeRev60RoutineStream(dupGroup, 'attacking_corners'),
+    /duplicate group id/,
+  );
+
+  // 3. Trailing garbage bytes after the 6-byte trailer
+  const withTrailing = concatBytes([rev60, new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0x00])]);
+  assert.throws(
+    () => decodeRev60RoutineStream(withTrailing, 'attacking_corners'),
+    /unexpected trailing bytes/,
+  );
+});

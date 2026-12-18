@@ -866,6 +866,10 @@ export function decodeRev60RoutineStream(
   if (bytes[0] !== 0x03 || bytes[1] !== 0x01) {
     throw new Error('Invalid rev-60 routine stream: stream prefix mismatch');
   }
+  const expectedMagic = getStreamMagicBytes(spec.extension);
+  if (!bytesEqual(bytes, 2, expectedMagic)) {
+    throw new Error('Invalid rev-60 routine stream: stream magic mismatch');
+  }
   const revision = readUint16LE(bytes, 6);
   if (revision !== FMF_REV60_STREAM_REVISION) {
     throw new Error(`Unsupported set-piece stream revision: ${revision} (expected 60)`);
@@ -891,6 +895,7 @@ export function decodeRev60RoutineStream(
   }
 
   const groups: number[][] = Array.from({ length: REV60_GROUP_COUNT }, () => []);
+  const seenGroupIds = new Set<number>();
   for (let expectedGroup = 0; expectedGroup < REV60_GROUP_COUNT; expectedGroup += 1) {
     if (cursor + 2 > bytes.byteLength) {
       throw new Error(`Invalid rev-60 routine stream: truncated group ${expectedGroup} header`);
@@ -901,6 +906,10 @@ export function decodeRev60RoutineStream(
     if (groupId >= REV60_GROUP_COUNT) {
       throw new Error(`Invalid rev-60 routine stream: out-of-range group id ${groupId}`);
     }
+    if (seenGroupIds.has(groupId)) {
+      throw new Error(`Invalid rev-60 routine stream: duplicate group id ${groupId}`);
+    }
+    seenGroupIds.add(groupId);
     if (count > 16 || cursor + count > bytes.byteLength) {
       throw new Error(`Invalid rev-60 routine stream: invalid group ${groupId} length ${count}`);
     }
@@ -954,9 +963,15 @@ export function decodeRev60RoutineStream(
   const frequency = bytes[cursor];
   const sentinel = readUint32LE(bytes, cursor + 1);
   const opaqueFlags = bytes[cursor + 5];
+  cursor += 6;
   if (sentinel !== REV60_NULL_SENTINEL) {
     throw new Error(
       `Invalid rev-60 routine stream: sentinel mismatch (0x${sentinel.toString(16)})`,
+    );
+  }
+  if (cursor !== bytes.byteLength) {
+    throw new Error(
+      `Invalid rev-60 routine stream: unexpected trailing bytes (${bytes.byteLength - cursor} extra)`,
     );
   }
 
@@ -1311,8 +1326,9 @@ export function serializeSetPiecePackFmf(
     const category = resolveRoutineCategory(routine);
     const spec = SP_CATEGORY_SPECS[category];
     const rev60Data = buildRev60RoutineData(routine, category);
+    const categorySlug = category.replace(/_/g, '-');
     return {
-      name: `${String(idx + 1).padStart(2, '0')}-${slugifyFileSegment(routine.id)}`,
+      name: `${String(idx + 1).padStart(2, '0')}-${categorySlug}-${slugifyFileSegment(routine.id)}`,
       extension: spec.extension,
       rawBytes: encodeRev60RoutineStream(rev60Data),
     };
@@ -1377,9 +1393,19 @@ function candidateCategoriesForExtension(extension: string, entryName = ''): Set
     return matches.length === 1 ? matches : ['attacking_corners'];
   }
   const normalizedName = entryName.toLowerCase();
+  const exactSlugHinted = matches
+    .map((category) => {
+      const slug = category.replace(/_/g, '-');
+      const slugIdx = normalizedName.indexOf(slug);
+      const rawIdx = normalizedName.indexOf(category);
+      const pos =
+        slugIdx >= 0 && rawIdx >= 0 ? Math.min(slugIdx, rawIdx) : slugIdx >= 0 ? slugIdx : rawIdx;
+      return { category, pos };
+    })
+    .filter((item) => item.pos >= 0)
+    .sort((a, b) => a.pos - b.pos)
+    .map((item) => item.category);
   const specificHinted = matches.filter((category) => {
-    const slug = category.replace(/_/g, '-');
-    if (normalizedName.includes(slug) || normalizedName.includes(category)) return true;
     if (
       category.endsWith('_indirect') &&
       (normalizedName.includes('indirect') || normalizedName.includes('deep'))
@@ -1401,7 +1427,7 @@ function candidateCategoriesForExtension(extension: string, entryName = ''): Set
     if (category.startsWith('attacking_') && normalizedName.includes('attack')) return true;
     return false;
   });
-  return Array.from(new Set([...specificHinted, ...phaseHinted, ...matches]));
+  return Array.from(new Set([...exactSlugHinted, ...specificHinted, ...phaseHinted, ...matches]));
 }
 
 function readArchiveChunk(

@@ -242,33 +242,37 @@ export function parseFm27TrainerSchedule(
       const contextByDay = new Map<number, string>();
       let sourceLabel = 'Imported fm27-trainer JSON';
 
+      const ingestDayEntry = (entry: unknown, fallbackIdx: number) => {
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+          const rec = entry as Record<string, unknown>;
+          const daySource = String(rec.day ?? rec.name ?? rec.date ?? '');
+          const dIdx = resolveDayIndex(daySource, fallbackIdx);
+          const arr = Array.isArray(rec.sessions)
+            ? rec.sessions
+            : Array.isArray(rec.slots)
+              ? rec.slots
+              : [
+                  rec.slot1 ?? rec.session1,
+                  rec.slot2 ?? rec.session2,
+                  rec.slot3 ?? rec.extra ?? rec.session3,
+                ];
+          slotsByDay.set(dIdx, [
+            String(arr[0] || 'Rest'),
+            String(arr[1] || 'Rest'),
+            String(arr[2] || 'Rest'),
+          ]);
+          if (typeof rec.date === 'string' && rec.date.trim()) {
+            dateByDay.set(dIdx, rec.date.trim());
+          }
+          if (typeof rec.role === 'string' && rec.role.trim()) {
+            contextByDay.set(dIdx, rec.role.trim());
+          }
+        }
+      };
+
       const ingestDayArray = (rawDays: unknown[]) => {
         rawDays.slice(0, 7).forEach((entry, idx) => {
-          if (entry && typeof entry === 'object') {
-            const rec = entry as Record<string, unknown>;
-            const daySource = String(rec.day ?? rec.name ?? rec.date ?? '');
-            const dIdx = resolveDayIndex(daySource, idx);
-            const arr = Array.isArray(rec.sessions)
-              ? rec.sessions
-              : Array.isArray(rec.slots)
-                ? rec.slots
-                : [
-                    rec.slot1 ?? rec.session1,
-                    rec.slot2 ?? rec.session2,
-                    rec.slot3 ?? rec.extra ?? rec.session3,
-                  ];
-            slotsByDay.set(dIdx, [
-              String(arr[0] || 'Rest'),
-              String(arr[1] || 'Rest'),
-              String(arr[2] || 'Rest'),
-            ]);
-            if (typeof rec.date === 'string' && rec.date.trim()) {
-              dateByDay.set(dIdx, rec.date.trim());
-            }
-            if (typeof rec.role === 'string' && rec.role.trim()) {
-              contextByDay.set(dIdx, rec.role.trim());
-            }
-          }
+          ingestDayEntry(entry, idx);
         });
       };
 
@@ -326,7 +330,7 @@ export function parseFm27TrainerSchedule(
               String(entry[2] || 'Rest'),
             ]);
           } else if (entry && typeof entry === 'object') {
-            ingestDayArray([entry]);
+            ingestDayEntry(entry, idx);
           }
         });
       }

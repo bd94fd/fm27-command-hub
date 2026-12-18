@@ -579,3 +579,77 @@ test('R398: injury on one UID-bearing namesake does not mark healthy teammate wi
   assert.equal(injuredSilva?.status, 'Injured');
   assert.notEqual(healthySilva?.status, 'Injured');
 });
+
+test('R481: preseason rollover clears last5Ratings and last5Form for both existing and newly added save players', () => {
+  const staleRatings = [
+    { date: '2026-05-10', opponent: 'Club A', rating: 7.4, minutes: 90, goals: 1, assists: 0 },
+    { date: '2026-05-17', opponent: 'Club B', rating: 7.1, minutes: 90, goals: 0, assists: 1 },
+    { date: '2026-05-24', opponent: 'Club C', rating: 6.9, minutes: 90, goals: 0, assists: 0 },
+  ];
+
+  // Preseason rollover: no season stats, not fastSync, 0 played matches, 0 league standing played
+  const preseasonDecoded = decodedWith(
+    [
+      savePlayer(101, 'Existing Veteran', {
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        goals: 0,
+        assists: 0,
+        last5Ratings: staleRatings,
+      }),
+      savePlayer(202, 'Summer Signing', {
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        goals: 0,
+        assists: 0,
+        last5Ratings: staleRatings,
+      }),
+    ],
+    {
+      playedMatches: [],
+      leagueStanding: { played: 0 },
+    },
+  );
+
+  const preseasonResult = merge(preseasonDecoded, [
+    squadPlayer(101, 'Existing Veteran', {
+      last5Ratings: staleRatings,
+      last5Form: { recentRatings: [7.4, 7.1, 6.9], averageRating: 7.13, trend: 'stable' },
+    }),
+  ]);
+
+  const existing = preseasonResult.squad.find((p) => p.uid === 101);
+  const added = preseasonResult.squad.find((p) => p.uid === 202);
+  assert.ok(existing);
+  assert.ok(added);
+  assert.equal(existing.last5Ratings, undefined);
+  assert.equal(existing.last5Form, undefined);
+  assert.equal(added.last5Ratings, undefined);
+  assert.equal(added.last5Form, undefined);
+
+  // When competitive matches have been played (allowRecentFallback = true), newly added players still retain recent ratings
+  const activeSeasonDecoded = decodedWith(
+    [
+      savePlayer(202, 'Summer Signing', {
+        minutes: 0,
+        apps: '0',
+        rating: null,
+        goals: 0,
+        assists: 0,
+        last5Ratings: staleRatings,
+      }),
+    ],
+    {
+      leagueStanding: { played: 3 },
+    },
+  );
+  const activeResult = merge(activeSeasonDecoded, []);
+  const activeAdded = activeResult.squad.find((p) => p.uid === 202);
+  assert.ok(activeAdded);
+  assert.equal(activeAdded.last5Ratings?.length, 3);
+  assert.ok(activeAdded.last5Form);
+  assert.equal(activeAdded.last5Form.recentRatings.length, 3);
+  assert.equal(activeAdded.statsSource, 'From Recent Matches');
+});

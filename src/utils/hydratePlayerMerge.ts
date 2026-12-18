@@ -655,9 +655,11 @@ export function mergeSquadWithSave({
       traits: dp.traits || [],
       scoutBadges: resolveScoutBadges(dp),
       last5Ratings:
-        !(squadHasSeasonStats && !hasSeasonStats) && pRatings.length > 0 ? pRatings : undefined,
+        !(squadHasSeasonStats && !hasSeasonStats) && !isPreseasonRollover && pRatings.length > 0
+          ? pRatings
+          : undefined,
       last5Form:
-        !(squadHasSeasonStats && !hasSeasonStats) && pRatings.length > 0
+        !(squadHasSeasonStats && !hasSeasonStats) && !isPreseasonRollover && pRatings.length > 0
           ? calculateLast5Form(pRatings)
           : undefined,
       seasonHistory: pHistory.length > 0 ? pHistory : undefined,

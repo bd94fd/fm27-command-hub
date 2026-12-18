@@ -662,7 +662,8 @@ test('R404: parseHtmlTableRows decodes numeric decimal/hex and named currency an
   const gimenez = parsed.parsedPlayers[0];
   assert.equal(gimenez.name, 'José Giménez');
   assert.equal(gimenez.transferValue, 25_000_000);
-  assert.equal(gimenez.wagePw, 23_077);
+  // R481: K-suffixed values parse in decimal mode (€1.200K p/a = €1,200/yr => €23/wk)
+  assert.equal(gimenez.wagePw, 23);
 
   const existingSquad = mergeParsedPlayersIntoSquad(
     [],
@@ -684,21 +685,23 @@ test('R404: parseHtmlTableRows decodes numeric decimal/hex and named currency an
   assert.equal(merged.addedCount, 0);
   assert.equal(merged.updatedSquad[0].minutes, 1440);
   assert.equal(merged.updatedSquad[0].rating, 7.3);
-  assert.equal(merged.updatedSquad[0].wagePw, 23_077);
+  assert.equal(merged.updatedSquad[0].wagePw, 23);
 });
 
-test('R404: parseWageToWeekly and parseTransferValueToAmount parse thousands-separated K/M values while preserving comma/dot decimals', () => {
-  assert.equal(parseWageToWeekly('£1,200K p/a'), 23_077);
-  assert.equal(parseWageToWeekly('€1.200K p/a'), 23_077);
+test('R404/R481: parseWageToWeekly and parseTransferValueToAmount parse K/M values in decimal mode while preserving unsuffixed locale thousands separators', () => {
+  assert.equal(parseWageToWeekly('£1,200 p/w'), 1_200);
+  assert.equal(parseWageToWeekly('€1.200 p/w'), 1_200);
+  assert.equal(parseWageToWeekly('£1,200K p/a'), 23);
+  assert.equal(parseWageToWeekly('€1.200K p/a'), 23);
   assert.equal(parseWageToWeekly('€52,5K p/a'), 1_010);
   assert.equal(parseWageToWeekly('€1,5M p/a'), 28_846);
   assert.equal(parseWageToWeekly('£1.5M p/a'), 28_846);
 
-  assert.equal(parseTransferValueToAmount('£1,500K'), 1_500_000);
-  assert.equal(parseTransferValueToAmount('€1.500K'), 1_500_000);
+  assert.equal(parseTransferValueToAmount('£1,500K'), 1_500);
+  assert.equal(parseTransferValueToAmount('€1.500K'), 1_500);
   assert.equal(parseTransferValueToAmount('£25.0M'), 25_000_000);
   assert.equal(parseTransferValueToAmount('€1,5M'), 1_500_000);
-  assert.equal(parseTransferValueToAmount('£1,500K - £2,500K'), 2_000_000);
+  assert.equal(parseTransferValueToAmount('£1,500K - £2,500K'), 2_000);
 });
 
 test('R404: mergeParsedPlayersIntoSquad uses two-pass sibling-safe matching without overwriting unmatched siblings', () => {
@@ -900,4 +903,20 @@ test('R470: parseHtmlTableRows and toNumber fast paths preserve nested HTML, ent
   assert.equal(second.attributes?.pace, 9);
   assert.equal(second.attributes?.acceleration, 11);
   assert.equal(second.attributes?.finishing, undefined);
+});
+
+test('R481: parseTransferValueToAmount and parseWageToWeekly parse 3-decimal suffixed currency values accurately while preserving unsuffixed locale separators', () => {
+  // 3-decimal suffixed values must be treated as decimals, never thousands separators
+  assert.equal(parseTransferValueToAmount('£1.250M'), 1_250_000);
+  assert.equal(parseTransferValueToAmount('€1,250M'), 1_250_000);
+  assert.equal(parseTransferValueToAmount('£1.250M - £2.500M'), 1_875_000);
+  assert.equal(parseWageToWeekly('£1.500K p/w'), 1_500);
+  assert.equal(parseWageToWeekly('€1,500K p/w'), 1_500);
+  assert.equal(parseWageToWeekly('£1.040M p/a'), 20_000);
+
+  // Unsuffixed locale thousands separators remain integers
+  assert.equal(parseWageToWeekly('£1,200 p/w'), 1_200);
+  assert.equal(parseWageToWeekly('€1.200 p/w'), 1_200);
+  assert.equal(parseTransferValueToAmount('£1,200'), 1_200);
+  assert.equal(parseTransferValueToAmount('€1.200'), 1_200);
 });
