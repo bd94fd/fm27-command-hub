@@ -11,6 +11,8 @@
 
 import type { PlayerRecord } from '../types/fm27';
 import { readValidAttribute } from './attributeValidity';
+import { parseFmDate, type ParseFmDateOptions } from './fmDate';
+import { parseFmPositions } from './fmPositionParser';
 import { formatStarRating, MISSING_VALUE } from './formatting';
 
 export interface DecodedMentoringGroup {
@@ -263,16 +265,19 @@ export function scoreVisiblePersonality(
 type TacticalUnit = 'Goalkeepers' | 'Defenders' | 'Midfielders' | 'Attackers';
 
 export function classifyTacticalUnit(position: string): TacticalUnit {
-  const p = (position || '').toUpperCase();
-  if (/\bGK\b/.test(p)) return 'Goalkeepers';
+  const firstCode = parseFmPositions(position)[0];
+  if (!firstCode) return 'Midfielders';
+  if (firstCode === 'GK') return 'Goalkeepers';
   if (
-    /\b(DC|CB|SW|DL|DR|WBL|WBR|LB|RB|LWB|RWB)\b/.test(p) ||
-    /\bD\s*\(/.test(p) ||
-    /\bWB\s*\(/.test(p)
+    firstCode === 'DL' ||
+    firstCode === 'DC' ||
+    firstCode === 'DR' ||
+    firstCode === 'WBL' ||
+    firstCode === 'WBR'
   ) {
     return 'Defenders';
   }
-  if (/\b(ST|STC|CF|AML|AMR|AMC|LW|RW)\b/.test(p) || /AM\s*\(/.test(p) || /ST\s*\(/.test(p)) {
+  if (firstCode === 'AML' || firstCode === 'AMC' || firstCode === 'AMR' || firstCode === 'ST') {
     return 'Attackers';
   }
   return 'Midfielders';
@@ -425,7 +430,7 @@ export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): Mentor
 }
 
 function isFirstTeamPool(p: PlayerRecord): boolean {
-  return !p.squadUnit || p.squadUnit === 'First Team';
+  return !p.onTrial && (!p.squadUnit || p.squadUnit === 'First Team');
 }
 
 function normalizeName(name: string): string {
@@ -574,12 +579,9 @@ function resolveTrioUnitLabel(
   return 'Mixed Trio';
 }
 
-function parseVisibleDateMs(raw: string | undefined): number | null {
-  const s = raw?.trim();
-  if (!s || s === '-' || s === MISSING_VALUE) return null;
-  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
-  const ms = dmy ? Date.UTC(+dmy[3]!, +dmy[2]! - 1, +dmy[1]!) : Date.parse(s);
-  return Number.isFinite(ms) ? ms : null;
+function parseVisibleDateMs(raw: string | undefined, options?: ParseFmDateOptions): number | null {
+  const parsed = parseFmDate(raw, options);
+  return parsed ? parsed.getTime() : null;
 }
 
 function buildShortlist(
@@ -631,22 +633,50 @@ function pickBestConstructiveTrio(
   const partners = is12 ? remMentees : remMentors;
   if (anchors.length < 1 || partners.length < 2) return null;
 
-  const limit = Math.min(anchors.length, 6);
-  for (let ai = 0; ai < limit; ai += 1) {
-    const anchor = anchors[ai]!;
+  let evaluatedAnchors = 0;
+  for (const anchor of anchors) {
+    if (evaluatedAnchors >= 6) break;
     const aUnit = metaById.get(anchor.id)!.unit;
-    const eligible = is12
-      ? partners.filter((y) => isSlipSafeTrio([anchor], [y, y], metaById))
-      : partners;
-    if (eligible.length < 2) continue;
-    const shortlist = buildShortlist(
-      eligible.filter((p) => metaById.get(p.id)!.unit === aUnit),
-      eligible,
-    );
-    for (let i = 0; i < shortlist.length; i += 1) {
-      for (let j = i + 1; j < shortlist.length; j += 1) {
-        if (is12) consider([anchor], [shortlist[i]!, shortlist[j]!]);
-        else consider([shortlist[i]!, shortlist[j]!], [anchor]);
+    if (is12) {
+      const eligible = partners.filter((y) => isSlipSafeTrio([anchor], [y, y], metaById));
+      if (eligible.length < 2) continue;
+      evaluatedAnchors += 1;
+      const shortlist = buildShortlist(
+        eligible.filter((p) => metaById.get(p.id)!.unit === aUnit),
+        eligible,
+      );
+      for (let i = 0; i < shortlist.length; i += 1) {
+        for (let j = i + 1; j < shortlist.length; j += 1) {
+          consider([anchor], [shortlist[i]!, shortlist[j]!]);
+        }
+      }
+    } else {
+      const soloSafe = partners.filter((m) => isSlipSafeTrio([m], [anchor, anchor], metaById));
+      if (soloSafe.length === 0) continue;
+      const soloSafeIds = new Set(soloSafe.map((m) => m.id));
+      const eligible = partners.filter((m) => {
+        const candidates = soloSafeIds.has(m.id) ? partners : soloSafe;
+        return candidates.some(
+          (other) => other.id !== m.id && isSlipSafeTrio([m, other], [anchor], metaById),
+        );
+      });
+      if (eligible.length < 2) continue;
+      evaluatedAnchors += 1;
+      const sameUnitSoloSafe = eligible.filter(
+        (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit === aUnit,
+      );
+      const otherUnitSoloSafe = eligible.filter(
+        (p) => soloSafeIds.has(p.id) && metaById.get(p.id)!.unit !== aUnit,
+      );
+      const sameUnitEligible = eligible.filter((p) => metaById.get(p.id)!.unit === aUnit);
+      const shortlist = buildShortlist(
+        [...sameUnitSoloSafe, ...otherUnitSoloSafe],
+        [...sameUnitEligible, ...eligible],
+      );
+      for (let i = 0; i < shortlist.length; i += 1) {
+        for (let j = i + 1; j < shortlist.length; j += 1) {
+          consider([shortlist[i]!, shortlist[j]!], [anchor]);
+        }
       }
     }
   }
@@ -685,8 +715,9 @@ export function buildMentoringOptimizationPlan(
     }
   }
 
-  const firstTeam = players.filter(isFirstTeamPool);
-  const youthPool = players.filter((p) => !isFirstTeamPool(p));
+  const contractedPlayers = players.filter((p) => !p.onTrial);
+  const firstTeam = contractedPlayers.filter(isFirstTeamPool);
+  const youthPool = contractedPlayers.filter((p) => !isFirstTeamPool(p));
 
   // 1. Bad influences among senior First Team players
   const badInfluences: BadInfluenceAlert[] = firstTeam
@@ -1007,7 +1038,8 @@ export function buildMentoringOptimizationPlan(
 
   // 4. Visible-data Lifecycle Alerts (Mentor Succession, Low Minutes, Dropped From Group)
   const lifecycleAlerts: MentoringLifecycleAlert[] = [];
-  const referenceDateMs = parseVisibleDateMs(options?.saveDate) ?? Date.now();
+  const referenceDateMs =
+    parseVisibleDateMs(options?.saveDate, { allowBareYear: false }) ?? Date.now();
   const MS_PER_DAY = 86_400_000;
 
   // 4a. Mentor Succession (<6m contract or expires within 183 days, or age >= 33)
@@ -1084,7 +1116,7 @@ export function buildMentoringOptimizationPlan(
     for (const g of existingGroups) {
       for (const memberName of g.members || []) {
         const p = byNormName.get(normalizeName(memberName));
-        if (p && !mentorIdSet.has(p.id) && (menteeIdSet.has(p.id) || p.age <= 22)) {
+        if (p && !p.onTrial && !mentorIdSet.has(p.id) && (menteeIdSet.has(p.id) || p.age <= 22)) {
           activeMenteesById.set(p.id, p);
         }
       }
@@ -1126,7 +1158,7 @@ export function buildMentoringOptimizationPlan(
         const norm = normalizeName(memberName);
         if (activeGroupByMember.has(norm)) continue;
         const player = byNormName.get(norm);
-        if (!player || seenDroppedIds.has(player.id)) continue;
+        if (!player || player.onTrial || seenDroppedIds.has(player.id)) continue;
         if (mentorIdSet.has(player.id)) continue;
         if (!menteeIdSet.has(player.id) && player.age > 22) continue;
         seenDroppedIds.add(player.id);

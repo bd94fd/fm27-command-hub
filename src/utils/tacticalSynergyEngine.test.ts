@@ -460,6 +460,199 @@ test('slot normalizers map SolvedSlot and LastMatchTacticBlueprint starters clea
   assert.equal(normalizedBlueprint[9].positionGroup, 'Striker');
 });
 
+test('R482: paired central slot codes normalize to flank C and 4-3-3 blueprint reports 2/6/2 channels with central alerts', () => {
+  const centralCodes = [
+    'GK',
+    'SW',
+    'DC',
+    'DCL',
+    'DCR',
+    'CB',
+    'LCB',
+    'RCB',
+    'DM',
+    'DML',
+    'DMR',
+    'DMC',
+    'DMCL',
+    'DMCR',
+    'LDM',
+    'RDM',
+    'MC',
+    'MCL',
+    'MCR',
+    'CM',
+    'LCM',
+    'RCM',
+    'AMC',
+    'AMCL',
+    'AMCR',
+    'AM',
+    'LAM',
+    'RAM',
+    'ST',
+    'STC',
+    'STCL',
+    'STCR',
+    'CF',
+    'DC (L)',
+    'MC (R)',
+    ' dcl ',
+  ];
+  const normalizedCentral = normalizeBlueprintStartersToSynergySlots(
+    centralCodes.map((position, slotIndex) => ({
+      slotIndex,
+      position,
+      inPossessionRole: 'Standard',
+    })),
+  );
+  for (let i = 0; i < centralCodes.length; i += 1) {
+    assert.equal(
+      normalizedCentral[i]?.flank,
+      'C',
+      `Expected ${centralCodes[i]} to normalize to flank C`,
+    );
+  }
+
+  const wideLeftCodes = [
+    'DL',
+    'WBL',
+    'LB',
+    'LWB',
+    'ML',
+    'LM',
+    'AML',
+    'LW',
+    'LWF',
+    'D (L)',
+    'AM (L)',
+  ];
+  const wideRightCodes = [
+    'DR',
+    'WBR',
+    'RB',
+    'RWB',
+    'MR',
+    'RM',
+    'AMR',
+    'RW',
+    'RWF',
+    'D (R)',
+    'AM (R)',
+  ];
+  const normalizedLeft = normalizeBlueprintStartersToSynergySlots(
+    wideLeftCodes.map((position, slotIndex) => ({
+      slotIndex,
+      position,
+      inPossessionRole: 'Standard',
+    })),
+  );
+  const normalizedRight = normalizeBlueprintStartersToSynergySlots(
+    wideRightCodes.map((position, slotIndex) => ({
+      slotIndex,
+      position,
+      inPossessionRole: 'Standard',
+    })),
+  );
+  for (let i = 0; i < wideLeftCodes.length; i += 1) {
+    assert.equal(
+      normalizedLeft[i]?.flank,
+      'L',
+      `Expected ${wideLeftCodes[i]} to normalize to flank L`,
+    );
+  }
+  for (let i = 0; i < wideRightCodes.length; i += 1) {
+    assert.equal(
+      normalizedRight[i]?.flank,
+      'R',
+      `Expected ${wideRightCodes[i]} to normalize to flank R`,
+    );
+  }
+
+  const blueprint433: TacticSlotAssignment[] = [
+    {
+      slotIndex: 0,
+      position: 'GK',
+      inPossessionRole: 'Goalkeeper',
+      outOfPossessionRole: 'Goalkeeper',
+    },
+    {
+      slotIndex: 1,
+      position: 'DL',
+      inPossessionRole: 'Full-Back',
+      outOfPossessionRole: 'Holding Full-Back',
+    },
+    {
+      slotIndex: 2,
+      position: 'DCL',
+      inPossessionRole: 'Ball-Playing Centre-Back',
+      outOfPossessionRole: 'Covering Centre-Back',
+    },
+    {
+      slotIndex: 3,
+      position: 'DCR',
+      inPossessionRole: 'Centre-Back',
+      outOfPossessionRole: 'Stopping Centre-Back',
+    },
+    {
+      slotIndex: 4,
+      position: 'DR',
+      inPossessionRole: 'Wing-Back',
+      outOfPossessionRole: 'Holding Wing-Back',
+    },
+    {
+      slotIndex: 5,
+      position: 'DM',
+      inPossessionRole: 'Defensive Midfielder',
+      outOfPossessionRole: 'Screening Defensive Midfielder',
+    },
+    {
+      slotIndex: 6,
+      position: 'MCL',
+      inPossessionRole: 'Advanced Playmaker',
+      outOfPossessionRole: 'Pressing Central Midfielder',
+    },
+    {
+      slotIndex: 7,
+      position: 'MCR',
+      inPossessionRole: 'Midfield Playmaker',
+      outOfPossessionRole: 'Pressing Central Midfielder',
+    },
+    {
+      slotIndex: 8,
+      position: 'AML',
+      inPossessionRole: 'Inside Forward',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 9,
+      position: 'AMR',
+      inPossessionRole: 'Winger',
+      outOfPossessionRole: 'Tracking Winger',
+    },
+    {
+      slotIndex: 10,
+      position: 'STC',
+      inPossessionRole: 'False Nine',
+      outOfPossessionRole: 'Central Outlet Centre Forward',
+    },
+  ];
+
+  const synergySlots = normalizeBlueprintStartersToSynergySlots(blueprint433);
+  const outfieldSlots = synergySlots.filter((s) => s.positionGroup !== 'Goalkeeper');
+  assert.equal(outfieldSlots.filter((s) => s.flank === 'L').length, 2);
+  assert.equal(outfieldSlots.filter((s) => s.flank === 'C').length, 6);
+  assert.equal(outfieldSlots.filter((s) => s.flank === 'R').length, 2);
+
+  const report = evaluateTacticalSynergy({ slots: synergySlots });
+  const centerRow = report.channels.find((c) => c.channel === 'Center');
+  assert.equal(centerRow?.solidity, 'Healthy');
+
+  const alertIds = new Set(report.alerts.map((a) => a.id));
+  assert.ok(alertIds.has('partnership-center-dual-playmakers'));
+  assert.ok(alertIds.has('partnership-center-no-penetration'));
+});
+
 test('tacticalSynergyEngine obeys Zero Raw CA/PA and zero UI import guardrails', () => {
   const source = readFileSync(new URL('./tacticalSynergyEngine.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\b(currentAbility|potentialAbility|rawCa|rawPa)\b/i);

@@ -4,12 +4,9 @@
  */
 
 import type { PlayerRecord } from '../types/fm27';
-import type {
-  LeagueTableRow,
-  OpponentOutfieldAttributeGroups,
-  UpcomingFixtureRecord,
-} from '../types/fmSave';
+import type { LeagueTableRow, UpcomingFixtureRecord } from '../types/fmSave';
 import { DOUBLE_GW_CONGESTION_DAYS } from '../data/fm27GuidanceRegistry';
+import { parseFmDate } from './fmDate';
 import { MISSING_VALUE } from './formatting';
 
 export const FIXTURE_CONGESTION_DAYS = DOUBLE_GW_CONGESTION_DAYS;
@@ -82,24 +79,10 @@ function parseFixtureTimestampMs(fixture: {
   dateIso?: string | null;
   dateDmy?: string | null;
 }): number | null {
-  const rawIso = fixture?.dateIso?.trim();
-  if (rawIso) {
-    const parsed = Date.parse(rawIso);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  const rawDmy = fixture?.dateDmy?.trim();
-  if (rawDmy) {
-    const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(rawDmy);
-    if (match) {
-      const day = Number(match[1]);
-      const month = Number(match[2]);
-      const year = Number(match[3]);
-      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-        const utc = Date.UTC(year, month - 1, day);
-        if (Number.isFinite(utc)) return utc;
-      }
-    }
-  }
+  const fromIso = parseFmDate(fixture?.dateIso, { allowBareYear: false });
+  if (fromIso) return fromIso.getTime();
+  const fromDmy = parseFmDate(fixture?.dateDmy, { allowBareYear: false });
+  if (fromDmy) return fromDmy.getTime();
   return null;
 }
 
@@ -339,18 +322,30 @@ export function buildFixtureRunInSummary(
   };
 }
 
+export interface ManagedXiOutfieldAttributeGroups {
+  pace: number | null;
+  passing: number | null;
+  defending: number | null;
+  aerial: number | null;
+  physical: number | null;
+  mental: number | null;
+  sampleSize: number;
+}
+
 /**
  * Computes the 6 visible 1-20 outfield attribute group averages for the managed
  * XI (excluding goalkeepers) using the exact same visible attribute groupings
  * as `public/fm-save-mapper.py` (`nextOpponentScout.outfieldAttributes`).
+ * Returns `null` for any group with zero valid 1-20 values, and `null` overall
+ * when all six groups are `null`.
  */
 export function computeManagedXiOutfieldProfile(
   xiPlayers: ReadonlyArray<PlayerRecord>,
-): OpponentOutfieldAttributeGroups | null {
+): ManagedXiOutfieldAttributeGroups | null {
   const outfield = xiPlayers.filter((p) => !(p.position || '').toUpperCase().includes('GK'));
   if (outfield.length === 0) return null;
 
-  const avgGroup = (getter: (p: PlayerRecord) => Array<number | undefined>): number => {
+  const avgGroup = (getter: (p: PlayerRecord) => Array<number | undefined>): number | null => {
     const vals: number[] = [];
     for (const player of outfield) {
       for (const v of getter(player)) {
@@ -359,44 +354,62 @@ export function computeManagedXiOutfieldProfile(
         }
       }
     }
-    if (vals.length === 0) return 0;
+    if (vals.length === 0) return null;
     const sum = vals.reduce((acc, v) => acc + v, 0);
     return Math.round((sum / vals.length) * 10) / 10;
   };
 
+  const pace = avgGroup((p) => [p.attributes.pace, p.attributes.acceleration]);
+  const passing = avgGroup((p) => [
+    p.attributes.passing,
+    p.attributes.vision,
+    p.attributes.firstTouch,
+    p.attributes.technique,
+  ]);
+  const defending = avgGroup((p) => [
+    p.attributes.tackling,
+    p.attributes.marking,
+    p.attributes.positioning,
+  ]);
+  const aerial = avgGroup((p) => [
+    p.attributes.jumpingReach,
+    p.attributes.heading,
+    p.attributes.bravery,
+  ]);
+  const physical = avgGroup((p) => [
+    p.attributes.stamina,
+    p.attributes.strength,
+    p.attributes.balance,
+    p.attributes.agility,
+    p.attributes.naturalFitness,
+  ]);
+  const mental = avgGroup((p) => [
+    p.attributes.decisions,
+    p.attributes.anticipation,
+    p.attributes.composure,
+    p.attributes.concentration,
+    p.attributes.workRate,
+    p.attributes.teamwork,
+  ]);
+
+  if (
+    pace === null &&
+    passing === null &&
+    defending === null &&
+    aerial === null &&
+    physical === null &&
+    mental === null
+  ) {
+    return null;
+  }
+
   return {
-    pace: avgGroup((p) => [p.attributes.pace, p.attributes.acceleration]),
-    passing: avgGroup((p) => [
-      p.attributes.passing,
-      p.attributes.vision,
-      p.attributes.firstTouch,
-      p.attributes.technique,
-    ]),
-    defending: avgGroup((p) => [
-      p.attributes.tackling,
-      p.attributes.marking,
-      p.attributes.positioning,
-    ]),
-    aerial: avgGroup((p) => [
-      p.attributes.jumpingReach,
-      p.attributes.heading,
-      p.attributes.bravery,
-    ]),
-    physical: avgGroup((p) => [
-      p.attributes.stamina,
-      p.attributes.strength,
-      p.attributes.balance,
-      p.attributes.agility,
-      p.attributes.naturalFitness,
-    ]),
-    mental: avgGroup((p) => [
-      p.attributes.decisions,
-      p.attributes.anticipation,
-      p.attributes.composure,
-      p.attributes.concentration,
-      p.attributes.workRate,
-      p.attributes.teamwork,
-    ]),
+    pace,
+    passing,
+    defending,
+    aerial,
+    physical,
+    mental,
     sampleSize: outfield.length,
   };
 }

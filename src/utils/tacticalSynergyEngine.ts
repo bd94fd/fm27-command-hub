@@ -492,28 +492,78 @@ function inferPositionGroupFromCode(pos: string): string {
   return 'Central Midfielder';
 }
 
+const CENTRAL_FLANK_SLOT_CODES = new Set([
+  'GK',
+  'SW',
+  'DC',
+  'DCL',
+  'DCR',
+  'CB',
+  'LCB',
+  'RCB',
+  'DM',
+  'DML',
+  'DMR',
+  'DMC',
+  'DMCL',
+  'DMCR',
+  'LDM',
+  'RDM',
+  'MC',
+  'MCL',
+  'MCR',
+  'CM',
+  'LCM',
+  'RCM',
+  'AMC',
+  'AMCL',
+  'AMCR',
+  'AM',
+  'LAM',
+  'RAM',
+  'ST',
+  'STC',
+  'STCL',
+  'STCR',
+  'CF',
+]);
+
+const WIDE_LEFT_FLANK_SLOT_CODES = new Set([
+  'DL',
+  'WBL',
+  'LB',
+  'LWB',
+  'ML',
+  'LM',
+  'AML',
+  'LW',
+  'LWF',
+]);
+
+const WIDE_RIGHT_FLANK_SLOT_CODES = new Set([
+  'DR',
+  'WBR',
+  'RB',
+  'RWB',
+  'MR',
+  'RM',
+  'AMR',
+  'RW',
+  'RWF',
+]);
+
 function inferFlankFromCode(pos: string): 'L' | 'C' | 'R' {
-  const upper = pos.toUpperCase();
+  const upper = pos.trim().toUpperCase();
   if (
-    upper.endsWith('L') ||
-    upper.startsWith('L') ||
-    upper.includes('(L)') ||
-    upper === 'AML' ||
-    upper === 'WBL' ||
-    upper === 'DL' ||
-    upper === 'ML'
+    CENTRAL_FLANK_SLOT_CODES.has(upper) ||
+    /^(?:GK|SW|DC|CB|DM|DMC|MC|CM|AMC|ST|STC|CF)\s*\([^)]*\)$/.test(upper)
   ) {
+    return 'C';
+  }
+  if (WIDE_LEFT_FLANK_SLOT_CODES.has(upper) || /^(?:D|WB|M|AM)\s*\(\s*L\s*\)$/.test(upper)) {
     return 'L';
   }
-  if (
-    upper.endsWith('R') ||
-    upper.startsWith('R') ||
-    upper.includes('(R)') ||
-    upper === 'AMR' ||
-    upper === 'WBR' ||
-    upper === 'DR' ||
-    upper === 'MR'
-  ) {
+  if (WIDE_RIGHT_FLANK_SLOT_CODES.has(upper) || /^(?:D|WB|M|AM)\s*\(\s*R\s*\)$/.test(upper)) {
     return 'R';
   }
   return 'C';

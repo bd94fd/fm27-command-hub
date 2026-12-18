@@ -345,4 +345,96 @@ describe('playerSimilarityEngine (R450)', () => {
     // Exact position budget-blocked vs out-of-position budget-ready: both ranked behind #1
     assert.equal(ranked[1].target.uid !== 5001 && ranked[2].target.uid !== 5001, true);
   });
+
+  test('R482: awards exact (+18) to multi-sided natural fits, secondary (+12) to secondary overlaps, and deduplicates UID-less same-player overlaps', () => {
+    const sharedAttrs = buildFullOutfieldAttrs({
+      pace: 15,
+      acceleration: 15,
+      tackling: 14,
+      crossing: 14,
+      stamina: 15,
+    });
+    const departing = makePlayer({
+      uid: undefined,
+      name: 'Alex Grimaldo',
+      position: 'D (L)',
+      age: 29,
+      attributes: sharedAttrs,
+    });
+
+    const exactDl = makeTarget({
+      uid: 6001,
+      name: 'Pure Left-Back',
+      primaryPosition: 'D (L)',
+      age: 24,
+      attributes: sharedAttrs,
+    });
+    const exactDrl = makeTarget({
+      uid: 6002,
+      name: 'Two-Sided Full-Back',
+      primaryPosition: 'D (RL)',
+      age: 24,
+      attributes: sharedAttrs,
+    });
+    const exactDmL = makeTarget({
+      uid: 6003,
+      name: 'Left Def-Mid',
+      primaryPosition: 'D/M (L)',
+      age: 24,
+      attributes: sharedAttrs,
+    });
+    const exactLb = makeTarget({
+      uid: 6004,
+      name: 'Alias LB',
+      primaryPosition: 'LB',
+      age: 24,
+      attributes: sharedAttrs,
+    });
+    const secondaryOverlap = makeTarget({
+      uid: 6005,
+      name: 'Secondary Left-Back',
+      primaryPosition: 'D (C)',
+      secondaryPositions: ['D/WB (L)'],
+      age: 24,
+      attributes: sharedAttrs,
+    });
+    const samePlayerNoUid = makeTarget({
+      uid: 0,
+      name: 'Alex Grimaldo',
+      primaryPosition: 'D (RL)',
+      age: 29,
+      attributes: sharedAttrs,
+    });
+
+    const adviceMap = new Map<number, ShortlistTargetAdvice>([
+      [6001, makeAdvice(exactDl, true)],
+      [6002, makeAdvice(exactDrl, true)],
+      [6003, makeAdvice(exactDmL, true)],
+      [6004, makeAdvice(exactLb, true)],
+      [6005, makeAdvice(secondaryOverlap, true)],
+    ]);
+
+    const ranked = rankSimilarReplacements({
+      departingPlayer: departing,
+      candidates: [exactDl, exactDrl, exactDmL, exactLb, secondaryOverlap, samePlayerNoUid],
+      shortlistAdviceByUid: adviceMap,
+    });
+
+    // UID-less duplicate with overlapping multi-position string is excluded
+    assert.equal(ranked.length, 5);
+    assert.equal(
+      ranked.some((r) => r.target.name === 'Alex Grimaldo'),
+      false,
+    );
+
+    const byUid = new Map(ranked.map((r) => [r.target.uid, r]));
+    const baselineScore = byUid.get(6001)!.rankScore;
+    for (const uid of [6001, 6002, 6003, 6004]) {
+      assert.equal(byUid.get(uid)!.positionCoverage, 'exact');
+      assert.equal(byUid.get(uid)!.rankScore, baselineScore);
+    }
+
+    assert.equal(byUid.get(6005)!.positionCoverage, 'secondary');
+    assert.ok(byUid.get(6005)!.rankScore < baselineScore);
+  });
 });
