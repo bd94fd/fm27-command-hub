@@ -26,6 +26,7 @@ import { AppOverlays } from './AppOverlays';
 import { PLAYER_COPY } from '../../utils/playerCopyCatalog';
 import { CANONICAL_LABELS } from '../../utils/sectionLabels';
 import { CompareTrayProvider } from '../../context/CompareTrayContext';
+import { getModalStackDepth } from '../../hooks/useModalDialog';
 
 function makeBaseOverlayProps(overrides: Partial<AppOverlaysProps> = {}): AppOverlaysProps {
   const players = makeComponentSquad();
@@ -364,6 +365,7 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     );
     await waitFor(() => {
       assert.ok(screen.getByRole('dialog'));
+      assert.equal(getModalStackDepth(), 1);
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(shareClose, [false]);
@@ -381,6 +383,7 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     );
     await waitFor(() => {
       assert.ok(screen.getByText('Sam Peeters'));
+      assert.equal(getModalStackDepth(), 1);
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(playerSelected, [null]);
@@ -398,6 +401,7 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     );
     await waitFor(() => {
       assert.ok(screen.getByText('Pieter Van Dam'));
+      assert.equal(getModalStackDepth(), 1);
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(staffSelected, [null]);
@@ -415,6 +419,7 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     );
     await waitFor(() => {
       assert.ok(screen.getByRole('dialog'));
+      assert.equal(getModalStackDepth(), 1);
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(kbClose, [false]);
@@ -432,6 +437,7 @@ describe('AppOverlays lazy overlays and callbacks', () => {
     );
     await waitFor(() => {
       assert.ok(screen.getByRole('dialog'));
+      assert.equal(getModalStackDepth(), 1);
     });
     fireEvent.keyDown(harness.window, { key: 'Escape' });
     assert.deepEqual(paletteClose, [false]);
