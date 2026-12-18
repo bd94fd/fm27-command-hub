@@ -541,4 +541,109 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     fireEvent.click(leagueButton);
     assert.equal(opened, 1);
   });
+
+  test('R463: renders non-color zone badges, accessible zone labels, Your Club badge, and 24px minimum sort header targets', () => {
+    const rows = make16ClubRows();
+    const leagueStanding: DecodedFmSavePayload['leagueStanding'] = {
+      competitionName: 'Premier Division',
+      position: 3,
+      totalTeams: 16,
+      played: 12,
+      won: 8,
+      drawn: 1,
+      lost: 3,
+      goalsFor: 23,
+      goalsAgainst: 12,
+      goalDiff: 11,
+      points: 25,
+      nextOpponentStanding: {
+        clubName: 'Westvale Athletic',
+        position: 5,
+        points: 22,
+        played: 12,
+        goalDiff: 7,
+      },
+      top5: [],
+      rows,
+    };
+
+    render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          clubUid={103}
+          players={[]}
+          leagueStanding={leagueStanding}
+          divisionBenchmarks={null}
+          competitionRules={SAMPLE_RULES}
+        />
+      </CurrencyProvider>,
+    );
+
+    // Zone legend shows matching P, PO, R badges alongside range text
+    const promoLegend = screen.getByText('Promotion (1–2)').parentElement;
+    const playoffLegend = screen.getByText('Playoffs (3–6)').parentElement;
+    const relegLegend = screen.getByText('Relegation (14–16)').parentElement;
+    assert.equal(promoLegend?.querySelector('[aria-hidden="true"]')?.textContent, 'P');
+    assert.equal(playoffLegend?.querySelector('[aria-hidden="true"]')?.textContent, 'PO');
+    assert.equal(relegLegend?.querySelector('[aria-hidden="true"]')?.textContent, 'R');
+
+    const bodyRows = screen.getAllByRole('row').slice(1);
+    assert.equal(bodyRows.length, 16);
+
+    // Promotion rows (pos 1-2): visible aria-hidden P badge + sr-only Promotion label
+    for (const row of bodyRows.slice(0, 2)) {
+      const posCell = row.querySelector('td');
+      assert.equal(posCell?.querySelector('[aria-hidden="true"]')?.textContent, 'P');
+      assert.equal(posCell?.querySelector('.sr-only')?.textContent, 'Promotion');
+    }
+
+    // Playoff rows (pos 3-6): visible aria-hidden PO badge + sr-only Playoffs label
+    for (const row of bodyRows.slice(2, 6)) {
+      const posCell = row.querySelector('td');
+      assert.equal(posCell?.querySelector('[aria-hidden="true"]')?.textContent, 'PO');
+      assert.equal(posCell?.querySelector('.sr-only')?.textContent, 'Playoffs');
+    }
+
+    // Mid-table "none" rows (pos 7-13): no zone badge and no sr-only zone label
+    for (const row of bodyRows.slice(6, 13)) {
+      const posCell = row.querySelector('td');
+      assert.equal(posCell?.querySelector('[aria-hidden="true"]'), null);
+      assert.equal(posCell?.querySelector('.sr-only'), null);
+    }
+
+    // Relegation rows (pos 14-16): visible aria-hidden R badge + sr-only Relegation label
+    for (const row of bodyRows.slice(13, 16)) {
+      const posCell = row.querySelector('td');
+      assert.equal(posCell?.querySelector('[aria-hidden="true"]')?.textContent, 'R');
+      assert.equal(posCell?.querySelector('.sr-only')?.textContent, 'Relegation');
+    }
+
+    // Managed club row renders "Your Club" badge; non-managed rows do not
+    assert.equal(screen.getAllByText('Your Club').length, 1);
+    assert.match(bodyRows[2].textContent ?? '', /FC Northbridge.*Your Club/);
+    assert.doesNotMatch(bodyRows[0].textContent ?? '', /Your Club/);
+
+    // All 11 sortable header buttons enforce 24x24px minimum target size classes
+    const expectedSortLabels = ['Pos', 'Club', 'GP', 'W', 'D', 'L', 'GF', 'GA', 'GD', 'Pts', 'PPG'];
+    for (const label of expectedSortLabels) {
+      const btn = screen.getByRole('button', { name: label });
+      assert.ok(
+        btn.className.includes('min-h-[24px]'),
+        `Sort button "${label}" missing min-h-[24px]`,
+      );
+      assert.ok(
+        btn.className.includes('min-w-[24px]'),
+        `Sort button "${label}" missing min-w-[24px]`,
+      );
+    }
+
+    // Existing sort behavior still works after target-size expansion
+    fireEvent.click(screen.getByRole('button', { name: 'Pts' }));
+    const ptsSortedRows = screen.getAllByRole('row').slice(1);
+    assert.match(ptsSortedRows[0].textContent ?? '', /Albion Rovers/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pts' }));
+    const ptsAscRows = screen.getAllByRole('row').slice(1);
+    assert.match(ptsAscRows[0].textContent ?? '', /Southport Albion/);
+  });
 });
