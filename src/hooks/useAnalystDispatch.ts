@@ -413,6 +413,9 @@ export function useAnalystDispatch(options: AnalystDispatchOptions): AnalystDisp
         chronicleOutcomeMetric: offlineData.chronicleOutcomeMetric,
         eventNumber: nextEventNum,
         playerUpdatesApplied: [],
+        ...(offlineData.accuracyWarnings && offlineData.accuracyWarnings.length > 0
+          ? { accuracyWarnings: offlineData.accuracyWarnings }
+          : {}),
       };
       updateTurnsForClub(targetClubKey, (prev) => [...prev, offlineTurn]);
     };

@@ -1863,3 +1863,92 @@ test('R446: useAnalystDispatch sends activeBuild and fmsaveVersion when exposed 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('R493: offline failover turns forward accuracyWarnings onto ChatTurnPayload when legacy FM24 roles appear', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    const capturedWithLegacyRole: ChatTurnPayload[] = [];
+    const dispatchWithLegacy = useAnalystDispatch(
+      makeOptions(capturedWithLegacyRole, {
+        players: [
+          {
+            id: 'mc-legacy',
+            number: 8,
+            name: 'Legacy Midfielder',
+            position: 'MC',
+            apps: '10',
+            minutes: 900,
+            rating: 7.2,
+            goals: 2,
+            xG: 1.5,
+            xGPer90: 0.15,
+            assists: 3,
+            xA: 2.1,
+            xAPer90: 0.21,
+            drbPer90: 1.2,
+            prPassesPer90: 4.0,
+            hdrPct: 48,
+            intPer90: 1.4,
+            tckPct: 72,
+            personality: 'Professional',
+            age: 24,
+            ability: 3.5,
+            potential: 4.0,
+            expires: '2028-06-30',
+            nation: 'BEL',
+            wagePw: 1200,
+            status: 'Starter',
+            attributes: {
+              pace: 14,
+              acceleration: 14,
+              stamina: 15,
+              passing: 14,
+              decisions: 14,
+              workRate: 15,
+            },
+            ipRole: 'Mezzala',
+            oopRole: 'Central Midfielder',
+            notes: '',
+          },
+        ],
+      }),
+    );
+
+    const outcome = await dispatchWithLegacy({
+      promptText: 'Evaluate Legacy Midfielder',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(outcome.status, 'offline_fallback');
+
+    const offlineTurn = capturedWithLegacyRole.find((t) => t.role === 'assistant');
+    assert.ok(offlineTurn, 'expected offline assistant turn');
+    assert.ok(
+      Array.isArray(offlineTurn.accuracyWarnings) && offlineTurn.accuracyWarnings.length > 0,
+      'expected offlineTurn.accuracyWarnings to be forwarded',
+    );
+    assert.ok(
+      offlineTurn.accuracyWarnings.some((w) => /Mezzala/i.test(w)),
+      `expected Mezzala warning on offlineTurn, got: ${JSON.stringify(offlineTurn.accuracyWarnings)}`,
+    );
+
+    // Clean squad without legacy roles should omit accuracyWarnings
+    const capturedClean: ChatTurnPayload[] = [];
+    const dispatchClean = useAnalystDispatch(makeOptions(capturedClean));
+    const cleanOutcome = await dispatchClean({
+      promptText: 'Explain how Dual-Phase IP/OOP tactics work in FM27',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+    assert.equal(cleanOutcome.status, 'offline_fallback');
+    const cleanTurn = capturedClean.find((t) => t.role === 'assistant');
+    assert.ok(cleanTurn, 'expected clean offline assistant turn');
+    assert.equal(cleanTurn.accuracyWarnings, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
