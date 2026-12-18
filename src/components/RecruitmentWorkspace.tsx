@@ -151,6 +151,7 @@ interface RecruitmentWorkspaceProps {
   onRemoveFromShortlist: (shortlistId: string, playerId: string) => void;
   onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
 }
@@ -195,6 +196,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRemoveFromShortlist,
   onRemovePlayersFromShortlist,
   onSelectPlayer,
+  onFindSimilar,
   externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
 }) => {
@@ -583,6 +585,15 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     [players, onSelectPlayer],
   );
 
+  const handleFindSimilarById = useCallback(
+    (playerId: string) => {
+      if (!onFindSimilar) return;
+      const player = players.find((entry) => entry.id === playerId);
+      if (player) onFindSimilar(player);
+    },
+    [players, onFindSimilar],
+  );
+
   const thinPositions = useMemo(
     () => audit.positionalNeeds.filter((b) => b.status === 'Need Signing'),
     [audit.positionalNeeds],
@@ -834,6 +845,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                   onClearContractPlan={handleClearContractPlan}
                   onSelectPlayerById={handleSelectPlayerById}
                   onSelectPlayer={onSelectPlayer}
+                  onFindSimilar={onFindSimilar}
+                  onFindSimilarById={onFindSimilar ? handleFindSimilarById : undefined}
                   onOpenShortlistTarget={handleOpenTargetCard}
                   onJumpToLoanTargets={(bucketCode?: string) => {
                     const normalizedPos =

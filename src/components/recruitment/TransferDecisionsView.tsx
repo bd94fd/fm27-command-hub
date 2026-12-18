@@ -53,6 +53,8 @@ export interface TransferDecisionsViewProps {
   onClearContractPlan: () => void;
   onSelectPlayerById: (id: string) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
+  onFindSimilar?: (player: PlayerRecord) => void;
+  onFindSimilarById?: (id: string) => void;
   onOpenShortlistTarget: (target: RecruitmentTarget) => void;
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
@@ -76,6 +78,8 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onClearContractPlan,
   onSelectPlayerById,
   onSelectPlayer,
+  onFindSimilar,
+  onFindSimilarById,
   onOpenShortlistTarget,
   onJumpToLoanTargets,
   onAskAnalyst,
@@ -118,6 +122,15 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             summary={contractCentre}
             onSetDecision={onSetContractDecision}
             onSelectPlayer={onSelectPlayerById}
+            onFindSimilar={
+              onFindSimilarById ??
+              (onFindSimilar
+                ? (playerId: string) => {
+                    const match = audit.playerAdvice.find((entry) => entry.player.id === playerId);
+                    if (match) onFindSimilar(match.player);
+                  }
+                : undefined)
+            }
             onClearAll={onClearContractPlan}
             embedded
           />
@@ -161,6 +174,7 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
                 }
                 monthsLeft={item.monthsLeft}
                 onSelect={onSelectPlayer}
+                onFindSimilar={onFindSimilar}
               />
             ))}
           </div>

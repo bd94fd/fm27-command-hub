@@ -1,0 +1,348 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { PlayerRecord } from '../types/fm27';
+import type { RecruitmentTarget } from '../types/fmSave';
+import type { ShortlistTargetAdvice } from './shortlistAdviceEngine';
+import {
+  GK_VISIBLE_ATTRIBUTE_KEYS,
+  LOW_CONFIDENCE_SHARED_ATTR_THRESHOLD,
+  OUTFIELD_VISIBLE_ATTRIBUTE_KEYS,
+  computeVisibleAttributeSimilarity,
+  rankSimilarReplacements,
+} from './playerSimilarityEngine';
+
+function buildFullOutfieldAttrs(
+  overrides: Partial<PlayerRecord['attributes']> = {},
+): PlayerRecord['attributes'] {
+  const base: Record<string, number> = {};
+  OUTFIELD_VISIBLE_ATTRIBUTE_KEYS.forEach((key, idx) => {
+    base[key] = 10 + (idx % 7);
+  });
+  return { ...base, ...overrides } as PlayerRecord['attributes'];
+}
+
+function buildFullGkAttrs(
+  overrides: Partial<PlayerRecord['attributes']> = {},
+): PlayerRecord['attributes'] {
+  const base: Record<string, number> = {};
+  GK_VISIBLE_ATTRIBUTE_KEYS.forEach((key, idx) => {
+    base[key] = 10 + (idx % 7);
+  });
+  return { ...base, ...overrides } as PlayerRecord['attributes'];
+}
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  return {
+    id: 'p-1',
+    uid: 1001,
+    number: 8,
+    name: 'Marcus Lindholm',
+    position: 'MC',
+    age: 31,
+    ability: 3.5,
+    potential: 3.5,
+    wagePw: 68_000,
+    expires: '30/06/2027',
+    nation: 'Sweden',
+    apps: '28 (2)',
+    minutes: 2300,
+    rating: 7.21,
+    goals: 5,
+    xG: 4.1,
+    xGPer90: 0.16,
+    assists: 7,
+    xA: 6.4,
+    xAPer90: 0.25,
+    drbPer90: 1.2,
+    prPassesPer90: 6.4,
+    hdrPct: 48,
+    intPer90: 1.8,
+    tckPct: 72,
+    personality: 'Model Professional',
+    status: 'Starter',
+    ipRole: 'Deep-Lying Playmaker',
+    oopRole: 'Central Midfielder',
+    notes: '',
+    attributes: buildFullOutfieldAttrs({
+      vision: 16,
+      passing: 16,
+      workRate: 16,
+      stamina: 15,
+      decisions: 15,
+      pace: 11,
+    }),
+    ...overrides,
+  };
+}
+
+function makeTarget(overrides: Partial<RecruitmentTarget> = {}): RecruitmentTarget {
+  return {
+    uid: 2001,
+    name: 'Lukas Bergstrom',
+    age: 24,
+    nationality: 'Sweden',
+    primaryPosition: 'MC',
+    currentClub: 'Malmo FF',
+    isFreeAgent: false,
+    contractExpiryMonths: 14,
+    demandedWageEur: 42_000,
+    attributes: buildFullOutfieldAttrs({
+      vision: 16,
+      passing: 15,
+      workRate: 16,
+      stamina: 15,
+      decisions: 15,
+      pace: 12,
+    }),
+    ...overrides,
+  };
+}
+
+function makeAdvice(target: RecruitmentTarget, passesBudgetGate: boolean): ShortlistTargetAdvice {
+  return {
+    target,
+    budget: {
+      passesBudgetGate,
+      dealRoute: passesBudgetGate ? 'cash_fee' : 'not_for_sale',
+      estimatedFee: passesBudgetGate ? 2_500_000 : 25_000_000,
+      feeLabel: passesBudgetGate ? '£2.5M' : '£25.0M',
+      expectedWagePw: target.demandedWageEur,
+      netWeeklyWageDelta: -10_000,
+      budgetSummary: passesBudgetGate
+        ? 'Passes Strict Club Budget Gate'
+        : 'Exceeds transfer budget',
+      whenViableNote: null,
+    },
+  } as unknown as ShortlistTargetAdvice;
+}
+
+describe('playerSimilarityEngine (R450)', () => {
+  test('uses exactly 36 visible outfield attributes and 35 visible GK attributes', () => {
+    assert.equal(OUTFIELD_VISIBLE_ATTRIBUTE_KEYS.length, 36);
+    assert.equal(GK_VISIBLE_ATTRIBUTE_KEYS.length, 35);
+    assert.equal(new Set(OUTFIELD_VISIBLE_ATTRIBUTE_KEYS).size, 36);
+    assert.equal(new Set(GK_VISIBLE_ATTRIBUTE_KEYS).size, 35);
+  });
+
+  test('identical outfield and goalkeeper profiles score 100% with full confidence', () => {
+    const outfieldSource = makePlayer();
+    const identicalOutfield = makeTarget({ attributes: { ...outfieldSource.attributes } });
+    const outfieldRes = computeVisibleAttributeSimilarity(outfieldSource, identicalOutfield);
+
+    assert.equal(outfieldRes.isCompatible, true);
+    assert.equal(outfieldRes.isGoalkeeper, false);
+    assert.equal(outfieldRes.similarityPct, 100);
+    assert.equal(outfieldRes.pearsonCorrelation, 1);
+    assert.equal(outfieldRes.sharedAttributeCount, 36);
+    assert.equal(outfieldRes.confidence, 'high');
+    assert.equal(outfieldRes.isLowConfidence, false);
+    assert.equal(outfieldRes.keyGaps.length, 0);
+    assert.equal(outfieldRes.topMatchingAttributes.length, 3);
+
+    const gkAttrs = buildFullGkAttrs({ reflexes: 17, handling: 16, oneOnOnes: 16 });
+    const gkSource = makePlayer({ position: 'GK', attributes: gkAttrs });
+    const identicalGk = makeTarget({ primaryPosition: 'GK', attributes: { ...gkAttrs } });
+    const gkRes = computeVisibleAttributeSimilarity(gkSource, identicalGk);
+
+    assert.equal(gkRes.isCompatible, true);
+    assert.equal(gkRes.isGoalkeeper, true);
+    assert.equal(gkRes.similarityPct, 100);
+    assert.equal(gkRes.sharedAttributeCount, 35);
+    assert.equal(gkRes.confidence, 'high');
+  });
+
+  test('identical flat attribute profiles score 100% without NaN', () => {
+    const flatAttrs: Record<string, number> = {};
+    for (const key of OUTFIELD_VISIBLE_ATTRIBUTE_KEYS) flatAttrs[key] = 12;
+    const res = computeVisibleAttributeSimilarity(
+      makePlayer({ attributes: flatAttrs }),
+      makeTarget({ attributes: flatAttrs }),
+    );
+    assert.equal(res.similarityPct, 100);
+    assert.equal(Number.isNaN(res.similarityPct), false);
+  });
+
+  test('never mixes goalkeeper and outfield profiles', () => {
+    const outfield = makePlayer({ position: 'MC' });
+    const gkTarget = makeTarget({ primaryPosition: 'GK', attributes: buildFullGkAttrs() });
+    const res1 = computeVisibleAttributeSimilarity(outfield, gkTarget);
+    assert.equal(res1.isCompatible, false);
+    assert.equal(res1.similarityPct, 0);
+
+    const gkPlayer = makePlayer({ position: 'GK', attributes: buildFullGkAttrs() });
+    const outfieldTarget = makeTarget({ primaryPosition: 'MC' });
+    const res2 = computeVisibleAttributeSimilarity(gkPlayer, outfieldTarget);
+    assert.equal(res2.isCompatible, false);
+    assert.equal(res2.similarityPct, 0);
+
+    const ranked = rankSimilarReplacements({
+      departingPlayer: outfield,
+      candidates: [gkTarget, makeTarget({ uid: 2002, name: 'Outfield Fit' })],
+    });
+    assert.deepEqual(
+      ranked.map((r) => r.target.uid),
+      [2002],
+    );
+  });
+
+  test('handles partial scout reports cleanly and flags low confidence below 12 shared attributes', () => {
+    const source = makePlayer();
+    const partialTarget = makeTarget({
+      uid: 3001,
+      attributes: {
+        vision: 16,
+        passing: 15,
+        workRate: 16,
+        stamina: 15,
+        decisions: 14,
+        pace: 0, // invalid <= 0 ignored by readValidAttribute
+        finishing: Number.NaN, // invalid ignored
+        keyPace: 11, // valid scout fallback
+      },
+    });
+
+    const res = computeVisibleAttributeSimilarity(source, partialTarget);
+    assert.equal(res.isCompatible, true);
+    assert.equal(res.sharedAttributeCount, 6);
+    assert.ok(res.sharedAttributeCount < LOW_CONFIDENCE_SHARED_ATTR_THRESHOLD);
+    assert.equal(res.confidence, 'low');
+    assert.equal(res.isLowConfidence, true);
+    assert.match(res.confidenceLabel, /Low confidence/i);
+    assert.ok(res.similarityPct > 0 && res.similarityPct <= 100);
+
+    // Zero shared valid attributes returns 0% gracefully without NaN
+    const emptyTarget = makeTarget({ uid: 3002, attributes: {} });
+    const emptyRes = computeVisibleAttributeSimilarity(source, emptyTarget);
+    assert.equal(emptyRes.similarityPct, 0);
+    assert.equal(emptyRes.sharedAttributeCount, 0);
+    assert.equal(emptyRes.isLowConfidence, true);
+  });
+
+  test('strictly excludes raw CA/PA and hidden attributes from similarity and ranking', () => {
+    const source = makePlayer();
+    const baseAttrs = buildFullOutfieldAttrs({ vision: 16, passing: 15, workRate: 16 });
+    const cleanTarget = makeTarget({
+      uid: 4001,
+      name: 'Clean Target',
+      attributes: { ...baseAttrs },
+    });
+    const pollutedTarget = {
+      ...makeTarget({ uid: 4002, name: 'Polluted Target', attributes: { ...baseAttrs } }),
+      ca: 199,
+      pa: 200,
+      currentAbility: 199,
+      potentialAbility: 200,
+      consistency: 20,
+      importantMatches: 20,
+      attributes: {
+        ...baseAttrs,
+        ca: 199,
+        pa: 200,
+        consistency: 20,
+        dirtiness: 1,
+      },
+    } as unknown as RecruitmentTarget;
+
+    const cleanRes = computeVisibleAttributeSimilarity(source, cleanTarget);
+    const pollutedRes = computeVisibleAttributeSimilarity(source, pollutedTarget);
+
+    assert.equal(cleanRes.similarityPct, pollutedRes.similarityPct);
+    assert.equal(cleanRes.sharedAttributeCount, pollutedRes.sharedAttributeCount);
+    assert.deepEqual(cleanRes.topMatchingAttributes, pollutedRes.topMatchingAttributes);
+    assert.deepEqual(cleanRes.keyGaps, pollutedRes.keyGaps);
+  });
+
+  test('ranks candidates by similarity, position coverage, age delta, and budget gate status, exposing strengths and gaps', () => {
+    const departing = makePlayer({
+      uid: 1001,
+      position: 'MC',
+      age: 31,
+      attributes: buildFullOutfieldAttrs({
+        vision: 16,
+        passing: 16,
+        workRate: 16,
+        tackling: 15,
+        strength: 15,
+      }),
+    });
+
+    const bestFitBudgetReady = makeTarget({
+      uid: 5001,
+      name: 'Budget Ready Exact Fit',
+      primaryPosition: 'MC',
+      age: 24,
+      attributes: buildFullOutfieldAttrs({
+        vision: 16,
+        passing: 16,
+        workRate: 16,
+        tackling: 12, // -3 gap
+        strength: 11, // -4 gap
+      }),
+    });
+
+    const budgetBlockedOlder = makeTarget({
+      uid: 5002,
+      name: 'Budget Blocked Older',
+      primaryPosition: 'MC',
+      age: 33,
+      attributes: buildFullOutfieldAttrs({
+        vision: 16,
+        passing: 16,
+        workRate: 16,
+        tackling: 12,
+        strength: 11,
+      }),
+    });
+
+    const outOfPositionTarget = makeTarget({
+      uid: 5003,
+      name: 'Striker Candidate',
+      primaryPosition: 'ST',
+      age: 23,
+      attributes: buildFullOutfieldAttrs({
+        vision: 16,
+        passing: 16,
+        workRate: 16,
+        tackling: 12,
+        strength: 11,
+      }),
+    });
+
+    const selfDuplicate = makeTarget({
+      uid: 1001,
+      name: 'Marcus Lindholm',
+      primaryPosition: 'MC',
+      attributes: { ...departing.attributes },
+    });
+
+    const adviceMap = new Map<number, ShortlistTargetAdvice>([
+      [5001, makeAdvice(bestFitBudgetReady, true)],
+      [5002, makeAdvice(budgetBlockedOlder, false)],
+      [5003, makeAdvice(outOfPositionTarget, true)],
+    ]);
+
+    const ranked = rankSimilarReplacements({
+      departingPlayer: departing,
+      candidates: [outOfPositionTarget, budgetBlockedOlder, selfDuplicate, bestFitBudgetReady],
+      shortlistAdviceByUid: adviceMap,
+    });
+
+    // Self duplicate excluded
+    assert.equal(ranked.length, 3);
+    // Budget-ready exact-position younger candidate ranks first
+    assert.equal(ranked[0].target.uid, 5001);
+    assert.equal(ranked[0].passesBudgetGate, true);
+    assert.equal(ranked[0].positionCoverage, 'exact');
+    assert.equal(ranked[0].ageDelta, -7);
+    assert.ok(ranked[0].similarity.topMatchingAttributes.length > 0);
+    assert.ok(ranked[0].similarity.keyGaps.some((g) => g.key === 'strength' && g.delta === -4));
+
+    // Exact position budget-blocked vs out-of-position budget-ready: both ranked behind #1
+    assert.equal(ranked[1].target.uid !== 5001 && ranked[2].target.uid !== 5001, true);
+  });
+});
