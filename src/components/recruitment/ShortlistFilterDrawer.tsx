@@ -24,8 +24,10 @@ import {
   NumericRangeInputs,
   type NumericRangeFieldSpec,
 } from '../filters/PlayerFilterControls';
+import { ToggleButton } from '../ToggleButton';
 
 export interface ShortlistFilterDrawerProps {
+  id?: string;
   filtersOpen: boolean;
   numericRanges: ShortlistNumericRangeFilters;
   setNumericRanges: Dispatch<SetStateAction<ShortlistNumericRangeFilters>>;
@@ -56,6 +58,7 @@ export interface ShortlistFilterDrawerProps {
 }
 
 export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
+  id = 'shortlist-filter-drawer',
   filtersOpen,
   numericRanges,
   setNumericRanges,
@@ -187,7 +190,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   };
 
   return (
-    <div
+    <section
+      id={id}
       aria-label="Shortlist filter drawer"
       className="mt-2.5 pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-3"
     >
@@ -381,9 +385,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
             Clause Filter
           </span>
-          <button
-            type="button"
-            aria-pressed={hasReleaseClauseOnly}
+          <ToggleButton
+            pressed={hasReleaseClauseOnly}
             onClick={() => setHasReleaseClauseOnly((prev) => !prev)}
             className={`target-min w-full inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-md border text-xs font-semibold transition cursor-pointer ${
               hasReleaseClauseOnly
@@ -391,8 +394,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
                 : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
             }`}
           >
-            {hasReleaseClauseOnly ? 'Has Release Clause Only' : 'Has Release Clause'}
-          </button>
+            Has Release Clause
+          </ToggleButton>
         </div>
       </div>
 
@@ -419,6 +422,6 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
           onReset={onResetFilters}
         />
       </div>
-    </div>
+    </section>
   );
 };

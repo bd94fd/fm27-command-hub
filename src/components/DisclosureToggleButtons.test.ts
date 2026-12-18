@@ -9,11 +9,52 @@ import { IconButton } from './IconButton.tsx';
 import { ToggleButton } from './ToggleButton.tsx';
 import { AppHeader } from './shell/AppHeader.tsx';
 import { MatchLogCard } from './MatchLogCard.tsx';
-import type { MatchLogEntry } from '../types/fm27.ts';
+import { CurrencyProvider } from '../context/CurrencyContext.tsx';
+import { ShortlistFilterDrawer } from './recruitment/ShortlistFilterDrawer.tsx';
+import { ShortlistView } from './recruitment/ShortlistView.tsx';
+import { FilteredEmptyState } from './recruitment/FilteredEmptyState.tsx';
+import { AgentQuoteEditorModal } from './recruitment/AgentQuoteEditorModal.tsx';
+import { MentoringOptimizerCard } from './MentoringOptimizerCard.tsx';
+import { EMPTY_SHORTLIST_NUMERIC_RANGES } from '../utils/shortlistFilterEngine.ts';
+import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine.ts';
+import { buildSquadTransferAudit } from '../utils/transferAudit.ts';
+import type { MatchLogEntry, PlayerRecord } from '../types/fm27.ts';
+import type { RecruitmentTarget } from '../types/fmSave.ts';
 
 function extractAttr(html: string, tag: string, attr: string): string | null {
   const match = html.match(new RegExp(`<${tag}[^>]*\\s${attr}="([^"]+)"`));
   return match ? match[1] : null;
+}
+
+function assertNoDanglingAriaControls(html: string, label: string): void {
+  const controlsIds = [...html.matchAll(/\baria-controls="([^"]+)"/g)].map((m) => m[1]);
+  for (const id of controlsIds) {
+    assert.ok(
+      html.includes(`id="${id}"`),
+      `${label}: aria-controls="${id}" must resolve to a mounted element with id="${id}"`,
+    );
+  }
+}
+
+function assertNoRolelessLabeledDivs(html: string, label: string): void {
+  const divTags = [...html.matchAll(/<div\b([^>]*)>/g)].map((m) => m[1]);
+  for (const attrs of divTags) {
+    if (/\baria-label="/.test(attrs)) {
+      assert.ok(
+        /\brole="[^"]+"/.test(attrs),
+        `${label}: <div> with aria-label must declare an explicit semantic role (got <div${attrs}>)`,
+      );
+    }
+  }
+}
+
+function extractButtonAccessibleName(attrs: string, innerHtml: string): string {
+  const ariaLabelMatch = attrs.match(/\baria-label="([^"]+)"/);
+  if (ariaLabelMatch) return ariaLabelMatch[1].trim();
+  return innerHtml
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 test('DisclosureButton sets aria-expanded, optional aria-controls, and native button type', () => {
@@ -300,4 +341,262 @@ test('DisclosureButton, ToggleButton, and IconButton forward object and callback
     container.remove();
     env.cleanup();
   }
+});
+
+test('R464 ARIA contract: ShortlistView omits aria-controls when collapsed and resolves shortlist-filter-drawer when expanded', () => {
+  const samplePlayer: PlayerRecord = {
+    id: 'p-1',
+    uid: 101,
+    number: 8,
+    name: 'Declan Rice',
+    age: 27,
+    position: 'DM',
+    ability: 4.5,
+    potential: 4.5,
+    wagePw: 200_000,
+    expires: '30/06/2029',
+    marketValue: 90_000_000,
+    nation: 'England',
+    personality: 'Model Professional',
+    status: 'Starter',
+    ipRole: 'Defensive Midfielder',
+    oopRole: 'Defensive Midfielder',
+    condition: 95,
+    morale: 'Superb',
+    apps: '28',
+    minutes: 2400,
+    goals: 5,
+    xG: 3.4,
+    xGPer90: 0.13,
+    assists: 6,
+    xA: 4.8,
+    xAPer90: 0.18,
+    drbPer90: 1.2,
+    prPassesPer90: 6.1,
+    hdrPct: 68,
+    intPer90: 2.1,
+    tckPct: 81,
+    rating: 7.45,
+    notes: '',
+    attributes: {},
+  };
+  const target: RecruitmentTarget = {
+    uid: 901,
+    name: 'Lucas Bergvall',
+    age: 20,
+    nationality: 'Sweden',
+    currentClub: 'Tottenham',
+    primaryPosition: 'M (C)',
+    preferredFoot: 'Right',
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 35_000,
+    attributes: { passing: 15, vision: 15 },
+  };
+  const audit = buildSquadTransferAudit([samplePlayer], '01/07/2026');
+  const shortlistAudit = evaluateInGameShortlist({
+    shortlistTargets: [target],
+    squadPlayers: [samplePlayer],
+    audit,
+  });
+
+  const renderShortlist = (initialFiltersOpen: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: React.createElement(ShortlistView, {
+          shortlistAudit,
+          trackedTargets: [],
+          initialFiltersOpen,
+          handleAskAnalystCompareShortlist: () => {},
+          handleOpenTargetCard: () => {},
+          setCompareTarget: () => {},
+          handleToggleTrack: () => {},
+          handleToggleCompareTray: () => {},
+          compareTrayTargets: [],
+        }),
+      }),
+    );
+
+  const collapsedHtml = renderShortlist(false);
+  assertNoDanglingAriaControls(collapsedHtml, 'ShortlistView (collapsed)');
+  assertNoRolelessLabeledDivs(collapsedHtml, 'ShortlistView (collapsed)');
+  assert.equal(collapsedHtml.includes('aria-controls="shortlist-filter-drawer"'), false);
+
+  const expandedHtml = renderShortlist(true);
+  assertNoDanglingAriaControls(expandedHtml, 'ShortlistView (expanded)');
+  assertNoRolelessLabeledDivs(expandedHtml, 'ShortlistView (expanded)');
+  assert.ok(expandedHtml.includes('aria-controls="shortlist-filter-drawer"'));
+  assert.ok(
+    /<section\b[^>]*id="shortlist-filter-drawer"[^>]*aria-label="Shortlist filter drawer"/.test(
+      expandedHtml,
+    ),
+    'Expected <section id="shortlist-filter-drawer" aria-label="Shortlist filter drawer">',
+  );
+});
+
+test('R464 ARIA contract: ShortlistFilterDrawer keeps stable ToggleButton label across pressed states and uses semantic section', () => {
+  const noop = () => {};
+  const renderDrawer = (hasReleaseClauseOnly: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(CurrencyProvider, {
+        currencySymbol: '£',
+        children: React.createElement(ShortlistFilterDrawer, {
+          filtersOpen: true,
+          numericRanges: EMPTY_SHORTLIST_NUMERIC_RANGES,
+          setNumericRanges: noop,
+          preferredFoot: 'ALL',
+          setPreferredFoot: noop,
+          nationalityFilter: '',
+          setNationalityFilter: noop,
+          hasReleaseClauseOnly,
+          setHasReleaseClauseOnly: noop,
+          ipRoleFilter: '',
+          setIpRoleFilter: noop,
+          oopRoleFilter: '',
+          setOopRoleFilter: noop,
+          roleMatchMode: 'fit',
+          setRoleMatchMode: noop,
+          roleFitMinPct: 0,
+          setRoleFitMinPct: noop,
+          attributeRules: [],
+          setAttributeRules: noop,
+          presets: [],
+          activePresetId: null,
+          onApplyPreset: noop,
+          onSavePreset: noop,
+          onRenamePreset: noop,
+          onDeletePreset: noop,
+          hasAnyActiveFilter: hasReleaseClauseOnly,
+          onResetFilters: noop,
+        }),
+      }),
+    );
+
+  const unpressedHtml = renderDrawer(false);
+  const pressedHtml = renderDrawer(true);
+  assertNoRolelessLabeledDivs(unpressedHtml, 'ShortlistFilterDrawer (unpressed)');
+  assertNoRolelessLabeledDivs(pressedHtml, 'ShortlistFilterDrawer (pressed)');
+
+  const findReleaseClauseButton = (html: string) => {
+    const buttons = [...html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
+    return buttons.find(([, attrs, inner]) =>
+      extractButtonAccessibleName(attrs, inner).includes('Has Release Clause'),
+    );
+  };
+
+  const unpressedBtn = findReleaseClauseButton(unpressedHtml);
+  const pressedBtn = findReleaseClauseButton(pressedHtml);
+  assert.ok(unpressedBtn, 'Expected release clause ToggleButton when unpressed');
+  assert.ok(pressedBtn, 'Expected release clause ToggleButton when pressed');
+  assert.match(unpressedBtn[1], /aria-pressed="false"/);
+  assert.match(pressedBtn[1], /aria-pressed="true"/);
+  assert.equal(
+    extractButtonAccessibleName(unpressedBtn[1], unpressedBtn[2]),
+    extractButtonAccessibleName(pressedBtn[1], pressedBtn[2]),
+    'ToggleButton accessible name must remain stable across pressed states',
+  );
+});
+
+test('R464 ARIA contract: FilteredEmptyState uses role="group" on Active filters and action-swapping buttons omit aria-pressed', () => {
+  const emptyStateHtml = renderToStaticMarkup(
+    React.createElement(FilteredEmptyState, {
+      title: 'No targets match',
+      activeFilters: [{ label: 'Position: ST', tone: 'sky' }],
+      onReset: () => {},
+    }),
+  );
+  assertNoRolelessLabeledDivs(emptyStateHtml, 'FilteredEmptyState');
+  assert.ok(
+    /<div\b[^>]*role="group"[^>]*aria-label="Active filters"/.test(emptyStateHtml),
+    'Expected role="group" on Active filters container',
+  );
+
+  const samplePlayer: PlayerRecord = {
+    id: 'p-1',
+    uid: 101,
+    number: 8,
+    name: 'Declan Rice',
+    age: 27,
+    position: 'DM',
+    ability: 4.5,
+    potential: 4.5,
+    wagePw: 200_000,
+    expires: '30/06/2029',
+    marketValue: 90_000_000,
+    nation: 'England',
+    personality: 'Model Professional',
+    status: 'Starter',
+    ipRole: 'Defensive Midfielder',
+    oopRole: 'Defensive Midfielder',
+    condition: 95,
+    morale: 'Superb',
+    apps: '28',
+    minutes: 2400,
+    goals: 5,
+    xG: 3.4,
+    xGPer90: 0.13,
+    assists: 6,
+    xA: 4.8,
+    xAPer90: 0.18,
+    drbPer90: 1.2,
+    prPassesPer90: 6.1,
+    hdrPct: 68,
+    intPer90: 2.1,
+    tckPct: 81,
+    rating: 7.45,
+    notes: '',
+    attributes: {},
+  };
+
+  const mentoringHtml = renderToStaticMarkup(
+    React.createElement(MentoringOptimizerCard, {
+      players: [samplePlayer],
+      clubName: 'Arsenal',
+    }),
+  );
+  const editButtons = [...mentoringHtml.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)].filter(
+    ([, attrs, inner]) => extractButtonAccessibleName(attrs, inner) === 'Edit groups',
+  );
+  assert.equal(editButtons.length, 1, 'Expected Edit groups button');
+  assert.equal(
+    /\baria-pressed=/.test(editButtons[0][1]),
+    false,
+    'Action-swapping Edit groups button must not set aria-pressed',
+  );
+
+  const quoteTarget: RecruitmentTarget = {
+    uid: 901,
+    name: 'Lucas Bergvall',
+    age: 20,
+    nationality: 'Sweden',
+    currentClub: 'Tottenham',
+    primaryPosition: 'M (C)',
+    preferredFoot: 'Right',
+    isFreeAgent: false,
+    contractExpiryMonths: 24,
+    demandedWageEur: 35_000,
+    attributes: {},
+  };
+  const quoteModalHtml = renderToStaticMarkup(
+    React.createElement(CurrencyProvider, {
+      currencySymbol: '£',
+      children: React.createElement(AgentQuoteEditorModal, {
+        target: quoteTarget,
+        existingQuote: null,
+        onSave: () => {},
+        onClose: () => {},
+        onClear: () => {},
+      }),
+    }),
+  );
+  const dismissButtons = [
+    ...quoteModalHtml.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g),
+  ].filter(([, attrs, inner]) => extractButtonAccessibleName(attrs, inner) === 'Dismiss Target');
+  assert.equal(dismissButtons.length, 1, 'Expected Dismiss Target button');
+  assert.equal(
+    /\baria-pressed=/.test(dismissButtons[0][1]),
+    false,
+    'Action-swapping Dismiss Target button must not set aria-pressed',
+  );
 });

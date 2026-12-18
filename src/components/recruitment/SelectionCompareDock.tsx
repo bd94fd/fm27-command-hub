@@ -267,6 +267,7 @@ export const SelectionCompareDock: React.FC<SelectionCompareDockProps> = ({
       >
         {/* Removable queued player chip strip inside sheet */}
         <div
+          role="group"
           aria-label="Queued comparison players"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-2"
         >

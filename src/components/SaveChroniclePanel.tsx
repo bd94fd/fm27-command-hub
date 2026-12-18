@@ -101,6 +101,11 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
   const [draft, setDraft] = useState<ChronicleChapter | null>(null);
   const dirtyRef = useRef<boolean>(false);
   const loadRequestIdRef = useRef<number>(0);
+  const addChapterButtonRef = useRef<HTMLButtonElement | null>(null);
+  const chapterButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const pendingDeleteFocusRef = useRef<
+    { kind: 'chapter'; id: string } | { kind: 'add-button' } | null
+  >(null);
 
   const loadData = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
@@ -187,6 +192,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
     setSaveState('saved');
   }, [selectedId, chapters]);
 
+  // Apply queued focus target after chapter deletion commits to the DOM (WCAG 2.2 SC 2.4.3)
+  useEffect(() => {
+    const pending = pendingDeleteFocusRef.current;
+    if (!pending || loading) return;
+    pendingDeleteFocusRef.current = null;
+    if (pending.kind === 'chapter') {
+      const targetButton = chapterButtonRefs.current.get(pending.id);
+      if (targetButton) {
+        targetButton.focus();
+        return;
+      }
+    }
+    addChapterButtonRef.current?.focus();
+  }, [enrichedChapters, loading]);
+
   const persistChapter = useCallback(
     async (chapterToSave: ChronicleChapter) => {
       setSaveState('saving');
@@ -262,10 +282,21 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       feedback.error('Could not delete chapter from browser storage.');
       return;
     }
+    const renderedIds = enrichedChapters.map((item) => item.chapter.id);
+    const deletedIndex = renderedIds.indexOf(id);
+    const remainingIds = renderedIds.filter((cid) => cid !== id);
+    const nextFocusChapterId =
+      remainingIds.length > 0
+        ? (remainingIds[deletedIndex] ?? remainingIds[deletedIndex - 1] ?? remainingIds[0] ?? null)
+        : null;
+    pendingDeleteFocusRef.current = nextFocusChapterId
+      ? { kind: 'chapter', id: nextFocusChapterId }
+      : { kind: 'add-button' };
+
     const remaining = chapters.filter((c) => c.id !== id);
     setChapters(remaining);
     if (selectedId === id) {
-      setSelectedId(remaining[0]?.id ?? '');
+      setSelectedId(nextFocusChapterId ?? remaining[0]?.id ?? '');
     }
     if (!deletedChapter) {
       feedback.success('Chapter removed from Save Chronicle.');
@@ -438,6 +469,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            ref={addChapterButtonRef}
             type="button"
             onClick={() => void handleAddChapter()}
             className="min-h-[44px] desktop-shell:min-h-[36px] px-3 py-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
@@ -502,7 +534,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Column: Chapter Timeline (42%) */}
-          <div className="lg:col-span-5 space-y-3" aria-label="Chapter timeline">
+          <section className="lg:col-span-5 space-y-3" aria-label="Chapter timeline">
             {enrichedChapters.map((item, index) => {
               const isSelected = item.chapter.id === selectedEnriched?.chapter.id;
               return (
@@ -515,6 +547,13 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   }`}
                 >
                   <button
+                    ref={(node) => {
+                      if (node) {
+                        chapterButtonRefs.current.set(item.chapter.id, node);
+                      } else {
+                        chapterButtonRefs.current.delete(item.chapter.id);
+                      }
+                    }}
                     type="button"
                     onClick={() => void handleSelectChapter(item.chapter.id)}
                     aria-pressed={isSelected}
@@ -595,7 +634,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                 </article>
               );
             })}
-          </div>
+          </section>
 
           {/* Right Column: Chapter Editor & Save Milestones (58%) */}
           {draft && selectedEnriched && (

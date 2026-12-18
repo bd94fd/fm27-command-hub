@@ -943,4 +943,133 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       assert.equal(mdBtn.title, '');
     });
   });
+
+  test('R464: Chapter timeline renders as semantic section and deleting chapters moves focus to next, previous, or Add Chapter button', async () => {
+    const initialChapters: ChronicleChapter[] = [
+      {
+        id: 'ch-1',
+        clubScope: 'ajax',
+        kicker: 'Chapter 1',
+        title: 'Pre-Season Rebuild',
+        startDate: '01/07/2026',
+        endDate: '31/08/2026',
+        pullQuote: '',
+        body: 'Opening chapter.',
+        sortOrder: 0,
+        createdAt: '2026-07-01T10:00:00.000Z',
+        updatedAt: '2026-07-01T10:00:00.000Z',
+      },
+      {
+        id: 'ch-2',
+        clubScope: 'ajax',
+        kicker: 'Chapter 2',
+        title: 'Winter Title Push',
+        startDate: '01/09/2026',
+        endDate: '31/12/2026',
+        pullQuote: '',
+        body: 'Middle chapter.',
+        sortOrder: 1,
+        createdAt: '2026-09-01T10:00:00.000Z',
+        updatedAt: '2026-09-01T10:00:00.000Z',
+      },
+      {
+        id: 'ch-3',
+        clubScope: 'ajax',
+        kicker: 'Chapter 3',
+        title: 'Spring Run-In',
+        startDate: '01/01/2027',
+        endDate: '18/05/2027',
+        pullQuote: '',
+        body: 'Final chapter.',
+        sortOrder: 2,
+        createdAt: '2027-01-01T10:00:00.000Z',
+        updatedAt: '2027-01-01T10:00:00.000Z',
+      },
+    ];
+    restoreDb = installInMemoryChronicleDb(initialChapters, []);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="18/05/2027"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r464-focus"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const getChapterButtons = () =>
+      Array.from(
+        harness.document.querySelectorAll(
+          'section[aria-label="Chapter timeline"] button[aria-pressed]',
+        ),
+      ) as HTMLButtonElement[];
+
+    await waitFor(() => {
+      const section = harness.document.querySelector('section[aria-label="Chapter timeline"]');
+      assert.ok(section, 'Expected Chapter timeline to render as a <section> landmark');
+      assert.equal(getChapterButtons().length, 3);
+    });
+
+    // 1. Delete middle chapter (ch-2) -> selects and focuses next chapter (ch-3)
+    fireEvent.click(getChapterButtons()[1]);
+    const deleteCh2 = await waitFor(() => {
+      const btn = harness.document.querySelector(
+        'button[aria-label="Delete Winter Title Push"]',
+      ) as HTMLButtonElement | null;
+      assert.ok(btn);
+      return btn;
+    });
+    fireEvent.click(deleteCh2);
+
+    await waitFor(() => {
+      const remaining = getChapterButtons();
+      assert.equal(remaining.length, 2);
+      const ch3Button = remaining[1];
+      assert.match(ch3Button.textContent ?? '', /Spring Run-In/);
+      assert.equal(ch3Button.getAttribute('aria-pressed'), 'true');
+      assert.ok(
+        harness.document.activeElement === ch3Button,
+        'Deleting middle chapter must focus the next chapter button',
+      );
+    });
+
+    // 2. Delete last chapter (ch-3) -> selects and focuses previous chapter (ch-1)
+    const deleteCh3 = harness.document.querySelector(
+      'button[aria-label="Delete Spring Run-In"]',
+    ) as HTMLButtonElement | null;
+    assert.ok(deleteCh3);
+    fireEvent.click(deleteCh3);
+
+    await waitFor(() => {
+      const remaining = getChapterButtons();
+      assert.equal(remaining.length, 1);
+      const ch1Button = remaining[0];
+      assert.match(ch1Button.textContent ?? '', /Pre-Season Rebuild/);
+      assert.equal(ch1Button.getAttribute('aria-pressed'), 'true');
+      assert.ok(
+        harness.document.activeElement === ch1Button,
+        'Deleting last chapter must focus the preceding chapter button',
+      );
+    });
+
+    // 3. Delete only remaining chapter (ch-1) -> moves focus to Add Chapter button (not document.body)
+    const deleteCh1 = harness.document.querySelector(
+      'button[aria-label="Delete Pre-Season Rebuild"]',
+    ) as HTMLButtonElement | null;
+    assert.ok(deleteCh1);
+    fireEvent.click(deleteCh1);
+
+    await waitFor(() => {
+      assert.equal(getChapterButtons().length, 0);
+      assert.ok(screen.getByText(/Start First Chapter/i));
+      const addChapterBtn = screen.getByRole('button', { name: 'Add Chapter' });
+      assert.ok(
+        harness.document.activeElement === addChapterBtn,
+        'Deleting the final chapter must focus the Add Chapter button',
+      );
+    });
+  });
 });
