@@ -60,6 +60,38 @@ function getZoneBorderClass(zone: StandingsZone): string {
   return 'border-l-2 border-l-transparent';
 }
 
+interface ZoneBadgeMeta {
+  readonly code: 'P' | 'PO' | 'R';
+  readonly label: 'Promotion' | 'Playoffs' | 'Relegation';
+  readonly className: string;
+}
+
+function getZoneBadge(zone: StandingsZone): ZoneBadgeMeta | null {
+  if (zone === 'promotion') {
+    return {
+      code: 'P',
+      label: 'Promotion',
+      className:
+        'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30',
+    };
+  }
+  if (zone === 'playoff') {
+    return {
+      code: 'PO',
+      label: 'Playoffs',
+      className: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30',
+    };
+  }
+  if (zone === 'relegation') {
+    return {
+      code: 'R',
+      label: 'Relegation',
+      className: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30',
+    };
+  }
+  return null;
+}
+
 function getFormBadgeClass(result: string): string {
   const upper = result.trim().toUpperCase();
   if (upper === 'W') {
@@ -192,7 +224,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       <button
         type="button"
         onClick={() => handleSort(key)}
-        className={`inline-flex items-center gap-1 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+        className={`inline-flex items-center gap-1 min-h-[24px] min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
           alignRight ? 'justify-end ml-auto' : ''
         }`}
       >
@@ -213,6 +245,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
     );
   };
 
+  const compactNumHeaderCls = '!px-1 !py-1';
   const compactNumCls = '!px-1.5';
 
   const columns: ReadonlyArray<DataTableColumn<NormalizedStandingRow>> = [
@@ -220,19 +253,33 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'position',
       header: renderSortHeader('position', 'Pos'),
       numeric: true,
-      headerClassName: '!pl-2.5 !pr-1.5',
+      headerClassName: '!pl-2 !pr-1 !py-1',
       cellClassName: '!pl-2.5 !pr-1.5',
       ariaSort: sortKey === 'position' ? (sortAsc ? 'ascending' : 'descending') : 'none',
-      render: (row) => (
-        <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-          {row.position}
-        </span>
-      ),
+      render: (row) => {
+        const zoneBadge = getZoneBadge(row.zone);
+        return (
+          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-700 dark:text-slate-300">
+            <span>{row.position}</span>
+            {zoneBadge && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex items-center justify-center px-1 py-0.5 rounded-md text-xs font-mono font-semibold leading-none whitespace-nowrap ${zoneBadge.className}`}
+                >
+                  {zoneBadge.code}
+                </span>
+                <span className="sr-only">{zoneBadge.label}</span>
+              </>
+            )}
+          </span>
+        );
+      },
     },
     {
       id: 'clubName',
       header: renderSortHeader('clubName', 'Club'),
-      headerClassName: '!px-2',
+      headerClassName: '!px-1.5 !py-1',
       ariaSort: sortKey === 'clubName' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       cellClassName: 'whitespace-nowrap !px-2',
       render: (row) => (
@@ -246,8 +293,13 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
           >
             {row.clubName}
           </span>
+          {row.isManagedClub && (
+            <span className="px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+              Your Club
+            </span>
+          )}
           {row.isNextOpponent && (
-            <span className="px-1.5 py-0.5 rounded-md text-xs font-medium bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+            <span className="px-1.5 py-0.5 rounded-md text-xs font-medium whitespace-nowrap bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
               Next Opponent
             </span>
           )}
@@ -258,7 +310,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'played',
       header: renderSortHeader('played', 'GP', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'played' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => row.played,
@@ -267,7 +319,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'won',
       header: renderSortHeader('won', 'W', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'won' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => formatNullableInt(row.won),
@@ -276,7 +328,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'drawn',
       header: renderSortHeader('drawn', 'D', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'drawn' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => formatNullableInt(row.drawn),
@@ -285,7 +337,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'lost',
       header: renderSortHeader('lost', 'L', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'lost' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => formatNullableInt(row.lost),
@@ -294,7 +346,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'goalsFor',
       header: renderSortHeader('goalsFor', 'GF', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'goalsFor' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => formatNullableInt(row.goalsFor),
@@ -303,7 +355,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'goalsAgainst',
       header: renderSortHeader('goalsAgainst', 'GA', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'goalsAgainst' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => formatNullableInt(row.goalsAgainst),
@@ -312,7 +364,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'goalDifference',
       header: renderSortHeader('goalDifference', 'GD', true),
       align: 'right',
-      headerClassName: compactNumCls,
+      headerClassName: compactNumHeaderCls,
       cellClassName: compactNumCls,
       ariaSort: sortKey === 'goalDifference' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => (
@@ -333,7 +385,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'points',
       header: renderSortHeader('points', 'Pts', true),
       align: 'right',
-      headerClassName: '!px-2',
+      headerClassName: '!px-1.5 !py-1',
       cellClassName: '!px-2',
       ariaSort: sortKey === 'points' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => (
@@ -344,8 +396,8 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       id: 'ppg',
       header: renderSortHeader('ppg', 'PPG', true),
       align: 'right',
-      headerClassName: '!px-1.5',
-      cellClassName: '!px-1.5',
+      headerClassName: compactNumHeaderCls,
+      cellClassName: compactNumCls,
       ariaSort: sortKey === 'ppg' ? (sortAsc ? 'ascending' : 'descending') : 'none',
       render: (row) => (row.played > 0 ? row.ppg.toFixed(2) : MISSING_VALUE),
     },
@@ -354,7 +406,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       header: 'Form',
       align: 'right',
       numeric: false,
-      headerClassName: '!pl-1.5 !pr-2.5',
+      headerClassName: '!pl-1.5 !pr-2.5 !py-1',
       cellClassName: 'whitespace-nowrap !pl-1.5 !pr-2.5',
       render: (row) =>
         row.form.length > 0 ? (
@@ -429,13 +481,23 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
               {promoPlaces > 0 && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex items-center justify-center px-1 py-0.5 rounded-md text-xs font-mono font-semibold leading-none whitespace-nowrap ${getZoneBadge('promotion')?.className ?? ''}`}
+                  >
+                    P
+                  </span>
                   <span>Promotion (1{promoPlaces > 1 ? `–${promoPlaces}` : ''})</span>
                 </span>
               )}
               {playoffPlaces > 0 && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="w-2 h-2 rounded-full bg-amber-500" />
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex items-center justify-center px-1 py-0.5 rounded-md text-xs font-mono font-semibold leading-none whitespace-nowrap ${getZoneBadge('playoff')?.className ?? ''}`}
+                  >
+                    PO
+                  </span>
                   <span>
                     Playoffs ({promoPlaces + 1}–{promoPlaces + playoffPlaces})
                   </span>
@@ -443,7 +505,12 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               )}
               {relegPlaces > 0 && (
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rose-500" />
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex items-center justify-center px-1 py-0.5 rounded-md text-xs font-mono font-semibold leading-none whitespace-nowrap ${getZoneBadge('relegation')?.className ?? ''}`}
+                  >
+                    R
+                  </span>
                   <span>
                     Relegation ({Math.max(1, normalizedStandings.totalTeams - relegPlaces + 1)}–
                     {normalizedStandings.totalTeams})
