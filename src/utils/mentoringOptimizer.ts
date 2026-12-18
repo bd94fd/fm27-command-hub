@@ -77,6 +77,7 @@ export interface MentoringGroupHealth {
   isUndersized: boolean;
   hasMentor: boolean;
   hasMentee: boolean;
+  hasDeterminationData: boolean;
   mentorWeightedDetermination: number | null;
   badInfluenceMembers: BadInfluenceMemberRisk[];
   determinationSlipRisks: DeterminationSlipRisk[];
@@ -96,11 +97,14 @@ export interface RecommendedMentoringGroup {
   rationale: string;
 }
 
+export type ExistingGroupAuditStatus =
+  'healthy' | 'bad_influence' | 'weak_mentor' | 'undersized' | 'det_slip_risk' | 'needs_mentee';
+
 export interface ExistingGroupAudit {
   groupNumber: number;
   label: string;
   members: string[];
-  status: 'healthy' | 'bad_influence' | 'weak_mentor';
+  status: ExistingGroupAuditStatus;
   note: string;
 }
 
@@ -344,6 +348,20 @@ export function evaluateGroupHealth(group: {
   const mentorWeightedDetermination =
     weightTotal > 0 ? Math.round((weightedDetSum / weightTotal) * 10) / 10 : null;
 
+  let hasMenteeDetermination = false;
+  for (const mentee of mentees) {
+    if (
+      typeof mentee.determination === 'number' &&
+      Number.isFinite(mentee.determination) &&
+      mentee.determination >= 1 &&
+      mentee.determination <= 20
+    ) {
+      hasMenteeDetermination = true;
+      break;
+    }
+  }
+  const hasDeterminationData = mentorWeightedDetermination !== null && hasMenteeDetermination;
+
   const determinationSlipRisks: DeterminationSlipRisk[] = [];
   if (mentorWeightedDetermination !== null) {
     for (const mentee of mentees) {
@@ -405,6 +423,7 @@ export function evaluateGroupHealth(group: {
     isUndersized,
     hasMentor,
     hasMentee,
+    hasDeterminationData,
     mentorWeightedDetermination,
     badInfluenceMembers,
     determinationSlipRisks,
@@ -412,6 +431,40 @@ export function evaluateGroupHealth(group: {
     isValid,
     warnings,
   };
+}
+
+/**
+ * Shared mentor eligibility check (strictly visible FM27 data).
+ * Excludes `tier === 'risk'` and neutral players from senior mentor roles.
+ */
+export function isEligibleMentor(
+  player: PlayerRecord,
+  assessment: PersonalityAssessment = scoreVisiblePersonality(
+    player.personality,
+    player.attributes.determination,
+  ),
+): boolean {
+  const isSeniorEnough =
+    player.age >= 24 || (player.age >= 22 && (player.attributes.leadership ?? 0) >= 13);
+  return isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid');
+}
+
+/**
+ * Shared mentee eligibility check (strictly visible FM27 data).
+ * Allows `tier === 'risk'` youngsters as mentees when age, headroom, and score
+ * criteria pass, while excluding players already eligible as senior mentors.
+ */
+export function isEligibleMentee(
+  player: PlayerRecord,
+  assessment: PersonalityAssessment = scoreVisiblePersonality(
+    player.personality,
+    player.attributes.determination,
+  ),
+): boolean {
+  if (isEligibleMentor(player, assessment)) return false;
+  const headroom = player.potential - player.ability;
+  const isYouthTarget = player.age <= 21 || (player.age <= 22 && headroom >= 0.5);
+  return isYouthTarget && assessment.score < 85;
 }
 
 export function toMemberSlot(p: PlayerRecord, role: 'mentor' | 'mentee'): MentoringMemberSlot {
@@ -749,46 +802,83 @@ export function buildMentoringOptimizationPlan(
       reason: assessment.reason,
     }));
 
-  // 2. Audit existing decoded FM27 mentoring groups
+  // 2. Audit existing decoded FM27 mentoring groups via shared evaluateGroupHealth
   const existingGroupAudits: ExistingGroupAudit[] = existingGroups.map((g) => {
-    const resolved = (g.members || [])
-      .map((m) => byNormName.get(normalizeName(m)))
-      .filter((p): p is PlayerRecord => Boolean(p));
+    const resolved: PlayerRecord[] = [];
+    const seenIds = new Set<string>();
+    for (const memberName of g.members || []) {
+      const player = byNormName.get(normalizeName(memberName));
+      if (!player || seenIds.has(player.id)) continue;
+      seenIds.add(player.id);
+      resolved.push(player);
+    }
 
-    const badSenior = resolved.find(
-      (p) =>
-        p.age >= 24 &&
-        scoreVisiblePersonality(p.personality, p.attributes.determination).tier === 'risk',
-    );
-    const hasStrongMentor = resolved.some(
-      (p) =>
-        p.age >= 23 &&
-        ['elite', 'solid'].includes(
-          scoreVisiblePersonality(p.personality, p.attributes.determination).tier,
-        ),
-    );
+    const auditMentors: MentoringMemberSlot[] = [];
+    const auditMentees: MentoringMemberSlot[] = [];
+    for (const p of resolved) {
+      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
+      if (isEligibleMentor(p, assessment)) {
+        auditMentors.push(toMemberSlot(p, 'mentor'));
+      } else if (isEligibleMentee(p, assessment)) {
+        auditMentees.push(toMemberSlot(p, 'mentee'));
+      } else if (p.age >= 24 && assessment.tier === 'risk') {
+        // Include bad-influence seniors so evaluateGroupHealth flags them without counting as mentors.
+        auditMentees.push(toMemberSlot(p, 'mentee'));
+      }
+    }
 
-    if (badSenior) {
+    const health = evaluateGroupHealth({ mentors: auditMentors, mentees: auditMentees });
+    const label = g.label || `Group ${g.groupNumber}`;
+
+    if (health.badInfluenceMembers.length > 0) {
+      const bad = health.badInfluenceMembers[0]!;
       return {
         groupNumber: g.groupNumber,
-        label: g.label || `Group ${g.groupNumber}`,
+        label,
         members: g.members,
         status: 'bad_influence',
-        note: `Remove ${badSenior.name} (${badSenior.personality || 'Low Det'}) — risk of passing weak habits onto younger group members.`,
+        note: `Remove ${bad.name} (${bad.personality || 'Low Det'}) — risk of passing weak habits onto younger group members.`,
       };
     }
-    if (!hasStrongMentor && resolved.length > 0) {
+    if (!health.hasMentor && resolved.length > 0) {
       return {
         groupNumber: g.groupNumber,
-        label: g.label || `Group ${g.groupNumber}`,
+        label,
         members: g.members,
         status: 'weak_mentor',
-        note: 'No Elite or Solid senior mentor (23+) detected — add a stronger role model so youngsters gain Determination and professionalism.',
+        note: health.warnings.join(' '),
+      };
+    }
+    if (health.isUndersized) {
+      return {
+        groupNumber: g.groupNumber,
+        label,
+        members: g.members,
+        status: 'undersized',
+        note: health.warnings.join(' '),
+      };
+    }
+    if (!health.hasMentee) {
+      return {
+        groupNumber: g.groupNumber,
+        label,
+        members: g.members,
+        status: 'needs_mentee',
+        note: health.warnings.join(' '),
+      };
+    }
+    if (health.determinationSlipRisks.length > 0) {
+      return {
+        groupNumber: g.groupNumber,
+        label,
+        members: g.members,
+        status: 'det_slip_risk',
+        note: health.warnings.join(' '),
       };
     }
     return {
       groupNumber: g.groupNumber,
-      label: g.label || `Group ${g.groupNumber}`,
+      label,
       members: g.members,
       status: 'healthy',
       note: 'Already set up cleanly with positive senior influence.',
@@ -797,11 +887,7 @@ export function buildMentoringOptimizationPlan(
 
   // 3. Deterministic, bounded local-search solver for exact 3-player slip-safe trios (uncapped)
   const mentorCandidates = firstTeam
-    .filter((p) => {
-      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
-      const isSeniorEnough = p.age >= 24 || (p.age >= 22 && (p.attributes.leadership ?? 0) >= 13);
-      return isSeniorEnough && (assessment.tier === 'elite' || assessment.tier === 'solid');
-    })
+    .filter((p) => isEligibleMentor(p))
     .sort((a, b) => {
       const sa = scoreVisiblePersonality(a.personality, a.attributes.determination).score;
       const sb = scoreVisiblePersonality(b.personality, b.attributes.determination).score;
@@ -815,13 +901,7 @@ export function buildMentoringOptimizationPlan(
 
   const mentorIdSet = new Set(mentorCandidates.map((m) => m.id));
   const menteeCandidates = firstTeam
-    .filter((p) => {
-      if (mentorIdSet.has(p.id)) return false;
-      const assessment = scoreVisiblePersonality(p.personality, p.attributes.determination);
-      const headroom = p.potential - p.ability;
-      const isYouthTarget = p.age <= 21 || (p.age <= 22 && headroom >= 0.5);
-      return isYouthTarget && assessment.score < 85;
-    })
+    .filter((p) => !mentorIdSet.has(p.id) && isEligibleMentee(p))
     .sort((a, b) => {
       const headroomDiff = b.potential - b.ability - (a.potential - a.ability);
       if (headroomDiff !== 0) return headroomDiff;
@@ -1338,8 +1418,10 @@ export function formatMentoringPlanChecklist(
       for (const warning of health.warnings) {
         lines.push(`  Warning: ${warning}`);
       }
-    } else {
+    } else if (health.hasDeterminationData) {
       lines.push('  Health: Clean (No Det slip risk)');
+    } else {
+      lines.push('  Health: Valid (Determination data unavailable)');
     }
   });
 

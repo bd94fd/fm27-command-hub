@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import {
+  act,
   createComponentTestHarness,
   fireEvent,
   render,
@@ -14,7 +15,14 @@ import {
 } from '../test/domTestHarness';
 import type { PlayerRecord } from '../types/fm27';
 import { buildProgressionSnapshot, computeProgressionDiff } from '../utils/progressionDiff';
+import {
+  __resetFeedbackBusForTests,
+  subscribeFeedback,
+  type FeedbackMessage,
+} from '../utils/feedbackBus';
 import { normalizeMentoringClubKey, readClubMentoringPlan } from '../services/mentoringPlan';
+import { WorkspaceSessionProvider } from '../context/WorkspaceSessionContext';
+import { createMemoryStorage, type StorageLike } from '../utils/browserStorage';
 import { MentoringOptimizerCard } from './MentoringOptimizerCard';
 import { SquadProgressionView } from './squad/SquadProgressionView';
 
@@ -75,9 +83,11 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
   beforeEach(() => {
     harness = createComponentTestHarness();
     window.localStorage.clear();
+    __resetFeedbackBusForTests();
   });
 
   afterEach(() => {
+    __resetFeedbackBusForTests();
     harness.cleanup();
   });
 
@@ -215,9 +225,10 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     }) as HTMLInputElement[];
     assert.equal(reloadedCheckboxes[0]!.checked, true);
 
-    // Reset to auto clears saved plan
+    // Reset to auto clears saved plan after inline confirmation
     fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
     fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm reset/i }));
     assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
 
     // Strict zero raw CA/PA check
@@ -660,8 +671,9 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
     assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
 
-    // Reset to auto restores auto recommendations
+    // Reset to auto restores auto recommendations after inline confirmation
     fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirm reset/i }));
     assert.equal(screen.getAllByRole('button', { name: /Delete group/i }).length, 2);
   });
 
@@ -801,17 +813,18 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
     assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
 
-    // Exit edit mode with unsaved changes still pending -> toggling still does NOT persist
+    // Clicking Done editing with unsaved changes opens the Save/Discard exit guard
     fireEvent.click(screen.getByRole('button', { name: /Done editing/i }));
-    assert.ok(screen.getByRole('button', { name: /Save my plan/i }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Applied in FM27/i }));
+    assert.ok(screen.getByRole('button', { name: /Save & exit/i }));
+    assert.ok(screen.getByRole('button', { name: /Discard changes/i }));
     assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
 
-    // Reset to auto clears unsaved changes; now read-mode toggle persists immediately
-    fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+    // Discarding exits edit mode and clears unsaved state; now read-mode toggle persists immediately
+    fireEvent.click(screen.getByRole('button', { name: /Discard changes/i }));
     const checkboxInRead = screen.getByRole('checkbox', {
       name: /Applied in FM27/i,
     }) as HTMLInputElement;
+    assert.equal(checkboxInRead.checked, false);
     fireEvent.click(checkboxInRead);
     assert.equal(checkboxInRead.checked, true);
 
@@ -897,5 +910,374 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     firstRender.unmount();
     render(<MentoringOptimizerCard players={smallSquad} clubName="Small Squad FC" />);
     assert.match(document.body.textContent || '', /Custom Group 1/);
+  });
+
+  test('R502: deleting a group emits feedback.undo and restores the group at its original index', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 701,
+        name: 'Senior Alpha',
+        position: 'MC',
+        age: 30,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 17,
+          leadership: 16,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'm-2',
+        uid: 702,
+        name: 'Senior Beta',
+        position: 'DC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 703,
+        name: 'Kid Alpha 1',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 704,
+        name: 'Kid Alpha 2',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 12,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-3',
+        uid: 705,
+        name: 'Kid Beta 1',
+        position: 'DC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-4',
+        uid: 706,
+        name: 'Kid Beta 2',
+        position: 'DC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+    ];
+
+    const messages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => messages.push(msg));
+    try {
+      render(<MentoringOptimizerCard players={squad} clubName="Undo Delete FC" />);
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+
+      const firstLabelBefore = (screen.getByLabelText('Group 1 name') as HTMLInputElement).value;
+      const deleteButtons = screen.getAllByRole('button', { name: /Delete group/i });
+      assert.equal(deleteButtons.length, 2);
+
+      fireEvent.click(deleteButtons[0]!);
+      assert.equal(screen.getAllByRole('button', { name: /Delete group/i }).length, 1);
+      assert.ok(screen.getByText(/Unsaved changes/i));
+
+      const undoMsg = messages.find((m) => m.action?.label === 'Undo');
+      assert.ok(undoMsg?.action, 'Expected feedback.undo toast after deleting group');
+      act(() => {
+        undoMsg.action!.run();
+      });
+
+      assert.equal(screen.getAllByRole('button', { name: /Delete group/i }).length, 2);
+      assert.equal(
+        (screen.getByLabelText('Group 1 name') as HTMLInputElement).value,
+        firstLabelBefore,
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R502: Reset to auto uses inline confirm (Cancel, Escape, club disarm) and undo restores state and storage with quota fallback', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-1',
+        uid: 711,
+        name: 'Veteran Guard',
+        position: 'MC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 16,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-1',
+        uid: 712,
+        name: 'Youth One',
+        position: 'MC',
+        age: 19,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 11,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-2',
+        uid: 713,
+        name: 'Youth Two',
+        position: 'MC',
+        age: 18,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 10,
+        },
+      }),
+    ];
+
+    const messages: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => messages.push(msg));
+    const clubKey = normalizeMentoringClubKey('Confirm FC');
+
+    try {
+      const view = render(
+        <MentoringOptimizerCard players={squad} clubName="Confirm FC" snapshotResetNonce={0} />,
+      );
+      assert.match(document.body.textContent || '', /Recommended First-Team Groups \(1\)/);
+
+      // Edit, rename, and save custom plan
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+      fireEvent.change(screen.getByLabelText('Group 1 name'), {
+        target: { value: 'My Custom Core' },
+      });
+      assert.ok(screen.getByText(/Unsaved changes/i));
+      assert.match(document.body.textContent || '', /Custom First-Team Groups \(1\)/);
+
+      // Done editing with unsaved changes -> Save & exit persists and allows Applied in FM27 persistence
+      fireEvent.click(screen.getByRole('button', { name: /Done editing/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Save & exit/i }));
+      assert.equal(screen.queryByText(/Unsaved changes/i) === null, true);
+      assert.match(document.body.textContent || '', /Custom First-Team Groups \(1\)/);
+
+      // Applied in FM27 persists immediately after Save & exit
+      const appliedCheckbox = screen.getByRole('checkbox', {
+        name: /Applied in FM27/i,
+      }) as HTMLInputElement;
+      fireEvent.click(appliedCheckbox);
+      assert.equal(readClubMentoringPlan(window.localStorage, clubKey)?.groups[0]?.applied, true);
+
+      // Arm Reset to auto, then Cancel -> plan stays intact
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      assert.ok(screen.getByRole('button', { name: /Confirm reset/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+      assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
+      assert.ok(readClubMentoringPlan(window.localStorage, clubKey));
+
+      // Arm Reset to auto, then press Escape -> disarms without resetting
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      assert.ok(screen.getByRole('button', { name: /Confirm reset/i }));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
+
+      // Arm Reset to auto, then increment snapshotResetNonce -> disarms silently
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      assert.ok(screen.getByRole('button', { name: /Confirm reset/i }));
+      view.rerender(
+        <MentoringOptimizerCard players={squad} clubName="Confirm FC" snapshotResetNonce={1} />,
+      );
+      assert.ok(screen.getByRole('button', { name: /Reset to auto/i }));
+
+      // Confirm Reset to auto -> clears storage and emits feedback.undo
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirm reset/i }));
+      assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
+      assert.match(document.body.textContent || '', /Recommended First-Team Groups \(1\)/);
+
+      const undoMsg = [...messages].reverse().find((m) => m.action?.label === 'Undo');
+      assert.ok(undoMsg?.action, 'Expected feedback.undo toast after Reset to auto');
+      act(() => {
+        undoMsg.action!.run();
+      });
+
+      const restored = readClubMentoringPlan(window.localStorage, clubKey);
+      assert.ok(restored, 'Expected Undo to restore custom plan in storage');
+      assert.equal(restored.groups[0]?.label, 'My Custom Core');
+      assert.match(document.body.textContent || '', /Custom First-Team Groups \(1\)/);
+
+      // Verify Undo handles storage quota failure gracefully
+      let failWrites = false;
+      const backing = createMemoryStorage();
+      const flakyStorage: StorageLike = {
+        getItem: (key) => backing.getItem(key),
+        setItem: (key, value) => {
+          if (failWrites) {
+            const err = new Error('QuotaExceededError');
+            err.name = 'QuotaExceededError';
+            throw err;
+          }
+          backing.setItem(key, value);
+        },
+        removeItem: (key) => backing.removeItem(key),
+      };
+      view.unmount();
+      render(
+        <WorkspaceSessionProvider
+          isDemoMode={false}
+          clubKey="Quota FC"
+          sessionResetNonce={0}
+          storage={flakyStorage}
+        >
+          <MentoringOptimizerCard players={squad} clubName="Quota FC" />
+        </WorkspaceSessionProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+      fireEvent.change(screen.getByLabelText('Group 1 name'), {
+        target: { value: 'Quota Custom Core' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Reset to auto/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Confirm reset/i }));
+      const undoQuotaMsg = [...messages].reverse().find((m) => m.action?.label === 'Undo');
+      assert.ok(undoQuotaMsg?.action);
+
+      failWrites = true;
+      act(() => {
+        undoQuotaMsg.action!.run();
+      });
+
+      const quotaWarning = messages.find(
+        (m) => m.tone === 'error' && /browser storage is full/i.test(m.text),
+      );
+      assert.ok(quotaWarning, 'Expected storage quota warning when undo write fails');
+      assert.ok(screen.getByText(/Unsaved changes/i));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  test('R502: renders all invalid warnings, neutral Determination unavailable banner, audit statuses, and keeps risk-tier youngsters in Unassigned Pool', () => {
+    const squad: PlayerRecord[] = [
+      makeSquadPlayer({
+        id: 'm-bad',
+        uid: 801,
+        name: 'Slack Senior',
+        position: 'MC',
+        age: 30,
+        personality: 'Slack',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 6,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'm-nodet',
+        uid: 802,
+        name: 'Unknown Det Mentor',
+        position: 'DC',
+        age: 29,
+        personality: 'Model Professional',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 0,
+          leadership: 15,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-risk',
+        uid: 803,
+        name: 'Casual Prospect',
+        position: 'DC',
+        age: 18,
+        ability: 2.0,
+        potential: 4.5,
+        personality: 'Casual',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 0,
+          leadership: 7,
+        },
+      }),
+      makeSquadPlayer({
+        id: 'y-nodet',
+        uid: 804,
+        name: 'Quiet Prospect',
+        position: 'DC',
+        age: 19,
+        ability: 2.0,
+        potential: 4.0,
+        personality: 'Balanced',
+        attributes: {
+          ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+          determination: 0,
+          leadership: 7,
+        },
+      }),
+    ];
+
+    render(
+      <MentoringOptimizerCard
+        players={squad}
+        clubName="Rules FC"
+        existingGroups={[
+          {
+            groupNumber: 1,
+            label: 'Short Group',
+            members: ['Unknown Det Mentor', 'Quiet Prospect'],
+          },
+        ]}
+      />,
+    );
+
+    // Existing 2-player group audit shows Undersized (<3), never Already Set Up
+    const initialText = document.body.textContent || '';
+    assert.match(initialText, /Undersized \(<3\)/);
+    assert.doesNotMatch(initialText, /Already Set Up/);
+
+    // Healthy trio with missing Determination shows neutral Determination data unavailable banner
+    assert.match(initialText, /Determination data unavailable/);
+    assert.doesNotMatch(initialText, /No Det slip risk/);
+
+    // Enter edit mode and unassign risk-tier youngster -> stays visible in Unassigned Pool as mentee
+    fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+    const reassignRisk = screen.getByLabelText(/Reassign Casual Prospect/i) as HTMLSelectElement;
+    fireEvent.change(reassignRisk, { target: { value: 'unassigned' } });
+    assert.ok(
+      screen.getByLabelText(/Assign Casual Prospect/i),
+      'Expected risk-tier youngster to remain visible in Unassigned Pool',
+    );
+
+    // Create a group with multiple defects (undersized + no mentor + no mentee) and confirm all warnings render
+    fireEvent.click(screen.getByRole('button', { name: /Add group/i }));
+    const multiWarningText = document.body.textContent || '';
+    assert.match(multiWarningText, /Undersized group \(0\/3 players\)/);
+    assert.match(multiWarningText, /No senior mentor assigned/);
+    assert.match(multiWarningText, /No youngster assigned/);
   });
 });
