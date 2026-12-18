@@ -21,6 +21,7 @@ import {
 import {
   MAX_FMF_ARCHIVE_BYTES,
   auditImportedFmfRoutine,
+  formatFmfImportError,
   parseFmfV8Archive,
   serializeSetPiecePackFmf,
   serializeSetPieceRoutineFmf,
@@ -333,7 +334,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       setImportedAudit(null);
       setImportError({
         filename: file.name,
-        message: `File exceeds the ${Math.round(MAX_FMF_ARCHIVE_BYTES / (1024 * 1024))} MiB FMF routine archive safety limit.`,
+        message: `This file is larger than the ${Math.round(MAX_FMF_ARCHIVE_BYTES / (1024 * 1024))} MB set-piece import limit. Choose a standard FM27 routine or pack file.`,
       });
       setAuditDrawerOpen(true);
       return;
@@ -346,11 +347,24 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
       setImportError(null);
       setImportedAudit(auditResult);
       setAuditDrawerOpen(true);
-      feedback.success(
-        `Audited ${file.name} (${auditResult.matchedCount}/${auditResult.totalSlots} slots matched)`,
-      );
+      const isPackImport = auditResult.archive.isPack || auditResult.routines.length > 1;
+      if (isPackImport) {
+        const routineCount = auditResult.routines.length;
+        const routineWord = routineCount === 1 ? 'routine' : 'routines';
+        const errorSuffix =
+          auditResult.entryErrors.length > 0
+            ? `; ${auditResult.entryErrors.length} could not be read`
+            : '';
+        feedback.success(
+          `Audited ${routineCount} ${routineWord} from ${file.name} (${auditResult.totalMatchedCount}/${auditResult.totalPackSlots} slots matched${errorSuffix})`,
+        );
+      } else {
+        feedback.success(
+          `Audited ${file.name} (${auditResult.matchedCount}/${auditResult.totalSlots} slots matched)`,
+        );
+      }
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to parse FMF v8 archive.';
+      const message = formatFmfImportError(error);
       setImportedAudit(null);
       setImportError({
         filename: file.name,

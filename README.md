@@ -31,12 +31,12 @@ A production-ready Football Manager 27 web application unifying:
 | `FMSAVE_PYTHON` | No | Optional path to Python binary with `fmsave` installed (auto-detects `/opt/fmsave-venv/bin/python3` or `python3`). |
 | `TRUST_PROXY` | No | Optional Express `trust proxy` setting (defaults to `false`). Set to `1` behind a single reverse proxy (Render, Cloud Run), or pass a non-negative hop count / subnet value. |
 | `PORT` | No | HTTP server port (default `3000`; `8080` in Render/Docker). |
-| `VITE_SENTRY_DSN` | No | Optional public Sentry DSN for client-side error tracking (`@sentry/react` is dynamically imported only when set). |
-| `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for usage analytics, session replay, and autocapture/heatmaps (`posthog-js` is dynamically imported only when set). |
-| `VITE_POSTHOG_HOST` | No | Optional PostHog ingestion host (defaults to `https://us.i.posthog.com` when `VITE_POSTHOG_KEY` is set). |
+| `VITE_SENTRY_DSN` | No | Optional public Sentry DSN for client-side error tracking (`@sentry/react` is dynamically imported only when set and Usage signals are enabled; `sendDefaultPii: false`, scrubbed before send). |
+| `VITE_POSTHOG_KEY` | No | Optional public PostHog project API key for cookieless, memory-only usage analytics (`persistence: 'memory'`, `person_profiles: 'never'`; session replay, heatmaps, and autocapture disabled; `posthog-js` is dynamically imported only when set and Usage signals are enabled). |
+| `VITE_POSTHOG_HOST` | No | Optional PostHog ingestion host (defaults to `https://eu.i.posthog.com` when `VITE_POSTHOG_KEY` is set). |
 | `POSTHOG_API_KEY` | No | Optional PostHog project API key for server-side LLM Analytics / AI Observability (`@posthog/ai` + `posthog-node` wrapping Gemini calls; automatically falls back to `VITE_POSTHOG_KEY` if set, no-op when unset). |
-| `POSTHOG_HOST` | No | Optional PostHog ingestion host for server-side AI Observability (falls back to `VITE_POSTHOG_HOST`, defaults to `https://us.i.posthog.com`). |
-| `POSTHOG_AI_PRIVACY_MODE` | No | Set to `true` to redact prompt/completion text from PostHog `$ai_generation` events while still tracking model, latency, tokens, and cost (defaults to `false`). |
+| `POSTHOG_HOST` | No | Optional PostHog ingestion host for server-side AI Observability (falls back to `VITE_POSTHOG_HOST`, defaults to `https://eu.i.posthog.com`). |
+| `POSTHOG_AI_PRIVACY_MODE` | No | Always enabled (`true`) in runtime code so prompt/completion text and save context are always redacted from PostHog `$ai_generation` events while still tracking model, latency, tokens, and cost. |
 | `SENTRY_DSN` | No | Optional server-side Sentry DSN for Express & Node.js error and trace monitoring (`@sentry/node` is a no-op when unset). |
 | `SENTRY_ENVIRONMENT` | No | Optional Sentry environment name for the server (defaults to `NODE_ENV`). |
 | `SENTRY_RELEASE` | No | Optional Sentry release identifier for linking server errors to deployments. |

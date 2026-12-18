@@ -453,4 +453,116 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.equal(isMatchPrepQuery('Who should we sign on a free transfer?'), false);
     assert.equal(isMatchPrepQuery(''), false);
   });
+
+  test('R501: classifies unranked league fixtures as Unranked without inflating cupOrNonLeagueCount while preserving true cup ties', () => {
+    const earlySeasonFixtures: UpcomingFixtureRecord[] = [
+      {
+        dateIso: '2026-08-15',
+        dateDmy: '15/08/2026',
+        competitionId: 11,
+        competition: 'Premier League',
+        opponent: 'Newly Promoted FC',
+        opponentClubUid: 501,
+        venue: 'H',
+      },
+      {
+        dateIso: '2026-08-22',
+        dateDmy: '22/08/2026',
+        competitionId: 11,
+        competition: 'Premier League',
+        opponent: 'Unmatched Name Utd',
+        opponentClubUid: 502,
+        venue: 'A',
+      },
+      {
+        dateIso: '2026-08-26',
+        dateDmy: '26/08/2026',
+        competitionId: 99,
+        competition: 'FA Cup',
+        opponent: 'Non-League Town',
+        opponentClubUid: 999,
+        venue: 'H',
+      },
+    ];
+
+    const earlySummary = buildFixtureRunInSummary(earlySeasonFixtures, {
+      competitionId: 11,
+      competitionName: 'Premier League',
+      totalTeams: 20,
+      rows: [],
+    });
+
+    assert.equal(earlySummary.items[0].opponentRank, null);
+    assert.equal(earlySummary.items[0].difficultyTier, 'Unranked');
+    assert.equal(earlySummary.items[1].opponentRank, null);
+    assert.equal(earlySummary.items[1].difficultyTier, 'Unranked');
+    assert.equal(earlySummary.items[2].opponentRank, null);
+    assert.equal(earlySummary.items[2].difficultyTier, 'Cup/Non-League');
+    assert.equal(earlySummary.cupOrNonLeagueCount, 1);
+
+    // When leagueStanding is completely null, non-cup fixtures resolve to Unranked (not Cup/Non-League)
+    const noStandingSummary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: '2026-08-15',
+          dateDmy: '15/08/2026',
+          competition: 'Premier League',
+          opponent: 'Arsenal',
+          venue: 'H',
+        },
+        {
+          dateIso: '2026-08-22',
+          dateDmy: '22/08/2026',
+          competition: 'Champions League',
+          opponent: 'Real Madrid',
+          venue: 'A',
+        },
+      ],
+      null,
+    );
+    assert.equal(noStandingSummary.items[0].difficultyTier, 'Unranked');
+    assert.equal(noStandingSummary.items[1].difficultyTier, 'Cup/Non-League');
+    assert.equal(noStandingSummary.cupOrNonLeagueCount, 1);
+  });
+
+  test('R501: formatMatchPrepContextForAnalyst handles null and legacy 0.0 opponent outfield attributes cleanly', () => {
+    const hydrated = makeComponentHydratedSave();
+    const res = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          opponent: 'Liverpool',
+          competition: 'Premier League',
+          venue: 'A',
+        },
+      ],
+      leagueStanding: null,
+      nextOpponentScout: {
+        clubUid: 101,
+        clubName: 'Liverpool',
+        last5Results: [],
+        absences: [],
+        outfieldAttributes: {
+          pace: 15.2,
+          passing: null,
+          defending: 0,
+          aerial: null,
+          physical: 14.4,
+          mental: null,
+          sampleSize: 8,
+        },
+        source: 'full_sync',
+      },
+      managedXiPlayers: hydrated.updatedSquad.slice(0, 11),
+      isFastSync: false,
+    });
+
+    assert.ok(res);
+    assert.match(res.fullText, /Pace .* vs 15\.2/);
+    assert.match(res.fullText, /Passing .* vs --/);
+    assert.match(res.fullText, /Defending .* vs --/);
+    assert.doesNotMatch(res.fullText, /vs 0\.0/);
+    assert.doesNotMatch(res.compactText, /\/0\.0\b/);
+  });
 });

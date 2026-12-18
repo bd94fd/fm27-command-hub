@@ -1,11 +1,14 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  RETURN_SIGNAL_STORAGE_KEY,
   USAGE_PREFERENCE_STORAGE_KEY,
   USAGE_QUEUE_LIMIT,
   buildUsageSignal,
+  clearReturnSignals,
   flushUsageSignals,
   hasPrivacyOptOutSignal,
+  installUsageSignalLifecycle,
   isUsageEndpointUnavailable,
   isUsageSignalsEnabled,
   registerUsageSignalTelemetrySink,
@@ -394,5 +397,117 @@ describe('usage signals', () => {
     trackFeatureOpen('share_open');
     assert.deepEqual(forwarded, ['section_viewed', 'feature_opened']);
     unregister();
+  });
+
+  it('R504: deletes fm27_return_signals_v1 immediately on opt-out and DNT/GPC without touching save or plan keys', () => {
+    const saveKey = 'fm27_command_hub_state_v1';
+    const transferPlanKey = 'fm27_command_hub_transfer_plan_v1';
+    const contractPlanKey = 'fm27_contract_plan_v1';
+    storage.setItem(saveKey, '{"club":"Arsenal"}');
+    storage.setItem(transferPlanKey, '{"targets":[]}');
+    storage.setItem(contractPlanKey, '{"decisions":[]}');
+    storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-18|4');
+    trackFeatureOpen('share_open');
+
+    // Manual opt-out clears both queue and fm27_return_signals_v1 while preserving user data
+    setUsageSignalsEnabled(false, storage);
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.equal(storage.getItem(USAGE_PREFERENCE_STORAGE_KEY), 'off');
+    assert.equal(storage.getItem(saveKey), '{"club":"Arsenal"}');
+    assert.equal(storage.getItem(transferPlanKey), '{"targets":[]}');
+    assert.equal(storage.getItem(contractPlanKey), '{"decisions":[]}');
+    assert.equal(takeQueuedUsageSignals().length, 0);
+
+    // Re-enabling then encountering browser DNT immediately clears stored return signals
+    setUsageSignalsEnabled(true, storage);
+    storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-05|2026-12-18|2');
+    withNavigator({ doNotTrack: '1' }, () => {
+      assert.equal(isUsageSignalsEnabled(storage), false);
+    });
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.equal(storage.getItem(saveKey), '{"club":"Arsenal"}');
+
+    // Browser GPC also clears stored return signals immediately
+    storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-06|2026-12-18|3');
+    withNavigator({ globalPrivacyControl: true }, () => {
+      assert.equal(isUsageSignalsEnabled(storage), false);
+    });
+    assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+    assert.equal(storage.getItem(transferPlanKey), '{"targets":[]}');
+
+    // clearReturnSignals handles null or throwing storage gracefully
+    assert.equal(clearReturnSignals(null), false);
+    const throwingStorage: UsageStorage = {
+      getItem: () => null,
+      setItem: () => {},
+      removeItem: () => {
+        throw new Error('blocked');
+      },
+    };
+    assert.equal(clearReturnSignals(throwingStorage), false);
+  });
+
+  it('R504: installUsageSignalLifecycle clears fm27_return_signals_v1 when opted out on mount or via cross-tab storage event', () => {
+    const windowListeners = new Map<string, Set<(event: unknown) => void>>();
+    const docListeners = new Map<string, Set<(event: unknown) => void>>();
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+
+    try {
+      Object.defineProperty(globalThis, 'window', {
+        value: {
+          localStorage: storage,
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = windowListeners.get(type) ?? new Set();
+            set.add(fn);
+            windowListeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            windowListeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(globalThis, 'document', {
+        value: {
+          visibilityState: 'visible',
+          addEventListener: (type: string, fn: (event: unknown) => void) => {
+            const set = docListeners.get(type) ?? new Set();
+            set.add(fn);
+            docListeners.set(type, set);
+          },
+          removeEventListener: (type: string, fn: (event: unknown) => void) => {
+            docListeners.get(type)?.delete(fn);
+          },
+        },
+        configurable: true,
+        writable: true,
+      });
+
+      // Cross-tab storage opt-out clears fm27_return_signals_v1
+      storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'on');
+      storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-18|5');
+      const uninstall = installUsageSignalLifecycle();
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), '2026-12-01|2026-12-18|5');
+
+      storage.setItem(USAGE_PREFERENCE_STORAGE_KEY, 'off');
+      for (const fn of windowListeners.get('storage') ?? []) {
+        fn({ key: USAGE_PREFERENCE_STORAGE_KEY });
+      }
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      uninstall();
+
+      // Opted-out on lifecycle mount clears stale fm27_return_signals_v1 immediately
+      storage.setItem(RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-18|6');
+      const uninstall2 = installUsageSignalLifecycle();
+      assert.equal(storage.getItem(RETURN_SIGNAL_STORAGE_KEY), null);
+      uninstall2();
+    } finally {
+      if (originalDocument) {
+        Object.defineProperty(globalThis, 'document', originalDocument);
+      } else {
+        Reflect.deleteProperty(globalThis, 'document');
+      }
+    }
   });
 });

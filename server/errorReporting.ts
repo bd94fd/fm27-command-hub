@@ -46,7 +46,6 @@ export interface ServerErrorEvent {
   durationMs?: number;
   scope?: string;
   route?: string;
-  userAgent?: string;
   error: ErrorDetails;
   context?: Record<string, unknown>;
 }
@@ -104,7 +103,6 @@ export function buildClientErrorEvent(
     path: sanitizeErrorPath(meta.path || '/api/fm27/client-error', 240, '/'),
     scope: sanitizeErrorText(record.scope, 80) || 'unknown',
     route: sanitizeErrorPath(record.route, 240, '/'),
-    userAgent: sanitizeErrorText(record.userAgent, 300),
     error: normalizeErrorDetails(record.error),
     ...(context ? { context } : {}),
   };

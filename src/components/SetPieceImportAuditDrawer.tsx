@@ -5,11 +5,14 @@
  * Read-only slide-over Squad Audit drawer for imported FM27 FMF v8 set-piece routines (R447).
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileWarning, Shield, Upload, X } from 'lucide-react';
 import { SectionHeading } from './ui/SectionHeading';
 import { StatusBadge } from './ui/StatusBadge';
-import type { ImportedRoutineAuditResult } from '../utils/fmfSetPieceExporter';
+import type {
+  ImportedRoutineAuditResult,
+  ImportedRoutineEntryAudit,
+} from '../utils/fmfSetPieceExporter';
 
 export interface ImportedRoutineErrorState {
   filename: string;
@@ -33,6 +36,12 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   onClose,
   onImportAnother,
 }) => {
+  const [selectedRoutineIndex, setSelectedRoutineIndex] = useState(0);
+
+  useEffect(() => {
+    setSelectedRoutineIndex(0);
+  }, [audit]);
+
   useEffect(() => {
     if (!open) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -47,6 +56,40 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
   if (!open) return null;
 
   const displayFilename = audit?.filename ?? error?.filename ?? 'routine.fmf';
+  const routines: ImportedRoutineEntryAudit[] = audit
+    ? audit.routines && audit.routines.length > 0
+      ? audit.routines
+      : [
+          {
+            entryName: audit.archive.title || audit.archive.categoryLabel,
+            category: audit.archive.category,
+            categoryLabel: audit.archive.categoryLabel,
+            extension: audit.archive.extension,
+            title: audit.archive.title,
+            deliveryLabel: audit.archive.deliveryLabel,
+            takerFootLabel: audit.archive.takerFootLabel,
+            frequency: audit.archive.frequency,
+            frequencyLabel: audit.archive.frequencyLabel,
+            matchedCount: audit.matchedCount,
+            gapCount: audit.gapCount,
+            totalSlots: audit.totalSlots,
+            rows: audit.rows,
+          },
+        ]
+    : [];
+  const safeRoutineIndex =
+    selectedRoutineIndex >= 0 && selectedRoutineIndex < routines.length ? selectedRoutineIndex : 0;
+  const activeRoutine = routines[safeRoutineIndex] ?? null;
+  const isPackOrMulti = Boolean(
+    audit && (audit.archive.isPack || audit.archive.entryCount > 1 || routines.length > 1),
+  );
+  const entryErrors = audit?.entryErrors ?? [];
+  const totalPackEntries = audit ? Math.max(audit.archive.entryCount, routines.length) : 0;
+  const displayRoutineTitle = activeRoutine
+    ? activeRoutine.title.trim() ||
+      (!audit?.archive.isPack ? (audit?.archive.title.trim() ?? '') : '') ||
+      activeRoutine.categoryLabel
+    : '';
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="presentation">
@@ -78,16 +121,23 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             <div className="font-mono text-xs text-slate-600 dark:text-slate-300 truncate">
               {displayFilename}
             </div>
-            {audit && (
+            {audit && activeRoutine && (
               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                 <StatusBadge tone="neutral" size="xs">
-                  FMF v{audit.archive.version} · Rev {audit.archive.revision}
+                  {audit.archive.isPack ? 'FM27 Routine Pack' : 'FM27 Routine'}
                 </StatusBadge>
+                {isPackOrMulti && (
+                  <StatusBadge tone="neutral" size="xs">
+                    {entryErrors.length > 0
+                      ? `${routines.length} of ${totalPackEntries} Routines`
+                      : `${routines.length} ${routines.length === 1 ? 'Routine' : 'Routines'}`}
+                  </StatusBadge>
+                )}
                 <StatusBadge tone="info" size="xs">
-                  {audit.archive.categoryLabel}
+                  {activeRoutine.categoryLabel}
                 </StatusBadge>
                 <StatusBadge tone="neutral" size="xs">
-                  Freq: {audit.archive.frequencyLabel}
+                  Freq: {activeRoutine.frequencyLabel}
                 </StatusBadge>
               </div>
             )}
@@ -116,7 +166,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                 />
                 <div className="space-y-1 min-w-0">
                   <div className="text-sm font-semibold text-rose-800 dark:text-rose-300">
-                    Unable to decode FMF v8 routine
+                    Could not import set-piece file
                   </div>
                   <p className="text-xs text-slate-700 dark:text-slate-300 break-words leading-relaxed">
                     {error.message}
@@ -136,17 +186,95 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                 <span>Choose Another File</span>
               </button>
             </div>
-          ) : audit ? (
+          ) : audit && activeRoutine ? (
             <>
-              {/* Decoded Handler & Read-Only Banner */}
+              {/* Partial Pack Decode Warning */}
+              {entryErrors.length > 0 && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-slate-900/70 p-3 space-y-2"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-xs font-semibold text-amber-900 dark:text-amber-300">
+                        {entryErrors.length === 1
+                          ? '1 routine in this pack could not be read'
+                          : `${entryErrors.length} routines in this pack could not be read`}
+                      </div>
+                      <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                        {entryErrors.map((entryError, idx) => (
+                          <li key={`${entryError.entryName}-${idx}`} className="break-words">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {entryError.entryName}
+                              {entryError.extension}
+                            </span>
+                            : {entryError.message}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Pack Summary & Routine Switcher */}
+              {isPackOrMulti && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      Pack Routines ({routines.length} of {totalPackEntries})
+                    </span>
+                    <span className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                      {audit.totalMatchedCount} of {audit.totalPackSlots} total slots matched
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Imported pack routines"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {routines.map((entry, idx) => {
+                      const isSelected = idx === safeRoutineIndex;
+                      return (
+                        <button
+                          key={`${entry.entryName}-${idx}`}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => setSelectedRoutineIndex(idx)}
+                          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                            isSelected
+                              ? 'bg-emerald-700 border-emerald-700 text-white'
+                              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="truncate max-w-[180px]">{entry.categoryLabel}</span>
+                          <span
+                            className={`font-mono type-meta tabular-nums ${
+                              isSelected ? 'text-emerald-100' : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {entry.matchedCount}/{entry.totalSlots}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Routine Name & Read-Only Banner */}
               <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Shield
                     className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0"
                     aria-hidden="true"
                   />
-                  <span className="font-mono text-slate-700 dark:text-slate-200 truncate">
-                    {audit.archive.handler}
+                  <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    {displayRoutineTitle}
                   </span>
                 </div>
                 <span className="type-meta text-slate-600 dark:text-slate-400 shrink-0">
@@ -159,19 +287,19 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                 <div className="space-y-0.5 min-w-0">
                   <div className="type-meta text-slate-600 dark:text-slate-400">Delivery</div>
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
-                    {audit.archive.deliveryLabel}
+                    {activeRoutine.deliveryLabel}
                   </div>
                 </div>
                 <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-2.5">
                   <div className="type-meta text-slate-600 dark:text-slate-400">Taker Foot</div>
                   <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
-                    {audit.archive.takerFootLabel}
+                    {activeRoutine.takerFootLabel}
                   </div>
                 </div>
                 <div className="space-y-0.5 min-w-0 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-2.5">
                   <div className="type-meta text-slate-600 dark:text-slate-400">Fit Score</div>
                   <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    {audit.matchedCount} of {audit.totalSlots} Slots Matched
+                    {activeRoutine.matchedCount} of {activeRoutine.totalSlots} Slots Matched
                   </div>
                 </div>
               </div>
@@ -183,58 +311,63 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                     Imported Role Slots vs. Squad Specialists
                   </span>
                   <span className="font-mono type-meta text-slate-600 dark:text-slate-400 tabular-nums">
-                    {audit.matchedCount} Match · {audit.gapCount} Gap
+                    {activeRoutine.matchedCount} Match · {activeRoutine.gapCount} Gap
                   </span>
                 </div>
 
-                {audit.rows.length === 0 ? (
+                {activeRoutine.rows.length === 0 ? (
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 text-xs text-slate-600 dark:text-slate-400">
-                    No active role slots were encoded in this routine stream.
+                    No active role slots were found in this routine file.
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-900/70 overflow-hidden">
-                    {audit.rows.map((row) => (
+                    {activeRoutine.rows.map((row, idx) => (
                       <div
-                        key={`${row.slotCode}-${row.instruction}`}
-                        className="px-4 py-3 flex items-center justify-between gap-3"
+                        key={`${row.slotCode}-${row.instruction}-${idx}`}
+                        className="px-4 py-3 space-y-1.5"
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                              {row.slotCode}
-                            </span>
-                            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                              {row.roleGroup}
-                            </span>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                {row.slotCode}
+                              </span>
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                {row.roleGroup}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                              {row.instruction}
+                            </div>
                           </div>
-                          <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
-                            {row.instruction}
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="text-right">
+                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                {row.specialistName}
+                              </div>
+                              <div className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                                {row.visibleMetrics}
+                              </div>
+                            </div>
+                            <StatusBadge
+                              tone={row.status === 'match' ? 'positive' : 'warning'}
+                              size="xs"
+                              icon={
+                                row.status === 'match' ? (
+                                  <CheckCircle2 className="h-3 w-3" />
+                                ) : (
+                                  <AlertTriangle className="h-3 w-3" />
+                                )
+                              }
+                            >
+                              {row.status === 'match' ? 'Match' : 'Gap'}
+                            </StatusBadge>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right">
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                              {row.specialistName}
-                            </div>
-                            <div className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
-                              {row.visibleMetrics}
-                            </div>
-                          </div>
-                          <StatusBadge
-                            tone={row.status === 'match' ? 'positive' : 'warning'}
-                            size="xs"
-                            title={row.fitReason}
-                            icon={
-                              row.status === 'match' ? (
-                                <CheckCircle2 className="h-3 w-3" />
-                              ) : (
-                                <AlertTriangle className="h-3 w-3" />
-                              )
-                            }
-                          >
-                            {row.status === 'match' ? 'Match' : 'Gap'}
-                          </StatusBadge>
+                        <div className="type-meta text-slate-600 dark:text-slate-400 leading-snug">
+                          {row.fitReason}
                         </div>
                       </div>
                     ))}
