@@ -126,6 +126,7 @@ export interface AppMainContentProps {
   hasManualMatches: boolean;
   manualMatchCount: number;
   isRestoredFromMemory: boolean;
+  isColdStartHydrated?: boolean;
   isDemoMode?: boolean;
   isLoadingSampleClub?: boolean;
   showMobileDetails: boolean;
@@ -242,6 +243,7 @@ export function AppMainContent(props: AppMainContentProps) {
     hasManualMatches,
     manualMatchCount: _manualMatchCount,
     isRestoredFromMemory: _isRestoredFromMemory,
+    isColdStartHydrated = true,
     isDemoMode = false,
     isLoadingSampleClub = false,
     showMobileDetails: _showMobileDetails,
@@ -664,6 +666,7 @@ export function AppMainContent(props: AppMainContentProps) {
             clubName={clubName}
             saveDate={saveDate}
             hasSave={hasSave}
+            isColdStartHydrated={isColdStartHydrated}
             isDemoMode={isDemoMode}
             hydrated={hydratedFmSave}
             players={players}
@@ -723,6 +726,7 @@ export function AppMainContent(props: AppMainContentProps) {
                 <AutoSyncWorkspace
                   isActive={activeTab === 'sync'}
                   isMobileHomeOpen={mobileHomeOpen}
+                  isColdStartHydrated={isColdStartHydrated}
                   panel={hubPanel}
                   onPanelChange={onPanelChange}
                   onNavigate={onSelectTab}

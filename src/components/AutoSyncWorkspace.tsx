@@ -5,6 +5,8 @@ import {
   NON_FALLBACK_FM_ERROR_CODES,
   useFmFileIngest,
   type FailedFmImportState,
+  type FailedNonFmImportState,
+  type StructuredExportDestination,
 } from '../hooks/useFmFileIngest';
 import type { InterimRollbackReason } from '../hooks/useFmSaveImport';
 import { useInlineConfirm } from '../hooks/useInlineConfirm';
@@ -239,6 +241,7 @@ export type PlayerAutoUpdate = ExtendedPlayerAutoUpdate;
 interface AutoSyncWorkspaceProps {
   isActive?: boolean;
   isMobileHomeOpen?: boolean;
+  isColdStartHydrated?: boolean;
   matches: MatchLogEntry[];
   players: PlayerRecord[];
   staff?: StaffRecord[];
@@ -351,6 +354,7 @@ export function resolveClubChatHydration(params: {
 export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   isActive = true,
   isMobileHomeOpen = false,
+  isColdStartHydrated = true,
   matches,
   players,
   staff = [],
@@ -609,6 +613,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   );
   const [offlineServerRouteFile, setOfflineServerRouteFile] = useState<File | null>(null);
   const [failedFmImport, setFailedFmImport] = useState<FailedFmImportState | null>(null);
+  const [failedNonFmImport, setFailedNonFmImport] = useState<FailedNonFmImportState | null>(null);
   const [chatFallbackNotice, setChatFallbackNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
@@ -981,6 +986,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setClubCoreReadyDuringDecode,
     setExtractionWarnings,
     setFailedFmImport,
+    setFailedNonFmImport,
     setFmDecodeStage,
     setLastStepTimingsMs,
     setOfflineServerRouteFile,
@@ -993,7 +999,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const retryImport = (
     file: File,
-    extra: { forceLocal?: boolean; fastSyncOverride?: boolean; forceRefresh?: boolean } = {},
+    extra: {
+      forceLocal?: boolean;
+      fastSyncOverride?: boolean;
+      forceRefresh?: boolean;
+      exportDestination?: StructuredExportDestination;
+    } = {},
   ) =>
     void processIncomingFiles([file], {
       ...extra,
@@ -1162,6 +1173,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     setChatError(null);
     setChatFallbackNotice(null);
     setFailedFmImport(null);
+    setFailedNonFmImport(null);
     clearChatConfirm.complete('Chat history cleared.');
   }, [chatClubKey, setTurns, clearChatConfirm]);
 
@@ -1259,6 +1271,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
   const runAnalystDispatch = async (payload: AnalystDispatchParams) => {
     setFailedFmImport(null);
+    setFailedNonFmImport(null);
     const outcome = await dispatchToAnalyst(payload);
     if (outcome.status === 'aborted') {
       restoreComposerDraft(payload, outcome.fmFiles);
@@ -1399,6 +1412,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     (mobileHubView === 'finances' || mobileHubView === 'league' || mobileHubView === 'journey');
 
   useEffect(() => {
+    if (!isColdStartHydrated) return;
     if (isMobileOnboardingBannerVisible) {
       trackOnboardingViewed({
         surface: 'mobile_onboarding_banner',
@@ -1411,7 +1425,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         viewportClass: isCompactShell ? 'mobile' : 'desktop',
       });
     }
-  }, [decodeTarget, isCompactShell, isHubSubTabEmptyStateVisible, isMobileOnboardingBannerVisible]);
+  }, [
+    decodeTarget,
+    isColdStartHydrated,
+    isCompactShell,
+    isHubSubTabEmptyStateVisible,
+    isMobileOnboardingBannerVisible,
+  ]);
 
   useEffect(() => {
     if (!chatError || isOnboardingActive) {
@@ -1421,6 +1441,16 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const isFormatFmImportError = Boolean(
     failedFmImport && NON_FALLBACK_FM_ERROR_CODES.has(failedFmImport.errorCode),
   );
+  const openChooseAnotherFile = () => {
+    pendingImportRef.current = {
+      entryPoint: lastImportEntryPointRef.current,
+      isRetry: true,
+    };
+    (
+      welcomeFileInputRef.current ??
+      (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
+    )?.click();
+  };
   const activeImportErrorProps: HubOnboardingImportError | null = chatError
     ? {
         message: chatError,
@@ -1429,23 +1459,27 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           ? 'Choose another file'
           : failedFmImport
             ? 'Retry import'
-            : 'Retry',
+            : failedNonFmImport?.canRetrySameFile && failedNonFmImport.file
+              ? 'Retry import'
+              : failedNonFmImport
+                ? 'Choose another file'
+                : lastFailedDispatch
+                  ? 'Retry'
+                  : 'Choose another file',
         onRetry: isFormatFmImportError
-          ? () => {
-              pendingImportRef.current = {
-                entryPoint: lastImportEntryPointRef.current,
-                isRetry: true,
-              };
-              (
-                welcomeFileInputRef.current ??
-                (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
-              )?.click();
-            }
+          ? openChooseAnotherFile
           : failedFmImport
             ? () => retryImport(failedFmImport.file)
-            : lastFailedDispatch
-              ? () => void handleRetryLastDispatch()
-              : undefined,
+            : failedNonFmImport?.canRetrySameFile && failedNonFmImport.file
+              ? () =>
+                  retryImport(failedNonFmImport.file!, {
+                    exportDestination: failedNonFmImport.exportDestination,
+                  })
+              : failedNonFmImport
+                ? openChooseAnotherFile
+                : lastFailedDispatch
+                  ? () => void handleRetryLastDispatch()
+                  : openChooseAnotherFile,
         retryDisabled: isSending || Boolean(fmDecodeStage),
         secondaryAction: (() => {
           if (isFormatFmImportError) return undefined;
@@ -1486,7 +1520,20 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
               </button>
             );
           }
+          if (failedNonFmImport?.canRetrySameFile) {
+            return (
+              <button
+                type="button"
+                disabled={Boolean(fmDecodeStage)}
+                onClick={openChooseAnotherFile}
+                className={secondaryBtnCls}
+              >
+                Choose another file
+              </button>
+            );
+          }
           if (
+            failedNonFmImport?.showExportGuide ||
             attachedFmFiles.some(
               (item) =>
                 item.isWarning ||
@@ -1514,7 +1561,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     setShowInlineExportGuide((prev) => !prev);
                   }
                 }}
-                className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                className={secondaryBtnCls}
               >
                 View export guide
               </button>
@@ -1528,6 +1575,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
           setLastFailedDispatch(null);
           setOfflineServerRouteFile(null);
           setFailedFmImport(null);
+          setFailedNonFmImport(null);
         },
       }
     : null;
@@ -1670,6 +1718,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 isLoadingSampleClub={isLoadingSampleClub}
                 headingLevel={2}
                 isVisible={isHubOnboardingCardVisible}
+                isColdStartHydrated={isColdStartHydrated}
                 onboardingSurface={
                   isCompactShell ? 'mobile_onboarding_guide' : 'hub_onboarding_card'
                 }

@@ -278,6 +278,8 @@ export function CommandHubApp() {
   const pwa = usePwaLifecycle({
     isBusy: workspaceBusy || Boolean(backgroundSyncStatus),
   });
+  const pwaIsInstalledRef = useRef<boolean>(pwa.isInstalled);
+  pwaIsInstalledRef.current = pwa.isInstalled;
   const [showMobileDetails, setShowMobileDetails] = useState<boolean>(false);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickFmFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -625,7 +627,12 @@ export function CommandHubApp() {
     isDemoMode,
     onRestore: applyPersistedSnapshot,
     onColdStartSettled: (hasExistingSave) => {
-      void import('./utils/returnSignals').then((m) => m.trackSessionStarted({ hasExistingSave }));
+      void import('./utils/returnSignals').then((m) =>
+        m.trackSessionStarted({
+          hasExistingSave,
+          isPwaStandalone: pwaIsInstalledRef.current,
+        }),
+      );
     },
     onJourneyReport: setLatestJourneyReport,
     onPersisted: () => {
@@ -1316,6 +1323,7 @@ export function CommandHubApp() {
               hasManualMatches={hasManualMatches}
               manualMatchCount={manualMatchCount}
               isRestoredFromMemory={isRestoredFromMemory}
+              isColdStartHydrated={persistence.isColdStartHydrated}
               isDemoMode={isDemoMode}
               isLoadingSampleClub={isLoadingSampleClub}
               showMobileDetails={showMobileDetails}

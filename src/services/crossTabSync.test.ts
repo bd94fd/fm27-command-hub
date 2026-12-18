@@ -295,6 +295,7 @@ function createHookHarness() {
     cleanup?: (() => void) | void;
   };
   const hooks: Array<
+    | { kind: 'state'; value: unknown }
     | { kind: 'ref'; current: unknown }
     | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
     | { kind: 'effect'; entry: EffectEntry }
@@ -314,6 +315,20 @@ function createHookHarness() {
     let cursor = 0;
     const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
     const dispatcher = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          hooks[idx] = {
+            kind: 'state',
+            value: typeof initial === 'function' ? (initial as () => T)() : initial,
+          };
+        }
+        const entry = hooks[idx] as { kind: 'state'; value: T };
+        const setState = (next: T | ((prev: T) => T)) => {
+          entry.value = typeof next === 'function' ? (next as (prev: T) => T)(entry.value) : next;
+        };
+        return [entry.value, setState];
+      },
       useRef<T>(initial: T): { current: T } {
         const idx = cursor++;
         if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };

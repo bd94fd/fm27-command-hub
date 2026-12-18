@@ -54,6 +54,7 @@ export interface HubOnboardingCardProps {
   headingLevel?: SectionHeadingLevel;
   importError?: HubOnboardingImportError | null;
   isVisible?: boolean;
+  isColdStartHydrated?: boolean;
   onboardingSurface?: OnboardingSurface;
   viewportClass?: ViewportClass;
 }
@@ -75,6 +76,7 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   headingLevel = 1,
   importError = null,
   isVisible = true,
+  isColdStartHydrated = true,
   onboardingSurface = 'hub_onboarding_card',
   viewportClass = 'desktop',
 }) => {
@@ -85,13 +87,20 @@ export const HubOnboardingCard: React.FC<HubOnboardingCardProps> = ({
   const [isOptionsOpen, setIsOptionsOpen] = useState<boolean>(() => needsOfflineWarning);
 
   useEffect(() => {
-    if (!isVisible || mobileHubView !== 'chat') return;
+    if (!isColdStartHydrated || !isVisible || mobileHubView !== 'chat') return;
     trackOnboardingViewed({
       surface: onboardingSurface,
       viewportClass,
       decodeTarget,
     });
-  }, [decodeTarget, isVisible, mobileHubView, onboardingSurface, viewportClass]);
+  }, [
+    decodeTarget,
+    isColdStartHydrated,
+    isVisible,
+    mobileHubView,
+    onboardingSurface,
+    viewportClass,
+  ]);
 
   useEffect(() => {
     if (needsOfflineWarning) {

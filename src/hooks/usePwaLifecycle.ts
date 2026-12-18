@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIsMobileViewport } from './useIsMobileViewport';
 import { requestPersistentStorageOnce } from '../utils/persistentStorage';
+import { captureEvent } from '../utils/telemetry';
 import {
   bindRegistrationUpdateListeners,
   checkRegistrationForUpdateNow,
@@ -213,11 +214,13 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setDeferredPrompt(event as BeforeInstallPromptEventLike);
+      captureEvent('pwa_install_prompt_available');
     };
 
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setDeferredPrompt(null);
+      captureEvent('pwa_app_installed');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -380,14 +383,17 @@ export function usePwaLifecycle(options?: { isBusy?: boolean }): PwaLifecycleSta
       if (choice.outcome === 'accepted') {
         setIsInstalled(true);
       }
+      captureEvent('pwa_install_prompt_outcome', { outcome: choice.outcome });
       return choice.outcome;
     } catch {
+      captureEvent('pwa_install_prompt_outcome', { outcome: 'unavailable' });
       return 'unavailable';
     }
   }, [deferredPrompt]);
 
   const dismissInstallBanner = useCallback(() => {
     setInstallDismissed(true);
+    captureEvent('pwa_install_banner_dismissed');
     try {
       window.localStorage.setItem(PWA_INSTALL_DISMISSED_KEY, '1');
     } catch {
