@@ -186,19 +186,19 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                     {turn.userText && (
                       <button
                         type="button"
-                        aria-label="Copy message"
+                        aria-label={copiedId === turn.id ? 'Copied message' : 'Copy message'}
                         onClick={() => onCopyTurn(turn)}
                         title="Copy message"
                         className="inline-flex items-center gap-1 min-h-[36px] desktop-shell:min-h-[24px] px-2 rounded-md bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-200 transition cursor-pointer shrink-0"
                       >
                         {copiedId === turn.id ? (
                           <>
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3 h-3" aria-hidden="true" />
                             Copied
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3 h-3" />
+                            <Copy className="w-3 h-3" aria-hidden="true" />
                             Copy
                           </>
                         )}
@@ -287,12 +287,12 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                   >
                     {copiedId === turn.id ? (
                       <>
-                        <Check className="w-3 h-3 text-emerald-400" />
+                        <Check className="w-3 h-3 text-emerald-400" aria-hidden="true" />
                         Copied
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3 h-3" />
+                        <Copy className="w-3 h-3" aria-hidden="true" />
                         Copy
                       </>
                     )}

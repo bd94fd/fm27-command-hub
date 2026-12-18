@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, GitCompare } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import { useCompareTray } from '../context/CompareTrayContext';
+import { feedback } from '../utils/feedbackBus';
 import {
   buildCompareTargetFromSquadPlayer,
   resolveSquadPlayerUid,
@@ -39,23 +40,30 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
     event.stopPropagation();
     const result = toggle(buildCompareTargetFromSquadPlayer(player, clubName));
     if (result !== 'full') return;
+    feedback.info('Compare tray holds up to 3 players — remove one first.');
     setShowFullHint(true);
     if (hintTimer.current !== null) window.clearTimeout(hintTimer.current);
     hintTimer.current = window.setTimeout(() => setShowFullHint(false), 2000);
   };
 
   const label = inTray ? 'In Compare' : showFullHint ? 'Tray full' : '+ Compare';
+  const iconOnlyAriaLabel = inTray
+    ? `Remove ${player.name} from the compare tray`
+    : showFullHint
+      ? `Tray full — ${player.name} not added (3 players maximum)`
+      : `Add ${player.name} to the compare tray`;
+  const srContext = inTray
+    ? ` — remove ${player.name} from the compare tray`
+    : showFullHint
+      ? ` — ${player.name} not added (3 players maximum)`
+      : ` — add ${player.name} to the compare tray`;
 
   return (
     <button
       type="button"
       onClick={handleClick}
       aria-pressed={inTray}
-      aria-label={
-        inTray
-          ? `Remove ${player.name} from the compare tray`
-          : `Add ${player.name} to the compare tray`
-      }
+      aria-label={iconOnly ? iconOnlyAriaLabel : undefined}
       title={inTray ? 'Remove from compare tray' : 'Add to compare tray (3 players maximum)'}
       className={`inline-flex min-h-[44px] desktop-shell:min-h-[30px] items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer shrink-0 ${
         inTray
@@ -64,11 +72,16 @@ export const CompareTrayToggle: React.FC<CompareTrayToggleProps> = ({
       } ${className}`}
     >
       {inTray ? (
-        <Check className="h-3.5 w-3.5 shrink-0" />
+        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       ) : (
-        <GitCompare className="h-3.5 w-3.5 shrink-0" />
+        <GitCompare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       )}
-      {!iconOnly && <span className="whitespace-nowrap">{label}</span>}
+      {!iconOnly && (
+        <>
+          <span className="whitespace-nowrap">{label}</span>
+          <span className="sr-only">{srContext}</span>
+        </>
+      )}
     </button>
   );
 };

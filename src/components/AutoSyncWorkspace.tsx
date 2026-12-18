@@ -1059,6 +1059,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     const copied = await copyTextToClipboard(text);
     if (copied) {
       setCopiedId(id);
+      feedback.success(
+        id === 'full-chat' ? 'Copied full chat to clipboard.' : 'Copied message to clipboard.',
+      );
       window.setTimeout(() => {
         setCopiedId((curr) => (curr === id ? null : curr));
       }, 1800);

@@ -21,6 +21,8 @@ export interface StatusBadgeProps {
   children: React.ReactNode;
   size?: StatusBadgeSize;
   interactive?: boolean;
+  /** Opt-in live region semantics (role="status", aria-live="polite", aria-atomic="true"). */
+  live?: boolean;
   icon?: React.ReactNode;
   title?: string;
   ariaLabel?: string;
@@ -38,6 +40,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   children,
   size = 'xs',
   interactive = false,
+  live = false,
   icon,
   title,
   ariaLabel,
@@ -50,6 +53,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       data-testid={dataTestId}
       title={title}
       aria-label={ariaLabel}
+      role={live ? 'status' : undefined}
+      aria-live={live ? 'polite' : undefined}
+      aria-atomic={live ? 'true' : undefined}
       className={`inline-flex items-center gap-1 rounded-md border whitespace-nowrap ${SIZE_CLASSES[size]} ${toneClass} ${className}`.trim()}
     >
       {icon ? (

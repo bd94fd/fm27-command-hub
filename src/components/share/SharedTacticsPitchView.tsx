@@ -201,6 +201,12 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                       ? (slot.of ?? slot.f)
                       : slot.f;
                 const highFit = fitValue !== null && fitValue >= 85;
+                const shortName = shortPlayerName(slot.n);
+                const srContextParts: string[] = [];
+                if (shortName !== slot.n) {
+                  srContextParts.push(slot.n);
+                }
+                srContextParts.push(`In-Possession ${slot.ip}`, `Out-of-Possession ${slot.oop}`);
 
                 return (
                   <button
@@ -208,7 +214,6 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                     type="button"
                     data-testid={`shared-pitch-slot-${slot.id}`}
                     aria-pressed={isSelected}
-                    aria-label={`${slot.l}: ${slot.n}, In-Possession ${slot.ip}, Out-of-Possession ${slot.oop}`}
                     onClick={() => setSelectedIndex(index)}
                     style={{ left: `${coords.x}%`, top: `${coords.y}%` }}
                     className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-lg"
@@ -223,7 +228,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                       }`}
                     >
                       {slot.l}
-                    </span>
+                    </span>{' '}
                     <span
                       className={`flex flex-col items-center rounded-md border px-1 sm:px-2 py-0.5 max-w-[74px] sm:max-w-[116px] ${
                         isSelected
@@ -236,8 +241,8 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                           isSelected ? 'text-emerald-300' : 'text-slate-100'
                         }`}
                       >
-                        {shortPlayerName(slot.n)}
-                      </span>
+                        {shortName}
+                      </span>{' '}
                       <span className="text-xs text-slate-400 tabular-nums leading-tight whitespace-nowrap">
                         <span className="hidden sm:inline">{roleSummary}</span>
                         {fitValue !== null ? (
@@ -248,6 +253,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
                         ) : null}
                       </span>
                     </span>
+                    <span className="sr-only">{` (${srContextParts.join(', ')})`}</span>
                   </button>
                 );
               })}

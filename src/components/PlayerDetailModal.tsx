@@ -16,6 +16,7 @@ import { shouldResetDetailTabOnPlayerChange } from '../utils/detailEntitySwitche
 import { OverviewTab } from './player-detail/OverviewTab';
 import { formatFootLabel, normalizeAttrKey, readOptionalAttr } from '../utils/playerDetailFormat';
 import { PlayerQuickActionBar } from './PlayerModalMobileStrip';
+import { feedback } from '../utils/feedbackBus';
 import { PlayerRecord, ShortlistRecord } from '../types/fm27';
 import {
   ClubGovernanceState,
@@ -413,12 +414,16 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({
           isGoalkeeper,
           scoutBadges,
         });
-        if (!exportPlayerCardPng(model)) return;
+        if (!exportPlayerCardPng(model)) {
+          feedback.error(`Could not export player card PNG for ${player.name}.`);
+          return;
+        }
         setExportFeedback('PNG Exported');
+        feedback.success(`Exported player card PNG for ${player.name}.`);
         setTimeout(() => setExportFeedback(null), 2200);
       })
       .catch(() => {
-        // Ignore transient chunk load failure
+        feedback.error(`Could not export player card PNG for ${player.name}.`);
       });
   };
 

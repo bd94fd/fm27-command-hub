@@ -587,3 +587,129 @@ export function createComponentTestHarness(
     flushMicrotasks: env.flushMicrotasks,
   };
 }
+
+/**
+ * Normalizes visible text or accessible names for WCAG 2.2 SC 2.5.3 Label in Name
+ * comparisons (lowercase, punctuation collapsed to single spaces, `%` preserved).
+ */
+export function normalizeAccessibleText(value: string): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9%]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isHiddenFromVisualTree(el: Element): boolean {
+  if (el.getAttribute('aria-hidden') === 'true') return true;
+  if (el.hasAttribute('hidden')) return true;
+  if (el.classList.contains('sr-only')) return true;
+  const htmlEl = el as HTMLElement;
+  if (htmlEl.style?.display === 'none' || htmlEl.style?.visibility === 'hidden') return true;
+  return false;
+}
+
+function isHiddenFromAccessibilityTree(el: Element): boolean {
+  if (el.getAttribute('aria-hidden') === 'true') return true;
+  if (el.hasAttribute('hidden')) return true;
+  const htmlEl = el as HTMLElement;
+  if (htmlEl.style?.display === 'none' || htmlEl.style?.visibility === 'hidden') return true;
+  return false;
+}
+
+function collectElementText(root: Element, excludeVisuallyHidden: boolean): string {
+  const parts: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === 3) {
+      const text = (node.textContent || '').trim();
+      if (text) parts.push(text);
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'SVG' || tag === 'STYLE' || tag === 'SCRIPT') return;
+    if (el !== root) {
+      if (excludeVisuallyHidden ? isHiddenFromVisualTree(el) : isHiddenFromAccessibilityTree(el)) {
+        return;
+      }
+    }
+    for (const child of Array.from(el.childNodes)) {
+      walk(child);
+    }
+  };
+  walk(root);
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Extracts visible text presented inside an interactive element (excluding sr-only and aria-hidden). */
+export function getVisibleElementText(element: Element): string {
+  return collectElementText(element, true);
+}
+
+/**
+ * Computes the accessible name of an interactive element following ARIA priority:
+ * `aria-labelledby` -> `aria-label` -> accessible descendant text (including `sr-only`).
+ */
+export function getAccessibleName(element: Element): string {
+  const labelledBy = element.getAttribute('aria-labelledby');
+  if (labelledBy && element.ownerDocument) {
+    const resolved = labelledBy
+      .split(/\s+/)
+      .map((id) => element.ownerDocument?.getElementById(id)?.textContent || '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (resolved) return resolved;
+  }
+  const ariaLabel = element.getAttribute('aria-label');
+  if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
+  return collectElementText(element, false);
+}
+
+export interface LabelInNameResult {
+  visibleText: string;
+  accessibleName: string;
+  normalizedVisible: string;
+  normalizedName: string;
+}
+
+/**
+ * Asserts WCAG 2.2 SC 2.5.3 (Label in Name): when an interactive element displays
+ * visible text, its accessible name must contain the normalized visible text.
+ * Single-character labels (such as `W`, `D`, `L`) are matched on word boundaries
+ * so incidental letters inside unrelated words do not false-pass.
+ */
+export function assertLabelInName(
+  element: Element,
+  options: { requirePrefix?: boolean } = {},
+): LabelInNameResult {
+  const visibleText = getVisibleElementText(element);
+  const accessibleName = getAccessibleName(element);
+  const normalizedVisible = normalizeAccessibleText(visibleText);
+  const normalizedName = normalizeAccessibleText(accessibleName);
+
+  if (!normalizedVisible) {
+    return { visibleText, accessibleName, normalizedVisible, normalizedName };
+  }
+
+  const escaped = normalizedVisible.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = options.requirePrefix
+    ? normalizedVisible.length === 1
+      ? new RegExp(`^${escaped}(?:\\s|$)`).test(normalizedName)
+      : normalizedName.startsWith(normalizedVisible)
+    : normalizedVisible.length === 1
+      ? new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(normalizedName)
+      : normalizedName.includes(normalizedVisible);
+
+  if (!matches) {
+    throw new Error(
+      `WCAG 2.2 SC 2.5.3 Label in Name violation on <${element.tagName.toLowerCase()}>: ` +
+        `visible text "${visibleText}" (normalized "${normalizedVisible}") is not ${
+          options.requirePrefix ? 'at the start of' : 'contained in'
+        } accessible name "${accessibleName}" (normalized "${normalizedName}").`,
+    );
+  }
+
+  return { visibleText, accessibleName, normalizedVisible, normalizedName };
+}

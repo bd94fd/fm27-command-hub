@@ -114,10 +114,9 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
     }
   };
 
-  if (!message) return null;
-
-  const { frame, icon, Icon } = TONE_STYLES[message.tone];
-  const isError = message.tone === 'error';
+  const isError = message?.tone === 'error';
+  const toneStyle = message ? TONE_STYLES[message.tone] : null;
+  const Icon = toneStyle?.Icon;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(max(var(--app-header-offset,7.25rem),env(safe-area-inset-top,0px))+0.5rem)] bottom-auto z-[70] flex justify-center px-3 transition-[top] duration-200 md:top-auto md:bottom-6 md:justify-end md:px-6">
@@ -129,28 +128,36 @@ export const FeedbackToast: React.FC<FeedbackToastProps> = ({ message, onDismiss
         onPointerLeave={resume}
         onFocus={pause}
         onBlur={resume}
-        className={`pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur motion-safe:animate-feedback-in md:max-w-lg ${frame}`}
+        className={
+          message && toneStyle
+            ? `pointer-events-auto flex w-full max-w-md items-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur motion-safe:animate-feedback-in md:max-w-lg ${toneStyle.frame}`
+            : 'sr-only'
+        }
       >
-        <Icon className={`h-4 w-4 shrink-0 ${icon}`} aria-hidden="true" />
-        <span className="min-w-0 flex-1 leading-snug">{message.text}</span>
-        {message.action && (
-          <button
-            type="button"
-            onClick={() => void runAction()}
-            className="min-h-[44px] shrink-0 rounded-md border border-current/40 px-3 type-label font-bold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px]"
-          >
-            {message.action.label}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onDismiss(message.id)}
-          aria-label="Dismiss message"
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px] desktop-shell:min-w-[36px]"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-        {paused && <span className="sr-only">Message timer paused</span>}
+        {message && toneStyle && Icon ? (
+          <>
+            <Icon className={`h-4 w-4 shrink-0 ${toneStyle.icon}`} aria-hidden="true" />
+            <span className="min-w-0 flex-1 leading-snug">{message.text}</span>
+            {message.action && (
+              <button
+                type="button"
+                onClick={() => void runAction()}
+                className="min-h-[44px] shrink-0 rounded-md border border-current/40 px-3 type-label font-bold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px]"
+              >
+                {message.action.label}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onDismiss(message.id)}
+              aria-label="Dismiss message"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-current/70 hover:bg-white/10 hover:text-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 desktop-shell:min-h-[36px] desktop-shell:min-w-[36px]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+            {paused && <span className="sr-only">Message timer paused</span>}
+          </>
+        ) : null}
       </div>
     </div>
   );

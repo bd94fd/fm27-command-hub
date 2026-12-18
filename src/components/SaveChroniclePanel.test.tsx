@@ -1072,4 +1072,59 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       );
     });
   });
+
+  test('R466: SaveChroniclePanel announces save state transitions via live StatusBadge without moving focus', async () => {
+    const ch: ChronicleChapter = {
+      id: 'ch-live-1',
+      clubScope: 'ajax',
+      kicker: 'Chapter 1',
+      title: 'Season One',
+      startDate: '15/09/2026',
+      endDate: '15/09/2026',
+      pullQuote: '',
+      body: 'Initial notes',
+      sortOrder: 0,
+      createdAt: '2026-09-15T10:00:00.000Z',
+      updatedAt: '2026-09-15T10:00:00.000Z',
+    };
+    restoreDb = installInMemoryChronicleDb([ch], []);
+
+    render(
+      <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
+        <SaveChroniclePanel
+          clubName="Ajax"
+          saveDate="15/09/2026"
+          players={[makePlayer()]}
+          matches={[makeMatch()]}
+          refreshToken="r466-live-status"
+        />
+      </WorkspaceSessionProvider>,
+    );
+
+    const statusBadge = await waitFor(() => {
+      const badge = screen.getByRole('status');
+      assert.equal(badge.textContent?.trim(), 'Saved');
+      return badge;
+    });
+    assert.equal(statusBadge.getAttribute('aria-live'), 'polite');
+    assert.equal(statusBadge.getAttribute('aria-atomic'), 'true');
+
+    // Editing chapter title transitions badge to Unsaved without moving focus
+    const titleInput = harness.document.getElementById(
+      'chronicle-chapter-title',
+    ) as HTMLInputElement;
+    assert.ok(titleInput);
+    titleInput.focus();
+    fireEvent.change(titleInput, { target: { value: 'Season One — Revised' } });
+
+    assert.equal(statusBadge.textContent?.trim(), 'Unsaved');
+    assert.equal(harness.document.activeElement, titleInput);
+
+    // Saving transitions badge back to Saved
+    const saveBtn = screen.getByRole('button', { name: 'Save Chapter' });
+    fireEvent.click(saveBtn);
+    await waitFor(() => {
+      assert.equal(statusBadge.textContent?.trim(), 'Saved');
+    });
+  });
 });

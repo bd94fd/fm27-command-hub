@@ -651,6 +651,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                   </SectionHeading>
                   <div className="flex items-center gap-2">
                     <StatusBadge
+                      live
                       tone={
                         saveState === 'saved'
                           ? 'positive'

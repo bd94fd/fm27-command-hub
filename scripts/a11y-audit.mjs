@@ -488,11 +488,15 @@ async function runLabelInNameChecks(client, label, results) {
 
       const visibleText = collectVisibleText(el);
       const normVisible = normalize(visibleText);
-      if (normVisible.length < 2) continue;
+      if (!normVisible) continue;
 
       checked += 1;
       const normName = normalize(explicitName);
-      if (!normName.includes(normVisible)) {
+      const matches =
+        normVisible.length === 1
+          ? new RegExp('(?:^|\\\\s)' + normVisible + '(?:\\\\s|$)').test(normName)
+          : normName.includes(normVisible);
+      if (!matches) {
         violations.push({
           tag: el.tagName.toLowerCase(),
           visible: visibleText.slice(0, 60),

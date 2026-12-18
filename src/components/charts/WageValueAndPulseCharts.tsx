@@ -244,7 +244,7 @@ export const MatchdayXgPulseRibbon: React.FC<MatchdayXgPulseRibbonProps> = ({
                 type="button"
                 onClick={() => setSelectedIndex(idx)}
                 aria-pressed={isSelected}
-                aria-label={`${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff >= 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
+                aria-label={`${item.match.result} — ${item.match.opponent} ${item.match.score}, xG diff ${item.xgDiff >= 0 ? '+' : ''}${item.xgDiff.toFixed(2)}`}
                 className={`min-h-[72px] rounded-lg border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ${
                   isSelected
                     ? 'border-emerald-500/60 bg-slate-200/70 dark:bg-slate-900'
