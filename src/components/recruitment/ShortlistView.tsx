@@ -1250,7 +1250,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       <select
         value={posFilter}
         onChange={(e) => setPosFilter(e.target.value)}
-        className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-w-[112px] flex-1 sm:flex-none min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-base desktop-shell:text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         aria-label={positionAriaLabel}
       >
         <option value="ALL">All Pos</option>
@@ -1264,7 +1264,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         expanded={filtersOpen}
         controlsId={filtersOpen ? 'shortlist-filter-drawer' : undefined}
         onClick={() => setFiltersOpen((open) => !open)}
-        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+        className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0
             ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
             : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
@@ -1281,7 +1281,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
           type="button"
           aria-pressed={showUnavailableTargets}
           onClick={() => setShowUnavailableTargets((prev) => !prev)}
-          className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+          className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
             showUnavailableTargets
               ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
               : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
@@ -1584,7 +1584,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         }`}
                       >
                         <div className="space-y-1.5">
-                          <div className="flex items-start gap-2 min-w-0">
+                          <div className="flex flex-wrap items-start gap-2 min-w-0">
                             <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -1594,12 +1594,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                 className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                               />
                             </label>
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-[8rem] flex-1">
                               <SectionHeading level={3} scale="card" className="text-white">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenTargetCard(target)}
-                                  className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+                                  className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
                                 >
                                   {target.name}
                                 </button>
@@ -1730,7 +1730,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         }`}
                       >
                         <div className="space-y-1.5">
-                          <div className="flex items-start gap-2 min-w-0">
+                          <div className="flex flex-wrap items-start gap-2 min-w-0">
                             <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                               <input
                                 type="checkbox"
@@ -1740,12 +1740,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                                 className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                               />
                             </label>
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-[8rem] flex-1">
                               <SectionHeading level={3} scale="card" className="text-white">
                                 <button
                                   type="button"
                                   onClick={() => onSelectPlayer?.(player)}
-                                  className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
+                                  className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 after:content-[''] after:absolute after:inset-0"
                                 >
                                   {player.name}
                                 </button>
@@ -1882,7 +1882,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   <button
                     type="button"
                     onClick={handleResetAllFilters}
-                    className="target-min inline-flex items-center gap-1 rounded-md border border-sky-500/40 px-3 py-1 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
+                    className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-sky-500/40 px-3 py-1 text-xs font-semibold text-sky-800 dark:text-sky-200 hover:bg-sky-500/20 cursor-pointer"
                   >
                     Clear Slot Filter
                   </button>
@@ -2119,7 +2119,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   >
                     {/* Line 1: Full-width Header + Multi-Select Checkbox, followed by dedicated Verdict Badge row */}
                     <div className="space-y-1.5">
-                      <div className="flex items-start gap-2 min-w-0">
+                      <div className="flex flex-wrap items-start gap-2 min-w-0">
                         <label className="relative z-10 inline-flex items-center justify-center min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] -ml-1.5 -mt-1.5 shrink-0 cursor-pointer">
                           <input
                             type="checkbox"
@@ -2129,12 +2129,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             className="h-4 w-4 rounded-md border-slate-600 bg-slate-950 text-emerald-500 focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                           />
                         </label>
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-[8rem] flex-1">
                           <SectionHeading level={3} scale="card" className="text-white">
                             <button
                               type="button"
                               onClick={() => handleOpenTargetCard(target)}
-                              className="block max-w-full min-h-[24px] leading-6 truncate text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                              className="block max-w-full leading-snug break-words text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
                             >
                               {target.name}
                             </button>
@@ -2148,7 +2148,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           </p>
                         </div>
                         {(onSaveAgentQuote || onClearAgentQuote) && (
-                          <div className="relative z-10 shrink-0">
+                          <div className="relative z-10 shrink-0 ml-auto">
                             {isDismissedOrUnwilling ? (
                               <button
                                 type="button"
@@ -2431,7 +2431,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenTargetCard(target)}
-                            className="inline-block min-h-[24px] leading-6 max-w-full truncate font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
+                            className="inline-block leading-snug break-words max-w-full font-bold text-white text-left rounded-md cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 after:content-[''] after:absolute after:inset-0"
                           >
                             {target.name}
                           </button>
@@ -2454,7 +2454,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setCompareTarget(target)}
-                          className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 px-3 py-1 type-meta font-semibold text-sky-200 transition cursor-pointer"
                         >
                           <GitCompare className="h-3 w-3 shrink-0" />
                           <span>VS Starter</span>
@@ -2463,7 +2463,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRelaxFilter(nm.relaxAction!)}
-                            className="min-h-[38px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 type-meta font-semibold text-amber-200 transition cursor-pointer"
+                            className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 px-3 py-1 type-meta font-semibold text-amber-200 transition cursor-pointer"
                           >
                             {nm.relaxAction.label}
                           </button>
