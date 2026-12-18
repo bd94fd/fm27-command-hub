@@ -347,6 +347,83 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('Division benchmarks unavailable'));
   });
 
+  test('R437: renders Import and Try Sample Club CTAs in both empty cards and omits Sample Club when undefined', () => {
+    let importCalls = 0;
+    let sampleCalls = 0;
+
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          onRequestImport={() => {
+            importCalls += 1;
+          }}
+          onTrySampleClub={() => {
+            sampleCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+
+    const importButtons = screen.getAllByRole('button', { name: 'Import .fm Save' });
+    const sampleButtons = screen.getAllByRole('button', { name: 'Try Sample Club' });
+    assert.equal(importButtons.length, 2);
+    assert.equal(sampleButtons.length, 2);
+
+    fireEvent.click(importButtons[0]);
+    fireEvent.click(importButtons[1]);
+    assert.equal(importCalls, 2);
+
+    fireEvent.click(sampleButtons[0]);
+    fireEvent.click(sampleButtons[1]);
+    assert.equal(sampleCalls, 2);
+
+    // Loading state disables Try Sample Club buttons
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          onRequestImport={() => {
+            importCalls += 1;
+          }}
+          onTrySampleClub={() => {
+            sampleCalls += 1;
+          }}
+          isLoadingSampleClub
+        />
+      </CurrencyProvider>,
+    );
+    const loadingButtons = screen.getAllByRole('button', { name: 'Loading…' });
+    assert.equal(loadingButtons.length, 2);
+    for (const btn of loadingButtons) {
+      assert.equal((btn as HTMLButtonElement).disabled, true);
+      assert.equal(btn.getAttribute('aria-busy'), 'true');
+    }
+
+    // Demo Mode: omitting onTrySampleClub hides Try Sample Club while preserving Import
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <LeagueReportPanel
+          clubName="FC Northbridge"
+          players={[]}
+          leagueStanding={null}
+          divisionBenchmarks={null}
+          onRequestImport={() => {
+            importCalls += 1;
+          }}
+        />
+      </CurrencyProvider>,
+    );
+    assert.equal(screen.getAllByRole('button', { name: 'Import .fm Save' }).length, 2);
+    assert.equal(screen.queryByRole('button', { name: /Try Sample Club|Loading…/ }), null);
+  });
+
   test('ClubBaselineStrip league summary button triggers onOpenLeagueReport', () => {
     let opened = 0;
     render(

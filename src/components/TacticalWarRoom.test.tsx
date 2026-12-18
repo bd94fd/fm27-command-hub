@@ -11,6 +11,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
   type ComponentTestHarness,
 } from '../test/domTestHarness';
 import { makeComponentMatch, makeComponentSquad } from '../test/componentFixtures';
@@ -166,5 +167,63 @@ describe('TacticalWarRoom interactive component tests', () => {
       { timeout: 3000 },
     );
     assert.equal(screen.queryByRole('alert'), null);
+  });
+
+  test('R437: passes onTrySampleClub and isLoadingSampleClub to Match Prep and Set Pieces empty states', async () => {
+    let sampleCalls = 0;
+    let importCalls = 0;
+
+    const { rerender } = render(
+      <TacticalWarRoom
+        players={[]}
+        saveDate="--"
+        nextFixture="--"
+        clubName="Awaiting .fm Save"
+        initialSubTab="prep"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+        onTrySampleClub={() => {
+          sampleCalls += 1;
+        }}
+      />,
+    );
+
+    const prepPanel = harness.document.getElementById('tactics-views-panel-prep');
+    assert.ok(prepPanel);
+    const prepSampleBtn = await within(prepPanel).findByRole('button', { name: 'Try Sample Club' });
+    fireEvent.click(prepSampleBtn);
+    assert.equal(sampleCalls, 1);
+
+    fireEvent.click(within(prepPanel).getByRole('button', { name: /Import|Open Hub/i }));
+    assert.equal(importCalls, 1);
+
+    // Switch to Set Pieces sub-tab and verify Try Sample Club is wired
+    fireEvent.click(screen.getByRole('tab', { name: 'Set Pieces' }));
+    const setPiecesPanel = await waitFor(() => {
+      const el = harness.document.getElementById('tactics-views-panel-setpieces');
+      assert.ok(el);
+      return el;
+    });
+    const spSampleBtn = await within(setPiecesPanel).findByRole('button', {
+      name: 'Try Sample Club',
+    });
+    fireEvent.click(spSampleBtn);
+    assert.equal(sampleCalls, 2);
+
+    // Demo Mode: omitting onTrySampleClub hides Try Sample Club on Set Pieces empty state
+    rerender(
+      <TacticalWarRoom
+        players={[]}
+        saveDate="--"
+        nextFixture="--"
+        clubName="Awaiting .fm Save"
+        initialSubTab="setpieces"
+        onRequestImport={() => {
+          importCalls += 1;
+        }}
+      />,
+    );
+    assert.equal(within(setPiecesPanel).queryByRole('button', { name: 'Try Sample Club' }), null);
   });
 });

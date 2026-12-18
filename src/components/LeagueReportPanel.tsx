@@ -8,7 +8,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, BarChart3, Trophy } from 'lucide-react';
+import { ArrowDown, ArrowUp, BarChart3, Sparkles, Trophy, Upload } from 'lucide-react';
 import type { PlayerRecord } from '../types/fm27';
 import type { CompetitionRegistrationRules, DivisionBenchmarks } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
@@ -35,6 +35,9 @@ export interface LeagueReportPanelProps {
   competitionRules?: CompetitionRegistrationRules | null;
   startingXiIds?: ReadonlySet<string> | readonly string[] | null;
   onAskAnalyst?: (prompt: string) => void;
+  onRequestImport?: () => void;
+  onTrySampleClub?: () => void;
+  isLoadingSampleClub?: boolean;
 }
 
 type SortKey =
@@ -92,6 +95,9 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
   competitionRules = null,
   startingXiIds = null,
   onAskAnalyst,
+  onRequestImport,
+  onTrySampleClub,
+  isLoadingSampleClub = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const [scope, setScope] = useState<LeagueComparisonScope>('firstTeam');
@@ -112,6 +118,37 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       }),
     [leagueStanding, clubName, clubUid, nextOpponentName, competitionRules],
   );
+
+  const emptyStateActions =
+    onRequestImport || onTrySampleClub ? (
+      <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+        {onRequestImport && (
+          <button
+            type="button"
+            onClick={onRequestImport}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 rounded-xl transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Upload aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            <span>Import .fm Save</span>
+          </button>
+        )}
+        {onTrySampleClub && (
+          <button
+            type="button"
+            onClick={onTrySampleClub}
+            disabled={isLoadingSampleClub}
+            aria-busy={isLoadingSampleClub || undefined}
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          >
+            <Sparkles
+              aria-hidden="true"
+              className="w-3.5 h-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
+            />
+            <span>{isLoadingSampleClub ? 'Loading…' : 'Try Sample Club'}</span>
+          </button>
+        )}
+      </div>
+    ) : null;
 
   const sortedRows = useMemo(() => {
     const copy = [...normalizedStandings.rows];
@@ -503,6 +540,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               Full division standings and recent form require a decoded .fm save with at least one
               active domestic league table.
             </p>
+            {emptyStateActions}
           </div>
         )}
       </section>
@@ -686,6 +724,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               Import a full .fm save to compare your First Team and Starting XI visible attributes
               and weekly wages against division medians across GK, DEF, MID, and FWD.
             </p>
+            {emptyStateActions}
           </div>
         )}
       </section>

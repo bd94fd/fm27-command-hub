@@ -909,6 +909,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 activeSuspensions={combinedSuspensions}
                 clubName={clubName}
                 onRequestImport={onRequestImport}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
               />
             </LazyBoundary>
           )}
@@ -936,6 +938,8 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                 upcomingFixtures={hydratedFmSave?.decodedPayload?.upcomingFixtures || []}
                 clubName={clubName}
                 onRequestImport={onRequestImport}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
                 onAskAnalyst={onAskAnalyst}
                 onOpenKnowledgeBase={onOpenKnowledgeBase}
               />

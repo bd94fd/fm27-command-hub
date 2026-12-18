@@ -983,4 +983,165 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       __resetFeedbackBusForTests();
     }
   });
+
+  test('R437: wires Import and Try Sample Club CTAs in League empty state and omits Sample Club when undefined', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    let sampleCalls = 0;
+
+    const { rerender } = render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="league"
+        onAddMatch={() => {}}
+        onTrySampleClub={() => {
+          sampleCalls += 1;
+        }}
+      />,
+    );
+
+    const importButtons = await screen.findAllByRole('button', { name: 'Import .fm Save' });
+    assert.equal(importButtons.length, 2);
+
+    const chatFileInput = harness.document.getElementById(
+      'chat-multi-file-upload',
+    ) as HTMLInputElement | null;
+    assert.ok(chatFileInput);
+    let fileInputClicks = 0;
+    chatFileInput.addEventListener('click', () => {
+      fileInputClicks += 1;
+    });
+
+    fireEvent.click(importButtons[0]);
+    assert.equal(fileInputClicks, 1);
+
+    const sampleButtons = screen.getAllByRole('button', { name: 'Try Sample Club' });
+    assert.equal(sampleButtons.length, 2);
+    fireEvent.click(sampleButtons[0]);
+    assert.equal(sampleCalls, 1);
+
+    // Demo Mode: omitting onTrySampleClub hides Try Sample Club
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="league"
+        onAddMatch={() => {}}
+      />,
+    );
+    assert.equal(screen.queryByRole('button', { name: 'Try Sample Club' }), null);
+  });
+
+  test('R437: toggles inline export guide fallback when onboarding is unmounted and resets on dismiss or new import', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const players = makeComponentSquad();
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={players}
+        currentSaveDate="14/03/2027"
+        clubName="KVV Zelzate"
+        panel="analyst"
+        onAddMatch={() => {}}
+        onBulkMergePlayers={(parsedPlayers) => ({
+          updatedSquad: players,
+          matchedCount: parsedPlayers.length,
+          addedCount: 0,
+          replacedCount: 0,
+          mode: 'merge',
+          changedPlayers: [],
+        })}
+      />,
+    );
+
+    // Onboarding card (and #squad-view-export-guide) is unmounted because players are loaded
+    assert.equal(harness.document.getElementById('squad-view-export-guide'), null);
+
+    // Upload a CSV with unrecognized columns to trigger the 0-player export error
+    const fileInput = harness.document.getElementById('chat-multi-file-upload') as HTMLInputElement;
+    assert.ok(fileInput);
+    const badCsv = new harness.window.File(['Foo,Bar\n1,2\n'], 'bad-export.csv', {
+      type: 'text/csv',
+    });
+    fireEvent.change(fileInput, { target: { files: [badCsv] } });
+
+    const viewGuideBtn = await screen.findByRole('button', { name: 'View export guide' });
+    assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+
+    // Clicking View export guide opens the inline fallback below InlineAiErrorBanner
+    fireEvent.click(viewGuideBtn);
+    const inlineGuide = harness.document.getElementById('inline-squad-view-export-guide');
+    assert.ok(inlineGuide);
+    assert.ok(screen.getByText('How to export a squad view'));
+    const csvLink = screen.getByRole('link', { name: 'Download Starter CSV Template' });
+    assert.equal(csvLink.getAttribute('href'), '/fm27-starter-squad-template.csv');
+
+    // Clicking View export guide again toggles it closed, then re-open
+    fireEvent.click(viewGuideBtn);
+    assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+    fireEvent.click(viewGuideBtn);
+    assert.ok(harness.document.getElementById('inline-squad-view-export-guide'));
+
+    // Dismissing the error banner resets the inline guide
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss/i }));
+    await waitFor(() => {
+      assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+    });
+
+    // Re-trigger error, open inline guide, and complete a valid CSV import -> resets inline guide
+    fireEvent.change(fileInput, { target: { files: [badCsv] } });
+    fireEvent.click(await screen.findByRole('button', { name: 'View export guide' }));
+    assert.ok(harness.document.getElementById('inline-squad-view-export-guide'));
+
+    const validCsv = new harness.window.File(
+      ['Name,Position,Age,Wage,Pac,Acc,Fin,Pas\nSam Peeters,ST (C),22,£1.2K p/w,16,15,15,13\n'],
+      'valid-squad.csv',
+      { type: 'text/csv' },
+    );
+    fireEvent.change(fileInput, { target: { files: [validCsv] } });
+    await waitFor(() => {
+      assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+    });
+  });
+
+  test('R437: preserves #squad-view-export-guide open and scroll behavior when onboarding is mounted', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+
+    render(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={[]}
+        currentSaveDate="--"
+        panel="analyst"
+        onAddMatch={() => {}}
+      />,
+    );
+
+    const onboardingGuide = harness.document.getElementById(
+      'squad-view-export-guide',
+    ) as HTMLDetailsElement | null;
+    assert.ok(onboardingGuide);
+    let scrolled = 0;
+    onboardingGuide.scrollIntoView = () => {
+      scrolled += 1;
+    };
+
+    const fileInput = screen.getByLabelText(
+      'Import .fm save file or squad view export',
+    ) as HTMLInputElement;
+    const badCsv = new harness.window.File(['Foo,Bar\n1,2\n'], 'bad-onboarding.csv', {
+      type: 'text/csv',
+    });
+    fireEvent.change(fileInput, { target: { files: [badCsv] } });
+
+    const viewGuideBtn = await screen.findByRole('button', { name: 'View export guide' });
+    fireEvent.click(viewGuideBtn);
+
+    assert.equal(onboardingGuide.open, true);
+    assert.equal(scrolled, 1);
+    assert.equal(harness.document.getElementById('inline-squad-view-export-guide'), null);
+  });
 });

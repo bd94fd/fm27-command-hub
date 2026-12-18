@@ -43,6 +43,10 @@ import {
   persistFirstTasksDismissed,
   readFirstTasksDismissed,
   shouldShowFirstTasksStrip,
+  SQUAD_VIEW_EXPORT_STEPS,
+  SQUAD_VIEW_EXPORT_TIP,
+  STARTER_CSV_TEMPLATE_FILENAME,
+  STARTER_CSV_TEMPLATE_HREF,
 } from '../utils/onboardingCopy';
 import {
   getActivePlaybookMeta as getActivePlaybook,
@@ -67,6 +71,7 @@ import {
   Clock,
   Copy,
   Check,
+  Download,
   MoreHorizontal,
   RefreshCw,
   Sliders,
@@ -569,6 +574,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [showInlineExportGuide, setShowInlineExportGuide] = useState(false);
   const [lastFailedDispatch, setLastFailedDispatch] = useState<AnalystDispatchParams | null>(null);
   const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
@@ -956,13 +962,21 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
     welcomeFileInputRef.current?.click();
   };
 
-  const handleFinancesImportClick = () => {
-    captureEvent('import_started', { entry_point: 'finances_empty_state' });
+  const handleHubEmptyStateImportClick = (
+    entryPoint: 'finances_empty_state' | 'league_empty_state' | 'journey_empty_state',
+  ) => {
+    captureEvent('import_started', { entry_point: entryPoint });
     if (decodeTarget === 'local') {
       void import('../services/fmSaveReader').then((mod) => mod.warmBrowserDecoder());
     }
-    financesFileInputRef.current?.click();
+    const inputEl =
+      financesFileInputRef.current ??
+      welcomeFileInputRef.current ??
+      (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null);
+    inputEl?.click();
   };
+
+  const handleFinancesImportClick = () => handleHubEmptyStateImportClick('finances_empty_state');
 
   useEffect(() => {
     onBusyStateChange?.(Boolean(fmDecodeStage) || isSending);
@@ -1299,6 +1313,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
       : 'On this device';
   const isOnboardingActive =
     !hasLoadedSave && turns.length === 0 && !fmDecodeStage && mobileHubView === 'chat';
+
+  useEffect(() => {
+    if (!chatError || isOnboardingActive) {
+      setShowInlineExportGuide(false);
+    }
+  }, [chatError, isOnboardingActive]);
   const isFormatFmImportError = Boolean(
     failedFmImport && NON_FALLBACK_FM_ERROR_CODES.has(failedFmImport.errorCode),
   );
@@ -1375,6 +1395,12 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             return (
               <button
                 type="button"
+                aria-expanded={!isOnboardingActive ? showInlineExportGuide : undefined}
+                aria-controls={
+                  !isOnboardingActive && showInlineExportGuide
+                    ? 'inline-squad-view-export-guide'
+                    : undefined
+                }
                 onClick={() => {
                   setMobileOnboardingExpanded(true);
                   const guideEl = document.getElementById(
@@ -1383,6 +1409,8 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   if (guideEl) {
                     guideEl.open = true;
                     guideEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  } else {
+                    setShowInlineExportGuide((prev) => !prev);
                   }
                 }}
                 className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900/70 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 text-xs font-medium transition-colors cursor-pointer shrink-0 whitespace-nowrap"
@@ -1395,6 +1423,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         })(),
         onDismiss: () => {
           setChatError(null);
+          setShowInlineExportGuide(false);
           setLastFailedDispatch(null);
           setOfflineServerRouteFile(null);
           setFailedFmImport(null);
@@ -2140,6 +2169,47 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     message={activeImportErrorProps.message}
                   />
                 )}
+                {showInlineExportGuide && (
+                  <div
+                    id="inline-squad-view-export-guide"
+                    className="text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        How to export a squad view
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlineExportGuide(false)}
+                        aria-label="Hide export guide"
+                        className="min-h-[36px] inline-flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                      >
+                        Hide
+                      </button>
+                    </div>
+                    <div className="space-y-2.5 type-body text-slate-600 dark:text-slate-400">
+                      <ol className="list-decimal pl-4 space-y-1.5">
+                        {SQUAD_VIEW_EXPORT_STEPS.map((step) => (
+                          <li key={step}>{step}</li>
+                        ))}
+                      </ol>
+                      <p>{SQUAD_VIEW_EXPORT_TIP}</p>
+                      <div className="pt-1">
+                        <a
+                          href={STARTER_CSV_TEMPLATE_HREF}
+                          download={STARTER_CSV_TEMPLATE_FILENAME}
+                          className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-500 px-3 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                        >
+                          <Download
+                            className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                            aria-hidden="true"
+                          />
+                          <span>Download Starter CSV Template</span>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
 
@@ -2272,6 +2342,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                   setMobileHubView('chat');
                   void handleSendToAnalyst(undefined, prompt);
                 }}
+                onRequestImport={() => handleHubEmptyStateImportClick('league_empty_state')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
               />
             </LazyBoundary>
           </div>
@@ -2504,6 +2577,9 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                     isJourneyComparison: true,
                   });
                 }}
+                onRequestImport={() => handleHubEmptyStateImportClick('journey_empty_state')}
+                onTrySampleClub={onTrySampleClub}
+                isLoadingSampleClub={isLoadingSampleClub}
               />
             </LazyBoundary>
           </div>
