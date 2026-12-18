@@ -225,3 +225,33 @@ test('R279: parseAnalystChatResponse strips retired FM24 ipRole/oopRole, records
   assert.ok(parsed.issues.some((issue) => issue.includes('Mezzala (Attack)')));
   assert.ok(parsed.issues.some((issue) => issue.includes('segundo volante')));
 });
+
+test('R444: parseAnalystChatResponse drops swapped OOP-only ipRole and IP-only oopRole while allowing shared roles and shorthands', () => {
+  const parsed = parseAnalystChatResponse({
+    analysisMarkdown: 'Adjust dual-phase roles.',
+    playerUpdates: [
+      {
+        name: 'Nathan Kaninda',
+        notes: 'Swapped phase roles should be dropped',
+        ipRole: 'Tracking Winger',
+        oopRole: 'Inside Forward',
+      },
+      {
+        name: 'Bram Peeters',
+        notes: 'Valid shared role and shorthand should pass',
+        ipRole: 'Winger',
+        oopRole: 'Press',
+      },
+    ],
+  });
+
+  assert.equal(parsed.playerUpdates.length, 2);
+  const [kaninda, peeters] = parsed.playerUpdates;
+  assert.equal(kaninda.ipRole, undefined);
+  assert.equal(kaninda.oopRole, undefined);
+  assert.equal(peeters.ipRole, 'Winger');
+  assert.equal(peeters.oopRole, 'Press');
+
+  assert.ok(parsed.issues.some((issue) => issue.includes('OOP-only ipRole "Tracking Winger"')));
+  assert.ok(parsed.issues.some((issue) => issue.includes('IP-only oopRole "Inside Forward"')));
+});

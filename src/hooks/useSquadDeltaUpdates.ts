@@ -17,7 +17,7 @@ export interface SquadDeltaUpdatesOptions {
 
 export interface SquadDeltaUpdates {
   bulkMergePlayers: (parsedPlayers: ParsedPlayerDelta[]) => Promise<SquadMergeResult>;
-  applyPlayerUpdates: (updates: PlayerAutoUpdate[]) => void;
+  applyPlayerUpdates: (updates: PlayerAutoUpdate[]) => Promise<string[]>;
 }
 
 /** Applies parsed or model-suggested player changes onto the live squad. */
@@ -60,11 +60,16 @@ export function useSquadDeltaUpdates({
     return result;
   }, []);
 
-  const applyPlayerUpdates = useCallback((updates: PlayerAutoUpdate[]) => {
-    if (!updates || updates.length === 0) return;
-    void import('../utils/tacticalAnalystContext').then(({ applyAnalystPlayerUpdates }) => {
-      depsRef.current.setPlayers((prev) => applyAnalystPlayerUpdates(prev, updates).updatedPlayers);
-    });
+  const applyPlayerUpdates = useCallback(async (updates: PlayerAutoUpdate[]): Promise<string[]> => {
+    if (!updates || updates.length === 0) return [];
+    const { applyAnalystPlayerUpdates } = await import('../utils/tacticalAnalystContext');
+    const { players: current, setPlayers: update } = depsRef.current;
+    const { updatedPlayers, matchedNames } = applyAnalystPlayerUpdates(current, updates);
+    if (matchedNames.length > 0) {
+      depsRef.current.players = updatedPlayers;
+      update(updatedPlayers);
+    }
+    return matchedNames;
   }, []);
 
   return { bulkMergePlayers, applyPlayerUpdates };

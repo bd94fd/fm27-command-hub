@@ -1,5 +1,5 @@
 import { MatchLogEntry, PlayerRecord, RecruitmentCase, StaffRecord } from '../types/fm27';
-import { isRetiredFm24Role } from './fm27AccuracyCheck';
+import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
@@ -2242,6 +2242,27 @@ export function buildConversationTranscript(
  * Applies structured player updates returned by the Tactical Analyst during chat
  * (including IP/OOP tactical role changes, squad status changes, condition, stats, and notes).
  */
+/**
+ * Increments a player's appearance count string cleanly:
+ * - "12" -> "13"
+ * - "12 (2)" -> "13 (2)"
+ * - "12 (2) (+1)" -> "13 (2)"
+ * - "--" / "" / non-numeric -> "1"
+ */
+export function incrementPlayerApps(apps: string | number | null | undefined): string {
+  if (typeof apps === 'number' && Number.isFinite(apps)) {
+    return String(Math.max(0, Math.trunc(apps)) + 1);
+  }
+  const raw = typeof apps === 'string' ? apps.trim() : '';
+  const match = raw.match(/^(\d+)(\s*\(\d+\))?(?:\s*\(\+\d+\))*$/);
+  if (!match) {
+    return '1';
+  }
+  const starts = Number.parseInt(match[1], 10);
+  const subsSuffix = match[2] ?? '';
+  return `${starts + 1}${subsSuffix}`;
+}
+
 export function applyAnalystPlayerUpdates(
   players: PlayerRecord[],
   updates: ExtendedPlayerAutoUpdate[],
@@ -2341,13 +2362,19 @@ export function applyAnalystPlayerUpdates(
       goals: player.goals + addGoals,
       assists: player.assists + addAssists,
       minutes: player.minutes + addMinutes,
-      apps: addMinutes > 0 ? `${player.apps} (+1)` : player.apps,
+      apps: addMinutes > 0 ? incrementPlayerApps(player.apps) : player.apps,
       ipRole:
-        match.ipRole && match.ipRole.trim().length > 0 && !isRetiredFm24Role(match.ipRole)
+        match.ipRole &&
+        match.ipRole.trim().length > 0 &&
+        !isRetiredFm24Role(match.ipRole) &&
+        !isOopOnlyFm27Role(match.ipRole)
           ? match.ipRole.trim()
           : player.ipRole,
       oopRole:
-        match.oopRole && match.oopRole.trim().length > 0 && !isRetiredFm24Role(match.oopRole)
+        match.oopRole &&
+        match.oopRole.trim().length > 0 &&
+        !isRetiredFm24Role(match.oopRole) &&
+        !isIpOnlyFm27Role(match.oopRole)
           ? match.oopRole.trim()
           : player.oopRole,
       status: nextStatus,

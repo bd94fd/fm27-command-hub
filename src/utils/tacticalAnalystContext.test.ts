@@ -5,6 +5,7 @@ import {
   assemblePriorityBudgetedContext,
   buildConversationTranscript,
   buildLiveTacticalAnalystContext,
+  incrementPlayerApps,
   MAX_LIVE_ANALYST_CONTEXT_CHARS,
   type PriorityContextBlock,
 } from './tacticalAnalystContext';
@@ -3152,4 +3153,69 @@ test('diagnoseTacticalAnalystPayload reports 11/11 filled War Room XI slots with
     !overrideReport.warnings.some((w) => /War Room XI role-fit slots/i.test(w)),
     `Expected zero false War Room XI slot warnings on override, got: ${JSON.stringify(overrideReport.warnings)}`,
   );
+});
+
+test('R444: applyAnalystPlayerUpdates guards swapped IP/OOP roles, increments apps cleanly across turns, and omits unmatched names', () => {
+  // Direct incrementPlayerApps coverage
+  assert.equal(incrementPlayerApps('12'), '13');
+  assert.equal(incrementPlayerApps('12 (2)'), '13 (2)');
+  assert.equal(incrementPlayerApps('12 (2) (+1)'), '13 (2)');
+  assert.equal(incrementPlayerApps('--'), '1');
+  assert.equal(incrementPlayerApps(''), '1');
+  assert.equal(incrementPlayerApps(undefined), '1');
+
+  const baseKarinda = samplePlayers.find((p) => p.name === 'Nathan Karinda')!;
+  const squad: PlayerRecord[] = [
+    { ...baseKarinda, apps: '12 (2)', minutes: 900 },
+    { ...samplePlayers[0], apps: '--', minutes: 0 },
+  ];
+
+  // Turn 1: swapped IP/OOP roles are ignored (existing roles preserved), apps increment cleanly, unmatched player ignored
+  const turn1 = applyAnalystPlayerUpdates(squad, [
+    {
+      name: 'Nathan Karinda',
+      ipRole: 'Tracking Winger',
+      oopRole: 'Inside Forward',
+      minutesAdded: 90,
+      notes: 'Played full 90',
+    },
+    {
+      name: 'Lukas Vandenberghe',
+      minutesAdded: 90,
+      notes: 'Debut appearance',
+    },
+    {
+      name: 'Nonexistent Player',
+      minutesAdded: 45,
+      notes: 'Should not match',
+    },
+  ]);
+
+  assert.deepEqual(turn1.matchedNames, ['Nathan Karinda', 'Lukas Vandenberghe']);
+  const karinda1 = turn1.updatedPlayers.find((p) => p.name === 'Nathan Karinda')!;
+  const lukas1 = turn1.updatedPlayers.find((p) => p.name === 'Lukas Vandenberghe')!;
+  assert.equal(karinda1.ipRole, baseKarinda.ipRole);
+  assert.equal(karinda1.oopRole, baseKarinda.oopRole);
+  assert.equal(karinda1.apps, '13 (2)');
+  assert.equal(lukas1.apps, '1');
+
+  // Turn 2: repeated minutesAdded increments numeric count without stacking (+1)
+  const turn2 = applyAnalystPlayerUpdates(turn1.updatedPlayers, [
+    {
+      name: 'Nathan Karinda',
+      minutesAdded: 75,
+      notes: 'Back-to-back start',
+    },
+    {
+      name: 'Lukas Vandenberghe',
+      minutesAdded: 90,
+      notes: 'Second start',
+    },
+  ]);
+
+  const karinda2 = turn2.updatedPlayers.find((p) => p.name === 'Nathan Karinda')!;
+  const lukas2 = turn2.updatedPlayers.find((p) => p.name === 'Lukas Vandenberghe')!;
+  assert.equal(karinda2.apps, '14 (2)');
+  assert.equal(lukas2.apps, '2');
+  assert.equal(karinda2.apps.includes('(+1)'), false);
 });

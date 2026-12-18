@@ -276,7 +276,7 @@ interface AutoSyncWorkspaceProps {
     weeklyWageTotal: number | null;
   }) => (() => void) | void;
   onAddMatch: (match: MatchLogEntry) => void;
-  onApplyPlayerUpdates?: (updates: PlayerAutoUpdate[]) => void;
+  onApplyPlayerUpdates?: (updates: PlayerAutoUpdate[]) => Promise<string[]> | string[] | void;
   onBulkMergePlayers?: (
     parsedPlayers: ParsedPlayerDelta[],
   ) => Promise<SquadMergeResult> | SquadMergeResult;
