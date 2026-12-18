@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 18 December 2026. Roadmap: R505.
+Last updated: 18 December 2026. Roadmap: R507.
 
 ## The local gate
 
@@ -96,35 +96,77 @@ Generated or tabular data assets under `src/` (such as `src/data/fm27Roles.json`
 ## Vercel deployments
 
 Vercel is connected to the repository and deploys production automatically when
-changes land on `main`. `vercel.json` sets `git.deploymentEnabled` (`"**": false`,
-`"main": true`) so feature-branch pull requests and temporary GitHub Merge Queue
-branches (`gh-readonly-queue/main/*`) do not trigger Vercel preview
-builds or exhaust the daily build quota; pull requests and merge groups are verified
-by GitHub Actions CI (`roadmap`, `verify`, and `browser-audits`, which aggregates the
-4-way `browser-suite` matrix). `.github/workflows/ci.yml` listens on `merge_group`
-(with `cancel-in-progress` scoped to `pull_request` only and a pass-through `roadmap`
-step on `merge_group`), and `.github/workflows/auto-merge.yml` enqueues verified PRs
-via `gh pr merge --auto --squash` when repository `allow_auto_merge` is enabled (and
-falls back safely to direct squash merge + `ci.yml` dispatch before Merge Queue /
-auto-merge settings are enabled on ruleset `27718811`). `vercel.json` also defines
-the static SPA rewrites (excluding `/api/*`), shell and SW `no-cache` headers,
-immutable `/assets/*` caching, and the same strict CSP and security headers tested
-against `server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
-cleanly in production too).
+changes land on `main`. `vercel.json` codifies three repository-managed build
+guardrails alongside the static SPA rewrites (excluding `/api/*`), shell and SW
+`no-cache` headers, immutable `/assets/*` caching, and the same strict CSP and
+security headers tested against `server/contentSecurityPolicy.ts` (so browser
+Pyodide `.fm` decoding works cleanly in production too):
 
-Two guardrails keep non-`main` pushes from consuming the daily Vercel Hobby
-deployment quota:
+- **Strict lockfile install (`installCommand`):** `vercel.json` sets
+  `"installCommand": "npm ci"` so production frontend builds honour
+  `package-lock.json` and peer-dependency checks identically to CI
+  (`.github/workflows/ci.yml`, `.github/workflows/release.yml`) and Docker
+  (`Dockerfile`). `npm run check:peer-deps` (`scripts/check-peer-deps-contract.mjs`)
+  scans `vercel.json` for `--legacy-peer-deps` and fails if `installCommand` or
+  `ignoreCommand` drifts.
+- **Path-aware `ignoreCommand` (`scripts/vercel-ignore-build.mjs`):**
+  `vercel.json` sets `"ignoreCommand": "node scripts/vercel-ignore-build.mjs"`.
+  Because Vercel runs `ignoreCommand` before `installCommand` installs
+  `node_modules`, the script uses Node built-in modules only. Under Vercel's
+  exit-code semantics (exit `0` skips the build; exit `1` runs the build):
+  - Any non-`main` branch (`VERCEL_GIT_COMMIT_REF !== 'main'`) exits `0`
+    immediately without running `git`.
+  - On `main`, the script diffs `VERCEL_GIT_PREVIOUS_SHA` (falling back to
+    `HEAD^` when unset or all-zeros) against `HEAD` and exits `0` when no
+    changed file affects the frontend production build (for example, changes
+    limited to `docs/`, `*.md`, `.github/`, `.githooks/`, `evals/`, `server/`,
+    `server.ts`, `tests/`, `src/test/`, `**/*.test.ts`, `**/*.test.tsx`,
+    `Dockerfile`, or `render.yaml`).
+  - Changes to frontend production paths — `index.html`, `src/**` (excluding
+    `src/test/**`, `**/*.test.ts`, and `**/*.test.tsx`), `public/**`,
+    `vite.config.ts`, `tsconfig.json`, `package.json`, `package-lock.json`,
+    `vercel.json`, `.nvmrc`, and `scripts/vercel-ignore-build.mjs` — exit `1`
+    and proceed to `npm ci` + `vite build`.
+  - **Fail-open fallback:** If git history is shallow, missing (such as an
+    initial deploy), or unreadable, the script exits `1` so frontend releases
+    are never silently skipped.
+- **Branch deployment gate (`git.deploymentEnabled`):** `vercel.json` sets
+  `git.deploymentEnabled` (`"**": false`, `"main": true`) so feature-branch pull
+  requests and temporary GitHub Merge Queue branches
+  (`gh-readonly-queue/main/*`) do not trigger Vercel preview builds or exhaust
+  the daily build quota; pull requests and merge groups are verified by GitHub
+  Actions CI (`roadmap`, `verify`, and `browser-audits`, which aggregates the
+  4-way `browser-suite` matrix). `.github/workflows/ci.yml` listens on
+  `merge_group` (with `cancel-in-progress` scoped to `pull_request` only and a
+  pass-through `roadmap` step on `merge_group`), and
+  `.github/workflows/auto-merge.yml` enqueues verified PRs via
+  `gh pr merge --auto --squash` when repository `allow_auto_merge` is enabled
+  (and falls back safely to direct squash merge + `ci.yml` dispatch before Merge
+  Queue / auto-merge settings are enabled on ruleset `27718811`).
 
-- **Per-branch `vercel.json`:** Vercel reads `vercel.json` from the pushed
-  branch, so every long-lived non-`main` branch (including `stitch/pr-assets`)
-  must retain `git.deploymentEnabled` (`"**": false`, `"main": true`) in its
-  own `vercel.json`.
-- **Project-level `Ignored Build Step` (defense in depth):** The Vercel project
-  (`fm27-command-hub`) must keep `Settings -> Git -> Ignored Build Step` set to
-  `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`. Under Vercel's exit-code semantics,
-  exit `0` skips the build (every non-`main` branch) and exit `1` runs the
-  build (`main`), protecting production releases even if a future diverged
-  branch omits `git.deploymentEnabled`.
+### Manual Vercel dashboard alignment (`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`)
+
+Vercel project dashboard overrides take precedence over `vercel.json` (for
+`installCommand`) and protect branches that predate `vercel.json` updates (for
+`Ignored Build Step`). Keep the live `fm27-command-hub` project
+(`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`) aligned with these three manual settings:
+
+1. **Clear the dashboard `Install Command` override:** In **Settings -> General
+   -> Build & Development Settings -> Install Command**, turn off any dashboard
+   override (such as `npm install --legacy-peer-deps`) so Vercel uses
+   `"installCommand": "npm ci"` from `vercel.json`.
+2. **Remove `NPM_CONFIG_LEGACY_PEER_DEPS`:** In **Settings -> Environment
+   Variables**, delete any `NPM_CONFIG_LEGACY_PEER_DEPS` variable (Production,
+   Preview, and Development) so npm peer-dependency resolution is never
+   weakened.
+3. **Set project-level `Ignored Build Step` (defense in depth):** In **Settings
+   -> Git -> Ignored Build Step**, keep the command set to
+   `[ "$VERCEL_GIT_COMMIT_REF" != "main" ]`. `vercel.json`'s `ignoreCommand`
+   overrides this setting on branches that include it, while the project-level
+   guard continues to block preview builds on any unpatched or diverged
+   non-`main` branch (such as `stitch/pr-assets`). Every long-lived non-`main`
+   branch should also retain `git.deploymentEnabled` (`"**": false`,
+   `"main": true`) in its own `vercel.json`.
 
 ## Render deployments
 

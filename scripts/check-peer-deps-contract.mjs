@@ -17,12 +17,16 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = process.cwd();
 const LEGACY_PEER_DEPS_RX = /--legacy-peer-deps\b/;
 
+const EXPECTED_VERCEL_INSTALL_COMMAND = 'npm ci';
+const EXPECTED_VERCEL_IGNORE_COMMAND = 'node scripts/vercel-ignore-build.mjs';
+
 const STATIC_TARGETS = [
   'Dockerfile',
   '.devcontainer/devcontainer.json',
   'README.md',
   'docs/github-repository-health.md',
   'package.json',
+  'vercel.json',
 ];
 
 function collectActiveFiles(repoRoot) {
@@ -50,12 +54,31 @@ export function scanPeerDepsContract(repoRoot = REPO_ROOT) {
 
   for (const file of scannedFiles) {
     const rel = relative(repoRoot, file).replace(/\\/g, '/');
-    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    const content = readFileSync(file, 'utf8');
+    const lines = content.split(/\r?\n/);
     for (let i = 0; i < lines.length; i += 1) {
       if (LEGACY_PEER_DEPS_RX.test(lines[i])) {
         offenders.push(
           `${rel}:${i + 1} [legacy-peer-deps]: disallowed "--legacy-peer-deps" flag in active build/container/setup file (see .agent/rules/core.md)`,
         );
+      }
+    }
+
+    if (rel === 'vercel.json') {
+      try {
+        const parsed = JSON.parse(content);
+        if (parsed?.installCommand !== EXPECTED_VERCEL_INSTALL_COMMAND) {
+          offenders.push(
+            `vercel.json [vercel-install-command]: expected "installCommand": "${EXPECTED_VERCEL_INSTALL_COMMAND}", got ${JSON.stringify(parsed?.installCommand)}`,
+          );
+        }
+        if (parsed?.ignoreCommand !== EXPECTED_VERCEL_IGNORE_COMMAND) {
+          offenders.push(
+            `vercel.json [vercel-ignore-command]: expected "ignoreCommand": "${EXPECTED_VERCEL_IGNORE_COMMAND}", got ${JSON.stringify(parsed?.ignoreCommand)}`,
+          );
+        }
+      } catch {
+        offenders.push('vercel.json [vercel-json-parse]: invalid JSON in vercel.json');
       }
     }
   }
