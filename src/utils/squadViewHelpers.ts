@@ -1,6 +1,14 @@
 import { PlayerRecord } from '../types/fm27';
 import { hasRecordedAppearances } from './attributeValidity';
-import { resolveBrowserStorage, type StorageLike } from './browserStorage';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageLike,
+  type StorageWriteResult,
+} from './browserStorage';
+import { emitStorageQuotaWarning } from './feedbackBus';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 import { isPlaceholderValue } from './displayValue';
 import { classifyPositionGroup } from './positionGroup';
 
@@ -506,14 +514,21 @@ export function loadPersistedSquadColumns(storage?: StorageLike | null): Persist
 export function savePersistedSquadColumns(
   map: PersistedColumnMap,
   storage?: StorageLike | null,
-): void {
-  try {
-    const store = storage === undefined ? resolveBrowserStorage() : storage;
-    if (!store) return;
-    store.setItem(COLUMN_PREFS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Ignore storage quota / private mode failures
+): StorageWriteResult {
+  const store = storage === undefined ? resolveBrowserStorage() : storage;
+  const result = writeJsonStorage(COLUMN_PREFS_STORAGE_KEY, map, store);
+  if (result.ok) {
+    if (!isMemoryStorage(store)) {
+      publishCrossTabUpdate('squadCustomColumns');
+    }
+  } else {
+    emitStorageQuotaWarning({
+      storeKey: COLUMN_PREFS_STORAGE_KEY,
+      featureLabel: 'Squad table columns',
+      quotaExceeded: result.quotaExceeded,
+    });
   }
+  return result;
 }
 
 export function getPositionGroup(pos: string): Exclude<PositionGroupFilter, 'ALL'> {

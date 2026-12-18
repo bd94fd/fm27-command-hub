@@ -24,6 +24,9 @@ export interface ClearAllDataDeps {
   clearCompanionStores?: () => Promise<void> | void | boolean;
   clearTacticOverrides?: () => Promise<void> | void;
   resetBinaryDictionary?: () => Promise<void> | void;
+  clearViewPrefs?: () => Promise<void> | void | boolean;
+  clearRecentViews?: () => Promise<void> | void | boolean;
+  clearBuildMemory?: () => Promise<void> | void | boolean;
   loadClearModules?: () => Promise<
     [
       { clearProgressionArchive: () => void },
@@ -36,6 +39,12 @@ export interface ClearAllDataDeps {
       { clearAllCompanionStores: () => boolean },
       { clearTacticRoleOverrides: () => unknown },
       { resetFm27BinaryDictionary: () => unknown },
+    ]
+  >;
+  loadLocalPrefModules?: () => Promise<
+    [
+      { clearViewPreferences: () => boolean; clearRecentViews: () => boolean },
+      { clearFm27BuildMemory: () => boolean },
     ]
   >;
   scheduleResume?: (fn: () => void) => void;
@@ -51,8 +60,12 @@ export type ClearBrowserStorageDeps = Pick<
   | 'clearCompanionStores'
   | 'clearTacticOverrides'
   | 'resetBinaryDictionary'
+  | 'clearViewPrefs'
+  | 'clearRecentViews'
+  | 'clearBuildMemory'
   | 'loadClearModules'
   | 'loadCompanionAndOverrideModules'
+  | 'loadLocalPrefModules'
 > & {
   pauseAutosave?: () => void;
   cancelPendingRestore?: () => void;
@@ -76,6 +89,9 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     clearCompanionStores,
     clearTacticOverrides,
     resetBinaryDictionary,
+    clearViewPrefs,
+    clearRecentViews,
+    clearBuildMemory,
     loadClearModules = () =>
       Promise.all([
         import('../utils/progressionDiff'),
@@ -88,6 +104,8 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
         import('../utils/fm27TacticRoleInference'),
         import('../utils/fm27BinaryDictionary'),
       ]),
+    loadLocalPrefModules = () =>
+      Promise.all([import('../utils/viewPreferences'), import('../utils/fm27BuildMemory')]),
   } = deps;
 
   pauseAutosave?.();
@@ -117,6 +135,19 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     await (clearCompanionStores ? clearCompanionStores() : clearAllCompanionStores());
     await (clearTacticOverrides ? clearTacticOverrides() : clearTacticRoleOverrides());
     await (resetBinaryDictionary ? resetBinaryDictionary() : resetFm27BinaryDictionary());
+  }
+  if (clearViewPrefs && clearRecentViews && clearBuildMemory) {
+    await clearViewPrefs();
+    await clearRecentViews();
+    await clearBuildMemory();
+  } else {
+    const [
+      { clearViewPreferences, clearRecentViews: clearRecentViewsDefault },
+      { clearFm27BuildMemory },
+    ] = await loadLocalPrefModules();
+    await (clearViewPrefs ? clearViewPrefs() : clearViewPreferences());
+    await (clearRecentViews ? clearRecentViews() : clearRecentViewsDefault());
+    await (clearBuildMemory ? clearBuildMemory() : clearFm27BuildMemory());
   }
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
   await clearPersisted();

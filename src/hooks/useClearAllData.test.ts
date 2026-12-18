@@ -10,6 +10,14 @@ import {
   upsertRoleDictionaryMapping,
 } from '../utils/fm27BinaryDictionary.ts';
 import { saveTacticRoleOverride } from '../utils/fm27TacticRoleInference.ts';
+import { COLUMN_PREFS_STORAGE_KEY, savePersistedSquadColumns } from '../utils/squadViewHelpers.ts';
+import {
+  RECENT_VIEWS_KEY,
+  VIEW_PREFS_KEY,
+  writeRecentViews,
+  writeViewPreference,
+} from '../utils/viewPreferences.ts';
+import { FM27_BUILD_MEMORY_STORAGE_KEY, saveFm27BuildMemory } from '../utils/fm27BuildMemory.ts';
 import {
   __resetFeedbackBusForTests,
   subscribeFeedback,
@@ -157,7 +165,7 @@ test('runClearAllData resumes autosave when dynamic module or saveCache wipe rej
   }
 });
 
-test('runClearAllData wipes all 11 canonical campaign keys and both override stores while preserving global preferences', async () => {
+test('runClearAllData wipes all canonical campaign, companion, override, and device-local view/build keys while preserving global device preferences', async () => {
   const store = new Map<string, string>();
   const mockLocalStorage = {
     getItem: (key: string) => store.get(key) ?? null,
@@ -194,12 +202,12 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       mockLocalStorage.setItem(key, JSON.stringify({ seeded: key }));
     }
 
-    // 2. Seed all 8 companion stores from COMPANION_STORE_REGISTRY
+    // 2. Seed all 14 companion stores from COMPANION_STORE_REGISTRY
     for (const entry of COMPANION_STORE_REGISTRY) {
       mockLocalStorage.setItem(entry.storageKey, JSON.stringify({ seeded: entry.id }));
     }
 
-    // 3. Seed both override stores (tactic role overrides + custom binary dictionary entry)
+    // 3. Seed tactic role overrides, squad custom columns, and custom binary dictionary entry
     saveTacticRoleOverride({
       tacticKey: 'high_press#0',
       slotIndex: 9,
@@ -208,6 +216,7 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       positionCode: 'AMC',
       binaryFingerprint: 'fp-custom-9',
     });
+    savePersistedSquadColumns({ overview: ['pos', 'age', 'rating'] }, mockLocalStorage);
     const dict = loadFm27BinaryDictionary();
     upsertRoleDictionaryMapping(dict, {
       positionCode: 'ST',
@@ -217,15 +226,27 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       provenance: 'user_confirmed',
     });
     assert.ok(mockLocalStorage.getItem('fm27_tactic_role_overrides_v1'));
+    assert.ok(mockLocalStorage.getItem(COLUMN_PREFS_STORAGE_KEY));
     assert.ok(
       mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY)?.includes('custom-role-bits-999'),
     );
 
-    // 4. Seed all 8 global device preference keys (must survive reset)
+    // 4. Seed the 3 device-local view/build keys (must be wiped on Clear All Data)
+    writeViewPreference(mockLocalStorage, 'squadView', 'analytics');
+    writeRecentViews(mockLocalStorage, [{ href: '?tab=tactics', label: 'Tactics', visitedAt: 1 }]);
+    saveFm27BuildMemory(
+      {
+        schema: 'fm27-build-memory/v1',
+        profiles: {},
+      },
+      mockLocalStorage,
+    );
+    assert.ok(mockLocalStorage.getItem(VIEW_PREFS_KEY));
+    assert.ok(mockLocalStorage.getItem(RECENT_VIEWS_KEY));
+    assert.ok(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY));
+
+    // 5. Seed the 5 global device preference keys (must survive reset)
     const globalPrefs: Record<string, string> = {
-      fm27_view_prefs_v1: '{"theme":"dark"}',
-      fm27_recent_views_v1: '["hub","tactics"]',
-      fm27_squad_custom_columns_v1: '["age","wage","rating"]',
       fm27_usage_signals_v1: '{"sessions":4}',
       fm27_developer_diagnostics_v1: 'true',
       fm27_pwa_install_dismissed_v1: '1',
@@ -262,8 +283,9 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       assert.equal(mockLocalStorage.getItem(key), null, `Expected core key ${key} to be cleared`);
     }
 
-    // All 8 companion store keys removed
+    // All non-dictionary companion store keys removed (including tactic overrides & squad custom columns)
     for (const entry of COMPANION_STORE_REGISTRY) {
+      if (entry.storageKey === FM27_DICTIONARY_STORAGE_KEY) continue;
       assert.equal(
         mockLocalStorage.getItem(entry.storageKey),
         null,
@@ -271,8 +293,10 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       );
     }
 
-    // Tactic role overrides removed
-    assert.equal(mockLocalStorage.getItem('fm27_tactic_role_overrides_v1'), null);
+    // Device-local view preferences, recent views, and build memory removed
+    assert.equal(mockLocalStorage.getItem(VIEW_PREFS_KEY), null);
+    assert.equal(mockLocalStorage.getItem(RECENT_VIEWS_KEY), null);
+    assert.equal(mockLocalStorage.getItem(FM27_BUILD_MEMORY_STORAGE_KEY), null);
 
     // Binary dictionary reset to seed state (custom user_confirmed mapping removed)
     const rawDict = mockLocalStorage.getItem(FM27_DICTIONARY_STORAGE_KEY);
@@ -285,7 +309,7 @@ test('runClearAllData wipes all 11 canonical campaign keys and both override sto
       Object.keys(seedDict.roleMappings).length,
     );
 
-    // All 8 global device preference keys survived untouched
+    // All 5 global device preference keys survived untouched
     for (const [key, expectedValue] of Object.entries(globalPrefs)) {
       assert.equal(
         mockLocalStorage.getItem(key),

@@ -545,10 +545,17 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
 
   useEffect(() => {
     if (isDemoMode) return;
-    return subscribeCrossTabStore('progressionArchive', () => {
+    const unsubProgression = subscribeCrossTabStore('progressionArchive', () => {
       setProgressionRefreshNonce((n) => n + 1);
     });
-  }, [isDemoMode]);
+    const unsubColumns = subscribeCrossTabStore('squadCustomColumns', () => {
+      setCustomColumnsMap(loadPersistedSquadColumns(sessionStorage));
+    });
+    return () => {
+      unsubProgression();
+      unsubColumns();
+    };
+  }, [isDemoMode, sessionStorage]);
 
   const progressionArchive = useMemo(() => {
     void isDemoMode;

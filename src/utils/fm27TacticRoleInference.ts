@@ -14,11 +14,15 @@ import {
 export { getSlotPositionBucket, type SlotPositionBucket };
 import { decodeFm27RoleFromBinary } from './fm27NativeBinaryDecoder';
 import {
+  isMemoryStorage,
+  isQuotaExceededError,
   resolveBrowserStorage,
   writeJsonStorage,
   type StorageLike,
   type StorageWriteResult,
 } from './browserStorage';
+import { emitStorageQuotaWarning } from './feedbackBus';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
 
 export type TacticRoleResolutionSource =
   'dictionary_decoded' | 'save_decoded' | 'confirmed' | 'fingerprint_matched' | 'inferred';
@@ -82,6 +86,23 @@ export function loadTacticRoleOverrides(
   }
 }
 
+function warnOverrideWriteFailure(quotaExceeded: boolean): void {
+  emitStorageQuotaWarning({
+    storeKey: STORAGE_KEY,
+    featureLabel: 'Confirmed role locks',
+    quotaExceeded,
+  });
+}
+
+function persistOverrides(next: StoredTacticRoleOverrides, storage: StorageLike | null): void {
+  const res = writeJsonStorage(STORAGE_KEY, next, storage);
+  if (res.ok) {
+    if (!isMemoryStorage(storage)) publishCrossTabUpdate('tacticRoleOverrides');
+  } else {
+    warnOverrideWriteFailure(res.quotaExceeded);
+  }
+}
+
 export function saveTacticRoleOverride(
   params: {
     tacticKey: string;
@@ -128,13 +149,7 @@ export function saveTacticRoleOverride(
     );
   }
 
-  if (storage) {
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(current));
-    } catch {
-      // Ignore quota/private-mode errors
-    }
-  }
+  persistOverrides(current, storage);
   return current;
 }
 
@@ -143,11 +158,16 @@ export function clearTacticRoleOverrides(
   storage: StorageLike | null = resolveBrowserStorage(),
 ): StoredTacticRoleOverrides {
   if (!tacticKey) {
-    if (storage) {
+    if (!storage) {
+      warnOverrideWriteFailure(false);
+    } else {
       try {
         storage.removeItem(STORAGE_KEY);
-      } catch {
-        // Ignore
+        if (!isMemoryStorage(storage)) {
+          publishCrossTabUpdate('tacticRoleOverrides', { revision: 0, action: 'clear' });
+        }
+      } catch (err) {
+        warnOverrideWriteFailure(isQuotaExceededError(err));
       }
     }
     return { bySlot: {}, byFingerprint: {} };
@@ -159,13 +179,7 @@ export function clearTacticRoleOverrides(
       delete current.bySlot[k];
     }
   }
-  if (storage) {
-    try {
-      storage.setItem(STORAGE_KEY, JSON.stringify(current));
-    } catch {
-      // Ignore
-    }
-  }
+  persistOverrides(current, storage);
   return current;
 }
 
@@ -212,7 +226,11 @@ export function restoreTacticRoleOverrides(
     };
   }
 
-  return writeJsonStorage(STORAGE_KEY, next, storage);
+  const writeResult = writeJsonStorage(STORAGE_KEY, next, storage);
+  if (writeResult.ok && !isMemoryStorage(storage)) {
+    publishCrossTabUpdate('tacticRoleOverrides');
+  }
+  return writeResult;
 }
 
 const BUCKET_TO_FM27_GROUP: Record<SlotPositionBucket, string> = {

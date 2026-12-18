@@ -54,6 +54,13 @@ import type {
   ShortlistFilterKey,
   ShortlistNumericRangeFilters,
 } from '../utils/shortlistFilterEngine';
+import type { StoredTacticRoleOverrides } from '../utils/fm27TacticRoleInference';
+import type {
+  PersistedColumnMap,
+  SquadColumnId,
+  SquadViewPresetId,
+} from '../utils/squadViewHelpers';
+import type { Fm27BinaryDictionary } from '../utils/fm27BinaryDictionary';
 
 export interface PersistedChatHistoryPayload {
   version: 1;
@@ -79,6 +86,9 @@ export interface CompanionStoresBackup {
   shortlistFilterPresets?: ShortlistFilterPreset[];
   importedScoutingTargets?: RecruitmentTarget[];
   mentoringPlan?: StoredMentoringPlan;
+  tacticRoleOverrides?: StoredTacticRoleOverrides;
+  squadCustomColumns?: PersistedColumnMap;
+  binaryDictionary?: Fm27BinaryDictionary;
 }
 
 export type CompanionStoreId = keyof CompanionStoresBackup;
@@ -149,6 +159,21 @@ export const COMPANION_STORE_REGISTRY: readonly CompanionStoreEntry[] = [
     storageKey: 'fm27_mentoring_plan_v1',
     label: 'Mentoring plans',
   },
+  {
+    id: 'tacticRoleOverrides',
+    storageKey: 'fm27_tactic_role_overrides_v1',
+    label: 'Confirmed role locks',
+  },
+  {
+    id: 'squadCustomColumns',
+    storageKey: 'fm27_squad_custom_columns_v1',
+    label: 'Squad table columns',
+  },
+  {
+    id: 'binaryDictionary',
+    storageKey: 'fm27_binary_dictionary_v1',
+    label: 'Binary calibration dictionary',
+  },
 ] as const;
 
 export interface CompanionStoresSummary {
@@ -163,6 +188,9 @@ export interface CompanionStoresSummary {
   shortlistFilterPresets: number;
   importedScoutingTargets: number;
   mentoringPlans: number;
+  tacticRoleOverrides: number;
+  squadCustomColumns: number;
+  binaryDictionaryMappings: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -326,6 +354,96 @@ function normalizeMentoringPlan(raw: unknown): StoredMentoringPlan | undefined {
   return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
 }
 
+const SQUAD_PRESET_IDS = new Set([
+  'overview',
+  'durability',
+  'stats',
+  'physical',
+  'attributes',
+  'contracts',
+]);
+
+const DICT_MAP_KEYS = [
+  'roleMappings',
+  'teamInstructionMappings',
+  'styleCodeMappings',
+  'playerInstructionMappings',
+  'governanceOffsetRules',
+] as const;
+
+function normalizeTacticRoleOverrides(raw: unknown): StoredTacticRoleOverrides | undefined {
+  if (!isRecord(raw)) return undefined;
+  const bySlot: StoredTacticRoleOverrides['bySlot'] = {};
+  if (isRecord(raw.bySlot)) {
+    for (const [k, v] of Object.entries(raw.bySlot)) {
+      if (!k.trim() || !isRecord(v)) continue;
+      const ipRole = readCleanString(v.ipRole, '', 80);
+      const oopRole = readCleanString(v.oopRole, '', 80);
+      if (ipRole || oopRole) {
+        bySlot[k] = { ...(ipRole ? { ipRole } : {}), ...(oopRole ? { oopRole } : {}) };
+      }
+    }
+  }
+  const byFingerprint: StoredTacticRoleOverrides['byFingerprint'] = {};
+  if (isRecord(raw.byFingerprint)) {
+    for (const [k, v] of Object.entries(raw.byFingerprint)) {
+      const role = k.trim() ? readCleanString(v, '', 80) : '';
+      if (role) byFingerprint[k] = role;
+    }
+  }
+  return Object.keys(bySlot).length || Object.keys(byFingerprint).length
+    ? { bySlot, byFingerprint }
+    : undefined;
+}
+
+function normalizeSquadCustomColumns(raw: unknown): PersistedColumnMap | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: PersistedColumnMap = {};
+  for (const [k, list] of Object.entries(raw)) {
+    if (!SQUAD_PRESET_IDS.has(k) || !Array.isArray(list)) continue;
+    const valid = list.filter(
+      (id): id is SquadColumnId =>
+        typeof id === 'string' && id.trim().length > 0 && id.length <= 32,
+    );
+    if (valid.length) out[k as SquadViewPresetId] = valid;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function normalizeBinaryDictionary(raw: unknown): Fm27BinaryDictionary | undefined {
+  if (!isRecord(raw)) return undefined;
+  const maps: Record<string, Record<string, unknown>> = {};
+  let total = 0;
+  for (const key of DICT_MAP_KEYS) {
+    const clean: Record<string, unknown> = {};
+    const src = raw[key];
+    if (isRecord(src)) {
+      for (const [k, v] of Object.entries(src)) {
+        if (k.trim() && isRecord(v)) clean[k] = v;
+      }
+    }
+    maps[key] = clean;
+    total += Object.keys(clean).length;
+  }
+  if (!total) return undefined;
+  return {
+    schemaVersion:
+      typeof raw.schemaVersion === 'number' && Number.isFinite(raw.schemaVersion)
+        ? raw.schemaVersion
+        : 1,
+    fmBuild: readCleanString(raw.fmBuild, '27.2.1', 40),
+    updatedAtIso: readCleanString(raw.updatedAtIso, new Date(0).toISOString(), 40),
+    roleMappings: maps.roleMappings as Fm27BinaryDictionary['roleMappings'],
+    teamInstructionMappings:
+      maps.teamInstructionMappings as Fm27BinaryDictionary['teamInstructionMappings'],
+    styleCodeMappings: maps.styleCodeMappings as Fm27BinaryDictionary['styleCodeMappings'],
+    playerInstructionMappings:
+      maps.playerInstructionMappings as Fm27BinaryDictionary['playerInstructionMappings'],
+    governanceOffsetRules:
+      maps.governanceOffsetRules as Fm27BinaryDictionary['governanceOffsetRules'],
+  };
+}
+
 /**
  * Purely validates and normalizes a companionStores object from a v3 backup.
  */
@@ -354,6 +472,12 @@ export function normalizeCompanionStoresBackup(raw: unknown): CompanionStoresBac
   if (importedScoutingTargets) result.importedScoutingTargets = importedScoutingTargets;
   const mentoringPlan = normalizeMentoringPlan(raw.mentoringPlan);
   if (mentoringPlan) result.mentoringPlan = mentoringPlan;
+  const tacticRoleOverrides = normalizeTacticRoleOverrides(raw.tacticRoleOverrides);
+  if (tacticRoleOverrides) result.tacticRoleOverrides = tacticRoleOverrides;
+  const squadCustomColumns = normalizeSquadCustomColumns(raw.squadCustomColumns);
+  if (squadCustomColumns) result.squadCustomColumns = squadCustomColumns;
+  const binaryDictionary = normalizeBinaryDictionary(raw.binaryDictionary);
+  if (binaryDictionary) result.binaryDictionary = binaryDictionary;
   return result;
 }
 
@@ -420,6 +544,16 @@ export function summarizeCompanionStores(
   const mentoringPlans = stores.mentoringPlan
     ? Object.values(stores.mentoringPlan.clubs).reduce((sum, club) => sum + club.groups.length, 0)
     : 0;
+  const tacticRoleOverrides = stores.tacticRoleOverrides
+    ? Object.keys(stores.tacticRoleOverrides.bySlot).length +
+      Object.keys(stores.tacticRoleOverrides.byFingerprint).length
+    : 0;
+  const squadCustomColumns = stores.squadCustomColumns
+    ? Object.keys(stores.squadCustomColumns).length
+    : 0;
+  const binaryDictionaryMappings = stores.binaryDictionary
+    ? DICT_MAP_KEYS.reduce((sum, key) => sum + Object.keys(stores.binaryDictionary![key]).length, 0)
+    : 0;
 
   return {
     transferPlanMoves,
@@ -433,27 +567,16 @@ export function summarizeCompanionStores(
     shortlistFilterPresets,
     importedScoutingTargets,
     mentoringPlans,
+    tacticRoleOverrides,
+    squadCustomColumns,
+    binaryDictionaryMappings,
   };
 }
 
 export function readCurrentCompanionStoresSummary(
   storage: StorageLike | null = resolveBrowserStorage(),
 ): CompanionStoresSummary {
-  return (
-    summarizeCompanionStores(readCompanionStoresForBackup(storage)) ?? {
-      transferPlanMoves: 0,
-      contractDecisions: 0,
-      customPlaybooks: 0,
-      hasCustomDna: false,
-      analystChatTurns: 0,
-      agentQuotes: 0,
-      progressionSnapshots: 0,
-      matchdayChecklists: 0,
-      shortlistFilterPresets: 0,
-      importedScoutingTargets: 0,
-      mentoringPlans: 0,
-    }
-  );
+  return summarizeCompanionStores(readCompanionStoresForBackup(storage))!;
 }
 
 /**

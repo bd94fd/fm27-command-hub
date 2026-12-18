@@ -25,6 +25,13 @@ import { FM27_MATCHDAY_COMPANION_KEY } from '../utils/matchdayCompanionState.ts'
 import { SHORTLIST_FILTER_PRESETS_STORAGE_KEY } from '../utils/shortlistFilterPresets.ts';
 import { FM27_IMPORTED_SCOUTING_TARGETS_KEY } from './fmStorage.ts';
 import { MENTORING_PLAN_STORAGE_KEY } from './mentoringPlan.ts';
+import { TACTIC_ROLE_OVERRIDES_STORAGE_KEY } from '../utils/fm27TacticRoleInference.ts';
+import { COLUMN_PREFS_STORAGE_KEY } from '../utils/squadViewHelpers.ts';
+import {
+  FM27_DICTIONARY_STORAGE_KEY,
+  createSeedFm27BinaryDictionary,
+  loadFm27BinaryDictionary,
+} from '../utils/fm27BinaryDictionary.ts';
 import type { StorageLike } from '../utils/browserStorage.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -198,11 +205,44 @@ function makeFullCompanionPayload(): CompanionStoresBackup {
         },
       },
     },
+    tacticRoleOverrides: {
+      bySlot: {
+        'high_press#0::9': { ipRole: 'Shadow Striker', oopRole: 'Pressing Forward' },
+      },
+      byFingerprint: {
+        'AMC::ip::fp-9': 'Shadow Striker',
+      },
+    },
+    squadCustomColumns: {
+      overview: ['pos', 'age', 'rating'],
+    },
+    binaryDictionary: {
+      schemaVersion: 1,
+      fmBuild: '27.2.1',
+      updatedAtIso: '2027-02-14T12:00:00.000Z',
+      roleMappings: {
+        'ST::ip::r:abc': {
+          key: 'ST::ip::r:abc',
+          positionBucket: 'ST',
+          phase: 'ip',
+          roleBits: 'abc',
+          trailBits: null,
+          roleCoreSignature: 'r:abc',
+          roleName: 'Channel Forward',
+          provenance: 'user_confirmed',
+          updatedAtIso: '2027-02-14T12:00:00.000Z',
+        },
+      },
+      teamInstructionMappings: {},
+      styleCodeMappings: {},
+      playerInstructionMappings: {},
+      governanceOffsetRules: {},
+    },
   };
 }
 
-test('COMPANION_STORE_REGISTRY matches all eleven canonical localStorage keys', () => {
-  assert.equal(COMPANION_STORE_REGISTRY.length, 11);
+test('COMPANION_STORE_REGISTRY matches all fourteen canonical localStorage keys', () => {
+  assert.equal(COMPANION_STORE_REGISTRY.length, 14);
   const byId = Object.fromEntries(COMPANION_STORE_REGISTRY.map((e) => [e.id, e.storageKey]));
   assert.equal(byId.chatHistory, FM27_CHAT_STORAGE_KEY);
   assert.equal(byId.personalPlaybook, PERSONAL_PLAYBOOK_STORAGE_KEY);
@@ -215,6 +255,9 @@ test('COMPANION_STORE_REGISTRY matches all eleven canonical localStorage keys', 
   assert.equal(byId.shortlistFilterPresets, SHORTLIST_FILTER_PRESETS_STORAGE_KEY);
   assert.equal(byId.importedScoutingTargets, FM27_IMPORTED_SCOUTING_TARGETS_KEY);
   assert.equal(byId.mentoringPlan, MENTORING_PLAN_STORAGE_KEY);
+  assert.equal(byId.tacticRoleOverrides, TACTIC_ROLE_OVERRIDES_STORAGE_KEY);
+  assert.equal(byId.squadCustomColumns, COLUMN_PREFS_STORAGE_KEY);
+  assert.equal(byId.binaryDictionary, FM27_DICTIONARY_STORAGE_KEY);
 });
 
 test('normalizeCompanionStoresBackup validates all eight stores and strips malformed records', () => {
@@ -263,6 +306,7 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
 
   const readBack = readCompanionStoresForBackup(storage);
   assert.deepEqual(Object.keys(readBack).sort(), [
+    'binaryDictionary',
     'chatHistory',
     'clubDnaWeights',
     'contractPlan',
@@ -273,6 +317,8 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     'progressionArchive',
     'shortlistAgentQuotes',
     'shortlistFilterPresets',
+    'squadCustomColumns',
+    'tacticRoleOverrides',
     'transferPlan',
   ]);
 
@@ -289,17 +335,20 @@ test('readCompanionStoresForBackup and summarizeCompanionStores compute accurate
     shortlistFilterPresets: 1,
     importedScoutingTargets: 1,
     mentoringPlans: 1,
+    tacticRoleOverrides: 2,
+    squadCustomColumns: 1,
+    binaryDictionaryMappings: 1,
   });
   assert.deepEqual(readCurrentCompanionStoresSummary(storage), summary);
   assert.equal(summarizeCompanionStores(undefined), undefined);
 });
 
-test('replaceCompanionStores clears all eleven keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
+test('replaceCompanionStores clears all fourteen keys on undefined (legacy restore) and rolls back on mid-restore write failure', () => {
   const storage = createMemoryStorage();
   const initialPayload = makeFullCompanionPayload();
   assert.equal(replaceCompanionStores(initialPayload, storage), true);
   const beforeDump = storage.dump();
-  assert.equal(Object.keys(beforeDump).length, 11);
+  assert.equal(Object.keys(beforeDump).length, 14);
 
   // Inject a mid-restore failure on the 4th key write
   let writeCount = 0;
@@ -339,20 +388,20 @@ test('replaceCompanionStores clears all eleven keys on undefined (legacy restore
   assert.deepEqual(storage.dump(), {});
 });
 
-test('clearAllCompanionStores removes every registered companion key while preserving global preferences', () => {
-  const globalPrefs: Record<string, string> = {
+test('clearAllCompanionStores removes every registered companion key while preserving device-local preferences', () => {
+  const devicePrefs: Record<string, string> = {
     fm27_view_prefs_v1: '{"theme":"dark"}',
     fm27_recent_views_v1: '["squad"]',
-    fm27_squad_custom_columns_v1: '["age","wage"]',
+    'fm27-build-memory-v1': '{"schema":"fm27-build-memory/v1","profiles":{}}',
     fm27_usage_signals_v1: '{"count":3}',
     fm27_developer_diagnostics_v1: 'true',
     fm27_pwa_install_dismissed_v1: '1',
     fm27_decode_target_v1: 'device',
     fm27_hub_access_token_v1: 'secret-token',
   };
-  const storage = createMemoryStorage(globalPrefs);
+  const storage = createMemoryStorage(devicePrefs);
   assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
-  assert.equal(Object.keys(storage.dump()).length, 19);
+  assert.equal(Object.keys(storage.dump()).length, 22);
 
   assert.equal(clearAllCompanionStores(storage), true);
 
@@ -363,7 +412,13 @@ test('clearAllCompanionStores removes every registered companion key while prese
       `Expected ${entry.storageKey} to be removed`,
     );
   }
-  assert.deepEqual(storage.dump(), globalPrefs);
+  assert.deepEqual(storage.dump(), devicePrefs);
+
+  // Removing fm27_binary_dictionary_v1 must fall back cleanly to the seed dictionary
+  const fallbackDict = loadFm27BinaryDictionary(storage);
+  const seedDict = createSeedFm27BinaryDictionary();
+  assert.deepEqual(fallbackDict.roleMappings, seedDict.roleMappings);
+  assert.deepEqual(fallbackDict.teamInstructionMappings, seedDict.teamInstructionMappings);
 });
 
 test('clearAllCompanionStores handles null storage and continues clearing remaining keys on error', () => {
@@ -484,6 +539,9 @@ test('R310: normalizeCompanionStoresBackup sanitizes malformed records and edge 
     shortlistFilterPresets: 0,
     importedScoutingTargets: 0,
     mentoringPlans: 0,
+    tacticRoleOverrides: 0,
+    squadCustomColumns: 0,
+    binaryDictionaryMappings: 0,
   });
 
   // 1. chatHistory: non-record, invalid turns, all optional turn fields, >8 clubs cap, missing updatedAt
@@ -829,5 +887,83 @@ test('R344: BUILT_IN_PLAYBOOK_IDS matches BUILT_IN_PLAYBOOK_TEMPLATES in exact o
   assert.deepEqual(
     BUILT_IN_PLAYBOOK_IDS,
     BUILT_IN_PLAYBOOK_TEMPLATES.map((template) => template.id),
+  );
+});
+
+test('R426: existing v3 backups omitting tacticRoleOverrides, squadCustomColumns, and binaryDictionary restore cleanly', () => {
+  const storage = createMemoryStorage();
+  assert.equal(replaceCompanionStores(makeFullCompanionPayload(), storage), true);
+  assert.ok(storage.getItem(TACTIC_ROLE_OVERRIDES_STORAGE_KEY));
+  assert.ok(storage.getItem(COLUMN_PREFS_STORAGE_KEY));
+  assert.ok(storage.getItem(FM27_DICTIONARY_STORAGE_KEY));
+
+  // Simulate an older v3 backup that only has the original 11 companion stores
+  const {
+    tacticRoleOverrides: _t,
+    squadCustomColumns: _s,
+    binaryDictionary: _b,
+    ...legacyV3Stores
+  } = makeFullCompanionPayload();
+  const normalized = normalizeCompanionStoresBackup(legacyV3Stores);
+  assert.equal(normalized.tacticRoleOverrides, undefined);
+  assert.equal(normalized.squadCustomColumns, undefined);
+  assert.equal(normalized.binaryDictionary, undefined);
+  assert.equal(replaceCompanionStores(normalized, storage), true);
+  assert.equal(storage.getItem(TACTIC_ROLE_OVERRIDES_STORAGE_KEY), null);
+  assert.equal(storage.getItem(COLUMN_PREFS_STORAGE_KEY), null);
+  assert.equal(storage.getItem(FM27_DICTIONARY_STORAGE_KEY), null);
+  // Seed dictionary fallback works cleanly after restoring a backup without binaryDictionary
+  assert.deepEqual(
+    loadFm27BinaryDictionary(storage).roleMappings,
+    createSeedFm27BinaryDictionary().roleMappings,
+  );
+});
+
+test('R426: normalizeCompanionStoresBackup sanitizes malformed tacticRoleOverrides, squadCustomColumns, and binaryDictionary', () => {
+  const normalized = normalizeCompanionStoresBackup({
+    tacticRoleOverrides: {
+      bySlot: {
+        '': { ipRole: 'Ignored' },
+        'bad-val': null,
+        'empty-val': { ipRole: '   ' },
+        'tactic#0::1': { ipRole: '  Wing-Back  ', oopRole: 42 },
+      },
+      byFingerprint: {
+        '': 'Ignored',
+        'DR::ip::fp1': '  Wing-Back  ',
+        'DR::oop::fp2': '',
+      },
+    },
+    squadCustomColumns: {
+      overview: ['pos', '', 123, 'rating'],
+      unknownPreset: ['pos'],
+      stats: [],
+    },
+    binaryDictionary: {
+      schemaVersion: 1,
+      fmBuild: '27.2.1',
+      updatedAtIso: '2027-02-14T12:00:00.000Z',
+      roleMappings: {
+        '': { key: 'bad' },
+        invalid: 'not-object',
+        'MC::ip::r:1': { key: 'MC::ip::r:1', roleName: 'Box-to-Box Midfielder' },
+      },
+      teamInstructionMappings: 'bad',
+    },
+  });
+
+  assert.deepEqual(normalized.tacticRoleOverrides, {
+    bySlot: { 'tactic#0::1': { ipRole: 'Wing-Back' } },
+    byFingerprint: { 'DR::ip::fp1': 'Wing-Back' },
+  });
+  assert.deepEqual(normalized.squadCustomColumns, {
+    overview: ['pos', 'rating'],
+  });
+  assert.equal(Object.keys(normalized.binaryDictionary?.roleMappings ?? {}).length, 1);
+  assert.equal(
+    normalizeCompanionStoresBackup({
+      binaryDictionary: createSeedFm27BinaryDictionary(),
+    }).binaryDictionary,
+    undefined,
   );
 });
