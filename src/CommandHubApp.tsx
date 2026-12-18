@@ -207,6 +207,7 @@ export function CommandHubApp() {
   } = campaign;
   const [isLoadingSampleClub, setIsLoadingSampleClub] = useState<boolean>(false);
   const loadingSampleClubRef = useRef<boolean>(false);
+  const demoExitRequestIdRef = useRef<number>(0);
   const [selectedSavedTacticIndex, setSelectedSavedTacticIndex] = useState<number>(0);
   const [importedScoutingTargets, setImportedScoutingTargets] = useState<RecruitmentTarget[]>(() =>
     loadImportedScoutingTargets(),
@@ -632,6 +633,7 @@ export function CommandHubApp() {
     loadingSampleClubRef.current = true;
     setIsLoadingSampleClub(true);
     try {
+      demoExitRequestIdRef.current += 1;
       persistence.cancelPendingRestore();
       const { loadSampleClubFixture, campaignFromSampleClub } =
         await import('./data/sampleClubFixture');
@@ -658,22 +660,38 @@ export function CommandHubApp() {
     }
   }, [enterDemoMode, persistence, resetTransientWorkspaceState, showGlobalToast]);
 
-  const handleExitDemoForRealImport = useCallback(() => {
+  const clearDemoModeWorkspace = useCallback(() => {
     exitDemoMode();
     setTrackedTargets(loadTrackedScoutTargets());
     const restoredScoutingTargets = loadImportedScoutingTargets();
     importedScoutingTargetsRef.current = restoredScoutingTargets;
     setImportedScoutingTargets(restoredScoutingTargets);
     resetTransientWorkspaceState();
+  }, [exitDemoMode, resetTransientWorkspaceState, setTrackedTargets]);
+
+  const handleExitDemoForRealImport = useCallback(() => {
+    demoExitRequestIdRef.current += 1;
+    persistence.cancelPendingRestore();
+    clearDemoModeWorkspace();
     persistence.resumeAutosave();
-  }, [exitDemoMode, persistence, resetTransientWorkspaceState, setTrackedTargets]);
+  }, [clearDemoModeWorkspace, persistence]);
 
   const handleExitDemoMode = useCallback(() => {
-    handleExitDemoForRealImport();
+    const exitId = ++demoExitRequestIdRef.current;
+    persistence.pauseAutosave();
+    clearDemoModeWorkspace();
     setIsRestoredFromMemory(false);
     setStorageWarningOpen(false);
-    showGlobalToast('Exited Demo Mode — workspace reset to clean state.');
-  }, [handleExitDemoForRealImport, showGlobalToast]);
+    setCrossTabConflict(null);
+    void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
+      if (demoExitRequestIdRef.current !== exitId) return;
+      showGlobalToast(
+        restored
+          ? 'Exited Demo Mode — restored your saved campaign.'
+          : 'Exited Demo Mode — workspace reset to clean state.',
+      );
+    });
+  }, [clearDemoModeWorkspace, persistence, showGlobalToast]);
 
   const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
     players,

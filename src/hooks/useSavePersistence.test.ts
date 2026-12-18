@@ -856,3 +856,334 @@ test('R420: useSavePersistence pagehide abort keeps rev 1 intact across reload a
     }
   }
 });
+
+test('R425: loadLatestFromStorage rehydrates saved campaign on Demo Mode exit, handles empty storage without external-clear side effects, and aborts on re-entry or real import', async () => {
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: void | (() => void);
+  };
+  type HookSlot =
+    | { kind: 'ref'; ref: { current: unknown } }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] }
+    | { kind: 'effect'; entry: EffectEntry };
+
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) => {
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((v, i) => Object.is(v, b[i]));
+  };
+
+  const createHookRunner = () => {
+    const hooks: HookSlot[] = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const dispatcher = {
+          useRef<T>(initialValue: T) {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'ref') return existing.ref as { current: T };
+            const ref = { current: initialValue };
+            hooks[idx] = { kind: 'ref', ref };
+            return ref;
+          },
+          useCallback<T>(fn: T, deps: readonly unknown[]): T {
+            const idx = cursor++;
+            const existing = hooks[idx];
+            if (existing && existing.kind === 'callback' && depsEqual(existing.deps, deps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              const entry: EffectEntry = { effect, deps: nextDeps };
+              pendingEffects.push({ idx, entry });
+            }
+          },
+        };
+        const prev = internals.H;
+        internals.H = dispatcher;
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const savedCampaign: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2026-12-16T10:00:00.000Z',
+    syncRevision: 3,
+    saveDate: '10/02/2027',
+    nextFixture: 'vs Genk',
+    leagueStandingSub: '#2',
+    wageSpend: '£18K',
+    balance: '£1.2M',
+    players: [{ id: 'p-real', name: 'Real Captain' }] as never,
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: null,
+  };
+
+  const localMap = new Map<string, string>([[FM27_STORAGE_KEY, JSON.stringify(savedCampaign)]]);
+  const idbStore = new Map<string, unknown>([[FM27_STORAGE_KEY, savedCampaign]]);
+  let deferIdbRead = false;
+  const deferredIdbGets: Array<() => void> = [];
+  const scheduledTimers = new Map<number, () => void>();
+  let nextTimerId = 1;
+  let localWriteCount = 0;
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { window?: unknown }).window = {
+    setTimeout: (cb: () => void) => {
+      const id = nextTimerId++;
+      scheduledTimers.set(id, cb);
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      scheduledTimers.delete(id);
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localWriteCount += 1;
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => localMap.delete(k),
+    },
+    indexedDB: {
+      open: () => {
+        const req: Record<string, unknown> = {
+          result: {
+            objectStoreNames: { contains: () => true },
+            close: () => {},
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: (key: string) => {
+                    const getReq: Record<string, unknown> = {};
+                    const deliver = () => {
+                      getReq.result = idbStore.get(key);
+                      if (typeof getReq.onsuccess === 'function') {
+                        (getReq.onsuccess as () => void)();
+                      }
+                    };
+                    if (deferIdbRead) {
+                      deferredIdbGets.push(deliver);
+                    } else {
+                      queueMicrotask(deliver);
+                    }
+                    return getReq;
+                  },
+                  put: (val: unknown, key: string) => {
+                    idbStore.set(key, val);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                  delete: (key: string) => {
+                    idbStore.delete(key);
+                    queueMicrotask(() => {
+                      if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                    });
+                  },
+                }),
+              };
+              return tx;
+            },
+          },
+        };
+        queueMicrotask(() => {
+          if (typeof req.onsuccess === 'function') (req.onsuccess as () => void)();
+        });
+        return req;
+      },
+    },
+  };
+
+  const runner = createHookRunner();
+  try {
+    const restored: FmHubPersistedState[] = [];
+    let externalClearCalls = 0;
+    let currentSnapshot: PersistableSnapshot = empty();
+    const baseHandlers = {
+      onRestore: (saved: FmHubPersistedState) => {
+        restored.push(saved);
+        currentSnapshot = {
+          ...empty(),
+          saveDate: saved.saveDate,
+          nextFixture: saved.nextFixture,
+          players: saved.players,
+        };
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+      onExternalClear: () => {
+        externalClearCalls += 1;
+      },
+    };
+
+    // Cold start restores the saved campaign and opens autosaveGateRef.
+    let api = runner.render({ ...baseHandlers, snapshot: currentSnapshot, isDemoMode: false });
+    await new Promise((r) => setTimeout(r, 20));
+    api = runner.render({ ...baseHandlers, snapshot: currentSnapshot, isDemoMode: false });
+    assert.equal(restored.length, 1);
+
+    // 1. Enter Demo Mode (calls cancelPendingRestore), then exit Demo Mode with saved campaign.
+    api.cancelPendingRestore();
+    api = runner.render({
+      ...baseHandlers,
+      snapshot: { ...empty(), players: [{ id: 'demo', name: 'Demo Striker' }] as never },
+      isDemoMode: true,
+    });
+    api.pauseAutosave();
+    const exitWithSave = await api.loadLatestFromStorage({ fromDemoExit: true });
+    assert.equal(exitWithSave, true, 'Demo Mode exit must rehydrate saved campaign');
+    assert.equal(restored.length, 2);
+    assert.equal(restored[1]?.nextFixture, 'vs Genk');
+    assert.equal(externalClearCalls, 0);
+
+    // Committing the restored snapshot skips echo writeback; a subsequent edit resumes autosave.
+    api = runner.render({ ...baseHandlers, snapshot: currentSnapshot, isDemoMode: false });
+    assert.equal(scheduledTimers.size, 0, 'restored commit must not echo-write back');
+    api = runner.render({
+      ...baseHandlers,
+      snapshot: { ...currentSnapshot, nextFixture: 'vs Antwerp' },
+      isDemoMode: false,
+    });
+    assert.equal(scheduledTimers.size, 1, 'autosave must resume after Demo Mode exit restore');
+    scheduledTimers.clear();
+    assert.equal(localWriteCount, 0);
+
+    // 2. Demo Mode exit with empty storage resumes autosave and skips onExternalClear.
+    localMap.clear();
+    idbStore.clear();
+    api.pauseAutosave();
+    const exitEmpty = await api.loadLatestFromStorage({ fromDemoExit: true });
+    assert.equal(exitEmpty, false);
+    assert.equal(
+      externalClearCalls,
+      0,
+      'Demo Mode exit with empty storage must not fire onExternalClear',
+    );
+    api = runner.render({
+      ...baseHandlers,
+      snapshot: { ...empty(), players: [{ id: 'p-new', name: 'Fresh Signing' }] as never },
+      isDemoMode: false,
+    });
+    assert.equal(
+      scheduledTimers.size,
+      1,
+      'autosave must resume cleanly after Demo Mode exit with empty storage',
+    );
+    scheduledTimers.clear();
+
+    // Default loadLatestFromStorage() (cross-tab conflict recovery) still fires onExternalClear.
+    const conflictEmpty = await api.loadLatestFromStorage();
+    assert.equal(conflictEmpty, false);
+    assert.equal(
+      externalClearCalls,
+      1,
+      'R423 cross-tab empty load must still call onExternalClear',
+    );
+
+    // 3. Re-entering Demo Mode during in-flight async rehydration aborts without restoring or resuming autosave.
+    localMap.set(FM27_STORAGE_KEY, JSON.stringify(savedCampaign));
+    idbStore.set(FM27_STORAGE_KEY, savedCampaign);
+    deferIdbRead = true;
+    api.pauseAutosave();
+    const pendingReentry = api.loadLatestFromStorage({ fromDemoExit: true });
+    await new Promise((r) => setTimeout(r, 5));
+    // User re-enters Demo Mode while IndexedDB read is still pending.
+    api = runner.render({
+      ...baseHandlers,
+      snapshot: { ...empty(), players: [{ id: 'demo-2', name: 'Demo Reentry' }] as never },
+      isDemoMode: true,
+    });
+    while (deferredIdbGets.length > 0) deferredIdbGets.shift()?.();
+    const reentryResult = await pendingReentry;
+    assert.equal(reentryResult, false, 're-entering Demo Mode must abort stale rehydration');
+    assert.equal(restored.length, 2, 'aborted rehydration must not invoke onRestore');
+    assert.equal(externalClearCalls, 1);
+
+    // 4. Real import calling cancelPendingRestore() during in-flight async rehydration aborts cleanly
+    //    and leaves autosave paused until the import explicitly resumes it.
+    api = runner.render({ ...baseHandlers, snapshot: empty(), isDemoMode: false });
+    api.pauseAutosave();
+    const pendingImportRace = api.loadLatestFromStorage({ fromDemoExit: true });
+    await new Promise((r) => setTimeout(r, 5));
+    api.cancelPendingRestore();
+    while (deferredIdbGets.length > 0) deferredIdbGets.shift()?.();
+    const importRaceResult = await pendingImportRace;
+    assert.equal(importRaceResult, false, 'cancelPendingRestore must abort stale rehydration');
+    assert.equal(restored.length, 2, 'cancelled rehydration must not overwrite imported state');
+    api = runner.render({
+      ...baseHandlers,
+      snapshot: { ...empty(), players: [{ id: 'p-imp', name: 'Imported Player' }] as never },
+      isDemoMode: false,
+    });
+    assert.equal(
+      scheduledTimers.size,
+      0,
+      'cancelled rehydration must not resume autosave while paused',
+    );
+  } finally {
+    deferIdbRead = false;
+    while (deferredIdbGets.length > 0) deferredIdbGets.shift()?.();
+    runner.unmount();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});

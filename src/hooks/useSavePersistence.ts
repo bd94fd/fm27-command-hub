@@ -123,13 +123,21 @@ export interface SavePersistenceOptions {
   onExternalClear?: () => void;
 }
 
+export interface LoadLatestFromStorageOptions {
+  /**
+   * Set to true when exiting Demo Mode so empty storage resets revision state
+   * and resumes autosave without firing cross-tab `onExternalClear` callbacks.
+   */
+  fromDemoExit?: boolean;
+}
+
 export interface SavePersistence {
   /** Stops an in-flight IndexedDB read from applying over a save the user just cleared. */
   cancelPendingRestore: () => void;
   pauseAutosave: () => void;
   resumeAutosave: () => void;
-  /** Conflict recovery: discard local unsaved edits and load the latest saved revision. */
-  loadLatestFromStorage: () => Promise<boolean>;
+  /** Conflict recovery or Demo Mode exit: load the latest saved revision from storage. */
+  loadLatestFromStorage: (options?: LoadLatestFromStorageOptions) => Promise<boolean>;
   /** Conflict recovery: overwrite storage with local edits under a new monotonic revision. */
   forceKeepLocal: () => Promise<boolean>;
   /** Synchronizes this tab's tracked revision after an explicit backup restore or clear. */
@@ -168,6 +176,7 @@ export function useSavePersistence({
   onExternalClear,
 }: SavePersistenceOptions): SavePersistence {
   const restoreCancelledRef = useRef(false);
+  const restoreRequestIdRef = useRef(0);
   const autosavePausedRef = useRef(false);
   const isDemoModeRef = useRef(isDemoMode);
   isDemoModeRef.current = isDemoMode;
@@ -213,6 +222,7 @@ export function useSavePersistence({
 
   const cancelPendingRestore = useCallback(() => {
     restoreCancelledRef.current = true;
+    restoreRequestIdRef.current += 1;
   }, []);
   const pauseAutosave = useCallback(() => {
     autosavePausedRef.current = true;
@@ -249,25 +259,48 @@ export function useSavePersistence({
     [clearPendingTimer],
   );
 
-  const loadLatestFromStorage = useCallback(async (): Promise<boolean> => {
-    clearPendingTimer();
-    const latest = await readLatestPersistedCampaign();
-    if (!latest) {
-      applyExternalClear(true);
-      return false;
-    }
-    knownRevisionRef.current = Math.max(
-      readSyncRevision(latest),
-      readStoredCampaignRevision().revision,
-    );
-    hasUnsavedEditsRef.current = false;
-    autosavePausedRef.current = false;
-    clearedExternallyRef.current = false;
-    pendingRestoreSkipRef.current = true;
-    callbacksRef.current.onConflict?.(null);
-    callbacksRef.current.onRestore(latest);
-    return true;
-  }, [applyExternalClear, clearPendingTimer]);
+  const loadLatestFromStorage = useCallback(
+    async (options?: LoadLatestFromStorageOptions): Promise<boolean> => {
+      clearPendingTimer();
+      restoreCancelledRef.current = false;
+      if (options?.fromDemoExit) {
+        isDemoModeRef.current = false;
+      }
+      const requestId = ++restoreRequestIdRef.current;
+      const latest = await readLatestPersistedCampaign();
+      if (
+        restoreCancelledRef.current ||
+        isDemoModeRef.current ||
+        restoreRequestIdRef.current !== requestId
+      ) {
+        return false;
+      }
+      if (!latest) {
+        if (options?.fromDemoExit) {
+          knownRevisionRef.current = 0;
+          hasUnsavedEditsRef.current = false;
+          autosavePausedRef.current = false;
+          clearedExternallyRef.current = false;
+          callbacksRef.current.onConflict?.(null);
+        } else {
+          applyExternalClear(true);
+        }
+        return false;
+      }
+      knownRevisionRef.current = Math.max(
+        readSyncRevision(latest),
+        readStoredCampaignRevision().revision,
+      );
+      hasUnsavedEditsRef.current = false;
+      autosavePausedRef.current = false;
+      clearedExternallyRef.current = false;
+      pendingRestoreSkipRef.current = true;
+      callbacksRef.current.onConflict?.(null);
+      callbacksRef.current.onRestore(latest);
+      return true;
+    },
+    [applyExternalClear, clearPendingTimer],
+  );
 
   const recordPersisted = useCallback(() => {
     knownRevisionRef.current = Math.max(
@@ -314,6 +347,7 @@ export function useSavePersistence({
 
   useEffect(() => {
     restoreCancelledRef.current = false;
+    const mountRequestId = ++restoreRequestIdRef.current;
     const saved = loadPersistedFmState();
     if (saved && hasPersistedContent(saved)) {
       knownRevisionRef.current = readSyncRevision(saved);
@@ -322,7 +356,9 @@ export function useSavePersistence({
 
     void loadPersistedFmStateFromIndexedDb()
       .then((idbSaved) => {
-        if (restoreCancelledRef.current) return saved;
+        if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) {
+          return saved;
+        }
         if (!hasPersistedContent(idbSaved)) return saved;
         if (!isIndexedDbSnapshotNewer(idbSaved, saved)) return saved;
         knownRevisionRef.current = Math.max(knownRevisionRef.current, readSyncRevision(idbSaved));
@@ -332,13 +368,15 @@ export function useSavePersistence({
       })
       .then((activeSnapshot) => {
         autosaveGateRef.current = false;
-        if (restoreCancelledRef.current) return;
+        if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
         void Promise.all([
           import('../services/saveCache'),
           import('../utils/saveJourneyTimeline'),
         ]).then(([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) =>
           listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
-            if (restoreCancelledRef.current) return;
+            if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) {
+              return;
+            }
             const pair = selectJourneyPair(items);
             if (!pair) return;
             const report = buildDeepJourneyReport(
@@ -357,6 +395,7 @@ export function useSavePersistence({
 
     return () => {
       restoreCancelledRef.current = true;
+      restoreRequestIdRef.current += 1;
     };
   }, []);
 
