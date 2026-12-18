@@ -52,7 +52,7 @@ try:
 except (ImportError, AttributeError):
     _fmsave_adapter = None  # type: ignore[assignment]
 
-MAPPER_CACHE_BUSTER = "?v=75"
+MAPPER_CACHE_BUSTER = "?v=76"
 NEXT_OPPONENT_SCOUT_BUDGET_SEC = 2.5
 
 _OPPONENT_OUTFIELD_ATTR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -1279,6 +1279,10 @@ def step_close() -> None:
     _STATE["span_kept_fixtures"] = None
     _STATE["defer_competition_rules"] = False
     _STATE["defer_division_benchmarks"] = False
+    _STATE["compact_club_benchmarks"] = None
+    _STATE["shared_contract_index"] = None
+    _STATE["stage2_mgr_contract_probes"] = []
+    _STATE["include_deep_forensics"] = False
     _STATE["tactics_man_note_recorded"] = False
     _STATE["import_scope"] = "managed_club_only"
     _STATE["fast_sync"] = False
@@ -2825,12 +2829,25 @@ def _median_num(vals: list[float]) -> float:
     return round(float(s[mid - 1] + s[mid]) / 2.0, 1)
 
 
+def _extract_compact_club_benchmarks_fast(save: Any) -> dict[int, bytearray] | None:
+    """Pre-extract compact per-club benchmark summaries while game_db is warm in Stage 3."""
+    if _fmsave_adapter is None or not hasattr(_fmsave_adapter, "extract_compact_club_benchmarks_fast"):
+        return None
+    return _fmsave_adapter.extract_compact_club_benchmarks_fast(
+        save,
+        pos_group_fn=_pos_group_for_benchmark,
+        budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
+        record_fallback=_record_fast_fallback,
+    )
+
+
 def _compute_division_benchmarks(
     save: Any,
     club_uid: int | None,
     division_club_uids: set[int],
     comp_name: str,
     scope: str,
+    compact_index: dict[int, bytearray] | None = None,
 ) -> dict[str, Any] | None:
     """Pass 1 Tier-1: Compute division-relative median visible attributes & weekly wages
     grouped by GK/DEF/MID/FWD when scope is club_and_division. ZERO raw CA/PA."""
@@ -2862,57 +2879,81 @@ def _compute_division_benchmarks(
     sample_counts: dict[str, int] = {"GK": 0, "DEF": 0, "MID": 0, "FWD": 0}
     clubs_seen: set[int] = set()
 
-    def _iter_division_players() -> Any:
-        if _fmsave_adapter is not None:
-            fast_players = _fmsave_adapter.iter_division_players_fast(
-                save,
-                target_clubs,
-                budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
-                started_at=t0,
-                record_fallback=_record_fast_fallback,
-            )
-            if fast_players is not None:
-                return fast_players
-        return save.players()
-
-    try:
-        p_table = _iter_division_players()
-        seen = 0
-        for p in p_table:
-            seen += 1
-            if (seen & 511) == 0 and (time.monotonic() - t0) >= DIVISION_BENCHMARK_BUDGET_SEC:
-                break
-            c_uid = getattr(p, "club_uid", None)
-            if c_uid not in target_clubs:
+    _bench_attr_keys = (
+        ("pace", "pace"),
+        ("acceleration", "acceleration"),
+        ("stamina", "stamina"),
+        ("passing", "passing"),
+        ("finishing", "finishing"),
+        ("tackling", "tackling"),
+        ("decisions", "decisions"),
+        ("jumpingReach", "jumping_reach"),
+        ("reflexes", "reflexes"),
+        ("handling", "handling"),
+    )
+    if isinstance(compact_index, dict):
+        pos_groups = ("GK", "DEF", "MID", "FWD")
+        rec_struct = (
+            getattr(_fmsave_adapter, "COMPACT_BENCHMARK_RECORD_STRUCT", None)
+            if _fmsave_adapter is not None
+            else None
+        ) or struct.Struct("<BI10B")
+        js_keys = tuple(k for k, _ in _bench_attr_keys)
+        for c_uid in target_clubs:
+            raw_club_buf = compact_index.get(c_uid)
+            if not raw_club_buf:
                 continue
             clubs_seen.add(int(c_uid))
-            nat_pos = list(getattr(p, "natural_positions", None) or [])
-            pos_str = nat_pos[0] if nat_pos else str(getattr(p, "position", None) or "MC")
-            grp = _pos_group_for_benchmark(pos_str)
-            attrs = getattr(p, "attributes", None)
-            contract = getattr(p, "contract", None)
-            wage = _int(getattr(contract, "wage", None), 0) if contract else 0
-            sample_counts[grp] += 1
-            if wage and wage > 0:
-                buckets[grp]["wages"].append(float(wage))
-            for js_key, py_key in (
-                ("pace", "pace"),
-                ("acceleration", "acceleration"),
-                ("stamina", "stamina"),
-                ("passing", "passing"),
-                ("finishing", "finishing"),
-                ("tackling", "tackling"),
-                ("decisions", "decisions"),
-                ("jumpingReach", "jumping_reach"),
-                ("reflexes", "reflexes"),
-                ("handling", "handling"),
-            ):
-                val = _first_attr(attrs, (py_key,)) if attrs else _first_attr(p, (py_key,))
-                if val is not None:
-                    buckets[grp][js_key].append(float(_clamp_attr(val, 10)))
-    except Exception as exc:
-        _STATE["warnings"].append(f"division_benchmarks: {type(exc).__name__}")
-        return None
+            for rec in rec_struct.iter_unpack(raw_club_buf):
+                grp_idx = rec[0]
+                grp = pos_groups[grp_idx] if 0 <= grp_idx < 4 else "MID"
+                sample_counts[grp] += 1
+                b = buckets[grp]
+                if rec[1] > 0:
+                    b["wages"].append(float(rec[1]))
+                for k, v in zip(js_keys, rec[2:]):
+                    b[k].append(float(v))
+    else:
+        def _iter_division_players() -> Any:
+            if _fmsave_adapter is not None:
+                fast_players = _fmsave_adapter.iter_division_players_fast(
+                    save,
+                    target_clubs,
+                    budget_sec=DIVISION_BENCHMARK_BUDGET_SEC,
+                    started_at=t0,
+                    record_fallback=_record_fast_fallback,
+                )
+                if fast_players is not None:
+                    return fast_players
+            return save.players()
+
+        try:
+            p_table = _iter_division_players()
+            seen = 0
+            for p in p_table:
+                seen += 1
+                if (seen & 511) == 0 and (time.monotonic() - t0) >= DIVISION_BENCHMARK_BUDGET_SEC:
+                    break
+                c_uid = getattr(p, "club_uid", None)
+                if c_uid not in target_clubs:
+                    continue
+                clubs_seen.add(int(c_uid))
+                nat_pos = list(getattr(p, "natural_positions", None) or [])
+                pos_str = nat_pos[0] if nat_pos else str(getattr(p, "position", None) or "MC")
+                grp = _pos_group_for_benchmark(pos_str)
+                attrs = getattr(p, "attributes", None)
+                contract = getattr(p, "contract", None)
+                wage = _int(getattr(contract, "wage", None), 0) if contract else 0
+                sample_counts[grp] += 1
+                if wage and wage > 0:
+                    buckets[grp]["wages"].append(float(wage))
+                for js_key, py_key in _bench_attr_keys:
+                    val = _first_attr(attrs, (py_key,)) if attrs else _first_attr(p, (py_key,))
+                    if val is not None:
+                        buckets[grp][js_key].append(float(_clamp_attr(val, 10)))
+        except Exception as exc:
+            _STATE["warnings"].append(f"division_benchmarks: {type(exc).__name__}")
+            return None
 
     by_group: dict[str, Any] = {}
     for grp in ("GK", "DEF", "MID", "FWD"):
@@ -5537,12 +5578,14 @@ def step_3_3_tactics_and_mentoring() -> str:
     _STATE["tactics"] = tactics_out[:3]
     _STATE["mentoring"] = mentoring_out[:5]
 
-    # 3. Bounded Deep .fm Binary Forensics Scan (section inventory, anchored governance probes,
-    #    human manager contract recovery, and binary promise candidates — strictly <= 1.5s, ZERO CA/PA).
+    # 3. In-memory staff_out manager contract check & governance promotion (zero archive section
+    #    reads while game_db is open; archive forensics moved to Stage 4 step_4_5_binary_forensics).
     try:
-        _run_binary_forensics_scan(save, player_name_lookup)
+        stage2_mgr_probes = _check_staff_manager_contract_probes()
+        _STATE["stage2_mgr_contract_probes"] = stage2_mgr_probes
+        _promote_manager_contract_from_probes(stage2_mgr_probes)
     except Exception as exc:
-        _STATE["warnings"].append(f"binary_forensics: {type(exc).__name__}")
+        _STATE["warnings"].append(f"manager_contract_promote: {type(exc).__name__}")
 
     del player_name_lookup
     elapsed_ms = _record_step_timing("step_3_3_tactics_mentoring", t0)
@@ -5553,7 +5596,155 @@ def step_3_3_tactics_and_mentoring() -> str:
     })
 
 
-def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) -> None:
+_FORENSICS_CHUNK_SIZE = 512 * 1024
+_FORENSICS_CHUNK_OVERLAP = 192
+_FORENSICS_SMALL_SECTION_BYTES = 1024 * 1024
+
+
+def _check_staff_manager_contract_probes() -> list[dict[str, Any]]:
+    """In-memory check of already-extracted staff_out for the human manager's contract."""
+    meta = _STATE.get("meta") or {}
+    manager_name = str(meta.get("managerName") or "").strip()
+    manager_staff_uid = _STATE.get("manager_staff_uid")
+    mgr_lower = manager_name.lower()
+    probes: list[dict[str, Any]] = []
+    for st in _STATE.get("staff_out") or []:
+        st_name = str(st.get("name") or "").strip().lower()
+        st_uid = _int(st.get("uid"), None)
+        if (manager_staff_uid is not None and st_uid == manager_staff_uid) or (
+            mgr_lower and mgr_lower != "manager" and st_name == mgr_lower
+        ):
+            w_pw = _int(st.get("wagePw"), None)
+            exp_dmy = st.get("expires") if st.get("expires") not in (None, "", "N/A", "--") else None
+            if w_pw or exp_dmy:
+                probes.append({
+                    "source": "staff_table_match",
+                    "wagePw": w_pw,
+                    "expiresDmy": exp_dmy,
+                    "contractExpiryMonths": _int(st.get("contractExpiryMonths"), None),
+                    "staffUid": st_uid,
+                    "confidence": "high",
+                })
+                break
+    return probes
+
+
+def _promote_manager_contract_from_probes(
+    mgr_contract_probes: list[dict[str, Any]],
+    probed_fields: list[str] | None = None,
+) -> None:
+    """Promote high/medium-confidence manager contract probe into governance state."""
+    gov_state = _STATE.get("governance") or {}
+    if not gov_state or not isinstance(gov_state.get("managerContract"), dict):
+        return
+    mc = gov_state["managerContract"]
+    if not mc.get("available"):
+        best_probe = next(
+            (p for p in mgr_contract_probes if p.get("confidence") == "high"),
+            None,
+        ) or next(
+            (p for p in mgr_contract_probes if p.get("confidence") == "medium"),
+            None,
+        )
+        if best_probe is not None:
+            mc["available"] = True
+            if mc.get("wagePw") is None and best_probe.get("wagePw") is not None:
+                mc["wagePw"] = best_probe["wagePw"]
+            if mc.get("expires") is None and best_probe.get("expiresDmy") is not None:
+                mc["expires"] = best_probe["expiresDmy"]
+            if (
+                mc.get("contractExpiryMonths") is None
+                and best_probe.get("contractExpiryMonths") is not None
+            ):
+                mc["contractExpiryMonths"] = best_probe["contractExpiryMonths"]
+    if probed_fields is not None:
+        gov_state["binaryProbedFields"] = probed_fields[:40]
+    _STATE["governance"] = gov_state
+
+
+def _iter_chunked_needle_matches(
+    raw_buf: Any,
+    buf_len: int,
+    needle: bytes,
+    *,
+    max_hits: int,
+    t_start: float,
+    budget_sec: float,
+    chunk_size: int = _FORENSICS_CHUNK_SIZE,
+    overlap: int = _FORENSICS_CHUNK_OVERLAP,
+) -> list[int]:
+    """Find up to `max_hits` occurrences of `needle` inside `raw_buf` using bounded
+    overlapping chunk slices (default 512 KB + 192 B overlap) without copying the full buffer."""
+    needle_len = len(needle)
+    if needle_len == 0 or buf_len < needle_len or max_hits <= 0:
+        return []
+    eff_overlap = max(overlap, needle_len)
+    hits: list[int] = []
+    chunk_start = 0
+    prev_chunk_end = 0
+    while chunk_start < buf_len and len(hits) < max_hits:
+        if (time.monotonic() - t_start) >= budget_sec:
+            break
+        chunk_end = min(buf_len, chunk_start + chunk_size)
+        chunk = bytes(raw_buf[chunk_start:chunk_end])
+        rel = chunk.find(needle)
+        while rel >= 0 and len(hits) < max_hits:
+            abs_pos = chunk_start + rel
+            if chunk_start == 0 or abs_pos + needle_len > prev_chunk_end:
+                hits.append(abs_pos)
+            rel = chunk.find(needle, rel + needle_len)
+        if chunk_end >= buf_len:
+            break
+        prev_chunk_end = chunk_end
+        chunk_start = max(chunk_start + 1, chunk_end - eff_overlap)
+    return hits
+
+
+def step_4_5_binary_forensics(include_deep_forensics: bool | None = None) -> str:
+    """Stage 4: Bounded zero-copy .fm archive forensics scan run AFTER game_db is released.
+    Default mode scans section schemas, the 6 anchor probes, and small promise/vision sections
+    (<= 1 MB). Set `include_deep_forensics=True` to also run the 50-pass squad UID sweep on
+    multi-megabyte `humans` sections (used by the Binary Calibration Lab)."""
+    t0 = time.monotonic()
+    use_deep = (
+        bool(_STATE.get("include_deep_forensics", False))
+        if include_deep_forensics is None
+        else bool(include_deep_forensics)
+    )
+    save = _STATE.get("save")
+    player_name_lookup = {
+        int(p["uid"]): str(p["name"])
+        for p in _STATE.get("players_out", [])
+        if isinstance(p, dict) and p.get("uid") is not None
+    }
+    try:
+        if save is not None:
+            _run_binary_forensics_scan(
+                save,
+                player_name_lookup,
+                include_deep_forensics=use_deep,
+            )
+    except Exception as exc:
+        _STATE["warnings"].append(f"binary_forensics: {type(exc).__name__}")
+    del player_name_lookup
+    bf = _STATE.get("binary_forensics") or {}
+    elapsed_ms = _record_step_timing("step_4_5_binary_forensics", t0)
+    return json.dumps({
+        "sections": len(bf.get("sections") or []),
+        "governanceProbes": len(bf.get("governanceProbes") or []),
+        "promiseCandidates": len(bf.get("promiseCandidates") or []),
+        "managerContractProbes": len(bf.get("managerContractProbes") or []),
+        "deep": use_deep,
+        "elapsedMs": elapsed_ms,
+    })
+
+
+def _run_binary_forensics_scan(
+    save: Any,
+    player_name_lookup: dict[int, str],
+    *,
+    include_deep_forensics: bool = False,
+) -> None:
     """Bounded forensic scan of .fm archive sections (humans, save_game_summary, and any
     governance/board/vision/promise sections) to unlock manager contracts, anchored
     governance probe windows for diff-calibration, and binary promise candidates."""
@@ -5629,15 +5820,16 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
 
     def _capture_probe_window(
         sec_name: str,
-        buf: bytes,
+        raw_buf: Any,
+        buf_len: int,
         anchor_label: str,
         anchor_offset: int,
         before_bytes: int = 32,
         after_bytes: int = 96,
     ) -> dict[str, Any]:
         win_start = max(0, anchor_offset - before_bytes)
-        win_end = min(len(buf), anchor_offset + after_bytes)
-        chunk = bytes(buf[win_start:win_end])
+        win_end = min(buf_len, anchor_offset + after_bytes)
+        chunk = bytes(raw_buf[win_start:win_end])
         cand_dates: list[dict[str, Any]] = []
         cand_uids: list[dict[str, Any]] = []
         if _fm_decode_date is not None and len(chunk) >= 4:
@@ -5691,28 +5883,12 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
             "candidateUidHits": cand_uids,
         }
 
-    # 2. Check already-extracted staff list for human manager contract first
-    mgr_lower = manager_name.lower()
-    for st in _STATE.get("staff_out") or []:
-        st_name = str(st.get("name") or "").strip().lower()
-        st_uid = _int(st.get("uid"), None)
-        if (manager_staff_uid is not None and st_uid == manager_staff_uid) or (
-            mgr_lower and mgr_lower != "manager" and st_name == mgr_lower
-        ):
-            w_pw = _int(st.get("wagePw"), None)
-            exp_dmy = st.get("expires") if st.get("expires") not in (None, "", "N/A", "--") else None
-            if w_pw or exp_dmy:
-                mgr_contract_probes_out.append({
-                    "source": "staff_table_match",
-                    "wagePw": w_pw,
-                    "expiresDmy": exp_dmy,
-                    "contractExpiryMonths": _int(st.get("contractExpiryMonths"), None),
-                    "staffUid": st_uid,
-                    "confidence": "high",
-                })
-                break
+    # 2. Check already-extracted staff list for human manager contract first (reusing Stage 2 match)
+    stage2_probes = _STATE.get("stage2_mgr_contract_probes") or _check_staff_manager_contract_probes()
+    if stage2_probes:
+        mgr_contract_probes_out.extend(stage2_probes)
 
-    # 3. Scan humans and governance-related non-game_db sections
+    # 3. Scan humans and governance-related non-game_db sections using bounded overlapping chunks
     gov_state = _STATE.get("governance") or {}
     probed_fields = list(gov_state.get("binaryProbedFields") or [])
     seen_probe_labels: set[str] = set()
@@ -5729,162 +5905,167 @@ def _run_binary_forensics_scan(save: Any, player_name_lookup: dict[int, str]) ->
                 # Skip unexpectedly huge sections (> 24 MB) to protect mobile RAM & latency
                 if buf_len <= 0 or buf_len > 24 * 1024 * 1024:
                     continue
-                buf_bytes = bytes(raw_buf)
+
+                # Define high-signal anchors inside this section
+                anchor_needles: list[tuple[str, bytes]] = []
+                if manager_name and manager_name.lower() != "manager" and len(manager_name) >= 3:
+                    anchor_needles.append(
+                        ("manager_name_utf16", manager_name.encode("utf-16-le", errors="ignore"))
+                    )
+                    anchor_needles.append(
+                        ("manager_name_utf8", manager_name.encode("utf-8", errors="ignore"))
+                    )
+                if sec_name == "humans":
+                    anchor_needles.append(("scouting_planner_anchor", b"\x0f\x2d\x07\x64"))
+                if isinstance(club_uid, int) and club_uid > 0:
+                    anchor_needles.append(("club_uid_u32", struct.pack("<I", club_uid)))
+                if isinstance(club_unique_id, int) and club_unique_id > 0 and club_unique_id != club_uid:
+                    anchor_needles.append(("club_unique_id_u32", struct.pack("<I", club_unique_id)))
+                if isinstance(first_team_id, int) and first_team_id > 0:
+                    anchor_needles.append(("first_team_id_u32", struct.pack("<I", first_team_id)))
+
+                for base_lbl, needle in anchor_needles:
+                    if not needle or len(gov_probes_out) >= 16:
+                        continue
+                    if (time.monotonic() - t_start) >= budget_sec:
+                        break
+                    hit_positions = _iter_chunked_needle_matches(
+                        raw_buf,
+                        buf_len,
+                        needle,
+                        max_hits=min(3, 16 - len(gov_probes_out)),
+                        t_start=t_start,
+                        budget_sec=budget_sec,
+                    )
+                    for hit_num, pos in enumerate(hit_positions):
+                        if len(gov_probes_out) >= 16:
+                            break
+                        lbl = f"{base_lbl}_{hit_num}" if hit_num > 0 else base_lbl
+                        pk = f"{sec_name}::{lbl}"
+                        if pk not in seen_probe_labels:
+                            seen_probe_labels.add(pk)
+                            probe_win = _capture_probe_window(
+                                sec_name, raw_buf, buf_len, lbl, pos
+                            )
+                            gov_probes_out.append(probe_win)
+                            probed_fields.append(f"{sec_name}.{lbl}@{pos}")
+
+                            # Manager contract date + wage probe near manager_name in humans
+                            if (
+                                sec_name == "humans"
+                                and base_lbl.startswith("manager_name")
+                                and game_date is not None
+                                and _fm_decode_date is not None
+                                and len(mgr_contract_probes_out) < 4
+                            ):
+                                scan_lo = max(0, pos - 96)
+                                scan_hi = min(buf_len, pos + 192)
+                                sub = bytes(raw_buf[scan_lo:scan_hi])
+                                found_exp = None
+                                for rel in range(0, max(0, len(sub) - 3), 2):
+                                    try:
+                                        dt = _fm_decode_date(sub, rel)
+                                    except (ValueError, TypeError, IndexError, OverflowError):
+                                        dt = None
+                                    if (
+                                        dt is not None
+                                        and dt > game_date
+                                        and dt.year <= game_date.year + 8
+                                        and dt.month in (5, 6, 7, 11, 12)
+                                        and dt.day in (30, 31)
+                                    ):
+                                        found_exp = dt
+                                        break
+                                if found_exp is not None:
+                                    found_wage = None
+                                    for rel in range(0, max(0, len(sub) - 3), 2):
+                                        cand_w = struct.unpack_from("<I", sub, rel)[0]
+                                        if 50 <= cand_w <= 150000 and cand_w % 5 == 0:
+                                            found_wage = cand_w
+                                            break
+                                    mgr_contract_probes_out.append({
+                                        "source": f"{sec_name}.{lbl}",
+                                        "wagePw": found_wage,
+                                        "expiresDmy": _dmy(found_exp),
+                                        "contractExpiryMonths": _months_until(found_exp, game_date),
+                                        "staffUid": manager_staff_uid,
+                                        "confidence": "medium" if found_wage else "probe",
+                                    })
+
+                # Scan small promise/vision sections (<= 1 MB) by default; gate the 50-pass
+                # squad UID sweep on multi-megabyte `humans` sections behind include_deep_forensics=True.
+                sec_lower = sec_name.lower()
+                is_promise_candidate_sec = (
+                    sec_name == "humans" or "promise" in sec_lower or "vision" in sec_lower
+                )
+                allow_promise_sweep = include_deep_forensics or (
+                    buf_len <= _FORENSICS_SMALL_SECTION_BYTES
+                )
+                if (
+                    is_promise_candidate_sec
+                    and allow_promise_sweep
+                    and _fm_decode_date is not None
+                    and game_date is not None
+                    and squad_uids
+                    and len(promise_candidates_out) < 24
+                ):
+                    for p_uid in list(squad_uids)[:50]:
+                        if (time.monotonic() - t_start) >= budget_sec or len(promise_candidates_out) >= 24:
+                            break
+                        if not isinstance(p_uid, int) or p_uid <= 0:
+                            continue
+                        p_needle = struct.pack("<I", p_uid)
+                        p_hits = _iter_chunked_needle_matches(
+                            raw_buf,
+                            buf_len,
+                            p_needle,
+                            max_hits=4,
+                            t_start=t_start,
+                            budget_sec=budget_sec,
+                        )
+                        hits_for_player = 0
+                        for p_pos in p_hits:
+                            if hits_for_player >= 2 or len(promise_candidates_out) >= 24:
+                                break
+                            w_lo = max(0, p_pos - 24)
+                            w_hi = min(buf_len, p_pos + 40)
+                            w_slice = bytes(raw_buf[w_lo:w_hi])
+                            matched_due = None
+                            for rel in range(0, max(0, len(w_slice) - 3), 2):
+                                try:
+                                    dt = _fm_decode_date(w_slice, rel)
+                                except (ValueError, TypeError, IndexError, OverflowError):
+                                    dt = None
+                                if dt is not None:
+                                    delta_days = (dt - game_date).days
+                                    if -30 <= delta_days <= 730:
+                                        matched_due = dt
+                                        break
+                            if matched_due is not None:
+                                due_dmy = _dmy(matched_due)
+                                type_byte = raw_buf[p_pos + 4] if p_pos + 4 < buf_len else None
+                                status_byte = raw_buf[p_pos + 5] if p_pos + 5 < buf_len else None
+                                pkey = f"{sec_name}::{p_uid}::{due_dmy}::{type_byte}"
+                                if pkey not in seen_promise_keys:
+                                    seen_promise_keys.add(pkey)
+                                    promise_candidates_out.append({
+                                        "id": f"bprom_{len(promise_candidates_out)}_{p_uid}",
+                                        "section": sec_name,
+                                        "anchorOffset": p_pos,
+                                        "playerUid": p_uid,
+                                        "playerName": player_name_lookup.get(p_uid, f"Player #{p_uid}"),
+                                        "dueDateDmy": due_dmy,
+                                        "typeCode": type_byte,
+                                        "statusCode": status_byte,
+                                        "rawHex": w_slice[:32].hex(),
+                                    })
+                                hits_for_player += 1
         except Exception as exc:
             _record_warning(f"section_scan_{sec_name}: {type(exc).__name__}")
             continue
 
-        # Define high-signal anchors inside this section
-        anchor_needles: list[tuple[str, bytes]] = []
-        if manager_name and manager_name.lower() != "manager" and len(manager_name) >= 3:
-            anchor_needles.append(("manager_name_utf16", manager_name.encode("utf-16-le", errors="ignore")))
-            anchor_needles.append(("manager_name_utf8", manager_name.encode("utf-8", errors="ignore")))
-        if sec_name == "humans":
-            anchor_needles.append(("scouting_planner_anchor", b"\x0f\x2d\x07\x64"))
-        if isinstance(club_uid, int) and club_uid > 0:
-            anchor_needles.append(("club_uid_u32", struct.pack("<I", club_uid)))
-        if isinstance(club_unique_id, int) and club_unique_id > 0 and club_unique_id != club_uid:
-            anchor_needles.append(("club_unique_id_u32", struct.pack("<I", club_unique_id)))
-        if isinstance(first_team_id, int) and first_team_id > 0:
-            anchor_needles.append(("first_team_id_u32", struct.pack("<I", first_team_id)))
-
-        for base_lbl, needle in anchor_needles:
-            if not needle or len(gov_probes_out) >= 16:
-                continue
-            if (time.monotonic() - t_start) >= budget_sec:
-                break
-            pos = buf_bytes.find(needle)
-            hit_num = 0
-            while pos >= 0 and hit_num < 3 and len(gov_probes_out) < 16:
-                lbl = f"{base_lbl}_{hit_num}" if hit_num > 0 else base_lbl
-                pk = f"{sec_name}::{lbl}"
-                if pk not in seen_probe_labels:
-                    seen_probe_labels.add(pk)
-                    probe_win = _capture_probe_window(sec_name, buf_bytes, lbl, pos)
-                    gov_probes_out.append(probe_win)
-                    probed_fields.append(f"{sec_name}.{lbl}@{pos}")
-
-                    # Manager contract date + wage probe near manager_name in humans
-                    if (
-                        sec_name == "humans"
-                        and base_lbl.startswith("manager_name")
-                        and game_date is not None
-                        and _fm_decode_date is not None
-                        and len(mgr_contract_probes_out) < 4
-                    ):
-                        scan_lo = max(0, pos - 96)
-                        scan_hi = min(len(buf_bytes), pos + 192)
-                        sub = buf_bytes[scan_lo:scan_hi]
-                        found_exp = None
-                        for rel in range(0, max(0, len(sub) - 3), 2):
-                            try:
-                                dt = _fm_decode_date(sub, rel)
-                            except (ValueError, TypeError, IndexError, OverflowError):
-                                dt = None
-                            if (
-                                dt is not None
-                                and dt > game_date
-                                and dt.year <= game_date.year + 8
-                                and dt.month in (5, 6, 7, 11, 12)
-                                and dt.day in (30, 31)
-                            ):
-                                found_exp = dt
-                                break
-                        if found_exp is not None:
-                            found_wage = None
-                            for rel in range(0, max(0, len(sub) - 3), 2):
-                                cand_w = struct.unpack_from("<I", sub, rel)[0]
-                                if 50 <= cand_w <= 150000 and cand_w % 5 == 0:
-                                    found_wage = cand_w
-                                    break
-                            mgr_contract_probes_out.append({
-                                "source": f"{sec_name}.{lbl}",
-                                "wagePw": found_wage,
-                                "expiresDmy": _dmy(found_exp),
-                                "contractExpiryMonths": _months_until(found_exp, game_date),
-                                "staffUid": manager_staff_uid,
-                                "confidence": "medium" if found_wage else "probe",
-                            })
-                hit_num += 1
-                pos = buf_bytes.find(needle, pos + len(needle))
-
-        # Scan humans / promise sections for squad player_uid paired with valid FM promise due date
-        if (
-            (sec_name == "humans" or "promise" in sec_name.lower() or "vision" in sec_name.lower())
-            and _fm_decode_date is not None
-            and game_date is not None
-            and squad_uids
-            and len(promise_candidates_out) < 24
-        ):
-            for p_uid in list(squad_uids)[:50]:
-                if (time.monotonic() - t_start) >= budget_sec or len(promise_candidates_out) >= 24:
-                    break
-                if not isinstance(p_uid, int) or p_uid <= 0:
-                    continue
-                p_needle = struct.pack("<I", p_uid)
-                p_pos = buf_bytes.find(p_needle)
-                hits_for_player = 0
-                while p_pos >= 0 and hits_for_player < 2 and len(promise_candidates_out) < 24:
-                    w_lo = max(0, p_pos - 24)
-                    w_hi = min(len(buf_bytes), p_pos + 40)
-                    w_slice = buf_bytes[w_lo:w_hi]
-                    matched_due = None
-                    for rel in range(0, max(0, len(w_slice) - 3), 2):
-                        try:
-                            dt = _fm_decode_date(w_slice, rel)
-                        except (ValueError, TypeError, IndexError, OverflowError):
-                            dt = None
-                        if dt is not None:
-                            delta_days = (dt - game_date).days
-                            if -30 <= delta_days <= 730:
-                                matched_due = dt
-                                break
-                    if matched_due is not None:
-                        due_dmy = _dmy(matched_due)
-                        type_byte = buf_bytes[p_pos + 4] if p_pos + 4 < len(buf_bytes) else None
-                        status_byte = buf_bytes[p_pos + 5] if p_pos + 5 < len(buf_bytes) else None
-                        pkey = f"{sec_name}::{p_uid}::{due_dmy}::{type_byte}"
-                        if pkey not in seen_promise_keys:
-                            seen_promise_keys.add(pkey)
-                            promise_candidates_out.append({
-                                "id": f"bprom_{len(promise_candidates_out)}_{p_uid}",
-                                "section": sec_name,
-                                "anchorOffset": p_pos,
-                                "playerUid": p_uid,
-                                "playerName": player_name_lookup.get(p_uid, f"Player #{p_uid}"),
-                                "dueDateDmy": due_dmy,
-                                "typeCode": type_byte,
-                                "statusCode": status_byte,
-                                "rawHex": w_slice[:32].hex(),
-                            })
-                        hits_for_player += 1
-                    p_pos = buf_bytes.find(p_needle, p_pos + 4)
-            del buf_bytes
-
     # Promote high-confidence manager contract match into governance state if not already populated
-    if gov_state and isinstance(gov_state.get("managerContract"), dict):
-        mc = gov_state["managerContract"]
-        if not mc.get("available"):
-            best_probe = next(
-                (p for p in mgr_contract_probes_out if p.get("confidence") == "high"),
-                None,
-            ) or next(
-                (p for p in mgr_contract_probes_out if p.get("confidence") == "medium"),
-                None,
-            )
-            if best_probe is not None:
-                mc["available"] = True
-                if mc.get("wagePw") is None and best_probe.get("wagePw") is not None:
-                    mc["wagePw"] = best_probe["wagePw"]
-                if mc.get("expires") is None and best_probe.get("expiresDmy") is not None:
-                    mc["expires"] = best_probe["expiresDmy"]
-                if (
-                    mc.get("contractExpiryMonths") is None
-                    and best_probe.get("contractExpiryMonths") is not None
-                ):
-                    mc["contractExpiryMonths"] = best_probe["contractExpiryMonths"]
-        gov_state["binaryProbedFields"] = probed_fields[:40]
-        _STATE["governance"] = gov_state
+    _promote_manager_contract_from_probes(mgr_contract_probes_out, probed_fields)
 
     _STATE["binary_forensics"] = {
         "fmBuild": fm_build,
@@ -6417,6 +6598,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
         _STATE["job_vacancies"] = []
         _STATE["division_benchmarks"] = None
         _STATE["defer_division_benchmarks"] = False
+        _STATE["compact_club_benchmarks"] = None
         _record_fast_sync_skip_note()
         gc.collect()
         elapsed_ms = _record_step_timing("step_3_3_secondary_ops", t0)
@@ -6437,6 +6619,7 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
     job_vacancies: Any = []
     division_benchmarks = None
     _STATE["defer_division_benchmarks"] = False
+    _STATE["compact_club_benchmarks"] = None
 
     if save is not None:
         prefetched_sp = _STATE.get("prefetched_sponsorships")
@@ -6479,8 +6662,11 @@ def step_3_3_secondary_ops(fast_sync: bool | None = None) -> str:
                     _record_warning(f"division_league_tables: {type(exc).__name__}")
             if not div_club_uids and _STATE.get("game_db_cm") is not None:
                 # Defer division benchmarks to Stage 4 step_league_table() after span
-                # is evicted so game_db and span never overlap in RAM.
+                # is evicted so game_db and span never overlap in RAM. Pre-extract a
+                # compact per-club benchmark index while game_db is warm to avoid a
+                # second game_db decompression in Stage 4.
                 _STATE["defer_division_benchmarks"] = True
+                _STATE["compact_club_benchmarks"] = _extract_compact_club_benchmarks_fast(save)
             else:
                 comp_name_for_bench = (
                     (comp_map.get(club_div_id) if club_div_id else None)
@@ -6560,6 +6746,7 @@ def step_3_4_market_scan_and_release_gamedb(fast_sync: bool | None = None) -> st
         _prefetch_fixture_gamedb_indexes(save)
 
     # Release game_db section borrow & heavy player caches to free RAM
+    _STATE["shared_contract_index"] = None
     _exit_game_db_borrow()
     if save is not None:
         _evict_finished_player_phase_cache(save)
@@ -8859,6 +9046,7 @@ def step_league_table() -> str:
         gc.collect()
 
     evicted_player_phase = False
+    compact_benchmarks = _STATE.pop("compact_club_benchmarks", None)
     if _STATE.get("defer_division_benchmarks"):
         _STATE["defer_division_benchmarks"] = False
         if not _STATE.get("fast_sync", False) and save is not None:
@@ -8880,14 +9068,25 @@ def step_league_table() -> str:
                 or competition_rules.get("competitionName")
                 or "Domestic Division"
             )
-            _STATE["division_benchmarks"] = _compute_division_benchmarks(
-                save,
-                club_uid,
-                div_club_uids,
-                comp_name_for_bench,
-                _STATE.get("import_scope", "managed_club_only"),
-            )
-            evicted_player_phase = True
+            if isinstance(compact_benchmarks, dict):
+                _STATE["division_benchmarks"] = _compute_division_benchmarks(
+                    save,
+                    club_uid,
+                    div_club_uids,
+                    comp_name_for_bench,
+                    _STATE.get("import_scope", "managed_club_only"),
+                    compact_index=compact_benchmarks,
+                )
+            else:
+                _STATE["division_benchmarks"] = _compute_division_benchmarks(
+                    save,
+                    club_uid,
+                    div_club_uids,
+                    comp_name_for_bench,
+                    _STATE.get("import_scope", "managed_club_only"),
+                )
+                evicted_player_phase = True
+    compact_benchmarks = None
 
     if not _STATE.get("fast_sync", False) and save is not None and _STATE.get("upcoming_fixtures"):
         first_upcoming = _STATE["upcoming_fixtures"][0]
@@ -8949,6 +9148,7 @@ def extract_fm_save_payload(
     fast_sync: bool = False,
     checkpoint_cb: Any = None,
     layout_base: str | None = None,
+    include_deep_forensics: bool = False,
 ) -> dict[str, Any]:
     """Single-call extractor executing the reordered 4-stage Pass 0/1 pipeline:
     Stage 1: Open save + Club & Squad (52 attributes, traits, badges, direct contract/bans/injuries)
@@ -9022,6 +9222,9 @@ def extract_fm_save_payload(
         step_4_1_season_stats(False)
         _emit("Stage 4/4", "Reading player career history...")
         step_4_3_season_history(False)
+
+    _emit("Stage 4/4", "Scanning archive metadata & governance probes...")
+    step_4_5_binary_forensics(include_deep_forensics)
 
     _emit("Finalizing", "Finalizing decoded club payload...")
     return _finalize_payload_dict()

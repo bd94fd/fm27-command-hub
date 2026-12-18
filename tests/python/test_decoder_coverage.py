@@ -1830,5 +1830,145 @@ class TestAutoTryAndCliModes(_MapperStateMixin):
             self.assertIn("Warnings (1):", summary_out)
 
 
+class TestR468ForensicsSplitAndChunkedScan(unittest.TestCase):
+    def tearDown(self) -> None:
+        mapper.step_close()
+
+    def test_stage2_tactics_reads_zero_archive_sections_and_promotes_in_memory_manager_contract(self) -> None:
+        """Stage 2 step_3_3_tactics_and_mentoring must not call ctx.section() while still promoting manager contract."""
+        opened_sections: list[str] = []
+
+        class _GuardCtx:
+            @contextlib.contextmanager
+            def section(self, name: str):
+                opened_sections.append(name)
+                yield b""
+
+        class _MinimalSave:
+            _context = _GuardCtx()
+
+            def tactics(self):
+                return []
+
+            def mentoring_groups(self):
+                return []
+
+        mapper.step_close()
+        mapper._STATE.update(
+            {
+                "save": _MinimalSave(),
+                "club_uid": 50,
+                "meta": {"managerName": "Bobby Dean", "clubName": "KVV Zelzate"},
+                "game_date": date(2027, 3, 15),
+                "staff_out": [
+                    {
+                        "uid": 999,
+                        "name": "Bobby Dean",
+                        "role": "Manager",
+                        "wagePw": 2400,
+                        "expires": "30/06/2029",
+                        "contractExpiryMonths": 27,
+                    }
+                ],
+                "players_out": [{"uid": 2001, "name": "Sam Peeters"}],
+                "governance": {
+                    "managerContract": {
+                        "available": False,
+                        "wagePw": None,
+                        "expires": None,
+                        "contractExpiryMonths": None,
+                    }
+                },
+            }
+        )
+
+        raw_res = mapper.step_3_3_tactics_and_mentoring()
+        parsed = json.loads(raw_res)
+        self.assertEqual(opened_sections, [])
+        self.assertIn("elapsedMs", parsed)
+        mc = mapper._STATE["governance"]["managerContract"]
+        self.assertTrue(mc["available"])
+        self.assertEqual(mc["wagePw"], 2400)
+        self.assertEqual(mc["expires"], "30/06/2029")
+        self.assertEqual(len(mapper._STATE["stage2_mgr_contract_probes"]), 1)
+
+    def test_stage4_forensics_core_skips_deep_sweep_on_large_humans_and_deep_opt_in_finds_promises(self) -> None:
+        """Core Stage 4 scan skips 50-pass squad UID sweep on >1 MB humans; include_deep_forensics=True runs it."""
+        chunk_size = mapper._FORENSICS_CHUNK_SIZE
+        # Place manager anchor right across the 512 KB chunk boundary and squad UID past 1 MB
+        humans_buf = bytearray(1_200_000)
+        anchor = b"Bobby Dean"
+        anchor_off = chunk_size - 4  # straddles chunk boundary
+        humans_buf[anchor_off : anchor_off + len(anchor)] = anchor
+        uid_off = 1_100_000
+        struct.pack_into("<I", humans_buf, uid_off, 2001)
+        humans_buf[uid_off + 8 : uid_off + 12] = _encode_fm_date(date(2027, 6, 30))
+        humans_mv = memoryview(humans_buf)
+
+        class _FakeCtx:
+            info = types.SimpleNamespace(
+                build="27.2.0+2531741",
+                section_schemas={"humans": 24},
+            )
+
+            @contextlib.contextmanager
+            def section(self, name: str):
+                if name == "humans":
+                    yield humans_mv
+                else:
+                    raise KeyError(name)
+
+        class _FakeSave:
+            _context = _FakeCtx()
+
+        def _seed_state() -> None:
+            mapper.step_close()
+            mapper._STATE.update(
+                {
+                    "save": _FakeSave(),
+                    "club_uid": 50,
+                    "meta": {"build": "27.2.0+2531741", "managerName": "Bobby Dean", "clubName": "KVV Zelzate"},
+                    "game_date": date(2027, 3, 15),
+                    "players_out": [{"uid": 2001, "name": "Sam Peeters"}],
+                    "squad_uids": {2001},
+                    "staff_out": [],
+                    "governance": {},
+                    "stage2_mgr_contract_probes": [
+                        {"source": "staff_out_manager_record", "name": "Bobby Dean", "wagePw": 2400}
+                    ],
+                }
+            )
+
+        # 1. Default core mode: finds boundary-straddling anchor, skips 50-pass squad UID sweep on >1 MB humans
+        _seed_state()
+        core_res = json.loads(mapper.step_4_5_binary_forensics(include_deep_forensics=False))
+        self.assertFalse(core_res["deep"])
+        self.assertEqual(core_res["promiseCandidates"], 0)
+        self.assertGreaterEqual(core_res["governanceProbes"], 1)
+        forensics = mapper._STATE["binary_forensics"]
+        self.assertTrue(
+            any(p.get("anchorOffset") == anchor_off for p in forensics.get("governanceProbes", [])),
+            "Chunked scan must match needles straddling the 512 KB chunk boundary",
+        )
+        self.assertEqual(len(forensics.get("managerContractProbes", [])), 1)
+
+        # 2. Opt-in deep mode: runs 50-pass squad UID sweep and finds promise candidate past 1 MB
+        _seed_state()
+        with mock.patch.object(
+            mapper,
+            "_fmsave_adapter",
+            types.SimpleNamespace(decode_fm_date=_decode_fm_date_stub),
+        ):
+            deep_res = json.loads(mapper.step_4_5_binary_forensics(include_deep_forensics=True))
+        self.assertTrue(deep_res["deep"])
+        self.assertGreaterEqual(deep_res["promiseCandidates"], 1)
+        self.assertTrue(
+            any(
+                c.get("playerUid") == 2001 and c.get("anchorOffset") == uid_off
+                for c in mapper._STATE["binary_forensics"].get("promiseCandidates", [])
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
