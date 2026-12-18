@@ -1,0 +1,614 @@
+{
+  "schemaVersion": 1,
+  "host": "https://eu.posthog.com",
+  "projectId": 401618,
+  "managedTag": "fm27-managed",
+  "preservedDashboardIds": [1215047],
+  "legacyDashboards": [
+    {
+      "id": 1215017,
+      "name": "Your starter dashboard",
+      "action": "unpin",
+      "reason": "Queries disabled cookieless events ($pageview, $autocapture, $screen) and shows zero across all 9 tiles."
+    }
+  ],
+  "dashboards": [
+    {
+      "slug": "fm27-activation-retention",
+      "name": "FM27 Activation & Retention",
+      "description": "Cookieless activation funnel, import reliability, demo club conversion, on-device return buckets, repeat syncs, and core navigation backed strictly by ANALYTICS_EVENT_CATALOG.",
+      "pinned": true,
+      "tags": ["fm27-managed", "fm27-dashboard:fm27-activation-retention"],
+      "tiles": [
+        {
+          "slug": "fm27-activation-funnel-fm-save",
+          "name": "Activation funnel: Onboarding to FM save import",
+          "description": "In-session progression from onboarding_viewed to import_started to fm_save_imported.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-activation-funnel-fm-save"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "onboarding_viewed",
+                  "name": "Onboarding viewed"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "import_started",
+                  "name": "Import started"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported"
+                }
+              ],
+              "funnelsFilter": {
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-activation-funnel-squad-view",
+          "name": "Activation funnel: Onboarding to Squad view import",
+          "description": "In-session progression from onboarding_viewed to import_started to squad_view_imported.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-activation-funnel-squad-view"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "FunnelsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "onboarding_viewed",
+                  "name": "Onboarding viewed"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "import_started",
+                  "name": "Import started"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported"
+                }
+              ],
+              "funnelsFilter": {
+                "funnelOrderType": "ordered",
+                "funnelStepReference": "total",
+                "funnelVizType": "steps",
+                "funnelWindowInterval": 1,
+                "funnelWindowIntervalUnit": "hour",
+                "layout": "vertical"
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-reliability-fm-save",
+          "name": "Import reliability: FM save success vs failure",
+          "description": "Daily totals comparing fm_save_imported against fm_save_import_failed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-reliability-fm-save"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_import_failed",
+                  "name": "FM save import failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-import-reliability-squad-view",
+          "name": "Import reliability: Squad view success vs failure",
+          "description": "Daily totals comparing squad_view_imported against squad_view_import_failed.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-import-reliability-squad-view"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_imported",
+                  "name": "Squad view imported",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "squad_view_import_failed",
+                  "name": "Squad view import failed",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-demo-club-lifecycle",
+          "name": "Demo club conversion: Load started, loaded, and exited",
+          "description": "Tracks sample_club_load_started, sample_club_loaded, and sample_club_exited totals.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-demo-club-lifecycle"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "sample_club_load_started",
+                  "name": "Demo load started",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "sample_club_loaded",
+                  "name": "Demo loaded",
+                  "math": "total"
+                },
+                {
+                  "kind": "EventsNode",
+                  "event": "sample_club_exited",
+                  "name": "Demo exited",
+                  "math": "total"
+                }
+              ],
+              "trendsFilter": {
+                "display": "ActionsLineGraph",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-demo-club-exits-by-reason",
+          "name": "Demo club exits by reason",
+          "description": "Breaks down sample_club_exited by reason (manual vs real_import).",
+          "tags": ["fm27-managed", "fm27-tile:fm27-demo-club-exits-by-reason"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "sample_club_exited",
+                  "name": "Demo exited",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "reason",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-return-sessions-returning-user",
+          "name": "Cookieless return: Returning vs first-time sessions",
+          "description": "Breaks down session_started by is_returning_user without cookies or person profiles.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-returning-user"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "is_returning_user",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-return-sessions-existing-save",
+          "name": "Cookieless return: Existing save on session start",
+          "description": "Breaks down session_started by has_existing_save.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-existing-save"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "has_existing_save",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-return-sessions-days-since-last-visit",
+          "name": "Cookieless return: Days since last visit",
+          "description": "Breaks down session_started by days_since_last_visit_bucket.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-days-since-last-visit"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "days_since_last_visit_bucket",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-return-sessions-days-since-first-visit",
+          "name": "Cookieless return: Days since first visit",
+          "description": "Breaks down session_started by days_since_first_visit_bucket.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-days-since-first-visit"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "days_since_first_visit_bucket",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-return-sessions-save-sync-count",
+          "name": "Cookieless return: Cumulative save sync buckets",
+          "description": "Breaks down session_started by save_sync_count_bucket.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-return-sessions-save-sync-count"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "session_started",
+                  "name": "Session started",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "save_sync_count_bucket",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-repeat-syncs-by-repeat-flag",
+          "name": "Repeat syncs: Repeat vs initial FM save imports",
+          "description": "Breaks down fm_save_imported by is_repeat_sync.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-repeat-syncs-by-repeat-flag"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "is_repeat_sync",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-repeat-syncs-from-demo",
+          "name": "Repeat syncs: Demo-to-real FM save conversions",
+          "description": "Breaks down fm_save_imported by from_demo.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-repeat-syncs-from-demo"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "fm_save_imported",
+                  "name": "FM save imported",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "from_demo",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBar",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-navigation-sections-viewed",
+          "name": "Core navigation: Sections viewed",
+          "description": "Breaks down section_viewed by section.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-sections-viewed"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "section_viewed",
+                  "name": "Section viewed",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "section",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        },
+        {
+          "slug": "fm27-navigation-features-opened",
+          "name": "Core navigation: Features opened",
+          "description": "Breaks down feature_opened by feature.",
+          "tags": ["fm27-managed", "fm27-tile:fm27-navigation-features-opened"],
+          "query": {
+            "kind": "InsightVizNode",
+            "source": {
+              "kind": "TrendsQuery",
+              "dateRange": {
+                "date_from": "-30d"
+              },
+              "interval": "day",
+              "filterTestAccounts": false,
+              "properties": [],
+              "series": [
+                {
+                  "kind": "EventsNode",
+                  "event": "feature_opened",
+                  "name": "Feature opened",
+                  "math": "total"
+                }
+              ],
+              "breakdownFilter": {
+                "breakdown_type": "event",
+                "breakdowns": [
+                  {
+                    "property": "feature",
+                    "type": "event"
+                  }
+                ]
+              },
+              "trendsFilter": {
+                "display": "ActionsBarValue",
+                "showLegend": true
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

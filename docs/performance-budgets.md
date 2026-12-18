@@ -13,14 +13,14 @@ so the result does not depend on the browser's compression settings.
 
 | Measurement | Budget | Build on 28 Nov 2026 |
 | --- | ---: | ---: |
-| Total `dist/` size | 3.43 MB | 2.58 MB (3.04 MB at R230) |
-| App JavaScript, all chunks, gzip | 722.7 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230) |
-| Initial JavaScript, gzip | 132.8 KiB | 120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230) |
-| Initial CSS, gzip | 29.3 KiB | 23.5 KiB (23.4 KiB at R230) |
-| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB (154.2 KiB at R230) |
-| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB (29.7 KiB at R230) |
-| Font files | 244.1 KiB | 184.3 KiB (148.2 KiB at R230) |
-| Service-worker precache entries | 130 | 101 (121 at R135; 124 at R140; 70 at R230) |
+| Total `dist/` size | 3.96 MB | 2.58 MB (3.04 MB at R230; 3.81 MB at R494) |
+| App JavaScript, all chunks, gzip | 888.7 KiB | 484.9 KiB (539.0 KiB at R116; 562.5 KiB at R131; 584.8 KiB at R140; 605.3 KiB at R187; 653.9 KiB at R230; 853.8 KiB at R494) |
+| Initial JavaScript, gzip | 138.7 KiB | 120.9 KiB (130.8 KiB at R131; 131.8 KiB at R140; 129.9 KiB at R230; 72.2 KiB at R494) |
+| Initial CSS, gzip | 29.3 KiB | 23.5 KiB (23.4 KiB at R230; 24.3 KiB at R494) |
+| Initial shell transfer, gzip | 175.8 KiB | 145.1 KiB (154.2 KiB at R230; 97.2 KiB at R494) |
+| Largest lazy JavaScript chunk, gzip | 43.9 KiB | 32.3 KiB (29.7 KiB at R230; 40.1 KiB at R494) |
+| Font files | 244.1 KiB | 184.3 KiB (148.2 KiB at R230; 148.2 KiB at R494) |
+| Service-worker precache entries | 130 | 101 (121 at R135; 124 at R140; 70 at R230; 87 at R494) |
 
 > **30 Nov 2026 (R116):** Raised total app JavaScript (gzip) from `537.1 KiB` (`550_000 B`) to `561.5 KiB` (`575_000 B`) after Waves 5–18 lazy-loaded feature modules brought the measured total to `539.0 KiB` (+3.0 KiB for R116's zero-dependency SVG Rolling 5-Match xG chart and shared selector). Initial JavaScript (`127.4 KiB / 131.8 KiB`) and largest lazy chunk (`37.0 KiB / 43.9 KiB`) stayed well within their original limits.
 >
@@ -45,6 +45,8 @@ so the result does not depend on the browser's compression settings.
 > **16 Dec 2026 (R230):** After incremental 5–10 KiB bumps across `R196`–`R222` left total app JS pinned at `654.3 KiB` (`670_000 B`) and total `dist/` pinned at `3.04 MB / 3.05 MB` (`3_200_000 B`, unchanged since R45), parallel merges of PR #400 (`R229`) and PR #401 (`R228`) pushed measured app JS to `654.5 KiB` (`+257 B` over budget). Consolidated lazy-only `list-plus` and `pencil` icons into `lucide-lazy-icons` in `vite.config.ts` (`654.5 → 653.9 KiB`, `57 → 55` app JS chunks, `72 → 70` precache entries, `0` chunk cycles, `shared-lazy-ui` closure `157.7 KiB`) and restored ~10–13% headroom on the two aggregate caps: `totalJsGzipBytes` (`670_000 → 740_000 B` / `722.7 KiB`) and `totalDistBytes` (`3_200_000 → 3_600_000 B` / `3.43 MB`). All critical-path and startup guardrails remain unchanged: initial JS (`129.9 KiB / 132.8 KiB`), initial CSS (`23.4 KiB / 29.3 KiB`), initial shell transfer (`154.2 KiB / 175.8 KiB`), largest lazy chunk (`29.7 KiB / 43.9 KiB`), font files (`148.2 KiB / 244.1 KiB`), and precache entries (`70 / 130`).
 >
 > **18 Dec 2026 (R468 merge with R467/R469/R470):** Merging `main` (PR #641 `R467` lazy chunk splits, PR #642 `R470` hot-path caches, PR #643 `R469` IDB handle caching) with PR #644 (`R468` Python save-decoder optimizations in `dist/fm-save-mapper.py` and `dist/fm_fmsave_adapter.py`) pushed the two aggregate ceilings slightly over (`totalDistBytes` `3,959,089 B` vs `3,950,000 B`; `totalJsGzipBytes` `862,566 B` / `842.3 KiB` vs `861,000 B` / `840.8 KiB`). Raised `totalDistBytes` (`3_950_000 → 3_980_000 B` / `3.80 MB`) and `totalJsGzipBytes` (`861_000 → 866_000 B` / `845.7 KiB`) while leaving all critical-path and R467 incremental closure caps untouched (`initialJsGzip` `72.1 / 138.7 KiB`, `initialShellGzip` `97.6 / 175.8 KiB`, `largestAsyncJsGzip` `39.6 / 43.9 KiB`, `precacheEntries` `81 / 130`).
+>
+> **18 Dec 2026 (R494 — Wave 42/43 headroom restoration):** After Wave 42 merges on `main` (including PR #668 `R491`) left zero headroom on `budget:check` (`totalDistBytes` `3.81 MB / 3.81 MB` vs `3_990_000 B`, `totalJsGzipBytes` `853.8 / 854.5 KiB` vs `875_000 B`, `hub boot: CommandHubApp` `158.0 / 158.0 KiB` vs `158 * 1024`), restored modest headroom for Wave 43 telemetry additions: raised `totalDistBytes` (`3_990_000 → 4_150_000 B` / `3.96 MB`), `totalJsGzipBytes` (`875_000 → 910_000 B` / `888.7 KiB`), and `HUB_BOOT_MAX_BYTES` in `scripts/check-bundle-budget.mjs` (`158 → 164 KiB`). All critical-path caps remain unchanged (`initialJsGzip` `72.2 / 138.7 KiB`, `initialCssGzip` `24.3 / 29.3 KiB`, `initialShellGzip` `97.2 / 175.8 KiB`, `largestAsyncJsGzip` `40.1 / 43.9 KiB`, `fontBytes` `148.2 / 244.1 KiB`, `precacheEntries` `87 / 130`).
 
 The "initial shell transfer" is the gzip size of `index.html` plus every script
 and stylesheet that `index.html` references. It is a transfer-weight proxy for

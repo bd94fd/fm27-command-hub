@@ -78,6 +78,44 @@ Unconfigured builds (when `VITE_*` variables are unset) and opted-out or
 `?share=` read-only sessions perform zero third-party telemetry imports and zero
 background network requests.
 
+### Managed PostHog dashboards (EU project `401618`)
+
+Because client-side PostHog runs strictly cookieless with `autocapture: false`,
+`capture_pageview: false`, `capture_pageleave: false`, and
+`person_profiles: 'never'`, PostHog's default starter dashboard (`1215017`,
+querying `$pageview`, `$autocapture`, and `$screen`) and person-based
+`RetentionQuery` tiles always read zero.
+
+Instead, the product dashboard is version-controlled in
+`config/posthog-dashboards.json` and reconciled idempotently by
+`scripts/sync-posthog-dashboards.mjs`:
+
+- **Dry-run (default, zero network writes):**
+  ```bash
+  npm run posthog:sync
+  # or explicitly:
+  node scripts/sync-posthog-dashboards.mjs --dry-run
+  ```
+- **Apply to PostHog EU project `401618`:**
+  ```bash
+  POSTHOG_PERSONAL_API_KEY=phx_... POSTHOG_PROJECT_ID=401618 npm run posthog:sync -- --apply
+  ```
+  - `POSTHOG_PERSONAL_API_KEY` — personal API key with dashboard and insight
+    write access (CLI-only; never commit secrets to the repository or set in
+    browser/client bundles).
+  - `POSTHOG_PROJECT_ID` — target PostHog project ID (defaults to `401618` from
+    `config/posthog-dashboards.json`).
+  - `POSTHOG_APP_HOST` — optional REST API origin override (defaults to
+    `https://eu.posthog.com`).
+
+Applying the spec creates or updates the managed **FM27 Activation & Retention**
+dashboard and its tiles in place using stable metadata tags (`fm27-managed`,
+`fm27-dashboard:*`, `fm27-tile:*`), pins it as the default dashboard, unpins
+starter dashboard `1215017`, and preserves dashboard `1215047` untouched. Unit
+tests (`src/utils/posthogDashboards.test.ts`) validate every event and breakdown
+property against `ANALYTICS_EVENT_CATALOG` and never perform mutating API calls
+during `npm test` or CI.
+
 The first-party error report (`POST /api/fm27/client-error`) follows the same
 unified privacy gate. `sendErrorReport()` in `src/utils/errorReport.ts` checks
 for inactive `?share=` share-link mode and `isUsageSignalsEnabled()` (including
@@ -163,6 +201,13 @@ on unless the browser also sends a privacy signal.
   opt-out-gated Sentry initialization.
 - `src/utils/telemetry.test.ts` — PostHog cookieless options and Sentry opt-out
   gating tests.
+- `config/posthog-dashboards.json` — version-controlled PostHog EU dashboard
+  specification validated against `ANALYTICS_EVENT_CATALOG`.
+- `scripts/sync-posthog-dashboards.mjs` — idempotent PostHog EU dashboard sync
+  CLI (`--dry-run` default with zero network writes; `--apply` to reconcile).
+- `src/utils/posthogDashboards.test.ts` — validates every queried event and
+  breakdown property against `ANALYTICS_EVENT_CATALOG` and rejects disabled
+  cookieless events or person-based `RetentionQuery` definitions.
 - `src/utils/privacyCopy.ts` — centralized plain-language privacy disclosure
   copy shared across desktop and mobile surfaces.
 - `server/usageSignals.ts` — server validation, redaction by omission, logging
