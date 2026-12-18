@@ -1,0 +1,42 @@
+name: Cache cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete pull request Actions caches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          REF="refs/pull/${PR_NUMBER}/merge"
+          echo "Looking up Actions caches for ${REF}..."
+          CACHE_IDS="$(
+            gh api --paginate "repos/${REPO}/actions/caches?ref=${REF}" --jq '.actions_caches[].id' 2>/dev/null || true
+          )"
+          if [ -z "$CACHE_IDS" ]; then
+            echo "No Actions caches found for ${REF}."
+            exit 0
+          fi
+
+          deleted=0
+          while IFS= read -r cache_id; do
+            [ -z "$cache_id" ] && continue
+            if gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}" >/dev/null 2>&1; then
+              deleted=$((deleted + 1))
+            else
+              echo "Cache ${cache_id} was already evicted or unavailable; continuing."
+            fi
+          done <<< "$CACHE_IDS"
+          echo "Deleted ${deleted} Actions cache(s) for ${REF}."

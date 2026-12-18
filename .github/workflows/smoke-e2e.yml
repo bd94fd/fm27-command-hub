@@ -41,9 +41,11 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: 'requirements-fmsave.txt'
 
       - name: Install pinned fmsave so the server can decode
-        run: python -m pip install --disable-pip-version-check fmsave==0.18.7
+        run: python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
 
       - name: Install dependencies
         run: npm ci

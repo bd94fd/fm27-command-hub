@@ -17,42 +17,49 @@ function read(relativePath: string): string {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
 
-test('fmsave pins agree across all 6 active pin sites including release workflow', async () => {
+test('fmsave pins agree across all 7 active pin sites including requirements-fmsave.txt and workflows', async () => {
   const dockerfile = read('../../Dockerfile').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
+  const requirementsFmsave = read('../../requirements-fmsave.txt').match(
+    /fmsave==(\d+\.\d+\.\d+)/,
+  )?.[1];
   const workerSrc = read('../../public/fm-save-worker.js');
   const workerVersion = workerSrc.match(/FMSAVE_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/)?.[1];
   const workerWheel = workerSrc.match(
     /FMSAVE_WHEEL_URL\s*=\s*[\s\S]*?fmsave-(\d+\.\d+\.\d+)-py3-none-any\.whl/,
   )?.[1];
-  const ciPins = [
-    ...read('../../.github/workflows/ci.yml').matchAll(/fmsave==(\d+\.\d+\.\d+)/g),
-  ].map((m) => m[1]);
-  const smokeE2e = read('../../.github/workflows/smoke-e2e.yml').match(
-    /fmsave==(\d+\.\d+\.\d+)/,
-  )?.[1];
-  const release = read('../../.github/workflows/release.yml').match(/fmsave==(\d+\.\d+\.\d+)/)?.[1];
+  const ciRefs = [
+    ...read('../../.github/workflows/ci.yml').matchAll(/-r\s+requirements-fmsave\.txt\b/g),
+  ];
+  const smokeE2eRefs = [
+    ...read('../../.github/workflows/smoke-e2e.yml').matchAll(/-r\s+requirements-fmsave\.txt\b/g),
+  ];
+  const releaseRefs = [
+    ...read('../../.github/workflows/release.yml').matchAll(/-r\s+requirements-fmsave\.txt\b/g),
+  ];
 
   assert.ok(dockerfile, 'Dockerfile must pin fmsave');
+  assert.equal(requirementsFmsave, dockerfile, 'requirements-fmsave.txt must match Dockerfile');
   assert.equal(workerVersion, dockerfile, 'FMSAVE_VERSION must match Dockerfile');
   assert.equal(workerWheel, dockerfile, 'FMSAVE_WHEEL_URL must match Dockerfile');
-  assert.ok(ciPins.length >= 2, 'ci.yml must pin fmsave in verify and real-save-regression');
-  for (const ciPin of ciPins) {
-    assert.equal(ciPin, dockerfile, 'ci.yml fmsave pins must match Dockerfile');
-  }
-  assert.equal(smokeE2e, dockerfile, 'smoke-e2e.yml fmsave pin must match Dockerfile');
-  assert.equal(release, dockerfile, 'release.yml fmsave pin must match Dockerfile');
+  assert.ok(
+    ciRefs.length >= 2,
+    'ci.yml must install from requirements-fmsave.txt in verify and real-save-regression',
+  );
+  assert.ok(smokeE2eRefs.length >= 1, 'smoke-e2e.yml must install from requirements-fmsave.txt');
+  assert.ok(releaseRefs.length >= 1, 'release.yml must install from requirements-fmsave.txt');
 
   const audit = await readPins(process.cwd());
   assert.equal(audit.pinMismatch, false);
   assert.deepEqual(audit.missingSites, []);
   assert.deepEqual(audit.uniquePinned, [dockerfile]);
-  assert.equal(audit.pins.length, 6);
+  assert.equal(audit.pins.length, 7);
 });
 
 test('readPins flags divergence when any single pin site drifts', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fm27-pin-audit-'));
   const files = [
     'Dockerfile',
+    'requirements-fmsave.txt',
     'public/fm-save-worker.js',
     '.github/workflows/ci.yml',
     '.github/workflows/smoke-e2e.yml',
@@ -65,9 +72,21 @@ test('readPins flags divergence when any single pin site drifts', async () => {
       await fs.copyFile(path.join(process.cwd(), rel), dest);
     }
 
+    const reqPath = path.join(tmpDir, 'requirements-fmsave.txt');
+    const reqOriginal = await fs.readFile(reqPath, 'utf8');
+    await fs.writeFile(reqPath, reqOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'));
+
+    const reqDrifted = await readPins(tmpDir);
+    assert.equal(reqDrifted.pinMismatch, true);
+    assert.equal(reqDrifted.uniquePinned.length, 2);
+    await fs.writeFile(reqPath, reqOriginal);
+
     const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
     const smokeOriginal = await fs.readFile(smokePath, 'utf8');
-    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'));
+    await fs.writeFile(
+      smokePath,
+      smokeOriginal.replace(/-r requirements-fmsave\.txt/, 'fmsave==0.18.0'),
+    );
 
     const smokeDrifted = await readPins(tmpDir);
     assert.equal(smokeDrifted.pinMismatch, true);
@@ -78,14 +97,17 @@ test('readPins flags divergence when any single pin site drifts', async () => {
     const releaseOriginal = await fs.readFile(releasePath, 'utf8');
     await fs.writeFile(
       releasePath,
-      releaseOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave==0.18.0'),
+      releaseOriginal.replace(/-r requirements-fmsave\.txt/, 'fmsave==0.18.0'),
     );
 
     const releaseDrifted = await readPins(tmpDir);
     assert.equal(releaseDrifted.pinMismatch, true);
     assert.equal(releaseDrifted.uniquePinned.length, 2);
 
-    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==\d+\.\d+\.\d+/, 'fmsave'));
+    await fs.writeFile(
+      releasePath,
+      releaseOriginal.replace(/-r requirements-fmsave\.txt/, 'fmsave'),
+    );
     const releaseMissing = await readPins(tmpDir);
     assert.equal(releaseMissing.pinMismatch, true);
     assert.ok(releaseMissing.missingSites.some((s) => s.includes('.github/workflows/release.yml')));

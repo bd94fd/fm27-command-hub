@@ -10,6 +10,7 @@ const REPO_ROOT = process.cwd();
 const SYNCED_FILES = [
   'config/fmsave-release.json',
   'Dockerfile',
+  'requirements-fmsave.txt',
   'public/fm-save-worker.js',
   'public/fm_layout_patcher.py',
   '.github/workflows/ci.yml',
@@ -120,36 +121,71 @@ test('R224 / R273: check-fmsave-sync fails when any pin, patcher core, matrix ro
     assert.ok(docStatusFail.errors.some((e) => e.includes('docs/save-compatibility-matrix.md')));
     await fs.writeFile(docPath, docOriginal);
 
-    // 6. Mutate .github/workflows/smoke-e2e.yml pin (drift and missing)
+    // 6. Mutate requirements-fmsave.txt pin (drift and missing)
+    const reqPath = path.join(tmpDir, 'requirements-fmsave.txt');
+    const reqOriginal = await fs.readFile(reqPath, 'utf8');
+    await fs.writeFile(reqPath, reqOriginal.replace(/fmsave==0\.18\.7/g, 'fmsave==0.18.5'));
+    const reqFail = await checkFmsaveSync(tmpDir);
+    assert.equal(reqFail.ok, false);
+    assert.ok(reqFail.errors.some((e) => e.includes('requirements-fmsave.txt')));
+    await fs.writeFile(reqPath, 'fmsave\n');
+    const reqMissingFail = await checkFmsaveSync(tmpDir);
+    assert.equal(reqMissingFail.ok, false);
+    assert.ok(
+      reqMissingFail.errors.some(
+        (e) => e.includes('requirements-fmsave.txt') && e.includes('missing fmsave==<version> pin'),
+      ),
+    );
+    await fs.writeFile(reqPath, reqOriginal);
+
+    // 6b. Mutate .github/workflows/ci.yml requirements-fmsave.txt reference
+    const ciPath = path.join(tmpDir, '.github/workflows/ci.yml');
+    const ciOriginal = await fs.readFile(ciPath, 'utf8');
+    await fs.writeFile(ciPath, ciOriginal.replace(/-r requirements-fmsave\.txt/, 'fmsave==0.18.5'));
+    const ciFail = await checkFmsaveSync(tmpDir);
+    assert.equal(ciFail.ok, false);
+    assert.ok(ciFail.errors.some((e) => e.includes('ci.yml')));
+    await fs.writeFile(ciPath, ciOriginal);
+
+    // 6c. Mutate .github/workflows/smoke-e2e.yml requirements-fmsave.txt reference (drift and missing)
     const smokePath = path.join(tmpDir, '.github/workflows/smoke-e2e.yml');
     const smokeOriginal = await fs.readFile(smokePath, 'utf8');
-    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==0\.18\.7/g, 'fmsave==0.18.5'));
+    await fs.writeFile(
+      smokePath,
+      smokeOriginal.replace(/-r requirements-fmsave\.txt/g, 'fmsave==0.18.5'),
+    );
     const smokeFail = await checkFmsaveSync(tmpDir);
     assert.equal(smokeFail.ok, false);
     assert.ok(smokeFail.errors.some((e) => e.includes('smoke-e2e.yml')));
-    await fs.writeFile(smokePath, smokeOriginal.replace(/fmsave==0\.18\.7/g, 'fmsave'));
+    await fs.writeFile(smokePath, smokeOriginal.replace(/-r requirements-fmsave\.txt/g, 'fmsave'));
     const smokeMissingFail = await checkFmsaveSync(tmpDir);
     assert.equal(smokeMissingFail.ok, false);
     assert.ok(
       smokeMissingFail.errors.some(
-        (e) => e.includes('smoke-e2e.yml') && e.includes('missing fmsave==<version> pin'),
+        (e) => e.includes('smoke-e2e.yml') && e.includes('-r requirements-fmsave.txt'),
       ),
     );
     await fs.writeFile(smokePath, smokeOriginal);
 
-    // 7. Mutate .github/workflows/release.yml pin (drift and missing)
+    // 7. Mutate .github/workflows/release.yml requirements-fmsave.txt reference (drift and missing)
     const releasePath = path.join(tmpDir, '.github/workflows/release.yml');
     const releaseOriginal = await fs.readFile(releasePath, 'utf8');
-    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==0\.18\.7/g, 'fmsave==0.18.5'));
+    await fs.writeFile(
+      releasePath,
+      releaseOriginal.replace(/-r requirements-fmsave\.txt/g, 'fmsave==0.18.5'),
+    );
     const releaseFail = await checkFmsaveSync(tmpDir);
     assert.equal(releaseFail.ok, false);
     assert.ok(releaseFail.errors.some((e) => e.includes('release.yml')));
-    await fs.writeFile(releasePath, releaseOriginal.replace(/fmsave==0\.18\.7/g, 'fmsave'));
+    await fs.writeFile(
+      releasePath,
+      releaseOriginal.replace(/-r requirements-fmsave\.txt/g, 'fmsave'),
+    );
     const releaseMissingFail = await checkFmsaveSync(tmpDir);
     assert.equal(releaseMissingFail.ok, false);
     assert.ok(
       releaseMissingFail.errors.some(
-        (e) => e.includes('release.yml') && e.includes('missing fmsave==<version> pin'),
+        (e) => e.includes('release.yml') && e.includes('-r requirements-fmsave.txt'),
       ),
     );
     await fs.writeFile(releasePath, releaseOriginal);

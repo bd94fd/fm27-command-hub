@@ -112,22 +112,18 @@ jobs:
             exit 0
           fi
 
-          if [ "$MERGEABLE" = "MERGEABLE" ] && [ "$MERGE_STATE_STATUS" = "BEHIND" ]; then
-            if gh pr update-branch "$PR_NUMBER" --repo "$REPO"; then
-              msg="PR #${PR_NUMBER} was behind main (mergeable=${MERGEABLE}, mergeStateStatus=${MERGE_STATE_STATUS}); updated branch and waiting for CI to re-verify."
-            else
-              msg="PR #${PR_NUMBER} is behind main (mergeable=${MERGEABLE}, mergeStateStatus=${MERGE_STATE_STATUS}); automatic branch update did not succeed. Update the branch to re-run CI."
+          ALLOW_AUTO_MERGE="$(
+            gh api "repos/${REPO}" --jq '.allow_auto_merge // false' 2>/dev/null || echo "false"
+          )"
+
+          if [ "$ALLOW_AUTO_MERGE" = "true" ]; then
+            if [ "$MERGEABLE" = "MERGEABLE" ] && { [ "$MERGE_STATE_STATUS" = "CLEAN" ] || [ "$MERGE_STATE_STATUS" = "BEHIND" ] || [ "$MERGE_STATE_STATUS" = "HAS_HOOKS" ]; }; then
+              if gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"; then
+                echo "Enqueued PR #${PR_NUMBER} via GitHub auto-merge / Merge Queue."
+                exit 0
+              fi
+              echo "::notice::gh pr merge --auto --squash did not enqueue PR #${PR_NUMBER}; falling back to direct squash merge if CLEAN."
             fi
-            echo "::notice::${msg}"
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              {
-                echo "### Auto-merge deferred for PR #${PR_NUMBER}"
-                echo ""
-                echo "- Status: \`mergeable=${MERGEABLE}\`, \`mergeStateStatus=${MERGE_STATE_STATUS}\`."
-                echo "- Detail: ${msg}"
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 0
           fi
 
           if [ "$MERGEABLE" = "MERGEABLE" ] && [ "$MERGE_STATE_STATUS" = "CLEAN" ]; then

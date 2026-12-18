@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 15 December 2026. Roadmap: R213.
+Last updated: 18 December 2026. Roadmap: R505.
 
 ## The local gate
 
@@ -14,7 +14,7 @@ Running `npm install` in a local clone automatically executes the `prepare` scri
 - `npx --no-install prettier --check` on staged files within the `format:check` surface (`.github/**/*.yml`, `package.json`, `tsconfig.json`, `vercel.json`, `server.ts`, `vite.config.ts`, `scripts/**/*.mjs`, `server/**/*.ts`, and `src/**/*.{ts,tsx,css}`, respecting `.prettierignore`)
 - `python3 -m py_compile` on staged `public/*.py` files with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache` (preventing `public/__pycache__`)
 - `node scripts/check-formatting-contract.mjs` when staged files include non-test `.ts` or `.tsx` files under `src/components/` or `src/utils/`
-- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
+- `node scripts/check-fmsave-sync.mjs` when staged files include fmsave release pin or sync files (`config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, `public/fm-save-worker.js`, `public/fm_layout_patcher.py`, `.github/workflows/*.yml`, `src/utils/fm27SaveCompatibility.ts`, `src/data/fm27KnowledgeBase.ts`, `src/data/fm27PatchVersion.ts`, `src/data/fm27GuidanceRegistry.ts`, `docs/save-compatibility-matrix.md`, `docs/upstream-fmsave-watch.md`, `docs/release-process.md`, or `AGENTS.md`)
 
 Slow checks (`tsc --noEmit`, `test:coverage:quiet`, `vite build`, and browser audits) are deliberately omitted from pre-commit to keep commits fast. **`npm run verify:gate` remains required before pushing.**
 
@@ -26,7 +26,7 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. Both CI (`.github/workflows/ci.yml` `verify` job) and releases (`.github/workflows/release.yml` `build-and-verify` job) invoke `npm run verify:gate -- --browser=browser-e2e` directly alongside `npm run audit:security` and `npm run licenses:check`, and CI also runs `npm run smoke:analyst-eval`.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` alongside `npm run audit:security`, `npm run licenses:check`, `npm run check:fmsave`, and `npm run smoke:analyst-eval`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against a local production server on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run verify:gate -- --browser=browser-e2e` plus `npm run smoke:analyst-eval` in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`). Workflows install `fmsave==0.18.7` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
 
 `npm run verify:gate` runs all 13 non-browser checks in order:
 
@@ -97,12 +97,19 @@ Generated or tabular data assets under `src/` (such as `src/data/fm27Roles.json`
 
 Vercel is connected to the repository and deploys production automatically when
 changes land on `main`. `vercel.json` sets `git.deploymentEnabled` (`"**": false`,
-`"main": true`) so feature-branch pull requests do not trigger Vercel preview
-builds or exhaust the daily build quota; pull requests are verified by GitHub
-Actions CI (`verify` and `roadmap`). `vercel.json` also defines the static SPA
-rewrites (excluding `/api/*`), shell and SW `no-cache` headers, immutable
-`/assets/*` caching, and the same strict CSP and security headers tested against
-`server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
+`"main": true`) so feature-branch pull requests and temporary GitHub Merge Queue
+branches (`gh-readonly-queue/main/*`) do not trigger Vercel preview
+builds or exhaust the daily build quota; pull requests and merge groups are verified
+by GitHub Actions CI (`roadmap`, `verify`, and `browser-audits`, which aggregates the
+4-way `browser-suite` matrix). `.github/workflows/ci.yml` listens on `merge_group`
+(with `cancel-in-progress` scoped to `pull_request` only and a pass-through `roadmap`
+step on `merge_group`), and `.github/workflows/auto-merge.yml` enqueues verified PRs
+via `gh pr merge --auto --squash` when repository `allow_auto_merge` is enabled (and
+falls back safely to direct squash merge + `ci.yml` dispatch before Merge Queue /
+auto-merge settings are enabled on ruleset `27718811`). `vercel.json` also defines
+the static SPA rewrites (excluding `/api/*`), shell and SW `no-cache` headers,
+immutable `/assets/*` caching, and the same strict CSP and security headers tested
+against `server/contentSecurityPolicy.ts` (so browser Pyodide `.fm` decoding works
 cleanly in production too).
 
 Two guardrails keep non-`main` pushes from consuming the daily Vercel Hobby
@@ -128,23 +135,29 @@ Render deploys the Docker web service (`fm27-command-hub`) automatically from `m
 
 ## Releases
 
-Releases are tag-driven. Push a tag that starts with `v`, for example:
+Releases are tag-driven and also support manual dry-run rehearsals via `workflow_dispatch`. Push a tag that starts with `v` matching `"version"` in `package.json` from a commit on `origin/main`, for example:
 
 ```sh
 git tag v1.2.3
 git push origin v1.2.3
 ```
 
-`.github/workflows/release.yml` enforces least-privilege permissions (`contents: read` at workflow level) and splits release publishing into two jobs:
+To rehearse the full build, verification, browser audits, release notes, and archive packaging pipeline without publishing a GitHub Release or provenance attestation, trigger `.github/workflows/release.yml` manually via **Actions -> Release -> Run workflow** (with an optional `dry_run_tag` input such as `v1.0.0-dryrun`; defaults to `v<package.json version>-dryrun`).
+
+`.github/workflows/release.yml` enforces least-privilege permissions (`contents: read` at workflow level) and splits release verification and publishing into three jobs:
 
 1. **`build-and-verify` (read-only):**
-   - checks out the full history so the previous tag is visible,
-   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with cached `fmsave==0.18.7`,
-   - runs `npm run audit:security`, `npm run licenses:check`, and `npm run verify:gate -- --browser=browser-e2e` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
+   - checks out the full history (`fetch-depth: 0`) so the previous tag and `origin/main` are visible,
+   - validates tag pushes against `package.json` (`github.ref_name == "v" + version`) and `git merge-base --is-ancestor HEAD origin/main` (or validates/defaults `dry_run_tag` on `workflow_dispatch`),
+   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.18.7`),
+   - runs `npm run audit:security`, `npm run licenses:check`, `npm run verify:gate -- --browser=browser-e2e` (with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`), and `npm run smoke:analyst-eval`,
+   - uploads hidden source maps to Sentry on tag pushes (when configured) and strips `.map` files before packaging,
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,
    - packages `dist/` into a deterministic gzipped tarball `fm27-command-hub-<tag>-dist.tar.gz` (sorted entries, tagged commit timestamp, `0:0` numeric ownership, `gzip -n -9`) and generates `SHA256SUMS.txt`,
    - uploads `RELEASE_NOTES.md`, the tarball, and `SHA256SUMS.txt` as a short-lived workflow artifact.
-2. **`publish-release` (`contents: write`, `id-token: write`, `attestations: write`, no checkout):**
+2. **`browser-audits` (read-only, parallel with `build-and-verify`):**
+   - builds `dist/`, boots the local production server on port `12000` with health check and `EXIT` trap cleanup, and runs `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix`.
+3. **`publish-release` (`needs: [build-and-verify, browser-audits]`, gated on `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`, `contents: write`, `id-token: write`, `attestations: write`, no checkout):**
    - downloads the build artifacts,
    - generates GitHub SLSA build provenance attestations for `fm27-command-hub-<tag>-dist.tar.gz` and `SHA256SUMS.txt` via `actions/attest-build-provenance`,
    - creates the GitHub Release attaching both assets, or updates the release notes and replaces assets with `gh release upload --clobber` if the tag is re-run.

@@ -39,6 +39,7 @@ test('R289: isFmsaveSyncFile matches fmsave pin files, workflows, synced docs, a
   const matched = [
     'config/fmsave-release.json',
     'Dockerfile',
+    'requirements-fmsave.txt',
     'public/fm-save-worker.js',
     'public/fm_layout_patcher.py',
     '.github/workflows/ci.yml',

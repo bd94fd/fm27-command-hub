@@ -145,6 +145,23 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
       );
     }
 
+    const requirementsContent = safeReadText(path.join(rootDir, 'requirements-fmsave.txt'));
+    const requirementsPins =
+      requirementsContent !== null
+        ? [...requirementsContent.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1])
+        : [];
+    if (requirementsContent !== null) {
+      if (requirementsPins.length === 0) {
+        fmsaveDetails.push('requirements-fmsave.txt: missing fmsave==<version> pin');
+      } else {
+        for (const pin of requirementsPins) {
+          if (pin !== expectedFmsave) {
+            fmsaveDetails.push(`requirements-fmsave.txt: fmsave==${pin} !== ${expectedFmsave}`);
+          }
+        }
+      }
+    }
+
     for (const wfName of ['ci.yml', 'smoke-e2e.yml']) {
       const content = safeReadText(path.join(workflowDir, wfName));
       if (content === null) {
@@ -152,9 +169,17 @@ export function runConfigBaselinesProbe(rootDir = defaultRepoRoot) {
         continue;
       }
       const pins = [...content.matchAll(/fmsave==(\d+\.\d+\.\d+)/g)].map((m) => m[1]);
-      if (pins.length === 0) {
-        fmsaveDetails.push(`.github/workflows/${wfName}: missing fmsave==<version> pin`);
+      const usesRequirements = /-r\s+requirements-fmsave\.txt\b/.test(content);
+      if (pins.length === 0 && !usesRequirements) {
+        fmsaveDetails.push(
+          `.github/workflows/${wfName}: missing fmsave==<version> pin or -r requirements-fmsave.txt`,
+        );
       } else {
+        if (usesRequirements && requirementsContent === null) {
+          fmsaveDetails.push(
+            `.github/workflows/${wfName}: references requirements-fmsave.txt but file is missing`,
+          );
+        }
         for (const pin of pins) {
           if (pin !== expectedFmsave) {
             fmsaveDetails.push(`.github/workflows/${wfName}: fmsave==${pin} !== ${expectedFmsave}`);

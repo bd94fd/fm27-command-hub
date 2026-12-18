@@ -3,6 +3,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run_tag:
+        description: Optional dry-run release label (e.g. v1.0.0-dryrun); defaults to package.json version
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -32,17 +38,53 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
+      - name: Validate release tag and ancestry
+        id: release-tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          DRY_RUN_TAG: ${{ inputs.dry_run_tag }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
+          EXPECTED_TAG="v${PKG_VERSION}"
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [ "$REF_NAME" != "$EXPECTED_TAG" ]; then
+              echo "::error::Tag ${REF_NAME} does not match package.json version (${EXPECTED_TAG})."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "::error::Tagged commit $(git rev-parse --short HEAD) is not an ancestor of origin/main."
+              exit 1
+            fi
+            RESOLVED_TAG="$REF_NAME"
+          else
+            if [ -n "${DRY_RUN_TAG:-}" ]; then
+              if [[ ! "$DRY_RUN_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z-]+)*$ ]]; then
+                echo "::error::Invalid dry_run_tag '${DRY_RUN_TAG}'. Expected format like v1.0.0-dryrun."
+                exit 1
+              fi
+              RESOLVED_TAG="$DRY_RUN_TAG"
+            else
+              RESOLVED_TAG="${EXPECTED_TAG}-dryrun"
+            fi
+          fi
+
+          echo "Resolved release tag: ${RESOLVED_TAG}"
+          printf 'tag=%s\n' "$RESOLVED_TAG" >> "$GITHUB_OUTPUT"
+
       - name: Setup Python 3.14
         uses: actions/setup-python@v7
         with:
           python-version: '3.14'
           cache: 'pip'
-          cache-dependency-path: '.github/workflows/release.yml'
+          cache-dependency-path: 'requirements-fmsave.txt'
 
       - name: Install pinned fmsave in isolated venv
         run: |
           python -m venv /tmp/fmsave-venv
-          /tmp/fmsave-venv/bin/python -m pip install --disable-pip-version-check fmsave==0.18.7
+          /tmp/fmsave-venv/bin/python -m pip install --disable-pip-version-check -r requirements-fmsave.txt
 
       - name: Install dependencies
         run: npm ci
@@ -56,12 +98,16 @@ jobs:
       - name: Run verification gate
         run: npm run verify:gate -- --browser=browser-e2e
 
+      - name: Run offline AI Analyst eval smoke check
+        run: npm run smoke:analyst-eval
+
       - name: Upload hidden source maps to Sentry (when configured)
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ steps.release-tag.outputs.tag }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
@@ -79,12 +125,12 @@ jobs:
 
       - name: Build release notes
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
         run: npm run release:notes -- --version="$TAG" --output=RELEASE_NOTES.md
 
       - name: Package deterministic release archive and checksums
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.release-tag.outputs.tag }}
         run: |
           TARBALL="fm27-command-hub-${TAG}-dist.tar.gz"
           COMMIT_EPOCH="$(git show -s --format=%ct HEAD)"
@@ -107,8 +153,68 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  browser-audits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run seeded browser audits
+        run: |
+          set -euo pipefail
+          SERVER_LOG="/tmp/fm27-release-browser-audits-server.log"
+          NODE_ENV=production PORT=12000 node --import tsx server.ts > "$SERVER_LOG" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            if kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Production server exited early:"
+              cat "$SERVER_LOG"
+              exit 1
+            fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:12000/api/health || true)" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "Timed out waiting for http://127.0.0.1:12000/api/health to return HTTP 200:"
+            cat "$SERVER_LOG"
+            exit 1
+          fi
+
+          npm run a11y:audit -- --seed=builtin
+          npm run ui:audit -- --seed=builtin
+          npm run device:matrix
+
   publish-release:
-    needs: build-and-verify
+    needs: [build-and-verify, browser-audits]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
