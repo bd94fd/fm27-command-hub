@@ -226,6 +226,15 @@ async function main() {
         label: 'mobile:gate',
         args: ['run', 'mobile:gate', '--', `--save=${savePath}`],
       });
+    } else {
+      browserSteps.push({
+        label: 'ui:audit (seeded)',
+        args: ['run', 'ui:audit', '--', '--seed=builtin'],
+      });
+      browserSteps.push({
+        label: 'a11y:audit (seeded)',
+        args: ['run', 'a11y:audit', '--', '--seed=builtin'],
+      });
     }
   }
   if (args.browser === 'save' || args.browser === 'all') {

@@ -116,6 +116,65 @@ jobs:
             echo "**Total \`dist/\` size:** $(du -sh dist | cut -f1)"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  browser-audits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run seeded browser audits
+        run: |
+          set -euo pipefail
+          SERVER_LOG="/tmp/fm27-browser-audits-server.log"
+          NODE_ENV=production PORT=12000 node --import tsx server.ts > "$SERVER_LOG" 2>&1 &
+          SERVER_PID=$!
+          cleanup() {
+            if kill -0 "$SERVER_PID" 2>/dev/null; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "Production server exited early:"
+              cat "$SERVER_LOG"
+              exit 1
+            fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:12000/api/health || true)" = "200" ]; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$ready" -ne 1 ]; then
+            echo "Timed out waiting for http://127.0.0.1:12000/api/health to return HTTP 200:"
+            cat "$SERVER_LOG"
+            exit 1
+          fi
+
+          npm run a11y:audit -- --seed=builtin
+          npm run ui:audit -- --seed=builtin
+          npm run device:matrix
+
   real-save-regression:
     if: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && vars.FM27_REAL_SAVE_DIR != '' && vars.FM27_REAL_SAVE_RUNNER != '' }}
     runs-on: ${{ vars.FM27_REAL_SAVE_RUNNER }}

@@ -193,3 +193,37 @@ test('R315: verify-gate and CI/release workflows wire the deterministic browser-
   assert.match(ciWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
   assert.match(releaseWorkflow, /npm run verify:gate -- --browser=browser-e2e/);
 });
+
+test('R432: ci.yml defines parallel browser-audits job and verify-gate falls back to seeded UI/a11y audits', () => {
+  const repoRoot = resolve(process.cwd());
+  const verifyGate = readFileSync(resolve(repoRoot, 'scripts/verify-gate.mjs'), 'utf8');
+  const ciWorkflow = readFileSync(resolve(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+
+  const [, afterBrowserAudits = ''] = ciWorkflow.split(/^  browser-audits:\s*$/m);
+  assert.ok(afterBrowserAudits.length > 0, 'ci.yml must define the browser-audits job');
+  const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
+
+  assert.match(browserAuditsJob, /^\s+runs-on:\s*ubuntu-latest\s*$/m);
+  assert.match(browserAuditsJob, /^\s+timeout-minutes:\s*15\s*$/m);
+  assert.doesNotMatch(browserAuditsJob, /^\s+needs:/m, 'browser-audits must run in parallel');
+  assert.doesNotMatch(
+    browserAuditsJob,
+    /setup-python|fmsave/i,
+    'browser-audits must not install Python or fmsave',
+  );
+  assert.match(browserAuditsJob, /actions\/checkout@v7/);
+  assert.match(browserAuditsJob, /persist-credentials:\s*false/);
+  assert.match(browserAuditsJob, /actions\/setup-node@v7/);
+  assert.match(browserAuditsJob, /node-version-file:\s*['"]?\.nvmrc['"]?/);
+  assert.match(browserAuditsJob, /npm ci/);
+  assert.match(browserAuditsJob, /npm run build/);
+  assert.match(browserAuditsJob, /NODE_ENV=production PORT=12000 node --import tsx server\.ts/);
+  assert.match(browserAuditsJob, /http:\/\/127\.0\.0\.1:12000\/api\/health/);
+  assert.match(browserAuditsJob, /trap\s+cleanup\s+EXIT/);
+  assert.match(browserAuditsJob, /npm run a11y:audit -- --seed=builtin/);
+  assert.match(browserAuditsJob, /npm run ui:audit -- --seed=builtin/);
+  assert.match(browserAuditsJob, /npm run device:matrix/);
+
+  assert.match(verifyGate, /'ui:audit', '--', '--seed=builtin'/);
+  assert.match(verifyGate, /'a11y:audit', '--', '--seed=builtin'/);
+});

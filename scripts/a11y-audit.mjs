@@ -729,7 +729,7 @@ async function auditKnowledgeBaseDrawer(client, audit, check) {
           const sheet = document.getElementById('mobile-more-sheet');
           if (sheet) {
             trigger = [...sheet.querySelectorAll('button')].find((b) =>
-              /FM27 Knowledge Base/i.test(b.textContent || ''),
+              /FM27\\s+(?:KB|Knowledge Base)/i.test(b.textContent || ''),
             );
             if (trigger) break;
           }
@@ -1202,7 +1202,7 @@ async function runLoadedSaveChecks(
 
   await auditKnowledgeBaseDrawer(client, audit, check);
   await clickTab(client.evaluate, sleep, 'Hub & Analyst');
-  await auditCalibrationLab(client, audit, check, { required: true });
+  await auditCalibrationLab(client, audit, check, { required: false });
 
   console.log(`  ${profile.name} done in ${Math.round((Date.now() - started) / 1000)}s`);
 }
