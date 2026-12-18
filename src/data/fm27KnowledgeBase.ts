@@ -146,7 +146,24 @@ export const FM27_ROLE_CATALOG: Fm27RoleCatalogEntry[] = RAW_ROLES.map((r, idx) 
   };
 });
 
-const CANONICAL_ROLE_NAMES: string[] = FM27_ROLE_CATALOG.map((r) => r.name);
+const CANONICAL_ROLE_NAMES: string[] = Array.from(new Set(FM27_ROLE_CATALOG.map((r) => r.name)));
+
+interface CanonicalRolePattern {
+  roleName: string;
+  cleanLength: number;
+  regex: RegExp;
+}
+
+const CANONICAL_ROLE_PATTERNS: CanonicalRolePattern[] = CANONICAL_ROLE_NAMES.map((roleName) => {
+  const clean = roleName.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  return {
+    roleName,
+    cleanLength: clean.length,
+    regex: new RegExp(`\\b${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'),
+  };
+})
+  .filter((entry) => entry.cleanLength >= 4)
+  .sort((a, b) => b.cleanLength - a.cleanLength);
 
 export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
   {
@@ -846,11 +863,22 @@ export function verifyFm27Accuracy(text: string): Fm27AccuracyCheckResult {
   const safeText = text || '';
   const { passed, warnings } = checkFm27ResponseWarnings(safeText);
 
-  const citedVerifiedRoles = CANONICAL_ROLE_NAMES.filter((roleName) => {
-    const clean = roleName.replace(/\s*\([^)]*\)\s*/g, '').trim();
-    if (clean.length < 4) return false;
-    return new RegExp(`\\b${clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(safeText);
-  }).slice(0, 8);
+  let workingText = safeText;
+  const matchedRoles: Array<{ roleName: string; firstIndex: number }> = [];
+
+  for (const pattern of CANONICAL_ROLE_PATTERNS) {
+    pattern.regex.lastIndex = 0;
+    const firstMatch = pattern.regex.exec(workingText);
+    if (!firstMatch) continue;
+    matchedRoles.push({ roleName: pattern.roleName, firstIndex: firstMatch.index });
+    pattern.regex.lastIndex = 0;
+    workingText = workingText.replace(pattern.regex, (matched) => ' '.repeat(matched.length));
+  }
+
+  const citedVerifiedRoles = matchedRoles
+    .sort((a, b) => a.firstIndex - b.firstIndex)
+    .slice(0, 8)
+    .map((entry) => entry.roleName);
 
   const trimmed = safeText.trim();
   const matchedTopicCount = trimmed ? searchFm27KnowledgeBase(trimmed, 5).length : 0;

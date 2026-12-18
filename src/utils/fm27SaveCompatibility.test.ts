@@ -464,3 +464,111 @@ test('R453: degraded reader-rejected and fallback sections downgrade verified/su
   assert.match(analystBlock, /Board requests \(unavailable\)/);
   assert.match(analystBlock, /Pending contract renewals \(unavailable\)/);
 });
+
+test('R458: matrix fixes row 27.1.1 label and documents R405 27.2 layout updates', () => {
+  const row2711 = FM27_SAVE_COMPATIBILITY_MATRIX.find((row) => row.id === '27.1.1');
+  assert.ok(row2711);
+  assert.equal(row2711.label, 'FM27 27.1.1');
+
+  const row272 = FM27_SAVE_COMPATIBILITY_MATRIX.find((row) => row.id === '27.2');
+  assert.ok(row272);
+  assert.equal(row272.level, 'verified');
+  assert.ok(row272.fieldsChanged.some((f) => f.includes('captaincy 27.2 schema (24, 27)')));
+  assert.ok(row272.fieldsChanged.some((f) => f.includes('Governance build-gate unlocks')));
+  assert.ok(
+    row272.fieldsChanged.some(
+      (f) => f.includes('agent_contract_discussions') && f.includes('pending_contract_renewals'),
+    ),
+  );
+});
+
+test('R458: decoder advisories on known builds raise attention, surface in UI with AlertTriangle, and pass to Analyst', () => {
+  const advisoryText =
+    'Runtime fallbacks covered this save; check club captaincy before relying on it.';
+  const verifiedWithAdvisory = resolveSaveCompatibility({
+    build: '27.2.1+2536568',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.2.1+2536568', {
+      layoutBase: '27.2',
+      advisory: advisoryText,
+    }),
+  });
+
+  assert.equal(verifiedWithAdvisory.level, 'verified');
+  assert.equal(verifiedWithAdvisory.needsAttention, true);
+  assert.deepEqual(verifiedWithAdvisory.degradedSections, []);
+  assert.equal(verifiedWithAdvisory.advisory, advisoryText);
+  assert.match(verifiedWithAdvisory.message, /Verified\./);
+  assert.ok(verifiedWithAdvisory.message.includes(advisoryText));
+
+  const verifiedHtml = renderToStaticMarkup(
+    React.createElement(SaveCompatibilityPanel, { compatibility: verifiedWithAdvisory }),
+  );
+  assert.ok(verifiedHtml.includes('border-amber-500/40'));
+  assert.ok(verifiedHtml.includes('lucide-triangle-alert'));
+  assert.ok(verifiedHtml.includes(advisoryText));
+  assert.ok(!verifiedHtml.includes('Decoder note:'));
+
+  const analystVerified = formatSaveCompatibilityForAnalyst(verifiedWithAdvisory);
+  assert.match(analystVerified, /Advisory: Runtime fallbacks covered this save/);
+
+  const supportedWithAdvisory = resolveSaveCompatibility({
+    build: '27.0.1',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.0.1', {
+      layoutBase: '27.0',
+      advisory: 'Reader noted older tactics schema (ReaderCheckError) in fmsave.',
+    }),
+  });
+  assert.equal(supportedWithAdvisory.level, 'supported');
+  assert.equal(supportedWithAdvisory.needsAttention, true);
+  assert.equal(
+    supportedWithAdvisory.advisory,
+    'Reader noted older tactics schema (ReaderCheckError) in fmsave.',
+  );
+  assert.doesNotMatch(supportedWithAdvisory.message, /ReaderCheckError|fmsave/);
+
+  const partialWithAdvisory = resolveSaveCompatibility({
+    build: '27.2.1+2536568',
+    game: 'FM27',
+    knownBuild: true,
+    fmsaveVersion: '0.18.7',
+    patchCompatibility: compat('27.2.1+2536568', {
+      layoutBase: '27.2',
+      advisory:
+        'Some save sections could not be extracted due to reader compatibility errors (Club captaincy); affected sections are marked unavailable.',
+      sections: [
+        {
+          id: 'captaincy',
+          label: 'Club captaincy',
+          status: 'unavailable',
+          detail: 'Reader rejected this section (ReaderCheckError)',
+        },
+      ],
+    }),
+  });
+  assert.equal(partialWithAdvisory.level, 'partial');
+  assert.equal(partialWithAdvisory.needsAttention, true);
+  assert.ok(partialWithAdvisory.advisory?.includes('Club captaincy'));
+
+  const partialHtml = renderToStaticMarkup(
+    React.createElement(SaveCompatibilityPanel, { compatibility: partialWithAdvisory }),
+  );
+  assert.ok(partialHtml.includes('lucide-triangle-alert'));
+  assert.ok(partialHtml.includes('Decoder note:'));
+  assert.ok(partialHtml.includes('affected sections are marked unavailable.'));
+
+  const analystPartial = formatSaveCompatibilityForAnalyst(partialWithAdvisory);
+  assert.match(
+    analystPartial,
+    /Degraded sections \(do not assume empty\): Club captaincy \(unavailable\)/,
+  );
+  assert.match(
+    analystPartial,
+    /Advisory: Some save sections could not be extracted due to reader compatibility errors/,
+  );
+});

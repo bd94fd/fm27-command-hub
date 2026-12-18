@@ -30,7 +30,7 @@ export interface SaveCompatibilityMatrixRow {
 export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
   {
     id: '27.1.1',
-    label: 'FM27 27.1.1+',
+    label: 'FM27 27.1.1',
     buildPrefixes: ['27.1.1'],
     layoutBase: '27.1',
     level: 'verified',
@@ -83,6 +83,9 @@ export const FM27_SAVE_COMPATIBILITY_MATRIX: SaveCompatibilityMatrixRow[] = [
       'Training weekly record layout (27.2)',
       'Competition ID pairs compact tail (27.2)',
       'Tactics schema 27 with 63-marker patch',
+      'Club captaincy 27.2 schema (24, 27)',
+      'Governance build-gate unlocks (27.2)',
+      'Counted contract terms for agent_contract_discussions and pending_contract_renewals (27.2)',
     ],
     note: 'Verified on fmsave 0.18.7 using the native 27.2 layout. Later 27.2.2+ builds inherit 27.2 and are treated as untested.',
   },
@@ -239,6 +242,7 @@ export interface SaveCompatibilityResolution {
   layoutBase: string | null;
   fieldsChanged: string[];
   degradedSections: DegradedSaveSection[];
+  advisory: string | null;
   message: string;
   needsAttention: boolean;
 }
@@ -374,6 +378,21 @@ function buildPartialDecodeMessage(degradedSections: readonly DegradedSaveSectio
   return `Partial decode. ${names} could not be read from this save, so related panels may appear empty.`;
 }
 
+/**
+ * Sanitises a decoder advisory for user-facing plain-copy surfaces by stripping
+ * raw exception class names and internal decoder jargon while preserving clean
+ * human-readable wording.
+ */
+export function formatPlainSaveAdvisory(advisory: string): string {
+  return advisory
+    .replace(/\s*\([A-Za-z0-9_]*Error\)/g, '')
+    .replace(/\bfmsave\b/gi, 'save reader')
+    .replace(/\bLayouts\b/g, 'Save structures')
+    .replace(/\bLayout\b/g, 'Save structure')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 const UNSUPPORTED_MESSAGE =
   'Unsupported save. This is not a recognised FM27 27.x build, so the Hub does not trust any FM27 field from it. Import a save from a supported FM27 27.0, 27.1, or 27.2 build.';
 
@@ -391,6 +410,7 @@ function unsupported(
     layoutBase: null,
     fieldsChanged: [],
     degradedSections: [],
+    advisory: null,
     message: UNSUPPORTED_MESSAGE,
     needsAttention: true,
   };
@@ -434,12 +454,18 @@ export function resolveSaveCompatibility(
   }
 
   const degradedSections = extractDegradedSaveSections(compat?.sections);
+  const advisory =
+    typeof compat?.advisory === 'string' && compat.advisory.trim().length > 0
+      ? compat.advisory.trim()
+      : null;
+  const plainAdvisory = advisory ? formatPlainSaveAdvisory(advisory) : null;
   const row = matchRow(build);
   if (row) {
     const inherited = compat?.layoutStatus === 'dynamic' || compat?.isUntestedBuild;
     const baseLevel: SaveCompatibilityLevel =
       (row.level === 'verified' || row.level === 'supported') && inherited ? 'untested' : row.level;
     const hasDegraded = degradedSections.length > 0;
+    const hasAdvisory = advisory !== null;
     const level: SaveCompatibilityLevel =
       (baseLevel === 'verified' || baseLevel === 'supported') && hasDegraded
         ? 'partial'
@@ -449,9 +475,13 @@ export function resolveSaveCompatibility(
       level === 'partial'
         ? buildPartialDecodeMessage(degradedSections)
         : level === 'verified'
-          ? `Verified. These fields decode on the known ${layoutBase ?? '27.1'} layout.`
+          ? plainAdvisory
+            ? `Verified. ${plainAdvisory}`
+            : `Verified. These fields decode on the known ${layoutBase ?? '27.1'} layout.`
           : level === 'supported'
-            ? `Supported. The save uses the ${layoutBase ?? '27.0'} layout, so newer 27.1 fields may be absent.`
+            ? plainAdvisory
+              ? `Supported. ${plainAdvisory}`
+              : `Supported. The save uses the ${layoutBase ?? '27.0'} layout, so newer 27.1 fields may be absent.`
             : 'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.';
     return {
       level,
@@ -462,8 +492,9 @@ export function resolveSaveCompatibility(
       layoutBase,
       fieldsChanged: row.fieldsChanged,
       degradedSections,
+      advisory,
       message,
-      needsAttention: level === 'untested' || level === 'partial',
+      needsAttention: level === 'untested' || level === 'partial' || hasAdvisory,
     };
   }
 
@@ -477,6 +508,7 @@ export function resolveSaveCompatibility(
       layoutBase: compat.layoutBase,
       fieldsChanged: ['Layout inherited from the closest 27.x base'],
       degradedSections,
+      advisory,
       message:
         'Untested build. Import continues with the inherited layout; check fallback and unavailable sections before trusting edge-case fields.',
       needsAttention: true,
@@ -494,6 +526,7 @@ export function resolveSaveCompatibility(
       layoutBase: compat?.layoutBase ?? null,
       fieldsChanged: [],
       degradedSections,
+      advisory,
       message:
         'Unverified build. The decoder could not confirm this layout, so check every section before relying on it.',
       needsAttention: true,
@@ -515,6 +548,7 @@ export function formatSaveCompatibilityForAnalyst(resolution: SaveCompatibilityR
           .map((section) => `${section.label} (${section.status})`)
           .join(', ')}`
       : null,
+    resolution.advisory ? `Advisory: ${resolution.advisory}` : null,
     `Behavior: ${resolution.message}`,
   ]
     .filter((line): line is string => Boolean(line))
