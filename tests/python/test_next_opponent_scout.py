@@ -384,6 +384,41 @@ class TestNextOpponentScout(unittest.TestCase):
             any("next_opponent_scout:" in w and "budget" in w for w in mapper._STATE["warnings"])
         )
 
+    def test_empty_outfield_attribute_groups_emit_none_not_zero(self) -> None:
+        opp_uid = 602
+        sparse_player = SimpleNamespace(
+            uid=9101,
+            name="Sparse Winger",
+            club_uid=opp_uid,
+            natural_positions=["AMR"],
+            position="AMR",
+            appearances=12,
+            condition=90,
+            attributes=SimpleNamespace(pace=16, acceleration=14),
+            injuries=[],
+        )
+        save = _StubSave(players=[sparse_player])
+
+        with mock.patch.object(mapper, "_fmsave_adapter", None):
+            scout = mapper._extract_next_opponent_scout(
+                save,
+                opp_uid,
+                "Arsenal",
+                date(2027, 3, 14),
+                fast_sync=False,
+            )
+
+        assert scout is not None
+        attrs = scout["outfieldAttributes"]
+        assert attrs is not None
+        self.assertEqual(attrs["sampleSize"], 1)
+        self.assertEqual(attrs["pace"], 15.0)
+        self.assertIsNone(attrs["passing"])
+        self.assertIsNone(attrs["defending"])
+        self.assertIsNone(attrs["aerial"])
+        self.assertIsNone(attrs["physical"])
+        self.assertIsNone(attrs["mental"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,10 +8,8 @@ Client reports are built in `src/utils/errorReport.ts`:
 
 - Uncaught `window.error` and `unhandledrejection` events are captured by `installGlobalErrorReporting()` in `src/main.tsx`.
 - React render failures are captured by `AppErrorBoundary` and can be copied with **Copy Error Report**.
-- The report has a schema version, timestamp, app version, scope, route path, browser string, redacted error name/message/stack, and allowlisted context.
-- The last report is kept in memory and on `window.__FM27_LAST_ERROR_REPORT__` for the current page. Nothing is written to disk.
-
-The browser sends the redacted report to `POST /api/fm27/client-error`. The server re-redacts it and writes one structured JSON line to the server log. It never logs the request body.
+- Local in-memory reports (kept on `window.__FM27_LAST_ERROR_REPORT__` for the current page and used by manual **Copy Error Report**) include schema version, local timestamp (`createdAtIso`), app version, scope, route path, browser string (`userAgent`), redacted error name/message/stack, and allowlisted context. Nothing is written to disk, and manual **Copy Error Report** remains available even when Usage signals are off.
+- Automatic outbound reports posted by `sendErrorReport()` to `POST /api/fm27/client-error` (only when `isUsageSignalsEnabled()` is `true` and outside `?share=` sessions) strip `createdAtIso` and `userAgent` before leaving the browser. The server re-redacts the payload, records its own server-generated `createdAtIso`, omits `userAgent`, and writes one structured JSON line to the server log. It never logs the request body.
 
 ## What is removed
 

@@ -46,6 +46,7 @@ import { checkFm27ResponseWarnings } from './fm27AccuracyCheck';
 import {
   formatCompactWeeklyWage,
   formatStarRating,
+  MISSING_VALUE,
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
@@ -1728,7 +1729,7 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         const oppAttr = nextOpponentScout.outfieldAttributes;
         const groups: Array<{
           label: string;
-          oppVal: number;
+          oppVal: number | null;
           xiVal: number | null;
         }> = [
           { label: 'Pace', oppVal: oppAttr.pace, xiVal: managedXiProfile?.pace ?? null },
@@ -1747,12 +1748,24 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
           { label: 'Mental', oppVal: oppAttr.mental, xiVal: managedXiProfile?.mental ?? null },
         ];
         const compParts = groups.map((g) => {
-          if (g.xiVal !== null) {
-            const delta = Math.round((g.xiVal - g.oppVal) * 10) / 10;
+          const validOpp =
+            typeof g.oppVal === 'number' && Number.isFinite(g.oppVal) && g.oppVal > 0
+              ? g.oppVal
+              : null;
+          const validXi =
+            typeof g.xiVal === 'number' && Number.isFinite(g.xiVal) && g.xiVal > 0 ? g.xiVal : null;
+          if (validXi !== null && validOpp !== null) {
+            const delta = Math.round((validXi - validOpp) * 10) / 10;
             const sign = delta >= 0 ? '+' : '';
-            return `${g.label}: ${g.xiVal.toFixed(1)} vs ${g.oppVal.toFixed(1)} (${sign}${delta.toFixed(1)})`;
+            return `${g.label}: ${validXi.toFixed(1)} vs ${validOpp.toFixed(1)} (${sign}${delta.toFixed(1)})`;
           }
-          return `${g.label}: ${g.oppVal.toFixed(1)}`;
+          if (validOpp !== null) {
+            return `${g.label}: ${validOpp.toFixed(1)}`;
+          }
+          if (validXi !== null) {
+            return `${g.label}: ${validXi.toFixed(1)} vs ${MISSING_VALUE}`;
+          }
+          return `${g.label}: ${MISSING_VALUE}`;
         });
         lines.push(
           `- **Outfield Attribute Comparison (${club} XI vs ${nextOpponentScout.clubName}, 1–20 visible avg):** ${compParts.join(' | ')}`,

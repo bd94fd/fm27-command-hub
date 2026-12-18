@@ -69,6 +69,9 @@ describe('server error reporting', () => {
     assert.equal(event.appVersion, '1.0.0');
     assert.equal(event.scope, 'window.error');
     assert.equal(event.route, '/staff');
+    assert.equal('userAgent' in event, false);
+    assert.notEqual(event.createdAtIso, '2026-11-25T10:00:00.000Z');
+    assert.match(event.createdAtIso, /^\d{4}-\d{2}-\d{2}T/);
     assert.doesNotMatch(event.error.message, /super-secret-token/);
     assert.doesNotMatch(event.error.message, /John Smith/);
     assert.doesNotMatch(event.error.message, /auto_save\.fm/);

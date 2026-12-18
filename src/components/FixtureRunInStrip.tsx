@@ -26,6 +26,7 @@ function getTierBadgeTone(
     case 'Mid-Table':
       return 'info';
     case 'Bottom 4':
+    case 'Unranked':
     default:
       return 'neutral';
   }
@@ -170,7 +171,9 @@ export const FixtureRunInStrip: React.FC<FixtureRunInStripProps> = ({
                     <span className="truncate">
                       {item.opponentRank !== null
                         ? `#${item.opponentRank}${item.opponentPpg !== null ? ` · ${item.opponentPpg.toFixed(2)} PPG` : ''}`
-                        : item.difficultyTier}
+                        : compact
+                          ? item.difficultyTier
+                          : 'No table rank'}
                     </span>
                     <span
                       className={`shrink-0 font-semibold ${

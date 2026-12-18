@@ -151,6 +151,19 @@ export function clearLastErrorReport(): void {
   }
 }
 
+export type OutboundErrorReport = Omit<ErrorReport, 'createdAtIso' | 'userAgent'>;
+
+export function buildOutboundErrorReport(report: ErrorReport): OutboundErrorReport {
+  return {
+    reportVersion: report.reportVersion,
+    app: report.app,
+    scope: report.scope,
+    route: report.route,
+    error: report.error,
+    context: report.context,
+  };
+}
+
 export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
   if (
     clientErrorEndpointUnavailable ||
@@ -165,13 +178,14 @@ export async function sendErrorReport(report: ErrorReport): Promise<boolean> {
   if (!isUsageSignalsEnabled()) {
     return false;
   }
+  const outboundReport = buildOutboundErrorReport(report);
   try {
     const response = await hubAuthFetch(
       '/api/fm27/client-error',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ report }),
+        body: JSON.stringify({ report: outboundReport }),
         keepalive: true,
       },
       { fetchImpl: window.fetch.bind(window), promptOnUnauthorized: false },
