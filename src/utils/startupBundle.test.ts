@@ -766,8 +766,8 @@ test('R359: thin root entry splits CommandHubApp, error recovery, MobileClubHome
   assert.doesNotMatch(boundarySource, /from '\.\.\/utils\/errorRedaction'/);
   assert.doesNotMatch(boundarySource, /from '\.\.\/hooks\/clearAllDataRuntime'/);
 
-  // LazyBoundary decoupled from WorkspaceSkeletons value import; MobileClubHome lazy in AppMainContent
-  assert.doesNotMatch(lazyBoundarySource, /^import\s+\{[^}]*OverlaySheetSkeleton\b/m);
+  // LazyBoundary decoupled from WorkspaceSkeletons; MobileClubHome lazy in AppMainContent
+  assert.doesNotMatch(lazyBoundarySource, /from\s+['"]\.\/WorkspaceSkeletons['"]/);
   assert.match(mainContentSource, /const MobileClubHome = lazy\(/);
 
   // Rare action hooks dynamically load their runtime modules

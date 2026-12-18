@@ -17,11 +17,9 @@ import {
   buildRev60RoutineData,
   decodeRev60RoutineStream,
   decodeZstdFrame,
-  decodeZstdRawFrame,
   encodeRev60RoutineStream,
   encodeZstdRawFrame,
   expandRev60Slots,
-  getFmfExtensionForCategory,
   parseAomDetails,
   parseFmfV8Archive,
   serializeSetPiecePackFmf,
@@ -233,7 +231,6 @@ test('R447: encodeZstdRawFrame and decodeZstdFrame handle raw-block and compress
   assert.deepEqual(Array.from(rawFrame.subarray(0, 4)), Array.from(ZSTD_MAGIC));
   assert.equal(rawFrame[4], 0xa0); // Single_Segment=1, 4-byte FCS
   assert.deepEqual(decodeZstdFrame(rawFrame), sample);
-  assert.deepEqual(decodeZstdRawFrame(rawFrame), sample);
 
   // Real compressed Zstandard frame (FSE/Huffman compressed blocks)
   const compressedFrame = new Uint8Array(zstdCompressSync(sample));
@@ -276,7 +273,6 @@ test('R447: serializeSetPieceRoutineFmf emits spec-compliant FMF v8 binary archi
 
     const file = serializeSetPieceRoutineFmf(routine, 'AFC Ajax');
     assert.equal(file.extension, SP_EXTENSIONS[routine.category]);
-    assert.equal(file.extension, getFmfExtensionForCategory(routine.category));
     assert.equal(file.handler, expectedHandlers[routine.category]);
     assert.equal(file.handler, SP_HANDLERS[routine.category]);
     assert.ok(file.filename.endsWith(file.extension));
