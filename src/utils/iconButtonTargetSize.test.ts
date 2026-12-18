@@ -11,6 +11,10 @@ const autoSyncSource = readFileSync(
   new URL('../components/AutoSyncWorkspace.tsx', import.meta.url),
   'utf8',
 );
+const anchoredPickerSource = readFileSync(
+  new URL('../components/AnchoredListboxPicker.tsx', import.meta.url),
+  'utf8',
+);
 const analystPickerSource = readFileSync(
   new URL('../components/analyst/AnalystLevelPicker.tsx', import.meta.url),
   'utf8',
@@ -60,11 +64,13 @@ test('all six affected components adopt IconButton or target-min with accessible
   assert.match(autoSyncSource, /<IconButton[\s\S]*?aria-label=\{`Remove \$\{fmFile\.name\}`\}/);
   assert.match(autoSyncSource, /<IconButton[\s\S]*?aria-label=\{`Remove \$\{img\.name\}`\}/);
 
-  // AnalystLevelPicker close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
-  assert.match(analystPickerSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\.\/IconButton'/);
-  const pickerIconButtons = analystPickerSource.match(/<IconButton\b/g) ?? [];
+  // AnchoredListboxPicker close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
+  // shared by AnalystLevelPicker and MobileViewLensPicker
+  assert.match(anchoredPickerSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\/IconButton'/);
+  const pickerIconButtons = anchoredPickerSource.match(/<IconButton\b/g) ?? [];
   assert.equal(pickerIconButtons.length, 1);
-  assert.match(analystPickerSource, /<MobileSheetFrame\b/);
+  assert.match(anchoredPickerSource, /<MobileSheetFrame\b/);
+  assert.match(analystPickerSource, /<AnchoredListboxPicker\b/);
 
   // MetricInfoPopover close button (desktop IconButton + mobile MobileSheetFrame 44px close button)
   assert.match(metricPopoverSource, /import\s+\{\s*IconButton\s*\}\s+from\s+'\.\/IconButton'/);

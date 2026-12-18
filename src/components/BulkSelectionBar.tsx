@@ -109,7 +109,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
     setPickerOpen(false);
   };
 
-  const handleQuickCreateSubmit = (event: React.FormEvent) => {
+  const handleQuickCreateSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = newListName.trim();
     if (!trimmed || !onCreateShortlistAndAdd) return;

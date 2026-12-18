@@ -223,12 +223,6 @@ export interface DecodeFmSaveOptions {
   benchmarkId?: string;
 }
 
-export interface ServerDecodeStatus {
-  serverDecodeAvailable: boolean;
-  pythonVersion?: string | null;
-  fmsaveVersion?: string | null;
-}
-
 export class ServerDecodeUnavailableError extends Error {
   public readonly statusCode?: number;
   constructor(message: string, statusCode?: number) {
@@ -292,46 +286,6 @@ export function warmBrowserDecoder(): void {
     },
     { once: true },
   );
-}
-
-/**
- * Checks whether the Express backend has native Python fmsave available for fast Full Sync decoding.
- */
-export async function checkServerDecodeStatus(
-  fetchImpl: typeof fetch = hubAuthFetch,
-  signal?: AbortSignal,
-): Promise<ServerDecodeStatus> {
-  if (signal?.aborted) {
-    throw new Error('CANCELLED_BY_USER');
-  }
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const onCallerAbort = () => controller?.abort();
-  signal?.addEventListener('abort', onCallerAbort, { once: true });
-  const timeout = controller ? setTimeout(() => controller.abort(), 8_000) : null;
-  try {
-    const res = await fetchImpl('/api/fm27/decode-status', {
-      method: 'GET',
-      cache: 'no-store',
-      signal: controller?.signal,
-    });
-    if (!res.ok) {
-      return { serverDecodeAvailable: false };
-    }
-    const data = (await res.json()) as Partial<ServerDecodeStatus>;
-    return {
-      serverDecodeAvailable: Boolean(data?.serverDecodeAvailable),
-      pythonVersion: data?.pythonVersion ?? null,
-      fmsaveVersion: data?.fmsaveVersion ?? null,
-    };
-  } catch {
-    if (signal?.aborted) {
-      throw new Error('CANCELLED_BY_USER');
-    }
-    return { serverDecodeAvailable: false };
-  } finally {
-    if (timeout) clearTimeout(timeout);
-    signal?.removeEventListener('abort', onCallerAbort);
-  }
 }
 
 export const SERVER_UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per chunk (faster over mobile/Cloudflare & safer against HTTP 520/524 drops)
@@ -1794,11 +1748,10 @@ export function decodeFmSaveInBrowserWorker(
 
 /**
  * Injectable server-first orchestrator (unit-testable):
- * 1) Checks GET /api/fm27/decode-status.
- * 2) When serverDecodeAvailable is true, sends raw .fm file to POST /api/fm27/decode-save
- *    with Full Sync (fastSync=false by default).
- * 3) Automatically falls back to the local browser Pyodide worker ONLY if the server
- *    returns 503/unreachable or reports serverDecodeAvailable: false.
+ * 1) Connects directly to the chunked `/api/fm27/decode-save` upload flow (no pre-probe)
+ *    with Full Sync (`fastSync=false` by default).
+ * 2) Automatically falls back to the local browser Pyodide worker if the server
+ *    returns 503/507/unreachable or fails during upload/decode.
  */
 export async function decodeFmSaveWithServerFirst(
   file: File | Blob,
@@ -1950,8 +1903,8 @@ export async function decodeFmSaveWithServerFirst(
 
 /**
  * Decodes a real Football Manager (.fm) save file:
- * - Server-first: probes /api/fm27/decode-status and uses native Python Full Sync on server.ts when available.
- * - Automatic fallback: falls back seamlessly to the browser Pyodide Web Worker if server returns 503 or is unreachable.
+ * - Server-first: connects directly to the chunked `/api/fm27/decode-save` upload flow for native Python Full Sync on server.ts.
+ * - Automatic fallback: falls back seamlessly to the browser Pyodide Web Worker if the server returns an error or is unreachable.
  */
 export function decodeFmSaveFile(
   file: File,

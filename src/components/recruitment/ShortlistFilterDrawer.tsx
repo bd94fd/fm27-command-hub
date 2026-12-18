@@ -168,7 +168,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
     }));
   };
 
-  const handleSavePresetSubmit = (event: React.FormEvent) => {
+  const handleSavePresetSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = draftPresetName.trim();
     if (!trimmed) return;
@@ -177,7 +177,7 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
     setIsSavingPreset(false);
   };
 
-  const handleRenameSubmit = (event: React.FormEvent, id: string) => {
+  const handleRenameSubmit = (event: React.SubmitEvent<HTMLFormElement>, id: string) => {
     event.preventDefault();
     const trimmed = renameDraft.trim();
     if (!trimmed) return;

@@ -1229,6 +1229,126 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     }
   };
 
+  const withPresetReset =
+    <T,>(
+      setter: React.Dispatch<React.SetStateAction<T>>,
+    ): React.Dispatch<React.SetStateAction<T>> =>
+    (updater) => {
+      setter(updater);
+      setActivePresetId(null);
+    };
+
+  const renderToolbarFilterControls = ({
+    positionAriaLabel,
+    hiddenCount,
+  }: {
+    positionAriaLabel: string;
+    hiddenCount: number;
+  }) => (
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-none">
+      <select
+        value={posFilter}
+        onChange={(e) => setPosFilter(e.target.value)}
+        className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        aria-label={positionAriaLabel}
+      >
+        <option value="ALL">All Pos</option>
+        {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map((code) => (
+          <option key={code} value={code}>
+            {code}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => setFiltersOpen((open) => !open)}
+        aria-expanded={filtersOpen}
+        aria-controls="shortlist-filter-drawer"
+        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+          filtersOpen || activeAdvancedFilterCount > 0
+            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
+            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+        }`}
+      >
+        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>
+          Filters
+          {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
+        </span>
+      </button>
+      {(hiddenCount > 0 || showUnavailableTargets) && (
+        <button
+          type="button"
+          aria-pressed={showUnavailableTargets}
+          onClick={() => setShowUnavailableTargets((prev) => !prev)}
+          className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
+            showUnavailableTargets
+              ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+              : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
+          }`}
+        >
+          {showUnavailableTargets ? (
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span>
+            {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} ({hiddenCount})
+          </span>
+        </button>
+      )}
+    </div>
+  );
+
+  const renderFilterDrawer = () =>
+    filtersOpen ? (
+      <ShortlistFilterDrawer
+        filtersOpen={filtersOpen}
+        numericRanges={numericRanges}
+        setNumericRanges={withPresetReset(setNumericRanges)}
+        preferredFoot={preferredFootFilter}
+        setPreferredFoot={withPresetReset(setPreferredFootFilter)}
+        nationalityFilter={nationalityFilter}
+        setNationalityFilter={withPresetReset(setNationalityFilter)}
+        hasReleaseClauseOnly={hasReleaseClauseOnly}
+        setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
+        ipRoleFilter={ipRoleFilter}
+        setIpRoleFilter={withPresetReset(setIpRoleFilter)}
+        oopRoleFilter={oopRoleFilter}
+        setOopRoleFilter={withPresetReset(setOopRoleFilter)}
+        roleMatchMode={roleMatchMode}
+        setRoleMatchMode={withPresetReset(setRoleMatchMode)}
+        roleFitMinPct={roleFitMinPct}
+        setRoleFitMinPct={withPresetReset(setRoleFitMinPct)}
+        attributeRules={attributeRules}
+        setAttributeRules={withPresetReset(setAttributeRules)}
+        presets={presets}
+        activePresetId={activePresetId}
+        onApplyPreset={handleApplyPreset}
+        onSavePreset={handleSavePreset}
+        onRenamePreset={handleRenamePreset}
+        onDeletePreset={handleDeletePreset}
+        hasAnyActiveFilter={hasAnyActiveFilter}
+        onResetFilters={handleResetAllFilters}
+      />
+    ) : null;
+
+  const renderHiddenTargetsEmptyState = ({
+    hiddenCount,
+    title,
+  }: {
+    hiddenCount: number;
+    title: string;
+  }) => (
+    <FilteredEmptyState
+      title={title}
+      description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
+      activeFilters={[{ label: `${hiddenCount} Hidden`, tone: 'amber' }]}
+      resetLabel={`Reveal ${hiddenCount} Hidden ${hiddenCount === 1 ? 'Target' : 'Targets'}`}
+      onReset={() => setShowUnavailableTargets(true)}
+    />
+  );
+
   return (
     <div className="space-y-3">
       {/* Custom Shortlist Switcher Strip */}
@@ -1397,134 +1517,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                   setSortDir(getDefaultSortDir(SHORTLIST_SORT_OPTIONS, nextKey));
                 }}
                 onToggleSortDir={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-                extraControl={
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-none">
-                    <select
-                      value={posFilter}
-                      onChange={(e) => setPosFilter(e.target.value)}
-                      className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      aria-label="Filter custom shortlist by position"
-                    >
-                      <option value="ALL">All Pos</option>
-                      {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map(
-                        (code) => (
-                          <option key={code} value={code}>
-                            {code}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setFiltersOpen((open) => !open)}
-                      aria-expanded={filtersOpen}
-                      aria-controls="shortlist-filter-drawer"
-                      className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
-                        filtersOpen || activeAdvancedFilterCount > 0
-                          ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-                          : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        Filters
-                        {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
-                      </span>
-                    </button>
-                    {(hiddenCustomCount > 0 || showUnavailableTargets) && (
-                      <button
-                        type="button"
-                        aria-pressed={showUnavailableTargets}
-                        onClick={() => setShowUnavailableTargets((prev) => !prev)}
-                        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
-                          showUnavailableTargets
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
-                        }`}
-                      >
-                        {showUnavailableTargets ? (
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>
-                          {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} (
-                          {hiddenCustomCount})
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                }
+                extraControl={renderToolbarFilterControls({
+                  positionAriaLabel: 'Filter custom shortlist by position',
+                  hiddenCount: hiddenCustomCount,
+                })}
               />
-              {filtersOpen && (
-                <ShortlistFilterDrawer
-                  filtersOpen={filtersOpen}
-                  numericRanges={numericRanges}
-                  setNumericRanges={(updater) => {
-                    setNumericRanges(updater);
-                    setActivePresetId(null);
-                  }}
-                  preferredFoot={preferredFootFilter}
-                  setPreferredFoot={(updater) => {
-                    setPreferredFootFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  nationalityFilter={nationalityFilter}
-                  setNationalityFilter={(updater) => {
-                    setNationalityFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  hasReleaseClauseOnly={hasReleaseClauseOnly}
-                  setHasReleaseClauseOnly={(updater) => {
-                    setHasReleaseClauseOnly(updater);
-                    setActivePresetId(null);
-                  }}
-                  ipRoleFilter={ipRoleFilter}
-                  setIpRoleFilter={(updater) => {
-                    setIpRoleFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  oopRoleFilter={oopRoleFilter}
-                  setOopRoleFilter={(updater) => {
-                    setOopRoleFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  roleMatchMode={roleMatchMode}
-                  setRoleMatchMode={(updater) => {
-                    setRoleMatchMode(updater);
-                    setActivePresetId(null);
-                  }}
-                  roleFitMinPct={roleFitMinPct}
-                  setRoleFitMinPct={(updater) => {
-                    setRoleFitMinPct(updater);
-                    setActivePresetId(null);
-                  }}
-                  attributeRules={attributeRules}
-                  setAttributeRules={(updater) => {
-                    setAttributeRules(updater);
-                    setActivePresetId(null);
-                  }}
-                  presets={presets}
-                  activePresetId={activePresetId}
-                  onApplyPreset={handleApplyPreset}
-                  onSavePreset={handleSavePreset}
-                  onRenamePreset={handleRenamePreset}
-                  onDeletePreset={handleDeletePreset}
-                  hasAnyActiveFilter={hasAnyActiveFilter}
-                  onResetFilters={handleResetAllFilters}
-                />
-              )}
+              {renderFilterDrawer()}
             </div>
 
             {customListEntries.length === 0 ? (
               !showUnavailableTargets && hiddenCustomCount > 0 && !hasAnyActiveFilter ? (
-                <FilteredEmptyState
-                  title={`All ${hiddenCustomCount} ${hiddenCustomCount === 1 ? 'target' : 'targets'} in "${activeCustomShortlist.name}" ${hiddenCustomCount === 1 ? 'is' : 'are'} hidden`}
-                  description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
-                  activeFilters={[{ label: `${hiddenCustomCount} Hidden`, tone: 'amber' }]}
-                  resetLabel={`Reveal ${hiddenCustomCount} Hidden ${hiddenCustomCount === 1 ? 'Target' : 'Targets'}`}
-                  onReset={() => setShowUnavailableTargets(true)}
-                />
+                renderHiddenTargetsEmptyState({
+                  hiddenCount: hiddenCustomCount,
+                  title: `All ${hiddenCustomCount} ${hiddenCustomCount === 1 ? 'target' : 'targets'} in "${activeCustomShortlist.name}" ${hiddenCustomCount === 1 ? 'is' : 'are'} hidden`,
+                })
               ) : (
                 <FilteredEmptyState
                   title={`No players in "${activeCustomShortlist.name}" match your active filters`}
@@ -1859,123 +1865,12 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 activeChip={tierFilter}
                 onChipChange={setTierFilter}
                 chipsAriaLabel="Filter shortlist by recommendation tier"
-                extraControl={
-                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 min-w-0 w-full sm:w-auto sm:flex-none">
-                    <select
-                      value={posFilter}
-                      onChange={(e) => setPosFilter(e.target.value)}
-                      className="min-w-0 flex-1 sm:flex-none min-h-[40px] desktop-shell:min-h-[34px] rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 sm:w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                      aria-label="Filter shortlist by position"
-                    >
-                      <option value="ALL">All Pos</option>
-                      {(['GK', 'RB', 'CB', 'LB', 'DM', 'CM', 'AM', 'W', 'ST'] as const).map(
-                        (code) => (
-                          <option key={code} value={code}>
-                            {code}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setFiltersOpen((open) => !open)}
-                      aria-expanded={filtersOpen}
-                      aria-controls="shortlist-filter-drawer"
-                      className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
-                        filtersOpen || activeAdvancedFilterCount > 0
-                          ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-200'
-                          : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
-                      }`}
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        Filters
-                        {activeAdvancedFilterCount > 0 ? ` (${activeAdvancedFilterCount})` : ''}
-                      </span>
-                    </button>
-                    {(hiddenInGameCount > 0 || showUnavailableTargets) && (
-                      <button
-                        type="button"
-                        aria-pressed={showUnavailableTargets}
-                        onClick={() => setShowUnavailableTargets((prev) => !prev)}
-                        className={`min-h-[40px] desktop-shell:min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
-                          showUnavailableTargets
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-200'
-                            : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-500'
-                        }`}
-                      >
-                        {showUnavailableTargets ? (
-                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>
-                          {showUnavailableTargets ? 'Showing Hidden' : 'Show Hidden'} (
-                          {hiddenInGameCount})
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                }
+                extraControl={renderToolbarFilterControls({
+                  positionAriaLabel: 'Filter shortlist by position',
+                  hiddenCount: hiddenInGameCount,
+                })}
               />
-              {filtersOpen && (
-                <ShortlistFilterDrawer
-                  filtersOpen={filtersOpen}
-                  numericRanges={numericRanges}
-                  setNumericRanges={(updater) => {
-                    setNumericRanges(updater);
-                    setActivePresetId(null);
-                  }}
-                  preferredFoot={preferredFootFilter}
-                  setPreferredFoot={(updater) => {
-                    setPreferredFootFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  nationalityFilter={nationalityFilter}
-                  setNationalityFilter={(updater) => {
-                    setNationalityFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  hasReleaseClauseOnly={hasReleaseClauseOnly}
-                  setHasReleaseClauseOnly={(updater) => {
-                    setHasReleaseClauseOnly(updater);
-                    setActivePresetId(null);
-                  }}
-                  ipRoleFilter={ipRoleFilter}
-                  setIpRoleFilter={(updater) => {
-                    setIpRoleFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  oopRoleFilter={oopRoleFilter}
-                  setOopRoleFilter={(updater) => {
-                    setOopRoleFilter(updater);
-                    setActivePresetId(null);
-                  }}
-                  roleMatchMode={roleMatchMode}
-                  setRoleMatchMode={(updater) => {
-                    setRoleMatchMode(updater);
-                    setActivePresetId(null);
-                  }}
-                  roleFitMinPct={roleFitMinPct}
-                  setRoleFitMinPct={(updater) => {
-                    setRoleFitMinPct(updater);
-                    setActivePresetId(null);
-                  }}
-                  attributeRules={attributeRules}
-                  setAttributeRules={(updater) => {
-                    setAttributeRules(updater);
-                    setActivePresetId(null);
-                  }}
-                  presets={presets}
-                  activePresetId={activePresetId}
-                  onApplyPreset={handleApplyPreset}
-                  onSavePreset={handleSavePreset}
-                  onRenamePreset={handleRenamePreset}
-                  onDeletePreset={handleDeletePreset}
-                  hasAnyActiveFilter={hasAnyActiveFilter}
-                  onResetFilters={handleResetAllFilters}
-                />
-              )}
+              {renderFilterDrawer()}
               {activeDrilldownSlotLabel && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs text-sky-800 dark:text-sky-200">
                   <span>
@@ -2147,13 +2042,10 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
             )
           ) : filteredItems.length === 0 ? (
             !showUnavailableTargets && hiddenInGameCount > 0 && !hasAnyActiveFilter ? (
-              <FilteredEmptyState
-                title={`All ${hiddenInGameCount} shortlisted ${hiddenInGameCount === 1 ? 'target is' : 'targets are'} hidden`}
-                description="Unwilling, not-for-sale, and dismissed targets are hidden by default to keep your active shortlist focused."
-                activeFilters={[{ label: `${hiddenInGameCount} Hidden`, tone: 'amber' }]}
-                resetLabel={`Reveal ${hiddenInGameCount} Hidden ${hiddenInGameCount === 1 ? 'Target' : 'Targets'}`}
-                onReset={() => setShowUnavailableTargets(true)}
-              />
+              renderHiddenTargetsEmptyState({
+                hiddenCount: hiddenInGameCount,
+                title: `All ${hiddenInGameCount} shortlisted ${hiddenInGameCount === 1 ? 'target is' : 'targets are'} hidden`,
+              })
             ) : (
               <FilteredEmptyState
                 title="No shortlisted players match your active filters"

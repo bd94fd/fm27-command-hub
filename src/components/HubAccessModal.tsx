@@ -52,7 +52,7 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
     trapTabKey(event, surfaceRef.current, document.activeElement);
   };
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!trimmedToken) return;
     onSubmit(trimmedToken);

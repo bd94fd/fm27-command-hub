@@ -23,7 +23,7 @@ import {
   listSaveHistoryPoints,
   putChronicleChapter,
   putSaveHistoryPoint,
-  replaceChronicleChapters,
+  replaceSaveHistoryAndChronicleChapters,
   type ChronicleChapter,
 } from './saveCache.ts';
 import {
@@ -268,7 +268,7 @@ function installChronicleLifecycleEnv(options: MockDbOptions = {}) {
   };
 }
 
-test('R424: listAllChronicleChapters & replaceChronicleChapters support quota eviction retry and prior-state rollback', async () => {
+test('R424: listAllChronicleChapters & replaceSaveHistoryAndChronicleChapters support quota eviction retry and prior-state rollback', async () => {
   const env = installChronicleLifecycleEnv();
   try {
     const ch1 = makeChapter({ id: 'ch-a2', clubScope: 'Ajax', sortOrder: 1, title: 'Title Race' });
@@ -292,7 +292,7 @@ test('R424: listAllChronicleChapters & replaceChronicleChapters support quota ev
     });
     env.setChronicleFailuresRemaining(1);
     const replacement = [makeChapter({ id: 'ch-new', clubScope: 'Ajax', title: 'New Era' })];
-    assert.equal(await replaceChronicleChapters(replacement), true);
+    assert.equal(await replaceSaveHistoryAndChronicleChapters([], replacement), true);
     assert.equal(env.stores.get(SAVE_CACHE_STORE)!.size, 0, 'Cached save evicted on quota error');
     assert.deepEqual(
       (await listAllChronicleChapters()).map((c) => c.id),
@@ -301,9 +301,10 @@ test('R424: listAllChronicleChapters & replaceChronicleChapters support quota ev
 
     // Persistent failure rolls back to prior chapters ('ch-new')
     env.setChronicleFailuresRemaining(1);
-    const failed = await replaceChronicleChapters([
-      makeChapter({ id: 'ch-broken', clubScope: 'Ajax', title: 'Should Roll Back' }),
-    ]);
+    const failed = await replaceSaveHistoryAndChronicleChapters(
+      [],
+      [makeChapter({ id: 'ch-broken', clubScope: 'Ajax', title: 'Should Roll Back' })],
+    );
     assert.equal(failed, false);
     assert.deepEqual(
       (await listAllChronicleChapters()).map((c) => c.id),

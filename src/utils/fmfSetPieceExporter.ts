@@ -548,22 +548,10 @@ export function decodeZstdFrame(frame: Uint8Array, options: DecodeZstdOptions = 
   return decoded;
 }
 
-/**
- * Backward-compatible alias for `decodeZstdFrame` supporting both raw-block
- * and compressed RFC 8878 Zstandard frames.
- */
-export function decodeZstdRawFrame(frame: Uint8Array, options?: DecodeZstdOptions): Uint8Array {
-  return decodeZstdFrame(frame, options);
-}
-
 function resolveRoutineCategory(routine: SetPieceRoutine): SetPieceCategoryKey {
   if (routine.category) return routine.category;
   if (routine.id === 'defending-corners') return 'defending_corners';
   return 'attacking_corners';
-}
-
-export function getFmfExtensionForCategory(category: SetPieceCategoryKey): SetPieceFmfExtension {
-  return SP_EXTENSIONS[category];
 }
 
 function slugifyFileSegment(value: string): string {

@@ -604,28 +604,6 @@ async function replaceSaveHistoryPointsInDb(
 }
 
 /**
- * Replaces all stored SaveHistoryPoint snapshots inside a single IndexedDB
- * readwrite transaction (clearing existing entries first, even when `points`
- * is empty, with automatic 1-shot QuotaExceededError eviction of cached saves).
- */
-export async function replaceSaveHistoryPoints(
-  points: ReadonlyArray<SaveHistoryPoint>,
-): Promise<boolean> {
-  const db = await openSaveCacheDb();
-  if (!db) return false;
-  try {
-    const priorPoints = await listSaveHistoryPointsFromDb(db);
-    return await replaceSaveHistoryPointsInDb(db, points, priorPoints);
-  } finally {
-    try {
-      db.close();
-    } catch {
-      // ignore close errors
-    }
-  }
-}
-
-/**
  * Persists a compact SaveHistoryPoint in IndexedDB (pruning oldest beyond MAX_SNAPSHOT_POINTS,
  * with automatic 1-shot QuotaExceededError eviction of cached full saves).
  */
@@ -1156,30 +1134,6 @@ export async function listAllChronicleChapters(): Promise<ChronicleChapter[]> {
   if (!db) return [];
   try {
     return await listAllChronicleChaptersFromDb(db);
-  } finally {
-    try {
-      db.close();
-    } catch {
-      // ignore close errors
-    }
-  }
-}
-
-/**
- * Replaces all stored Save Chronicle chapters inside a single IndexedDB
- * readwrite transaction (clearing existing entries first, even when `chapters`
- * is empty, with automatic 1-shot QuotaExceededError eviction of cached saves
- * and prior-state rollback on failure).
- */
-export async function replaceChronicleChapters(
-  chapters: ReadonlyArray<ChronicleChapter>,
-): Promise<boolean> {
-  const db = await openSaveCacheDb();
-  if (!db) return false;
-  try {
-    if (!hasChronicleStore(db)) return false;
-    const priorChapters = await listAllChronicleChaptersFromDb(db);
-    return await replaceChronicleChaptersInDb(db, chapters, priorChapters);
   } finally {
     try {
       db.close();

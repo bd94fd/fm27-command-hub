@@ -5,7 +5,8 @@
 
 import React, { Suspense } from 'react';
 import { AppErrorBoundary } from './AppErrorBoundary';
-import type { OverlaySheetSkeletonSize } from './WorkspaceSkeletons';
+
+export type OverlaySheetSkeletonSize = 'compact' | 'md' | 'lg' | 'drawer' | 'palette';
 
 const PULSE = 'animate-pulse motion-reduce:animate-none';
 

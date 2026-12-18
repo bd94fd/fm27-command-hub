@@ -26,7 +26,6 @@ import { COMPETITIVE_MATCH_LOGS } from '../data/matchAndTacticsData';
 import {
   applyCheckpointRecoveryWarning,
   buildCheckpointRecoveryWarning,
-  checkServerDecodeStatus,
   decodeFmSaveWithServerFirst,
   FmSaveProgressStage,
   formatWorkerTimeoutMessage,
@@ -583,8 +582,8 @@ test('an undecoded staff wage stays null so the payroll total reads -- instead o
   assert.equal(formatWeeklyStaffPayroll(payroll), '£1,250/wk known (1 of 2 without wage)');
 });
 
-test('Worker cache-buster is bumped to ?v=74 and FmImportScope supports club_and_division with clamping', () => {
-  assert.equal(WORKER_CACHE_BUSTER, '?v=74');
+test('Worker cache-buster is bumped to ?v=75 and FmImportScope supports club_and_division with clamping', () => {
+  assert.equal(WORKER_CACHE_BUSTER, '?v=75');
 
   const scope: FmImportScope = 'club_and_division';
   assert.equal(scope, 'club_and_division');
@@ -1344,11 +1343,11 @@ test('Single-Pass game_db 4-Stage Pipeline & ?v=30 Static Guardrails: all game_d
     'utf8',
   );
 
-  // Worker, mapper, and reader cache-buster synced to ?v=74
-  assert.equal(WORKER_CACHE_BUSTER, '?v=74');
-  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=74/);
-  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=74/);
-  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=74"/);
+  // Worker, mapper, and reader cache-buster synced to ?v=75
+  assert.equal(WORKER_CACHE_BUSTER, '?v=75');
+  assert.match(workerSrc, /\/fm_fmsave_adapter\.py\?v=75/);
+  assert.match(workerSrc, /\/fm-save-mapper\.py\?v=75/);
+  assert.match(mapperSrc, /MAPPER_CACHE_BUSTER\s*=\s*"\?v=75"/);
   assert.match(readerSrc, /WORKER_CACHE_BUSTER/);
   assert.match(readerSrc, /WORKER_INACTIVITY_TIMEOUT_MS\s*=\s*150_000/);
   assert.match(readerSrc, /WORKER_HARD_CEILING_MS\s*=\s*480_000/);
@@ -1754,17 +1753,6 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
     const method = (init?.method || 'GET').toUpperCase();
     const headers = (init?.headers || {}) as Record<string, string>;
 
-    if (url === '/api/fm27/decode-status') {
-      return new Response(
-        JSON.stringify({
-          serverDecodeAvailable: true,
-          pythonVersion: '3.14.10',
-          fmsaveVersion: '0.14.2',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-
     if (url === '/api/fm27/decode-save/init' && method === 'POST') {
       return new Response(JSON.stringify({ uploadId: mockUploadId }), {
         status: 200,
@@ -1821,10 +1809,6 @@ test('Server-First 2 MB Chunked Upload + 1 GB Cap + Async Job Polling: slices 9.
 
     return new Response('Not Found', { status: 404 });
   }) as typeof fetch;
-
-  const status = await checkServerDecodeStatus(mockFetch);
-  assert.equal(status.serverDecodeAvailable, true);
-  assert.equal(status.fmsaveVersion, '0.14.2');
 
   // 9.5 MB binary -> MUST slice into exactly 3 chunks: 4 MB, 4 MB, 1.5 MB
   const totalBytes = Math.round(9.5 * 1024 * 1024);
