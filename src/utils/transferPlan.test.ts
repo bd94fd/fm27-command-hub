@@ -443,3 +443,53 @@ test('R560: buildPlanImpact produces identical squadSizeBefore, depthBefore, and
   assert.equal(withTrialists.squadSizeAfter, baseline.squadSizeAfter);
   assert.deepEqual(withTrialists.depth, baseline.depth);
 });
+
+test('R561: buildPlanImpact guards Infinity, -Infinity, and NaN move fees to 0 without leaking £∞ into verdicts', () => {
+  const signInf = buildPlanImpact(
+    squad,
+    [
+      move({
+        kind: 'sign',
+        playerName: 'Infinity Signing',
+        position: 'FWD',
+        wagePw: 500,
+        fee: Number.POSITIVE_INFINITY,
+      }),
+    ],
+    finance,
+  );
+  assert.equal(signInf.feeOut, 0);
+  assert.equal(signInf.feeIn, 0);
+  assert.equal(signInf.moves[0].feeOut, 0);
+  assert.equal(Number.isFinite(signInf.finance.balanceAfter), true);
+  assert.equal(signInf.finance.balanceAfter, finance.balance);
+  assert.doesNotMatch(signInf.verdict, /∞|Infinity|NaN/);
+
+  const sellNaNAndNegInf = buildPlanImpact(
+    squad,
+    [
+      move({
+        kind: 'sell',
+        playerName: 'Mbey Epolo',
+        playerId: 'p5',
+        position: 'FWD',
+        fee: Number.NaN,
+      }),
+      move({
+        kind: 'sell',
+        playerName: 'Nathan Kaninda',
+        playerId: 'p6',
+        position: 'MID',
+        fee: Number.NEGATIVE_INFINITY,
+      }),
+    ],
+    finance,
+  );
+  assert.equal(sellNaNAndNegInf.feeIn, 0);
+  assert.equal(sellNaNAndNegInf.feeOut, 0);
+  assert.equal(sellNaNAndNegInf.moves[0].feeIn, 0);
+  assert.equal(sellNaNAndNegInf.moves[1].feeIn, 0);
+  assert.equal(Number.isFinite(sellNaNAndNegInf.finance.balanceAfter), true);
+  assert.equal(sellNaNAndNegInf.finance.balanceAfter, finance.balance);
+  assert.doesNotMatch(sellNaNAndNegInf.verdict, /∞|Infinity|NaN/);
+});

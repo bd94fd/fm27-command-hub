@@ -2,6 +2,7 @@ import { StaffRecord } from '../types/fm27';
 import {
   StaffDepartmentGroup,
   classifyStaffDepartment,
+  computeWeeklyStaffPayroll,
   getDepartmentStaffRoleRatings,
   getStaffHeadlineDisplay,
   staffContractDaysRemaining,
@@ -191,8 +192,9 @@ const buildDepartment = (
     .filter((slot) => slot.filledBy.length === 0)
     .map((slot) => slot.role);
 
-  const unpriced = pool.filter((member) => member.wagePw === null);
-  const wageWeekly = pool.reduce((sum, member) => sum + (member.wagePw ?? 0), 0);
+  const payroll = computeWeeklyStaffPayroll(pool);
+  const wageWeekly = payroll.knownWeekly;
+  const unpricedCount = payroll.missingWageCount;
 
   const risks: StaffOrgRisk[] = [];
   if (pool.length === 0) {
@@ -220,13 +222,19 @@ const buildDepartment = (
   if (
     lead &&
     lead.daysRemaining !== null &&
-    lead.daysRemaining >= 0 &&
     lead.daysRemaining <= STAFF_CONTRACT_EXPIRY_WINDOW_DAYS
   ) {
+    const expiredDays = Math.abs(lead.daysRemaining);
+    const text =
+      lead.daysRemaining < 0
+        ? `${lead.name}'s contract expired ${expiredDays} ${expiredDays === 1 ? 'day' : 'days'} ago.`
+        : lead.daysRemaining === 0
+          ? `${lead.name}'s contract runs out today.`
+          : `${lead.name}'s contract runs out in ${lead.daysRemaining} ${lead.daysRemaining === 1 ? 'day' : 'days'}.`;
     risks.push({
       id: 'head-expiring',
       severity: 'critical',
-      text: `${lead.name}'s contract runs out in ${lead.daysRemaining} days.`,
+      text,
     });
   }
   if (lead && source === 'title') {
@@ -239,11 +247,11 @@ const buildDepartment = (
       });
     }
   }
-  if (unpriced.length > 0) {
+  if (unpricedCount > 0) {
     risks.push({
       id: 'unpriced-wage',
       severity: 'info',
-      text: `${unpriced.length} of ${pool.length} ${unpriced.length === 1 ? 'wage did not decode and is' : 'wages did not decode and are'} left out of the department total.`,
+      text: `${unpricedCount} of ${payroll.staffCount} ${unpricedCount === 1 ? 'wage did not decode and is' : 'wages did not decode and are'} left out of the department total.`,
     });
   }
 
@@ -255,7 +263,7 @@ const buildDepartment = (
     members,
     headcount: ordered.length,
     wageWeekly,
-    unpricedCount: unpriced.length,
+    unpricedCount,
     coverage,
     missingRoles,
     risks,

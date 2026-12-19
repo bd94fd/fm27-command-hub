@@ -74,6 +74,10 @@ function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function sanitizeFiniteDelta(value: number | null | undefined): number {
+  return isFiniteNumber(value) ? value : 0;
+}
+
 function runwayStatus(balance: number, runwayMonths: number | null): ScenarioRunwayStatus {
   if (balance <= 0) return 'Critical';
   if (runwayMonths === null) return 'Healthy';
@@ -104,7 +108,12 @@ function runwayLabel(balance: number, months: number | null): string {
  */
 export function projectFinanceScenario(input: FinanceScenarioInput): FinanceScenarioProjection {
   const currencySymbol = input.currencySymbol || '£';
-  const deltas = input.deltas;
+  const deltas: FinanceScenarioDeltas = {
+    wageDeltaWeekly: sanitizeFiniteDelta(input.deltas?.wageDeltaWeekly),
+    transferFeeOut: sanitizeFiniteDelta(input.deltas?.transferFeeOut),
+    transferFeeIn: sanitizeFiniteDelta(input.deltas?.transferFeeIn),
+    sponsorshipDeltaAnnual: sanitizeFiniteDelta(input.deltas?.sponsorshipDeltaAnnual),
+  };
   // A wage rise costs cash, so it moves the monthly net down; only sponsorship income adds.
   const wageDeltaMonthly = deltas.wageDeltaWeekly * WEEKS_PER_MONTH;
   const sponsorshipDeltaMonthly = deltas.sponsorshipDeltaAnnual / 12;

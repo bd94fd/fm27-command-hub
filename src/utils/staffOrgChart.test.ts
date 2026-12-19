@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StaffRecord } from '../types/fm27';
 import { buildStaffOrgChart, STAFF_ORG_CHART_RULE } from './staffOrgChart';
+import { computeWeeklyStaffPayroll } from './staffRatings';
 
 const attributes: StaffRecord['attributes'] = {
   attacking: 8,
@@ -266,4 +267,69 @@ test('departments keep a stable order for the UI', () => {
     ['coaching', 'scouting', 'medical', 'board'],
   );
   assert.equal(chart.headcount, 1);
+});
+
+test('R561: non-finite staff wages keep payroll finite, increment unpricedCount, and match computeWeeklyStaffPayroll', () => {
+  const staff = [
+    make({ id: 's1', name: 'Aaron', role: 'Manager', wagePw: 400 }),
+    make({ id: 's2', name: 'NaN Coach', role: 'Coach', wagePw: Number.NaN }),
+    make({ id: 's3', name: 'Inf Coach', role: 'Coach', wagePw: Number.POSITIVE_INFINITY }),
+    make({ id: 's4', name: 'NegInf Scout', role: 'Scout', wagePw: Number.NEGATIVE_INFINITY }),
+  ];
+
+  const chart = buildStaffOrgChart(staff, saveDate);
+  const payroll = computeWeeklyStaffPayroll(staff);
+  const coaching = chart.departments.find((d) => d.id === 'coaching')!;
+  const scouting = chart.departments.find((d) => d.id === 'scouting')!;
+
+  assert.equal(Number.isFinite(chart.wageWeekly), true);
+  assert.equal(chart.wageWeekly, payroll.knownWeekly);
+  assert.equal(chart.unpricedCount, payroll.missingWageCount);
+  assert.equal(coaching.wageWeekly, 400);
+  assert.equal(coaching.unpricedCount, 2);
+  assert.ok(coaching.risks.some((r) => r.id === 'unpriced-wage'));
+  assert.equal(scouting.wageWeekly, 0);
+  assert.equal(scouting.unpricedCount, 1);
+  assert.ok(scouting.risks.some((r) => r.id === 'unpriced-wage'));
+});
+
+test('R561: unpaid Chairperson does not increment unpricedCount or raise unpriced-wage risk', () => {
+  const staff = [
+    make({ id: 'b1', name: 'Marcel Stevens', role: 'Chairperson', wagePw: null }),
+    make({ id: 'c1', name: 'Aaron', role: 'Manager', wagePw: 500 }),
+  ];
+  const chart = buildStaffOrgChart(staff, saveDate);
+  const payroll = computeWeeklyStaffPayroll(staff);
+  const board = chart.departments.find((d) => d.id === 'board')!;
+
+  assert.equal(board.wageWeekly, 0);
+  assert.equal(board.unpricedCount, 0);
+  assert.ok(!board.risks.some((r) => r.id === 'unpriced-wage'));
+  assert.equal(chart.wageWeekly, payroll.knownWeekly);
+  assert.equal(chart.unpricedCount, payroll.missingWageCount);
+  assert.equal(chart.unpricedCount, 0);
+});
+
+test('R561: already-expired department head and head expiring today raise critical head-expiring risks', () => {
+  // 24/01/2027 is 199 days before saveDate 11/08/2027.
+  const chart = buildStaffOrgChart(
+    [
+      make({ id: 's1', name: 'Expired Manager', role: 'Manager', expires: '24/01/2027' }),
+      make({ id: 's2', name: 'Today Scout', role: 'Chief Scout', expires: saveDate }),
+    ],
+    saveDate,
+  );
+  const coaching = chart.departments.find((d) => d.id === 'coaching')!;
+  const expiredRisk = coaching.risks.find((r) => r.id === 'head-expiring');
+  assert.ok(expiredRisk);
+  assert.equal(expiredRisk?.severity, 'critical');
+  assert.equal(coaching.lead?.daysRemaining, -199);
+  assert.match(expiredRisk!.text, /Expired Manager's contract expired 199 days ago\./);
+
+  const scouting = chart.departments.find((d) => d.id === 'scouting')!;
+  const todayRisk = scouting.risks.find((r) => r.id === 'head-expiring');
+  assert.ok(todayRisk);
+  assert.equal(todayRisk?.severity, 'critical');
+  assert.equal(scouting.lead?.daysRemaining, 0);
+  assert.match(todayRisk!.text, /Today Scout's contract runs out today\./);
 });

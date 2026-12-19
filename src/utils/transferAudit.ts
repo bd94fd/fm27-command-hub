@@ -1163,6 +1163,7 @@ export function buildSquadTransferAudit(
     let headline = '';
     let rationale = '';
     let recommendedMove = '';
+    const resolvedPlayerWage = resolveClubWeeklyWageShare(p);
 
     // 0. Active Incoming Loans -> Track loan form & plan replacement cover before expiry
     // (never recommend renewing a parent-club contract, selling, transfer-listing, or loaning out)
@@ -1207,8 +1208,8 @@ export function buildSquadTransferAudit(
         priority = 'High';
         const wageTarget =
           isInDebt || isMateriallyOverWageBudget
-            ? Math.max(p.wagePw || 100, 120)
-            : Math.round(((p.wagePw || 120) * 1.15) / 10) * 10;
+            ? Math.max(resolvedPlayerWage ?? 100, 120)
+            : Math.round(((resolvedPlayerWage ?? 120) * 1.15) / 10) * 10;
         headline = `Key First-Team Starter (Age ${formatAge(p.age)}, ${formatStarRating(p.ability)}) expiring in ${monthsLeft}m — lock down immediately`;
         rationale = `Already #${clubWidePositionRank} ${bestBucket?.code || p.position} in the entire club (${formatStarRating(p.ability)} current vs ${tierBenchmarks.firstTeamStarterFloor.toFixed(1)}★ starter floor, ${formatStarRating(p.potential)} ceiling). Treat as a core First-Team Starter, not raw youth.`;
         recommendedMove = `Offer a long-term deal (+ optional club extension) around ${formatExactWeeklyWage(wageTarget, resolvedCurrency)} immediately and start him in your First XI.`;
@@ -1232,8 +1233,8 @@ export function buildSquadTransferAudit(
       priority = 'High';
       const wageTarget =
         isInDebt || isMateriallyOverWageBudget
-          ? Math.max(p.wagePw || 80, 100)
-          : Math.round(((p.wagePw || 100) * 1.1) / 10) * 10;
+          ? Math.max(resolvedPlayerWage ?? 80, 100)
+          : Math.round(((resolvedPlayerWage ?? 100) * 1.1) / 10) * 10;
       headline = `Lock down ${abilityReadinessTier === 'rotation_ready' ? 'First-Team Ready U21' : 'U21 prospect'} before Bosman window (${monthsLeft}m left)`;
       rationale = `Age ${formatAge(p.age)}, ${formatStarRating(p.ability)} → ${formatStarRating(p.potential)} (${abilityReadinessLabel} vs ${tierBenchmarks.firstTeamRotationFloor.toFixed(1)}★ first-team floor; ${p.personality}, Det ${detDisplay}). High resale & first-team value for a ${clubTierLabel.toLowerCase()}.`;
       recommendedMove = `Offer a 3-year deal (+ 1-yr optional club extension) around ${formatExactWeeklyWage(wageTarget, resolvedCurrency)} and ${abilityReadinessTier === 'rotation_ready' ? 'integrate into senior rotation' : 'put in a 3-player mentoring group'}.`;
@@ -1301,7 +1302,7 @@ export function buildSquadTransferAudit(
     // 4. Expiring Contracts (<= 11m): Separate True Starters & In-Form Leaders (Renew) from Backups/Aging (Let Expire)
     else if (
       isExpiringSoon &&
-      !(isSurplus && (p.wagePw || 0) > 0 && (monthsLeft === null || monthsLeft > 6))
+      !(isSurplus && (resolvedPlayerWage ?? 0) > 0 && (monthsLeft === null || monthsLeft > 6))
     ) {
       const shouldRenew =
         !isSurplus &&
@@ -1317,8 +1318,8 @@ export function buildSquadTransferAudit(
         priority = monthsLeft !== null && monthsLeft <= 6 ? 'High' : 'Medium';
         const wageCap =
           isInDebt || isMateriallyOverWageBudget
-            ? p.wagePw || 150
-            : Math.round(((p.wagePw || 150) * 1.1) / 10) * 10;
+            ? (resolvedPlayerWage ?? 150)
+            : Math.round(((resolvedPlayerWage ?? 150) * 1.1) / 10) * 10;
         const dynamicsReasons: string[] = [];
         if (isNamedCaptain || isSquadLeader) dynamicsReasons.push('dressing-room leadership');
         if (isActiveMentoringAnchor) dynamicsReasons.push('active mentoring influence');
@@ -1371,7 +1372,7 @@ export function buildSquadTransferAudit(
       } else {
         verdict = 'Sell / Transfer List';
         priority = 'High';
-        if ((p.wagePw || 0) >= Math.max(120, medianPaidWage * 0.7)) {
+        if ((resolvedPlayerWage ?? 0) >= Math.max(120, medianPaidWage * 0.7)) {
           tags.push('Loan Wage-Relief Option');
         }
         headline = youthSuccessor
@@ -1523,7 +1524,7 @@ export function buildSquadTransferAudit(
     (a, b) =>
       verdictOrder[a.verdict] - verdictOrder[b.verdict] ||
       priorityOrder[a.priority] - priorityOrder[b.priority] ||
-      (b.player.wagePw || 0) - (a.player.wagePw || 0),
+      (resolveClubWeeklyWageShare(b.player) ?? 0) - (resolveClubWeeklyWageShare(a.player) ?? 0),
   );
 
   const countsByVerdict: Record<TransferActionVerdict, number> = {
@@ -1546,7 +1547,7 @@ export function buildSquadTransferAudit(
         a.verdict === 'Replace Before Selling' ||
         a.verdict === 'Let Expire',
     )
-    .reduce((sum, a) => sum + (a.player.wagePw || 0), 0);
+    .reduce((sum, a) => sum + (resolveClubWeeklyWageShare(a.player) ?? 0), 0);
 
   const expiringWithin12mCount = playerAdvice.filter(
     (a) => canRenewPlayerContract(a.player) && a.monthsLeft !== null && a.monthsLeft <= 12,
@@ -1608,7 +1609,7 @@ export function buildSquadTransferAudit(
         targetRoles: need.scoutProfile,
         maxWeeklyWageSharePw: Math.min(
           maxLoanWageSharePw,
-          Math.max(0, Math.round((replaceItem.player.wagePw || 0) * 0.45)),
+          Math.max(0, Math.round((resolveClubWeeklyWageShare(replaceItem.player) ?? 0) * 0.45)),
         ),
         recommendedWageSplitLabel,
         rationale: `Securing a low-cost loan at ${need.code} unlocks selling ${replaceItem.player.name} (${formatExactWeeklyWage(replaceItem.player.wagePw, resolvedCurrency)}) without leaving your ${resolvedLeagueName} matchday squad short.`,
@@ -1634,7 +1635,7 @@ export function buildSquadTransferAudit(
   const wageReliefLoanFallbacks = playerAdvice.filter(
     (a) =>
       a.verdict === 'Sell / Transfer List' &&
-      (a.player.wagePw || 0) >= Math.max(100, medianPaidWage * 0.6),
+      (resolveClubWeeklyWageShare(a.player) ?? 0) >= Math.max(100, medianPaidWage * 0.6),
   );
   const activeLoansMonitor = playerAdvice.filter((a) => a.squadTier === 'on_loan');
   const doNotLoanGuardrails = playerAdvice.filter(
@@ -1692,7 +1693,10 @@ export function buildSquadTransferAudit(
       : `Outgoing Development Loans: No unblocked 18–22yo prospects require a loan right now — keep 15–17yo raw academy teens in U18/U21 mentoring and keep First-Team Ready U21s in senior rotation.`,
   ];
   if (wageReliefLoanFallbacks.length > 0) {
-    const fallbackSum = wageReliefLoanFallbacks.reduce((s, a) => s + (a.player.wagePw || 0), 0);
+    const fallbackSum = wageReliefLoanFallbacks.reduce(
+      (s, a) => s + (resolveClubWeeklyWageShare(a.player) ?? 0),
+      0,
+    );
     loanStrategyNotes.push(
       `Wage-Relief Loan Fallback: If permanent buyers don't pay fees at ${resolvedLeagueName} level, offer ${wageReliefLoanFallbacks
         .slice(0, 3)
