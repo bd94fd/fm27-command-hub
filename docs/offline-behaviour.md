@@ -14,7 +14,7 @@ Measured with `npm run offline:check` against the production build on an emulate
 | Every section | Squad, Tactics & Corners, Transfers, Matches and Staff all render from the save in IndexedDB. |
 | The Analyst | Falls back to the local briefing engine, with a notice saying the answer is offline. |
 | Backup export | Writes the file with no network. |
-| Importing a `.fm` | Decodes on the phone with Pyodide. Since R31 the Pyodide runtime is in Cache Storage (`fm-pyodide`, 30 days, 80 entries), so this works on a device that has decoded once before, not only while the HTTP cache happens to hold it. |
+| Importing a `.fm` | Decodes on-device with Pyodide. Version-pinned Pyodide (`fm-pyodide`, up to 80 entries) and the SHA-256-verified `fmsave` wheel (`fm-python-wheels`, up to 16 entries) are stored durably in Cache Storage with no time-based expiry (stale versions are pruned automatically when pinned versions change, and `purgeOnQuotaError: true` protects against storage pressure). |
 
 ### Held until the signal returns
 
@@ -38,7 +38,7 @@ The offline banner names the club, says the save is the copy on this device, and
 ## Limits
 
 - Emulated offline, not a phone in a tunnel. Chrome DevTools sets `navigator.onLine` and blocks requests; a real phone can also have a captive portal that answers but returns nothing, which looks online to the app.
-- The Pyodide cache is 30 days and 80 entries; a device unused for longer re-downloads the runtime, which needs one moment online.
+- The Pyodide (`fm-pyodide`, up to 80 entries) and wheel (`fm-python-wheels`, up to 16 entries) caches are version-pinned with no 30-day TTL; older pinned versions are pruned automatically once the active version is cached online, and `purgeOnQuotaError: true` lets the browser reclaim space under quota pressure.
 - iOS Safari can evict Cache Storage under storage pressure. The banner still works, and the phone decoder falls back to the HTTP cache when it can.
 - The server-route upload resume is covered by unit tests with a fake network target, not by this browser run, because the run has no server decoder to upload to.
 
@@ -57,4 +57,4 @@ It refuses to guess: a missing save, a missing service worker or a missing contr
 
 The phone decoder is a Python runtime downloaded from jsDelivr. A worker created before the service worker controls the page fetches those files outside Cache Storage, so an offline phone could lose its decoder whenever the browser evicted its HTTP cache.
 
-Two things keep it: the service worker claims the first page (`clientsClaim` in `vite.config.ts`), and `warmBrowserDecoder` waits for `controllerchange` before it starts the decoder worker. The gate asks for on-device decoding before it imports, because with the server reachable a desktop browser uploads the save instead and never touches the phone decoder. The run reports how many Pyodide files are cached; the current build caches 6.
+Two things keep it: the service worker claims the first page (`clientsClaim` in `vite.config.ts`), and `warmBrowserDecoder` waits for `controllerchange` before it starts the decoder worker. Online desktop sessions on the default server route and devices with less than 4 GB of RAM run lightweight cache-only idle prewarming (skipping Save-Data and `2g`/`slow-2g` connections) so `fm-pyodide` and `fm-python-wheels` are populated for offline fallback without leaving the Pyodide worker resident in memory afterward. The run reports how many Pyodide files are cached; the current build caches 6.

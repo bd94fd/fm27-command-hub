@@ -278,9 +278,11 @@ for arg in sys.argv[1:]:
             },
             {
               // Pyodide is fetched from jsDelivr by public/fm-save-worker.js. Without
-              // this route an offline phone can only decode from the HTTP cache,
-              // which the browser is free to evict. CacheFirst keeps the phone
-              // decoder working with no signal after one successful decode.
+              // this route an offline device can only decode from the HTTP cache,
+              // which the browser is free to evict. Version-pinned Pyodide assets are
+              // immutable per version so no time-based TTL is applied; stale versions
+              // are pruned by purgeStalePinnedDecoderCaches() once the active version
+              // is cached online (R572).
               urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/pyodide\//i,
               handler: 'CacheFirst',
               options: {
@@ -288,15 +290,15 @@ for arg in sys.argv[1:]:
                 cacheableResponse: { statuses: [0, 200] },
                 expiration: {
                   maxEntries: 80,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
                 },
               },
             },
             {
               // Pinned pure-Python fmsave wheel is installed directly from
               // files.pythonhosted.org by public/fm-save-worker.js (R101).
-              // CacheFirst eliminates the PyPI JSON lookup and keeps offline
-              // cold-boot decoding working with 0 KB added to dist/.
+              // Version-pinned wheels are immutable and SHA-256 verified, so no
+              // time-based TTL is applied; stale wheels are pruned on version bump (R572).
               urlPattern: /^https:\/\/files\.pythonhosted\.org\/packages\//i,
               handler: 'CacheFirst',
               options: {
@@ -304,7 +306,7 @@ for arg in sys.argv[1:]:
                 cacheableResponse: { statuses: [0, 200] },
                 expiration: {
                   maxEntries: 16,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  purgeOnQuotaError: true,
                 },
               },
             },
@@ -446,7 +448,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:utils[\\/](?:decoderVersion|decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
+                    /[\\/]src[\\/](?:utils[\\/](?:decodeTarget|saveFileFingerprint|saveCachePredicates|imageCompression|fm27BuildMemory|uploadMetrics|fmSaveUiHelpers|fm27SaveCompatibility|apiResponse|fmSaveValidation|saveMemoryBudget|saveLoadBenchmark)\.ts|types[\\/]fmSave\.ts|services[\\/]saveCacheDb\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -474,7 +476,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
+                    /[\\/]src[\\/](?:services[\\/](?:fmSaveReader|saveCache)\.ts|utils[\\/](?:decoderVersion|saveJourneyReport|saveJourneyTimeline|fmFileImporter|fmSaveHydrator|hydrateStaff|hydratePlayerMerge|hydrateAvailability|hydrateMatchLog|hydrateFinances|hydrateExecutiveLabels|hydrateAnalystContext|fmSave)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

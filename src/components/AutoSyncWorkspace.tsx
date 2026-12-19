@@ -128,7 +128,7 @@ import {
   isMobileUserAgent,
   readStoredDecodeTarget,
   resolveDecodeTargetState,
-  shouldPrewarmLocalDecoder,
+  resolveDecoderPrewarmMode,
   writeStoredDecodeTarget,
   type DecodeTarget,
 } from '../utils/decodeTarget';
@@ -870,15 +870,14 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
     };
-    if (
-      !shouldPrewarmLocalDecoder({
-        target: decodeTarget,
-        online: navigator.onLine,
-        saveData: nav.connection?.saveData,
-        effectiveType: nav.connection?.effectiveType,
-        deviceMemoryGb: nav.deviceMemory,
-      })
-    ) {
+    const prewarmMode = resolveDecoderPrewarmMode({
+      target: decodeTarget,
+      online: isDeviceOnline && navigator.onLine !== false,
+      saveData: nav.connection?.saveData,
+      effectiveType: nav.connection?.effectiveType,
+      deviceMemoryGb: nav.deviceMemory,
+    });
+    if (prewarmMode === 'none') {
       return;
     }
 
@@ -887,7 +886,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (cancelled) return;
       void import('../services/fmSaveReader')
         .then((mod) => {
-          if (!cancelled) mod.warmBrowserDecoder();
+          if (!cancelled) {
+            mod.warmBrowserDecoder(
+              prewarmMode === 'cache_only' ? { releaseWorkerOnReady: true } : undefined,
+            );
+          }
         })
         .catch(() => {
           // A failed warmup is harmless; the real import retries the boot.
@@ -910,7 +913,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       };
     }
     return cancel;
-  }, [decodeTarget]);
+  }, [decodeTarget, isDeviceOnline]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
