@@ -43,7 +43,7 @@ import { useCampaignSummaries } from './hooks/useCampaignSummaries';
 import { useLiveGovernance } from './hooks/useLiveGovernance';
 import { useClearAllData } from './hooks/useClearAllData';
 import { useSavePersistence, type CrossTabConflict } from './hooks/useSavePersistence';
-import { useFmSaveImport } from './hooks/useFmSaveImport';
+import { useFmSaveImport, type PartialRecoveryPreview } from './hooks/useFmSaveImport';
 import { useCampaignState } from './hooks/useCampaignState';
 import { useRecruitmentState } from './hooks/useRecruitmentState';
 import { getBackupImportErrorMessage, useBackupTransfer } from './hooks/useBackupTransfer';
@@ -140,8 +140,8 @@ const AppHeaderChrome = React.memo(function AppHeaderChrome({
     let frameId: number | null = null;
     const measure = () => {
       if (frameId !== null) return;
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        frameId = window.requestAnimationFrame(() => {
+      if (typeof globalThis.requestAnimationFrame === 'function') {
+        frameId = globalThis.requestAnimationFrame(() => {
           frameId = null;
           measureHeight();
         });
@@ -152,12 +152,10 @@ const AppHeaderChrome = React.memo(function AppHeaderChrome({
     const observer = new ResizeObserver(measure);
     observer.observe(headerEl);
     return () => {
-      if (
-        frameId !== null &&
-        typeof window !== 'undefined' &&
-        typeof window.cancelAnimationFrame === 'function'
-      ) {
-        window.cancelAnimationFrame(frameId);
+      if (frameId !== null) {
+        if (typeof globalThis.cancelAnimationFrame === 'function') {
+          globalThis.cancelAnimationFrame(frameId);
+        }
         frameId = null;
       }
       observer.disconnect();
@@ -373,6 +371,7 @@ export function CommandHubApp({
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
   const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);
+  const [recoveryPreview, setRecoveryPreview] = useState<PartialRecoveryPreview | null>(null);
   const [usageSignalsEnabled, setUsageSignalsEnabledState] = useState<boolean>(() =>
     isUsageSignalsEnabled(),
   );
@@ -450,7 +449,7 @@ export function CommandHubApp({
     };
   }, []);
 
-  const handleSubmitHubAccessToken = useCallback((token: string) => {
+  const resolveHubAccessModal = useCallback((token: string | null) => {
     setShowHubAccessModal(false);
     setHubAccessModalRejected(false);
     const resolve = hubAuthPromptResolverRef.current;
@@ -458,13 +457,10 @@ export function CommandHubApp({
     resolve?.(token);
   }, []);
 
-  const handleCancelHubAccessModal = useCallback(() => {
-    setShowHubAccessModal(false);
-    setHubAccessModalRejected(false);
-    const resolve = hubAuthPromptResolverRef.current;
-    hubAuthPromptResolverRef.current = null;
-    resolve?.(null);
-  }, []);
+  const handleCancelHubAccessModal = useCallback(
+    () => resolveHubAccessModal(null),
+    [resolveHubAccessModal],
+  );
 
   const handleResetHubAccessToken = useCallback(() => {
     storeHubToken(null);
@@ -539,14 +535,6 @@ export function CommandHubApp({
     openMobileHome();
   }, [openMobileHome, setShowMoreSheet]);
 
-  const handleOpenMobileSection = useCallback(
-    (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
-      setShowMoreSheet(false);
-      selectTab(tab, panel);
-    },
-    [selectTab, setShowMoreSheet],
-  );
-
   const mainContentRef = useRef<HTMLElement | null>(null);
   const revealHeaderRef = useRef<(() => void) | null>(null);
   const [swipeTransition, setSwipeTransition] = useState<{
@@ -589,9 +577,9 @@ export function CommandHubApp({
       trackFeatureOpen('analyst_prompt');
       setPendingAnalystPrompt(prompt);
       setPendingAnalystPromptSource(source);
-      handleOpenMobileSection('sync', 'analyst');
+      handleSelectTab('sync', 'analyst');
     },
-    [handleOpenMobileSection, setPendingAnalystPrompt, setPendingAnalystPromptSource],
+    [handleSelectTab, setPendingAnalystPrompt, setPendingAnalystPromptSource],
   );
 
   const handleOpenJourneyDiffFromToast = useCallback(
@@ -642,12 +630,7 @@ export function CommandHubApp({
     [openKnowledgeBase],
   );
 
-  const handleSetCommandPaletteOpen = useCallback(
-    (open: boolean) => {
-      setShowCommandPalette(open);
-    },
-    [setShowCommandPalette],
-  );
+  const handleSetCommandPaletteOpen = setShowCommandPalette;
 
   const handleOpenCalibrationLab = useCallback(
     (tab?: CalibrationLabTab) => {
@@ -697,14 +680,19 @@ export function CommandHubApp({
     [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
   );
 
+  const clearStatusBanners = useCallback(() => {
+    setStorageWarningOpen(false);
+    setCrossTabConflict(null);
+    setRecoveryPreview(null);
+  }, []);
+
   const resetWorkspaceForClear = useCallback(() => {
     clearCampaign();
     importedScoutingTargetsRef.current = [];
     setImportedScoutingTargets([]);
     setIsRestoredFromMemory(false);
-    setStorageWarningOpen(false);
-    setCrossTabConflict(null);
-  }, [clearCampaign]);
+    clearStatusBanners();
+  }, [clearCampaign, clearStatusBanners]);
 
   const persistence = useSavePersistence({
     snapshot: snapshotToPersist,
@@ -742,6 +730,7 @@ export function CommandHubApp({
   });
 
   const handleLoadLatestTabState = useCallback(() => {
+    setRecoveryPreview(null);
     void persistence.loadLatestFromStorage().then((loaded) => {
       if (loaded) {
         emitFeedback({ text: 'Loaded latest changes from your other tab.', tone: 'info' });
@@ -774,8 +763,7 @@ export function CommandHubApp({
       setImportedScoutingTargets([]);
       resetTransientWorkspaceState();
       setIsRestoredFromMemory(false);
-      setStorageWarningOpen(false);
-      setCrossTabConflict(null);
+      clearStatusBanners();
       showGlobalToast(
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
@@ -838,8 +826,7 @@ export function CommandHubApp({
     persistence.pauseAutosave();
     clearDemoModeWorkspace();
     setIsRestoredFromMemory(false);
-    setStorageWarningOpen(false);
-    setCrossTabConflict(null);
+    clearStatusBanners();
     void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
       if (demoExitRequestIdRef.current !== exitId) return;
       showGlobalToast(
@@ -850,7 +837,7 @@ export function CommandHubApp({
     });
   }, [clearDemoModeWorkspace, persistence, showGlobalToast]);
 
-  const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
+  const { applyDecodedSave, rollbackInterimSave, confirmPartialRecovery } = useFmSaveImport({
     players,
     staff,
     matches,
@@ -877,11 +864,21 @@ export function CommandHubApp({
     setHasUnreadJourneyDiff,
     onOpenJourneyDiff: handleOpenJourneyDiffFromToast,
     setBackgroundSyncStatus,
+    onRecoveryPreviewChange: setRecoveryPreview,
     showGlobalToast,
     pauseAutosave: persistence.pauseAutosave,
     resumeAutosave: persistence.resumeAutosave,
     journeyPromiseRef,
   });
+
+  const handleRetryPartialRecovery = () => {
+    const file = recoveryPreview?.file ?? null;
+    setRecoveryPreview(null);
+    setMobileHomeOpen(false);
+    selectTab('sync', 'analyst');
+    if (file) setQuickPickedFmFile(file);
+    else quickFmFileInputRef.current?.click();
+  };
 
   const { summary, playerBasicWeekly, manualMatchCount, hasManualMatches, clubName, managerName } =
     useCampaignSummaries({
@@ -918,10 +915,7 @@ export function CommandHubApp({
         nextClubName = (isDemoMode ? undefined : previous.clubName) || 'Imported Squad';
         setClubName((prev) => (isDemoMode ? 'Imported Squad' : prev || 'Imported Squad'));
       }
-      const trimmedDetectedDate =
-        typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
-          ? meta.detectedDate.trim()
-          : null;
+      const trimmedDetectedDate = meta.detectedDate?.trim() || null;
       let nextSaveDate = previous.saveDate;
       if (trimmedDetectedDate) {
         nextSaveDate = trimmedDetectedDate;
@@ -934,7 +928,7 @@ export function CommandHubApp({
         setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
       }
       let nextWageSpend = previous.wageSpend;
-      if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
+      if (meta.weeklyWageTotal && meta.weeklyWageTotal > 0) {
         nextWageSpend = formatWeeklyWage(meta.weeklyWageTotal);
         setWageSpend(nextWageSpend);
       }
@@ -1033,6 +1027,7 @@ export function CommandHubApp({
 
       setIsRestoredFromMemory(true);
       setStorageWarningOpen(false);
+      setRecoveryPreview(null);
       persistence.syncKnownRevision();
       showGlobalToast(`Restored campaign snapshot (${result.state.players.length} players)`);
     },
@@ -1227,30 +1222,21 @@ export function CommandHubApp({
           const current = merged[existingIdx];
           merged[existingIdx] = {
             ...current,
-            age: next.age !== null ? next.age : current.age,
+            age: next.age ?? current.age,
             nationality: next.nationality || current.nationality,
             primaryPosition:
               next.primaryPosition && next.primaryPosition !== 'UTL'
                 ? next.primaryPosition
                 : current.primaryPosition,
-            secondaryPositions:
-              next.secondaryPositions && next.secondaryPositions.length > 0
-                ? next.secondaryPositions
-                : current.secondaryPositions,
+            secondaryPositions: next.secondaryPositions?.length
+              ? next.secondaryPositions
+              : current.secondaryPositions,
             currentClub: next.currentClub ?? current.currentClub,
             personality: next.personality ?? current.personality,
-            currentWagePw:
-              next.currentWagePw !== null && next.currentWagePw !== undefined
-                ? next.currentWagePw
-                : current.currentWagePw,
-            transferValue:
-              next.transferValue !== null && next.transferValue !== undefined
-                ? next.transferValue
-                : current.transferValue,
+            currentWagePw: next.currentWagePw ?? current.currentWagePw,
+            transferValue: next.transferValue ?? current.transferValue,
             transferValueState:
-              next.transferValue !== null && next.transferValue !== undefined
-                ? next.transferValueState
-                : current.transferValueState,
+              next.transferValue != null ? next.transferValueState : current.transferValueState,
             isFreeAgent: next.isFreeAgent || current.isFreeAgent,
             contractExpiryMonths:
               next.contractExpiryMonths > 0
@@ -1391,7 +1377,7 @@ export function CommandHubApp({
               backupInputRef={backupFileInputRef}
               onSelectTab={handleSelectTab}
               onOpenHome={handleOpenMobileHome}
-              onOpenMobileSection={handleOpenMobileSection}
+              onOpenMobileSection={handleSelectTab}
               onToggleMenu={handleToggleMenu}
               onToggleUsageSignals={handleToggleUsageSignals}
               onQuickSync={handleMobileQuickSyncClick}
@@ -1412,6 +1398,7 @@ export function CommandHubApp({
             {(!pwa.isOnline ||
               storageWarningOpen ||
               Boolean(crossTabConflict) ||
+              Boolean(recoveryPreview) ||
               pwa.showUpdateBanner ||
               pwa.showInstallBanner) && (
               <LazyBoundary
@@ -1430,6 +1417,10 @@ export function CommandHubApp({
                   crossTabConflictReason={crossTabConflict?.reason}
                   onLoadLatestTabState={handleLoadLatestTabState}
                   onKeepLocalTabState={handleKeepLocalTabState}
+                  recoveryPreview={recoveryPreview}
+                  onRestorePartialRecovery={() => rollbackInterimSave('restore')}
+                  onRetryPartialRecovery={handleRetryPartialRecovery}
+                  onConfirmPartialRecovery={confirmPartialRecovery}
                   showUpdateBanner={pwa.showUpdateBanner}
                   onApplyUpdate={pwa.applyUpdate}
                   onDismissUpdate={pwa.dismissUpdateBanner}
@@ -1499,7 +1490,7 @@ export function CommandHubApp({
               getLatestJourneyReportAsync={getLatestJourneyReportAsync}
               onSelectTab={handleSelectTab}
               onOpenHome={handleOpenMobileHome}
-              onOpenMobileSection={handleOpenMobileSection}
+              onOpenMobileSection={handleSelectTab}
               onQuickSync={handleMobileQuickSyncClick}
               onTrySampleClub={handleTrySampleClubAction}
               onExitDemoMode={handleExitDemoMode}
@@ -1630,7 +1621,7 @@ export function CommandHubApp({
               onSetSelectedStaff={setSelectedStaff}
               onSelectTab={handleSelectTab}
               onOpenMobileHome={handleOpenMobileHome}
-              onOpenMobileSection={handleOpenMobileSection}
+              onOpenMobileSection={handleSelectTab}
               onScrollToTop={handleScrollToTop}
               onExportBackup={handleExportBackup}
               onRequestRestore={handleRequestRestore}
@@ -1641,7 +1632,7 @@ export function CommandHubApp({
               onCancelBackupRestore={cancelPendingRestore}
               showHubAccessModal={showHubAccessModal}
               hubAccessModalRejected={hubAccessModalRejected}
-              onSubmitHubAccessToken={handleSubmitHubAccessToken}
+              onSubmitHubAccessToken={resolveHubAccessModal}
               onCancelHubAccessModal={handleCancelHubAccessModal}
               onResetHubAccessToken={handleResetHubAccessToken}
               onClearMemory={requestClear}
