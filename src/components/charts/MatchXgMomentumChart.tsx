@@ -332,13 +332,100 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
             ))}
           </div>
           {effectiveViewMode === 'chart' && (
-            <div className="flex items-center gap-3 type-meta text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-3.5 bg-emerald-400 inline-block" /> xG For
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-0.5 w-3.5 border-t-2 border-dashed border-rose-400 inline-block" />{' '}
                 xG Against
+              </span>
+              <span className="inline-flex items-center gap-1" data-testid="legend-result-W">
+                <svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 18 18"
+                  aria-hidden="true"
+                  className="shrink-0"
+                >
+                  <circle cx={9} cy={9} r={7.5} fill="#064e3b" stroke="#10b981" strokeWidth={1.3} />
+                  <text
+                    x={9}
+                    y={9.5}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#6ee7b7"
+                    fontSize={10}
+                    fontWeight={700}
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  >
+                    W
+                  </text>
+                </svg>
+                <span>Win</span>
+              </span>
+              <span className="inline-flex items-center gap-1" data-testid="legend-result-D">
+                <svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 18 18"
+                  aria-hidden="true"
+                  className="shrink-0"
+                >
+                  <rect
+                    x={1.5}
+                    y={1.5}
+                    width={15}
+                    height={15}
+                    rx={2}
+                    fill="#78350f"
+                    stroke="#f59e0b"
+                    strokeWidth={1.3}
+                  />
+                  <text
+                    x={9}
+                    y={9.5}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#fcd34d"
+                    fontSize={10}
+                    fontWeight={700}
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  >
+                    D
+                  </text>
+                </svg>
+                <span>Draw</span>
+              </span>
+              <span className="inline-flex items-center gap-1" data-testid="legend-result-L">
+                <svg
+                  width={16}
+                  height={16}
+                  viewBox="0 0 18 18"
+                  aria-hidden="true"
+                  className="shrink-0"
+                >
+                  <polygon
+                    points="9,1 17,16.5 1,16.5"
+                    fill="#881337"
+                    stroke="#f43f5e"
+                    strokeWidth={1.3}
+                    strokeLinejoin="round"
+                  />
+                  <text
+                    x={9}
+                    y={11.5}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill="#fda4af"
+                    fontSize={10}
+                    fontWeight={700}
+                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                  >
+                    L
+                  </text>
+                </svg>
+                <span>Loss</span>
               </span>
             </div>
           )}
@@ -465,8 +552,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 )
                 .join(' ');
 
-              const hitColWidth =
-                plotMatches.length > 1 ? Math.max(18, plotW / (plotMatches.length - 1)) : plotW;
+              const rawStep = plotMatches.length > 1 ? plotW / (plotMatches.length - 1) : plotW;
+              const hitColWidth = plotMatches.length > 1 ? Math.max(18, rawStep) : plotW;
+              const showResultGlyph = rawStep >= 24;
+              const resultY = height - 26;
               const minTickSpacing = spansMultipleYears ? 92 : 72;
               const maxDateTicks = Math.max(2, Math.floor(plotW / minTickSpacing));
               const labelStep =
@@ -532,8 +621,8 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                     const yFor = mapY(m.xGFor || 0);
                     const yAg = mapY(m.xGAgainst || 0);
                     const isSel = selectedMatch?.id === m.id;
-                    const resultColor =
-                      m.result === 'W' ? '#10b981' : m.result === 'D' ? '#f59e0b' : '#f43f5e';
+                    const resultWord =
+                      m.result === 'W' ? 'Win' : m.result === 'D' ? 'Draw' : 'Loss';
                     const isFirst = idx === 0;
                     const isLast = idx === plotMatches.length - 1;
                     const showDateTick =
@@ -552,6 +641,9 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
 
                     return (
                       <g key={m.id} onClick={() => setSelectedId(m.id)} className="cursor-pointer">
+                        <title>
+                          {`${m.date} vs ${m.opponent} (${m.venue}): ${resultWord} ${m.score}, xG ${(m.xGFor ?? 0).toFixed(2)} to ${(m.xGAgainst ?? 0).toFixed(2)}`}
+                        </title>
                         {/* Full-height invisible touch strip for reliable mobile taps */}
                         <rect
                           x={x - hitColWidth / 2}
@@ -586,7 +678,124 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                           stroke={isSel ? '#ffffff' : '#4c0519'}
                           strokeWidth={isSel ? 2 : 1}
                         />
-                        <circle cx={x} cy={height - 26} r={isSel ? 4.5 : 4} fill={resultColor} />
+                        {m.result === 'W' ? (
+                          showResultGlyph ? (
+                            <>
+                              <circle
+                                cx={x}
+                                cy={resultY}
+                                r={isSel ? 8.5 : 7.5}
+                                fill="#064e3b"
+                                stroke={isSel ? '#ffffff' : '#10b981'}
+                                strokeWidth={isSel ? 1.8 : 1.2}
+                                data-result-marker="W"
+                                data-result-shape="circle"
+                              />
+                              <text
+                                x={x}
+                                y={resultY + 0.5}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fill="#6ee7b7"
+                                fontSize={10}
+                                fontWeight={700}
+                                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                                aria-hidden="true"
+                              >
+                                W
+                              </text>
+                            </>
+                          ) : (
+                            <circle
+                              cx={x}
+                              cy={resultY}
+                              r={isSel ? 4.8 : 4}
+                              fill="#10b981"
+                              stroke={isSel ? '#ffffff' : '#022c22'}
+                              strokeWidth={isSel ? 1.5 : 0.8}
+                              data-result-marker="W"
+                              data-result-shape="circle"
+                            />
+                          )
+                        ) : m.result === 'D' ? (
+                          showResultGlyph ? (
+                            <>
+                              <rect
+                                x={x - (isSel ? 8 : 7)}
+                                y={resultY - (isSel ? 8 : 7)}
+                                width={isSel ? 16 : 14}
+                                height={isSel ? 16 : 14}
+                                rx={2}
+                                fill="#78350f"
+                                stroke={isSel ? '#ffffff' : '#f59e0b'}
+                                strokeWidth={isSel ? 1.8 : 1.2}
+                                data-result-marker="D"
+                                data-result-shape="square"
+                              />
+                              <text
+                                x={x}
+                                y={resultY + 0.5}
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                fill="#fcd34d"
+                                fontSize={10}
+                                fontWeight={700}
+                                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                                aria-hidden="true"
+                              >
+                                D
+                              </text>
+                            </>
+                          ) : (
+                            <rect
+                              x={x - (isSel ? 4.2 : 3.5)}
+                              y={resultY - (isSel ? 4.2 : 3.5)}
+                              width={isSel ? 8.4 : 7}
+                              height={isSel ? 8.4 : 7}
+                              rx={1}
+                              fill="#f59e0b"
+                              stroke={isSel ? '#ffffff' : '#451a03'}
+                              strokeWidth={isSel ? 1.5 : 0.8}
+                              data-result-marker="D"
+                              data-result-shape="square"
+                            />
+                          )
+                        ) : showResultGlyph ? (
+                          <>
+                            <polygon
+                              points={`${x},${resultY - (isSel ? 9 : 8)} ${x + (isSel ? 9 : 8)},${resultY + (isSel ? 7.5 : 7)} ${x - (isSel ? 9 : 8)},${resultY + (isSel ? 7.5 : 7)}`}
+                              fill="#881337"
+                              stroke={isSel ? '#ffffff' : '#f43f5e'}
+                              strokeWidth={isSel ? 1.8 : 1.2}
+                              strokeLinejoin="round"
+                              data-result-marker="L"
+                              data-result-shape="triangle"
+                            />
+                            <text
+                              x={x}
+                              y={resultY + 2}
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fill="#fda4af"
+                              fontSize={10}
+                              fontWeight={700}
+                              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                              aria-hidden="true"
+                            >
+                              L
+                            </text>
+                          </>
+                        ) : (
+                          <polygon
+                            points={`${x},${resultY - (isSel ? 5 : 4.2)} ${x + (isSel ? 5 : 4.2)},${resultY + (isSel ? 4.5 : 3.8)} ${x - (isSel ? 5 : 4.2)},${resultY + (isSel ? 4.5 : 3.8)}`}
+                            fill="#f43f5e"
+                            stroke={isSel ? '#ffffff' : '#4c0519'}
+                            strokeWidth={isSel ? 1.5 : 0.8}
+                            strokeLinejoin="round"
+                            data-result-marker="L"
+                            data-result-shape="triangle"
+                          />
+                        )}
                         {showDateTick && (
                           <text
                             x={x}
