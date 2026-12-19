@@ -43,6 +43,7 @@ import {
   buildSuspensionLookup,
   computeDurabilityProfile,
   evaluatePlayerForSlot,
+  FORMATION_PRESET_KEYS,
   FORMATION_PRESETS,
   FormationPresetKey,
   isSuspensionActiveForCompetition,
@@ -50,6 +51,7 @@ import {
   solveBestXi,
   SolvedSlot,
 } from '../utils/bestXiSolver';
+import { auditStartersForRetraining, rankFormationsForSquad } from '../utils/formationRanker';
 import {
   MAX_CUSTOM_TACTIC_PRESETS,
   type CustomTacticPreset,
@@ -96,6 +98,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { PitchInspectStrip } from './PitchInspectStrip';
 import { PitchBenchRail } from './PitchBenchRail';
 import { PitchPositionCoverSheet } from './pitch/PitchPositionCoverSheet';
+import { FormationFitRetrainingDrawer } from './pitch/FormationFitRetrainingDrawer';
 import { PresetTeamInstructionsEditor } from './pitch/PresetTeamInstructionsEditor';
 import { PreMatchDiagnosticsPanel } from './pitch/PreMatchDiagnosticsPanel';
 import {
@@ -296,12 +299,7 @@ export interface InteractivePitchBuilderProps {
   onOpenFullShortlistForSlot?: (slot: SolvedSlot) => void;
 }
 
-const PRESET_KEYS: FormationPresetKey[] = [
-  '4-3-3 DM Wide',
-  '4-2-3-1 DM AM Wide',
-  '4-4-2',
-  '3-4-2-1',
-];
+const PRESET_KEYS: readonly FormationPresetKey[] = FORMATION_PRESET_KEYS;
 
 const TOUCH_DRAG_THRESHOLD_PX = 10;
 const TOUCH_DRAG_HOLD_MS = 220;
@@ -510,10 +508,12 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
   const opponentTriggerRef = useRef<HTMLButtonElement | null>(null);
   const opponentPanelRef = useRef<HTMLDivElement | null>(null);
   const [showSetup, setShowSetup] = useState(false);
+  const [showFitRetrainingDrawer, setShowFitRetrainingDrawer] = useState(false);
   const [showCoverSheet, setShowCoverSheet] = useState(false);
   const [showRestDefenseGuide, setShowRestDefenseGuide] = useState(false);
   const disclosureIdPrefix = useId();
   const setupDrawerId = `${disclosureIdPrefix}-setup-drawer`;
+  const fitRetrainingDrawerId = `${disclosureIdPrefix}-fit-retraining-drawer`;
   const opponentPopoverId = `${disclosureIdPrefix}-opponent-popover`;
   const oopArrowMarkerId = `${disclosureIdPrefix}-oop-arrow`;
   const restDefenseGuideId = `${disclosureIdPrefix}-rest-defense-guide`;
@@ -622,6 +622,27 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
       };
     });
   }, [solved, effectiveLineupMode, savedTacticLineup, players, customSlots]);
+
+  const rankedFormations = useMemo(() => {
+    if (!showFitRetrainingDrawer) return [];
+    return rankFormationsForSquad(players, {
+      excludeInjured: true,
+      excludeSuspended: true,
+      activeSuspensions,
+      nextCompetitionName,
+      minSharpness: sharpnessFilter ? 70 : undefined,
+    });
+  }, [showFitRetrainingDrawer, players, activeSuspensions, nextCompetitionName, sharpnessFilter]);
+
+  const retrainingCandidates = useMemo(() => {
+    if (!showFitRetrainingDrawer) return [];
+    return auditStartersForRetraining(activeSlots);
+  }, [showFitRetrainingDrawer, activeSlots]);
+
+  const eligibleSquadPoolCount = useMemo(
+    () => Math.max(0, players.length - solved.excludedPlayers.length),
+    [players.length, solved.excludedPlayers.length],
+  );
 
   const onSolvedLineupChangeRef = useRef(onSolvedLineupChange);
   onSolvedLineupChangeRef.current = onSolvedLineupChange;
@@ -1578,6 +1599,32 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
             className="md:hidden"
           />
 
+          {/* Formation Fit & Retraining Drawer Toggle (collapsed by default) */}
+          <button
+            type="button"
+            onClick={() => setShowFitRetrainingDrawer((v) => !v)}
+            aria-expanded={showFitRetrainingDrawer}
+            aria-controls={fitRetrainingDrawerId}
+            className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 rounded-md border px-3 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              showFitRetrainingDrawer
+                ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-500 dark:text-slate-950 dark:border-emerald-500'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-800 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal
+              aria-hidden="true"
+              className={`w-3.5 h-3.5 shrink-0 ${
+                showFitRetrainingDrawer ? 'text-current' : 'text-emerald-500'
+              }`}
+            />
+            <span>Fit &amp; Retraining</span>
+            {showFitRetrainingDrawer ? (
+              <ChevronUp aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+
           {/* Setup Drawer Toggle (collapsed by default on all viewports) */}
           <button
             type="button"
@@ -1599,6 +1646,22 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
           </button>
         </div>
       </div>
+
+      {/* Collapsible Formation Fit & Retraining Drawer (collapsed by default) */}
+      {showFitRetrainingDrawer && (
+        <FormationFitRetrainingDrawer
+          id={fitRetrainingDrawerId}
+          activeShape={activeShape}
+          rankedFormations={rankedFormations}
+          retrainingCandidates={retrainingCandidates}
+          eligiblePlayerCount={eligibleSquadPoolCount}
+          sharpnessFilterActive={sharpnessFilter}
+          onApplyShape={(nextShape) => {
+            onChangeShape(nextShape);
+            setSelectedSlotId(FORMATION_PRESETS[nextShape][10]?.slotId || 'GK');
+          }}
+        />
+      )}
 
       {/* Collapsible Tactic Setup Drawer (collapsed by default on desktop and mobile) */}
       <div
