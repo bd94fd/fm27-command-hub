@@ -1249,3 +1249,234 @@ test('R502: evaluateGroupHealth exposes hasDeterminationData=false when Determin
   assert.match(checklist, /Determination data unavailable/i);
   assert.doesNotMatch(checklist, /No Det slip risk/i);
 });
+
+test('R556: existingGroupAudits classifies all resolved members without false undersized warnings', () => {
+  const mentorHigh = mkPlayer({
+    id: 'r556-m-high',
+    name: 'Senior Leader',
+    position: 'MC',
+    age: 29,
+    personality: 'Model Professional',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+  });
+  const mentorSecond = mkPlayer({
+    id: 'r556-m-second',
+    name: 'Second Leader',
+    position: 'DC',
+    age: 30,
+    personality: 'Model Citizen',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 15 },
+  });
+  const mentorMid = mkPlayer({
+    id: 'r556-m-mid',
+    name: 'Steady Mentor',
+    position: 'MC',
+    age: 28,
+    personality: 'Resolute',
+    attributes: { ...mkPlayer().attributes, determination: 12, leadership: 14 },
+  });
+  const drivenProspect19 = mkPlayer({
+    id: 'r556-y-driven',
+    name: 'Driven Kid',
+    position: 'ST',
+    age: 19,
+    ability: 2.5,
+    potential: 4.5,
+    personality: 'Driven',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 9 },
+  });
+  const balancedPlayer23 = mkPlayer({
+    id: 'r556-p-23',
+    name: 'Squad Midfielder',
+    position: 'MC',
+    age: 23,
+    ability: 3.0,
+    potential: 3.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 12, leadership: 11 },
+  });
+  const neutralSenior28 = mkPlayer({
+    id: 'r556-s-neutral',
+    name: 'Neutral Veteran',
+    position: 'DC',
+    age: 28,
+    ability: 3.0,
+    potential: 3.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 12 },
+  });
+  const riskSenior27 = mkPlayer({
+    id: 'r556-s-risk',
+    name: 'Volatile Veteran',
+    position: 'MC',
+    age: 27,
+    ability: 3.0,
+    potential: 3.0,
+    personality: 'Temperamental',
+    attributes: { ...mkPlayer().attributes, determination: 16, leadership: 10 },
+  });
+  const kidBalancedA = mkPlayer({
+    id: 'r556-y-a',
+    name: 'Youth Prospect A',
+    position: 'MC',
+    age: 18,
+    ability: 2.0,
+    potential: 4.5,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 8 },
+  });
+  const kidBalancedB = mkPlayer({
+    id: 'r556-y-b',
+    name: 'Youth Prospect B',
+    position: 'DC',
+    age: 19,
+    ability: 2.0,
+    potential: 4.0,
+    personality: 'Balanced',
+    attributes: { ...mkPlayer().attributes, determination: 11, leadership: 8 },
+  });
+
+  // Verify solver candidate filtering remains unchanged for high-scoring youth and 23yo neutral players
+  assert.equal(isEligibleMentee(drivenProspect19), false);
+  assert.equal(isEligibleMentor(drivenProspect19), false);
+  assert.equal(isEligibleMentee(balancedPlayer23), false);
+  assert.equal(isEligibleMentor(balancedPlayer23), false);
+
+  const plan = buildMentoringOptimizationPlan(
+    [
+      mentorHigh,
+      mentorSecond,
+      mentorMid,
+      drivenProspect19,
+      balancedPlayer23,
+      neutralSenior28,
+      riskSenior27,
+      kidBalancedA,
+      kidBalancedB,
+    ],
+    [
+      {
+        groupNumber: 1,
+        label: 'Driven Prospect Trio',
+        members: ['Senior Leader', 'Driven Kid', 'Youth Prospect A'],
+      },
+      {
+        groupNumber: 2,
+        label: '23yo Balanced Trio',
+        members: ['Senior Leader', 'Squad Midfielder', 'Youth Prospect A'],
+      },
+      {
+        groupNumber: 3,
+        label: 'Mentors With Neutral Senior',
+        members: ['Senior Leader', 'Second Leader', 'Neutral Veteran'],
+      },
+      {
+        groupNumber: 4,
+        label: 'Weak Mentor With Neutral Senior',
+        members: ['Neutral Veteran', 'Youth Prospect A', 'Youth Prospect B'],
+      },
+      {
+        groupNumber: 5,
+        label: 'Driven Prospect Slip Risk',
+        members: ['Steady Mentor', 'Driven Kid', 'Youth Prospect A'],
+      },
+      {
+        groupNumber: 6,
+        label: 'Risk Senior In Group',
+        members: ['Steady Mentor', 'Volatile Veteran', 'Youth Prospect A'],
+      },
+    ],
+  );
+
+  const byLabel = new Map(plan.existingGroupAudits.map((a) => [a.label, a]));
+
+  assert.equal(byLabel.get('Driven Prospect Trio')?.status, 'healthy');
+  assert.equal(byLabel.get('23yo Balanced Trio')?.status, 'healthy');
+
+  assert.equal(byLabel.get('Mentors With Neutral Senior')?.status, 'needs_mentee');
+  assert.match(byLabel.get('Mentors With Neutral Senior')?.note ?? '', /No youngster assigned/i);
+  assert.doesNotMatch(byLabel.get('Mentors With Neutral Senior')?.note ?? '', /Undersized group/i);
+
+  assert.equal(byLabel.get('Weak Mentor With Neutral Senior')?.status, 'weak_mentor');
+  assert.match(
+    byLabel.get('Weak Mentor With Neutral Senior')?.note ?? '',
+    /No senior mentor assigned/i,
+  );
+  assert.doesNotMatch(
+    byLabel.get('Weak Mentor With Neutral Senior')?.note ?? '',
+    /Undersized group/i,
+  );
+
+  assert.equal(byLabel.get('Driven Prospect Slip Risk')?.status, 'det_slip_risk');
+  assert.match(byLabel.get('Driven Prospect Slip Risk')?.note ?? '', /Det slip risk: Driven Kid/i);
+
+  assert.equal(byLabel.get('Risk Senior In Group')?.status, 'bad_influence');
+  assert.match(byLabel.get('Risk Senior In Group')?.note ?? '', /Volatile Veteran/i);
+});
+
+test('R556: evaluateGroupHealth counts otherMembers for size and badInfluenceMembers without triggering mentee Det slip risks', () => {
+  const mentor = toMemberSlot(
+    mkPlayer({
+      id: 'r556-eh-m',
+      name: 'Steady Mentor',
+      age: 28,
+      personality: 'Resolute',
+      attributes: { ...mkPlayer().attributes, determination: 12, leadership: 14 },
+    }),
+    'mentor',
+  );
+  const mentee = toMemberSlot(
+    mkPlayer({
+      id: 'r556-eh-y',
+      name: 'Youngster',
+      age: 19,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 11 },
+    }),
+    'mentee',
+  );
+  const riskSenior = toMemberSlot(
+    mkPlayer({
+      id: 'r556-eh-r',
+      name: 'Temperamental Senior',
+      age: 27,
+      personality: 'Temperamental',
+      attributes: { ...mkPlayer().attributes, determination: 18 },
+    }),
+    'mentee',
+  );
+  const neutralSenior = toMemberSlot(
+    mkPlayer({
+      id: 'r556-eh-n',
+      name: 'Neutral Senior',
+      age: 28,
+      personality: 'Balanced',
+      attributes: { ...mkPlayer().attributes, determination: 18 },
+    }),
+    'mentee',
+  );
+
+  const riskHealth = evaluateGroupHealth({
+    mentors: [mentor],
+    mentees: [mentee],
+    otherMembers: [riskSenior],
+  });
+  assert.equal(riskHealth.totalPlayers, 3);
+  assert.equal(riskHealth.isUndersized, false);
+  assert.equal(riskHealth.badInfluenceMembers.length, 1);
+  assert.equal(riskHealth.badInfluenceMembers[0]?.name, 'Temperamental Senior');
+  assert.equal(riskHealth.determinationSlipRisks.length, 0);
+  assert.equal(riskHealth.status, 'invalid');
+
+  const noMenteeHealth = evaluateGroupHealth({
+    mentors: [mentor, mentor],
+    mentees: [],
+    otherMembers: [neutralSenior],
+  });
+  assert.equal(noMenteeHealth.totalPlayers, 3);
+  assert.equal(noMenteeHealth.isUndersized, false);
+  assert.equal(noMenteeHealth.hasMentor, true);
+  assert.equal(noMenteeHealth.hasMentee, false);
+  assert.equal(noMenteeHealth.determinationSlipRisks.length, 0);
+  assert.equal(noMenteeHealth.status, 'invalid');
+});
