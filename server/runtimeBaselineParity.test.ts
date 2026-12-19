@@ -264,6 +264,7 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const dispatchIndex = runBlock.indexOf(dispatchCmd);
+  const lastDispatchIndex = runBlock.lastIndexOf(dispatchCmd);
   assert.ok(
     viewIndex !== -1,
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
@@ -282,11 +283,11 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
   assert.ok(
     dispatchIndex !== -1,
-    'auto-merge.yml must dispatch ci.yml on main after direct squash-merge fallback',
+    'auto-merge.yml must dispatch ci.yml on main after automated merges complete',
   );
   assert.ok(
-    dispatchIndex > mergeIndex,
-    'auto-merge.yml must dispatch ci.yml only after direct gh pr merge succeeds',
+    dispatchIndex > autoMergeIndex && lastDispatchIndex > mergeIndex,
+    'auto-merge.yml must dispatch ci.yml only after immediate --auto merge confirmation or direct gh pr merge succeeds',
   );
   assert.doesNotMatch(
     runBlock,
