@@ -1021,4 +1021,105 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     );
     assert.ok(screen.getByText(/Home Fixture: Positive Mentality/));
   });
+
+  test('R534: opponent form pills and unavailable players rows use wrapping classes for narrow and zoomed viewports', () => {
+    const base = makeComponentHydratedSave();
+    const longAbsenceScout: NextOpponentScout = {
+      ...FULL_OPPONENT_SCOUT,
+      last5Results: FULL_OPPONENT_SCOUT.last5Results.slice(0, 3),
+      absences: [
+        {
+          playerUid: 9010,
+          playerName: 'Rodrigo Hernandez Cascante',
+          position: 'DM / MC',
+          kind: 'suspended',
+          detail: '3-match violent conduct suspension across domestic competitions',
+          expectedReturn: '14/04/2027',
+        },
+        {
+          playerUid: 9011,
+          playerName: 'Joao Pedro Junqueira de Jesus',
+          position: '',
+          kind: 'injured',
+          detail: 'Ankle ligament sprain',
+          expectedReturn: null,
+        },
+      ],
+    };
+    const hydrated = {
+      ...base,
+      fastSync: false,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        fastSync: false,
+        upcomingFixtures: EIGHT_FIXTURES,
+        nextOpponentScout: longAbsenceScout,
+      },
+    };
+
+    const { rerender } = render(
+      <MatchPrepCard
+        players={hydrated.updatedSquad}
+        hydratedFmSave={hydrated}
+        clubName="Brighton"
+      />,
+    );
+
+    // Fewer than 5 results still wrap cleanly with single-line pills
+    const formWrap = screen.getByTestId('opponent-last5-form');
+    assert.match(formWrap.className, /\bflex\b/);
+    assert.match(formWrap.className, /\bflex-wrap\b/);
+    assert.doesNotMatch(formWrap.className, /\bgrid-cols-5\b/);
+    assert.equal(formWrap.children.length, 3);
+    for (const pill of Array.from(formWrap.children) as Element[]) {
+      assert.match(pill.className, /\bflex-1\b/);
+      assert.match(pill.className, /min-w-\[4\.25rem\]/);
+      assert.match(pill.className, /\bwhitespace-nowrap\b/);
+    }
+
+    // Unavailable players rows allow wrapping and word-breaking instead of truncation
+    const absencesList = screen.getByTestId('opponent-absences-list');
+    assert.equal(absencesList.children.length, 2);
+    const firstRow = absencesList.children[0] as HTMLElement;
+    assert.match(firstRow.className, /\bflex-wrap\b/);
+    const textWrapper = firstRow.firstElementChild as HTMLElement;
+    assert.match(textWrapper.className, /\bflex-1\b/);
+    assert.match(textWrapper.className, /\bbasis-36\b/);
+
+    const nameEl = screen.getByText('Rodrigo Hernandez Cascante');
+    assert.match(nameEl.className, /\bbreak-words\b/);
+    assert.doesNotMatch(nameEl.className, /\btruncate\b/);
+    assert.match((nameEl.parentElement as HTMLElement).className, /\bflex-wrap\b/);
+
+    const detailEl = screen.getByText(/3-match violent conduct suspension/);
+    assert.match(detailEl.className, /\bbreak-words\b/);
+    assert.doesNotMatch(detailEl.className, /\btruncate\b/);
+
+    const suspendedBadge = screen.getByText('SUSPENDED');
+    assert.match(suspendedBadge.className, /\bmax-w-full\b/);
+
+    // Missing position string renders cleanly without position chip
+    const secondRow = absencesList.children[1] as HTMLElement;
+    assert.match(secondRow.textContent ?? '', /Joao Pedro Junqueira de Jesus/);
+    assert.match(secondRow.textContent ?? '', /INJURED/);
+
+    // Full 5-result form renders all 5 pills with wrapping classes
+    rerender(
+      <MatchPrepCard
+        players={hydrated.updatedSquad}
+        hydratedFmSave={{
+          ...hydrated,
+          decodedPayload: {
+            ...hydrated.decodedPayload!,
+            nextOpponentScout: FULL_OPPONENT_SCOUT,
+          },
+        }}
+        clubName="Brighton"
+      />,
+    );
+    const fullForm = screen.getByTestId('opponent-last5-form');
+    assert.equal(fullForm.children.length, 5);
+    assert.match(fullForm.textContent ?? '', /W 2-0/);
+    assert.match(fullForm.textContent ?? '', /L 0-1/);
+  });
 });
