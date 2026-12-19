@@ -17,18 +17,13 @@ import {
   writeJsonStorage,
   type StorageWriteResult,
 } from './browserStorage';
-import {
-  DEFAULT_CURRENCY_SYMBOL,
-  formatClubMoney,
-  formatWeeklyWage,
-  type CurrencySymbol,
-} from './formatting';
+import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
+  formatAgentQuoteBadge,
   MAX_AGENT_QUOTE_NOTES_LENGTH,
   MAX_AGENT_QUOTE_UPDATED_AT_LENGTH,
   normalizeDismissReason,
-  normalizeShortlistAgentQuotes,
   parseOptionalNonNegInt,
   SHORTLIST_AGENT_QUOTES_KEY,
   type AgentQuoteDealType,
@@ -175,18 +170,7 @@ export function validateAgentQuoteDraft(draft: AgentQuoteDraftInput): AgentQuote
   };
 }
 
-export function readShortlistAgentQuotes(
-  storage: Pick<Storage, 'getItem'> | null = resolveBrowserStorage(),
-): ShortlistAgentQuoteMap {
-  if (!storage) return {};
-  try {
-    const raw = storage.getItem(SHORTLIST_AGENT_QUOTES_KEY);
-    if (!raw) return {};
-    return normalizeShortlistAgentQuotes(JSON.parse(raw));
-  } catch {
-    return {};
-  }
-}
+export { readShortlistAgentQuotes } from './shortlistAgentQuotesSchema';
 
 export function writeShortlistAgentQuotes(
   quotes: ShortlistAgentQuoteMap,
@@ -324,43 +308,7 @@ export function applyAgentQuotesToTargets(
   });
 }
 
-export function formatAgentQuoteBadge(
-  quote: ShortlistAgentQuote,
-  currencySymbol: CurrencySymbol = DEFAULT_CURRENCY_SYMBOL,
-): {
-  label: string;
-  tone: 'emerald' | 'amber' | 'rose';
-} {
-  const dismissLabel = quote.dismissReason
-    ? AGENT_QUOTE_DISMISS_REASON_LABELS[quote.dismissReason]
-    : null;
-  if (quote.interest === 'not_interested') {
-    return {
-      label: dismissLabel ? `Agent: Not Interested · ${dismissLabel}` : 'Agent: Not Interested',
-      tone: 'rose',
-    };
-  }
-  if (dismissLabel) {
-    return { label: `Dismissed · ${dismissLabel}`, tone: 'rose' };
-  }
-  const interestText = quote.interest === 'interested' ? 'Interested' : 'Unsure';
-  const dealText =
-    quote.dealType === 'free'
-      ? 'Free'
-      : quote.dealType === 'loan_1yr'
-        ? '1-Yr Loan'
-        : quote.quotedFee !== null && quote.quotedFee > 0
-          ? formatClubMoney(quote.quotedFee, currencySymbol)
-          : 'Perm';
-  const wageText =
-    quote.quotedWagePw !== null && quote.quotedWagePw > 0
-      ? ` · ${formatWeeklyWage(quote.quotedWagePw, currencySymbol)}`
-      : '';
-  return {
-    label: `Agent: ${interestText} · ${dealText}${wageText}`,
-    tone: quote.interest === 'interested' ? 'emerald' : 'amber',
-  };
-}
+export { formatAgentQuoteBadge } from './shortlistAgentQuotesSchema';
 
 /**
  * Shared formatter injecting user-verified FM27 Agent quotes into the live AI
