@@ -43,6 +43,8 @@ import {
 } from '../utils/progressionDiff';
 import { subscribeCrossTabStore } from '../services/crossTabSync';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useOptionalCompareTray } from '../context/CompareTrayContext';
+import { buildCompareTargetFromSquadPlayer } from '../utils/recruitmentHelpers';
 import {
   FM27_TOUCHLINE_ROLES,
   evaluateDualPhaseRoles,
@@ -250,8 +252,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     prevSnapshotResetNonceRef.current = snapshotResetNonce;
     setScatterState(DEFAULT_SCATTER_EXPLORER_STATE);
   }, [snapshotResetNonce]);
-  const [compareAId, setCompareAId] = useState<string>('');
-  const [compareBId, setCompareBId] = useState<string>('');
+  const compareTray = useOptionalCompareTray();
   const [baselineIdx, setBaselineIdx] = useState<number>(0);
   const [showMinorProgressionShifts, setShowMinorProgressionShifts] = useState<boolean>(false);
   const [progressionDirection, setProgressionDirection] = useState<'ALL' | 'RISERS' | 'FALLERS'>(
@@ -664,20 +665,6 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
     return players.find((p) => p.id === radarPlayerId) || players[0];
   }, [players, radarPlayerId]);
 
-  const comparePlayerA = useMemo(() => {
-    if (players.length === 0) return null;
-    return players.find((p) => p.id === compareAId) || players[0];
-  }, [players, compareAId]);
-
-  const comparePlayerB = useMemo(() => {
-    if (players.length < 2) return null;
-    return (
-      players.find((p) => p.id === compareBId && p.id !== comparePlayerA?.id) ||
-      players.find((p) => p.id !== comparePlayerA?.id) ||
-      players[1]
-    );
-  }, [players, compareBId, comparePlayerA]);
-
   const showStatsNotice =
     missingMatchStats && (activePresetId === 'stats' || STATS_SORT_KEYS.has(sortBy));
   const statsNoticeMode: 'fast_sync' | 'preseason' | 'unavailable' = isFastSync
@@ -801,14 +788,7 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
             </Suspense>
           ) : viewMode === 'compare' ? (
             <Suspense fallback={<SquadSubViewSkeleton variant="compare" />}>
-              <SquadCompareView
-                players={players}
-                comparePlayerA={comparePlayerA}
-                comparePlayerB={comparePlayerB}
-                setCompareAId={setCompareAId}
-                setCompareBId={setCompareBId}
-                onAskAnalyst={onAskAnalyst}
-              />
+              <SquadCompareView players={players} clubName={clubName} onAskAnalyst={onAskAnalyst} />
             </Suspense>
           ) : viewMode === 'training' ? (
             <Suspense fallback={<SquadSubViewSkeleton variant="analytics" />}>
@@ -914,7 +894,6 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
               visibleRows={visibleRows}
               onSelectPlayer={onSelectPlayer}
               onComparePlayer={(target) => {
-                setCompareAId(target.id);
                 const primaryPos = (target.position || '').split(/[/,\s(]+/)[0];
                 const samePosPeer = players.find(
                   (other) =>
@@ -922,9 +901,14 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
                     primaryPos &&
                     (other.position || '').split(/[/,\s(]+/)[0] === primaryPos,
                 );
-                const fallbackPeer = players.find((other) => other.id !== target.id);
-                if (samePosPeer) setCompareBId(samePosPeer.id);
-                else if (fallbackPeer) setCompareBId(fallbackPeer.id);
+                const peer = samePosPeer ?? players.find((other) => other.id !== target.id) ?? null;
+                if (compareTray) {
+                  const nextTargets = [buildCompareTargetFromSquadPlayer(target, clubName)];
+                  if (peer) {
+                    nextTargets.push(buildCompareTargetFromSquadPlayer(peer, clubName));
+                  }
+                  compareTray.setTargets(nextTargets);
+                }
                 setViewMode('compare');
               }}
               divisionBenchmarks={divisionBenchmarks}
@@ -942,8 +926,10 @@ const SquadAnalyticsTableInner: React.FC<SquadAnalyticsTableProps> = ({
           )}
         </div>
       </WorkspaceViewShell>
-      {/* Same shared tray as Transfers, so squad members can be compared with scouted targets. */}
-      <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
+      {/* Same shared tray as Transfers, hidden on Squad Compare to avoid duplicate controls. */}
+      {viewMode !== 'compare' && (
+        <SelectionCompareDock auditPlayers={players} onAskAnalyst={onAskAnalyst} />
+      )}
     </div>
   );
 };

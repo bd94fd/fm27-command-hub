@@ -37,3 +37,46 @@ export function toggleCompareTrayEntry(
   }
   return { targets: [...targets, target], result: 'added' };
 }
+
+export function normalizeCompareTrayEntries(
+  targets: readonly RecruitmentTarget[],
+  maxSize: number = MAX_COMPARE_TRAY_SIZE,
+): RecruitmentTarget[] {
+  const seen = new Set<number>();
+  const normalized: RecruitmentTarget[] = [];
+  for (const entry of targets) {
+    if (seen.has(entry.uid)) continue;
+    seen.add(entry.uid);
+    normalized.push(entry);
+    if (normalized.length >= maxSize) break;
+  }
+  return normalized;
+}
+
+export function replaceCompareTraySlot(
+  targets: readonly RecruitmentTarget[],
+  slotIndex: number,
+  nextTarget: RecruitmentTarget,
+  maxSize: number = MAX_COMPARE_TRAY_SIZE,
+): RecruitmentTarget[] {
+  if (slotIndex < 0 || slotIndex >= maxSize) {
+    return normalizeCompareTrayEntries(targets, maxSize);
+  }
+  const next = targets.slice(0, maxSize);
+  if (slotIndex < next.length) next[slotIndex] = nextTarget;
+  else next.push(nextTarget);
+  return normalizeCompareTrayEntries(
+    next.filter((entry, index) => index === slotIndex || entry.uid !== nextTarget.uid),
+    maxSize,
+  );
+}
+
+export function removeCompareTrayIndex(
+  targets: readonly RecruitmentTarget[],
+  slotIndex: number,
+): RecruitmentTarget[] {
+  if (slotIndex < 0 || slotIndex >= targets.length) {
+    return [...targets];
+  }
+  return targets.filter((_, index) => index !== slotIndex);
+}

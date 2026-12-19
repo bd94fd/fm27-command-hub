@@ -1233,7 +1233,7 @@ test('R530 static guard: migrated views use ToggleButton and no new raw stateles
   // All 12 R530 views, all 6 prior ToggleButton adopters, and any new file have an implicit cap of 0.
   const LEGACY_STATELESS_TOGGLE_CAPS: Record<string, number> = {
     'src/components/recruitment/ContractHorizonView.tsx': 1,
-    'src/components/squad/SquadCompareView.tsx': 2,
+    'src/components/squad/SquadCompareView.tsx': 1,
     'src/components/squad/SquadFilterDrawer.tsx': 3,
     'src/components/squad/SquadTrainingView.tsx': 1,
     'src/components/staff/JobMarketPanel.tsx': 1,
