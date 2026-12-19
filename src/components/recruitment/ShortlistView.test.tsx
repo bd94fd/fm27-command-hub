@@ -476,9 +476,14 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
       assert.ok(customCsv.includes('KVV Zelzate'));
       assert.ok(customCsv.includes('Ball-Playing Centre-Back'));
       assert.ok(customCsv.includes('Model Citizen'));
-      assert.ok(customCsv.includes('30/06/2029'));
+      assert.ok(customCsv.includes('2029-06-30'));
       assert.ok(customCsv.includes('Club captain and aerial leader'));
       assert.equal(feedbackMessages.at(-1)?.tone, 'success');
+
+      // R538: squad player card renders canonical ISO contract expiry and cohort buttons use tabular-nums
+      assert.ok(screen.getByText(/2029-06-30/));
+      const inGameTabSpan = screen.getByText(/In-Game Shortlist \(/);
+      assert.match(inGameTabSpan.className, /\btabular-nums\b/);
 
       // Select only the squad player entry and export selected CSV
       fireEvent.click(screen.getByLabelText('Select Bram Maes'));

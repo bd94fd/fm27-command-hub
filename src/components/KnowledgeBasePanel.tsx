@@ -943,15 +943,13 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                             {role.positionGroup}
                           </span>
                         </div>
-                        <span
-                          className={`rounded-md border px-2 py-0.5 type-label font-bold uppercase tracking-wider ${
-                            role.phase === 'IP'
-                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                              : 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                          }`}
+                        <StatusBadge
+                          tone={role.phase === 'IP' ? 'positive' : 'info'}
+                          size="sm"
+                          className="uppercase tracking-wider font-bold"
                         >
                           {role.phase === 'IP' ? 'In Possession (IP)' : 'Out of Possession (OOP)'}
-                        </span>
+                        </StatusBadge>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -969,12 +967,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         <div className="flex flex-wrap gap-1 items-center">
                           <span className="text-slate-400 font-semibold mr-1">Primary:</span>
                           {role.primaryAttributes.map((attr) => (
-                            <span
-                              key={`p-${attr}`}
-                              className="rounded-md bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-emerald-300"
-                            >
+                            <StatusBadge key={`p-${attr}`} tone="positive" size="xs">
                               {attr}
-                            </span>
+                            </StatusBadge>
                           ))}
                         </div>
                         {role.secondaryAttributes.length > 0 && (

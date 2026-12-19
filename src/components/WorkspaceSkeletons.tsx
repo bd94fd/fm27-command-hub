@@ -83,7 +83,7 @@ export const TabWorkspaceSkeleton: React.FC<{
               className={`h-11 w-11 sm:w-36 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0 ${PULSE}`}
             />
             <div
-              className={`h-11 flex-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+              className={`h-11 flex-1 rounded-xl surface-recessed border border-slate-200 dark:border-slate-800 ${PULSE}`}
             />
             <div className={`h-11 w-11 sm:w-20 rounded-xl bg-emerald-500/20 shrink-0 ${PULSE}`} />
           </div>
@@ -94,7 +94,7 @@ export const TabWorkspaceSkeleton: React.FC<{
         <div className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <div
-              className={`h-11 sm:h-9 flex-1 min-w-[160px] rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+              className={`h-11 sm:h-9 flex-1 min-w-[160px] rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 ${PULSE}`}
             />
             <div
               className={`h-11 sm:h-9 w-28 rounded-lg bg-slate-100 dark:bg-slate-800 ${PULSE}`}
@@ -191,10 +191,10 @@ export const JourneyPanelSkeleton: React.FC = () => (
     </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       <div
-        className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+        className={`h-11 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 ${PULSE}`}
       />
       <div
-        className={`h-11 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 ${PULSE}`}
+        className={`h-11 rounded-lg surface-recessed border border-slate-200 dark:border-slate-800 ${PULSE}`}
       />
     </div>
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

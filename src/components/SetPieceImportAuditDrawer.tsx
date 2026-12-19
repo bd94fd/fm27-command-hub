@@ -95,7 +95,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
     <div ref={rootRef} className="fixed inset-0 z-[60] flex justify-end" role="presentation">
       {/* Subtle Backdrop keeping main Set Pieces workspace visible */}
       <div
-        className="fixed inset-0 bg-slate-950/60 transition-opacity"
+        className="fixed inset-0 bg-slate-950/75 transition-opacity"
         aria-hidden="true"
         onClick={onClose}
       />

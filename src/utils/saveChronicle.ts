@@ -18,6 +18,7 @@ import type {
 import { normalizeChronicleClubScope } from '../services/saveCache';
 import type { SeasonRecapReport } from './seasonRecapAwards';
 import { parseSaveDateMs } from './saveJourneyTimeline';
+import { formatDisplayDate } from './dateFormat';
 import { classifyMatchEntryBucket } from './matchScopeHelpers';
 import {
   DEFAULT_CURRENCY_SYMBOL,
@@ -145,8 +146,10 @@ function toTransferHighlight(
 }
 
 function formatChapterDateRange(startDate: string, endDate: string): string {
-  const s = startDate.trim();
-  const e = endDate.trim();
+  const formattedStart = formatDisplayDate(startDate);
+  const formattedEnd = formatDisplayDate(endDate);
+  const s = formattedStart === '--' ? '' : formattedStart;
+  const e = formattedEnd === '--' ? '' : formattedEnd;
   if (s && e) return `${s} to ${e}`;
   if (s) return `From ${s}`;
   if (e) return `Until ${e}`;
@@ -386,11 +389,17 @@ export function enrichChronicleChapter(
     });
   }
 
+  const formattedLatestSnapshot = latestSnap?.inGameDate
+    ? formatDisplayDate(latestSnap.inGameDate)
+    : null;
+  const latestSnapshotDate =
+    formattedLatestSnapshot && formattedLatestSnapshot !== '--' ? formattedLatestSnapshot : null;
+
   return {
     chapter,
     dateRangeLabel: formatChapterDateRange(chapter.startDate, chapter.endDate),
     snapshotCount: matchedSnapshots.length,
-    latestSnapshotDate: latestSnap?.inGameDate ?? null,
+    latestSnapshotDate,
     leagueFinish,
     leaguePositionSwing,
     record: {

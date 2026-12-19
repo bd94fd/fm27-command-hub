@@ -694,7 +694,10 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     });
 
     assert.ok(screen.getByRole('heading', { level: 3, name: 'Save Milestones' }));
-    assert.ok(screen.getByText('Saved Snapshot · 18/05/2027'));
+    const snapshotLabel = screen.getByText('Saved Snapshot · 2027-05-18');
+    assert.ok(snapshotLabel);
+    assert.match(snapshotLabel.className, /\btabular-nums\b/);
+    assert.ok(screen.getByText('2026-08-01 to 2027-05-18'));
     const editorText = document.body.textContent ?? '';
     assert.doesNotMatch(editorText, /Auto-Enriched/i);
     assert.doesNotMatch(editorText, /Cached Snapshot/i);

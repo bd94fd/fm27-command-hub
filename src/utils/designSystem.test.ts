@@ -381,7 +381,7 @@ test('R236/R365 status palette gate: zero non-canonical hue classes in component
   );
 });
 
-test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim dark nested boxes in the 17 flattened hotspots and capped repo-wide', () => {
+test('R236/R364/R538 surface, spacing & status-pill ratchet: zero half-step paddings, non-scrim dark boxes, or inline status pills in the 24 flattened hotspots and zero-slack capped repo-wide', () => {
   const FLATTENED_HOTSPOTS = new Set([
     'src/components/recruitment/TransferDecisionsView.tsx',
     'src/components/recruitment/ContractHorizonView.tsx',
@@ -400,44 +400,106 @@ test('R236/R364 surface & spacing ratchet: zero half-step paddings or non-scrim 
     'src/components/AppErrorBoundaryFallback.tsx',
     'src/components/LastMatchTacticBlueprintCard.tsx',
     'src/components/AutoSyncWorkspace.tsx',
+    // R538: 7 newly migrated hotspot components
+    'src/components/SaveCompatibilityPanel.tsx',
+    'src/components/FixtureRunInStrip.tsx',
+    'src/components/MatchPrepCard.tsx',
+    'src/components/MentoringOptimizerCard.tsx',
+    'src/components/recruitment/ShortlistSwitcherStrip.tsx',
+    'src/components/recruitment/FilteredEmptyState.tsx',
+    'src/components/SetPieceImportAuditDrawer.tsx',
   ]);
   const halfStepPaddingRe = /\b(?:sm:|md:|lg:|xl:)?(?:p|px|py)-(?:2\.5|3\.5)\b/g;
-  // Excludes bg-slate-950/75 modal backdrop scrims (already enforced to inset-0 above).
-  const darkBoxRe = /\bbg-slate-950\/(?:60|70|80|85|90)\b/g;
+  // Matches opaque dark:bg-slate-950 boxes and translucent bg-slate-950/(60|70|80|85|90)
+  // while excluding bg-slate-950/75 modal backdrop scrims (enforced to inset-0 above).
+  const darkBoxRe = /\b(?:dark:bg-slate-950(?![/\w-])|bg-slate-950\/(?:60|70|80|85|90))\b/g;
+  const spanTagRe = /<span\b[^>]*className=\{?(?:`[^`]*`|"[^"]*")\}?[^>]*>/gs;
+
+  const countInlineStatusPills = (text: string): number => {
+    let count = 0;
+    for (const match of text.matchAll(spanTagRe)) {
+      const tag = match[0];
+      if (
+        /\brounded-(?:md|full)\b/.test(tag) &&
+        /\bborder\b/.test(tag) &&
+        /\bbg-(?:emerald|sky|amber|rose)-/.test(tag) &&
+        /\bpy-0\.5\b/.test(tag)
+      ) {
+        count += 1;
+      }
+    }
+    return count;
+  };
 
   const hotspotViolations: string[] = [];
   let totalHalfStepPaddings = 0;
   let totalDarkBoxes = 0;
+  let totalInlineStatusPills = 0;
 
   for (const { file, text } of sources()) {
     const rel = file.replace(/\\/g, '/');
     if (!rel.startsWith('src/components/') || !rel.endsWith('.tsx')) continue;
     const halfSteps = (text.match(halfStepPaddingRe) ?? []).length;
     const darkBoxes = (text.match(darkBoxRe) ?? []).length;
+    const inlinePills =
+      rel === 'src/components/ui/StatusBadge.tsx' ? 0 : countInlineStatusPills(text);
     totalHalfStepPaddings += halfSteps;
     totalDarkBoxes += darkBoxes;
+    totalInlineStatusPills += inlinePills;
 
     if (FLATTENED_HOTSPOTS.has(rel)) {
       if (halfSteps > 0) {
         hotspotViolations.push(`${rel}: ${halfSteps} legacy half-step padding token(s)`);
       }
       if (darkBoxes > 0) {
-        hotspotViolations.push(`${rel}: ${darkBoxes} legacy bg-slate-950/* nested box token(s)`);
+        hotspotViolations.push(
+          `${rel}: ${darkBoxes} legacy dark:bg-slate-950 / bg-slate-950/* nested box token(s)`,
+        );
+      }
+      if (inlinePills > 0) {
+        hotspotViolations.push(
+          `${rel}: ${inlinePills} ad-hoc inline status pill <span>(s) outside <StatusBadge>`,
+        );
       }
     }
   }
 
+  assert.equal(FLATTENED_HOTSPOTS.size, 24, 'Expected 24 flattened hotspot files');
   assert.deepEqual(
     hotspotViolations,
     [],
-    'Flattened R236/R364 hotspot files must stay at 0 half-step paddings and 0 non-scrim bg-slate-950/* nested dark boxes',
+    'Flattened R236/R364/R538 hotspot files must stay at 0 half-step paddings, 0 non-scrim dark boxes, and 0 ad-hoc inline status pills',
+  );
+
+  const HALF_STEP_CAP = 363;
+  const DARK_BOX_CAP = 204;
+  const INLINE_PILL_CAP = 60;
+
+  assert.ok(
+    totalHalfStepPaddings <= HALF_STEP_CAP,
+    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > ${HALF_STEP_CAP}); use p-3 / p-4 / px-3 / py-2 instead`,
+  );
+  assert.equal(
+    totalHalfStepPaddings,
+    HALF_STEP_CAP,
+    `Half-step padding cap has stale slack (${HALF_STEP_CAP} > ${totalHalfStepPaddings}); lower HALF_STEP_CAP and docs/design-system.md`,
   );
   assert.ok(
-    totalHalfStepPaddings <= 378,
-    `Repo-wide half-step padding count regressed (${totalHalfStepPaddings} > 378); use p-3 / p-4 / px-3 / py-2 instead`,
+    totalDarkBoxes <= DARK_BOX_CAP,
+    `Repo-wide non-scrim dark box count regressed (${totalDarkBoxes} > ${DARK_BOX_CAP}); use surface-recessed / surface-strip / InlineMetricStrip instead`,
+  );
+  assert.equal(
+    totalDarkBoxes,
+    DARK_BOX_CAP,
+    `Dark box cap has stale slack (${DARK_BOX_CAP} > ${totalDarkBoxes}); lower DARK_BOX_CAP and docs/design-system.md`,
   );
   assert.ok(
-    totalDarkBoxes <= 166,
-    `Repo-wide non-scrim bg-slate-950/* dark box count regressed (${totalDarkBoxes} > 166); use surface-recessed / surface-strip / InlineMetricStrip instead`,
+    totalInlineStatusPills <= INLINE_PILL_CAP,
+    `Repo-wide inline status pill count regressed (${totalInlineStatusPills} > ${INLINE_PILL_CAP}); use <StatusBadge> instead`,
+  );
+  assert.equal(
+    totalInlineStatusPills,
+    INLINE_PILL_CAP,
+    `Inline status pill cap has stale slack (${INLINE_PILL_CAP} > ${totalInlineStatusPills}); lower INLINE_PILL_CAP and docs/design-system.md`,
   );
 });

@@ -1122,4 +1122,54 @@ describe('R448 MatchPrepCard fixture run-in & opponent scouting', () => {
     assert.match(fullForm.textContent ?? '', /W 2-0/);
     assert.match(fullForm.textContent ?? '', /L 0-1/);
   });
+
+  test('R538: formats next fixture date via formatDisplayDate and applies tabular-nums to standing chips', () => {
+    const base = makeComponentHydratedSave();
+    const dmyOnlyFixtures = [{ ...EIGHT_FIXTURES[0], dateIso: '' }, ...EIGHT_FIXTURES.slice(1)];
+    const hydrated = {
+      ...base,
+      decodedPayload: {
+        ...base.decodedPayload!,
+        upcomingFixtures: dmyOnlyFixtures,
+        leagueStanding: {
+          competitionId: 11,
+          competitionName: 'Premier League',
+          position: 5,
+          totalTeams: 20,
+          played: 28,
+          won: 15,
+          drawn: 6,
+          lost: 7,
+          goalsFor: 44,
+          goalsAgainst: 30,
+          points: 51,
+          goalDiff: 14,
+          top5: [],
+          nextOpponentStanding: {
+            clubName: 'Arsenal',
+            position: 1,
+            points: 65,
+            played: 28,
+            goalDiff: 34,
+          },
+          rows: [],
+        },
+      },
+    };
+    render(
+      <MatchPrepCard
+        players={hydrated.updatedSquad}
+        hydratedFmSave={hydrated}
+        clubName="Brighton"
+      />,
+    );
+
+    const fixtureMeta = screen.getByText(/2027-03-14 · Premier League/);
+    assert.match(fixtureMeta.className, /\btabular-nums\b/);
+
+    const opponentStandingTile = screen.getByText('Opponent Standing').parentElement as HTMLElement;
+    const standingContainer = opponentStandingTile.parentElement as HTMLElement;
+    assert.match(standingContainer.className, /\btabular-nums\b/);
+    assert.match(opponentStandingTile.className, /\bsurface-recessed\b/);
+  });
 });

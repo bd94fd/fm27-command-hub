@@ -5,6 +5,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { SectionHeading } from './ui/SectionHeading';
+import { StatusBadge } from './ui/StatusBadge';
+import type { SemanticTone } from '../design/statusTokens';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -127,31 +129,31 @@ function inferPlayerMentoringRole(player: PlayerRecord): 'mentor' | 'mentee' {
 
 const EXISTING_GROUP_AUDIT_BADGES: Record<
   ExistingGroupAuditStatus,
-  { label: string; className: string }
+  { label: string; tone: SemanticTone }
 > = {
   healthy: {
     label: 'Already Set Up',
-    className: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
+    tone: 'positive',
   },
   bad_influence: {
     label: 'Remove Bad Influence',
-    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+    tone: 'critical',
   },
   undersized: {
     label: 'Undersized (<3)',
-    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+    tone: 'critical',
   },
   needs_mentee: {
     label: 'No Prospect Assigned',
-    className: 'border-rose-500/40 bg-rose-500/15 text-rose-800 dark:text-rose-300',
+    tone: 'critical',
   },
   weak_mentor: {
     label: 'Needs Stronger Mentor',
-    className: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    tone: 'warning',
   },
   det_slip_risk: {
     label: 'Det Slip Risk',
-    className: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300',
+    tone: 'warning',
   },
 };
 
@@ -679,18 +681,18 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
             <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               Mentoring Group Optimiser
             </SectionHeading>
-            <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2 py-0.5 type-meta font-semibold text-slate-700 dark:text-slate-300">
+            <StatusBadge tone="neutral" size="sm">
               Visible Personality &amp; Stars Only
-            </span>
+            </StatusBadge>
             {hasSavedCustomPlan && (
-              <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
+              <StatusBadge tone="positive" size="sm">
                 Custom Plan Saved
-              </span>
+              </StatusBadge>
             )}
             {hasUnsavedChanges && (
-              <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold text-amber-900 dark:text-amber-300">
+              <StatusBadge tone="warning" size="sm">
                 Unsaved changes
-              </span>
+              </StatusBadge>
             )}
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-300">{plan.headline}</p>
@@ -871,9 +873,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                           ({b.position}, {b.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 type-meta font-semibold text-rose-800 dark:text-rose-200">
+                      <StatusBadge tone="critical" size="xs" className="tabular-nums">
                         {b.personality} · Det {b.determination ?? MISSING_VALUE}
-                      </span>
+                      </StatusBadge>
                     </div>
                     {b.inActiveGroup && (
                       <div className="type-meta font-semibold text-amber-800 dark:text-amber-300">
@@ -903,11 +905,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       <span className="font-semibold text-slate-900 dark:text-slate-100">
                         {g.label}
                       </span>
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${EXISTING_GROUP_AUDIT_BADGES[g.status].className}`}
-                      >
+                      <StatusBadge tone={EXISTING_GROUP_AUDIT_BADGES[g.status].tone} size="xs">
                         {EXISTING_GROUP_AUDIT_BADGES[g.status].label}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <div className="type-meta text-slate-600 dark:text-slate-400">
                       {g.members.join(', ')}
@@ -939,9 +939,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                       <span className="type-meta font-medium text-slate-600 dark:text-slate-400">
                         {LIFECYCLE_ALERT_LABELS[alert.kind]}
                       </span>
-                      <span className="rounded-md border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 type-meta font-semibold tabular-nums text-amber-900 dark:text-amber-300">
+                      <StatusBadge tone="warning" size="sm" className="tabular-nums">
                         {alert.tag}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <div className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                       {alert.summary}
@@ -1011,7 +1011,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                     aria-label={`Group ${idx + 1} name`}
                                     onChange={(e) => handleRenameGroup(g.id, e.target.value)}
                                     onBlur={() => handleRenameGroupBlur(g.id, idx)}
-                                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100"
+                                    className="min-h-[44px] desktop-shell:min-h-[36px] min-w-[140px] flex-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100"
                                   />
                                   <span className="font-normal tabular-nums text-slate-600 dark:text-slate-400 shrink-0">
                                     ({g.health.totalPlayers} player
@@ -1040,9 +1040,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                 </span>
                               )}
                               {g.alreadySetUp && !hasSavedCustomPlan && !hasUnsavedChanges && (
-                                <span className="rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-800 dark:text-emerald-300">
+                                <StatusBadge tone="positive" size="sm">
                                   Kept from Save
-                                </span>
+                                </StatusBadge>
                               )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1060,7 +1060,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                   type="button"
                                   aria-label={`Delete group ${displayLabel}`}
                                   onClick={() => handleDeleteGroup(g.id)}
-                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 type-meta font-semibold text-rose-800 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-1 type-meta font-semibold text-rose-800 dark:text-rose-300 hover:bg-rose-500/20 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>Delete group</span>
@@ -1119,7 +1119,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                             type="button"
                                             aria-label={`${sec.toggleLabel}: ${m.name}`}
                                             onClick={() => handleToggleMemberRole(g.id, m.playerId)}
-                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-2.5 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
+                                            className={`min-h-[44px] desktop-shell:min-h-[36px] shrink-0 inline-flex items-center gap-1 rounded-md border bg-white dark:bg-slate-900 px-3 py-1 type-meta font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${sec.selectCls}`}
                                           >
                                             <ArrowLeftRight
                                               className="w-3.5 h-3.5"
@@ -1293,9 +1293,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                           ({y.position}, {y.squadUnit}, {y.age}y)
                         </span>
                       </span>
-                      <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 type-meta font-semibold text-sky-800 dark:text-sky-200">
+                      <StatusBadge tone="info" size="xs">
                         {y.suggestedGroupLabel}
-                      </span>
+                      </StatusBadge>
                     </div>
                     <p className="type-body text-slate-700 dark:text-slate-300">{y.reason}</p>
                   </div>

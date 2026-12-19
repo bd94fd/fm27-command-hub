@@ -76,7 +76,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
           }`}
         >
-          <span>In-Game Shortlist ({inGameCount})</span>
+          <span className="tabular-nums">In-Game Shortlist ({inGameCount})</span>
         </button>
 
         <button
@@ -89,7 +89,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
           }`}
         >
-          <span>Expiring ({expiringMarketCount})</span>
+          <span className="tabular-nums">Expiring ({expiringMarketCount})</span>
         </button>
 
         <button
@@ -102,7 +102,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
           }`}
         >
-          <span>Release Clauses ({releaseClausesCount})</span>
+          <span className="tabular-nums">Release Clauses ({releaseClausesCount})</span>
         </button>
 
         <button
@@ -115,7 +115,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
               : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
           }`}
         >
-          <span>Surplus / League Pool ({surplusPoolCount})</span>
+          <span className="tabular-nums">Surplus / League Pool ({surplusPoolCount})</span>
         </button>
 
         {shortlists.map((list) => {
@@ -138,7 +138,9 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
                 }`}
               >
                 <span className="max-w-[160px] truncate">{list.name}</span>
-                <span className="font-mono text-slate-400">({list.playerIds.length})</span>
+                <span className="font-mono tabular-nums text-slate-400">
+                  ({list.playerIds.length})
+                </span>
               </button>
               {onDeleteShortlist && (
                 <button
@@ -160,7 +162,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             type="button"
             aria-expanded={isCreating}
             onClick={() => setIsCreating((prev) => !prev)}
-            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-4 py-1.5 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-dashed border-slate-600 text-slate-200 text-xs font-medium transition cursor-pointer shrink-0 whitespace-nowrap"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New List</span>
@@ -181,7 +183,7 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             placeholder="List name (e.g. Summer Window Targets)"
             aria-label="Custom shortlist name"
             required
-            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <input
             type="text"
@@ -189,13 +191,13 @@ export const ShortlistSwitcherStrip: React.FC<ShortlistSwitcherStripProps> = ({
             onChange={(e) => setDraftNote(e.target.value)}
             placeholder={`Optional note (e.g. Left-footed wingbacks <= ${currencySymbol}5M)`}
             aria-label="Custom shortlist note"
-            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 min-w-[180px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 surface-recessed px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="submit"
               disabled={!draftName.trim()}
-              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
+              className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 px-4 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
             >
               Create List
             </button>
