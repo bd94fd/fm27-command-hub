@@ -615,4 +615,127 @@ describe('R448 buildFixtureRunInSummary selector', () => {
     assert.equal(sameYear.items[0].dateLabel, '22 Nov');
     assert.equal(sameYear.items[1].dateLabel, '25 Nov');
   });
+
+  test('R550: formatMatchPrepContextForAnalyst normalizes missing scout.absences without throwing', () => {
+    const withResults = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          opponent: 'Liverpool',
+          competition: 'Premier League',
+          venue: 'A',
+        },
+      ],
+      leagueStanding: null,
+      nextOpponentScout: {
+        clubUid: 101,
+        clubName: 'Liverpool',
+        last5Results: [
+          {
+            dateIso: '2027-03-07',
+            dateDmy: '07/03/2027',
+            competition: 'Premier League',
+            opponent: 'Everton',
+            venue: 'H',
+            result: 'W',
+            score: '2-0',
+          },
+        ],
+        absences: undefined as unknown as [],
+        outfieldAttributes: null,
+        source: 'full_sync',
+      },
+      managedXiPlayers: null,
+      isFastSync: false,
+    });
+    assert.ok(withResults);
+    assert.match(withResults.compactText, /Absences \(0\): None/);
+    assert.match(withResults.fullText, /Opponent Absences \(Liverpool\): None reported\./);
+
+    const withoutResults = formatMatchPrepContextForAnalyst({
+      upcomingFixtures: [],
+      leagueStanding: null,
+      nextOpponentScout: {
+        clubUid: 102,
+        clubName: 'Arsenal',
+        last5Results: undefined as unknown as [],
+        absences: undefined as unknown as [],
+        outfieldAttributes: null,
+        source: 'full_sync',
+      },
+      managedXiPlayers: null,
+      isFastSync: false,
+    });
+    assert.ok(withoutResults);
+    assert.match(withoutResults.compactText, /Arsenal: No recent results \| Absences: 0/);
+    assert.match(withoutResults.fullText, /Opponent Absences \(Arsenal\): None reported\./);
+  });
+
+  test('R550: findMatchingLeagueRow skips empty or whitespace clubName rows so unmatched opponents are not hijacked', () => {
+    const rowsWithBlank: LeagueTableRow[] = [
+      {
+        position: 1,
+        clubUid: 999,
+        clubName: '',
+        played: 20,
+        won: 18,
+        drawn: 2,
+        lost: 0,
+        goalsFor: 50,
+        goalsAgainst: 10,
+        goalDifference: 40,
+        points: 56,
+        form: ['W', 'W', 'W', 'W', 'W'],
+      },
+      {
+        position: 2,
+        clubUid: 998,
+        clubName: '   ',
+        played: 20,
+        won: 16,
+        drawn: 2,
+        lost: 2,
+        goalsFor: 44,
+        goalsAgainst: 15,
+        goalDifference: 29,
+        points: 50,
+        form: ['W', 'W', 'D', 'W', 'W'],
+      },
+      ...SAMPLE_ROWS,
+    ];
+
+    const summary = buildFixtureRunInSummary(
+      [
+        {
+          dateIso: '2027-03-14',
+          dateDmy: '14/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Unmatched Wanderers',
+          venue: 'H',
+        },
+        {
+          dateIso: '2027-03-21',
+          dateDmy: '21/03/2027',
+          competitionId: 11,
+          competition: 'Premier League',
+          opponent: 'Arsenal',
+          venue: 'A',
+        },
+      ],
+      {
+        competitionId: 11,
+        competitionName: 'Premier League',
+        totalTeams: 20,
+        rows: rowsWithBlank,
+      },
+    );
+
+    assert.equal(summary.items[0].opponentRank, null);
+    assert.equal(summary.items[0].opponentPpg, null);
+    assert.equal(summary.items[0].difficultyTier, 'Unranked');
+    assert.equal(summary.items[1].opponentRank, 2);
+    assert.equal(summary.items[1].difficultyTier, 'Top 4');
+  });
 });

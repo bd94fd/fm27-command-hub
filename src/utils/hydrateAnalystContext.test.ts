@@ -79,7 +79,8 @@ test('the prompt opens with the exact in-game date, club and balance', () => {
   assert.match(prompt, /EXACT CURRENT IN-GAME DATE: 15 Feb 2027/);
   assert.match(prompt, /Managed Club: KVV Zelzate \(Manager: Boss\)/);
   assert.match(prompt, /Live Balance: £1,250,000/);
-  assert.match(prompt, /Live League Standing \(undefined\)|Live League Standing/);
+  assert.match(prompt, /Live League Standing: 4th \(51 Pts\)/);
+  assert.equal(prompt.includes('(undefined)'), false);
 });
 
 test('the recent match line keeps the xG and shot detail the analyst is allowed to quote', () => {
@@ -413,4 +414,145 @@ test('R491: buildAnalystSaveContext emits concise opponent scout and run-in summ
     } as unknown as DecodedFmSavePayload,
   });
   assert.match(fastSyncPrompt, /Opponent Scout \(Anderlecht\): Fast Sync/);
+});
+
+test('R550: buildAnalystSaveContext formats negative monthly burn rate with leading minus and guards partial save fields', () => {
+  for (const sym of ['€', '$'] as const) {
+    const prompt = buildAnalystSaveContext({
+      ...baseInput(),
+      balanceLabel: `${sym}500,000`,
+      financialRunway: {
+        status: 'Healthy',
+        runwayMonths: 999,
+        monthlyBurnRate: -45_000,
+        currentBalance: 500_000,
+      },
+      currencySymbol: sym,
+    });
+    assert.equal(prompt.includes('£'), false, `Unexpected £ leak for ${sym}`);
+    assert.ok(
+      prompt.includes(`Monthly Burn: -${sym}45,000/mo`),
+      `Expected -${sym}45,000/mo in:\n${prompt}`,
+    );
+  }
+
+  const partialDecoded = {
+    ...decoded,
+    playedMatches: [
+      {
+        dateIso: '2027-02-01',
+        dateDmy: '1 Feb 2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Broken xG FC',
+        venue: 'H',
+        result: 'W',
+        score: '1-0',
+        xGFor: Number.NaN,
+        xGAgainst: 0.5,
+      },
+      {
+        dateIso: '2027-02-05',
+        dateDmy: '5 Feb 2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Partial xG FC',
+        venue: 'A',
+        result: 'D',
+        score: '1-1',
+        xGFor: 1.4,
+        xGAgainst: undefined,
+      },
+      {
+        dateIso: '2027-02-08',
+        dateDmy: '8 Feb 2027',
+        competition: 'Jupiler Pro League',
+        opponent: 'Zero xG FC',
+        venue: 'H',
+        result: 'D',
+        score: '0-0',
+        xGFor: 0,
+        xGAgainst: 0,
+      },
+    ],
+    leagueStanding: {
+      competitionName: '   ',
+      rows: [
+        {
+          position: 1,
+          clubUid: 10,
+          clubName: 'KVV Zelzate',
+          played: 20,
+          won: 14,
+          drawn: 3,
+          lost: 3,
+          goalsFor: 40,
+          goalsAgainst: 18,
+          goalDifference: 22,
+          points: 45,
+          form: ['W', 'W'],
+        },
+      ],
+    },
+  } as unknown as DecodedFmSavePayload;
+
+  const partialPrompt = buildAnalystSaveContext({
+    ...baseInput(),
+    decoded: partialDecoded,
+    recruitmentTargets: [
+      {
+        name: 'No Expiry Target',
+        primaryPosition: 'MC',
+        age: 23,
+        nationality: 'Belgium',
+        currentClub: 'Gent',
+        isFreeAgent: false,
+        expires: undefined,
+        contractExpiryMonths: undefined,
+        currentWagePw: 700,
+      },
+      {
+        name: 'Zero Month Target',
+        primaryPosition: 'ST',
+        age: 25,
+        nationality: 'Belgium',
+        currentClub: 'Genk',
+        isFreeAgent: false,
+        expires: null,
+        contractExpiryMonths: 0,
+        currentWagePw: 850,
+      },
+    ] as unknown as RecruitmentTarget[],
+  });
+
+  // NaN xGFor omits xG suffix completely
+  assert.match(partialPrompt, /1 Feb 2027 \[Jupiler Pro League\] vs Broken xG FC \(H\): W 1-0$/m);
+  assert.equal(partialPrompt.includes('NaN'), false);
+  // Missing xGAgainst renders '?' instead of fabricated '0.00'
+  assert.match(partialPrompt, /vs Partial xG FC \(A\): D 1-1 \| xG 1\.40 - \?/);
+  // Legitimate finite 0.00 xG is preserved
+  assert.match(partialPrompt, /vs Zero xG FC \(H\): D 0-0 \| xG 0\.00 - 0\.00/);
+  // Missing expiry omits parenthetical; 0 months is preserved
+  assert.match(partialPrompt, /- No Expiry Target \(MC, Age 23, Belgium\): Gent · Wage/);
+  assert.equal(partialPrompt.includes('Exp <=undefinedm'), false);
+  assert.match(
+    partialPrompt,
+    /- Zero Month Target \(ST, Age 25, Belgium\): Genk \(Exp <=0m\) · Wage/,
+  );
+  // Blank competitionName omits '(undefined)' and falls back to 'League' on full table
+  assert.match(partialPrompt, /Live League Standing: 4th \(51 Pts\)/);
+  assert.match(partialPrompt, /=== FULL DOMESTIC LEAGUE TABLE \(League\) ===/);
+  assert.equal(partialPrompt.includes('(undefined)'), false);
+
+  // Present competitionName (with surrounding whitespace) renders trimmed
+  const namedPrompt = buildAnalystSaveContext({
+    ...baseInput(),
+    decoded: {
+      ...partialDecoded,
+      leagueStanding: {
+        ...partialDecoded.leagueStanding,
+        competitionName: '  Jupiler Pro League  ',
+      },
+    } as unknown as DecodedFmSavePayload,
+  });
+  assert.match(namedPrompt, /Live League Standing \(Jupiler Pro League\): 4th \(51 Pts\)/);
+  assert.match(namedPrompt, /=== FULL DOMESTIC LEAGUE TABLE \(Jupiler Pro League\) ===/);
 });

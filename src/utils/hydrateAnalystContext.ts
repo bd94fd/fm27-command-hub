@@ -11,6 +11,7 @@ import { buildSponsorshipPanelRows, filterUsableSponsorshipDeals } from './clubF
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
+  formatMonthlyMoney,
   resolveCurrencySymbol,
   type CurrencySymbol,
 } from './formatting';
@@ -139,10 +140,14 @@ export function buildAnalystSaveContext({
         result: m.result,
         wentToExtraTime: m.wentToExtraTime,
       });
+      const xgAgainstLabel =
+        typeof m.xGAgainst === 'number' && Number.isFinite(m.xGAgainst)
+          ? m.xGAgainst.toFixed(2)
+          : '?';
       return (
         `- ${m.dateDmy || m.dateIso} [${m.competition}] vs ${m.opponent} (${m.venue}): ${m.result} ${m.score}${outcomeSuffix}` +
-        (typeof m.xGFor === 'number'
-          ? ` | xG ${m.xGFor.toFixed(2)} - ${(m.xGAgainst ?? 0).toFixed(2)} | Poss ${m.possession ?? '?'}% | Shots ${m.shotsFor ?? '?'} vs ${m.shotsAgainst ?? '?'} | CCC ${m.cccFor ?? '?'}-${m.cccAgainst ?? '?'}`
+        (typeof m.xGFor === 'number' && Number.isFinite(m.xGFor)
+          ? ` | xG ${m.xGFor.toFixed(2)} - ${xgAgainstLabel} | Poss ${m.possession ?? '?'}% | Shots ${m.shotsFor ?? '?'} vs ${m.shotsAgainst ?? '?'} | CCC ${m.cccFor ?? '?'}-${m.cccAgainst ?? '?'}`
           : '')
       );
     })
@@ -193,7 +198,7 @@ export function buildAnalystSaveContext({
       : '- Baseline synced directly from .fm save.';
 
   const runwayLine = financialRunway
-    ? `Financial Runway: ${financialRunway.status} (${financialRunway.runwayMonths} months remaining · Monthly Burn: ${currencySymbol}${Math.round(financialRunway.monthlyBurnRate).toLocaleString()}/mo)`
+    ? `Financial Runway: ${financialRunway.status} (${financialRunway.runwayMonths} months remaining · Monthly Burn: ${formatMonthlyMoney(financialRunway.monthlyBurnRate, currencySymbol)})`
     : '';
 
   const facilitiesLine = decoded.facilities
@@ -276,9 +281,13 @@ export function buildAnalystSaveContext({
       ? `Registration & Competition Rules (${typedRules?.competitionName || 'League'}): ${rulesSummaryParts.join(' · ')}`
       : '';
 
+  const leagueCompetitionName =
+    typeof decoded.leagueStanding?.competitionName === 'string'
+      ? decoded.leagueStanding.competitionName.trim()
+      : '';
   const fullTableLines =
     decoded.leagueStanding?.rows && decoded.leagueStanding.rows.length > 0
-      ? `\n=== FULL DOMESTIC LEAGUE TABLE (${decoded.leagueStanding.competitionName}) ===\n${decoded.leagueStanding.rows
+      ? `\n=== FULL DOMESTIC LEAGUE TABLE (${leagueCompetitionName || 'League'}) ===\n${decoded.leagueStanding.rows
           .map(
             (r) =>
               `#${r.position} ${r.clubName} (${r.played}P ${r.won}W-${r.drawn}D-${r.lost}L, ${r.goalDifference >= 0 ? '+' : ''}${r.goalDifference}GD, ${r.points}Pts${r.form && r.form.length > 0 ? `, Form ${r.form.join('')}` : ''})`,
@@ -291,9 +300,16 @@ export function buildAnalystSaveContext({
       ? `\n=== MANAGER'S IN-GAME FM27 SHORTLIST (${recruitmentTargets.length} PLAYERS) ===\n${recruitmentTargets
           .slice(0, 12)
           .map((t) => {
+            const expiresTrimmed = typeof t.expires === 'string' ? t.expires.trim() : '';
+            const expiryLabel = expiresTrimmed
+              ? expiresTrimmed
+              : typeof t.contractExpiryMonths === 'number' &&
+                  Number.isFinite(t.contractExpiryMonths)
+                ? `<=${t.contractExpiryMonths}m`
+                : '';
             const clubStr = t.isFreeAgent
               ? 'Free Agent'
-              : `${t.currentClub || 'Club'} (Exp ${t.expires || `<=${t.contractExpiryMonths}m`})`;
+              : `${t.currentClub || 'Club'}${expiryLabel ? ` (Exp ${expiryLabel})` : ''}`;
             const valStr =
               typeof t.transferValue === 'number' &&
               t.transferValue > 0 &&
@@ -352,7 +368,7 @@ export function buildAnalystSaveContext({
 Game: ${decoded.meta.game} (Build ${decoded.meta.build}) | Save: ${decoded.meta.saveName}
 EXACT CURRENT IN-GAME DATE: ${saveDateLabel}
 Managed Club: ${decoded.meta.clubName} (Manager: ${decoded.meta.managerName})
-${leagueStandingLabel ? `Live League Standing (${decoded.leagueStanding?.competitionName}): ${leagueStandingLabel}` : ''}
+${leagueStandingLabel ? `Live League Standing${leagueCompetitionName ? ` (${leagueCompetitionName})` : ''}: ${leagueStandingLabel}` : ''}
 ${decoded.leagueStanding?.nextOpponentStanding ? `Next Opponent Table Standing: ${decoded.leagueStanding.nextOpponentStanding.clubName} (#${decoded.leagueStanding.nextOpponentStanding.position}, ${decoded.leagueStanding.nextOpponentStanding.points} Pts, ${decoded.leagueStanding.nextOpponentStanding.goalDiff >= 0 ? '+' : ''}${decoded.leagueStanding.nextOpponentStanding.goalDiff} GD)` : ''}
 ${wageComplianceLabel ? `Live Finances: Balance ${balanceLabel} | Wages ${wageComplianceLabel}` : balanceLabel ? `Live Balance: ${balanceLabel}` : ''}
 ${runwayLine}

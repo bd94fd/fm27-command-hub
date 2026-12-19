@@ -142,12 +142,15 @@ function findMatchingLeagueRow(
   }
   const oppLower = opponentName.trim().toLowerCase();
   if (!oppLower) return null;
-  const exact = rows.find((r) => r.clubName.trim().toLowerCase() === oppLower);
+  const exact = rows.find((r) => {
+    const rowLower = typeof r.clubName === 'string' ? r.clubName.trim().toLowerCase() : '';
+    return rowLower.length > 0 && rowLower === oppLower;
+  });
   if (exact) return exact;
   return (
     rows.find((r) => {
-      const rowLower = r.clubName.trim().toLowerCase();
-      return rowLower.includes(oppLower) || oppLower.includes(rowLower);
+      const rowLower = typeof r.clubName === 'string' ? r.clubName.trim().toLowerCase() : '';
+      return rowLower.length > 0 && (rowLower.includes(oppLower) || oppLower.includes(rowLower));
     }) ?? null
   );
 }
@@ -485,6 +488,7 @@ export function formatMatchPrepContextForAnalyst(
 
   if (scout) {
     const last5 = scout.last5Results ?? [];
+    const absences = Array.isArray(scout.absences) ? scout.absences : [];
     if (last5.length > 0) {
       const formStr = last5.map((r) => r.result).join('');
       const pts = last5.reduce((s, r) => s + (r.result === 'W' ? 3 : r.result === 'D' ? 1 : 0), 0);
@@ -496,8 +500,8 @@ export function formatMatchPrepContextForAnalyst(
           .join(', ')}`,
       );
       const absShort =
-        scout.absences.length > 0
-          ? scout.absences
+        absences.length > 0
+          ? absences
               .slice(0, 3)
               .map(
                 (a) => `${a.playerName}(${a.position},${a.kind === 'suspended' ? 'susp' : 'inj'})`,
@@ -505,24 +509,22 @@ export function formatMatchPrepContextForAnalyst(
               .join(', ')
           : 'None';
       compactLines.push(
-        `${nextOppName} Last 5: ${formStr} (${pts}/${maxPts}pts) | Absences (${scout.absences.length}): ${absShort}`,
+        `${nextOppName} Last 5: ${formStr} (${pts}/${maxPts}pts) | Absences (${absences.length}): ${absShort}`,
       );
     } else {
       fullLines.push(`Opponent Last 5 (${nextOppName}): No recent results decoded.`);
-      compactLines.push(`${nextOppName}: No recent results | Absences: ${scout.absences.length}`);
+      compactLines.push(`${nextOppName}: No recent results | Absences: ${absences.length}`);
     }
 
-    if (scout.absences.length > 0) {
-      const shown = scout.absences.slice(0, 8).map((a) => {
+    if (absences.length > 0) {
+      const shown = absences.slice(0, 8).map((a) => {
         const ret = a.expectedReturn ? `, ret ${a.expectedReturn}` : '';
         const det = a.detail ? ` (${a.detail}${ret})` : ret ? ` (${ret.slice(2)})` : '';
         return `${a.playerName} [${a.position}, ${a.kind}]${det}`;
       });
       fullLines.push(
-        `Opponent Absences (${scout.absences.length}): ${shown.join(' | ')}${
-          scout.absences.length > shown.length
-            ? ` (+${scout.absences.length - shown.length} more)`
-            : ''
+        `Opponent Absences (${absences.length}): ${shown.join(' | ')}${
+          absences.length > shown.length ? ` (+${absences.length - shown.length} more)` : ''
         }`,
       );
     } else {

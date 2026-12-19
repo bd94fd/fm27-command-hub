@@ -3402,7 +3402,7 @@ test('R445: buildLiveTacticalAnalystContext emits zero £ symbols on EUR and USD
       });
 
       assert.equal(ctx.includes('£'), false, `Live context leaked £ for ${sym} save:\n${ctx}`);
-      assert.ok(ctx.includes(`net ${sym}-45,000/mo`), `Expected runway burn in ${sym}`);
+      assert.ok(ctx.includes(`net -${sym}45,000/mo`), `Expected runway burn in ${sym}`);
       assert.ok(ctx.includes(`GK ${sym}620/wk`), `Expected division benchmark in ${sym}`);
       assert.ok(
         ctx.includes(`Player Wage Bill ${sym}8,660/wk`),
@@ -4132,4 +4132,82 @@ test('R491: buildLiveTacticalAnalystContext emits match_prep_context (full sync,
   assert.match(denseCtx, /Dense Squad Player 2/);
   assert.match(denseCtx, /PERSONAL PLAYBOOK/);
   assert.match(denseCtx, /MATCH PREP:/);
+});
+
+test('R550: buildLiveTacticalAnalystContext formats governance renewals and agent discussions in active EUR/USD save currency with zero £ leaks', () => {
+  for (const sym of ['€', '$'] as const) {
+    const ctx = buildLiveTacticalAnalystContext({
+      clubName: 'KVV Zelzate',
+      managerName: 'Bobby Dean',
+      saveDate: '15/09/2027',
+      nextFixture: 'vs KAA Gent (A)',
+      leagueStandingSub: '3rd',
+      wageSpend: `${sym}8.66K/wk`,
+      balance: `${sym}500K`,
+      players: samplePlayers,
+      matches: sampleMatches,
+      hydratedFmSave: {
+        balanceLabel: `${sym}500K`,
+        canonicalBalanceNum: 500_000,
+        wageComplianceLabel: `${sym}8.66K/wk (Cap ${sym}10.0K/wk)`,
+        financialRunway: {
+          status: 'Healthy',
+          runwayMonths: 999,
+          monthlyBurnRate: -45_000,
+        },
+        decodedPayload: {
+          meta: { clubName: 'KVV Zelzate', managerName: 'Bobby Dean', gameDateDmy: '15/09/2027' },
+        },
+      } as never,
+      liveGovernance: {
+        managerContract: {
+          available: true,
+          managerName: 'Bobby Dean',
+          wagePw: 1200,
+          expires: '30/06/2029',
+          contractExpiryMonths: 21,
+          jobSecurity: 'Stable',
+        },
+        boardConfidence: { available: false, grade: null, score: null, summary: null },
+        supporterConfidence: { available: false, grade: null, score: null, summary: null },
+        boardObjectives: [],
+        clubPromises: [],
+        boardRequests: [],
+        captaincy: { captain: null, viceCaptain: null },
+        pendingContractRenewals: [
+          {
+            playerUid: 10,
+            playerName: 'Jonas Peeters',
+            weeklyWage: 1_850,
+            proposedEnd: '30/06/2030',
+            playingTime: 'Important Player',
+          },
+        ],
+        agentContractDiscussions: [
+          {
+            playerUid: 11,
+            playerName: 'Bram De Smet',
+            weeklyWageMin: 2_000,
+            weeklyWageMax: 2_500,
+            proposedEnd: '30/06/2029',
+            playingTime: 'Regular Starter',
+          },
+        ],
+        activeTransferOffers: [],
+        playerPromiseAudits: [],
+      } as never,
+      userQuery: 'Review our contract renewals, agent talks, and financial runway',
+    });
+
+    assert.equal(ctx.includes('£'), false, `Governance context leaked £ for ${sym} save:\n${ctx}`);
+    assert.ok(ctx.includes(`net -${sym}45,000/mo`), `Expected -${sym}45,000/mo runway burn`);
+    assert.ok(
+      ctx.includes(`Pending Contract Renewals: Jonas Peeters (${sym}1,850/wk`),
+      `Expected pending renewal in ${sym}:\n${ctx}`,
+    );
+    assert.ok(
+      ctx.includes(`Agent Contract Discussions: Bram De Smet (${sym}2,000/wk–${sym}2,500/wk`),
+      `Expected agent discussion in ${sym}:\n${ctx}`,
+    );
+  }
 });

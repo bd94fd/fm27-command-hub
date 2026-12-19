@@ -111,6 +111,7 @@ import { buildLiveKnowledgeGroundingBlock, type LiveKnowledgeSignals } from './k
 import {
   DEFAULT_CURRENCY_SYMBOL,
   MISSING_VALUE,
+  formatMonthlyMoney,
   formatSignedWeeklyWageDelta,
   formatStarRating,
   formatWeeklyWage,
@@ -654,7 +655,7 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   const payrollIsCanonical = Boolean(hydratedFmSave?.wageComplianceLabel);
   const runway = hydratedFmSave?.financialRunway;
   const runwayLabel = runway
-    ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net ${currencySymbol}${Math.round(runway.monthlyBurnRate).toLocaleString()}/mo)`
+    ? ` | Runway: ${runway.status} (${runway.runwayMonths < 999 ? `${runway.runwayMonths}m` : 'Pos'}, net ${formatMonthlyMoney(runway.monthlyBurnRate, currencySymbol)})`
     : '';
   const cashflowLedger = buildCashflowLedgerSummary(
     decoded?.monthlyFinances ?? null,
@@ -879,12 +880,16 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
     if (captaincyLine) {
       govLines.push(`Captaincy: ${captaincyLine}`);
     }
-    const pendingRenewalsLine = formatPendingContractRenewalsSummary(gov.pendingContractRenewals);
+    const pendingRenewalsLine = formatPendingContractRenewalsSummary(
+      gov.pendingContractRenewals,
+      currencySymbol,
+    );
     if (pendingRenewalsLine) {
       govLines.push(`Pending Contract Renewals: ${pendingRenewalsLine}`);
     }
     const agentDiscussionsLine = formatAgentContractDiscussionsSummary(
       gov.agentContractDiscussions,
+      currencySymbol,
     );
     if (agentDiscussionsLine) {
       govLines.push(`Agent Contract Discussions: ${agentDiscussionsLine}`);
