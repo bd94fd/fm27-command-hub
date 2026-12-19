@@ -17,13 +17,11 @@ import {
   getPositionalDepthTone,
   getShortlistTierTone,
   getStatusBadgeClass,
-  getTrainingFocusTone,
   mapLegacyColorToSemanticTone,
   type PrioritizedStatusPill,
   type SemanticTone,
 } from '../design/statusTokens';
-import { verdictBadgeClass } from '../components/recruitment/recruitmentBadges';
-import { durabilityBadgeClass, renewalBadgeClass } from '../components/squad/squadBadges';
+import { durabilityBadgeClass, physicalTierClass } from '../components/squad/squadBadges';
 import { SQUAD_SORT_CATEGORIES } from './squadSortCatalog';
 import type { PlayerRecord } from '../types/fm27';
 
@@ -383,20 +381,15 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
 
   it('emits zero disallowed hues (purple/indigo/cyan/orange/teal/violet) from squad, recruitment, and R236 domain helpers', () => {
     const samples = [
-      verdictBadgeClass('Renew Now'),
-      verdictBadgeClass('Protect Youth Asset'),
-      verdictBadgeClass('Hold'),
-      verdictBadgeClass('Loan Out'),
-      verdictBadgeClass('Replace Before Selling'),
-      verdictBadgeClass('Sell / Transfer List'),
-      verdictBadgeClass('Let Expire'),
       durabilityBadgeClass('Ironman'),
       durabilityBadgeClass('Reliable'),
       durabilityBadgeClass('Manage Load'),
       durabilityBadgeClass('Fragile'),
-      renewalBadgeClass('Expiring Soon'),
-      renewalBadgeClass('Monitor'),
-      renewalBadgeClass('Secure'),
+      physicalTierClass('Elite'),
+      physicalTierClass('Strong'),
+      physicalTierClass('Average'),
+      physicalTierClass('Below Par'),
+      physicalTierClass('Unrated'),
       ...(['critical', 'warning', 'positive', 'info', 'neutral'] as SemanticTone[]).map((tone) =>
         getStatusBadgeClass(tone),
       ),
@@ -435,7 +428,7 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assert.ok(interactiveHtml.includes('hover:'));
   });
 
-  it('R236: maps positional depth, shortlist tier, loan context, training focus, and legacy colors to canonical tones', () => {
+  it('R236: maps positional depth, shortlist tier, loan context, and legacy colors to canonical tones', () => {
     assert.equal(getPositionalDepthTone('Need Signing'), 'critical');
     assert.equal(getPositionalDepthTone('Promote Internal'), 'positive');
     assert.equal(getPositionalDepthTone('Covered'), 'positive');
@@ -454,16 +447,6 @@ describe('R192 unified status tokens, pill caps, and shared view shell', () => {
     assert.equal(getLoanContextTone('window_context'), 'info');
     assert.equal(getLoanContextTone('development_out'), 'positive');
     assert.equal(getLoanContextTone('wage_relief'), 'warning');
-
-    assert.equal(getTrainingFocusTone('physical'), 'warning');
-    assert.equal(getTrainingFocusTone('high_load'), 'warning');
-    assert.equal(getTrainingFocusTone('tactical'), 'info');
-    assert.equal(getTrainingFocusTone('technical'), 'info');
-    assert.equal(getTrainingFocusTone('match_prep'), 'info');
-    assert.equal(getTrainingFocusTone('low_load'), 'info');
-    assert.equal(getTrainingFocusTone('recovery'), 'positive');
-    assert.equal(getTrainingFocusTone('balanced'), 'positive');
-    assert.equal(getTrainingFocusTone('mental'), 'neutral');
 
     assert.equal(mapLegacyColorToSemanticTone('teal'), 'info');
     assert.equal(mapLegacyColorToSemanticTone('violet'), 'info');

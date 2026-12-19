@@ -663,7 +663,7 @@ test('R259: fresh imports omit prior remembered layoutBase so unrelated saves ne
       mentoring: [],
     };
 
-    // Seed build memory with a prior 27.0.x save so getLatestRememberedLayoutBase() returns '27.0'
+    // Seed build memory with a prior 27.0.x profile to verify fresh imports do not forward its layoutBase
     recordFm27BuildRun(
       {
         meta: {

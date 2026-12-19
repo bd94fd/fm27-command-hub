@@ -28,17 +28,6 @@ export type ShortlistTierBadgeKind =
 
 export type LoanContextToneKind = 'incoming' | 'development_out' | 'wage_relief' | 'window_context';
 
-export type TrainingFocusKind =
-  | 'physical'
-  | 'tactical'
-  | 'technical'
-  | 'mental'
-  | 'recovery'
-  | 'match_prep'
-  | 'high_load'
-  | 'low_load'
-  | 'balanced';
-
 export type LegacyColorTone =
   | 'emerald'
   | 'sky'
@@ -255,24 +244,6 @@ export function getLoanContextTone(kind: LoanContextToneKind): SemanticTone {
       return 'positive';
     case 'wage_relief':
       return 'warning';
-  }
-}
-
-export function getTrainingFocusTone(kind: TrainingFocusKind): SemanticTone {
-  switch (kind) {
-    case 'physical':
-    case 'high_load':
-      return 'warning';
-    case 'tactical':
-    case 'technical':
-    case 'match_prep':
-    case 'low_load':
-      return 'info';
-    case 'recovery':
-    case 'balanced':
-      return 'positive';
-    case 'mental':
-      return 'neutral';
   }
 }
 

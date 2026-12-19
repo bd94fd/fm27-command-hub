@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildFm27KnowledgeGroundingBlock,
   FM27_KNOWLEDGE_BASE,
   FM27_ROLE_CATALOG,
   KNOWLEDGE_CATEGORIES,
@@ -25,12 +24,6 @@ test('FM27 Knowledge Base contains verified Patch 27.1.0 entries across core cat
   const results = searchFm27KnowledgeBase('tracking winger OOP pressing', 3);
   assert.ok(results.length >= 1);
   assert.equal(results[0].id, 'dual-phase-ip-oop');
-});
-
-test('buildFm27KnowledgeGroundingBlock produces grounded context for set piece queries', () => {
-  const block = buildFm27KnowledgeGroundingBlock('corner kick set pieces near post');
-  assert.match(block, /VERIFIED FM27 KNOWLEDGE BASE/);
-  assert.match(block, /Inswinging|Near Post|Set Pieces/i);
 });
 
 test('verifyFm27Accuracy flags retired FM24 roles, legacy duties, and raw CA/PA leaks', () => {
@@ -594,13 +587,12 @@ test('R278: FM27_KNOWLEDGE_BASE enforces exact tier-specific host allowlists and
   );
 });
 
-test('R224: searchFm27KnowledgeBase returns [] on unmatched queries, buildFm27KnowledgeGroundingBlock returns "", and verifyFm27Accuracy sets matchedTopicCount to 0', () => {
+test('R224: searchFm27KnowledgeBase returns [] on unmatched queries and verifyFm27Accuracy sets matchedTopicCount to 0', () => {
   assert.deepEqual(searchFm27KnowledgeBase('zzzz-unmatched-topic-xyz', 4), []);
   assert.ok(
     searchFm27KnowledgeBase('', 4).length > 0,
     'Empty query browsing must still return catalog entries',
   );
-  assert.equal(buildFm27KnowledgeGroundingBlock('zzzz-unmatched-topic-xyz', 3), '');
 
   const emptyCheck = verifyFm27Accuracy('');
   assert.equal(emptyCheck.matchedTopicCount, 0);

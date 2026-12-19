@@ -836,23 +836,6 @@ export function searchFm27KnowledgeBase(query: string, limit = 4): Fm27Knowledge
 }
 
 /**
- * Formats retrieved FM27 Knowledge Base entries into a compact prompt grounding block
- * so the AI Analyst cross-checks every response against verified FM27 27.2.1 facts.
- * Returns "" when no entries match the query.
- */
-export function buildFm27KnowledgeGroundingBlock(query: string, limit = 3): string {
-  const entries = searchFm27KnowledgeBase(query, limit);
-  if (entries.length === 0) return '';
-  const lines = entries.map(
-    (e) =>
-      `[${e.category} · ${e.verificationTier} · verified ${e.lastVerifiedBuild}] ${e.title}:\n${e.keyFacts
-        .map((f) => `  - ${f}`)
-        .join('\n')}`,
-  );
-  return `=== VERIFIED FM27 KNOWLEDGE BASE (FACT-CHECK GROUNDING) ===\n${lines.join('\n\n')}`;
-}
-
-/**
  * Fact-checks an AI response (or tactical note) against FM27 Dual-Phase rules:
  * 1. Flags retired FM24 roles (Mezzala, Enganche, Trequartista, etc.)
  * 2. Flags legacy FM24 duties (Defend/Support/Attack)

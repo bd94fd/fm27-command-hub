@@ -24,10 +24,6 @@ export function durabilityBadgeClass(tier: EnrichedSquadRow['durability']['tier'
   return getStatusBadgeClass(getDurabilityTone(tier));
 }
 
-export function renewalBadgeClass(risk: EnrichedSquadRow['contract']['renewalRisk']): string {
-  return getStatusBadgeClass(getRenewalRiskTone(risk));
-}
-
 export function physicalTierClass(tier: EnrichedSquadRow['physical']['tier']): string {
   switch (tier) {
     case 'Elite':

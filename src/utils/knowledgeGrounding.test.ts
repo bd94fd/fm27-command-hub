@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   buildLiveKnowledgeGroundingBlock,
   filterKnowledgeEntriesForGrounding,
-  FM27_SECTION_KNOWLEDGE_TOPICS,
 } from './knowledgeGrounding.ts';
 import type { Fm27KnowledgeEntry } from '../data/fm27KnowledgeBase.ts';
 
@@ -45,18 +44,6 @@ test('R123: buildLiveKnowledgeGroundingBlock activates from live save signals ev
   });
   assert.ok(contractBlock);
   assert.match(contractBlock, /SCR|Contract|Recruitment/i);
-});
-
-test('R123: every FM27_SECTION_KNOWLEDGE_TOPICS entry resolves to a verified guide', () => {
-  for (const [key, topic] of Object.entries(FM27_SECTION_KNOWLEDGE_TOPICS)) {
-    const block = buildLiveKnowledgeGroundingBlock({
-      userQuery: topic.query,
-      maxEntries: 1,
-      maxChars: 900,
-    });
-    assert.ok(block, `Section topic "${key}" must resolve to a Knowledge Base block`);
-    assert.ok(topic.ariaLabel.length > 10);
-  }
 });
 
 test('R224: unmatched queries with no active signals return null instead of fallback entries', () => {

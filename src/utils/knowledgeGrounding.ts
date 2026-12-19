@@ -47,34 +47,6 @@ export interface LiveKnowledgeGroundingInput {
   maxChars?: number;
 }
 
-export const FM27_SECTION_KNOWLEDGE_TOPICS = {
-  tactics: {
-    query: 'dual-phase pressing',
-    label: 'FM27 Why',
-    ariaLabel: 'Open FM27 Knowledge Base for Dual-Phase Tactics & Pressing',
-  },
-  mentoring: {
-    query: 'mentoring personality',
-    label: 'FM27 Why',
-    ariaLabel: 'Open FM27 Knowledge Base for Mentoring & Squad Dynamics',
-  },
-  transfers: {
-    query: 'recruitment SCR contracts',
-    label: 'FM27 Why',
-    ariaLabel: 'Open FM27 Knowledge Base for Recruitment, SCR & Contracts',
-  },
-  matches: {
-    query: 'match engine attacking 27.2.1',
-    label: 'FM27 Why',
-    ariaLabel: 'Open FM27 Knowledge Base for Match Engine & Patch Notes',
-  },
-  setpieces: {
-    query: 'set pieces corners',
-    label: 'FM27 Why',
-    ariaLabel: 'Open FM27 Knowledge Base for Set Pieces',
-  },
-} as const;
-
 function buildSignalQueryTerms(signals?: LiveKnowledgeSignals): string[] {
   if (!signals) return [];
   const terms: string[] = [];
