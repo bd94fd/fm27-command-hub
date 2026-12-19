@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   BACKUP_IMPORT_ERROR_MESSAGES,
@@ -2004,6 +2005,256 @@ test('R496: backup export and restore failures route to captureException and emi
     assert.equal(capturedExceptions[2].context?.scope, 'backup.restore');
     assert.equal(capturedExceptions[2].context?.stage, 'storage_write_failed');
   } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test('R573: backupTransferRuntime uses static imports for co-bundled fmBackup and companionStores while keeping saveCache fallbacks', () => {
+  const runtimeSource = readFileSync(
+    new URL('./backupTransferRuntime.ts', import.meta.url),
+    'utf8',
+  );
+  assert.doesNotMatch(
+    runtimeSource,
+    /import\(\s*['"]\.\.\/services\/fmBackup['"]\s*\)/,
+    'backupTransferRuntime.ts must not dynamically import ../services/fmBackup',
+  );
+  assert.doesNotMatch(
+    runtimeSource,
+    /import\(\s*['"]\.\.\/services\/companionStores['"]\s*\)/,
+    'backupTransferRuntime.ts must not dynamically import ../services/companionStores',
+  );
+  assert.match(runtimeSource, /from '\.\.\/services\/fmBackup'/);
+  assert.match(runtimeSource, /from '\.\.\/services\/companionStores'/);
+  assert.match(runtimeSource, /import\('\.\.\/services\/saveCache'\)/);
+});
+
+test('R573: runBackupImportFile catches onNeedsConfirmation rejections and reports runtime_load_failed without unhandled rejections', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    const failedReasons: BackupImportErrorCode[] = [];
+    let importCalls = 0;
+    const parsedBackup: ParsedFmStateBackup = {
+      state: {
+        version: 1,
+        lastSyncedAt: '2027-08-11T00:00:00Z',
+        ...emptySnapshot(),
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+    };
+    const reader: BackupFileReaderLike = {
+      onload: null,
+      onerror: null,
+      readAsText() {
+        this.onload?.({ target: { result: '{"version":1}' } });
+      },
+    };
+
+    await runBackupImportFile(
+      new Blob(['{"version":1}']),
+      {
+        hasActiveCampaign: true,
+        onNeedsConfirmation: async () => {
+          throw new Error('Unexpected staging failure');
+        },
+        onImport: () => {
+          importCalls += 1;
+        },
+        onImportFailed: (reason) => {
+          failedReasons.push(reason);
+        },
+      },
+      {
+        createReader: () => reader,
+        parseJson: () => ({ ok: true, backup: parsedBackup }),
+      },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(importCalls, 0);
+    assert.deepEqual(failedReasons, ['runtime_load_failed']);
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+    console.warn = originalWarn;
+  }
+});
+
+test('R573: createBackupTransferController().importBackup catches staging and unexpected import rejections, clears busy state, and emits telemetry', async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    const activeSnapshot: PersistableSnapshot = {
+      ...emptySnapshot(),
+      clubName: 'Active FC',
+      players: [{ id: 'p1', name: 'Captain' } as PersistableSnapshot['players'][number]],
+    };
+    const parsedBackup: ParsedFmStateBackup = {
+      state: {
+        version: 1,
+        lastSyncedAt: '2027-08-11T00:00:00Z',
+        ...activeSnapshot,
+      },
+      trackedScoutTargets: [],
+      saveHistory: [],
+    };
+
+    // 1. Staging rejection via stageDeps inside onNeedsConfirmation
+    const stagingBusy: boolean[] = [];
+    const stagingFailed: BackupImportErrorCode[] = [];
+    const stagingEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const stagingExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+    let stagedPending: PendingBackupRestore | null = null;
+
+    const stagingController = createBackupTransferController(
+      {
+        current: {
+          snapshot: activeSnapshot,
+          clubName: 'Active FC',
+          trackedTargetsCount: 0,
+          pauseAutosave: () => {},
+          cancelPendingRestore: () => {},
+          resumeAutosave: () => {},
+          onImport: () => assert.fail('Must not import when staging throws'),
+          onExported: () => {},
+          onImportFailed: (reason) => stagingFailed.push(reason),
+          pendingRestore: null,
+        },
+      },
+      {
+        setIsExporting: () => {},
+        setIsImporting: (busy) => stagingBusy.push(busy),
+        setPendingRestore: (next) => {
+          stagedPending = next;
+        },
+      },
+      {
+        importDeps: {
+          createReader: () => ({
+            onload: null,
+            onerror: null,
+            readAsText() {
+              this.onload?.({ target: { result: '{"version":1}' } });
+            },
+          }),
+          parseJson: () => ({ ok: true, backup: parsedBackup }),
+        },
+        stageDeps: {
+          listSaveHistoryPoints: async () => [],
+          listAllChronicleChapters: async () => [],
+          readCurrentCompanionStoresSummary: () => {
+            throw new Error('Companion summary boom');
+          },
+          summarizeCompanionStores: () => undefined,
+        },
+        captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+          stagingEvents.push({ event, properties });
+        }) as NonNullable<Parameters<typeof createBackupTransferController>[2]>['captureEvent'],
+        captureException: (error, context) => {
+          stagingExceptions.push({
+            error,
+            context: context as Record<string, unknown> | undefined,
+          });
+        },
+      },
+    );
+
+    stagingController.importBackup({
+      target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+    } as unknown as Parameters<typeof stagingController.importBackup>[0]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    assert.equal(stagedPending, null);
+    assert.deepEqual(stagingBusy, [true, false]);
+    assert.deepEqual(stagingFailed, ['runtime_load_failed']);
+    assert.deepEqual(stagingEvents, [
+      {
+        event: 'campaign_backup_restore_failed',
+        properties: { reason: 'runtime_load_failed' },
+      },
+    ]);
+    assert.equal(stagingExceptions.length, 1);
+    assert.equal(stagingExceptions[0]?.context?.scope, 'backup.restore');
+    assert.equal(stagingExceptions[0]?.context?.stage, 'runtime_load_failed');
+
+    // 2. Unexpected rejection escaping runBackupImportFile (caught by controller .catch())
+    const catchBusy: boolean[] = [];
+    const catchFailed: BackupImportErrorCode[] = [];
+    const catchEvents: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const catchExceptions: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+    const readerCrash = new Error('Reader factory boom');
+
+    const catchController = createBackupTransferController(
+      {
+        current: {
+          snapshot: emptySnapshot(),
+          trackedTargetsCount: 0,
+          pauseAutosave: () => {},
+          cancelPendingRestore: () => {},
+          resumeAutosave: () => {},
+          onImport: () => assert.fail('Must not import when reader factory throws'),
+          onExported: () => {},
+          onImportFailed: (reason) => catchFailed.push(reason),
+          pendingRestore: null,
+        },
+      },
+      {
+        setIsExporting: () => {},
+        setIsImporting: (busy) => catchBusy.push(busy),
+        setPendingRestore: () => {},
+      },
+      {
+        importDeps: {
+          createReader: () => {
+            throw readerCrash;
+          },
+        },
+        captureEvent: ((event: string, properties?: Record<string, unknown>) => {
+          catchEvents.push({ event, properties });
+        }) as NonNullable<Parameters<typeof createBackupTransferController>[2]>['captureEvent'],
+        captureException: (error, context) => {
+          catchExceptions.push({
+            error,
+            context: context as Record<string, unknown> | undefined,
+          });
+        },
+      },
+    );
+
+    catchController.importBackup({
+      target: { files: [new Blob(['{"version":1}'])], value: 'backup.json' },
+    } as unknown as Parameters<typeof catchController.importBackup>[0]);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    assert.deepEqual(catchBusy, [true, false]);
+    assert.deepEqual(catchFailed, ['runtime_load_failed']);
+    assert.deepEqual(catchEvents, [
+      {
+        event: 'campaign_backup_restore_failed',
+        properties: { reason: 'runtime_load_failed' },
+      },
+    ]);
+    assert.equal(catchExceptions.length, 1);
+    assert.equal(catchExceptions[0]?.error, readerCrash);
+    assert.equal(catchExceptions[0]?.context?.scope, 'backup.restore');
+    assert.equal(catchExceptions[0]?.context?.stage, 'runtime_load_failed');
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
     console.warn = originalWarn;
   }
 });

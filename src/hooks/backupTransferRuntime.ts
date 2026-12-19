@@ -6,15 +6,22 @@
 import type { ChangeEvent } from 'react';
 import type { RecruitmentTarget } from '../types/fmSave';
 import { loadTrackedScoutTargets } from '../services/fmStorage';
-import type {
-  BackupImportErrorCode,
+import {
   buildFmStateBackupJson,
   commitFmStateBackup,
-  CommitFmStateBackupResult,
-  ParsedFmStateBackup,
+  exportFmStateBackupJson,
   parseFmStateBackupJson,
+  type BackupImportErrorCode,
+  type CommitFmStateBackupResult,
+  type ParsedFmStateBackup,
 } from '../services/fmBackup';
-import type { CompanionStoresBackup, CompanionStoresSummary } from '../services/companionStores';
+import {
+  readCompanionStoresForBackup,
+  readCurrentCompanionStoresSummary,
+  summarizeCompanionStores,
+  type CompanionStoresBackup,
+  type CompanionStoresSummary,
+} from '../services/companionStores';
 import { emitFeedback } from '../utils/feedbackBus';
 import { captureEvent, captureException } from '../utils/telemetry';
 import { hasPersistableContent, type PersistableSnapshot } from './useSavePersistence';
@@ -149,10 +156,7 @@ export async function runBackupExport(
   const {
     isDemoMode = false,
     trackedTargets,
-    exportStoredJson = () =>
-      import('../services/fmBackup').then(({ exportFmStateBackupJson }) =>
-        exportFmStateBackupJson(),
-      ),
+    exportStoredJson = exportFmStateBackupJson,
     loadSaveHistory = () =>
       import('../services/saveCache')
         .then(({ listSaveHistoryPoints }) => listSaveHistoryPoints())
@@ -184,18 +188,16 @@ export async function runBackupExport(
   try {
     let json: string | null = null;
     if (hasPersistableContent(current)) {
-      const [saveHistory, chronicleChapters, fmBackupMod, companionMod] = await Promise.all([
+      const [saveHistory, chronicleChapters] = await Promise.all([
         Promise.resolve()
           .then(() => loadSaveHistory())
           .catch(() => []),
         Promise.resolve()
           .then(() => loadChronicleChapters())
           .catch(() => []),
-        buildJson ? Promise.resolve(null) : import('../services/fmBackup'),
-        loadCompanionStores ? Promise.resolve(null) : import('../services/companionStores'),
       ]);
-      const build = buildJson ?? fmBackupMod!.buildFmStateBackupJson;
-      const readCompanion = loadCompanionStores ?? companionMod!.readCompanionStoresForBackup;
+      const build = buildJson ?? buildFmStateBackupJson;
+      const readCompanion = loadCompanionStores ?? readCompanionStoresForBackup;
       let resolvedTrackedTargets: RecruitmentTarget[];
       if (trackedTargets !== undefined) {
         resolvedTrackedTargets = trackedTargets;
@@ -292,8 +294,7 @@ export async function commitBackupWithGuards(
   } = {},
 ): Promise<CommitFmStateBackupResult> {
   const {
-    commitBackup = (item) =>
-      import('../services/fmBackup').then(({ commitFmStateBackup }) => commitFmStateBackup(item)),
+    commitBackup = commitFmStateBackup,
     scheduleResume = (fn) => {
       globalThis.setTimeout(fn, 0);
     },
@@ -368,8 +369,7 @@ export async function runBackupImportFile(
     return;
   }
 
-  const parse: typeof parseFmStateBackupJson =
-    parseJson ?? (await import('../services/fmBackup')).parseFmStateBackupJson;
+  const parse: typeof parseFmStateBackupJson = parseJson ?? parseFmStateBackupJson;
   let parsed: ReturnType<typeof parseFmStateBackupJson>;
   try {
     parsed = parse(readResult.text);
@@ -385,7 +385,12 @@ export async function runBackupImportFile(
   }
 
   if (callbacks.hasActiveCampaign && callbacks.onNeedsConfirmation) {
-    await callbacks.onNeedsConfirmation(parsed.backup);
+    try {
+      await callbacks.onNeedsConfirmation(parsed.backup);
+    } catch (err) {
+      console.warn('Failed to stage FM27 backup restore confirmation:', err);
+      callbacks.onImportFailed('runtime_load_failed');
+    }
     return;
   }
 
@@ -450,37 +455,33 @@ export async function stagePendingBackupRestore(
     !deps.listSaveHistoryPoints ||
     !deps.listAllChronicleChapters;
 
-  const [defaultCounts, overrideHistoryCount, overrideChronicleCount, companionMod] =
-    await Promise.all([
-      needsDefaultCounts
-        ? (
-            deps.getSaveCacheRecordCounts ??
-            (() => import('../services/saveCache').then((m) => m.getSaveCacheRecordCounts()))
-          )().catch(() => ({ saveHistoryCount: 0, chronicleChaptersCount: 0 }))
-        : Promise.resolve({ saveHistoryCount: 0, chronicleChaptersCount: 0 }),
-      deps.listSaveHistoryPoints
-        ? deps
-            .listSaveHistoryPoints()
-            .then((points) => points.length)
-            .catch(() => 0)
-        : Promise.resolve(null),
-      deps.listAllChronicleChapters
-        ? deps
-            .listAllChronicleChapters()
-            .then((chapters) => chapters.length)
-            .catch(() => 0)
-        : Promise.resolve(null),
-      deps.readCurrentCompanionStoresSummary && deps.summarizeCompanionStores
-        ? null
-        : import('../services/companionStores'),
-    ]);
+  const [defaultCounts, overrideHistoryCount, overrideChronicleCount] = await Promise.all([
+    needsDefaultCounts
+      ? (
+          deps.getSaveCacheRecordCounts ??
+          (() => import('../services/saveCache').then((m) => m.getSaveCacheRecordCounts()))
+        )().catch(() => ({ saveHistoryCount: 0, chronicleChaptersCount: 0 }))
+      : Promise.resolve({ saveHistoryCount: 0, chronicleChaptersCount: 0 }),
+    deps.listSaveHistoryPoints
+      ? deps
+          .listSaveHistoryPoints()
+          .then((points) => points.length)
+          .catch(() => 0)
+      : Promise.resolve(null),
+    deps.listAllChronicleChapters
+      ? deps
+          .listAllChronicleChapters()
+          .then((chapters) => chapters.length)
+          .catch(() => 0)
+      : Promise.resolve(null),
+  ]);
 
   const currentHistoryCount = overrideHistoryCount ?? defaultCounts.saveHistoryCount;
   const currentChronicleCount = overrideChronicleCount ?? defaultCounts.chronicleChaptersCount;
 
   const readCurrentSummary =
-    deps.readCurrentCompanionStoresSummary ?? companionMod!.readCurrentCompanionStoresSummary;
-  const summarizeIncoming = deps.summarizeCompanionStores ?? companionMod!.summarizeCompanionStores;
+    deps.readCurrentCompanionStoresSummary ?? readCurrentCompanionStoresSummary;
+  const summarizeIncoming = deps.summarizeCompanionStores ?? summarizeCompanionStores;
 
   const currentSummary = buildBackupComparisonSummary({
     clubName:
@@ -659,6 +660,14 @@ export function createBackupTransferController(
         },
         deps.importDeps,
       );
+    }).catch((err) => {
+      console.warn('Unexpected FM27 backup import failure:', err);
+      emitEvent('campaign_backup_restore_failed', { reason: 'runtime_load_failed' });
+      reportException(err, {
+        scope: 'backup.restore',
+        stage: 'runtime_load_failed',
+      });
+      depsRef.current.onImportFailed('runtime_load_failed');
     });
   };
 
