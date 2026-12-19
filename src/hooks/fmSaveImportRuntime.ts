@@ -142,19 +142,12 @@ export function createFmSaveImportController(
     d.resumeAutosave?.();
 
     const hadPreviousClub = baseline.players.length > 0 || baseline.hydratedFmSave !== null;
-    if (reason === 'error') {
-      d.showGlobalToast(
-        hadPreviousClub
-          ? `Import failed — ${baseline.clubName} restored to its previous state.`
-          : 'Import failed — partial save data cleared.',
-      );
-    } else {
-      d.showGlobalToast(
-        hadPreviousClub
-          ? `Import cancelled — ${baseline.clubName} restored intact.`
-          : 'Import cancelled — partial save data cleared.',
-      );
-    }
+    const prefix = reason === 'error' ? 'Import failed' : 'Import cancelled';
+    d.showGlobalToast(
+      hadPreviousClub
+        ? `${prefix} — ${baseline.clubName} restored ${reason === 'error' ? 'to its previous state' : 'intact'}.`
+        : `${prefix} — partial save data cleared.`,
+    );
     return true;
   };
 

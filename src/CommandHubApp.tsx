@@ -183,9 +183,9 @@ const AppHeaderChrome = React.memo(function AppHeaderChrome({
     <div
       className="contents"
       style={
-        {
-          '--app-header-offset': headerHidden ? '0px' : offsetValue,
-        } as React.CSSProperties & { '--app-header-offset': string }
+        { '--app-header-offset': headerHidden ? '0px' : offsetValue } as React.CSSProperties & {
+          '--app-header-offset': string;
+        }
       }
     >
       <AppHeader
@@ -346,6 +346,11 @@ export function CommandHubApp({
   const importedScoutingTargetsRef = useRef<RecruitmentTarget[]>(importedScoutingTargets);
   importedScoutingTargetsRef.current = importedScoutingTargets;
 
+  const updateImportedScoutingTargets = useCallback((next: RecruitmentTarget[]) => {
+    importedScoutingTargetsRef.current = next;
+    setImportedScoutingTargets(next);
+  }, []);
+
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const sessionStorage = useMemo<StorageLike | null>(
     () => (isDemoMode ? createMemoryStorage() : resolvePersistentBrowserStorage()),
@@ -361,16 +366,16 @@ export function CommandHubApp({
       if (cancelled) return;
       unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
         if (isDemoModeRef.current) return;
-        const next = loadImportedScoutingTargets(resolvePersistentBrowserStorage());
-        importedScoutingTargetsRef.current = next;
-        setImportedScoutingTargets(next);
+        updateImportedScoutingTargets(
+          loadImportedScoutingTargets(resolvePersistentBrowserStorage()),
+        );
       });
     });
     return () => {
       cancelled = true;
       unsubscribe?.();
     };
-  }, []);
+  }, [updateImportedScoutingTargets]);
   const [isRestoredFromMemory, setIsRestoredFromMemory] = useState<boolean>(false);
   const [storageWarningOpen, setStorageWarningOpen] = useState<boolean>(false);
   const [crossTabConflict, setCrossTabConflict] = useState<CrossTabConflict | null>(null);
@@ -451,7 +456,7 @@ export function CommandHubApp({
     };
   }, []);
 
-  const handleSubmitHubAccessToken = useCallback((token: string) => {
+  const resolveHubAccessModal = useCallback((token: string | null) => {
     setShowHubAccessModal(false);
     setHubAccessModalRejected(false);
     const resolve = hubAuthPromptResolverRef.current;
@@ -459,13 +464,10 @@ export function CommandHubApp({
     resolve?.(token);
   }, []);
 
-  const handleCancelHubAccessModal = useCallback(() => {
-    setShowHubAccessModal(false);
-    setHubAccessModalRejected(false);
-    const resolve = hubAuthPromptResolverRef.current;
-    hubAuthPromptResolverRef.current = null;
-    resolve?.(null);
-  }, []);
+  const handleCancelHubAccessModal = useCallback(
+    () => resolveHubAccessModal(null),
+    [resolveHubAccessModal],
+  );
 
   const handleResetHubAccessToken = useCallback(() => {
     storeHubToken(null);
@@ -540,13 +542,7 @@ export function CommandHubApp({
     openMobileHome();
   }, [openMobileHome, setShowMoreSheet]);
 
-  const handleOpenMobileSection = useCallback(
-    (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => {
-      setShowMoreSheet(false);
-      selectTab(tab, panel);
-    },
-    [selectTab, setShowMoreSheet],
-  );
+  const handleOpenMobileSection = handleSelectTab;
 
   const mainContentRef = useRef<HTMLElement | null>(null);
   const revealHeaderRef = useRef<(() => void) | null>(null);
@@ -600,22 +596,23 @@ export function CommandHubApp({
     [handleSelectTab],
   );
 
-  const handleSetShareOpen = useCallback(
-    (open: boolean) => {
-      if (open) {
-        trackFeatureOpen('share_open');
-        openShareModal('squad');
-      } else {
-        setShowShareModal(false);
-      }
+  const openTrackedShare = useCallback(
+    (kind: 'squad' | 'tactics') => {
+      trackFeatureOpen('share_open');
+      openShareModal(kind);
     },
-    [openShareModal, setShowShareModal],
+    [openShareModal],
   );
 
-  const handleOpenShareTactics = useCallback(() => {
-    trackFeatureOpen('share_open');
-    openShareModal('tactics');
-  }, [openShareModal]);
+  const handleSetShareOpen = useCallback(
+    (open: boolean) => {
+      if (open) openTrackedShare('squad');
+      else setShowShareModal(false);
+    },
+    [openTrackedShare, setShowShareModal],
+  );
+
+  const handleOpenShareTactics = useCallback(() => openTrackedShare('tactics'), [openTrackedShare]);
 
   const activeTacticPreset = useMemo(
     () => customTacticPresets.find((preset) => preset.id === activeTacticPresetId),
@@ -623,32 +620,23 @@ export function CommandHubApp({
   );
   const activeTacticPresetName = activeTacticPreset?.name;
 
-  const handleSetKnowledgeBaseOpen = useCallback(
-    (open: boolean) => {
-      if (open) {
-        trackFeatureOpen('knowledge_base_open');
-        openKnowledgeBase('');
-      } else {
-        setShowKnowledgeBase(false);
-      }
-    },
-    [openKnowledgeBase, setShowKnowledgeBase],
-  );
-
   const handleOpenKnowledgeBase = useCallback(
-    (topicQuery?: string) => {
+    (topicQuery = '') => {
       trackFeatureOpen('knowledge_base_open');
-      openKnowledgeBase(topicQuery ?? '');
+      openKnowledgeBase(topicQuery);
     },
     [openKnowledgeBase],
   );
 
-  const handleSetCommandPaletteOpen = useCallback(
+  const handleSetKnowledgeBaseOpen = useCallback(
     (open: boolean) => {
-      setShowCommandPalette(open);
+      if (open) handleOpenKnowledgeBase();
+      else setShowKnowledgeBase(false);
     },
-    [setShowCommandPalette],
+    [handleOpenKnowledgeBase, setShowKnowledgeBase],
   );
+
+  const handleSetCommandPaletteOpen = setShowCommandPalette;
 
   const handleOpenCalibrationLab = useCallback(
     (tab?: CalibrationLabTab) => {
@@ -669,10 +657,10 @@ export function CommandHubApp({
   }, [calibrationLabOpen, developerDiagnosticsEnabled, setCalibrationLabOpen]);
 
   const handleToggleUsageSignals = useCallback(() => {
-    writeUsageSignalsEnabled(!isUsageSignalsEnabled());
-    const nowEnabled = isUsageSignalsEnabled();
-    setUsageSignalsEnabledState(nowEnabled);
-    if (nowEnabled) {
+    const next = !isUsageSignalsEnabled();
+    writeUsageSignalsEnabled(next);
+    setUsageSignalsEnabledState(next);
+    if (next) {
       trackSectionView(USAGE_SECTION_BY_TAB[activeTab], { force: true });
     }
   }, [activeTab]);
@@ -698,14 +686,17 @@ export function CommandHubApp({
     [clearJourneyReport, setSelectedPlayer, setSelectedStaff],
   );
 
-  const resetWorkspaceForClear = useCallback(() => {
-    clearCampaign();
-    importedScoutingTargetsRef.current = [];
-    setImportedScoutingTargets([]);
+  const clearPersistenceFlags = useCallback(() => {
     setIsRestoredFromMemory(false);
     setStorageWarningOpen(false);
     setCrossTabConflict(null);
-  }, [clearCampaign]);
+  }, []);
+
+  const resetWorkspaceForClear = useCallback(() => {
+    clearCampaign();
+    updateImportedScoutingTargets([]);
+    clearPersistenceFlags();
+  }, [clearCampaign, clearPersistenceFlags, updateImportedScoutingTargets]);
 
   const persistence = useSavePersistence({
     snapshot: snapshotToPersist,
@@ -729,34 +720,26 @@ export function CommandHubApp({
       setStorageWarningOpen(true);
       emitFeedback({ text: reason, tone: 'error' });
     },
-    onConflict: (conflict) => {
-      setCrossTabConflict(conflict);
-    },
-    onExternalSync: () => {
-      emitFeedback({ text: 'Campaign updated from another tab.', tone: 'info' });
-    },
+    onConflict: setCrossTabConflict,
+    onExternalSync: () => showGlobalToast('Campaign updated from another tab.', 'info'),
     onExternalClear: () => {
       resetWorkspaceForClear();
       resetTransientWorkspaceState();
-      emitFeedback({ text: 'Saved data was cleared in another tab.', tone: 'info' });
+      showGlobalToast('Saved data was cleared in another tab.', 'info');
     },
   });
 
   const handleLoadLatestTabState = useCallback(() => {
     void persistence.loadLatestFromStorage().then((loaded) => {
-      if (loaded) {
-        emitFeedback({ text: 'Loaded latest changes from your other tab.', tone: 'info' });
-      }
+      if (loaded) showGlobalToast('Loaded latest changes from your other tab.', 'info');
     });
-  }, [persistence]);
+  }, [persistence, showGlobalToast]);
 
   const handleKeepLocalTabState = useCallback(() => {
     void persistence.forceKeepLocal().then((saved) => {
-      if (saved) {
-        emitFeedback({ text: 'Kept local edits as the latest saved version.', tone: 'success' });
-      }
+      if (saved) showGlobalToast('Kept local edits as the latest saved version.');
     });
-  }, [persistence]);
+  }, [persistence, showGlobalToast]);
 
   const handleTrySampleClub = useCallback(async () => {
     if (loadingSampleClubRef.current) return;
@@ -771,27 +754,28 @@ export function CommandHubApp({
       const fixture = await loadSampleClubFixture();
       enterDemoMode(campaignFromSampleClub(fixture));
       captureEvent('sample_club_loaded', { player_count: fixture.players.length });
-      importedScoutingTargetsRef.current = [];
-      setImportedScoutingTargets([]);
+      updateImportedScoutingTargets([]);
       resetTransientWorkspaceState();
-      setIsRestoredFromMemory(false);
-      setStorageWarningOpen(false);
-      setCrossTabConflict(null);
+      clearPersistenceFlags();
       showGlobalToast(
         `Loaded sample club ${fixture.clubName} (${fixture.players.length} players) — Demo Mode active.`,
       );
     } catch (err) {
       captureEvent('sample_club_load_failed');
       console.warn('Failed to load sample club fixture:', err);
-      emitFeedback({
-        text: 'Could not load the sample club right now. Please try again.',
-        tone: 'error',
-      });
+      showGlobalToast('Could not load the sample club right now. Please try again.', 'error');
     } finally {
       loadingSampleClubRef.current = false;
       setIsLoadingSampleClub(false);
     }
-  }, [enterDemoMode, persistence, resetTransientWorkspaceState, showGlobalToast]);
+  }, [
+    clearPersistenceFlags,
+    enterDemoMode,
+    persistence,
+    resetTransientWorkspaceState,
+    showGlobalToast,
+    updateImportedScoutingTargets,
+  ]);
 
   useEffect(() => {
     if (!shareEntryIntent || handledShareEntryRef.current === shareEntryIntent) return;
@@ -819,11 +803,14 @@ export function CommandHubApp({
     const persistentStorage = resolvePersistentBrowserStorage();
     exitDemoMode();
     setTrackedTargets(loadTrackedScoutTargets(persistentStorage));
-    const restoredScoutingTargets = loadImportedScoutingTargets(persistentStorage);
-    importedScoutingTargetsRef.current = restoredScoutingTargets;
-    setImportedScoutingTargets(restoredScoutingTargets);
+    updateImportedScoutingTargets(loadImportedScoutingTargets(persistentStorage));
     resetTransientWorkspaceState();
-  }, [exitDemoMode, resetTransientWorkspaceState, setTrackedTargets]);
+  }, [
+    exitDemoMode,
+    resetTransientWorkspaceState,
+    setTrackedTargets,
+    updateImportedScoutingTargets,
+  ]);
 
   const handleExitDemoForRealImport = useCallback(() => {
     captureEvent('sample_club_exited', { reason: 'real_import' });
@@ -838,9 +825,7 @@ export function CommandHubApp({
     const exitId = ++demoExitRequestIdRef.current;
     persistence.pauseAutosave();
     clearDemoModeWorkspace();
-    setIsRestoredFromMemory(false);
-    setStorageWarningOpen(false);
-    setCrossTabConflict(null);
+    clearPersistenceFlags();
     void persistence.loadLatestFromStorage({ fromDemoExit: true }).then((restored) => {
       if (demoExitRequestIdRef.current !== exitId) return;
       showGlobalToast(
@@ -849,7 +834,7 @@ export function CommandHubApp({
           : 'Exited Demo Mode — workspace reset to clean state.',
       );
     });
-  }, [clearDemoModeWorkspace, persistence, showGlobalToast]);
+  }, [clearDemoModeWorkspace, clearPersistenceFlags, persistence, showGlobalToast]);
 
   const { applyDecodedSave, rollbackInterimSave } = useFmSaveImport({
     players,
@@ -894,16 +879,9 @@ export function CommandHubApp({
       importedClubName,
     });
 
-  const exportMetadataStateRef = useRef({
-    clubName: importedClubName,
-    saveDate,
-    wageSpend,
-  });
-  exportMetadataStateRef.current = {
-    clubName: importedClubName,
-    saveDate,
-    wageSpend,
-  };
+  const exportMetadataState = { clubName: importedClubName, saveDate, wageSpend };
+  const exportMetadataStateRef = useRef(exportMetadataState);
+  exportMetadataStateRef.current = exportMetadataState;
 
   const handleApplyExportMetadata = useCallback(
     (meta: {
@@ -917,29 +895,22 @@ export function CommandHubApp({
         nextClubName = meta.clubName;
         setClubName(meta.clubName);
       } else if (!hydratedFmSave || isDemoMode) {
-        nextClubName = (isDemoMode ? undefined : previous.clubName) || 'Imported Squad';
+        nextClubName = isDemoMode ? 'Imported Squad' : previous.clubName || 'Imported Squad';
         setClubName((prev) => (isDemoMode ? 'Imported Squad' : prev || 'Imported Squad'));
       }
-      const trimmedDetectedDate =
-        typeof meta.detectedDate === 'string' && meta.detectedDate.trim().length > 0
-          ? meta.detectedDate.trim()
-          : null;
-      let nextSaveDate = previous.saveDate;
-      if (trimmedDetectedDate) {
-        nextSaveDate = trimmedDetectedDate;
-        setSaveDate(trimmedDetectedDate);
-      } else {
-        nextSaveDate =
-          !previous.saveDate || previous.saveDate === EMPTY_CLUB_META.saveDate
-            ? 'View Export'
-            : previous.saveDate;
-        setSaveDate((prev) => (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev));
-      }
-      let nextWageSpend = previous.wageSpend;
-      if (meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0) {
-        nextWageSpend = formatWeeklyWage(meta.weeklyWageTotal);
-        setWageSpend(nextWageSpend);
-      }
+
+      const trimmedDate = typeof meta.detectedDate === 'string' ? meta.detectedDate.trim() : '';
+      const resolveDate = (prev: string) =>
+        trimmedDate || (!prev || prev === EMPTY_CLUB_META.saveDate ? 'View Export' : prev);
+      const nextSaveDate = resolveDate(previous.saveDate);
+      setSaveDate(resolveDate);
+
+      const nextWageSpend =
+        meta.weeklyWageTotal !== null && meta.weeklyWageTotal > 0
+          ? formatWeeklyWage(meta.weeklyWageTotal)
+          : previous.wageSpend;
+      if (nextWageSpend !== previous.wageSpend) setWageSpend(nextWageSpend);
+
       exportMetadataStateRef.current = {
         clubName: nextClubName,
         saveDate: nextSaveDate,
@@ -995,10 +966,10 @@ export function CommandHubApp({
     onImport: (result) => {
       if (!result.ok || !result.persisted) {
         setStorageWarningOpen(true);
-        emitFeedback({
-          text: getBackupImportErrorMessage(result.error ?? 'storage_write_failed'),
-          tone: 'error',
-        });
+        showGlobalToast(
+          getBackupImportErrorMessage(result.error ?? 'storage_write_failed'),
+          'error',
+        );
         return;
       }
 
@@ -1007,9 +978,7 @@ export function CommandHubApp({
       });
       closeAll();
       restoreBackup(result.state, result.trackedScoutTargets);
-      const restoredScoutingTargets = result.companionStores?.importedScoutingTargets ?? [];
-      importedScoutingTargetsRef.current = restoredScoutingTargets;
-      setImportedScoutingTargets(restoredScoutingTargets);
+      updateImportedScoutingTargets(result.companionStores?.importedScoutingTargets ?? []);
       resetTransientWorkspaceState();
 
       if (result.saveHistory.length >= 2) {
@@ -1168,14 +1137,10 @@ export function CommandHubApp({
     storage: sessionStorage,
   });
 
-  const overlayShortlistAdviceByUid = useMemo(() => {
-    const map = new Map<number, ShortlistTargetAdvice>();
-    if (!overlayShortlistAudit) return map;
-    for (const item of overlayShortlistAudit.items) {
-      map.set(item.target.uid, item);
-    }
-    return map;
-  }, [overlayShortlistAudit]);
+  const overlayShortlistAdviceByUid = useMemo(
+    () => new Map(overlayShortlistAudit?.items.map((item) => [item.target.uid, item]) ?? []),
+    [overlayShortlistAudit],
+  );
 
   const selectedPlayerShortlistUpgrades = useMemo(
     () =>
@@ -1212,12 +1177,10 @@ export function CommandHubApp({
       if (incoming.length === 0) {
         return { ok: true, quotaExceeded: false, unavailable: false };
       }
-      const prev = importedScoutingTargetsRef.current;
-      const byName = new Map<string, number>();
-      const merged = prev.map((target, index) => {
-        byName.set(target.name.trim().toLowerCase(), index);
-        return target;
-      });
+      const merged = [...importedScoutingTargetsRef.current];
+      const byName = new Map(
+        merged.map((target, index) => [target.name.trim().toLowerCase(), index]),
+      );
       for (const next of incoming) {
         const key = next.name.trim().toLowerCase();
         if (!key) continue;
@@ -1229,30 +1192,21 @@ export function CommandHubApp({
           const current = merged[existingIdx];
           merged[existingIdx] = {
             ...current,
-            age: next.age !== null ? next.age : current.age,
+            age: next.age ?? current.age,
             nationality: next.nationality || current.nationality,
             primaryPosition:
               next.primaryPosition && next.primaryPosition !== 'UTL'
                 ? next.primaryPosition
                 : current.primaryPosition,
-            secondaryPositions:
-              next.secondaryPositions && next.secondaryPositions.length > 0
-                ? next.secondaryPositions
-                : current.secondaryPositions,
+            secondaryPositions: next.secondaryPositions?.length
+              ? next.secondaryPositions
+              : current.secondaryPositions,
             currentClub: next.currentClub ?? current.currentClub,
             personality: next.personality ?? current.personality,
-            currentWagePw:
-              next.currentWagePw !== null && next.currentWagePw !== undefined
-                ? next.currentWagePw
-                : current.currentWagePw,
-            transferValue:
-              next.transferValue !== null && next.transferValue !== undefined
-                ? next.transferValue
-                : current.transferValue,
+            currentWagePw: next.currentWagePw ?? current.currentWagePw,
+            transferValue: next.transferValue ?? current.transferValue,
             transferValueState:
-              next.transferValue !== null && next.transferValue !== undefined
-                ? next.transferValueState
-                : current.transferValueState,
+              next.transferValue != null ? next.transferValueState : current.transferValueState,
             isFreeAgent: next.isFreeAgent || current.isFreeAgent,
             contractExpiryMonths:
               next.contractExpiryMonths > 0
@@ -1261,16 +1215,12 @@ export function CommandHubApp({
             expires: next.expires ?? current.expires,
             demandedWageEur:
               next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
-            attributes: {
-              ...current.attributes,
-              ...next.attributes,
-            },
+            attributes: { ...current.attributes, ...next.attributes },
           };
         }
       }
       const writeResult = saveImportedScoutingTargets(merged, sessionStorage);
-      importedScoutingTargetsRef.current = merged;
-      setImportedScoutingTargets(merged);
+      updateImportedScoutingTargets(merged);
       if (!writeResult.ok) {
         emitStorageQuotaWarning({
           storeKey: FM27_IMPORTED_SCOUTING_TARGETS_KEY,
@@ -1280,7 +1230,7 @@ export function CommandHubApp({
       }
       return writeResult;
     },
-    [sessionStorage],
+    [sessionStorage, updateImportedScoutingTargets],
   );
 
   const { bulkMergePlayers, applyPlayerUpdates } = useSquadDeltaUpdates({
@@ -1325,11 +1275,8 @@ export function CommandHubApp({
     () => handleSetKnowledgeBaseOpen(true),
     [handleSetKnowledgeBaseOpen],
   );
-  const handleOpenShare = useCallback(() => handleSetShareOpen(true), [handleSetShareOpen]);
+  const handleOpenShare = useCallback(() => openTrackedShare('squad'), [openTrackedShare]);
   const handleDismissStorageWarning = useCallback(() => setStorageWarningOpen(false), []);
-  const handleTrySampleClubAction = useCallback(() => {
-    void handleTrySampleClub();
-  }, [handleTrySampleClub]);
   const handleClearExternalFmFile = useCallback(() => {
     if (quickPickedFmFile) {
       setQuickPickedFmFile(null);
@@ -1351,9 +1298,6 @@ export function CommandHubApp({
     [setCompareReplacement],
   );
   const handleRequestRestore = useCallback(() => backupFileInputRef.current?.click(), []);
-  const handleConfirmBackupRestore = useCallback(() => {
-    void confirmPendingRestore();
-  }, [confirmPendingRestore]);
   const handleDictionaryChanged = useCallback(() => setDictionaryVersion((v) => v + 1), []);
 
   return (
@@ -1503,7 +1447,7 @@ export function CommandHubApp({
               onOpenHome={handleOpenMobileHome}
               onOpenMobileSection={handleOpenMobileSection}
               onQuickSync={handleMobileQuickSyncClick}
-              onTrySampleClub={handleTrySampleClubAction}
+              onTrySampleClub={handleTrySampleClub}
               onExitDemoMode={handleExitDemoMode}
               onOpenKnowledgeBase={handleOpenKnowledgeBase}
               onOpenShare={handleOpenShare}
@@ -1639,11 +1583,11 @@ export function CommandHubApp({
               isExportingBackup={isExporting}
               isImportingBackup={isImporting}
               pendingBackupRestore={pendingRestore}
-              onConfirmBackupRestore={handleConfirmBackupRestore}
+              onConfirmBackupRestore={confirmPendingRestore}
               onCancelBackupRestore={cancelPendingRestore}
               showHubAccessModal={showHubAccessModal}
               hubAccessModalRejected={hubAccessModalRejected}
-              onSubmitHubAccessToken={handleSubmitHubAccessToken}
+              onSubmitHubAccessToken={resolveHubAccessModal}
               onCancelHubAccessModal={handleCancelHubAccessModal}
               onResetHubAccessToken={handleResetHubAccessToken}
               onClearMemory={requestClear}
