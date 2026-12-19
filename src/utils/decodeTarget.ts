@@ -67,6 +67,28 @@ export function resolveDecodeTarget(storedValue: unknown, isMobile: boolean): De
   return resolveDecodeTargetState(storedValue, isMobile).target;
 }
 
+export type DecoderPrewarmMode = 'none' | 'cache_only' | 'resident';
+
+export function resolveDecoderPrewarmMode(params: {
+  target: DecodeTarget;
+  online: boolean;
+  saveData?: boolean;
+  effectiveType?: string;
+  deviceMemoryGb?: number;
+}): DecoderPrewarmMode {
+  if (!params.online || params.saveData) return 'none';
+  if (params.effectiveType === 'slow-2g' || params.effectiveType === '2g') {
+    return 'none';
+  }
+  if (typeof params.deviceMemoryGb === 'number' && params.deviceMemoryGb < 4) {
+    return 'cache_only';
+  }
+  if (params.target === 'server') {
+    return 'cache_only';
+  }
+  return 'resident';
+}
+
 export function shouldPrewarmLocalDecoder(params: {
   target: DecodeTarget;
   online: boolean;
@@ -74,12 +96,5 @@ export function shouldPrewarmLocalDecoder(params: {
   effectiveType?: string;
   deviceMemoryGb?: number;
 }): boolean {
-  if (params.target !== 'local' || !params.online || params.saveData) return false;
-  if (params.effectiveType === 'slow-2g' || params.effectiveType === '2g') {
-    return false;
-  }
-  if (typeof params.deviceMemoryGb === 'number' && params.deviceMemoryGb < 4) {
-    return false;
-  }
-  return true;
+  return resolveDecoderPrewarmMode(params) !== 'none';
 }

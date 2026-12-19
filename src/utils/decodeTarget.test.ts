@@ -9,6 +9,7 @@ import {
   readStoredDecodeTarget,
   resolveDecodeTarget,
   resolveDecodeTargetState,
+  resolveDecoderPrewarmMode,
   shouldPrewarmLocalDecoder,
   writeStoredDecodeTarget,
 } from './decodeTarget.ts';
@@ -28,15 +29,30 @@ test('mobile user agents are detected', () => {
   assert.equal(isMobileUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), false);
 });
 
-test('local prewarm is skipped on server/offline/data-saver/slow or low-memory phones', () => {
+test('R572: local prewarm allows online desktop and low-RAM cache-only warming while skipping offline/data-saver/2g', () => {
   const base = { target: 'local' as const, online: true };
   assert.equal(shouldPrewarmLocalDecoder(base), true);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, target: 'server' }), false);
+  assert.equal(shouldPrewarmLocalDecoder({ ...base, target: 'server' }), true);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, online: false }), false);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, saveData: true }), false);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, effectiveType: '2g' }), false);
-  assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 2 }), false);
+  assert.equal(shouldPrewarmLocalDecoder({ ...base, effectiveType: 'slow-2g' }), false);
+  assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 2 }), true);
   assert.equal(shouldPrewarmLocalDecoder({ ...base, deviceMemoryGb: 8 }), true);
+
+  assert.equal(resolveDecoderPrewarmMode(base), 'resident');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, deviceMemoryGb: 8 }), 'resident');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, target: 'server' }), 'cache_only');
+  assert.equal(
+    resolveDecoderPrewarmMode({ ...base, target: 'server', deviceMemoryGb: 16 }),
+    'cache_only',
+  );
+  assert.equal(resolveDecoderPrewarmMode({ ...base, deviceMemoryGb: 2 }), 'cache_only');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, deviceMemoryGb: 3.5 }), 'cache_only');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, online: false }), 'none');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, saveData: true }), 'none');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, effectiveType: '2g' }), 'none');
+  assert.equal(resolveDecoderPrewarmMode({ ...base, effectiveType: 'slow-2g' }), 'none');
 });
 
 test('R485: clearDecodeTarget removes stored preference safely and handles missing or throwing storage', () => {

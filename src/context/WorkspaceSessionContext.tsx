@@ -8,13 +8,25 @@
  * stay interactive without touching window.localStorage or broadcasting across tabs.
  */
 
-import React, { createContext, useContext, useMemo } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import {
+  activateDemoSessionStorage,
   createMemoryStorage,
+  deactivateDemoSessionStorage,
   resolveBrowserStorage,
+  resolvePersistentBrowserStorage,
   type StorageLike,
 } from '../utils/browserStorage';
 import { resolveClubKey } from '../utils/clubKey';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export interface WorkspaceSessionContextValue {
   isDemoMode: boolean;
@@ -41,6 +53,12 @@ export const WorkspaceSessionProvider: React.FC<WorkspaceSessionProviderProps> =
   storage: providedStorage,
   children,
 }) => {
+  const scopeTokenRef = useRef<symbol | null>(null);
+  if (scopeTokenRef.current === null) {
+    scopeTokenRef.current = Symbol('workspace-demo-session');
+  }
+  const scopeToken = scopeTokenRef.current;
+
   const normalizedClubKey = useMemo(() => {
     const trimmed = clubKey.trim();
     if (!trimmed) return 'general';
@@ -52,8 +70,33 @@ export const WorkspaceSessionProvider: React.FC<WorkspaceSessionProviderProps> =
   const fallbackStorage = useMemo<StorageLike | null>(() => {
     if (providedStorage !== undefined) return providedStorage;
     if (isDemoMode) return createMemoryStorage();
-    return resolveBrowserStorage();
+    return resolvePersistentBrowserStorage();
   }, [providedStorage, isDemoMode, sessionResetNonce]);
+
+  // Synchronize the active-session storage scope before children render so
+  // render-phase initializers (useState/useMemo) and child effects immediately
+  // resolve the Demo Mode memory adapter (or persistent storage on exit).
+  if (isDemoMode) {
+    activateDemoSessionStorage(scopeToken, fallbackStorage);
+  } else {
+    deactivateDemoSessionStorage(scopeToken);
+  }
+
+  // Re-activate after StrictMode simulated unmount/remount before passive child effects run.
+  useIsomorphicLayoutEffect(() => {
+    if (isDemoMode) {
+      activateDemoSessionStorage(scopeToken, fallbackStorage);
+    } else {
+      deactivateDemoSessionStorage(scopeToken);
+    }
+  }, [scopeToken, isDemoMode, fallbackStorage]);
+
+  // Deterministically clean up on unmount without deactivating between nonce updates.
+  useEffect(() => {
+    return () => {
+      deactivateDemoSessionStorage(scopeToken);
+    };
+  }, [scopeToken]);
 
   const value = useMemo<WorkspaceSessionContextValue>(
     () => ({

@@ -1,6 +1,9 @@
 import { hubAuthFetch } from '../utils/hubAuth';
 import { FmImportScope } from '../types/fmSave';
-import { purgeStaleDecoderRuntimeCache } from '../utils/decoderVersion';
+import {
+  purgeStaleDecoderRuntimeCache,
+  purgeStalePinnedDecoderCaches,
+} from '../utils/decoderVersion';
 import {
   DecodedFmSavePayload,
   WORKER_CACHE_BUSTER,
@@ -242,6 +245,7 @@ let isJobActive = false;
 function getFmSaveWorker(): Worker {
   if (!sharedWorker) {
     void purgeStaleDecoderRuntimeCache(WORKER_CACHE_BUSTER);
+    void purgeStalePinnedDecoderCaches();
     sharedWorker = new Worker(`/fm-save-worker.js${WORKER_CACHE_BUSTER}`, {
       type: 'module',
     });
@@ -250,24 +254,108 @@ function getFmSaveWorker(): Worker {
 }
 
 let decoderWarmupPosted = false;
+let pendingWarmupFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingWarmupControllerChangeCleanup: (() => void) | null = null;
+let pendingWarmupWorkerCleanup: (() => void) | null = null;
+let releaseWarmupWorkerOnReady = false;
+
+function clearPendingWarmupWaiters(): void {
+  if (pendingWarmupFallbackTimer !== null) {
+    clearTimeout(pendingWarmupFallbackTimer);
+    pendingWarmupFallbackTimer = null;
+  }
+  if (pendingWarmupControllerChangeCleanup) {
+    const cleanup = pendingWarmupControllerChangeCleanup;
+    pendingWarmupControllerChangeCleanup = null;
+    cleanup();
+  }
+}
+
+function clearPendingWarmupWorkerListeners(): void {
+  if (pendingWarmupWorkerCleanup) {
+    const cleanup = pendingWarmupWorkerCleanup;
+    pendingWarmupWorkerCleanup = null;
+    cleanup();
+  }
+}
 
 function terminateSharedDecoderWorker(): void {
+  clearPendingWarmupWaiters();
+  clearPendingWarmupWorkerListeners();
   if (sharedWorker) {
     sharedWorker.terminate?.();
     sharedWorker = null;
   }
   decoderWarmupPosted = false;
+  releaseWarmupWorkerOnReady = false;
 }
 
-/** Start the phone's local Python decoder before the user picks a save. */
-export function warmBrowserDecoder(): void {
-  if (decoderWarmupPosted || isJobActive) return;
+export interface WarmBrowserDecoderOptions {
+  /**
+   * Release the worker after warmup populates Cache Storage so low-RAM or
+   * server-route desktop sessions do not hold Pyodide resident in memory.
+   */
+  releaseWorkerOnReady?: boolean;
+}
+
+/** Start the local Python decoder before the user picks a save. */
+export function warmBrowserDecoder(options?: WarmBrowserDecoderOptions): void {
+  if (decoderWarmupPosted) {
+    if (!options?.releaseWorkerOnReady) {
+      releaseWarmupWorkerOnReady = false;
+    }
+    return;
+  }
+  if (isJobActive) return;
   if (typeof Worker === 'undefined' || typeof window === 'undefined') return;
   decoderWarmupPosted = true;
+  releaseWarmupWorkerOnReady = Boolean(options?.releaseWorkerOnReady);
   const postWarmup = () => {
+    clearPendingWarmupWaiters();
     if (isJobActive) return;
-    getFmSaveWorker().postMessage({
+    const worker = getFmSaveWorker();
+    const warmupRequestId = ++requestCounter;
+    clearPendingWarmupWorkerListeners();
+    if (typeof worker.addEventListener === 'function') {
+      const handleWarmupMessage = (event: MessageEvent) => {
+        const msg = event.data;
+        if (!msg || msg.requestId !== warmupRequestId) return;
+        if (msg.type === 'ready') {
+          clearPendingWarmupWorkerListeners();
+          void purgeStalePinnedDecoderCaches(
+            typeof msg.pyodideVersion === 'string' ? msg.pyodideVersion : undefined,
+            typeof msg.fmsaveVersion === 'string' ? msg.fmsaveVersion : undefined,
+          );
+          if (releaseWarmupWorkerOnReady && !isJobActive) {
+            terminateSharedDecoderWorker();
+          }
+        } else if (msg.type === 'error') {
+          clearPendingWarmupWorkerListeners();
+          if (msg.errorCode === 'worker_init_failed' || !msg.errorCode) {
+            decoderWarmupPosted = false;
+            releaseWarmupWorkerOnReady = false;
+          }
+        }
+      };
+      const handleWarmupError = () => {
+        clearPendingWarmupWorkerListeners();
+        decoderWarmupPosted = false;
+        releaseWarmupWorkerOnReady = false;
+        if (!isJobActive && sharedWorker === worker) {
+          worker.terminate?.();
+          sharedWorker = null;
+        }
+      };
+      worker.addEventListener('message', handleWarmupMessage);
+      worker.addEventListener('error', handleWarmupError);
+      pendingWarmupWorkerCleanup = () => {
+        worker.removeEventListener?.('message', handleWarmupMessage);
+        worker.removeEventListener?.('error', handleWarmupError);
+      };
+    }
+    worker.postMessage({
       type: 'warmup',
+      requestId: warmupRequestId,
       origin: window.location.origin,
     });
   };
@@ -277,17 +365,19 @@ export function warmBrowserDecoder(): void {
     return;
   }
   // A worker created before the service worker controls the page downloads Pyodide
-  // outside Cache Storage, so an offline phone loses the decoder when the browser
+  // outside Cache Storage, so an offline device loses the decoder when the browser
   // evicts its HTTP cache. Wait for control, but never hold the warmup for long.
-  const fallbackTimer = setTimeout(postWarmup, 5000);
-  serviceWorker.addEventListener(
-    'controllerchange',
-    () => {
-      clearTimeout(fallbackTimer);
-      postWarmup();
-    },
-    { once: true },
-  );
+  const onControllerChange = () => {
+    postWarmup();
+  };
+  pendingWarmupControllerChangeCleanup = () => {
+    serviceWorker.removeEventListener?.('controllerchange', onControllerChange);
+  };
+  pendingWarmupFallbackTimer = setTimeout(() => {
+    pendingWarmupFallbackTimer = null;
+    postWarmup();
+  }, 5000);
+  serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
 }
 
 export const SERVER_UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024; // 2 MB per chunk (faster over mobile/Cloudflare & safer against HTTP 520/524 drops)

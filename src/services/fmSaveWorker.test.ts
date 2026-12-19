@@ -44,6 +44,8 @@ interface WorkerHarnessOptions {
   origWorkerFsRead?: (...args: unknown[]) => unknown;
   stepOverrides?: Partial<Record<string, (...args: unknown[]) => unknown>>;
   runPythonImpl?: (code: string) => unknown;
+  onLoadPyodide?: () => Promise<void>;
+  onLoadPackage?: () => Promise<void>;
 }
 
 function makePayload(clubName = 'KVV Zelzate'): Record<string, unknown> {
@@ -169,7 +171,9 @@ function createWorkerHarness(options: WorkerHarnessOptions = {}) {
         }
       },
     },
-    loadPackage: async () => undefined,
+    loadPackage: async () => {
+      await options.onLoadPackage?.();
+    },
     pyimport: (name: string) => {
       if (name === 'micropip') {
         return {
@@ -239,7 +243,10 @@ function createWorkerHarness(options: WorkerHarnessOptions = {}) {
     String,
     Math,
     __loadPyodideModule: async () => ({
-      loadPyodide: async () => mockPyodideInstance,
+      loadPyodide: async () => {
+        await options.onLoadPyodide?.();
+        return mockPyodideInstance;
+      },
     }),
   });
 
@@ -677,4 +684,139 @@ test('R513: boot edge cases (missing crypto.subtle, HTTP 500 adapter/mapper, whe
   await warmHarness.send(undefined);
   await warmHarness.send({ type: 'unknown_action', requestId: 706 });
   assert.equal(warmHarness.posted.length, countBeforeNoop);
+});
+
+test('R572: overlapping warmup and parse_fm replays latest boot stage and broadcasts install to every active requestId with single-flight boot', async () => {
+  let loadPyodideCalls = 0;
+  let releasePyodide!: () => void;
+  const pyodideGate = new Promise<void>((resolve) => {
+    releasePyodide = resolve;
+  });
+  let releasePackage!: () => void;
+  const packageGate = new Promise<void>((resolve) => {
+    releasePackage = resolve;
+  });
+
+  const harness = createWorkerHarness({
+    onLoadPyodide: async () => {
+      loadPyodideCalls += 1;
+      await pyodideGate;
+    },
+    onLoadPackage: async () => {
+      await packageGate;
+    },
+  });
+
+  // 1. Warmup starts boot (requestId 801) and pauses inside loadPyodide.
+  const warmupPromise = harness.send({
+    type: 'warmup',
+    requestId: 801,
+    origin: 'https://fm27.test',
+  });
+  await Promise.resolve();
+  assert.ok(
+    harness.posted.some((m) => m.type === 'stage' && m.stage === 'boot' && m.requestId === 801),
+    'warmup should receive initial boot stage',
+  );
+
+  // 2. parse_fm arrives (requestId 802) during boot -> must immediately receive replayed boot stage.
+  const parsePromise = harness.send({
+    type: 'parse_fm',
+    requestId: 802,
+    file: new File([new Uint8Array(32)], 'overlap.fm'),
+    fastSync: true,
+    origin: 'https://fm27.test',
+  });
+  await Promise.resolve();
+  assert.ok(
+    harness.posted.some((m) => m.type === 'stage' && m.stage === 'boot' && m.requestId === 802),
+    'parse_fm arriving during boot must immediately receive replayed boot stage with its own requestId',
+  );
+
+  // 3. Release loadPyodide -> install stage must broadcast to BOTH 801 and 802, and a third caller (803)
+  //    arriving during install must immediately receive replayed install stage.
+  releasePyodide();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(
+    harness.posted.some((m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 801),
+    'warmup must receive broadcast install stage',
+  );
+  assert.ok(
+    harness.posted.some((m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 802),
+    'parse_fm must receive broadcast install stage with its own requestId',
+  );
+
+  const lateWarmupPromise = harness.send({
+    type: 'warmup',
+    requestId: 803,
+    origin: 'https://fm27.test',
+  });
+  await Promise.resolve();
+  assert.ok(
+    harness.posted.some((m) => m.type === 'stage' && m.stage === 'install' && m.requestId === 803),
+    'caller attaching during install must immediately receive replayed install stage',
+  );
+
+  // 4. Finish boot -> all callers settle and loadPyodide ran only once.
+  releasePackage();
+  await Promise.all([warmupPromise, parsePromise, lateWarmupPromise]);
+  assert.equal(loadPyodideCalls, 1, 'single-flight bootPromise must load Pyodide only once');
+  assert.ok(harness.posted.some((m) => m.type === 'ready' && m.requestId === 801));
+  assert.ok(harness.posted.some((m) => m.type === 'result' && m.requestId === 802));
+  assert.ok(harness.posted.some((m) => m.type === 'ready' && m.requestId === 803));
+});
+
+test('R572: overlapping boot failure cleans up activeBootReplies and latestBootStage so subsequent retry succeeds', async () => {
+  let attempt = 0;
+  let releaseFail!: () => void;
+  const failGate = new Promise<void>((resolve) => {
+    releaseFail = resolve;
+  });
+
+  const harness = createWorkerHarness({
+    onLoadPyodide: async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        await failGate;
+        throw new Error('Offline CDN failure');
+      }
+    },
+  });
+
+  const firstWarmup = harness.send({
+    type: 'warmup',
+    requestId: 901,
+    origin: 'https://fm27.test',
+  });
+  await Promise.resolve();
+  const secondWarmup = harness.send({
+    type: 'warmup',
+    requestId: 902,
+    origin: 'https://fm27.test',
+  });
+  await Promise.resolve();
+
+  releaseFail();
+  await Promise.all([firstWarmup, secondWarmup]);
+  assert.ok(
+    harness.posted.some(
+      (m) => m.type === 'error' && m.errorCode === 'worker_init_failed' && m.requestId === 901,
+    ),
+  );
+  assert.ok(
+    harness.posted.some(
+      (m) => m.type === 'error' && m.errorCode === 'worker_init_failed' && m.requestId === 902,
+    ),
+  );
+
+  // Retry succeeds cleanly and does not leak messages to earlier settled requestIds.
+  const countBeforeRetry = harness.posted.length;
+  await harness.send({ type: 'warmup', requestId: 903, origin: 'https://fm27.test' });
+  const retryMessages = harness.posted.slice(countBeforeRetry);
+  assert.ok(retryMessages.some((m) => m.type === 'ready' && m.requestId === 903));
+  assert.equal(
+    retryMessages.some((m) => m.requestId === 901 || m.requestId === 902),
+    false,
+    'settled callers must be removed from activeBootReplies after boot failure',
+  );
 });

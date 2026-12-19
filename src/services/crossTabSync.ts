@@ -11,6 +11,7 @@
  * companionStores.ts stay within startup bundle budgets.
  */
 
+import { resolvePersistentBrowserStorage } from '../utils/browserStorage';
 import type { CompanionStoreId } from './companionStores';
 
 export type IndexedDbCrossTabStoreId = 'snapshotHistory' | 'chronicleChapters';
@@ -240,7 +241,7 @@ function parseCampaignMetadataFromStorageValue(rawValue: string | null): {
   const fallbackSyncedAt = new Date().toISOString();
   if (!rawValue) return { revision: 0, syncedAt: fallbackSyncedAt };
   try {
-    const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    const storage = resolvePersistentBrowserStorage();
     const metaRaw = storage ? storage.getItem(FM27_STORAGE_META_KEY) : null;
     if (metaRaw) {
       const meta = JSON.parse(metaRaw) as {
@@ -489,7 +490,10 @@ export function publishCrossTabUpdate(
     typeof window.addEventListener === 'function'
   ) {
     try {
-      window.localStorage?.setItem(CROSS_TAB_IDB_BEACON_KEYS[storeId], JSON.stringify(message));
+      resolvePersistentBrowserStorage()?.setItem(
+        CROSS_TAB_IDB_BEACON_KEYS[storeId],
+        JSON.stringify(message),
+      );
     } catch {
       // Best-effort beacon write; never fail IndexedDB callers on storage errors.
     }

@@ -74,7 +74,7 @@ import {
 } from './services/fmStorage';
 import {
   createMemoryStorage,
-  resolveBrowserStorage,
+  resolvePersistentBrowserStorage,
   type StorageLike,
   type StorageWriteResult,
 } from './utils/browserStorage';
@@ -347,7 +347,7 @@ export function CommandHubApp({
 
   const [snapshotResetNonce, setSnapshotResetNonce] = useState<number>(0);
   const sessionStorage = useMemo<StorageLike | null>(
-    () => (isDemoMode ? createMemoryStorage() : resolveBrowserStorage()),
+    () => (isDemoMode ? createMemoryStorage() : resolvePersistentBrowserStorage()),
     [isDemoMode, snapshotResetNonce],
   );
   const isDemoModeRef = useRef<boolean>(isDemoMode);
@@ -360,7 +360,7 @@ export function CommandHubApp({
       if (cancelled) return;
       unsubscribe = subscribeCrossTabStore('importedScoutingTargets', () => {
         if (isDemoModeRef.current) return;
-        const next = loadImportedScoutingTargets();
+        const next = loadImportedScoutingTargets(resolvePersistentBrowserStorage());
         importedScoutingTargetsRef.current = next;
         setImportedScoutingTargets(next);
       });
@@ -815,9 +815,10 @@ export function CommandHubApp({
   const isOnboardingHydrated = persistence.isColdStartHydrated && !isPendingSampleClubLoad;
 
   const clearDemoModeWorkspace = useCallback(() => {
+    const persistentStorage = resolvePersistentBrowserStorage();
     exitDemoMode();
-    setTrackedTargets(loadTrackedScoutTargets());
-    const restoredScoutingTargets = loadImportedScoutingTargets();
+    setTrackedTargets(loadTrackedScoutTargets(persistentStorage));
+    const restoredScoutingTargets = loadImportedScoutingTargets(persistentStorage);
     importedScoutingTargetsRef.current = restoredScoutingTargets;
     setImportedScoutingTargets(restoredScoutingTargets);
     resetTransientWorkspaceState();
@@ -954,6 +955,7 @@ export function CommandHubApp({
 
   const { confirmResetPending, isClearing, requestClear, cancelClear, resetStatusMessage } =
     useClearAllData({
+      isDemoMode,
       pauseAutosave: persistence.pauseAutosave,
       cancelPendingRestore: persistence.cancelPendingRestore,
       resumeAutosave: persistence.resumeAutosave,
@@ -1614,6 +1616,7 @@ export function CommandHubApp({
               recentViews={recentViews}
               hasLoadedSave={Boolean(hydratedFmSave || players.length > 0)}
               hasBackupableData={!isDemoMode && (players.length > 0 || recruitmentCases.length > 0)}
+              isDemoMode={isDemoMode}
               usageSignalsEnabled={usageSignalsEnabled}
               onToggleUsageSignals={handleToggleUsageSignals}
               developerDiagnosticsEnabled={developerDiagnosticsEnabled}

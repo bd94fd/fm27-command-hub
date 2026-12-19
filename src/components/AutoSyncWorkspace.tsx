@@ -128,7 +128,7 @@ import {
   isMobileUserAgent,
   readStoredDecodeTarget,
   resolveDecodeTargetState,
-  shouldPrewarmLocalDecoder,
+  resolveDecoderPrewarmMode,
   writeStoredDecodeTarget,
   type DecodeTarget,
 } from '../utils/decodeTarget';
@@ -630,18 +630,20 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const cancelDecodeRef = useRef<(() => void) | null>(null);
   const isDesktopViewport = !useIsMobileViewport('compact');
   const [dismissedFirstTasks, setDismissedFirstTasks] = useState<boolean>(() =>
-    readFirstTasksDismissed(),
+    readFirstTasksDismissed(sessionStorage),
   );
   const [livePreFlightValidation, setLivePreFlightValidation] =
     useState<PreFlightPayloadValidationResult | null>(null);
 
   const lastSessionHydrationKeyRef = useRef<string>(`${effectiveIsDemoMode}::${sessionResetNonce}`);
   const lastSessionStorageRef = useRef(sessionStorage);
+  const lastDemoModeRef = useRef<boolean>(effectiveIsDemoMode);
 
   // Hydrate club-specific chat history when switching clubs, toggling Demo Mode, or resetting memory.
   // Mutations persist directly via updateTurnsForClub and handleConfirmClearChat.
   useEffect(() => {
     const nextSessionKey = `${effectiveIsDemoMode}::${sessionResetNonce}`;
+    const didDemoModeChange = lastDemoModeRef.current !== effectiveIsDemoMode;
     const didSessionChange =
       lastSessionHydrationKeyRef.current !== nextSessionKey ||
       lastSessionStorageRef.current !== sessionStorage;
@@ -656,6 +658,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       lastSnapshotResetNonceRef.current = snapshotResetNonce;
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
+      lastDemoModeRef.current = effectiveIsDemoMode;
       if (nextState) {
         setChatState(nextState);
       }
@@ -663,18 +666,26 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       setChatError(null);
       setChatFallbackNotice(null);
       setLastFailedDispatch(null);
-      clearFirstTasksDismissed();
-      setDismissedFirstTasks(false);
+      if (effectiveIsDemoMode || didDemoModeChange) {
+        // Demo Mode entry/exit must never wipe real onboarding dismissal in persistent storage;
+        // re-hydrate from the active session storage instead.
+        setDismissedFirstTasks(readFirstTasksDismissed(sessionStorage));
+      } else {
+        clearFirstTasksDismissed(sessionStorage);
+        setDismissedFirstTasks(false);
+      }
       return;
     }
     if (didSessionChange) {
       lastSessionHydrationKeyRef.current = nextSessionKey;
       lastSessionStorageRef.current = sessionStorage;
+      lastDemoModeRef.current = effectiveIsDemoMode;
       setChatState({
         clubKey: chatClubKey,
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
       });
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      setDismissedFirstTasks(readFirstTasksDismissed(sessionStorage));
       setChatError(null);
       setChatFallbackNotice(null);
       setLastFailedDispatch(null);
@@ -859,15 +870,14 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       deviceMemory?: number;
       connection?: { saveData?: boolean; effectiveType?: string };
     };
-    if (
-      !shouldPrewarmLocalDecoder({
-        target: decodeTarget,
-        online: navigator.onLine,
-        saveData: nav.connection?.saveData,
-        effectiveType: nav.connection?.effectiveType,
-        deviceMemoryGb: nav.deviceMemory,
-      })
-    ) {
+    const prewarmMode = resolveDecoderPrewarmMode({
+      target: decodeTarget,
+      online: isDeviceOnline && navigator.onLine !== false,
+      saveData: nav.connection?.saveData,
+      effectiveType: nav.connection?.effectiveType,
+      deviceMemoryGb: nav.deviceMemory,
+    });
+    if (prewarmMode === 'none') {
       return;
     }
 
@@ -876,7 +886,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (cancelled) return;
       void import('../services/fmSaveReader')
         .then((mod) => {
-          if (!cancelled) mod.warmBrowserDecoder();
+          if (!cancelled) {
+            mod.warmBrowserDecoder(
+              prewarmMode === 'cache_only' ? { releaseWorkerOnReady: true } : undefined,
+            );
+          }
         })
         .catch(() => {
           // A failed warmup is harmless; the real import retries the boot.
@@ -899,7 +913,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       };
     }
     return cancel;
-  }, [decodeTarget]);
+  }, [decodeTarget, isDeviceOnline]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2388,7 +2402,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   <IconButton
                     aria-label="Dismiss quick-start tasks"
                     onClick={() => {
-                      persistFirstTasksDismissed();
+                      persistFirstTasksDismissed(sessionStorage);
                       setDismissedFirstTasks(true);
                     }}
                     className="min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-200/60 dark:hover:bg-slate-800/70 transition-colors"
