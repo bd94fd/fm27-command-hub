@@ -295,7 +295,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
       <button
         type="button"
         onClick={() => handleSort(key)}
-        className={`inline-flex items-center gap-1 min-h-[24px] min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
+        className={`inline-flex items-center gap-1 min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] px-1 py-0.5 cursor-pointer hover:text-slate-900 dark:hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md ${
           alignRight ? 'justify-end ml-auto' : ''
         }`}
       >
@@ -367,7 +367,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                 onClick={() => setSelectedRivalKey((prev) => (prev === rowKey ? null : rowKey))}
                 aria-pressed={isSelected}
                 aria-label={`Inspect ${row.clubName} rival squad`}
-                className={`min-h-[36px] inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
+                className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center text-left hover:underline cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${nameCls}`}
               >
                 {row.clubName}
               </button>
@@ -737,7 +737,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               <button
                 type="button"
                 onClick={onOpenRelegatedRaids}
-                className="min-h-[36px] text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+                className="min-h-[44px] desktop-shell:min-h-[36px] text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
               >
                 Relegated Club Raids ({relegatedClubsCount})
               </button>
@@ -842,7 +842,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
               <div
                 role="group"
                 aria-label="Squad comparison scope"
-                className="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+                className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
               >
                 <button
                   type="button"
@@ -854,7 +854,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       : undefined
                   }
                   onClick={() => setScope('firstTeam')}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
                     !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                   } ${
                     scope === 'firstTeam'
@@ -874,7 +874,7 @@ export const LeagueReportPanel: React.FC<LeagueReportPanelProps> = ({
                       : undefined
                   }
                   onClick={() => setScope('startingXI')}
-                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`min-h-[44px] desktop-shell:min-h-[36px] px-3 py-1 rounded-md text-xs font-medium transition-colors desktop-shell:whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed ${
                     !comparison ? 'cursor-not-allowed' : 'cursor-pointer'
                   } ${
                     scope === 'startingXI'
