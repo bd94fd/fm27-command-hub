@@ -1033,11 +1033,12 @@ export function buildOfflineTacticalBriefing(input: OfflineBriefingInput): Offli
         '- **Set-Piece Specialists:** No detailed Jumping Reach or Corner attributes detected yet.',
       ];
     }
+    const mv = (v: number | null) => v ?? MISSING_VALUE;
     const fmtTakers = (list: typeof setPiecePlan.leftFootTakers) =>
-      joinTop(list, 3, (t) => `${t.name} (Cor ${t.corners})`) || '--';
+      joinTop(list, 3, (t) => `${t.name} (Cor ${mv(t.corners)})`) || MISSING_VALUE;
     return [
-      `- **Set-Piece Specialists:** Aerial: ${joinTop(setPiecePlan.aerialThreats, 4, (a) => `${a.name} (JR ${a.jumpingReach})`)} | L-Foot: ${fmtTakers(setPiecePlan.leftFootTakers)} | R-Foot: ${fmtTakers(setPiecePlan.rightFootTakers)}`,
-      `- **Rest-Defence Recovery Defenders (Stay Back):** ${joinTop(setPiecePlan.recoveryDefenders, 3, (d) => `${d.name} (Pac ${d.pace}, Acc ${d.acceleration}, Tck ${d.tackling})`) || '--'}`,
+      `- **Set-Piece Specialists:** Aerial: ${joinTop(setPiecePlan.aerialThreats, 4, (a) => `${a.name} (JR ${mv(a.jumpingReach)})`)} | L-Foot: ${fmtTakers(setPiecePlan.leftFootTakers)} | R-Foot: ${fmtTakers(setPiecePlan.rightFootTakers)}`,
+      `- **Rest-Defence Recovery Defenders (Stay Back):** ${joinTop(setPiecePlan.recoveryDefenders, 3, (d) => `${d.name} (Pac ${mv(d.pace)}, Acc ${mv(d.acceleration)}, Tck ${mv(d.tackling)})`) || MISSING_VALUE}`,
     ];
   };
 

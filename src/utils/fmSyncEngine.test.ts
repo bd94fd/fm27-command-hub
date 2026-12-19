@@ -7,6 +7,7 @@ import {
   buildDynamicTrainingSchedule,
   pickBestPenaltyTaker,
   rankPenaltyTakers,
+  rankSetPieceSpecialists,
 } from './fmSyncEngine';
 import { MatchLogEntry, PlayerRecord } from '../types/fm27';
 
@@ -274,4 +275,247 @@ test('computeFm27EngineMetrics computes transparent 0-100 attribute-based physic
   assert.equal(elite.aerialIndex, 100);
   assert.equal(elite.staminaIndex, 100);
   assert.equal(elite.physicalEngineScore, 100);
+});
+
+test('R558: zero-attribute player never outranks encoded 8/20 outfielders or outputs fabricated 10 ratings', () => {
+  const makeRatedOutfielder = (
+    id: string,
+    name: string,
+    rating: number,
+    preferredFoot: PlayerRecord['preferredFoot'],
+  ): PlayerRecord => ({
+    id,
+    number: 10,
+    name,
+    age: 23,
+    position: 'M (C)',
+    ipRole: 'CM',
+    oopRole: 'CM',
+    ability: 3,
+    potential: 3.5,
+    wagePw: 1000,
+    expires: '30/06/2029',
+    status: 'Starter',
+    apps: '5',
+    minutes: 450,
+    rating: 6.9,
+    goals: 0,
+    xG: 0,
+    xGPer90: 0,
+    assists: 0,
+    xA: 0,
+    xAPer90: 0,
+    drbPer90: 0,
+    prPassesPer90: 0,
+    hdrPct: 50,
+    intPer90: 1,
+    tckPct: 70,
+    personality: 'Balanced',
+    nation: 'ENG',
+    preferredFoot,
+    attributes: {
+      pace: rating,
+      acceleration: rating,
+      stamina: rating,
+      jumpingReach: rating,
+      determination: rating,
+      passing: rating,
+      finishing: rating,
+      tackling: rating,
+      firstTouch: rating,
+      decisions: rating,
+      workRate: rating,
+      offTheBall: rating,
+      heading: rating,
+      bravery: rating,
+      corners: rating,
+      crossing: rating,
+      technique: rating,
+      positioning: rating,
+      marking: rating,
+      freeKicks: rating,
+      longShots: rating,
+      composure: rating,
+      longThrows: rating,
+      strength: rating,
+      balance: rating,
+      penalties: rating,
+    },
+    notes: '',
+  });
+
+  const encodedSquad = [
+    makeRatedOutfielder('e1', 'Encoded Alpha', 8, 'Left'),
+    makeRatedOutfielder('e2', 'Encoded Bravo', 8, 'Right'),
+    makeRatedOutfielder('e3', 'Encoded Charlie', 8, 'Left'),
+    makeRatedOutfielder('e4', 'Encoded Delta', 8, 'Right'),
+    makeRatedOutfielder('e5', 'Encoded Echo', 8, 'Left'),
+    makeRatedOutfielder('e6', 'Encoded Foxtrot', 8, 'Right'),
+  ];
+  const zeroPlayer = makeRatedOutfielder('z0', 'Unencoded Youth', 0, 'Either');
+  zeroPlayer.minutes = 900; // Even with minutes played, unencoded player must rank last
+
+  const squad = [zeroPlayer, ...encodedSquad];
+  const uncapped = rankSetPieceSpecialists(squad);
+  const summary = buildDynamicSetPieceRoutines(squad);
+
+  // Unencoded player must rank last (index 6) in every full-squad pool and have null attributes (never 10)
+  assert.equal(uncapped.aerialThreats.length, 7);
+  assert.equal(uncapped.aerialThreats[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.aerialThreats[6].jumpingReach, null);
+  assert.equal(uncapped.aerialThreats[6].heading, null);
+  assert.equal(uncapped.aerialThreats[6].bravery, null);
+  assert.equal(uncapped.aerialThreats[6].aerialScore, null);
+
+  assert.equal(uncapped.directFreeKickTakers[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.directFreeKickTakers[6].freeKicks, null);
+  assert.equal(uncapped.directFreeKickTakers[6].technique, null);
+  assert.equal(uncapped.directFreeKickTakers[6].longShots, null);
+
+  assert.equal(uncapped.wideFreeKickTakers[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.wideFreeKickTakers[6].crossing, null);
+  assert.equal(uncapped.wideFreeKickTakers[6].passing, null);
+
+  assert.equal(uncapped.longThrowTakers[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.longThrowTakers[6].longThrows, null);
+  assert.equal(uncapped.longThrowTakers[6].strength, null);
+  assert.equal(uncapped.longThrowTakers[6].balance, null);
+
+  assert.equal(uncapped.defensiveMarkers[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.defensiveMarkers[6].marking, null);
+  assert.equal(uncapped.defensiveMarkers[6].positioning, null);
+
+  assert.equal(uncapped.penaltyTakers[6].name, 'Unencoded Youth');
+  assert.equal(uncapped.penaltyTakers[6].penalties, null);
+  assert.equal(uncapped.penaltyTakers[6].composure, null);
+  assert.equal(uncapped.penaltyTakers[6].finishing, null);
+  assert.equal(uncapped.penaltyTakers[6].score, null);
+
+  // Display-sliced summary (6 or fewer entries) must never contain the unencoded player ahead of the 6 encoded players
+  assert.ok(summary.aerialThreats.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.leftFootTakers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.rightFootTakers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.directFreeKickTakers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.wideFreeKickTakers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.longThrowTakers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.defensiveMarkers.every((p) => p.name !== 'Unencoded Youth'));
+  assert.ok(summary.penaltyTakers.every((p) => p.name !== 'Unencoded Youth'));
+
+  // Never fabricate 10 anywhere for unencoded attributes
+  for (const row of uncapped.aerialThreats) {
+    assert.notEqual(row.jumpingReach, 10);
+    assert.notEqual(row.heading, 10);
+  }
+  for (const row of uncapped.recoveryDefenders) {
+    assert.notEqual(row.pace, 10);
+    assert.notEqual(row.acceleration, 10);
+  }
+});
+
+test('R558: thin squad with 5 healthy outfielders, 1 GK, and 1 injured striker strictly excludes GK and injured striker', () => {
+  const makePlayer = (
+    id: string,
+    name: string,
+    position: string,
+    status: PlayerRecord['status'],
+    attrVal: number,
+  ): PlayerRecord => ({
+    id,
+    number: 1,
+    name,
+    age: 24,
+    position,
+    ipRole: position === 'GK' ? 'GK' : 'CM',
+    oopRole: position === 'GK' ? 'GK' : 'CM',
+    ability: 3.5,
+    potential: 4,
+    wagePw: 1200,
+    expires: '30/06/2029',
+    status,
+    apps: '5',
+    minutes: 450,
+    rating: 7.0,
+    goals: 1,
+    xG: 0.5,
+    xGPer90: 0.1,
+    assists: 1,
+    xA: 0.5,
+    xAPer90: 0.1,
+    drbPer90: 1,
+    prPassesPer90: 4,
+    hdrPct: 60,
+    intPer90: 1.5,
+    tckPct: 75,
+    personality: 'Balanced',
+    nation: 'ENG',
+    attributes: {
+      pace: attrVal,
+      acceleration: attrVal,
+      stamina: attrVal,
+      jumpingReach: attrVal,
+      determination: attrVal,
+      passing: attrVal,
+      finishing: attrVal,
+      tackling: attrVal,
+      firstTouch: attrVal,
+      decisions: attrVal,
+      workRate: attrVal,
+      offTheBall: attrVal,
+      heading: attrVal,
+      bravery: attrVal,
+      corners: attrVal,
+      crossing: attrVal,
+      technique: attrVal,
+      positioning: attrVal,
+      marking: attrVal,
+      freeKicks: attrVal,
+      longShots: attrVal,
+      composure: attrVal,
+      longThrows: attrVal,
+      strength: attrVal,
+      balance: attrVal,
+      penalties: attrVal,
+    },
+    notes: '',
+  });
+
+  const thinSquad: PlayerRecord[] = [
+    makePlayer('gk1', 'Giant Keeper', 'GK', 'Starter', 20),
+    makePlayer('inj1', 'Injured Striker', 'ST (C)', 'Injured', 20),
+    makePlayer('o1', 'Healthy One', 'D (C)', 'Starter', 14),
+    makePlayer('o2', 'Healthy Two', 'D (L)', 'Starter', 13),
+    makePlayer('o3', 'Healthy Three', 'M (C)', 'Starter', 12),
+    makePlayer('o4', 'Healthy Four', 'AM (R)', 'Starter', 11),
+    makePlayer('o5', 'Healthy Five', 'ST (C)', 'Starter', 10),
+  ];
+
+  const uncapped = rankSetPieceSpecialists(thinSquad);
+  const summary = buildDynamicSetPieceRoutines(thinSquad);
+
+  const bannedNames = new Set(['Giant Keeper', 'Injured Striker']);
+  const allSpecialistNames = [
+    ...uncapped.aerialThreats.map((p) => p.name),
+    ...uncapped.leftFootTakers.map((p) => p.name),
+    ...uncapped.rightFootTakers.map((p) => p.name),
+    ...uncapped.recoveryDefenders.map((p) => p.name),
+    ...uncapped.directFreeKickTakers.map((p) => p.name),
+    ...uncapped.wideFreeKickTakers.map((p) => p.name),
+    ...uncapped.longThrowTakers.map((p) => p.name),
+    ...uncapped.defensiveMarkers.map((p) => p.name),
+    ...uncapped.penaltyTakers.map((p) => p.name),
+  ];
+
+  assert.equal(uncapped.aerialThreats.length, 5);
+  assert.ok(allSpecialistNames.every((name) => !bannedNames.has(name)));
+
+  const serialized = JSON.stringify(summary);
+  assert.doesNotMatch(serialized, /Giant Keeper|Injured Striker/);
+
+  // Squad with zero healthy outfielders returns empty summary cleanly without throwing
+  const noOutfield = buildDynamicSetPieceRoutines([
+    makePlayer('gk1', 'Giant Keeper', 'GK', 'Starter', 20),
+    makePlayer('inj1', 'Injured Striker', 'ST (C)', 'Injured', 20),
+  ]);
+  assert.equal(noOutfield.routines.length, 0);
+  assert.equal(noOutfield.aerialThreats.length, 0);
 });

@@ -22,7 +22,8 @@ import type {
   SetPieceFmfExtension,
   SetPieceRoutine,
 } from '../types/fm27';
-import { buildDynamicSetPieceRoutines } from './fmSyncEngine';
+import { rankSetPieceSpecialists, type UncappedSetPieceSpecialists } from './fmSyncEngine';
+import { MISSING_VALUE } from './formatting';
 
 /** FMF v8 6-byte file magic prefix: `\x02\x01fmf.` */
 export const FMF_V8_MAGIC = new Uint8Array([0x02, 0x01, 0x66, 0x6d, 0x66, 0x2e]);
@@ -1785,10 +1786,14 @@ function normalizeAssignedPlayerKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
+function formatAuditAttr(value: number | null): string {
+  return value !== null ? String(value) : MISSING_VALUE;
+}
+
 function auditSingleRoutineSlots(
   slots: DecodedFmfRoutineSlot[],
   category: SetPieceCategoryKey,
-  summary: ReturnType<typeof buildDynamicSetPieceRoutines>,
+  specialists: UncappedSetPieceSpecialists,
 ): ImportedRoutineAuditRow[] {
   const assignedPlayers = new Set<string>();
 
@@ -1813,7 +1818,7 @@ function auditSingleRoutineSlots(
     // Assignment tracking is shared across the entire routine so no player fills
     // two simultaneous slots, including shared pools (0/6 aerial, 3/7 recovery).
     if (slot.groupId === 0 || slot.groupId === 6) {
-      const { pick, exhaustedPool } = pickNextAvailable(summary.aerialThreats);
+      const { pick, exhaustedPool } = pickNextAvailable(specialists.aerialThreats);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
@@ -1825,6 +1830,17 @@ function auditSingleRoutineSlots(
           fitReason: exhaustedPool
             ? 'All eligible aerial specialists are already assigned to other slots in this routine'
             : 'No outfield aerial threat available in squad',
+        };
+      }
+      if (pick.jumpingReach === null || pick.heading === null) {
+        return {
+          slotCode: slot.slotCode,
+          roleGroup: slot.groupLabel,
+          instruction: slot.instruction,
+          specialistName: pick.name,
+          visibleMetrics: `JR ${formatAuditAttr(pick.jumpingReach)}, Hdr ${formatAuditAttr(pick.heading)}`,
+          status: 'gap',
+          fitReason: 'Missing decoded aerial attributes (JR/Hdr)',
         };
       }
       const avg = (pick.jumpingReach + pick.heading) / 2;
@@ -1841,7 +1857,7 @@ function auditSingleRoutineSlots(
     }
 
     if (slot.groupId === 3 || slot.groupId === 7) {
-      const { pick, exhaustedPool } = pickNextAvailable(summary.recoveryDefenders);
+      const { pick, exhaustedPool } = pickNextAvailable(specialists.recoveryDefenders);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
@@ -1853,6 +1869,17 @@ function auditSingleRoutineSlots(
           fitReason: exhaustedPool
             ? 'All eligible recovery defenders are already assigned to other slots in this routine'
             : 'No recovery defender available in squad',
+        };
+      }
+      if (pick.pace === null || pick.acceleration === null) {
+        return {
+          slotCode: slot.slotCode,
+          roleGroup: slot.groupLabel,
+          instruction: slot.instruction,
+          specialistName: pick.name,
+          visibleMetrics: `Pac ${formatAuditAttr(pick.pace)}, Acc ${formatAuditAttr(pick.acceleration)}`,
+          status: 'gap',
+          fitReason: 'Missing decoded recovery pace attributes (Pac/Acc)',
         };
       }
       const avg = (pick.pace + pick.acceleration) / 2;
@@ -1869,7 +1896,7 @@ function auditSingleRoutineSlots(
     }
 
     if (slot.groupId === 4) {
-      const { pick, exhaustedPool } = pickNextAvailable(summary.defensiveMarkers);
+      const { pick, exhaustedPool } = pickNextAvailable(specialists.defensiveMarkers);
       if (!pick) {
         return {
           slotCode: slot.slotCode,
@@ -1881,6 +1908,17 @@ function auditSingleRoutineSlots(
           fitReason: exhaustedPool
             ? 'All eligible defensive markers are already assigned to other slots in this routine'
             : 'No defensive marker available in squad',
+        };
+      }
+      if (pick.marking === null || pick.positioning === null) {
+        return {
+          slotCode: slot.slotCode,
+          roleGroup: slot.groupLabel,
+          instruction: slot.instruction,
+          specialistName: pick.name,
+          visibleMetrics: `Mrk ${formatAuditAttr(pick.marking)}, Pos ${formatAuditAttr(pick.positioning)}`,
+          status: 'gap',
+          fitReason: 'Missing decoded marking attributes (Mrk/Pos)',
         };
       }
       const avg = (pick.marking + pick.positioning) / 2;
@@ -1898,15 +1936,26 @@ function auditSingleRoutineSlots(
 
     if (slot.groupId === 5) {
       if (category === 'attacking_throw_ins' || category === 'defending_throw_ins') {
-        const { pick, exhaustedPool } = pickNextAvailable(summary.longThrowTakers);
+        const { pick, exhaustedPool } = pickNextAvailable(specialists.longThrowTakers);
         if (pick) {
+          if (pick.longThrows === null) {
+            return {
+              slotCode: slot.slotCode,
+              roleGroup: slot.groupLabel,
+              instruction: slot.instruction,
+              specialistName: pick.name,
+              visibleMetrics: `LTh ${formatAuditAttr(pick.longThrows)}, Str ${formatAuditAttr(pick.strength)}`,
+              status: 'gap',
+              fitReason: 'Missing decoded long-throw attribute (LTh)',
+            };
+          }
           const isMatch = pick.longThrows >= 14;
           return {
             slotCode: slot.slotCode,
             roleGroup: slot.groupLabel,
             instruction: slot.instruction,
             specialistName: pick.name,
-            visibleMetrics: `LTh ${pick.longThrows}, Str ${pick.strength}`,
+            visibleMetrics: `LTh ${pick.longThrows}, Str ${formatAuditAttr(pick.strength)}`,
             status: isMatch ? 'match' : 'gap',
             fitReason: isMatch ? 'Long-throw specialist (LTh >= 14)' : 'Limited long throw (< 14)',
           };
@@ -1924,9 +1973,20 @@ function auditSingleRoutineSlots(
           };
         }
       }
-      const deliveryPool = [...summary.rightFootTakers, ...summary.leftFootTakers];
+      const deliveryPool = [...specialists.rightFootTakers, ...specialists.leftFootTakers];
       const { pick, exhaustedPool } = pickNextAvailable(deliveryPool);
       if (pick) {
+        if (pick.corners === null || pick.crossing === null) {
+          return {
+            slotCode: slot.slotCode,
+            roleGroup: slot.groupLabel,
+            instruction: slot.instruction,
+            specialistName: pick.name,
+            visibleMetrics: `Cor ${formatAuditAttr(pick.corners)}, Cro ${formatAuditAttr(pick.crossing)}`,
+            status: 'gap',
+            fitReason: 'Missing decoded delivery attributes (Cor/Cro)',
+          };
+        }
         const avg = (pick.corners + pick.crossing) / 2;
         const isMatch = avg >= 14;
         return {
@@ -1956,8 +2016,9 @@ function auditSingleRoutineSlots(
 
     // Group 1 (Box Threat) / Group 2 (Creator): use direct/wide FK technical specialists
     const techPool: ReadonlyArray<
-      (typeof summary.directFreeKickTakers)[number] | (typeof summary.wideFreeKickTakers)[number]
-    > = slot.groupId === 1 ? summary.directFreeKickTakers : summary.wideFreeKickTakers;
+      | (typeof specialists.directFreeKickTakers)[number]
+      | (typeof specialists.wideFreeKickTakers)[number]
+    > = slot.groupId === 1 ? specialists.directFreeKickTakers : specialists.wideFreeKickTakers;
     const { pick, exhaustedPool } = pickNextAvailable(techPool);
     if (!pick) {
       return {
@@ -1973,6 +2034,17 @@ function auditSingleRoutineSlots(
       };
     }
     if ('longShots' in pick) {
+      if (pick.longShots === null || pick.technique === null) {
+        return {
+          slotCode: slot.slotCode,
+          roleGroup: slot.groupLabel,
+          instruction: slot.instruction,
+          specialistName: pick.name,
+          visibleMetrics: `LSh ${formatAuditAttr(pick.longShots)}, Tec ${formatAuditAttr(pick.technique)}`,
+          status: 'gap',
+          fitReason: 'Missing decoded edge-of-box attributes (LSh/Tec)',
+        };
+      }
       const avg = (pick.longShots + pick.technique) / 2;
       const isMatch = avg >= 14;
       return {
@@ -1983,6 +2055,17 @@ function auditSingleRoutineSlots(
         visibleMetrics: `LSh ${pick.longShots}, Tec ${pick.technique}`,
         status: isMatch ? 'match' : 'gap',
         fitReason: isMatch ? 'Strong edge-of-box threat (>= 14)' : 'Edge-of-box gap (< 14)',
+      };
+    }
+    if (pick.passing === null || pick.crossing === null) {
+      return {
+        slotCode: slot.slotCode,
+        roleGroup: slot.groupLabel,
+        instruction: slot.instruction,
+        specialistName: pick.name,
+        visibleMetrics: `Pas ${formatAuditAttr(pick.passing)}, Cro ${formatAuditAttr(pick.crossing)}`,
+        status: 'gap',
+        fitReason: 'Missing decoded creator attributes (Pas/Cro)',
       };
     }
     const avg = (pick.passing + pick.crossing) / 2;
@@ -2008,7 +2091,7 @@ export function auditImportedFmfRoutine(
   players: PlayerRecord[],
   filename: string,
 ): ImportedRoutineAuditResult {
-  const summary = buildDynamicSetPieceRoutines(players);
+  const specialists = rankSetPieceSpecialists(players);
   const sourceEntries: DecodedFmfRoutineEntry[] =
     archive.routines && archive.routines.length > 0
       ? archive.routines
@@ -2029,7 +2112,7 @@ export function auditImportedFmfRoutine(
         ];
 
   const routines: ImportedRoutineEntryAudit[] = sourceEntries.map((entry) => {
-    const rows = auditSingleRoutineSlots(entry.slots, entry.category, summary);
+    const rows = auditSingleRoutineSlots(entry.slots, entry.category, specialists);
     const matchedCount = rows.filter((r) => r.status === 'match').length;
     return {
       entryName: entry.entryName,
