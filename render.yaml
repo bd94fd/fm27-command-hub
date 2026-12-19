@@ -20,6 +20,15 @@ services:
         - "**/*.test.tsx"
         - "**/*.md"
         - vercel.json
+        - .oxlintrc.json
+        - .prettierignore
+        - .prettierrc.json
+        - .git-blame-ignore-revs
+        - .antigravityignore
+        - .geminiignore
+        - .env.example
+        - skills-lock.json
+        - requirements-fmsave.txt
     envVars:
       - key: NODE_ENV
         value: production

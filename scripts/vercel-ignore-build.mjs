@@ -28,6 +28,79 @@ const FRONTEND_PRODUCTION_EXACT_FILES = new Set([
 
 const ZERO_SHA_RX = /^0+$/;
 
+export const PACKAGE_JSON_BUILD_RELEVANT_FIELDS = [
+  'dependencies',
+  'devDependencies',
+  'overrides',
+  'engines',
+  'type',
+];
+
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
+}
+
+/**
+ * Compares two `package.json` JSON strings and reports whether any build- or
+ * runtime-relevant field (`dependencies`, `devDependencies`, `overrides`,
+ * `engines`, `type`, or `scripts.build`) changed.
+ * Fails open (`changed: true`) on parse errors or non-object payloads.
+ */
+export function hasBuildRelevantPackageJsonChange(baseJsonText, headJsonText) {
+  let basePkg;
+  let headPkg;
+  try {
+    basePkg = JSON.parse(baseJsonText);
+    headPkg = JSON.parse(headJsonText);
+  } catch {
+    return {
+      changed: true,
+      changedFields: ['<parse-error>'],
+    };
+  }
+
+  if (
+    !basePkg ||
+    typeof basePkg !== 'object' ||
+    Array.isArray(basePkg) ||
+    !headPkg ||
+    typeof headPkg !== 'object' ||
+    Array.isArray(headPkg)
+  ) {
+    return {
+      changed: true,
+      changedFields: ['<invalid-package-json>'],
+    };
+  }
+
+  const changedFields = [];
+  for (const field of PACKAGE_JSON_BUILD_RELEVANT_FIELDS) {
+    if (stableStringify(basePkg[field] ?? null) !== stableStringify(headPkg[field] ?? null)) {
+      changedFields.push(field);
+    }
+  }
+
+  const baseBuildScript =
+    basePkg.scripts && typeof basePkg.scripts === 'object' ? (basePkg.scripts.build ?? null) : null;
+  const headBuildScript =
+    headPkg.scripts && typeof headPkg.scripts === 'object' ? (headPkg.scripts.build ?? null) : null;
+  if (stableStringify(baseBuildScript) !== stableStringify(headBuildScript)) {
+    changedFields.push('scripts.build');
+  }
+
+  return {
+    changed: changedFields.length > 0,
+    changedFields,
+  };
+}
+
 function normalizeRepoPath(filePath) {
   return filePath.replace(/\\/g, '/').replace(/^\.\//, '').trim();
 }
@@ -91,10 +164,24 @@ function defaultRunGitDiff(baseRef, cwd) {
   };
 }
 
+function defaultRunGitShow(gitRef, filePath, cwd) {
+  const result = spawnSync('git', ['show', `${gitRef}:${filePath}`], {
+    cwd,
+    encoding: 'utf8',
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+    error: result.error,
+  };
+}
+
 export function evaluateVercelIgnoreBuild({
   env = process.env,
   cwd = process.cwd(),
   runGitDiff = defaultRunGitDiff,
+  runGitShow = defaultRunGitShow,
 } = {}) {
   const commitRef = (env.VERCEL_GIT_COMMIT_REF ?? '').trim();
   if (commitRef !== 'main') {
@@ -129,6 +216,40 @@ export function evaluateVercelIgnoreBuild({
 
   const { shouldBuild, matchedFiles } = shouldBuildForChangedFiles(changedFiles);
   if (shouldBuild) {
+    // If package.json is the sole matched frontend file, inspect whether any
+    // runtime/build-relevant field changed so scripts-only edits skip redundant builds.
+    if (matchedFiles.length === 1 && matchedFiles[0] === 'package.json') {
+      const baseShow = runGitShow(baseRef, 'package.json', cwd);
+      const headShow = runGitShow('HEAD', 'package.json', cwd);
+      if (baseShow.error || baseShow.status !== 0 || headShow.error || headShow.status !== 0) {
+        const detail =
+          baseShow.error?.message ||
+          headShow.error?.message ||
+          (baseShow.status !== 0 ? baseShow.stderr : headShow.stderr).trim() ||
+          'git show failed';
+        return {
+          exitCode: 1,
+          reason: `Proceeding with Vercel build (fail-open): unable to inspect package.json diff (${detail}).`,
+          matchedFiles,
+        };
+      }
+
+      const pkgCheck = hasBuildRelevantPackageJsonChange(baseShow.stdout, headShow.stdout);
+      if (!pkgCheck.changed) {
+        return {
+          exitCode: 0,
+          reason: `Skipping Vercel build: package.json changed only non-build fields between ${baseRef} and HEAD.`,
+          matchedFiles: [],
+        };
+      }
+
+      return {
+        exitCode: 1,
+        reason: `Proceeding with Vercel build: package.json changed build-relevant field(s) (${pkgCheck.changedFields.join(', ')}).`,
+        matchedFiles,
+      };
+    }
+
     return {
       exitCode: 1,
       reason: `Proceeding with Vercel build: ${matchedFiles.length} frontend production file(s) changed (${matchedFiles.slice(0, 5).join(', ')}).`,
