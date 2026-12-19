@@ -141,3 +141,33 @@ test('parseAnalystInlineTokens parses bold, italic, inline code, and plain text 
   );
   assert.deepEqual(parseAnalystInlineTokens(''), []);
 });
+
+test('R551: parseAnalystMarkdownBlocks parses single-hash # headings as h2 blocks', () => {
+  const blocks = parseAnalystMarkdownBlocks(
+    ['# Tactical Briefing [Hub · Live Club Snapshot]', 'Keep a compact mid block.'].join('\n'),
+  );
+  assert.deepEqual(blocks, [
+    { type: 'h2', text: 'Tactical Briefing' },
+    { type: 'paragraph', text: 'Keep a compact mid block.' },
+  ]);
+});
+
+test('R551: parseAnalystInlineTokens supports bold-italic and protects inline code spans from emphasis or unmatched asterisks', () => {
+  assert.deepEqual(
+    parseAnalystInlineTokens(
+      '***Priority***: compare `x * y` with **high press** and *mid block* plus a stray * before `a * b`.',
+    ),
+    [
+      { type: 'bold-italic', text: 'Priority' },
+      { type: 'text', text: ': compare ' },
+      { type: 'code', text: 'x * y' },
+      { type: 'text', text: ' with ' },
+      { type: 'bold', text: 'high press' },
+      { type: 'text', text: ' and ' },
+      { type: 'italic', text: 'mid block' },
+      { type: 'text', text: ' plus a stray * before ' },
+      { type: 'code', text: 'a * b' },
+      { type: 'text', text: '.' },
+    ],
+  );
+});

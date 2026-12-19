@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ChatTurnPayload } from '../../services/chatStorage';
 import { PrimaryButton } from '../ui/PrimaryButton';
-import { mergeAnalystCitations } from '../../utils/analystCitations';
+import { mergeAnalystCitations, stripInlineCitations } from '../../utils/analystCitations';
 import {
   buildCollapsedTurnPreview,
   findLatestAssistantTurnId,
@@ -69,6 +69,13 @@ function renderBulletList(items: AnalystBulletListItem[], nested = false): React
 
 function renderInlineMarkdown(text: string): React.ReactNode {
   return parseAnalystInlineTokens(text).map((token, idx) => {
+    if (token.type === 'bold-italic') {
+      return (
+        <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
+          <em className="italic">{token.text}</em>
+        </strong>
+      );
+    }
     if (token.type === 'bold') {
       return (
         <strong key={idx} className="font-semibold text-slate-950 dark:text-white">
@@ -187,8 +194,43 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
     () =>
       collapsed
         ? EMPTY_STRING_LIST
-        : mergeAnalystCitations(turn.sourceCitations, turn.analysisMarkdown),
-    [collapsed, turn.sourceCitations, turn.analysisMarkdown],
+        : mergeAnalystCitations(
+            turn.sourceCitations,
+            turn.analysisMarkdown,
+            turn.immediateClicks,
+            turn.followUpQuestions,
+          ),
+    [
+      collapsed,
+      turn.sourceCitations,
+      turn.analysisMarkdown,
+      turn.immediateClicks,
+      turn.followUpQuestions,
+    ],
+  );
+
+  const cleanedImmediateClicks = useMemo(
+    () =>
+      collapsed
+        ? EMPTY_STRING_LIST
+        : (turn.immediateClicks ?? [])
+            .map((clickItem) =>
+              stripInlineCitations(clickItem)
+                .replace(/^\s*\d+[.)]\s+/, '')
+                .trim(),
+            )
+            .filter(Boolean),
+    [collapsed, turn.immediateClicks],
+  );
+
+  const cleanedFollowUpQuestions = useMemo(
+    () =>
+      collapsed
+        ? EMPTY_STRING_LIST
+        : (turn.followUpQuestions ?? [])
+            .map((question) => stripInlineCitations(question).trim())
+            .filter(Boolean),
+    [collapsed, turn.followUpQuestions],
   );
 
   const warnings = useMemo(() => {
@@ -444,15 +486,15 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
         {renderedMarkdown}
       </div>
 
-      {turn.immediateClicks && turn.immediateClicks.length > 0 && (
+      {cleanedImmediateClicks.length > 0 && (
         <div className="p-2.5 sm:p-3 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 mb-1.5 flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5" />
             Immediate In-Game Actions
           </div>
           <ol className="list-decimal pl-4 space-y-1 text-xs text-slate-700 dark:text-slate-300">
-            {turn.immediateClicks.map((clickItem, idx) => (
-              <li key={idx}>{clickItem.replace(/^\s*\d+[.)]\s+/, '')}</li>
+            {cleanedImmediateClicks.map((clickItem, idx) => (
+              <li key={idx}>{clickItem}</li>
             ))}
           </ol>
         </div>
@@ -495,9 +537,9 @@ const AssistantChatTurn = React.memo(function AssistantChatTurn({
         </div>
       )}
 
-      {showFollowUps && turn.followUpQuestions && (
+      {showFollowUps && cleanedFollowUpQuestions.length > 0 && (
         <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-1.5">
-          {turn.followUpQuestions.map((q, qIdx) => (
+          {cleanedFollowUpQuestions.map((q, qIdx) => (
             <button
               key={qIdx}
               type="button"

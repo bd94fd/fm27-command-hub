@@ -593,7 +593,15 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [showInlineExportGuide, setShowInlineExportGuide] = useState(false);
-  const [lastFailedDispatch, setLastFailedDispatch] = useState<AnalystDispatchParams | null>(null);
+  const [lastFailedDispatch, setLastFailedDispatch] = useState<{
+    payload: AnalystDispatchParams;
+    source: 'failed' | 'offline_fallback';
+    clubKey: string;
+    replaceTurnIds?: {
+      userTurnId: string;
+      offlineTurnId: string;
+    };
+  } | null>(null);
   const [isDeviceOnline, setIsDeviceOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   );
@@ -641,6 +649,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
       setChatError(null);
       setChatFallbackNotice(null);
+      setLastFailedDispatch(null);
       clearFirstTasksDismissed();
       setDismissedFirstTasks(false);
       return;
@@ -653,6 +662,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         turns: loadClubChatHistory(chatClubKey, sessionStorage),
       });
       setActivePlaybookName(getActivePlaybook(readPersonalPlaybookStore(sessionStorage)).name);
+      setChatError(null);
+      setChatFallbackNotice(null);
+      setLastFailedDispatch(null);
       if (typeof window !== 'undefined') {
         const resolved = resolveDecodeTargetState(
           readStoredDecodeTarget(sessionStorage),
@@ -665,6 +677,9 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     }
     if (nextState) {
       setChatState(nextState);
+      setChatError(null);
+      setChatFallbackNotice(null);
+      setLastFailedDispatch(null);
     }
   }, [
     chatClubKey,
@@ -1097,14 +1112,22 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     const parts: string[] = [];
     const cleanedMarkdown = stripInlineCitations(turn.analysisMarkdown).trim();
     if (cleanedMarkdown) parts.push(cleanedMarkdown);
-    if (turn.immediateClicks && turn.immediateClicks.length > 0) {
+    const cleanedImmediateClicks = (turn.immediateClicks ?? [])
+      .map((c: string) => stripInlineCitations(c).trim())
+      .filter(Boolean);
+    if (cleanedImmediateClicks.length > 0) {
       parts.push(
-        `Immediate In-Game Clicks:\n${turn.immediateClicks
+        `Immediate In-Game Clicks:\n${cleanedImmediateClicks
           .map((c: string, i: number) => `${i + 1}. ${c}`)
           .join('\n')}`,
       );
     }
-    const citations = mergeAnalystCitations(turn.sourceCitations, turn.analysisMarkdown);
+    const citations = mergeAnalystCitations(
+      turn.sourceCitations,
+      turn.analysisMarkdown,
+      turn.immediateClicks,
+      turn.followUpQuestions,
+    );
     if (citations.length > 0) {
       parts.push(`Grounded in: ${citations.join(' · ')}`);
     }
@@ -1144,6 +1167,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     setTurns([]);
     setChatError(null);
     setChatFallbackNotice(null);
+    setLastFailedDispatch(null);
     setFailedFmImport(null);
     setFailedNonFmImport(null);
     clearChatConfirm.complete('Chat history cleared.');
@@ -1257,7 +1281,12 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
         fmFilesToSend: outcome.fmFiles,
       };
       restoreComposerDraft(payload, outcome.fmFiles);
-      setLastFailedDispatch(retryPayload);
+      setLastFailedDispatch({
+        payload: retryPayload,
+        source: 'failed',
+        clubKey: chatClubKeyRef.current,
+        ...(payload.replaceTurnIds ? { replaceTurnIds: payload.replaceTurnIds } : {}),
+      });
       setChatError(formatRestoredDraftNotice(outcome.errorMessage, retryPayload));
       return;
     }
@@ -1269,7 +1298,19 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       if (payload.imagesToSend.length > 0) {
         restoreComposerDraft(payload, outcome.fmFiles);
       }
-      setLastFailedDispatch(outcome.canRetryLive ? retryPayload : null);
+      setLastFailedDispatch(
+        outcome.canRetryLive
+          ? {
+              payload: retryPayload,
+              source: 'offline_fallback',
+              clubKey: outcome.targetClubKey,
+              replaceTurnIds: {
+                userTurnId: outcome.userTurnId,
+                offlineTurnId: outcome.offlineTurnId,
+              },
+            }
+          : null,
+      );
       return;
     }
     setLastFailedDispatch(null);
@@ -1277,7 +1318,11 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
 
   const handleRetryLastDispatch = async () => {
     if (!lastFailedDispatch || isSending) return;
-    const payloadToRetry = lastFailedDispatch;
+    if (lastFailedDispatch.clubKey !== chatClubKey) {
+      setLastFailedDispatch(null);
+      return;
+    }
+    const { payload: payloadToRetry, replaceTurnIds } = lastFailedDispatch;
     setChatError(null);
     setChatFallbackNotice(null);
     setLastFailedDispatch(null);
@@ -1299,7 +1344,10 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
     ) {
       setAttachedFmFiles([]);
     }
-    await runAnalystDispatch(payloadToRetry);
+    await runAnalystDispatch({
+      ...payloadToRetry,
+      ...(replaceTurnIds ? { replaceTurnIds } : {}),
+    });
   };
 
   const handleSendToAnalyst = async (
@@ -1471,6 +1519,16 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
       (document.getElementById('chat-multi-file-upload') as HTMLInputElement | null)
     )?.click();
   };
+  const canRetryFailedDispatch = Boolean(
+    lastFailedDispatch &&
+    lastFailedDispatch.source === 'failed' &&
+    lastFailedDispatch.clubKey === chatClubKey,
+  );
+  const canRetryOfflineFallback = Boolean(
+    lastFailedDispatch &&
+    lastFailedDispatch.source === 'offline_fallback' &&
+    lastFailedDispatch.clubKey === chatClubKey,
+  );
   const activeImportErrorProps: HubOnboardingImportError | null = chatError
     ? {
         message: chatError,
@@ -1483,7 +1541,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
               ? 'Retry import'
               : failedNonFmImport
                 ? 'Choose another file'
-                : lastFailedDispatch
+                : canRetryFailedDispatch
                   ? 'Retry'
                   : 'Choose another file',
         onRetry: isFormatFmImportError
@@ -1497,7 +1555,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                   })
               : failedNonFmImport
                 ? openChooseAnotherFile
-                : lastFailedDispatch
+                : canRetryFailedDispatch
                   ? () => void handleRetryLastDispatch()
                   : openChooseAnotherFile,
         retryDisabled: isSending || Boolean(fmDecodeStage),
@@ -2426,7 +2484,7 @@ const AutoSyncWorkspaceInner: React.FC<AutoSyncWorkspaceProps> = ({
                 }
                 actions={
                   <>
-                    {lastFailedDispatch && (
+                    {canRetryOfflineFallback && (
                       <button
                         type="button"
                         disabled={isSending}

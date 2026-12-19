@@ -188,4 +188,76 @@ describe('AnalystChatFeed accessibility and semantic list rendering (R320)', () 
     assert.match(notice.textContent ?? '', /Mezzala/);
     assert.match(notice.textContent ?? '', /raw numeric CA\/PA/);
   });
+
+  test('R551: strips citations from immediateClicks and followUpQuestions, filters empty items, preserves citations in footer, and renders # heading as h2 with bold-italic', () => {
+    const askedPrompts: string[] = [];
+    const turnsWithCitations: ChatTurnPayload[] = [
+      {
+        id: 'turn-r551',
+        role: 'assistant',
+        analysisMarkdown: [
+          '# Matchday Verdict [Hub · Live Club Snapshot]',
+          'Prioritise ***high-tempo transitions*** with `4-3-3 * DM`.',
+        ].join('\n'),
+        immediateClicks: [
+          '1. Drop wingers to Tracking Winger ([Matches · Last Match Blueprint]).',
+          '([Hub · Finances])',
+        ],
+        followUpQuestions: [
+          'How should we rotate midfielders [Squad · Roster]?',
+          '[Knowledge Base]',
+        ],
+        sourceCitations: ['Hub · Live Club Snapshot'],
+      },
+    ];
+
+    const { container } = render(
+      <AnalystChatFeed
+        turns={turnsWithCitations}
+        isSending={false}
+        copiedId={null}
+        displayManagerLabel="Manager"
+        feedEndRef={createRef<HTMLDivElement>()}
+        onCopyTurn={() => {}}
+        onAsk={(prompt) => {
+          askedPrompts.push(prompt);
+        }}
+        onCancel={() => {}}
+      />,
+    );
+
+    // Single-hash heading renders as h2, never h1
+    assert.equal(container.querySelectorAll('h1').length, 0);
+    const h2 = container.querySelector('h2');
+    assert.ok(h2);
+    assert.equal(h2.textContent, 'Matchday Verdict');
+
+    // Bold-italic renders nested <strong><em> and code span stays intact
+    const boldItalic = container.querySelector('strong > em');
+    assert.ok(boldItalic);
+    assert.equal(boldItalic.textContent, 'high-tempo transitions');
+    const codeEl = container.querySelector('code');
+    assert.ok(codeEl);
+    assert.equal(codeEl.textContent, '4-3-3 * DM');
+
+    // Immediate clicks strip citations and omit citation-only entries
+    const clickItems = container.querySelectorAll('ol li');
+    assert.equal(clickItems.length, 1);
+    assert.equal(clickItems[0].textContent, 'Drop wingers to Tracking Winger.');
+
+    // Follow-up buttons strip citations, omit empty entries, and pass clean prompt to onAsk
+    const followUpBtn = screen.getByRole('button', {
+      name: 'How should we rotate midfielders?',
+    });
+    assert.equal(screen.queryByRole('button', { name: /Knowledge Base/ }), null);
+    fireEvent.click(followUpBtn);
+    assert.deepEqual(askedPrompts, ['How should we rotate midfielders?']);
+
+    // Grounded-in footer preserves citations extracted from immediateClicks and followUpQuestions
+    assert.ok(screen.getByText('Hub · Live Club Snapshot'));
+    assert.ok(screen.getByText('Matches · Last Match Blueprint'));
+    assert.ok(screen.getByText('Hub · Finances'));
+    assert.ok(screen.getByText('Squad · Roster'));
+    assert.ok(screen.getByText('Knowledge Base'));
+  });
 });

@@ -24,8 +24,15 @@ export type AnalystCitationSection = (typeof ANALYST_CITATION_SECTIONS)[number];
 
 const MULTI_PART_SECTION_PREFIX = 'Hub|Squad|Staff|Transfers|Matches|Tactics & Corners|Analyst';
 
+const SINGLE_INLINE_CITATION_SOURCE = `\\[(?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?)\\](?!\\()`;
+
 const INLINE_CITATION_PATTERN = new RegExp(
   `\\[((?:(?:${MULTI_PART_SECTION_PREFIX})[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59}|Knowledge Base(?:[ \\t]*·[ \\t]*[^\\]\\n\\s][^\\]\\n]{0,59})?))\\](?!\\()`,
+  'g',
+);
+
+const PARENTHESIZED_CITATION_GROUP_PATTERN = new RegExp(
+  `\\([ \\t]*${SINGLE_INLINE_CITATION_SOURCE}(?:[ \\t]*(?:[,;/·&]|and)?[ \\t]*${SINGLE_INLINE_CITATION_SOURCE})*[ \\t]*\\)`,
   'g',
 );
 
@@ -79,17 +86,32 @@ export function stripInlineCitations(markdown?: string | null): string {
       const indent = indentMatch ? indentMatch[0] : '';
       const cleanedBody = line
         .slice(indent.length)
+        .replace(PARENTHESIZED_CITATION_GROUP_PATTERN, '')
         .replace(INLINE_CITATION_PATTERN, '')
-        .replace(/\s+([.,;:!?])/g, '$1')
-        .replace(/[ \t]{2,}/g, ' ');
+        .replace(/\s+([.,;:!?)])/g, '$1')
+        .replace(/\([ \t]+/g, '(')
+        .replace(/[ \t]{2,}/g, ' ')
+        .trimStart();
       return `${indent}${cleanedBody}`.trimEnd();
     })
     .join('\n');
 }
 
-export function mergeAnalystCitations(raw: unknown, markdown?: string | null): string[] {
-  return normalizeAnalystCitations([
-    ...normalizeAnalystCitations(raw),
-    ...extractInlineCitations(markdown),
-  ]);
+export function mergeAnalystCitations(
+  raw: unknown,
+  ...sources: Array<string | readonly string[] | null | undefined>
+): string[] {
+  const extracted: string[] = [];
+  for (const source of sources) {
+    if (typeof source === 'string') {
+      extracted.push(...extractInlineCitations(source));
+    } else if (Array.isArray(source)) {
+      for (const item of source) {
+        if (typeof item === 'string') {
+          extracted.push(...extractInlineCitations(item));
+        }
+      }
+    }
+  }
+  return normalizeAnalystCitations([...normalizeAnalystCitations(raw), ...extracted]);
 }

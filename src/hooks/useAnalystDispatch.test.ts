@@ -2033,7 +2033,198 @@ test('R503: offline_fallback sets canRetryLive true on recoverable errors and fa
     assert.equal(outcome404.status, 'offline_fallback');
     if (outcome404.status === 'offline_fallback') {
       assert.equal(outcome404.canRetryLive, false);
+      assert.ok(outcome404.userTurnId);
+      assert.ok(outcome404.offlineTurnId);
+      assert.ok(outcome404.targetClubKey);
     }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('R551: replaceTurnIds skips duplicate user turn, omits superseded turns from API history, replaces offline turn in place, and preserves turns on abort or non-recoverable failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedBodies: Array<{ message?: string; history?: string }> = [];
+
+  try {
+    // Seed an earlier completed exchange plus an offline fallback exchange
+    const priorExchange: ChatTurnPayload[] = [
+      { id: 'user-earlier', role: 'user', userText: 'Earlier tactical question' },
+      {
+        id: 'assistant-earlier',
+        role: 'assistant',
+        analysisMarkdown: 'Earlier live tactical reply.',
+      },
+    ];
+    const turns: ChatTurnPayload[] = [...priorExchange];
+
+    // Step 1: Initial dispatch hits recoverable 503 -> returns userTurnId, offlineTurnId, targetClubKey
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Upstream 503' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const firstDispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        turns,
+      }),
+    );
+    const firstOutcome = await firstDispatch({
+      promptText: 'Check our high press shape',
+      imagesToSend: [],
+      fmFilesToSend: [],
+    });
+
+    assert.equal(firstOutcome.status, 'offline_fallback');
+    if (firstOutcome.status !== 'offline_fallback') return;
+    assert.equal(firstOutcome.canRetryLive, true);
+    assert.equal(firstOutcome.targetClubKey, 'club:kvv-zelzate');
+    assert.equal(turns.length, 4);
+    assert.equal(turns[2].id, firstOutcome.userTurnId);
+    assert.equal(turns[3].id, firstOutcome.offlineTurnId);
+
+    // Step 2: Retrying and aborting preserves both original userTurn and offlineTurn
+    const analystAbortRef: { current: AbortController | null } = { current: null };
+    globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+        queueMicrotask(() => analystAbortRef.current?.abort());
+      })) as typeof fetch;
+
+    const abortDispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        turns: turns.slice(),
+        analystAbortRef,
+      }),
+    );
+    const abortOutcome = await abortDispatch({
+      promptText: 'Check our high press shape',
+      imagesToSend: [],
+      fmFilesToSend: [],
+      replaceTurnIds: {
+        userTurnId: firstOutcome.userTurnId,
+        offlineTurnId: firstOutcome.offlineTurnId,
+      },
+    });
+    assert.equal(abortOutcome.status, 'aborted');
+    assert.equal(turns.length, 4, 'aborting retry must preserve both original turns');
+    assert.equal(turns[2].id, firstOutcome.userTurnId);
+    assert.equal(turns[3].id, firstOutcome.offlineTurnId);
+
+    // Step 3: Retrying and hitting non-recoverable 400 also preserves both original turns
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Bad request' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const failDispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        turns: turns.slice(),
+      }),
+    );
+    const failOutcome = await failDispatch({
+      promptText: 'Check our high press shape',
+      imagesToSend: [],
+      fmFilesToSend: [],
+      replaceTurnIds: {
+        userTurnId: firstOutcome.userTurnId,
+        offlineTurnId: firstOutcome.offlineTurnId,
+      },
+    });
+    assert.equal(failOutcome.status, 'failed');
+    assert.equal(turns.length, 4, 'non-recoverable failure on retry must preserve original turns');
+    assert.equal(turns[2].id, firstOutcome.userTurnId);
+    assert.equal(turns[3].id, firstOutcome.offlineTurnId);
+
+    // Step 4: Repeated recoverable 503 replaces offlineTurnId in place without duplicating userTurn
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Still 503' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+
+    const repeatFallbackDispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        turns: turns.slice(),
+      }),
+    );
+    const repeatOutcome = await repeatFallbackDispatch({
+      promptText: 'Check our high press shape',
+      imagesToSend: [],
+      fmFilesToSend: [],
+      replaceTurnIds: {
+        userTurnId: firstOutcome.userTurnId,
+        offlineTurnId: firstOutcome.offlineTurnId,
+      },
+    });
+    assert.equal(repeatOutcome.status, 'offline_fallback');
+    if (repeatOutcome.status !== 'offline_fallback') return;
+    assert.equal(repeatOutcome.userTurnId, firstOutcome.userTurnId);
+    assert.equal(turns.length, 4, 'repeated fallback replaces offline turn in place');
+    assert.equal(turns[2].id, firstOutcome.userTurnId);
+    assert.equal(turns[3].id, repeatOutcome.offlineTurnId);
+
+    // Step 5: Live success replaces offlineTurnId in place and excludes superseded turns from API history
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      if (typeof init?.body === 'string') {
+        capturedBodies.push(JSON.parse(init.body) as { message?: string; history?: string });
+      }
+      return new Response(
+        JSON.stringify({
+          screenDetected: 'Tactical Review',
+          inGameDate: '11/08/2027',
+          analysisMarkdown: 'Live AI recovered and reviewed your press.',
+          immediateClicks: ['Keep wingers compact ([Matches · Last Match Blueprint]).'],
+          followUpQuestions: [],
+          isMatchResult: false,
+          chronicleTitle: 'Press Review',
+          chronicleOutcomeMetric: 'Updated',
+          playerUpdates: [],
+          sourceCitations: ['Hub · Live Club Snapshot'],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const liveDispatch = useAnalystDispatch(
+      makeOptions(turns, {
+        clubName: 'KVV Zelzate',
+        turns: turns.slice(),
+      }),
+    );
+    const liveOutcome = await liveDispatch({
+      promptText: 'Check our high press shape',
+      imagesToSend: [],
+      fmFilesToSend: [],
+      replaceTurnIds: {
+        userTurnId: repeatOutcome.userTurnId,
+        offlineTurnId: repeatOutcome.offlineTurnId,
+      },
+    });
+
+    assert.equal(liveOutcome.status, 'completed');
+    assert.equal(turns.length, 4, 'live success keeps single user turn and replaces offline turn');
+    assert.equal(turns[2].id, firstOutcome.userTurnId);
+    assert.equal(turns[3].role, 'assistant');
+    assert.equal(turns[3].analysisMarkdown, 'Live AI recovered and reviewed your press.');
+    assert.deepEqual(turns[3].sourceCitations, [
+      'Hub · Live Club Snapshot',
+      'Matches · Last Match Blueprint',
+    ]);
+
+    assert.equal(capturedBodies.length, 1);
+    assert.deepEqual(capturedBodies[0].history, [
+      { role: 'user', text: 'Earlier tactical question' },
+      { role: 'assistant', text: 'Earlier live tactical reply.' },
+    ]);
   } finally {
     globalThis.fetch = originalFetch;
   }

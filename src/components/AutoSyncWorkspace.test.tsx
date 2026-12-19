@@ -1389,11 +1389,23 @@ describe('AutoSyncWorkspace interactive component tests', () => {
     const hydratedSave = makeComponentHydratedSave({ updatedSquad: squad });
 
     let tacticalChatCalls = 0;
+    const tacticalChatBodies: Array<{
+      message?: string;
+      history?: Array<{ role: string; text: string }>;
+    }> = [];
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.includes('/api/fm27/tactical-chat')) {
         tacticalChatCalls += 1;
+        if (typeof init?.body === 'string') {
+          tacticalChatBodies.push(
+            JSON.parse(init.body) as {
+              message?: string;
+              history?: Array<{ role: string; text: string }>;
+            },
+          );
+        }
         if (tacticalChatCalls === 1) {
           return new Response(JSON.stringify({ error: 'Upstream 503' }), {
             status: 503,
@@ -1403,9 +1415,16 @@ describe('AutoSyncWorkspace interactive component tests', () => {
         if (tacticalChatCalls === 2) {
           return new Response(
             JSON.stringify({
-              reply: 'Live AI recovered and reviewed your press.',
-              tacticalVerdict: 'Keep compact 4-3-3',
-              suggestedPrompts: [],
+              screenDetected: 'Tactical Review',
+              inGameDate: '11/08/2027',
+              analysisMarkdown: 'Live AI recovered and reviewed your press.',
+              immediateClicks: [],
+              followUpQuestions: [],
+              isMatchResult: false,
+              chronicleTitle: 'Press Review',
+              chronicleOutcomeMetric: 'Updated',
+              playerUpdates: [],
+              sourceCitations: ['Hub · Live Club Snapshot'],
             }),
             { status: 200, headers: { 'content-type': 'application/json' } },
           );
@@ -1440,7 +1459,7 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       assert.ok(retryBtn.className.includes('min-h-[44px]'));
       assert.ok(screen.getByRole('button', { name: 'Dismiss fallback notice' }));
 
-      // Clicking Retry Live AI re-dispatches and succeeds
+      // Clicking Retry Live AI re-dispatches and succeeds in place (one user turn + one live reply)
       fireEvent.click(retryBtn);
       await waitFor(() => {
         assert.equal(tacticalChatCalls, 2);
@@ -1448,6 +1467,22 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       await waitFor(() => {
         assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
       });
+      await screen.findByText(/Live AI recovered and reviewed your press\./);
+      assert.equal(
+        screen.getAllByText('Check our high press shape').length,
+        1,
+        'Retry Live AI must not append a duplicate user turn',
+      );
+      assert.equal(
+        screen.getAllByText(/^Tactical Analyst/).length,
+        1,
+        'Retry Live AI must replace the offline briefing turn in place',
+      );
+      assert.deepEqual(
+        tacticalChatBodies[1]?.history ?? [],
+        [],
+        'Retry Live AI must omit superseded turns from API history',
+      );
 
       // Non-retryable AI_KEY_MISSING renders fallback notice WITHOUT Retry Live AI button
       fireEvent.change(textarea, { target: { value: 'Suggest a rotation plan' } });
@@ -1632,5 +1667,134 @@ describe('AutoSyncWorkspace interactive component tests', () => {
 
     // Prevent unused variable warning on container
     assert.ok(container.firstChild);
+  });
+
+  test('R551: unrelated chatError after offline_fallback or Clear Chat never shows stale Retry; snapshot reset and club switch clear retry state and fallback notices', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    const squad = makeComponentSquad();
+    const hydratedSave = makeComponentHydratedSave({ updatedSquad: squad });
+
+    let tacticalChatCalls = 0;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/fm27/tactical-chat')) {
+        tacticalChatCalls += 1;
+        return new Response(JSON.stringify({ error: 'Upstream 503' }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const { container, rerender } = render(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={hydratedSave}
+          snapshotResetNonce={0}
+          onAddMatch={() => {}}
+        />,
+      );
+
+      const textarea = container.querySelector('#analyst-chat-input') as HTMLTextAreaElement;
+      assert.ok(textarea);
+
+      // 1. Trigger recoverable offline_fallback
+      fireEvent.change(textarea, { target: { value: 'Audit our defensive line' } });
+      fireEvent.submit(textarea.closest('form')!);
+      await screen.findByRole('button', { name: /Retry Live AI/i });
+      assert.equal(tacticalChatCalls, 1);
+
+      // Trigger an unrelated chatError (empty submit) — must NOT bind Retry to old offline_fallback dispatch
+      fireEvent.change(textarea, { target: { value: '' } });
+      fireEvent.submit(textarea.closest('form')!);
+      await screen.findByText(
+        /Import your \.fm save file, attach a screenshot, or type a question first\./,
+      );
+      assert.equal(
+        screen.queryByRole('button', { name: /^Retry$/ }),
+        null,
+        'Unrelated chatError after offline_fallback must not render a Retry button',
+      );
+
+      // 2. Confirm Clear Chat clears fallback notice and lastFailedDispatch
+      fireEvent.click(screen.getByRole('button', { name: /^Clear Chat$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /^Confirm Clear$/i }));
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
+        assert.equal(screen.queryByRole('button', { name: 'Dismiss fallback notice' }), null);
+      });
+
+      // Another empty submit after Clear Chat still must not offer Retry
+      fireEvent.submit(textarea.closest('form')!);
+      await screen.findByText(
+        /Import your \.fm save file, attach a screenshot, or type a question first\./,
+      );
+      assert.equal(screen.queryByRole('button', { name: /^Retry$/ }), null);
+
+      // 3. Trigger another offline_fallback, then reset snapshot -> clears notice & Retry Live AI
+      fireEvent.change(textarea, { target: { value: 'Review wing-back stamina' } });
+      fireEvent.submit(textarea.closest('form')!);
+      await screen.findByRole('button', { name: /Retry Live AI/i });
+
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KVV Zelzate"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={hydratedSave}
+          snapshotResetNonce={1}
+          onAddMatch={() => {}}
+        />,
+      );
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
+        assert.equal(screen.queryByRole('button', { name: 'Dismiss fallback notice' }), null);
+      });
+
+      // 4. Trigger another offline_fallback, then switch clubs in same session -> clears notice & Retry Live AI
+      fireEvent.change(textarea, { target: { value: 'Check midfield depth' } });
+      fireEvent.submit(textarea.closest('form')!);
+      await screen.findByRole('button', { name: /Retry Live AI/i });
+
+      const gentHydratedSave = makeComponentHydratedSave({
+        updatedSquad: squad,
+        ...(hydratedSave.decodedPayload
+          ? {
+              decodedPayload: {
+                ...hydratedSave.decodedPayload,
+                meta: {
+                  ...hydratedSave.decodedPayload.meta,
+                  clubName: 'KAA Gent',
+                  clubUid: 99,
+                },
+              },
+            }
+          : {}),
+      });
+      rerender(
+        <AutoSyncWorkspace
+          matches={[]}
+          players={squad}
+          clubName="KAA Gent"
+          currentSaveDate="11/08/2027"
+          hydratedFmSave={gentHydratedSave}
+          snapshotResetNonce={1}
+          onAddMatch={() => {}}
+        />,
+      );
+      await waitFor(() => {
+        assert.equal(screen.queryByRole('button', { name: /Retry Live AI/i }), null);
+        assert.equal(screen.queryByRole('button', { name: 'Dismiss fallback notice' }), null);
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

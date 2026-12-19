@@ -229,3 +229,36 @@ test('inline citation regex still matches valid Knowledge Base and multi-part se
     ].join('\n'),
   );
 });
+
+test('R551: stripInlineCitations removes parenthesized single and grouped citations while preserving legitimate parentheses like fn()', () => {
+  const markdown = [
+    'The wage budget is tight ([Hub · Finances]).',
+    'Rotate wide players ([Squad · Roster], [Matches · Match Log]).',
+    'Midfield shape holds ([Hub · Live Club Snapshot]; [Knowledge Base] & [Squad · Best XI]).',
+    'Keep fn() intact while stripping ([Hub · Finances] and [Knowledge Base]).',
+    'Keep contextual note (check morale [Squad · Player Detail]) clean.',
+  ].join('\n');
+
+  assert.equal(
+    stripInlineCitations(markdown),
+    [
+      'The wage budget is tight.',
+      'Rotate wide players.',
+      'Midfield shape holds.',
+      'Keep fn() intact while stripping.',
+      'Keep contextual note (check morale) clean.',
+    ].join('\n'),
+  );
+});
+
+test('R551: mergeAnalystCitations extracts citations from immediateClicks and followUpQuestions', () => {
+  assert.deepEqual(
+    mergeAnalystCitations(
+      ['Hub · Live Club Snapshot'],
+      'Keep compact lines.',
+      ['Drop wingers to Tracking Winger ([Matches · Last Match Blueprint]).'],
+      ['Should we review wages [Hub · Finances]?'],
+    ),
+    ['Hub · Live Club Snapshot', 'Matches · Last Match Blueprint', 'Hub · Finances'],
+  );
+});
