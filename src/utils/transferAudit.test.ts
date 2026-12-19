@@ -5,6 +5,7 @@ import {
   buildSquadTransferAudit,
   computeDynamicSquadTierBenchmarks,
   parseSignedMoneyString,
+  resolvePrimaryPositionBucket,
 } from './transferAudit';
 import { computeDynamicScatterScale } from '../components/charts/chartScaleHelpers';
 import { DivisionBenchmarks } from '../types/fmSave';
@@ -1373,5 +1374,210 @@ test('R557: transferAudit ignores unencoded 0 determination and excludes unencod
     lowDetAdvice.tags.some((t) => t.includes('Low Det (6)')),
     true,
     'Valid low determination (1-7) must still receive a Low Det tag',
+  );
+});
+
+test('R560: computeDynamicSquadTierBenchmarks produces identical p75AbilityStars and divisionDeficits with or without trialists', () => {
+  const activeSquad: PlayerRecord[] = [
+    makePlayer({
+      id: 'c1',
+      name: 'Club Def 1',
+      position: 'D (C)',
+      ability: 3.0,
+      wagePw: 500,
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 12,
+        determination: 12,
+        passing: 12,
+        finishing: 8,
+        tackling: 12,
+        firstTouch: 11,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 10,
+      },
+    }),
+    makePlayer({
+      id: 'c2',
+      name: 'Club Mid 1',
+      position: 'M (C)',
+      ability: 3.0,
+      wagePw: 600,
+      attributes: {
+        pace: 12,
+        acceleration: 12,
+        stamina: 12,
+        jumpingReach: 10,
+        determination: 12,
+        passing: 12,
+        finishing: 10,
+        tackling: 11,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 11,
+      },
+    }),
+    makePlayer({
+      id: 'c3',
+      name: 'Loan Fwd 1',
+      position: 'ST (C)',
+      ability: 3.5,
+      wagePw: 700,
+      onLoan: true,
+      attributes: {
+        pace: 13,
+        acceleration: 13,
+        stamina: 12,
+        jumpingReach: 12,
+        determination: 13,
+        passing: 11,
+        finishing: 13,
+        tackling: 7,
+        firstTouch: 12,
+        decisions: 12,
+        workRate: 12,
+        offTheBall: 13,
+      },
+    }),
+  ];
+
+  const trialists: PlayerRecord[] = [
+    makePlayer({
+      id: 't1',
+      name: 'Weak Trialist Def',
+      position: 'D (C)',
+      ability: 5.0,
+      wagePw: 5000,
+      onTrial: true,
+      attributes: {
+        pace: 6,
+        acceleration: 6,
+        stamina: 6,
+        jumpingReach: 6,
+        determination: 6,
+        passing: 4,
+        finishing: 4,
+        tackling: 4,
+        firstTouch: 4,
+        decisions: 4,
+        workRate: 4,
+        offTheBall: 4,
+      },
+    }),
+    makePlayer({
+      id: 't2',
+      name: 'Star Trialist Mid',
+      position: 'M (C)',
+      ability: 5.0,
+      wagePw: 6000,
+      onTrial: true,
+      attributes: {
+        pace: 6,
+        acceleration: 6,
+        stamina: 6,
+        jumpingReach: 6,
+        determination: 6,
+        passing: 4,
+        finishing: 4,
+        tackling: 4,
+        firstTouch: 4,
+        decisions: 4,
+        workRate: 4,
+        offTheBall: 4,
+      },
+    }),
+  ];
+
+  const divisionBenchmarks: DivisionBenchmarks = {
+    competitionName: 'Belgian National 1',
+    scope: 'same_division',
+    clubCount: 16,
+    byPositionGroup: {
+      GK: { sampleSize: 32, medianWeeklyWage: 300, medianAttributes: { reflexes: 12 } },
+      DEF: { sampleSize: 100, medianWeeklyWage: 300, medianAttributes: { tackling: 12 } },
+      MID: { sampleSize: 100, medianWeeklyWage: 300, medianAttributes: { passing: 12 } },
+      FWD: { sampleSize: 88, medianWeeklyWage: 300, medianAttributes: { finishing: 12 } },
+    },
+  };
+
+  const baseline = computeDynamicSquadTierBenchmarks(activeSquad, divisionBenchmarks);
+  const withTrialists = computeDynamicSquadTierBenchmarks(
+    [...activeSquad, ...trialists],
+    divisionBenchmarks,
+  );
+
+  assert.equal(withTrialists.p75AbilityStars, baseline.p75AbilityStars);
+  assert.deepEqual(withTrialists.divisionDeficits, baseline.divisionDeficits);
+  assert.deepEqual(withTrialists, baseline);
+});
+
+test('R560: buildSquadTransferAudit and resolvePrimaryPositionBucket map all 9 slash-chained compound position strings to expected primary buckets', () => {
+  const cases: Array<{ id: string; position: string; expectedBucket: string }> = [
+    { id: 'c1', position: 'D/DM (C)', expectedBucket: 'CB' },
+    { id: 'c2', position: 'D/M (C)', expectedBucket: 'CB' },
+    { id: 'c3', position: 'D/WB/M (R)', expectedBucket: 'RB' },
+    { id: 'c4', position: 'D/WB/M (L)', expectedBucket: 'LB' },
+    { id: 'c5', position: 'WB/M/AM (R)', expectedBucket: 'RB' },
+    { id: 'c6', position: 'WB/M/AM (L)', expectedBucket: 'LB' },
+    { id: 'c7', position: 'M/AM (C)', expectedBucket: 'CM' },
+    { id: 'c8', position: 'D/M/AM (R)', expectedBucket: 'RB' },
+    { id: 'c9', position: 'D/M/AM (L)', expectedBucket: 'LB' },
+  ];
+
+  const players = cases.map((tc, idx) =>
+    makePlayer({
+      id: tc.id,
+      name: `Compound ${idx + 1}`,
+      position: tc.position,
+      positionRatings: undefined,
+    }),
+  );
+
+  for (let i = 0; i < cases.length; i++) {
+    assert.equal(
+      resolvePrimaryPositionBucket(players[i]),
+      cases[i].expectedBucket,
+      `Expected ${cases[i].position} -> ${cases[i].expectedBucket}`,
+    );
+  }
+
+  const audit = buildSquadTransferAudit(players, '15/09/2026', {
+    balanceNum: 500_000,
+    wagePayrollWeekly: 4_500,
+    wageBudgetWeekly: 8_000,
+  });
+
+  const byCode = new Map(audit.positionalNeeds.map((row) => [row.code, row]));
+  assert.equal(byCode.get('CB')?.currentCount, 2, 'D/DM (C) and D/M (C) must count in CB');
+  assert.deepEqual(
+    byCode.get('CB')?.seniorPrimaryPlayers.map((p) => p.id),
+    ['c1', 'c2'],
+  );
+  assert.equal(
+    byCode.get('RB')?.currentCount,
+    3,
+    'D/WB/M (R), WB/M/AM (R), and D/M/AM (R) must count in RB',
+  );
+  assert.deepEqual(
+    byCode.get('RB')?.seniorPrimaryPlayers.map((p) => p.id),
+    ['c3', 'c5', 'c8'],
+  );
+  assert.equal(
+    byCode.get('LB')?.currentCount,
+    3,
+    'D/WB/M (L), WB/M/AM (L), and D/M/AM (L) must count in LB',
+  );
+  assert.deepEqual(
+    byCode.get('LB')?.seniorPrimaryPlayers.map((p) => p.id),
+    ['c4', 'c6', 'c9'],
+  );
+  assert.equal(byCode.get('CM')?.currentCount, 1, 'M/AM (C) must count in CM');
+  assert.deepEqual(
+    byCode.get('CM')?.seniorPrimaryPlayers.map((p) => p.id),
+    ['c7'],
   );
 });

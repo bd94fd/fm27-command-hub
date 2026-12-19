@@ -17,6 +17,7 @@ import {
   type CurrencySymbol,
 } from './formatting';
 import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
+import { isActiveClubPlayer } from './loanSemantics';
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
@@ -80,7 +81,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     aggregateCompetitiveMatchRecord(competitive, { preferAwayWinOnMarginTie: true });
 
   const minMinutesThreshold = played >= 6 ? 270 : 90;
-  const ratedPlayers = input.players.filter(
+  const activePlayers = input.players.filter((p) => isActiveClubPlayer(p));
+  const ratedPlayers = activePlayers.filter(
     (p) => typeof p.rating === 'number' && p.rating > 0 && p.minutes >= minMinutesThreshold,
   );
 
@@ -119,7 +121,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   }
 
   // 3. Top Scorer (Golden Boot)
-  const topScorer = input.players
+  const topScorer = activePlayers
     .filter((p) => p.goals >= 1)
     .sort((a, b) => b.goals - a.goals || a.minutes - b.minutes)[0];
   if (topScorer) {
@@ -136,7 +138,7 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
   }
 
   // 4. Most Clinical Finisher (Goals - xG >= 0.5)
-  const clinical = input.players
+  const clinical = activePlayers
     .filter((p) => p.goals >= 2 && p.xG > 0 && p.goals - p.xG >= 0.5)
     .sort((a, b) => b.goals - b.xG - (a.goals - a.xG))[0];
   if (clinical) {

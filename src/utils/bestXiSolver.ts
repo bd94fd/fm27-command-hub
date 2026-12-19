@@ -18,6 +18,8 @@ import {
 } from './fm27RoleMatcher';
 import { isGoalkeeperPosition } from './goalkeeperHelpers';
 import { FORMATION_PRESET_KEYS, type FormationPresetKey } from './formationPresetKeys';
+import { parseFmPositionSet } from './fmPositionParser';
+import { isActiveClubPlayer } from './loanSemantics';
 
 export { FORMATION_PRESET_KEYS, type FormationPresetKey };
 
@@ -958,6 +960,7 @@ export interface BestXiSolverOptions {
   customSlots?: CustomSlotOverride[];
   excludeInjured?: boolean;
   excludeSuspended?: boolean;
+  excludeTrialists?: boolean;
   activeSuspensions?: ActiveSuspensionRecord[];
   /** Optional next fixture competition name (e.g. "Eerste Nationale VV") so cup-only bans do not exclude players from league matches */
   nextCompetitionName?: string | null;
@@ -1089,24 +1092,24 @@ function doesPlayerMatchFlankText(
   flank?: 'L' | 'C' | 'R',
 ): boolean {
   const grp = (positionGroup || '').toUpperCase();
-  const combined = [player.position || '', ...(player.secondaryPositions || [])]
-    .join(' ')
-    .toUpperCase();
+  const parsed = parseFmPositionSet(
+    [player.position || '', ...(player.secondaryPositions || [])].join(', '),
+  );
 
   if (grp.includes('FULL-BACK') || grp.includes('WING-BACK')) {
     if (flank === 'L') {
-      return /\b(DL|WBL|LB)\b|(?:D|WB)\s*\([RLC]*L/.test(combined);
+      return parsed.has('DL') || parsed.has('WBL');
     }
     if (flank === 'R') {
-      return /\b(DR|WBR|RB)\b|(?:D|WB)\s*\([RLC]*R/.test(combined);
+      return parsed.has('DR') || parsed.has('WBR');
     }
   }
   if (grp.includes('WIDE MIDFIELDER') || grp.includes('WINGER')) {
     if (flank === 'L') {
-      return /\b(AML|ML|LW)\b|(?:M|AM)\s*\([RLC]*L/.test(combined);
+      return parsed.has('AML') || parsed.has('ML');
     }
     if (flank === 'R') {
-      return /\b(AMR|MR|RW)\b|(?:M|AM)\s*\([RLC]*R/.test(combined);
+      return parsed.has('AMR') || parsed.has('MR');
     }
   }
   return doesPlayerMatchRolePositionGroup(
@@ -1716,6 +1719,7 @@ export function solveBestXi(
   const shape: FormationPresetKey = options.shape || '4-3-3 DM Wide';
   const excludeInjured = options.excludeInjured ?? true;
   const excludeSuspended = options.excludeSuspended ?? true;
+  const excludeTrialists = options.excludeTrialists ?? true;
   const minCondition = options.minCondition;
   const minSharpness = options.minSharpness;
   const excludeIds = new Set(options.excludePlayerIds || []);
@@ -1751,6 +1755,9 @@ export function solveBestXi(
     const reasons: string[] = [];
     if (excludeIds.has(player.id)) {
       reasons.push('Manually excluded');
+    }
+    if (excludeTrialists && !isActiveClubPlayer(player)) {
+      reasons.push('On trial');
     }
     if (excludeInjured && player.status === 'Injured') {
       reasons.push('Injured');
@@ -1883,6 +1890,7 @@ export function buildLineupFromSavedTactic(
   const byName = new Map<string, PlayerRecord>();
   const byLastName = new Map<string, PlayerRecord[]>();
   for (const p of players) {
+    if (!isActiveClubPlayer(p)) continue;
     if (p.uid && p.uid > 0) byUid.set(p.uid, p);
     const norm = p.name.trim().toLowerCase();
     byName.set(norm, p);

@@ -1096,3 +1096,183 @@ test('R517: all 77 built-in FORMATION_PRESETS slots assign catalog-backed, posit
   assert.equal(amc4231?.defaultIpRole, 'Advanced Playmaker');
   assert.equal(dml4231?.defaultIpRole, 'Deep-Lying Playmaker');
 });
+
+test('R560: solveBestXi excludes trialists with "On trial" reason while keeping incoming loans eligible', () => {
+  const clubSquad: PlayerRecord[] = [
+    makePlayer('gk1', 'Club Keeper', 'GK', { ability: 3.0 }),
+    makePlayer('rb1', 'Club RB', 'D (R)', { ability: 3.0 }),
+    makePlayer('cb1', 'Club CB1', 'D (C)', { ability: 3.0 }),
+    makePlayer('cb2', 'Club CB2', 'D (C)', { ability: 3.0 }),
+    makePlayer('lb1', 'Club LB', 'D (L)', { ability: 3.0 }),
+    makePlayer('dm1', 'Club DM', 'DM', { ability: 3.0 }),
+    makePlayer('cm1', 'Club CM1', 'M (C)', { ability: 3.0 }),
+    makePlayer('cm2', 'Club CM2', 'M (C)', { ability: 3.0 }),
+    makePlayer('rw1', 'Club RW', 'AM (R)', { ability: 3.0 }),
+    makePlayer('lw1', 'Club LW', 'AM (L)', { ability: 3.0 }),
+    makePlayer('st1', 'Loan Striker', 'ST (C)', { ability: 3.5, onLoan: true }),
+    makePlayer('st2', 'Backup Striker', 'ST (C)', { ability: 2.5 }),
+    makePlayer('trial1', 'Star Trialist', 'ST (C)', {
+      ability: 4.5,
+      potential: 4.5,
+      onTrial: true,
+      attributes: {
+        pace: 18,
+        acceleration: 18,
+        stamina: 18,
+        jumpingReach: 17,
+        determination: 18,
+        passing: 17,
+        finishing: 19,
+        tackling: 10,
+        firstTouch: 18,
+        decisions: 18,
+        workRate: 18,
+        offTheBall: 19,
+      },
+    }),
+  ];
+
+  const solved = solveBestXi(clubSquad, { shape: '4-3-3 DM Wide' });
+  const xiIds = solved.startingXI.map((s) => s.player?.id).filter(Boolean);
+  const bTeamIds = solved.rotatedBTeam.map((s) => s.player?.id).filter(Boolean);
+
+  assert.equal(xiIds.includes('trial1'), false, 'Trialist must not enter startingXI');
+  assert.equal(bTeamIds.includes('trial1'), false, 'Trialist must not enter rotatedBTeam');
+  assert.equal(xiIds.includes('st1'), true, 'Incoming loan player must remain eligible');
+
+  const excludedTrialist = solved.excludedPlayers.find((e) => e.player.id === 'trial1');
+  assert.ok(excludedTrialist, 'Trialist must appear in excludedPlayers');
+  assert.ok(excludedTrialist.reasons.includes('On trial'));
+
+  // Explicit opt-in override still allows evaluating trialists when requested
+  const withTrialists = solveBestXi(clubSquad, {
+    shape: '4-3-3 DM Wide',
+    excludeTrialists: false,
+  });
+  assert.equal(
+    withTrialists.startingXI.some((s) => s.player?.id === 'trial1'),
+    true,
+  );
+});
+
+test('R560: buildLineupFromSavedTactic skips trialists in both saved slots and fallback slots', () => {
+  const players: PlayerRecord[] = [
+    makePlayer('p1', 'Club Keeper', 'GK', { uid: 101 }),
+    makePlayer('p2', 'Club RB', 'D (R)', { uid: 102 }),
+    makePlayer('p3', 'Club CB1', 'D (C)', { uid: 103 }),
+    makePlayer('p4', 'Club CB2', 'D (C)', { uid: 104 }),
+    makePlayer('p5', 'Club LB', 'D (L)', { uid: 105 }),
+    makePlayer('p6', 'Club DM', 'DM', { uid: 106 }),
+    makePlayer('p7', 'Club CM1', 'M (C)', { uid: 107 }),
+    makePlayer('p8', 'Club CM2', 'M (C)', { uid: 108 }),
+    makePlayer('p9', 'Club RW', 'AM (R)', { uid: 109 }),
+    makePlayer('p10', 'Club LW', 'AM (L)', { uid: 110 }),
+    makePlayer('p11', 'Club ST', 'ST (C)', { uid: 111, ability: 2.5 }),
+    makePlayer('trial-saved', 'Saved Trialist', 'AM (R)', {
+      uid: 201,
+      ability: 4.5,
+      onTrial: true,
+    }),
+    makePlayer('trial-fb', 'Fallback Trialist', 'ST (C)', {
+      uid: 202,
+      ability: 4.5,
+      onTrial: true,
+    }),
+  ];
+
+  const savedTactic = {
+    index: 0,
+    name: 'Test 4-3-3',
+    styleName: 'Custom',
+    formation: '4-3-3 DM Wide',
+    mentality: 'Positive',
+    slots: [
+      { slotIndex: 0, position: 'GK', playerUid: 101, playerName: 'Club Keeper' },
+      { slotIndex: 1, position: 'DR', playerUid: 102, playerName: 'Club RB' },
+      { slotIndex: 2, position: 'DCR', playerUid: 103, playerName: 'Club CB1' },
+      { slotIndex: 3, position: 'DCL', playerUid: 104, playerName: 'Club CB2' },
+      { slotIndex: 4, position: 'DL', playerUid: 105, playerName: 'Club LB' },
+      { slotIndex: 5, position: 'DM', playerUid: 106, playerName: 'Club DM' },
+      { slotIndex: 6, position: 'MCR', playerUid: 107, playerName: 'Club CM1' },
+      { slotIndex: 7, position: 'MCL', playerUid: 108, playerName: 'Club CM2' },
+      { slotIndex: 8, position: 'AMR', playerUid: 201, playerName: 'Saved Trialist' },
+    ],
+  };
+
+  const result = buildLineupFromSavedTactic(savedTactic, players, '4-3-3 DM Wide');
+  assert.ok(result);
+  const assignedIds = result.slots.map((s) => s.player?.id).filter(Boolean);
+  assert.equal(assignedIds.includes('trial-saved'), false);
+  assert.equal(assignedIds.includes('trial-fb'), false);
+  assert.equal(assignedIds.includes('p9'), true);
+  assert.equal(assignedIds.includes('p11'), true);
+});
+
+test('R560: evaluatePlayerForSlot recognizes slash-chained compound flank strings without positionRatings', () => {
+  const naturalCases: Array<{
+    position: string;
+    positionGroup: string;
+    ipRole: string;
+    oopRole: string;
+    flank: 'L' | 'R';
+  }> = [
+    {
+      position: 'D/M (L)',
+      positionGroup: 'Full-Back / Wing-Back',
+      ipRole: 'Wing-Back',
+      oopRole: 'Holding Full-Back',
+      flank: 'L',
+    },
+    {
+      position: 'D/WB/M (R)',
+      positionGroup: 'Full-Back / Wing-Back',
+      ipRole: 'Wing-Back',
+      oopRole: 'Holding Full-Back',
+      flank: 'R',
+    },
+    {
+      position: 'D/AM (L)',
+      positionGroup: 'Full-Back / Wing-Back',
+      ipRole: 'Wing-Back',
+      oopRole: 'Holding Full-Back',
+      flank: 'L',
+    },
+    {
+      position: 'AM/ST (R)',
+      positionGroup: 'Wide Midfielder / Winger',
+      ipRole: 'Winger',
+      oopRole: 'Tracking Winger',
+      flank: 'R',
+    },
+  ];
+
+  for (const tc of naturalCases) {
+    const player = makePlayer('compound', 'Compound Flank', tc.position, {
+      positionRatings: undefined,
+    });
+    const score = evaluatePlayerForSlot(player, tc.positionGroup, tc.ipRole, tc.oopRole, tc.flank);
+    assert.equal(
+      score.isNaturalPosition,
+      true,
+      `Expected ${tc.position} to be natural for ${tc.positionGroup} (${tc.flank})`,
+    );
+
+    const wrongFlank: 'L' | 'R' = tc.flank === 'L' ? 'R' : 'L';
+    const wrongFlankScore = evaluatePlayerForSlot(
+      player,
+      tc.positionGroup,
+      tc.ipRole,
+      tc.oopRole,
+      wrongFlank,
+    );
+    assert.equal(
+      wrongFlankScore.isNaturalPosition,
+      false,
+      `Expected ${tc.position} to be non-natural on opposite flank (${wrongFlank})`,
+    );
+    assert.ok(
+      score.selectionScore >= wrongFlankScore.selectionScore + 20,
+      `Natural fit must avoid the -20 out-of-position penalty for ${tc.position}`,
+    );
+  }
+});
