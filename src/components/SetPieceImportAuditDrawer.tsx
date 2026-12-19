@@ -92,7 +92,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
     : '';
 
   return (
-    <div ref={rootRef} className="fixed inset-0 z-40 flex justify-end" role="presentation">
+    <div ref={rootRef} className="fixed inset-0 z-[60] flex justify-end" role="presentation">
       {/* Subtle Backdrop keeping main Set Pieces workspace visible */}
       <div
         className="fixed inset-0 bg-slate-950/60 transition-opacity"
@@ -111,7 +111,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         className="relative z-10 flex h-full w-full sm:w-[460px] flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl outline-none"
       >
         {/* Drawer Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-start justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 pt-[calc(1rem+env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-start justify-between gap-3 shrink-0">
           <div className="min-w-0 space-y-1.5">
             <SectionHeading
               id="fmf-import-audit-title"
@@ -156,7 +156,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 space-y-4">
           {error ? (
             <div
               role="alert"
@@ -270,7 +270,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
               )}
 
               {/* Routine Name & Read-Only Banner */}
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Shield
                     className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0"
@@ -309,7 +309,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
 
               {/* Side-by-Side Slot Comparison List */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     Imported Role Slots vs. Squad Specialists
                   </span>
@@ -329,27 +329,27 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                         key={`${row.slotCode}-${row.instruction}-${idx}`}
                         className="px-4 py-3 space-y-1.5"
                       >
-                        <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                           <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
                                 {row.slotCode}
                               </span>
-                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
                                 {row.roleGroup}
                               </span>
                             </div>
-                            <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                            <div className="text-xs text-slate-600 dark:text-slate-400 break-words">
                               {row.instruction}
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <div className="text-right">
-                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap sm:justify-end sm:shrink-0">
+                            <div className="min-w-0 text-left sm:text-right">
+                              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
                                 {row.specialistName}
                               </div>
-                              <div className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums">
+                              <div className="font-mono type-meta text-slate-600 dark:text-slate-300 tabular-nums break-words">
                                 {row.visibleMetrics}
                               </div>
                             </div>
@@ -369,7 +369,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
                           </div>
                         </div>
 
-                        <div className="type-meta text-slate-600 dark:text-slate-400 leading-snug">
+                        <div className="type-meta text-slate-600 dark:text-slate-400 leading-snug break-words">
                           {row.fitReason}
                         </div>
                       </div>
@@ -382,7 +382,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
         </div>
 
         {/* Drawer Footer */}
-        <div className="px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onImportAnother}

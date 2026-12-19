@@ -554,7 +554,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                       </span>
                     </div>
                     {oppositionIntel.last5Results.length > 0 ? (
-                      <div className="grid grid-cols-5 gap-1.5" data-testid="opponent-last5-form">
+                      <div className="flex flex-wrap gap-1.5" data-testid="opponent-last5-form">
                         {oppositionIntel.last5Results.slice(0, 5).map((entry, idx) => {
                           const pillCls =
                             entry.result === 'W'
@@ -566,7 +566,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                             <div
                               key={`${entry.dateIso ?? idx}-${entry.opponent}-${idx}`}
                               title={`${entry.dateDmy || entry.dateIso || ''} · ${entry.competition} · ${entry.venue === 'H' ? 'vs' : '@'} ${entry.opponent} (${entry.score})`}
-                              className={`flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
+                              className={`flex-1 min-w-[4.25rem] whitespace-nowrap flex flex-col items-center justify-center p-1.5 rounded-lg border font-mono text-xs font-semibold tabular-nums ${pillCls}`}
                             >
                               <span>
                                 {entry.result} {(entry.score ?? '').replace(/\s+/g, '')}
@@ -612,11 +612,11 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                         {oppositionIntel.absences.map((absence, idx) => (
                           <div
                             key={`${absence.playerUid ?? absence.playerName}-${absence.kind}-${idx}`}
-                            className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2"
+                            className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5"
                           >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            <div className="min-w-0 flex-1 basis-36">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words">
                                   {absence.playerName}
                                 </span>
                                 {absence.position && (
@@ -625,7 +625,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                              <div className="text-xs text-slate-600 dark:text-slate-400 break-words">
                                 {absence.detail}
                                 {absence.expectedReturn
                                   ? ` · Return ${absence.expectedReturn}`
@@ -634,7 +634,8 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
                             </div>
                             <StatusBadge
                               tone={absence.kind === 'injured' ? 'critical' : 'warning'}
-                              className="shrink-0"
+                              wrap
+                              className="shrink-0 max-w-full [overflow-wrap:anywhere]"
                             >
                               {absence.kind === 'injured' ? 'INJURED' : 'SUSPENDED'}
                             </StatusBadge>
