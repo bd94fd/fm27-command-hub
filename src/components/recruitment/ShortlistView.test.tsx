@@ -922,4 +922,90 @@ describe('ShortlistView interactive DOM tests (R410)', () => {
     });
     assert.match(customDialog.textContent ?? '', /Mixed targets and managed squad benchmark/);
   });
+
+  test('R542: windows custom shortlist cards with Show More / Show All, resets on search/sort/list change, and preserves bulk selection and CSV export', async () => {
+    const customTargets = Array.from({ length: 25 }, (_, idx) =>
+      makeTarget({
+        uid: 7100 + idx,
+        name: `Custom Target ${String(idx + 1).padStart(2, '0')}`,
+        primaryPosition: idx % 2 === 0 ? 'M (C)' : 'ST (C)',
+        age: 20 + (idx % 8),
+      }),
+    );
+    const customAdvices = customTargets.map((target, idx) =>
+      makeAdvice(target, {
+        bucketCode: idx % 2 === 0 ? 'CM' : 'ST',
+        priorityScore: 95 - idx,
+      }),
+    );
+    const primaryCustomList: ShortlistRecord = {
+      id: 'sl-r542-large',
+      name: 'Large Custom List',
+      description: '25 shortlisted players',
+      createdAt: '2026-07-01',
+      playerIds: customTargets.map((t) => String(t.uid)),
+    };
+    const secondaryCustomList: ShortlistRecord = {
+      id: 'sl-r542-alt',
+      name: 'Alt Custom List',
+      description: '15 shortlisted players',
+      createdAt: '2026-07-02',
+      playerIds: customTargets.slice(0, 15).map((t) => String(t.uid)),
+    };
+
+    const { container } = render(
+      <CompareTrayProvider>
+        <ShortlistView
+          shortlistAudit={makeAudit(customAdvices)}
+          trackedTargets={[]}
+          compareTrayTargets={[]}
+          handleToggleCompareTray={() => {}}
+          shortlists={[primaryCustomList, secondaryCustomList]}
+          players={[]}
+          clubName="Northbridge FC"
+        />
+      </CompareTrayProvider>,
+    );
+
+    // Switch to Large Custom List
+    fireEvent.click(screen.getByRole('button', { name: /Large Custom List/i }));
+
+    // Initially renders only 1 page (10 cards)
+    assert.equal(container.querySelectorAll('article').length, 10);
+    assert.ok(screen.getByText('Showing 10 of 25 shortlisted players'));
+
+    // Select first card for bulk actions
+    fireEvent.click(screen.getByLabelText('Select Custom Target 01'));
+    assert.ok(screen.getByText(/1 selected/i));
+
+    // Click Show 10 More -> 20 cards
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 More' }));
+    assert.equal(container.querySelectorAll('article').length, 20);
+    assert.ok(screen.getByText('Showing 20 of 25 shortlisted players'));
+
+    // Click Show 5 More -> all 25 cards
+    fireEvent.click(screen.getByRole('button', { name: 'Show 5 More' }));
+    assert.equal(container.querySelectorAll('article').length, 25);
+    assert.equal(screen.queryByText(/Showing \d+ of 25 shortlisted players/) === null, true);
+
+    // Changing sort resets window back to 10
+    const sortSelect = screen.getByLabelText('Sort custom shortlist targets');
+    fireEvent.change(sortSelect, { target: { value: 'age' } });
+    assert.equal(container.querySelectorAll('article').length, 10);
+
+    // Clicking Show All (25) reveals all 25 cards at once
+    fireEvent.click(screen.getByRole('button', { name: 'Show All (25)' }));
+    assert.equal(container.querySelectorAll('article').length, 25);
+
+    // Switching custom list resets window back to 10
+    fireEvent.click(screen.getByRole('button', { name: /Alt Custom List/i }));
+    assert.equal(container.querySelectorAll('article').length, 10);
+    assert.ok(screen.getByText('Showing 10 of 15 shortlisted players'));
+
+    // CSV export still works on custom shortlist
+    fireEvent.click(screen.getByRole('button', { name: /Export CSV/i }));
+    assert.equal(harness.downloads.entries.length, 1);
+    const csv = await harness.downloads.entries[0].readText();
+    assert.match(csv, /Custom Target 15/);
+  });
 });

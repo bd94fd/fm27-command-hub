@@ -437,4 +437,111 @@ describe('playerSimilarityEngine (R450)', () => {
     assert.equal(byUid.get(6005)!.positionCoverage, 'secondary');
     assert.ok(byUid.get(6005)!.rankScore < baselineScore);
   });
+
+  test('R542: linear top-K selection and deferred detail materialization preserve exact tie-breaks, limit slicing, and edge cases', () => {
+    // Construct explicit tie-break scenarios across topMatchingAttributes (min, absDelta, candidateValue, key order)
+    // and keyGaps (delta, sourceValue, key order)
+    const baseTen: Record<string, number> = {};
+    for (const key of OUTFIELD_VISIBLE_ATTRIBUTE_KEYS) baseTen[key] = 10;
+
+    const source = makePlayer({
+      uid: 7000,
+      position: 'MC',
+      age: 28,
+      attributes: {
+        ...baseTen,
+        corners: 16,
+        crossing: 16,
+        dribbling: 16,
+        finishing: 16,
+        marking: 17,
+        passing: 18,
+        tackling: 16,
+        technique: 15,
+        vision: 14,
+      } as PlayerRecord['attributes'],
+    });
+
+    const candidate = makeTarget({
+      uid: 7001,
+      name: 'Tie Break Target',
+      primaryPosition: 'MC',
+      age: 24,
+      attributes: {
+        ...baseTen,
+        // min=16, absDelta=0, cand=16 (earliest key order -> corners, crossing)
+        corners: 16,
+        crossing: 16,
+        // min=16, absDelta=1, cand=17 (worse absDelta than 0, better than absDelta=2)
+        dribbling: 17,
+        // min=16, absDelta=2, cand=18
+        finishing: 18,
+        // key gaps: delta=-4 (marking: 17->13, passing: 18->14 -> higher sourceValue passing wins!)
+        marking: 13,
+        passing: 14,
+        // delta=-3 (tackling: 16->13)
+        tackling: 13,
+        // delta=-2 (technique: 15->13, vision: 14->12)
+        technique: 13,
+        vision: 12,
+      },
+    });
+
+    const sim = computeVisibleAttributeSimilarity(source, candidate);
+    assert.deepEqual(
+      sim.topMatchingAttributes.map((a) => a.key),
+      ['corners', 'crossing', 'dribbling'],
+    );
+    assert.deepEqual(
+      sim.keyGaps.map((g) => ({ key: g.key, delta: g.delta, sourceValue: g.sourceValue })),
+      [
+        { key: 'passing', delta: -4, sourceValue: 18 },
+        { key: 'marking', delta: -4, sourceValue: 17 },
+      ],
+    );
+
+    // 1 shared attribute edge case
+    const oneSharedRes = computeVisibleAttributeSimilarity(
+      makePlayer({ attributes: { passing: 15 } as PlayerRecord['attributes'] }),
+      makeTarget({ attributes: { passing: 13 } }),
+    );
+    assert.equal(oneSharedRes.sharedAttributeCount, 1);
+    assert.equal(oneSharedRes.pearsonCorrelation, null);
+    assert.equal(oneSharedRes.similarityPct, Math.round((1 - 2 / 19) * 100));
+    assert.equal(oneSharedRes.topMatchingAttributes.length, 1);
+    assert.equal(oneSharedRes.keyGaps.length, 1);
+
+    // Limit slicing parity: rankSimilarReplacements with limit matches unbounded.slice(0, limit) bit-for-bit
+    const pool: RecruitmentTarget[] = Array.from({ length: 30 }, (_, idx) =>
+      makeTarget({
+        uid: 8000 + idx,
+        name: `Candidate ${String(29 - idx).padStart(2, '0')}`,
+        primaryPosition: idx % 5 === 0 ? 'GK' : idx % 3 === 0 ? 'MC' : idx % 3 === 1 ? 'DM' : 'ST',
+        secondaryPositions: idx % 4 === 0 ? ['MC'] : [],
+        age: 19 + (idx % 12),
+        attributes: buildFullOutfieldAttrs({
+          vision: 11 + (idx % 7),
+          passing: 12 + (idx % 6),
+          tackling: 10 + (idx % 8),
+        }),
+      }),
+    );
+
+    const unbounded = rankSimilarReplacements({ departingPlayer: source, candidates: pool });
+    const limited = rankSimilarReplacements({
+      departingPlayer: source,
+      candidates: pool,
+      limit: 5,
+    });
+    assert.equal(limited.length, 5);
+    assert.deepEqual(limited, unbounded.slice(0, 5));
+
+    // limit <= 0 behaves identically to unbounded
+    const zeroLimit = rankSimilarReplacements({
+      departingPlayer: source,
+      candidates: pool,
+      limit: 0,
+    });
+    assert.deepEqual(zeroLimit, unbounded);
+  });
 });

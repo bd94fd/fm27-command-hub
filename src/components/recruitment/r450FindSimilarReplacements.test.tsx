@@ -481,4 +481,91 @@ describe('R450: Find Similar replacements workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Close/i }));
     assert.equal(closed, true);
   });
+
+  test('R542: skips ranking work while closed, virtualizes 1,000 candidates to bounded DOM nodes, and resets scroll on filter or player change', () => {
+    const departingA = makePlayer({ id: 'p-cm-a', uid: 1001, name: 'Marcus Lindholm' });
+    const departingB = makePlayer({ id: 'p-cm-b', uid: 1002, name: 'Soren Kjaer' });
+
+    let attributeReadCount = 0;
+    const trackedAttrs = buildFullOutfieldAttrs({ vision: 16, passing: 16, workRate: 16 });
+    const instrumentedTarget = makeTarget({ uid: 9001, name: 'Instrumented Candidate', age: 23 });
+    Object.defineProperty(instrumentedTarget, 'attributes', {
+      enumerable: true,
+      get() {
+        attributeReadCount += 1;
+        return trackedAttrs;
+      },
+    });
+
+    // 1. Closed drawer must not execute similarity ranking
+    const { rerender } = render(
+      <CurrencyProvider currencySymbol="£">
+        <FindSimilarReplacementsDrawer
+          isOpen={false}
+          departingPlayer={departingA}
+          candidates={[instrumentedTarget]}
+          onClose={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+    assert.equal(screen.queryByTestId('find-similar-drawer') === null, true);
+    assert.equal(attributeReadCount, 0);
+
+    // 2. Opening with 1,000 candidates mounts only a bounded virtualized slice
+    const largePool: RecruitmentTarget[] = [
+      instrumentedTarget,
+      ...Array.from({ length: 999 }, (_, idx) =>
+        makeTarget({
+          uid: 9100 + idx,
+          name: `Replacement Candidate ${idx}`,
+          age: 19 + (idx % 14),
+          currentClub: `Club ${idx}`,
+        }),
+      ),
+    ];
+
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <FindSimilarReplacementsDrawer
+          isOpen
+          departingPlayer={departingA}
+          candidates={largePool}
+          onClose={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+
+    assert.ok(attributeReadCount > 0, 'Expected ranking to run once drawer opens');
+    const drawer = screen.getByTestId('find-similar-drawer');
+    const mountedCards = drawer.querySelectorAll('article');
+    assert.ok(mountedCards.length > 0, 'Expected initial virtualized candidate cards to render');
+    assert.ok(
+      mountedCards.length < 50,
+      `Expected bounded virtualized DOM (< 50 cards) for 1,000 candidates, got ${mountedCards.length}`,
+    );
+
+    // 3. Scroll position resets to top when activeFilter or departingPlayer changes
+    const virtualList = screen.getByTestId('find-similar-virtual-list');
+    virtualList.scrollTop = 480;
+    assert.equal(virtualList.scrollTop, 480);
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'U26 Succession' }));
+    assert.equal(virtualList.scrollTop, 0);
+
+    virtualList.scrollTop = 360;
+    rerender(
+      <CurrencyProvider currencySymbol="£">
+        <FindSimilarReplacementsDrawer
+          isOpen
+          departingPlayer={departingB}
+          candidates={largePool}
+          onClose={() => {}}
+          onOpenShortlistTarget={() => {}}
+        />
+      </CurrencyProvider>,
+    );
+    assert.equal(screen.getByTestId('find-similar-virtual-list').scrollTop, 0);
+  });
 });

@@ -10,6 +10,7 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, GitCompare, Search, X } from 'lucide-react';
+import { VList, type CustomItemComponentProps, type VListHandle } from 'virtua';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -52,6 +53,18 @@ function getMatchTone(similarityPct: number): 'positive' | 'warning' | 'neutral'
   return 'neutral';
 }
 
+const VirtualCandidateItem = React.forwardRef<HTMLDivElement, CustomItemComponentProps>(
+  ({ style, children }, ref) => (
+    <div
+      ref={ref}
+      style={style.visibility === 'hidden' ? { ...style, visibility: undefined } : style}
+    >
+      {children}
+    </div>
+  ),
+);
+VirtualCandidateItem.displayName = 'VirtualCandidateItem';
+
 export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDrawerProps> = ({
   isOpen,
   departingPlayer,
@@ -65,11 +78,22 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
   const [activeFilter, setActiveFilter] = useState<SimilarReplacementFilter>('all');
   const rootRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  const listWrapperRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<VListHandle | null>(null);
   const titleId = useId();
 
   useEffect(() => {
     setActiveFilter('all');
   }, [departingPlayer?.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    listRef.current?.scrollTo(0);
+    const scrollEl = listWrapperRef.current?.firstElementChild as HTMLElement | null;
+    if (scrollEl && scrollEl.scrollTop !== 0) {
+      scrollEl.scrollTop = 0;
+    }
+  }, [isOpen, departingPlayer?.id, activeFilter]);
 
   useModalDialog({
     isOpen: isOpen && Boolean(departingPlayer),
@@ -79,13 +103,13 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
   });
 
   const rankedCandidates = useMemo<RankedReplacementCandidate[]>(() => {
-    if (!departingPlayer || candidates.length === 0) return [];
+    if (!isOpen || !departingPlayer || candidates.length === 0) return [];
     return rankSimilarReplacements({
       departingPlayer,
       candidates,
       shortlistAdviceByUid,
     });
-  }, [departingPlayer, candidates, shortlistAdviceByUid]);
+  }, [isOpen, departingPlayer, candidates, shortlistAdviceByUid]);
 
   const filteredCandidates = useMemo(() => {
     if (activeFilter === 'budget_ready') {
@@ -176,8 +200,8 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
         </div>
 
         {/* Ranked Candidate List */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
-          {rankedCandidates.length === 0 ? (
+        {rankedCandidates.length === 0 ? (
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-center space-y-2">
               <Search aria-hidden="true" className="mx-auto h-5 w-5 text-slate-400" />
               <p className="text-xs font-semibold text-slate-900 dark:text-white">
@@ -188,7 +212,9 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                 like-for-like replacements here.
               </p>
             </div>
-          ) : filteredCandidates.length === 0 ? (
+          </div>
+        ) : filteredCandidates.length === 0 ? (
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4">
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 text-center space-y-3">
               <p className="text-xs font-semibold text-slate-900 dark:text-white">
                 No candidates match this filter
@@ -205,115 +231,135 @@ export const FindSimilarReplacementsDrawer: React.FC<FindSimilarReplacementsDraw
                 Show All Candidates
               </button>
             </div>
-          ) : (
-            filteredCandidates.map((item) => {
-              const { target, similarity, passesBudgetGate } = item;
-              const clubLabel =
-                target.currentClub?.trim() || (target.isFreeAgent ? 'Free Agent' : MISSING_VALUE);
-              const ageLabel =
-                typeof target.age === 'number' && target.age > 0
-                  ? `Age ${formatAge(target.age)}`
-                  : `Age ${MISSING_VALUE}`;
-              const expectedWage =
-                item.budget?.expectedWagePw ?? target.demandedWageEur ?? target.currentWagePw ?? 0;
-              const wageLabel = formatWeeklyWage(expectedWage, currencySymbol);
+          </div>
+        ) : (
+          <div ref={listWrapperRef} className="flex-1 min-h-0">
+            <VList
+              ref={listRef}
+              className="h-full overscroll-contain p-4"
+              style={{ height: '100%' }}
+              itemSize={220}
+              ssrCount={8}
+              item={VirtualCandidateItem}
+              data={filteredCandidates}
+              data-testid="find-similar-virtual-list"
+            >
+              {(item, index) => {
+                const { target, similarity, passesBudgetGate } = item;
+                const clubLabel =
+                  target.currentClub?.trim() || (target.isFreeAgent ? 'Free Agent' : MISSING_VALUE);
+                const ageLabel =
+                  typeof target.age === 'number' && target.age > 0
+                    ? `Age ${formatAge(target.age)}`
+                    : `Age ${MISSING_VALUE}`;
+                const expectedWage =
+                  item.budget?.expectedWagePw ??
+                  target.demandedWageEur ??
+                  target.currentWagePw ??
+                  0;
+                const wageLabel = formatWeeklyWage(expectedWage, currencySymbol);
 
-              return (
-                <article
-                  key={target.uid}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3"
-                  data-testid={`similar-candidate-${target.uid}`}
-                >
-                  {/* Candidate Header Row */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                          {target.name}
-                        </span>
-                        <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-700 dark:text-slate-200">
-                          {target.primaryPosition}
-                        </span>
-                      </div>
-                      <div className="mt-1 type-meta text-slate-600 dark:text-slate-400 tabular-nums">
-                        {clubLabel} · {ageLabel} · {wageLabel}
-                      </div>
-                    </div>
-                    <StatusBadge
-                      tone={getMatchTone(similarity.similarityPct)}
-                      className="shrink-0 font-mono font-bold tabular-nums"
+                return (
+                  <div
+                    key={target.uid}
+                    className={index < filteredCandidates.length - 1 ? 'pb-3' : undefined}
+                  >
+                    <article
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 surface-recessed p-4 space-y-3"
+                      data-testid={`similar-candidate-${target.uid}`}
                     >
-                      {similarity.similarityPct}% Match
-                    </StatusBadge>
-                  </div>
-
-                  {/* Confidence & Budget Status Row */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {passesBudgetGate === true && (
-                      <StatusBadge tone="positive">Budget-Ready</StatusBadge>
-                    )}
-                    {passesBudgetGate === false && (
-                      <StatusBadge tone="warning">Budget Blocked</StatusBadge>
-                    )}
-                    {similarity.isLowConfidence && (
-                      <StatusBadge tone="warning">
-                        <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3" />
-                        {similarity.confidenceLabel}
-                      </StatusBadge>
-                    )}
-                    {item.ageDelta !== null && item.ageDelta < 0 && (
-                      <StatusBadge tone="info">{Math.abs(item.ageDelta)}y younger</StatusBadge>
-                    )}
-                  </div>
-
-                  {/* Top Matching Visible Attributes + Key Gaps */}
-                  {(similarity.topMatchingAttributes.length > 0 ||
-                    similarity.keyGaps.length > 0) && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {similarity.topMatchingAttributes.map((attr) => (
-                        <span
-                          key={attr.key}
-                          className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta font-mono text-emerald-700 dark:text-emerald-300 tabular-nums"
+                      {/* Candidate Header Row */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {target.name}
+                            </span>
+                            <span className="rounded-md bg-slate-200 dark:bg-slate-800 px-2 py-0.5 type-meta font-mono font-semibold text-slate-700 dark:text-slate-200">
+                              {target.primaryPosition}
+                            </span>
+                          </div>
+                          <div className="mt-1 type-meta text-slate-600 dark:text-slate-400 tabular-nums">
+                            {clubLabel} · {ageLabel} · {wageLabel}
+                          </div>
+                        </div>
+                        <StatusBadge
+                          tone={getMatchTone(similarity.similarityPct)}
+                          className="shrink-0 font-mono font-bold tabular-nums"
                         >
-                          {attr.label} {attr.candidateValue}/20
-                        </span>
-                      ))}
-                      {similarity.keyGaps.slice(0, 1).map((gap) => (
-                        <span
-                          key={gap.key}
-                          className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 type-meta font-mono text-slate-700 dark:text-slate-300 tabular-nums"
-                        >
-                          Gap: {gap.label} {gap.candidateValue}/20
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                          {similarity.similarityPct}% Match
+                        </StatusBadge>
+                      </div>
 
-                  {/* Action Row */}
-                  <div className="flex items-center gap-2 pt-1">
-                    <PrimaryButton
-                      size="sm"
-                      onClick={() => onOpenShortlistTarget(target)}
-                      className="flex-1"
-                    >
-                      Open Profile
-                    </PrimaryButton>
-                    {onCompareCandidate && (
-                      <button
-                        type="button"
-                        onClick={() => onCompareCandidate(target, departingPlayer)}
-                        className="min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-                      >
-                        <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                        <span>Compare</span>
-                      </button>
-                    )}
+                      {/* Confidence & Budget Status Row */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {passesBudgetGate === true && (
+                          <StatusBadge tone="positive">Budget-Ready</StatusBadge>
+                        )}
+                        {passesBudgetGate === false && (
+                          <StatusBadge tone="warning">Budget Blocked</StatusBadge>
+                        )}
+                        {similarity.isLowConfidence && (
+                          <StatusBadge tone="warning">
+                            <AlertTriangle aria-hidden="true" className="mr-1 inline h-3 w-3" />
+                            {similarity.confidenceLabel}
+                          </StatusBadge>
+                        )}
+                        {item.ageDelta !== null && item.ageDelta < 0 && (
+                          <StatusBadge tone="info">{Math.abs(item.ageDelta)}y younger</StatusBadge>
+                        )}
+                      </div>
+
+                      {/* Top Matching Visible Attributes + Key Gaps */}
+                      {(similarity.topMatchingAttributes.length > 0 ||
+                        similarity.keyGaps.length > 0) && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {similarity.topMatchingAttributes.map((attr) => (
+                            <span
+                              key={attr.key}
+                              className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 type-meta font-mono text-emerald-700 dark:text-emerald-300 tabular-nums"
+                            >
+                              {attr.label} {attr.candidateValue}/20
+                            </span>
+                          ))}
+                          {similarity.keyGaps.slice(0, 1).map((gap) => (
+                            <span
+                              key={gap.key}
+                              className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 px-2 py-0.5 type-meta font-mono text-slate-700 dark:text-slate-300 tabular-nums"
+                            >
+                              Gap: {gap.label} {gap.candidateValue}/20
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Action Row */}
+                      <div className="flex items-center gap-2 pt-1">
+                        <PrimaryButton
+                          size="sm"
+                          onClick={() => onOpenShortlistTarget(target)}
+                          className="flex-1"
+                        >
+                          Open Profile
+                        </PrimaryButton>
+                        {onCompareCandidate && (
+                          <button
+                            type="button"
+                            onClick={() => onCompareCandidate(target, departingPlayer)}
+                            className="min-h-11 desktop-shell:min-h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 px-3 py-1 type-meta font-semibold text-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+                          >
+                            <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                            <span>Compare</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
                   </div>
-                </article>
-              );
-            })
-          )}
-        </div>
+                );
+              }}
+            </VList>
+          </div>
+        )}
       </div>
     </div>
   );
