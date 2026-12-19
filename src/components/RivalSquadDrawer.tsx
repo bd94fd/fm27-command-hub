@@ -141,7 +141,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
           <div
             role="group"
             aria-label="Filter rival squad by position group"
-            className="inline-flex items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
+            className="inline-flex flex-wrap max-w-full items-center rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 p-0.5"
           >
             {POSITION_FILTERS.map((grp) => (
               <button
@@ -149,7 +149,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
                 type="button"
                 aria-pressed={posFilter === grp}
                 onClick={() => setPosFilter(grp)}
-                className={`min-h-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] px-3 py-1 rounded-md text-xs font-mono font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   posFilter === grp
                     ? 'bg-white dark:bg-slate-800/70 text-slate-900 dark:text-white font-semibold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -171,7 +171,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label={`Filter ${rival.clubName} players`}
               placeholder="Filter player..."
-              className="w-full min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 pl-8 pr-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/70 pl-8 pr-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
         </div>
@@ -271,7 +271,7 @@ export const RivalSquadDrawer: React.FC<RivalSquadDrawerProps> = ({
           <button
             type="button"
             onClick={onOpenRelegatedRaids}
-            className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
+            className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md"
           >
             <TrendingDown aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
             <span>

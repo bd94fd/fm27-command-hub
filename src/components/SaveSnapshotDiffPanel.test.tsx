@@ -572,6 +572,11 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
 
     const raidButtons = screen.getAllByRole('button', { name: /Scout Raid Targets/ });
     assert.ok(raidButtons.length >= 1);
+    for (const raidBtn of raidButtons) {
+      const tokens = raidBtn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'));
+      assert.ok(tokens.includes('desktop-shell:min-h-[36px]'));
+    }
     fireEvent.click(raidButtons[0]);
     assert.equal(analystPrompts.length, 1);
     assert.match(analystPrompts[0], /Millbrook FC|Thornton United/);

@@ -278,11 +278,60 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.ok(screen.getByText('Next Opponent'));
 
     // Sorting by Club descending puts Westvale Athletic before Albion Rovers
+    const allSortLabels = [
+      'Pos',
+      'Club',
+      'GP',
+      'W',
+      'D',
+      'L',
+      'GF',
+      'GA',
+      'GD',
+      'Pts',
+      'PPG',
+      'Rep',
+      'Value',
+      'Wages',
+      'Avg Age',
+    ];
+    for (const label of allSortLabels) {
+      const sortBtn = screen.getByRole('button', { name: label });
+      const tokens = sortBtn.className.split(/\s+/);
+      assert.ok(tokens.includes('min-h-[44px]'), `Sort button "${label}" missing min-h-[44px]`);
+      assert.ok(tokens.includes('min-w-[44px]'), `Sort button "${label}" missing min-w-[44px]`);
+      assert.ok(
+        tokens.includes('desktop-shell:min-h-[24px]'),
+        `Sort button "${label}" missing desktop-shell:min-h-[24px]`,
+      );
+      assert.ok(
+        tokens.includes('desktop-shell:min-w-[24px]'),
+        `Sort button "${label}" missing desktop-shell:min-w-[24px]`,
+      );
+      if (label !== 'Pos' && label !== 'Club') {
+        assert.ok(tokens.includes('justify-end'), `Sort button "${label}" missing justify-end`);
+        assert.ok(tokens.includes('ml-auto'), `Sort button "${label}" missing ml-auto`);
+      }
+    }
+
     const clubSortBtn = screen.getByRole('button', { name: 'Club' });
     fireEvent.click(clubSortBtn); // asc
     fireEvent.click(clubSortBtn); // desc
     const sortedBodyRows = screen.getAllByRole('row').slice(1);
     assert.match(sortedBodyRows[0].textContent ?? '', /Westvale Athletic/);
+
+    // Squad comparison scope group wraps cleanly on narrow viewports
+    const scopeGroup = screen.getByRole('group', { name: 'Squad comparison scope' });
+    const scopeGroupTokens = scopeGroup.className.split(/\s+/);
+    assert.ok(scopeGroupTokens.includes('flex-wrap'));
+    assert.ok(scopeGroupTokens.includes('max-w-full'));
+    for (const label of ['First Team', 'Starting XI']) {
+      const btnTokens = screen.getByRole('button', { name: label }).className.split(/\s+/);
+      assert.ok(btnTokens.includes('min-h-[44px]'));
+      assert.ok(btnTokens.includes('desktop-shell:min-h-[36px]'));
+      assert.ok(btnTokens.includes('desktop-shell:whitespace-nowrap'));
+      assert.ok(!btnTokens.includes('whitespace-nowrap'));
+    }
 
     // First Team vs Starting XI toggle updates GK Reflexes average (14.0 -> 16.0)
     assert.equal(screen.queryByText('16.0'), null);
@@ -772,21 +821,63 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.match(screen.getAllByRole('row')[1].textContent ?? '', /Albion Rovers/);
 
     // Click Albion Rovers to open lazy-loaded RivalSquadDrawer
-    fireEvent.click(screen.getByRole('button', { name: /Inspect Albion Rovers rival squad/ }));
+    const rivalDrilldownBtn = screen.getByRole('button', {
+      name: /Inspect Albion Rovers rival squad/,
+    });
+    const rivalDrilldownTokens = rivalDrilldownBtn.className.split(/\s+/);
+    assert.ok(rivalDrilldownTokens.includes('min-h-[44px]'));
+    assert.ok(rivalDrilldownTokens.includes('desktop-shell:min-h-[36px]'));
+
+    const stripRaidBtn = screen.getByRole('button', { name: 'Relegated Club Raids (2)' });
+    const stripRaidTokens = stripRaidBtn.className.split(/\s+/);
+    assert.ok(stripRaidTokens.includes('min-h-[44px]'));
+    assert.ok(stripRaidTokens.includes('desktop-shell:min-h-[36px]'));
+
+    fireEvent.click(rivalDrilldownBtn);
 
     assert.ok(await screen.findByText(/Albion Rovers · Rival Squad/));
     assert.ok(screen.getByText('Callum Ward'));
     assert.ok(screen.getByText('Samir Haddad'));
     assert.ok(screen.getByText(/Finishing 16/));
 
+    // R532: RivalSquadDrawer position filter group wraps and uses 44x44px mobile touch targets
+    const posFilterGroup = screen.getByRole('group', {
+      name: 'Filter rival squad by position group',
+    });
+    const posGroupTokens = posFilterGroup.className.split(/\s+/);
+    assert.ok(posGroupTokens.includes('flex-wrap'));
+    assert.ok(posGroupTokens.includes('max-w-full'));
+    for (const pos of ['ALL', 'GK', 'DEF', 'MID', 'FWD']) {
+      const posBtnTokens = screen.getByRole('button', { name: pos }).className.split(/\s+/);
+      assert.ok(
+        posBtnTokens.includes('min-h-[44px]'),
+        `Position button "${pos}" missing 44px min-h`,
+      );
+      assert.ok(
+        posBtnTokens.includes('min-w-[44px]'),
+        `Position button "${pos}" missing 44px min-w`,
+      );
+      assert.ok(
+        posBtnTokens.includes('desktop-shell:min-h-[36px]'),
+        `Position button "${pos}" missing desktop-shell:min-h-[36px]`,
+      );
+      assert.ok(
+        posBtnTokens.includes('desktop-shell:min-w-[36px]'),
+        `Position button "${pos}" missing desktop-shell:min-w-[36px]`,
+      );
+    }
+
     // Filter by DEF hides Callum Ward and keeps Samir Haddad
     fireEvent.click(screen.getByRole('button', { name: 'DEF' }));
     assert.equal(screen.queryByText('Callum Ward'), null);
     assert.ok(screen.getByText('Samir Haddad'));
 
-    // Search filter works
+    // Search filter works and uses 44px mobile touch target
     fireEvent.click(screen.getByRole('button', { name: 'ALL' }));
     const searchInput = screen.getByRole('textbox');
+    const searchTokens = searchInput.className.split(/\s+/);
+    assert.ok(searchTokens.includes('min-h-[44px]'));
+    assert.ok(searchTokens.includes('desktop-shell:min-h-[36px]'));
     fireEvent.change(searchInput, { target: { value: 'Callum' } });
     assert.ok(screen.getByText('Callum Ward'));
     assert.equal(screen.queryByText('Samir Haddad'), null);
@@ -797,8 +888,14 @@ describe('R374 LeagueReportPanel & ClubBaselineStrip integration', () => {
     assert.equal(analystPrompts.length, 1);
     assert.match(analystPrompts[0], /Albion Rovers/);
 
-    // Relegated Club Raids link fires callback
+    // Relegated Club Raids link fires callback and uses 44px mobile touch target
     const raidLinks = screen.getAllByRole('button', { name: /Relegated Club Raids/ });
+    assert.equal(raidLinks.length, 2);
+    for (const raidLink of raidLinks) {
+      const raidTokens = raidLink.className.split(/\s+/);
+      assert.ok(raidTokens.includes('min-h-[44px]'));
+      assert.ok(raidTokens.includes('desktop-shell:min-h-[36px]'));
+    }
     fireEvent.click(raidLinks[0]);
     assert.equal(raidOpens, 1);
 
