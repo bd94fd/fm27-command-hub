@@ -1,5 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   activateDemoSessionStorage,
   createMemoryStorage,
@@ -7,11 +9,25 @@ import {
   isDemoSessionStorageActive,
   isQuotaExceededError,
   resolveBrowserStorage,
+  resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
   writeJsonStorage,
   writeStringStorage,
   type StorageLike,
 } from './browserStorage';
+import {
+  isDeveloperDiagnosticsEnabled,
+  resetDeveloperDiagnosticsSessionForTests,
+  setDeveloperDiagnosticsEnabled,
+} from './developerDiagnostics';
+import { hubAuthFetch, readStoredHubToken, storeHubToken } from './hubAuth';
+import {
+  clearCoreLocalStorageFallback,
+  clearPersistedFmState,
+  loadPersistedFmState,
+  loadPersistedFmStateFromIndexedDb,
+} from '../services/fmStorage';
+import { openSaveCacheDb } from '../services/saveCacheDb';
 
 function createFakeStorage(): StorageLike {
   const values = new Map<string, string>();
@@ -256,5 +272,220 @@ describe('isQuotaExceededError and writeJsonStorage', () => {
       quotaExceeded: false,
       unavailable: true,
     });
+  });
+});
+
+describe('resolveIndexedDbFactory', () => {
+  let originalWindow: PropertyDescriptor | undefined;
+  let originalIndexedDb: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    Reflect.deleteProperty(globalThis, 'window');
+    Reflect.deleteProperty(globalThis, 'indexedDB');
+  });
+
+  afterEach(() => {
+    restoreDescriptor(globalThis, 'window', originalWindow);
+    restoreDescriptor(globalThis, 'indexedDB', originalIndexedDb);
+  });
+
+  it('returns window.indexedDB when available and prefers it over globalThis.indexedDB', () => {
+    const windowIdb = { open: () => ({}) } as unknown as IDBFactory;
+    const globalIdb = { open: () => ({}) } as unknown as IDBFactory;
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { indexedDB: windowIdb },
+    });
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: globalIdb,
+    });
+
+    assert.equal(resolveIndexedDbFactory(), windowIdb);
+  });
+
+  it('falls back to globalThis.indexedDB when window is unavailable or lacks indexedDB', () => {
+    const globalIdb = { open: () => ({}) } as unknown as IDBFactory;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: globalIdb,
+    });
+    assert.equal(resolveIndexedDbFactory(), globalIdb);
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {},
+    });
+    assert.equal(resolveIndexedDbFactory(), globalIdb);
+  });
+
+  it('returns null when neither window.indexedDB nor globalThis.indexedDB exists', () => {
+    assert.equal(resolveIndexedDbFactory(), null);
+  });
+
+  it('catches SecurityError from throwing window.indexedDB or globalThis.indexedDB getters', () => {
+    const blockedWindow = {};
+    Object.defineProperty(blockedWindow, 'indexedDB', {
+      configurable: true,
+      get() {
+        const err = new Error('Access is denied for this document.');
+        err.name = 'SecurityError';
+        throw err;
+      },
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: blockedWindow,
+    });
+    assert.equal(resolveIndexedDbFactory(), null);
+
+    Reflect.deleteProperty(globalThis, 'window');
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      get() {
+        const err = new Error('Access is denied for this document.');
+        err.name = 'SecurityError';
+        throw err;
+      },
+    });
+    assert.equal(resolveIndexedDbFactory(), null);
+  });
+});
+
+describe('R575: restricted storage SecurityError resilience across all entry points', () => {
+  let originalWindow: PropertyDescriptor | undefined;
+  let originalLocalStorage: PropertyDescriptor | undefined;
+  let originalIndexedDb: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    originalLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    originalIndexedDb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+    resetDeveloperDiagnosticsSessionForTests();
+
+    const makeThrowingGetter = () => {
+      const err = new Error('The operation is insecure.');
+      err.name = 'SecurityError';
+      throw err;
+    };
+    const blockedWindow = {};
+    Object.defineProperty(blockedWindow, 'localStorage', {
+      configurable: true,
+      get: makeThrowingGetter,
+    });
+    Object.defineProperty(blockedWindow, 'indexedDB', {
+      configurable: true,
+      get: makeThrowingGetter,
+    });
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: blockedWindow,
+    });
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get: makeThrowingGetter,
+    });
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      get: makeThrowingGetter,
+    });
+  });
+
+  afterEach(() => {
+    resetDeveloperDiagnosticsSessionForTests();
+    restoreDescriptor(globalThis, 'window', originalWindow);
+    restoreDescriptor(globalThis, 'localStorage', originalLocalStorage);
+    restoreDescriptor(globalThis, 'indexedDB', originalIndexedDb);
+  });
+
+  it('runs all 9 guarded storage entry points without throwing when getters throw SecurityError', async () => {
+    assert.equal(isDeveloperDiagnosticsEnabled(), false);
+    setDeveloperDiagnosticsEnabled(true);
+    assert.equal(isDeveloperDiagnosticsEnabled(), true);
+
+    assert.equal(loadPersistedFmState(), null);
+    await clearPersistedFmState();
+    assert.equal(await loadPersistedFmStateFromIndexedDb(), null);
+    clearCoreLocalStorageFallback();
+
+    assert.equal(readStoredHubToken(), null);
+    storeHubToken('secret-token');
+    const seenAuth: Array<string | null> = [];
+    const response = await hubAuthFetch(
+      '/api/health',
+      {},
+      {
+        fetchImpl: (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+          seenAuth.push(new Headers(init.headers).get('x-hub-access-token'));
+          return new Response('{}', { status: 200 });
+        }) as typeof fetch,
+      },
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(seenAuth, [null]);
+
+    assert.equal(await openSaveCacheDb(), null);
+  });
+});
+
+function hasDirectStorageReference(source: string): boolean {
+  const stripped = source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/.*$/gm, '$1')
+    .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''");
+  return (
+    /\b(?:localStorage|indexedDB)\b/.test(stripped) ||
+    /\b(?:window|globalThis)\.sessionStorage\b/.test(stripped)
+  );
+}
+
+describe('R575: static browser storage boundary guard', () => {
+  it('detects direct localStorage, indexedDB, and sessionStorage references in sample snippets', () => {
+    assert.equal(hasDirectStorageReference('const s = window.localStorage.getItem("k");'), true);
+    assert.equal(hasDirectStorageReference('if (typeof localStorage !== "undefined") {}'), true);
+    assert.equal(hasDirectStorageReference('const idb = window.indexedDB;'), true);
+    assert.equal(hasDirectStorageReference('if (typeof indexedDB !== "undefined") {}'), true);
+    assert.equal(hasDirectStorageReference('window.sessionStorage.setItem("a", "b");'), true);
+    assert.equal(
+      hasDirectStorageReference(
+        '// localStorage and indexedDB comments are allowed\nconst x = "localStorage";',
+      ),
+      false,
+    );
+  });
+
+  it('forbids direct localStorage, indexedDB, and window/globalThis.sessionStorage in production src/ files outside src/utils/browserStorage.ts', () => {
+    const srcDir = path.resolve(import.meta.dirname, '..');
+    const repoRoot = path.resolve(srcDir, '..');
+    const violations: string[] = [];
+
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name === 'test' || entry.name === 'testUtils') continue;
+          walk(fullPath);
+          continue;
+        }
+        if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
+        if (/\.test\.(?:ts|tsx)$/.test(entry.name)) continue;
+        const relPath = path.relative(repoRoot, fullPath).replaceAll(path.sep, '/');
+        if (relPath === 'src/utils/browserStorage.ts') continue;
+        if (hasDirectStorageReference(fs.readFileSync(fullPath, 'utf8'))) {
+          violations.push(relPath);
+        }
+      }
+    };
+
+    walk(srcDir);
+    assert.deepEqual(
+      violations,
+      [],
+      `Direct localStorage / indexedDB / sessionStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
+    );
   });
 });

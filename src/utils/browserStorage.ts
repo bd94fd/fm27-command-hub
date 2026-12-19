@@ -64,17 +64,14 @@ export function isMemoryStorage(storage: unknown): boolean {
  */
 export function isQuotaExceededError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
-  const e = err as { name?: string; code?: number; message?: string };
-  if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
-    return true;
-  }
-  if (e.code === 22 || e.code === 1014) {
-    return true;
-  }
-  if (typeof e.message === 'string' && e.message.toLowerCase().includes('quota')) {
-    return true;
-  }
-  return false;
+  const { name, code, message } = err as { name?: string; code?: number; message?: string };
+  return (
+    name === 'QuotaExceededError' ||
+    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    code === 22 ||
+    code === 1014 ||
+    (typeof message === 'string' && message.toLowerCase().includes('quota'))
+  );
 }
 
 interface DemoSessionStorageEntry {
@@ -115,6 +112,17 @@ export function isDemoSessionStorageActive(): boolean {
   return activeDemoSessionStack.length > 0;
 }
 
+function resolveBrowserGlobal<T>(key: 'localStorage' | 'indexedDB'): T | null {
+  try {
+    return ((typeof window !== 'undefined' && window[key]) ||
+      (typeof globalThis !== 'undefined' && globalThis[key]) ||
+      null) as unknown as T | null;
+  } catch {
+    // Private browsing, blocked storage, or SecurityError from a storage getter.
+    return null;
+  }
+}
+
 /**
  * Resolves real persistent browser `localStorage` inside a single `try/catch` guard,
  * bypassing any active Demo Mode storage scope.
@@ -122,21 +130,15 @@ export function isDemoSessionStorageActive(): boolean {
  * restoring real state on Demo Mode exit) and real persistence/backup services.
  */
 export function resolvePersistentBrowserStorage(): StorageLike | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-    if (
-      typeof globalThis !== 'undefined' &&
-      'localStorage' in globalThis &&
-      globalThis.localStorage
-    ) {
-      return globalThis.localStorage;
-    }
-  } catch {
-    // Private browsing, blocked storage, or SecurityError from a storage getter.
-  }
-  return null;
+  return resolveBrowserGlobal<StorageLike>('localStorage');
+}
+
+/**
+ * Resolves the browser `indexedDB` factory inside a single `try/catch` guard,
+ * returning `null` when unavailable or blocked by a throwing `SecurityError` getter.
+ */
+export function resolveIndexedDbFactory(): IDBFactory | null {
+  return resolveBrowserGlobal<IDBFactory>('indexedDB');
 }
 
 /**
@@ -152,6 +154,12 @@ export function resolveBrowserStorage(): StorageLike | null {
   return resolvePersistentBrowserStorage();
 }
 
+const writeResult = (
+  ok: boolean,
+  quotaExceeded = false,
+  unavailable = false,
+): StorageWriteResult => ({ ok, quotaExceeded, unavailable });
+
 /**
  * Synchronously writes a pre-serialized string value to Web Storage.
  * Never throws; returns a typed status distinguishing unavailable storage,
@@ -162,18 +170,12 @@ export function writeStringStorage(
   value: string,
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
-  if (!storage) {
-    return { ok: false, quotaExceeded: false, unavailable: true };
-  }
+  if (!storage) return writeResult(false, false, true);
   try {
     storage.setItem(key, value);
-    return { ok: true, quotaExceeded: false, unavailable: false };
+    return writeResult(true);
   } catch (err) {
-    return {
-      ok: false,
-      quotaExceeded: isQuotaExceededError(err),
-      unavailable: false,
-    };
+    return writeResult(false, isQuotaExceededError(err));
   }
 }
 
@@ -187,18 +189,10 @@ export function writeJsonStorage(
   value: unknown,
   storage: Pick<StorageLike, 'setItem'> | null = resolveBrowserStorage(),
 ): StorageWriteResult {
-  if (!storage) {
-    return { ok: false, quotaExceeded: false, unavailable: true };
-  }
-  let serialized: string;
+  if (!storage) return writeResult(false, false, true);
   try {
-    serialized = JSON.stringify(value);
+    return writeStringStorage(key, JSON.stringify(value), storage);
   } catch (err) {
-    return {
-      ok: false,
-      quotaExceeded: isQuotaExceededError(err),
-      unavailable: false,
-    };
+    return writeResult(false, isQuotaExceededError(err));
   }
-  return writeStringStorage(key, serialized, storage);
 }

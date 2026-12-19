@@ -3146,7 +3146,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     );
   });
 
-  test('R571: rejects direct window.localStorage or globalThis.localStorage access outside src/utils/browserStorage.ts', () => {
+  test('R571/R575: rejects direct localStorage, indexedDB, or window/globalThis.sessionStorage access outside src/utils/browserStorage.ts', () => {
     const srcDir = path.join(ROOT, 'src');
     const violations: string[] = [];
 
@@ -3154,7 +3154,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (entry.name === 'test') continue;
+          if (entry.name === 'test' || entry.name === 'testUtils') continue;
           walk(fullPath);
           continue;
         }
@@ -3165,8 +3165,12 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
         const content = fs.readFileSync(fullPath, 'utf8');
         const stripped = content
           .replace(/\/\*[\s\S]*?\*\//g, '')
-          .replace(/(^|[^:])\/\/.*$/gm, '$1');
-        if (/\b(?:window|globalThis)\.localStorage\b/.test(stripped)) {
+          .replace(/(^|[^:])\/\/.*$/gm, '$1')
+          .replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''");
+        if (
+          /\b(?:localStorage|indexedDB)\b/.test(stripped) ||
+          /\b(?:window|globalThis)\.sessionStorage\b/.test(stripped)
+        ) {
           violations.push(relPath);
         }
       }
@@ -3176,7 +3180,7 @@ describe('R382: session-scoped storage boundary and unified transition reset', (
     assert.deepEqual(
       violations,
       [],
-      `Direct window.localStorage / globalThis.localStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
+      `Direct localStorage / indexedDB / sessionStorage access is forbidden outside src/utils/browserStorage.ts: ${violations.join(', ')}`,
     );
   });
 });

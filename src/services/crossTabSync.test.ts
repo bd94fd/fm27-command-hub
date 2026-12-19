@@ -207,6 +207,11 @@ function createMockBrowserEnv(options: { withBroadcastChannel?: boolean; withIdb
                     if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
                   });
                 },
+                clear: () => {
+                  queueMicrotask(() => {
+                    if (typeof tx.oncomplete === 'function') (tx.oncomplete as () => void)();
+                  });
+                },
               }),
             };
             return tx;

@@ -18,6 +18,7 @@ import type { WeeklyTrainingDay, WeeklyTrainingSlot } from '../utils/trainingPla
 import {
   isMemoryStorage,
   resolveBrowserStorage,
+  resolveIndexedDbFactory,
   resolvePersistentBrowserStorage,
   writeJsonStorage,
   type ReadonlyStorage,
@@ -42,10 +43,37 @@ function notifyCrossTab(
 export const FM27_STORAGE_KEY = 'fm27_command_hub_state_v1';
 export const FM27_STORAGE_META_KEY = 'fm27_command_hub_state_meta_v1';
 export const FM27_HYDRATED_SAVE_KEY = 'fm27_command_hub_hydrated_save_v1';
-const FM27_PREVIOUS_KEY = 'fm27_command_hub_prev_snapshot_v1';
 export const FM27_TRACKED_TARGETS_KEY = 'fm27_command_hub_tracked_targets_v1';
 export const FM27_IMPORTED_SCOUTING_TARGETS_KEY = 'fm27_imported_scouting_targets_v1';
-const FM27_SHORTLIST_FILTER_PRESETS_KEY = 'fm27_shortlist_filter_presets_v1';
+export const CROSS_TAB_IDB_BEACON_STORAGE_KEYS = [
+  'fm27_cross_tab_beacon_snapshot_history_v1',
+  'fm27_cross_tab_beacon_chronicle_chapters_v1',
+] as const;
+const CORE_RESET_STORAGE_KEYS = [
+  FM27_STORAGE_KEY,
+  FM27_STORAGE_META_KEY,
+  'fm27_command_hub_prev_snapshot_v1',
+  FM27_TRACKED_TARGETS_KEY,
+  FM27_IMPORTED_SCOUTING_TARGETS_KEY,
+  'fm27_shortlist_filter_presets_v1',
+  ...CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
+] as const;
+
+/** Zero-import synchronous fallback sweep for offline reset / error-boundary recovery. */
+export function clearCoreLocalStorageFallback(
+  keys: readonly string[] = CORE_RESET_STORAGE_KEYS,
+): void {
+  const storage = resolvePersistentBrowserStorage();
+  if (!storage) return;
+  for (const key of keys) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Ignore blocked or read-only storage errors during best-effort cleanup.
+    }
+  }
+}
+
 export const CURRENT_SCHEMA_VERSION = 3;
 
 export interface PersistedCustomSlot {
@@ -184,10 +212,10 @@ export interface SavePersistedFmStateOptions {
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-const isStr = (v: unknown): v is string => typeof v === 'string';
-const isNonEmptyStr = (v: unknown): v is string => isStr(v) && v.trim().length > 0;
 const isNonNegativeInt = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNonEmptyStr = (v: unknown): v is string => isStr(v) && v.trim().length > 0;
 const warnStorage = (msg: string, err?: unknown) =>
   err !== undefined
     ? console.warn(`FM27 storage: ${msg}:`, err)
@@ -224,6 +252,12 @@ function writeStoredCampaignRevisionMeta(
   }
 }
 
+const emptyRev = () => ({ revision: 0, syncedAt: null as string | null });
+const revFrom = (raw: unknown) => ({
+  revision: readSyncRevision(raw),
+  syncedAt: isPlainObject(raw) && isStr(raw.lastSyncedAt) ? raw.lastSyncedAt : null,
+});
+
 /**
  * Synchronously reads the currently persisted campaign `syncRevision` and
  * `lastSyncedAt` from localStorage without full state migration.
@@ -232,14 +266,12 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
   revision: number;
   syncedAt: string | null;
 } {
-  let target: Pick<StorageLike, 'getItem'> | null = storage ?? null;
-  if (storage === undefined) {
-    target = resolvePersistentBrowserStorage();
-  }
-  if (!target) return { revision: 0, syncedAt: null };
+  const target: Pick<StorageLike, 'getItem'> | null =
+    storage === undefined ? resolvePersistentBrowserStorage() : (storage ?? null);
+  if (!target) return emptyRev();
   try {
     const raw = target.getItem(FM27_STORAGE_KEY);
-    if (!raw) return { revision: 0, syncedAt: null };
+    if (!raw) return emptyRev();
     try {
       const metaRaw = target.getItem(FM27_STORAGE_META_KEY);
       if (metaRaw) {
@@ -254,22 +286,15 @@ export function readStoredCampaignRevision(storage?: Pick<Storage, 'getItem'> | 
           meta.payloadLength === raw.length &&
           isNonNegativeInt(meta.syncRevision)
         ) {
-          return {
-            revision: meta.syncRevision,
-            syncedAt: isStr(meta.lastSyncedAt) ? meta.lastSyncedAt : null,
-          };
+          return revFrom(meta);
         }
       }
     } catch {
       // Fall back to full payload parse if companion metadata is unreadable or malformed.
     }
-    const parsed = JSON.parse(raw) as { syncRevision?: unknown; lastSyncedAt?: unknown };
-    return {
-      revision: readSyncRevision(parsed),
-      syncedAt: isStr(parsed?.lastSyncedAt) ? parsed.lastSyncedAt : null,
-    };
+    return revFrom(JSON.parse(raw));
   } catch {
-    return { revision: 0, syncedAt: null };
+    return emptyRev();
   }
 }
 
@@ -326,7 +351,7 @@ function normalizeInstructionList(value: unknown): string[] {
   const seen = new Set<string>();
   const cleaned: string[] = [];
   for (const item of value) {
-    if (!isStr(item)) continue;
+    if (typeof item !== 'string') continue;
     const trimmed = item.trim().slice(0, 64);
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
@@ -402,26 +427,19 @@ export function resolveActiveTacticPresetId(
   presets: ReadonlyArray<CustomTacticPreset>,
   rawActiveId: unknown,
 ): string {
-  if (isStr(rawActiveId)) {
-    const trimmed = rawActiveId.trim();
-    if (trimmed && presets.some((preset) => preset.id === trimmed)) {
-      return trimmed;
-    }
-  }
-  return presets[0]?.id ?? 'home';
+  const trimmed = isStr(rawActiveId) ? rawActiveId.trim() : '';
+  return trimmed && presets.some((preset) => preset.id === trimmed)
+    ? trimmed
+    : (presets[0]?.id ?? 'home');
 }
 
 export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsByShape {
-  if (!isPlainObject(raw)) {
-    return {};
-  }
+  if (!isPlainObject(raw)) return {};
   const result: PersistedCustomSlotsByShape = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!VALID_SHAPES.has(key) || !Array.isArray(value)) continue;
     const cleaned = value.filter(isValidPersistedCustomSlot).map(cloneCustomSlot);
-    if (cleaned.length > 0) {
-      result[key as FormationPresetKey] = cleaned;
-    }
+    if (cleaned.length > 0) result[key as FormationPresetKey] = cleaned;
   }
   return result;
 }
@@ -429,9 +447,7 @@ export function normalizeCustomSlotsByShape(raw: unknown): PersistedCustomSlotsB
 export function normalizeImportedTrainingSchedule(
   raw: unknown,
 ): PersistedImportedTrainingSchedule | null {
-  if (!isPlainObject(raw) || !isStr(raw.sourceLabel) || !Array.isArray(raw.days)) {
-    return null;
-  }
+  if (!isPlainObject(raw) || !isStr(raw.sourceLabel) || !Array.isArray(raw.days)) return null;
   const validDays = raw.days.filter(isValidTrainingDay).map((day) => ({
     dayIndex: day.dayIndex,
     dayShort: day.dayShort,
@@ -439,17 +455,13 @@ export function normalizeImportedTrainingSchedule(
     ...(day.dateLabel ? { dateLabel: day.dateLabel } : {}),
     ...(day.fixtureContext ? { fixtureContext: day.fixtureContext } : {}),
     ...(day.directive ? { directive: day.directive } : {}),
-    slots: day.slots.map((s) => ({
-      label: s.label,
-      category: s.category,
-      intensity: s.intensity,
+    slots: day.slots.map(({ label, category, intensity }) => ({
+      label,
+      category,
+      intensity,
     })) as [WeeklyTrainingSlot, WeeklyTrainingSlot, WeeklyTrainingSlot],
   }));
-  if (validDays.length === 0) return null;
-  return {
-    sourceLabel: raw.sourceLabel,
-    days: validDays,
-  };
+  return validDays.length > 0 ? { sourceLabel: raw.sourceLabel, days: validDays } : null;
 }
 
 /**
@@ -460,15 +472,10 @@ export function validateCoreStateSchema(raw: unknown): StateSchemaValidationResu
   if (!isPlainObject(raw)) {
     return { valid: false, errors: ['Root payload must be a JSON object'] };
   }
-
   const errors: string[] = [];
-  if (!Array.isArray(raw.players)) {
-    errors.push('Missing or invalid "players" array');
+  for (const key of ['players', 'matches'] as const) {
+    if (!Array.isArray(raw[key])) errors.push(`Missing or invalid "${key}" array`);
   }
-  if (!Array.isArray(raw.matches)) {
-    errors.push('Missing or invalid "matches" array');
-  }
-
   return { valid: errors.length === 0, errors };
 }
 
@@ -477,14 +484,12 @@ export function validateCoreStateSchema(raw: unknown): StateSchemaValidationResu
  */
 export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
   const coreValidation = validateCoreStateSchema(raw);
-  if (!isPlainObject(raw)) {
-    return coreValidation;
-  }
+  if (!isPlainObject(raw)) return coreValidation;
 
   const errors: string[] = [...coreValidation.errors];
   const obj = raw;
-  const check = (bad: boolean, field: string) => {
-    if (bad) errors.push(`Invalid "${field}"`);
+  const check = (cond: boolean, field: string) => {
+    if (cond) errors.push(`Invalid "${field}"`);
   };
   check(
     obj.schemaVersion !== undefined &&
@@ -555,13 +560,11 @@ export function validateStateSchema(raw: unknown): StateSchemaValidationResult {
 }
 
 function normalizePersistedPlayer(player: PlayerRecord): PlayerRecord {
-  if (!player || typeof player !== 'object') return player;
-  const hasValidXg = typeof player.xG === 'number' && Number.isFinite(player.xG);
-  if (hasValidXg) return player;
-  return {
-    ...player,
-    xG: 0,
-  };
+  return !player ||
+    typeof player !== 'object' ||
+    (typeof player.xG === 'number' && Number.isFinite(player.xG))
+    ? player
+    : { ...player, xG: 0 };
 }
 
 function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
@@ -570,45 +573,31 @@ function normalizePersistedMatch(match: MatchLogEntry): MatchLogEntry {
   const finOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const normShots = (v: unknown, fallback: string) =>
     typeof v === 'number' ? (Number.isFinite(v) ? String(v) : '') : fallback;
-  const nextXgFor = finOrNull(raw.xGFor);
-  const nextXgAgainst = finOrNull(raw.xGAgainst);
-  const nextShotsFor = normShots(raw.shotsFor, match.shotsFor);
-  const nextShotsAgainst = normShots(raw.shotsAgainst, match.shotsAgainst);
-  if (
-    raw.xGFor === nextXgFor &&
-    raw.xGAgainst === nextXgAgainst &&
-    raw.shotsFor === nextShotsFor &&
-    raw.shotsAgainst === nextShotsAgainst
-  ) {
-    return match;
-  }
-  return {
-    ...match,
-    xGFor: nextXgFor,
-    xGAgainst: nextXgAgainst,
-    shotsFor: nextShotsFor,
-    shotsAgainst: nextShotsAgainst,
-  };
+  const xGFor = finOrNull(raw.xGFor);
+  const xGAgainst = finOrNull(raw.xGAgainst);
+  const shotsFor = normShots(raw.shotsFor, match.shotsFor);
+  const shotsAgainst = normShots(raw.shotsAgainst, match.shotsAgainst);
+  return raw.xGFor === xGFor &&
+    raw.xGAgainst === xGAgainst &&
+    raw.shotsFor === shotsFor &&
+    raw.shotsAgainst === shotsAgainst
+    ? match
+    : { ...match, xGFor, xGAgainst, shotsFor, shotsAgainst };
 }
 
 function normalizePersistedHydratedSave(
   hydrated: HydratedSaveState | null | undefined,
 ): HydratedSaveState | null {
   if (!hydrated || typeof hydrated !== 'object') return null;
-  const nextSquad = Array.isArray(hydrated.updatedSquad)
+  const updatedSquad = Array.isArray(hydrated.updatedSquad)
     ? hydrated.updatedSquad.map(normalizePersistedPlayer)
     : hydrated.updatedSquad;
-  const nextMatches = Array.isArray(hydrated.updatedMatches)
+  const updatedMatches = Array.isArray(hydrated.updatedMatches)
     ? hydrated.updatedMatches.map(normalizePersistedMatch)
     : hydrated.updatedMatches;
-  if (nextSquad === hydrated.updatedSquad && nextMatches === hydrated.updatedMatches) {
-    return hydrated;
-  }
-  return {
-    ...hydrated,
-    updatedSquad: nextSquad,
-    updatedMatches: nextMatches,
-  };
+  return updatedSquad === hydrated.updatedSquad && updatedMatches === hydrated.updatedMatches
+    ? hydrated
+    : { ...hydrated, updatedSquad, updatedMatches };
 }
 
 /**
@@ -626,7 +615,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
 
   const parsed = raw as Partial<FmHubPersistedState>;
   const activeShape: FormationPresetKey =
-    isStr(parsed.activeShape) && VALID_SHAPES.has(parsed.activeShape)
+    typeof parsed.activeShape === 'string' && VALID_SHAPES.has(parsed.activeShape)
       ? parsed.activeShape
       : '4-3-3 DM Wide';
 
@@ -666,8 +655,7 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
   const parsedSyncRevision = isNonNegativeInt(parsed.syncRevision)
     ? parsed.syncRevision
     : undefined;
-
-  const str = (v: unknown) => (isStr(v) ? v : '--');
+  const str = (v: unknown, fb = '--') => (isStr(v) ? v : fb);
   const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
   return {
@@ -683,9 +671,9 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     clubName: isStr(parsed.clubName) ? parsed.clubName : undefined,
     players: arr<PlayerRecord>(parsed.players).map(normalizePersistedPlayer),
     matches: arr<MatchLogEntry>(parsed.matches).map(normalizePersistedMatch),
-    staff: arr(parsed.staff),
-    recruitmentCases: arr(parsed.recruitmentCases),
-    shortlists: arr(parsed.shortlists),
+    staff: arr<StaffRecord>(parsed.staff),
+    recruitmentCases: arr<RecruitmentCase>(parsed.recruitmentCases),
+    shortlists: arr<ShortlistRecord>(parsed.shortlists),
     hydratedFmSave: normalizePersistedHydratedSave(parsed.hydratedFmSave),
     activeShape,
     customSlots,
@@ -796,8 +784,7 @@ export async function savePersistedFmState(
     state.activeTacticPresetId,
   );
   const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
-  const restState: Omit<FmHubPersistedState, 'version' | 'lastSyncedAt'> = { ...state };
-  delete restState.customSlotsByShape;
+  const { customSlotsByShape: _ignoredByShape, ...restState } = state;
   const basePayload: Omit<FmHubPersistedState, 'hydratedFmSave'> = {
     ...restState,
     version: 1,
@@ -848,7 +835,7 @@ export async function savePersistedFmState(
     };
   };
 
-  const hasIndexedDb = Boolean(getIndexedDbFactory());
+  const hasIndexedDb = Boolean(resolveIndexedDbFactory());
 
   const useCompactShellOnly = hasIndexedDb && Boolean(state.hydratedFmSave);
 
@@ -899,14 +886,11 @@ export async function savePersistedFmState(
     () => buildPayload({ maxTargets: 40, slimDecoded: true, localStorageCompacted: true }),
   ];
 
-  const awaitIdbSave = async () => {
-    try {
-      return await idbWritePromise;
-    } catch (err) {
+  const awaitIdbSave = () =>
+    idbWritePromise.catch((err) => {
       warnStorage('save IndexedDB', err);
       return false;
-    }
-  };
+    });
 
   if (useCompactShellOnly) {
     // Commit full-fidelity IndexedDB before updating the compacted localStorage
@@ -963,16 +947,6 @@ export async function savePersistedFmState(
 const IDB_DB_NAME = 'fm27_command_hub_idb';
 const IDB_STORE_NAME = 'hub_state';
 
-function getIndexedDbFactory(): IDBFactory | null {
-  try {
-    return typeof window !== 'undefined' && 'indexedDB' in window && window.indexedDB
-      ? window.indexedDB
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 // Last-persisted hydratedFmSave reference, scoped to the active window.indexedDB
 // instance via the shared connection manager's factory-reset hook so test mocks
 // stay isolated.
@@ -981,7 +955,7 @@ let lastPersistedHydratedRef: HydratedSaveState | null | undefined = undefined;
 const fm27IdbConnection = createIndexedDbConnectionManager({
   dbName: IDB_DB_NAME,
   version: 1,
-  getFactory: getIndexedDbFactory,
+  getFactory: resolveIndexedDbFactory,
   onFactoryReset: () => {
     lastPersistedHydratedRef = undefined;
   },
@@ -1044,21 +1018,19 @@ function enqueueIndexedDbStateWrite(
 
           // Compare the payload's own generation: a save enqueued after a clear
           // bumped the generation is fresh state and must still be written.
-          if (nextGeneration !== idbWriteGeneration) {
-            for (const w of waiters) w(false);
-            continue;
-          }
           let ok = false;
-          try {
-            ok = await saveSplitFmStateToIndexedDb(
-              nextWrite.stateRecord,
-              nextWrite.hydratedRef,
-              nextWrite.buildHydratedForIdb,
-              Boolean(nextWrite.forceHydratedWrite),
-              nextGeneration,
-            );
-          } catch {
-            ok = false;
+          if (nextGeneration === idbWriteGeneration) {
+            try {
+              ok = await saveSplitFmStateToIndexedDb(
+                nextWrite.stateRecord,
+                nextWrite.hydratedRef,
+                nextWrite.buildHydratedForIdb,
+                Boolean(nextWrite.forceHydratedWrite),
+                nextGeneration,
+              );
+            } catch {
+              ok = false;
+            }
           }
           for (const w of waiters) w(ok);
         }
@@ -1173,21 +1145,11 @@ async function readStoredCampaignRevisionFromIndexedDb(): Promise<{
   revision: number;
   syncedAt: string | null;
 }> {
-  const empty = { revision: 0, syncedAt: null as string | null };
+  const empty = emptyRev();
   return runFm27IdbTx(empty, (db, resolve) => {
     const tx = db.transaction(IDB_STORE_NAME, 'readonly');
     const req = tx.objectStore(IDB_STORE_NAME).get(FM27_STORAGE_KEY);
-    req.onsuccess = () => {
-      const raw = req.result;
-      resolve(
-        isPlainObject(raw)
-          ? {
-              revision: readSyncRevision(raw),
-              syncedAt: isStr(raw.lastSyncedAt) ? raw.lastSyncedAt : null,
-            }
-          : empty,
-      );
-    };
+    req.onsuccess = () => resolve(isPlainObject(req.result) ? revFrom(req.result) : empty);
     req.onerror = tx.onabort = () => resolve(empty);
   });
 }
@@ -1228,44 +1190,35 @@ export async function loadPersistedFmStateFromIndexedDb(): Promise<FmHubPersiste
     const stateReq = store.get(FM27_STORAGE_KEY);
     const hydratedReq = store.get(FM27_HYDRATED_SAVE_KEY);
 
-    let stateDone = false;
-    let hydratedDone = false;
+    let pending = 2;
     let rawState: unknown;
     let rawHydrated: unknown;
 
     const tryComplete = () => {
-      if (!stateDone || !hydratedDone) return;
+      if (--pending > 0) return;
       if (!rawState || typeof rawState !== 'object') {
         resolve(null);
         return;
       }
-      const mergedRecord =
-        rawHydrated !== undefined && rawHydrated !== null
+      const migrated = migratePersistedState(
+        rawHydrated != null
           ? { ...(rawState as Record<string, unknown>), hydratedFmSave: rawHydrated }
-          : rawState;
-      const migrated = migratePersistedState(mergedRecord);
-      if (migrated) {
-        lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
-      }
+          : rawState,
+      );
+      if (migrated) lastPersistedHydratedRef = migrated.hydratedFmSave ?? null;
       resolve(migrated);
     };
 
     stateReq.onsuccess = () => {
-      stateDone = true;
       rawState = stateReq.result;
       tryComplete();
     };
     hydratedReq.onsuccess = () => {
-      hydratedDone = true;
       rawHydrated = hydratedReq.result;
       tryComplete();
     };
     stateReq.onerror = tx.onabort = () => resolve(null);
-    hydratedReq.onerror = () => {
-      hydratedDone = true;
-      rawHydrated = undefined;
-      tryComplete();
-    };
+    hydratedReq.onerror = tryComplete;
   });
 }
 
@@ -1286,23 +1239,7 @@ export async function clearPersistedFmStateFromIndexedDb(): Promise<void> {
  */
 export async function clearPersistedFmState(): Promise<void> {
   localWriteSequence += 1;
-  const storage = resolvePersistentBrowserStorage();
-  if (storage) {
-    try {
-      for (const key of [
-        FM27_STORAGE_KEY,
-        FM27_STORAGE_META_KEY,
-        FM27_PREVIOUS_KEY,
-        FM27_TRACKED_TARGETS_KEY,
-        FM27_IMPORTED_SCOUTING_TARGETS_KEY,
-        FM27_SHORTLIST_FILTER_PRESETS_KEY,
-      ]) {
-        storage.removeItem(key);
-      }
-    } catch (err) {
-      warnStorage('clear localStorage', err);
-    }
-  }
+  clearCoreLocalStorageFallback();
   try {
     await clearPersistedFmStateFromIndexedDb();
   } catch (err) {

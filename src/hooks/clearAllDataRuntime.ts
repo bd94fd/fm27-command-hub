@@ -3,7 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { clearPersistedFmState } from '../services/fmStorage';
+import {
+  clearCoreLocalStorageFallback,
+  clearPersistedFmState,
+  CROSS_TAB_IDB_BEACON_STORAGE_KEYS,
+} from '../services/fmStorage';
 import { isDemoSessionStorageActive } from '../utils/browserStorage';
 import { clearDecodeTarget } from '../utils/decodeTarget';
 import { feedback, type FeedbackTone } from '../utils/feedbackBus';
@@ -20,6 +24,8 @@ export interface ClearAllDataOptions {
   onCleared: () => void;
   onResetNonce: () => void;
   showToast: (message: string, tone?: FeedbackTone) => void;
+  /** Test seam for overriding dynamic import of clearAllDataRuntime. */
+  loadClearRuntime?: () => Promise<{ runClearAllData: typeof runClearAllData }>;
 }
 
 export interface ClearAllDataDeps {
@@ -32,6 +38,8 @@ export interface ClearAllDataDeps {
   clearViewPrefs?: () => Promise<void> | void | boolean;
   clearRecentViews?: () => Promise<void> | void | boolean;
   clearBuildMemory?: () => Promise<void> | void | boolean;
+  /** Test seam for injecting single-module dynamic import failures without altering Vite static import analysis. */
+  loadModule?: <T>(index: number, fallback: () => Promise<T>) => Promise<T>;
   loadClearModules?: () => Promise<
     [
       { clearProgressionArchive: () => void },
@@ -63,6 +71,7 @@ export type ClearBrowserStorageDeps = Pick<
   | 'clearViewPrefs'
   | 'clearRecentViews'
   | 'clearBuildMemory'
+  | 'loadModule'
   | 'loadClearModules'
   | 'loadCompanionAndOverrideModules'
   | 'loadLocalPrefModules'
@@ -95,62 +104,127 @@ export async function clearAllBrowserStorage(deps: ClearBrowserStorageDeps = {})
     clearViewPrefs,
     clearRecentViews,
     clearBuildMemory,
-    loadClearModules = () =>
-      Promise.all([
-        import('../utils/progressionDiff'),
-        import('../services/saveCache'),
-        import('../services/chatStorage'),
-      ]),
-    loadCompanionAndOverrideModules = () =>
-      Promise.all([
-        import('../services/companionStores'),
-        import('../utils/fm27TacticRoleInference'),
-      ]),
-    loadLocalPrefModules = () =>
-      Promise.all([import('../utils/viewPreferences'), import('../utils/fm27BuildMemory')]),
+    loadModule,
+    loadClearModules,
+    loadCompanionAndOverrideModules,
+    loadLocalPrefModules,
   } = deps;
+
+  const failures: unknown[] = [];
+  const run = async <T>(fn: () => Promise<T> | T): Promise<T | undefined> => {
+    try {
+      return await fn();
+    } catch (err) {
+      failures.push(err);
+      return undefined;
+    }
+  };
+  const load = <M>(index: number, imp: () => Promise<M>) =>
+    run(() => (loadModule ? loadModule(index, imp) : imp()));
+  const step = async <M>(
+    override: (() => unknown) | undefined,
+    index: number,
+    imp: () => Promise<M>,
+    fn: (m: M) => unknown,
+  ): Promise<void> => {
+    if (override) {
+      await run(override);
+      return;
+    }
+    const m = await load(index, imp);
+    if (m) await run(() => fn(m));
+  };
 
   pauseAutosave?.();
   cancelPendingRestore?.();
-  await clearPersisted();
-  if (clearProgression && clearSaveCache && clearChatHistory) {
-    await clearProgression();
-    await clearChatHistory();
-    await clearSaveCache();
+  await run(clearPersisted);
+
+  if (loadClearModules && !(clearProgression && clearSaveCache && clearChatHistory)) {
+    const m = await run(loadClearModules);
+    if (m) {
+      await run(clearProgression ?? m[0].clearProgressionArchive);
+      await run(clearChatHistory ?? m[2].clearAllChatHistory);
+      await run(clearSaveCache ?? m[1].clearAllSaveCache);
+    }
   } else {
-    const [{ clearProgressionArchive }, { clearAllSaveCache }, { clearAllChatHistory }] =
-      await loadClearModules();
-    await (clearProgression ? clearProgression() : clearProgressionArchive());
-    await (clearChatHistory ? clearChatHistory() : clearAllChatHistory());
-    await (clearSaveCache ? clearSaveCache() : clearAllSaveCache());
+    await step(
+      clearProgression,
+      0,
+      () => import('../utils/progressionDiff'),
+      (m) => m.clearProgressionArchive(),
+    );
+    await step(
+      clearChatHistory,
+      1,
+      () => import('../services/chatStorage'),
+      (m) => m.clearAllChatHistory(),
+    );
+    await step(
+      clearSaveCache,
+      2,
+      () => import('../services/saveCache'),
+      (m) => m.clearAllSaveCache(),
+    );
   }
-  if (clearCompanionStores && clearTacticOverrides) {
-    await clearCompanionStores();
-    await clearTacticOverrides();
+  clearCoreLocalStorageFallback(CROSS_TAB_IDB_BEACON_STORAGE_KEYS);
+
+  if (loadCompanionAndOverrideModules && !(clearCompanionStores && clearTacticOverrides)) {
+    const m = await run(loadCompanionAndOverrideModules);
+    if (m) {
+      await run(clearCompanionStores ?? m[0].clearAllCompanionStores);
+      await run(clearTacticOverrides ?? m[1].clearTacticRoleOverrides);
+    }
   } else {
-    const [{ clearAllCompanionStores }, { clearTacticRoleOverrides }] =
-      await loadCompanionAndOverrideModules();
-    await (clearCompanionStores ? clearCompanionStores() : clearAllCompanionStores());
-    await (clearTacticOverrides ? clearTacticOverrides() : clearTacticRoleOverrides());
+    await step(
+      clearCompanionStores,
+      3,
+      () => import('../services/companionStores'),
+      (m) => m.clearAllCompanionStores(),
+    );
+    await step(
+      clearTacticOverrides,
+      4,
+      () => import('../utils/fm27TacticRoleInference'),
+      (m) => m.clearTacticRoleOverrides(),
+    );
   }
-  if (clearViewPrefs && clearRecentViews && clearBuildMemory) {
-    await clearViewPrefs();
-    await clearRecentViews();
-    await clearBuildMemory();
+
+  if (loadLocalPrefModules && !(clearViewPrefs && clearRecentViews && clearBuildMemory)) {
+    const m = await run(loadLocalPrefModules);
+    if (m) {
+      await run(clearViewPrefs ?? m[0].clearViewPreferences);
+      await run(clearRecentViews ?? m[0].clearRecentViews);
+      await run(clearBuildMemory ?? m[1].clearFm27BuildMemory);
+    }
   } else {
-    const [
-      { clearViewPreferences, clearRecentViews: clearRecentViewsDefault },
-      { clearFm27BuildMemory },
-    ] = await loadLocalPrefModules();
-    await (clearViewPrefs ? clearViewPrefs() : clearViewPreferences());
-    await (clearRecentViews ? clearRecentViews() : clearRecentViewsDefault());
-    await (clearBuildMemory ? clearBuildMemory() : clearFm27BuildMemory());
+    const m =
+      clearViewPrefs && clearRecentViews
+        ? undefined
+        : await load(5, () => import('../utils/viewPreferences'));
+    if (clearViewPrefs || m) await run(clearViewPrefs ?? m!.clearViewPreferences);
+    if (clearRecentViews || m) await run(clearRecentViews ?? m!.clearRecentViews);
+    await step(
+      clearBuildMemory,
+      6,
+      () => import('../utils/fm27BuildMemory'),
+      (m) => m.clearFm27BuildMemory(),
+    );
   }
-  clearReturnSignals();
-  clearFirstTasksDismissed();
-  clearDecodeTarget();
+
   // A late auto-save IndexedDB write may land after the wipe; clear once more.
-  await clearPersisted();
+  const trailingSteps: Array<() => unknown> = [
+    clearReturnSignals,
+    clearFirstTasksDismissed,
+    clearDecodeTarget,
+    clearPersisted,
+  ];
+  for (const fn of trailingSteps) {
+    await run(fn);
+  }
+
+  if (failures.length > 0) {
+    throw failures[0];
+  }
 }
 
 export async function runClearAllData(
@@ -169,18 +243,9 @@ export async function runClearAllData(
   if (callbacks.isDemoMode || deps.isDemoMode || isDemoSessionStorageActive()) {
     return false;
   }
+  const { resumeAutosave } = callbacks;
   const {
-    pauseAutosave,
-    cancelPendingRestore,
-    resumeAutosave,
-    onCleared,
-    onResetNonce,
-    showToast,
-  } = callbacks;
-  const {
-    scheduleResume = (fn) => {
-      globalThis.setTimeout(fn, 0);
-    },
+    scheduleResume = (fn) => globalThis.setTimeout(fn, 0),
     notifyError = (text) => feedback.error(text),
   } = deps;
 
@@ -189,12 +254,12 @@ export async function runClearAllData(
   try {
     await clearAllBrowserStorage({
       ...deps,
-      pauseAutosave,
-      cancelPendingRestore,
+      pauseAutosave: callbacks.pauseAutosave,
+      cancelPendingRestore: callbacks.cancelPendingRestore,
     });
-    onCleared();
-    onResetNonce();
-    showToast('All saved data and cached snapshots cleared.');
+    callbacks.onCleared();
+    callbacks.onResetNonce();
+    callbacks.showToast('All saved data and cached snapshots cleared.');
     return true;
   } catch (err) {
     console.warn('Failed to clear FM27 data:', err);

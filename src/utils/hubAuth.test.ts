@@ -19,13 +19,24 @@ function fakeStorage() {
 }
 
 async function withStorage<T>(fn: () => Promise<T> | T): Promise<T> {
-  const globalObject = globalThis as { localStorage?: unknown };
-  const previous = globalObject.localStorage;
+  const globalObject = globalThis as { localStorage?: unknown; window?: unknown };
+  const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Reflect.deleteProperty(globalThis, 'window');
   globalObject.localStorage = fakeStorage();
   try {
     return await fn();
   } finally {
-    globalObject.localStorage = previous;
+    if (previousLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', previousLocalStorage);
+    } else {
+      Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+    if (previousWindow) {
+      Object.defineProperty(globalThis, 'window', previousWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
   }
 }
 

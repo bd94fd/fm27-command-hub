@@ -194,99 +194,67 @@ export interface CompanionStoresSummary {
   binaryDictionaryMappings: number;
 }
 
-function normalizeChatHistory(raw: unknown): PersistedChatHistoryPayload | undefined {
-  const normalized = normalizeChatHistoryStore(raw);
-  return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
-}
+const EPOCH_ISO = new Date(0).toISOString();
+const RESTORE_MOVE_ID = (index: number) => `plan-restored-${index + 1}`;
+const nonEmptyKeys = <T extends Record<string, unknown>>(obj: T): T | undefined =>
+  Object.keys(obj).length > 0 ? obj : undefined;
+const nonEmptyClubs = <T extends { clubs: Record<string, unknown> }>(obj: T): T | undefined =>
+  Object.keys(obj.clubs).length > 0 ? obj : undefined;
+const nonEmptyList = <T>(arr: T[]): T[] | undefined => (arr.length > 0 ? arr : undefined);
 
-function normalizePersonalPlaybook(raw: unknown): PersonalPlaybookStore | undefined {
-  const normalized = normalizePersonalPlaybookStore(raw);
-  if (
-    normalized.customPlaybooks.length === 0 &&
-    normalized.activePlaybookId === DEFAULT_PLAYBOOK_ID
-  ) {
-    return undefined;
-  }
-  return normalized;
-}
-
-function normalizeTransferPlan(raw: unknown): PersistedTransferPlanPayload | undefined {
-  if (isRecord(raw) && raw.version === 2 && isRecord(raw.clubs)) {
-    const normalized = normalizeTransferPlanStore(raw, (index) => `plan-restored-${index + 1}`);
-    return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
-  }
-  const moves = normalizePlanMoves(raw, (index) => `plan-restored-${index + 1}`);
-  return moves.length > 0 ? { version: 1, moves } : undefined;
-}
-
-function normalizeContractPlan(raw: unknown): PersistedContractPlanPayload | undefined {
-  const normalized = normalizeContractPlanStore(raw);
-  return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
-}
-
-function normalizeShortlistAgentQuotes(raw: unknown): ShortlistAgentQuoteMap | undefined {
-  const normalized = normalizeShortlistAgentQuotesStore(raw);
-  return Object.keys(normalized).length > 0 ? normalized : undefined;
-}
-
-function normalizeClubDnaWeights(raw: unknown): ClubDnaPillarWeights | undefined {
-  return normalizeClubDnaWeightsStore(raw) ?? undefined;
-}
-
-function normalizeProgressionArchive(raw: unknown): ProgressionSnapshot[] | undefined {
-  const valid = normalizeProgressionArchiveStore(raw);
-  return valid.length > 0 ? valid : undefined;
-}
-
-function normalizeMatchdayCompanion(raw: unknown): PersistedMatchdayCompanionState | undefined {
-  const normalized = normalizeMatchdayCompanionState(raw);
-  if (normalized.fixtureOrder.length === 0 && !normalized.wakeLockEnabled) {
-    return undefined;
-  }
-  return normalized;
-}
-
-function normalizeShortlistFilterPresets(raw: unknown): ShortlistFilterPreset[] | undefined {
-  const presets = normalizeShortlistFilterPresetsStore(raw, new Date(0).toISOString());
-  return presets.length > 0 ? presets : undefined;
-}
-
-function normalizeImportedScoutingTargets(raw: unknown): RecruitmentTarget[] | undefined {
-  if (!Array.isArray(raw)) return undefined;
-  const targets = raw.filter(
-    (item): item is RecruitmentTarget =>
-      isRecord(item) && typeof item.name === 'string' && item.name.trim().length > 0,
-  );
-  return targets.length > 0 ? targets : undefined;
-}
-
-function normalizeMentoringPlan(raw: unknown): StoredMentoringPlan | undefined {
-  const normalized = normalizeMentoringPlanStore(raw);
-  return Object.keys(normalized.clubs).length > 0 ? normalized : undefined;
-}
-
-function normalizeTacticRoleOverrides(raw: unknown): StoredTacticRoleOverrides | undefined {
-  const normalized = normalizeTacticRoleOverridesStore(raw);
-  return Object.keys(normalized.bySlot).length > 0 ||
-    Object.keys(normalized.byFingerprint).length > 0
-    ? normalized
-    : undefined;
-}
-
-function normalizeSquadCustomColumns(raw: unknown): PersistedColumnMap | undefined {
-  const normalized = normalizeSquadCustomColumnsStore(raw);
-  return Object.keys(normalized).length > 0 ? normalized : undefined;
-}
-
-function normalizeBinaryDictionary(raw: unknown): Fm27BinaryDictionary | undefined {
-  if (!isRecord(raw)) return undefined;
-  const normalized = normalizeFm27BinaryDictionaryStore(raw, {
-    fallbackFmBuild: DEFAULT_FM27_DICTIONARY_BUILD,
-    fallbackUpdatedAtIso: new Date(0).toISOString(),
-  });
-  const total = DICT_MAP_KEYS.reduce((sum, key) => sum + Object.keys(normalized[key]).length, 0);
-  return total > 0 ? normalized : undefined;
-}
+const COMPANION_NORMALIZERS: {
+  [K in CompanionStoreId]: (raw: unknown) => CompanionStoresBackup[K];
+} = {
+  chatHistory: (raw) => nonEmptyClubs(normalizeChatHistoryStore(raw)),
+  personalPlaybook: (raw) => {
+    const n = normalizePersonalPlaybookStore(raw);
+    return n.customPlaybooks.length === 0 && n.activePlaybookId === DEFAULT_PLAYBOOK_ID
+      ? undefined
+      : n;
+  },
+  transferPlan: (raw) => {
+    if (isRecord(raw) && raw.version === 2 && isRecord(raw.clubs)) {
+      return nonEmptyClubs(normalizeTransferPlanStore(raw, RESTORE_MOVE_ID));
+    }
+    const moves = normalizePlanMoves(raw, RESTORE_MOVE_ID);
+    return moves.length > 0 ? { version: 1, moves } : undefined;
+  },
+  contractPlan: (raw) => nonEmptyClubs(normalizeContractPlanStore(raw)),
+  shortlistAgentQuotes: (raw) => nonEmptyKeys(normalizeShortlistAgentQuotesStore(raw)),
+  clubDnaWeights: (raw) => normalizeClubDnaWeightsStore(raw) ?? undefined,
+  progressionArchive: (raw) => nonEmptyList(normalizeProgressionArchiveStore(raw)),
+  matchdayCompanion: (raw) => {
+    const n = normalizeMatchdayCompanionState(raw);
+    return n.fixtureOrder.length === 0 && !n.wakeLockEnabled ? undefined : n;
+  },
+  shortlistFilterPresets: (raw) =>
+    nonEmptyList(normalizeShortlistFilterPresetsStore(raw, EPOCH_ISO)),
+  importedScoutingTargets: (raw) =>
+    Array.isArray(raw)
+      ? nonEmptyList(
+          raw.filter(
+            (item): item is RecruitmentTarget =>
+              isRecord(item) && typeof item.name === 'string' && item.name.trim().length > 0,
+          ),
+        )
+      : undefined,
+  mentoringPlan: (raw) => nonEmptyClubs(normalizeMentoringPlanStore(raw)),
+  tacticRoleOverrides: (raw) => {
+    const n = normalizeTacticRoleOverridesStore(raw);
+    return Object.keys(n.bySlot).length > 0 || Object.keys(n.byFingerprint).length > 0
+      ? n
+      : undefined;
+  },
+  squadCustomColumns: (raw) => nonEmptyKeys(normalizeSquadCustomColumnsStore(raw)),
+  binaryDictionary: (raw) => {
+    if (!isRecord(raw)) return undefined;
+    const n = normalizeFm27BinaryDictionaryStore(raw, {
+      fallbackFmBuild: DEFAULT_FM27_DICTIONARY_BUILD,
+      fallbackUpdatedAtIso: EPOCH_ISO,
+    });
+    return DICT_MAP_KEYS.some((key) => Object.keys(n[key]).length > 0) ? n : undefined;
+  },
+};
 
 /**
  * Purely validates and normalizes a companionStores object from a v3 backup.
@@ -294,34 +262,12 @@ function normalizeBinaryDictionary(raw: unknown): Fm27BinaryDictionary | undefin
 export function normalizeCompanionStoresBackup(raw: unknown): CompanionStoresBackup {
   if (!isRecord(raw)) return {};
   const result: CompanionStoresBackup = {};
-  const chatHistory = normalizeChatHistory(raw.chatHistory);
-  if (chatHistory) result.chatHistory = chatHistory;
-  const personalPlaybook = normalizePersonalPlaybook(raw.personalPlaybook);
-  if (personalPlaybook) result.personalPlaybook = personalPlaybook;
-  const transferPlan = normalizeTransferPlan(raw.transferPlan);
-  if (transferPlan) result.transferPlan = transferPlan;
-  const contractPlan = normalizeContractPlan(raw.contractPlan);
-  if (contractPlan) result.contractPlan = contractPlan;
-  const shortlistAgentQuotes = normalizeShortlistAgentQuotes(raw.shortlistAgentQuotes);
-  if (shortlistAgentQuotes) result.shortlistAgentQuotes = shortlistAgentQuotes;
-  const clubDnaWeights = normalizeClubDnaWeights(raw.clubDnaWeights);
-  if (clubDnaWeights) result.clubDnaWeights = clubDnaWeights;
-  const progressionArchive = normalizeProgressionArchive(raw.progressionArchive);
-  if (progressionArchive) result.progressionArchive = progressionArchive;
-  const matchdayCompanion = normalizeMatchdayCompanion(raw.matchdayCompanion);
-  if (matchdayCompanion) result.matchdayCompanion = matchdayCompanion;
-  const shortlistFilterPresets = normalizeShortlistFilterPresets(raw.shortlistFilterPresets);
-  if (shortlistFilterPresets) result.shortlistFilterPresets = shortlistFilterPresets;
-  const importedScoutingTargets = normalizeImportedScoutingTargets(raw.importedScoutingTargets);
-  if (importedScoutingTargets) result.importedScoutingTargets = importedScoutingTargets;
-  const mentoringPlan = normalizeMentoringPlan(raw.mentoringPlan);
-  if (mentoringPlan) result.mentoringPlan = mentoringPlan;
-  const tacticRoleOverrides = normalizeTacticRoleOverrides(raw.tacticRoleOverrides);
-  if (tacticRoleOverrides) result.tacticRoleOverrides = tacticRoleOverrides;
-  const squadCustomColumns = normalizeSquadCustomColumns(raw.squadCustomColumns);
-  if (squadCustomColumns) result.squadCustomColumns = squadCustomColumns;
-  const binaryDictionary = normalizeBinaryDictionary(raw.binaryDictionary);
-  if (binaryDictionary) result.binaryDictionary = binaryDictionary;
+  for (const entry of COMPANION_STORE_REGISTRY) {
+    const value = COMPANION_NORMALIZERS[entry.id](raw[entry.id]);
+    if (value !== undefined) {
+      (result as Record<string, unknown>)[entry.id] = value;
+    }
+  }
   return result;
 }
 
@@ -345,6 +291,12 @@ export function readCompanionStoresForBackup(
   return normalizeCompanionStoresBackup(rawMap);
 }
 
+const keyCount = (obj: Record<string, unknown> | undefined): number =>
+  obj ? Object.keys(obj).length : 0;
+
+const sumValues = <T>(rec: Record<string, T> | undefined, fn: (v: T) => number): number =>
+  rec ? Object.values(rec).reduce((sum, item) => sum + fn(item), 0) : 0;
+
 function isCustomDna(weights: ClubDnaPillarWeights | undefined): boolean {
   if (!weights) return false;
   return (
@@ -362,58 +314,29 @@ export function summarizeCompanionStores(
   stores: CompanionStoresBackup | undefined,
 ): CompanionStoresSummary | undefined {
   if (!stores) return undefined;
-  const transferPlanMoves = stores.transferPlan
-    ? stores.transferPlan.version === 2
-      ? Object.values(stores.transferPlan.clubs).reduce((sum, list) => sum + list.length, 0)
-      : stores.transferPlan.moves.length
-    : 0;
-  const contractDecisions = stores.contractPlan
-    ? Object.values(stores.contractPlan.clubs).reduce(
-        (sum, clubMap) => sum + Object.keys(clubMap).length,
-        0,
-      )
-    : 0;
-  const customPlaybooks = stores.personalPlaybook?.customPlaybooks.length ?? 0;
-  const hasCustomDna = isCustomDna(stores.clubDnaWeights);
-  const analystChatTurns = stores.chatHistory
-    ? Object.values(stores.chatHistory.clubs).reduce((sum, club) => sum + club.turns.length, 0)
-    : 0;
-  const agentQuotes = stores.shortlistAgentQuotes
-    ? Object.keys(stores.shortlistAgentQuotes).length
-    : 0;
-  const progressionSnapshots = stores.progressionArchive?.length ?? 0;
-  const matchdayChecklists = stores.matchdayCompanion?.fixtureOrder.length ?? 0;
-  const shortlistFilterPresets = stores.shortlistFilterPresets?.length ?? 0;
-  const importedScoutingTargets = stores.importedScoutingTargets?.length ?? 0;
-  const mentoringPlans = stores.mentoringPlan
-    ? Object.values(stores.mentoringPlan.clubs).reduce((sum, club) => sum + club.groups.length, 0)
-    : 0;
-  const tacticRoleOverrides = stores.tacticRoleOverrides
-    ? Object.keys(stores.tacticRoleOverrides.bySlot).length +
-      Object.keys(stores.tacticRoleOverrides.byFingerprint).length
-    : 0;
-  const squadCustomColumns = stores.squadCustomColumns
-    ? Object.keys(stores.squadCustomColumns).length
-    : 0;
-  const binaryDictionaryMappings = stores.binaryDictionary
-    ? DICT_MAP_KEYS.reduce((sum, key) => sum + Object.keys(stores.binaryDictionary![key]).length, 0)
-    : 0;
-
   return {
-    transferPlanMoves,
-    contractDecisions,
-    customPlaybooks,
-    hasCustomDna,
-    analystChatTurns,
-    agentQuotes,
-    progressionSnapshots,
-    matchdayChecklists,
-    shortlistFilterPresets,
-    importedScoutingTargets,
-    mentoringPlans,
-    tacticRoleOverrides,
-    squadCustomColumns,
-    binaryDictionaryMappings,
+    transferPlanMoves: stores.transferPlan
+      ? stores.transferPlan.version === 2
+        ? sumValues(stores.transferPlan.clubs, (list) => list.length)
+        : stores.transferPlan.moves.length
+      : 0,
+    contractDecisions: sumValues(stores.contractPlan?.clubs, keyCount),
+    customPlaybooks: stores.personalPlaybook?.customPlaybooks.length ?? 0,
+    hasCustomDna: isCustomDna(stores.clubDnaWeights),
+    analystChatTurns: sumValues(stores.chatHistory?.clubs, (club) => club.turns.length),
+    agentQuotes: keyCount(stores.shortlistAgentQuotes),
+    progressionSnapshots: stores.progressionArchive?.length ?? 0,
+    matchdayChecklists: stores.matchdayCompanion?.fixtureOrder.length ?? 0,
+    shortlistFilterPresets: stores.shortlistFilterPresets?.length ?? 0,
+    importedScoutingTargets: stores.importedScoutingTargets?.length ?? 0,
+    mentoringPlans: sumValues(stores.mentoringPlan?.clubs, (club) => club.groups.length),
+    tacticRoleOverrides:
+      keyCount(stores.tacticRoleOverrides?.bySlot) +
+      keyCount(stores.tacticRoleOverrides?.byFingerprint),
+    squadCustomColumns: keyCount(stores.squadCustomColumns),
+    binaryDictionaryMappings: stores.binaryDictionary
+      ? DICT_MAP_KEYS.reduce((sum, key) => sum + keyCount(stores.binaryDictionary![key]), 0)
+      : 0,
   };
 }
 

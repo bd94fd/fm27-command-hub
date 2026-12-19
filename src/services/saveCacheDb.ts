@@ -9,9 +9,10 @@
  * `saveCache.ts`, which owns the keys, the snapshot history and the stats.
  */
 
+import { isQuotaExceededError, resolveIndexedDbFactory } from '../utils/browserStorage';
 import { createIndexedDbConnectionManager, isInvalidStateError } from './indexedDbConnection';
 
-export { isInvalidStateError };
+export { isInvalidStateError, isQuotaExceededError as isQuotaError };
 
 export const SAVE_CACHE_DB_NAME = 'fm27_command_hub_save_cache_v1';
 export const SAVE_CACHE_DB_VERSION = 3;
@@ -70,29 +71,15 @@ function ensureStoreWithTimestampIndex(
 const saveCacheIdbConnection = createIndexedDbConnectionManager({
   dbName: SAVE_CACHE_DB_NAME,
   version: SAVE_CACHE_DB_VERSION,
-  getFactory: () => (typeof indexedDB !== 'undefined' ? indexedDB : null),
+  getFactory: resolveIndexedDbFactory,
   onUpgradeNeeded: (db, upgradeTx) => {
-    ensureStoreWithTimestampIndex(
-      db,
-      upgradeTx,
-      SAVE_CACHE_STORE,
-      SAVE_CACHE_CACHED_AT_INDEX,
-      'cachedAt',
-    );
-    ensureStoreWithTimestampIndex(
-      db,
-      upgradeTx,
-      SNAPSHOT_HISTORY_STORE,
-      SNAPSHOT_HISTORY_CAPTURED_AT_INDEX,
-      'capturedAt',
-    );
-    ensureStoreWithTimestampIndex(
-      db,
-      upgradeTx,
-      CHRONICLE_CHAPTERS_STORE,
-      CHRONICLE_CHAPTERS_CLUB_INDEX,
-      'clubScope',
-    );
+    for (const [name, idx, key] of [
+      [SAVE_CACHE_STORE, SAVE_CACHE_CACHED_AT_INDEX, 'cachedAt'],
+      [SNAPSHOT_HISTORY_STORE, SNAPSHOT_HISTORY_CAPTURED_AT_INDEX, 'capturedAt'],
+      [CHRONICLE_CHAPTERS_STORE, CHRONICLE_CHAPTERS_CLUB_INDEX, 'clubScope'],
+    ] as const) {
+      ensureStoreWithTimestampIndex(db, upgradeTx, name, idx, key);
+    }
   },
   blockedTimeoutMs: SAVE_CACHE_BLOCKED_TIMEOUT_MS,
   evictOnAnyError: false,
@@ -114,16 +101,6 @@ export function openSaveCacheDb(
   blockedTimeoutMs: number = SAVE_CACHE_BLOCKED_TIMEOUT_MS,
 ): Promise<IDBDatabase | null> {
   return saveCacheIdbConnection.open(blockedTimeoutMs);
-}
-
-export function isQuotaError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const { name, message } = err as { name?: string; message?: string };
-  return (
-    name === 'QuotaExceededError' ||
-    name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-    /quota/i.test(String(message || ''))
-  );
 }
 
 /**
@@ -295,13 +272,13 @@ export async function runIndexedDbWriteWithQuotaRetry(
       try {
         const tx = runTx(finish);
         tx.oncomplete = () => finish(true, false);
-        tx.onerror = tx.onabort = () => finish(false, isQuotaError(tx.error));
+        tx.onerror = tx.onabort = () => finish(false, isQuotaExceededError(tx.error));
       } catch (err) {
         if (isInvalidStateError(err)) {
           reject(err);
           return;
         }
-        const quotaExceeded = isQuotaError(err);
+        const quotaExceeded = isQuotaExceededError(err);
         if (!quotaExceeded) options?.onNonQuotaCatch?.();
         finish(false, quotaExceeded);
       }

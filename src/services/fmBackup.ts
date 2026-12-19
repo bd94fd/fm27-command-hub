@@ -77,48 +77,40 @@ export function normalizeChronicleChapters(raw: unknown): ChronicleChapter[] {
     const rec = item as Partial<ChronicleChapter>;
     const id = typeof rec.id === 'string' ? rec.id.trim() : '';
     if (!id) continue;
-    const createdAt = typeof rec.createdAt === 'string' ? rec.createdAt : '';
-    const updatedAt =
-      typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : createdAt;
+    const str = (v: unknown) => (typeof v === 'string' ? v : '');
+    const createdAt = str(rec.createdAt);
+    const updatedAt = str(rec.updatedAt) || createdAt;
     byId.set(id, {
       id,
       clubScope: normalizeBackupChronicleClubScope(rec.clubScope),
-      title: typeof rec.title === 'string' ? rec.title : '',
-      kicker: typeof rec.kicker === 'string' ? rec.kicker : '',
-      pullQuote: typeof rec.pullQuote === 'string' ? rec.pullQuote : '',
-      body: typeof rec.body === 'string' ? rec.body : '',
-      startDate: typeof rec.startDate === 'string' ? rec.startDate : '',
-      endDate: typeof rec.endDate === 'string' ? rec.endDate : '',
+      title: str(rec.title),
+      kicker: str(rec.kicker),
+      pullQuote: str(rec.pullQuote),
+      body: str(rec.body),
+      startDate: str(rec.startDate),
+      endDate: str(rec.endDate),
       sortOrder:
         typeof rec.sortOrder === 'number' && Number.isFinite(rec.sortOrder) ? rec.sortOrder : index,
       createdAt,
       updatedAt,
     });
   }
-  return Array.from(byId.values()).sort((a, b) => {
-    const scopeCmp = a.clubScope.localeCompare(b.clubScope);
-    if (scopeCmp !== 0) return scopeCmp;
-    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
+  return Array.from(byId.values()).sort(
+    (a, b) =>
+      a.clubScope.localeCompare(b.clubScope) ||
+      a.sortOrder - b.sortOrder ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
-async function readSaveHistoryForBackup(): Promise<SaveHistoryPoint[]> {
+async function readSaveCacheListForBackup<T>(
+  read: (mod: typeof import('./saveCache')) => Promise<T[]>,
+  label: string,
+): Promise<T[]> {
   try {
-    const { listSaveHistoryPoints } = await import('./saveCache');
-    return await listSaveHistoryPoints();
+    return await read(await import('./saveCache'));
   } catch (err) {
-    console.warn('Failed to read save history for backup:', err);
-    return [];
-  }
-}
-
-async function readChronicleChaptersForBackup(): Promise<ChronicleChapter[]> {
-  try {
-    const { listAllChronicleChapters } = await import('./saveCache');
-    return await listAllChronicleChapters();
-  } catch (err) {
-    console.warn('Failed to read chronicle chapters for backup:', err);
+    console.warn(`Failed to read ${label} for backup:`, err);
     return [];
   }
 }
@@ -167,10 +159,6 @@ function makeFailedCommitResult(backup: ParsedFmStateBackup): CommitFmStateBacku
     persisted: false,
     error: 'storage_write_failed',
   };
-}
-
-function resolveLocalStorage(): StorageLike | null {
-  return resolvePersistentBrowserStorage();
 }
 
 function rollbackLocalStorageKeys(
@@ -261,8 +249,8 @@ export async function exportFmStateBackupJson(): Promise<string | null> {
   if (!state) return null;
 
   const [saveHistory, chronicleChapters] = await Promise.all([
-    readSaveHistoryForBackup(),
-    readChronicleChaptersForBackup(),
+    readSaveCacheListForBackup((m) => m.listSaveHistoryPoints(), 'save history'),
+    readSaveCacheListForBackup((m) => m.listAllChronicleChapters(), 'chronicle chapters'),
   ]);
 
   return buildFmStateBackupJson(state, {
@@ -336,7 +324,7 @@ export function parseFmStateBackupJson(jsonString: string): ParseFmStateBackupRe
 export async function commitFmStateBackup(
   backup: ParsedFmStateBackup,
 ): Promise<CommitFmStateBackupResult> {
-  const storage = resolveLocalStorage();
+  const storage = resolvePersistentBrowserStorage();
   const normalizedChapters = normalizeChronicleChapters(backup.chronicleChapters);
   const allCompanionStoreIds: CrossTabStoreId[] = COMPANION_STORE_REGISTRY.map((entry) => entry.id);
   let previousCoreLocalRaw: string | null = null;
@@ -420,6 +408,16 @@ export async function commitFmStateBackup(
     }
   };
 
+  const failWithRollback = async (
+    entries: ReadonlyArray<{ key: string; previousValue: string | null }>,
+    mutatedStores: ReadonlyArray<CrossTabStoreId>,
+  ): Promise<CommitFmStateBackupResult> => {
+    rollbackLocalStorageKeys(storage, entries);
+    await rollbackCoreIdb();
+    publishRollbackInvalidations(mutatedStores);
+    return makeFailedCommitResult(backup);
+  };
+
   let persisted = false;
   try {
     persisted = await savePersistedFmState(backup.state, { force: true, silentCrossTab: true });
@@ -428,38 +426,30 @@ export async function commitFmStateBackup(
     persisted = false;
   }
   if (!persisted) {
-    rollbackLocalStorageKeys(storage, coreRollbackEntries());
-    await rollbackCoreIdb();
-    publishRollbackInvalidations(['campaign']);
-    return makeFailedCommitResult(backup);
+    return failWithRollback(coreRollbackEntries(), ['campaign']);
   }
+
+  const coreAndTrackedEntries = () => [
+    ...coreRollbackEntries(),
+    { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
+  ];
 
   if (storage) {
     const trackedOk = saveTrackedScoutTargets(backup.trackedScoutTargets, storage, {
       silentCrossTab: true,
     });
     if (!trackedOk) {
-      rollbackLocalStorageKeys(storage, [
-        ...coreRollbackEntries(),
-        { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
-      ]);
-      await rollbackCoreIdb();
-      publishRollbackInvalidations(['campaign', 'trackedTargets']);
-      return makeFailedCommitResult(backup);
+      return failWithRollback(coreAndTrackedEntries(), ['campaign', 'trackedTargets']);
     }
 
     const companionOk = replaceCompanionStores(backup.companionStores, storage, {
       silentCrossTab: true,
     });
     if (!companionOk) {
-      rollbackLocalStorageKeys(storage, [
-        ...coreRollbackEntries(),
-        { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
-        ...companionRollbackEntries(),
-      ]);
-      await rollbackCoreIdb();
-      publishRollbackInvalidations(['campaign', 'trackedTargets', ...allCompanionStoreIds]);
-      return makeFailedCommitResult(backup);
+      return failWithRollback(
+        [...coreAndTrackedEntries(), ...companionRollbackEntries()],
+        ['campaign', 'trackedTargets', ...allCompanionStoreIds],
+      );
     }
   }
 
@@ -477,13 +467,8 @@ export async function commitFmStateBackup(
   }
 
   if (!idbExtrasOk) {
-    rollbackLocalStorageKeys(storage, [
-      ...coreRollbackEntries(),
-      { key: FM27_TRACKED_TARGETS_KEY, previousValue: previousTrackedRaw },
-      ...companionRollbackEntries(),
-    ]);
-    await rollbackCoreIdb();
-    publishRollbackInvalidations(
+    return failWithRollback(
+      [...coreAndTrackedEntries(), ...companionRollbackEntries()],
       storage
         ? [
             'campaign',
@@ -494,24 +479,23 @@ export async function commitFmStateBackup(
           ]
         : ['campaign', 'snapshotHistory', 'chronicleChapters'],
     );
-    return makeFailedCommitResult(backup);
   }
 
   const committedMeta = await readLatestStoredCampaignRevision(storage);
-  if (committedMeta.revision > 0) {
-    publishCrossTabUpdate('campaign', {
-      revision: committedMeta.revision,
-      syncedAt: committedMeta.syncedAt ?? undefined,
-    });
-  } else {
-    publishCrossTabUpdate('campaign');
-  }
-  publishCrossTabUpdate('trackedTargets');
-  for (const storeId of allCompanionStoreIds) {
+  publishCrossTabUpdate(
+    'campaign',
+    committedMeta.revision > 0
+      ? { revision: committedMeta.revision, syncedAt: committedMeta.syncedAt ?? undefined }
+      : undefined,
+  );
+  for (const storeId of [
+    'trackedTargets',
+    ...allCompanionStoreIds,
+    'snapshotHistory',
+    'chronicleChapters',
+  ] as const) {
     publishCrossTabUpdate(storeId);
   }
-  publishCrossTabUpdate('snapshotHistory');
-  publishCrossTabUpdate('chronicleChapters');
 
   return {
     ok: true,

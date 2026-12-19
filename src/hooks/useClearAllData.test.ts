@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runClearAllData } from './clearAllDataRuntime.ts';
+import React from 'react';
+import { clearAllBrowserStorage, runClearAllData } from './clearAllDataRuntime.ts';
+import { useClearAllData } from './useClearAllData.ts';
+import {
+  createComponentTestHarness,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '../test/domTestHarness.ts';
 import { COMPANION_STORE_REGISTRY } from '../services/companionStores.ts';
-import { FM27_STORAGE_KEY, FM27_TRACKED_TARGETS_KEY } from '../services/fmStorage.ts';
+import { CROSS_TAB_IDB_BEACON_KEYS } from '../services/crossTabSync.ts';
+import {
+  clearCoreLocalStorageFallback,
+  FM27_STORAGE_KEY,
+  FM27_TRACKED_TARGETS_KEY,
+} from '../services/fmStorage.ts';
 import {
   FM27_DICTIONARY_STORAGE_KEY,
   createSeedFm27BinaryDictionary,
@@ -462,6 +476,272 @@ test('R485: runClearAllData performs no localStorage.setItem writes and emits no
         configurable: true,
         writable: true,
       });
+    }
+  }
+});
+
+test('R575: useClearAllData catches offline clearAllDataRuntime import failure without unhandled rejection and runs zero-import core fallback cleanup', async () => {
+  const harness = createComponentTestHarness();
+  try {
+    harness.window.localStorage.setItem(FM27_STORAGE_KEY, '{"seeded":true}');
+    harness.window.localStorage.setItem(FM27_TRACKED_TARGETS_KEY, '[{"name":"Player"}]');
+    harness.window.localStorage.setItem(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory, '{"ts":1}');
+
+    const events: string[] = [];
+    const toasts: Array<{ message: string; tone?: string }> = [];
+
+    function Fixture() {
+      const clear = useClearAllData({
+        pauseAutosave: () => events.push('pause'),
+        cancelPendingRestore: () => events.push('cancelRestore'),
+        resumeAutosave: () => events.push('resume'),
+        onCleared: () => events.push('cleared'),
+        onResetNonce: () => events.push('resetNonce'),
+        showToast: (message, tone) => toasts.push({ message, tone }),
+        loadClearRuntime: async () => {
+          throw new Error('Failed to fetch dynamically imported module offline');
+        },
+      });
+      return React.createElement(
+        'button',
+        {
+          type: 'button',
+          'data-clearing': String(clear.isClearing),
+          onClick: () => {
+            void clear.requestClear();
+          },
+        },
+        clear.confirmResetPending ? 'Confirm Clear' : 'Clear All',
+      );
+    }
+
+    render(React.createElement(Fixture));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear All' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Clear' }));
+
+    await waitFor(() => {
+      assert.equal(toasts.length, 1);
+      assert.equal(screen.getByRole('button').getAttribute('data-clearing'), 'false');
+    });
+
+    assert.deepEqual(events, ['pause', 'cancelRestore', 'resume']);
+    assert.equal(toasts[0]?.tone, 'error');
+    assert.match(toasts[0]?.message ?? '', /Could not clear saved data/i);
+    assert.equal(harness.window.localStorage.getItem(FM27_STORAGE_KEY), null);
+    assert.equal(harness.window.localStorage.getItem(FM27_TRACKED_TARGETS_KEY), null);
+    assert.equal(
+      harness.window.localStorage.getItem(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory),
+      null,
+    );
+  } finally {
+    harness.cleanup();
+  }
+});
+
+test('R575: clearAllBrowserStorage isolates single-module import failures and still runs all remaining modules, local clears, beacon removals, and trailing clearPersisted', async () => {
+  const store = new Map<string, string>([
+    [FM27_STORAGE_KEY, '{"seeded":true}'],
+    [RETURN_SIGNAL_STORAGE_KEY, '2026-12-01|2026-12-10|3'],
+    [FM27_FIRST_TASKS_DISMISSED_KEY, '1'],
+    [DECODE_TARGET_STORAGE_KEY, 'server'],
+    [VIEW_PREFS_KEY, '{"squadView":"analytics"}'],
+    [FM27_BUILD_MEMORY_STORAGE_KEY, '{"schema":"fm27-build-memory/v1","profiles":{}}'],
+    [CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory, '{"action":"clear"}'],
+    [CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters, '{"action":"clear"}'],
+  ]);
+  const mockLocalStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => void store.set(key, String(value)),
+    removeItem: (key: string) => void store.delete(key),
+  };
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: mockLocalStorage },
+    configurable: true,
+    writable: true,
+  });
+
+  let clearPersistedCalls = 0;
+  try {
+    await assert.rejects(
+      () =>
+        clearAllBrowserStorage({
+          clearPersisted: async () => {
+            clearPersistedCalls += 1;
+          },
+          loadModule: (index, fallback) => {
+            if (index === 2 || index === 3) {
+              return Promise.reject(new Error(`Offline chunk failure for module ${index}`));
+            }
+            return fallback();
+          },
+        }),
+      /Offline chunk failure for module 2/,
+    );
+
+    assert.equal(clearPersistedCalls, 2, 'initial and trailing clearPersisted must both execute');
+    assert.equal(store.has(RETURN_SIGNAL_STORAGE_KEY), false);
+    assert.equal(store.has(FM27_FIRST_TASKS_DISMISSED_KEY), false);
+    assert.equal(store.has(DECODE_TARGET_STORAGE_KEY), false);
+    assert.equal(store.has(VIEW_PREFS_KEY), false);
+    assert.equal(store.has(FM27_BUILD_MEMORY_STORAGE_KEY), false);
+    assert.equal(store.has(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory), false);
+    assert.equal(store.has(CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters), false);
+  } finally {
+    if (previousWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        value: previousWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});
+
+test('R575: runClearAllData removes CROSS_TAB_IDB_BEACON_KEYS when BroadcastChannel is unavailable and window.addEventListener is defined', async () => {
+  const store = new Map<string, string>();
+  const setKeys: string[] = [];
+  const mockLocalStorage = {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      setKeys.push(key);
+      store.set(key, String(value));
+    },
+    removeItem: (key: string) => void store.delete(key),
+  };
+
+  // Minimal fake IndexedDB so clearAllSaveCache() succeeds and publishes clear beacons
+  const fakeDb = {
+    objectStoreNames: {
+      contains: () => true,
+    },
+    transaction: () => {
+      const tx: {
+        objectStore: () => { clear: () => void; delete: () => void };
+        oncomplete: (() => void) | null;
+        onerror: (() => void) | null;
+        onabort: (() => void) | null;
+      } = {
+        objectStore: () => ({ clear: () => {}, delete: () => {} }),
+        oncomplete: null,
+        onerror: null,
+        onabort: null,
+      };
+      queueMicrotask(() => tx.oncomplete?.());
+      return tx;
+    },
+    close: () => {},
+  };
+  const fakeIdb = {
+    open: () => {
+      const req: {
+        result: typeof fakeDb;
+        onsuccess: (() => void) | null;
+        onerror: (() => void) | null;
+        onupgradeneeded: (() => void) | null;
+        onblocked: (() => void) | null;
+      } = {
+        result: fakeDb,
+        onsuccess: null,
+        onerror: null,
+        onupgradeneeded: null,
+        onblocked: null,
+      };
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
+  };
+
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalBroadcastChannel = Object.getOwnPropertyDescriptor(globalThis, 'BroadcastChannel');
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    configurable: true,
+    value: undefined,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: mockLocalStorage,
+      indexedDB: fakeIdb,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+  });
+
+  try {
+    const ok = await runClearAllData(
+      {
+        pauseAutosave: () => {},
+        cancelPendingRestore: () => {},
+        resumeAutosave: () => {},
+        onCleared: () => {},
+        onResetNonce: () => {},
+        showToast: () => {},
+      },
+      {
+        scheduleResume: (fn) => fn(),
+      },
+    );
+
+    assert.equal(ok, true);
+    assert.ok(
+      setKeys.includes(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory),
+      'expected clearAllSaveCache to publish fallback snapshotHistory beacon when BroadcastChannel is unavailable',
+    );
+    assert.ok(
+      setKeys.includes(CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters),
+      'expected clearAllSaveCache to publish fallback chronicleChapters beacon when BroadcastChannel is unavailable',
+    );
+    assert.equal(
+      store.get(CROSS_TAB_IDB_BEACON_KEYS.snapshotHistory) ?? null,
+      null,
+      'snapshotHistory beacon key must be removed after teardown',
+    );
+    assert.equal(
+      store.get(CROSS_TAB_IDB_BEACON_KEYS.chronicleChapters) ?? null,
+      null,
+      'chronicleChapters beacon key must be removed after teardown',
+    );
+  } finally {
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+    if (originalBroadcastChannel) {
+      Object.defineProperty(globalThis, 'BroadcastChannel', originalBroadcastChannel);
+    } else {
+      Reflect.deleteProperty(globalThis, 'BroadcastChannel');
+    }
+  }
+});
+
+test('R575: clearCoreLocalStorageFallback ignores throwing removeItem calls', () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  let attempts = 0;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {
+          attempts += 1;
+          throw new Error('Read-only storage');
+        },
+      },
+    },
+  });
+  try {
+    assert.doesNotThrow(() => clearCoreLocalStorageFallback());
+    assert.ok(attempts >= 6);
+  } finally {
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow);
+    } else {
+      Reflect.deleteProperty(globalThis, 'window');
     }
   }
 });
