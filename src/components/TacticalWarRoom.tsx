@@ -610,7 +610,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                             {combinedSuspensions.length === 1 ? '' : 's'}
                           </span>
                         </span>
-                        <span className="shrink-0 font-mono text-micro text-amber-800 dark:text-amber-200">
+                        <span className="shrink-0 font-mono type-meta text-amber-800 dark:text-amber-200">
                           {showMobileSuspensions ? 'Hide ▲' : 'View ▼'}
                         </span>
                       </button>
@@ -650,7 +650,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                               </span>{' '}
                               · {ban.competitionName}{' '}
                               {!appliesNext && (
-                                <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-2xs font-bold text-amber-900 dark:text-amber-200">
+                                <span className="ml-1 rounded-md bg-amber-500/20 px-1.5 py-0.5 type-meta font-bold text-amber-900 dark:text-amber-200">
                                   {ban.scope === 'cup'
                                     ? 'Cup Ban Only — Eligible Next Match'
                                     : 'Other-Comp Ban — Eligible Next Match'}
@@ -712,12 +712,12 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                               <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 Last Match Tactic Blueprint
                               </div>
-                              <div className="text-micro text-slate-600 dark:text-slate-400 truncate">
+                              <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
                                 {lastMatchSummary}
                               </div>
                             </div>
                           </div>
-                          <span className="shrink-0 inline-flex items-center gap-1 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                          <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
                             <span>{showMobileLastMatch ? 'Hide' : 'View'}</span>
                             {showMobileLastMatch ? (
                               <ChevronUp className="w-4 h-4" aria-hidden="true" />
@@ -806,14 +806,14 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                         Play vs Instructions
                       </div>
-                      <div className="text-micro text-slate-600 dark:text-slate-400 truncate">
+                      <div className="type-meta text-slate-600 dark:text-slate-400 truncate">
                         {matches.length >= 3
                           ? `${matches.length} logged matches · Check if play matches setup`
                           : 'Compare match stats against active instructions'}
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 inline-flex items-center gap-1 text-micro font-semibold text-emerald-700 dark:text-emerald-300">
+                  <span className="shrink-0 inline-flex items-center gap-1 type-meta font-semibold text-emerald-700 dark:text-emerald-300">
                     <span>{showMobilePlayCheck ? 'Hide' : 'View'}</span>
                     {showMobilePlayCheck ? (
                       <ChevronUp className="w-4 h-4" aria-hidden="true" />
@@ -853,7 +853,7 @@ export const TacticalWarRoom: React.FC<TacticalWarRoomProps> = ({
                       ? ` · ${competitionRules.fixturesPerClub}-match season`
                       : ''}
                   </span>
-                  <span className="font-mono text-micro text-sky-700 dark:text-sky-300">
+                  <span className="font-mono type-meta text-sky-700 dark:text-sky-300">
                     Save Date: {saveDate}
                   </span>
                 </div>

@@ -420,7 +420,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
         <div className="flex flex-wrap gap-2 text-xs font-mono">
           {opponentStanding && (
             <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <div className="text-2xs text-slate-500">Opponent Standing</div>
+              <div className="type-meta text-slate-500">Opponent Standing</div>
               <div className="font-bold text-slate-900 dark:text-slate-100">
                 #{opponentStanding.position} · {opponentStanding.points} pts (
                 {opponentStanding.goalDiff >= 0 ? '+' : ''}
@@ -430,7 +430,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
           )}
           {leagueStanding && (
             <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-              <div className="text-2xs text-slate-500">Our Standing</div>
+              <div className="type-meta text-slate-500">Our Standing</div>
               <div className="font-bold text-emerald-700 dark:text-emerald-400">
                 #{leagueStanding.position}/{leagueStanding.totalTeams} · {leagueStanding.points} pts
               </div>
@@ -874,7 +874,7 @@ export const MatchPrepCard: React.FC<MatchPrepCardProps> = ({
             {tacticalCues.map((cue, idx) => (
               <div
                 key={idx}
-                className="flex items-start gap-1.5 text-micro text-slate-600 dark:text-slate-400"
+                className="flex items-start gap-1.5 type-meta text-slate-600 dark:text-slate-400"
               >
                 <Shield className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
                 <span>{cue}</span>

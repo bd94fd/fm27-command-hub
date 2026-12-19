@@ -199,12 +199,7 @@ export function AnchoredListboxPicker<
                 className="z-[80] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl gap-2 focus:outline-none"
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
-                  <SectionHeading
-                    level={3}
-                    scale="eyebrow"
-                    id={headingId}
-                    className="text-slate-300"
-                  >
+                  <SectionHeading level={3} scale="card" id={headingId} className="text-slate-300">
                     {dialogTitle}
                   </SectionHeading>
                   <IconButton

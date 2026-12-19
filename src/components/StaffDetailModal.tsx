@@ -161,7 +161,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Coaching Attributes */}
         <div className="space-y-1.5">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Coaching
           </SectionHeading>
           {COACHING_KEYS.map((key) => (
@@ -179,7 +179,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
         {/* Mental, Scouting & Medical */}
         <div className="space-y-1.5">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Mental, Scouting &amp; Medical
           </SectionHeading>
           {MENTAL_SCOUTING_KEYS.map((key) => (
@@ -197,7 +197,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
         {/* Calculated FM27 Star Ratings */}
         <div className="space-y-2">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             FM27 Specialty Star Ratings
           </SectionHeading>
           {allRatings.map((r) => (
@@ -224,7 +224,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
 
       {staff.jobRatings && (
         <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             FM27 Preferred Jobs
           </SectionHeading>
           <p className="text-xs text-slate-400 mb-2">{PREFERRED_JOB_AFFINITY_CAPTION}</p>
@@ -256,7 +256,7 @@ export const StaffDetailModal: React.FC<StaffDetailModalProps> = ({
         if (!knowledgeSummary || !staff.scoutingKnowledge?.length) return null;
         return (
           <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2">
-            <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+            <SectionHeading level={3} scale="card" className="text-slate-400">
               Scouting Knowledge
             </SectionHeading>
             <p className="sr-only">{knowledgeSummary}</p>

@@ -116,7 +116,7 @@ export const SetPieceImportAuditDrawer: React.FC<SetPieceImportAuditDrawerProps>
             <SectionHeading
               id="fmf-import-audit-title"
               level={2}
-              scale="card"
+              scale="section"
               className="text-slate-900 dark:text-slate-100"
             >
               Imported Routine Audit

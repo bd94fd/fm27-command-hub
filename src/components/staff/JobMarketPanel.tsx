@@ -204,7 +204,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-300">
           <Briefcase className="h-5 w-5" aria-hidden="true" />
         </div>
-        <SectionHeading level={2} scale="card" className="text-white">
+        <SectionHeading level={2} scale="section" className="text-white">
           Full Sync Required for Career Job Market
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
@@ -237,7 +237,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
           <Briefcase className="h-5 w-5" aria-hidden="true" />
         </div>
-        <SectionHeading level={2} scale="card" className="text-white">
+        <SectionHeading level={2} scale="section" className="text-white">
           No Verified Open First-Team Manager Jobs
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
@@ -335,7 +335,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
         <section className="lg:col-span-8 rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <SectionHeading level={2} scale="card" className="text-white truncate">
+              <SectionHeading level={2} scale="section" className="text-white truncate">
                 Verified Open First-Team Roles
               </SectionHeading>
               <span className="rounded-md bg-slate-800 px-2 py-1 font-mono type-meta text-slate-300 tabular-nums shrink-0">
@@ -438,7 +438,7 @@ export const JobMarketPanel: React.FC<JobMarketPanelProps> = ({
             className="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-3"
           >
             <div className="pb-2 border-b border-slate-800">
-              <SectionHeading level={2} scale="card" className="text-white">
+              <SectionHeading level={2} scale="section" className="text-white">
                 Club Comparison · {selectedJob.club} vs {currentClub.clubName}
               </SectionHeading>
             </div>

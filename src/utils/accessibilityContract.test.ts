@@ -642,13 +642,22 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
   } = await import('../components/ui/SectionHeading');
   assert.equal(resolveSectionHeadingScale(1), 'page');
   assert.equal(resolveSectionHeadingScale(2), 'section');
-  assert.equal(resolveSectionHeadingScale(2, 'card'), 'card');
+  assert.equal(
+    resolveSectionHeadingScale(2, 'card'),
+    'section',
+    'level={2} must never flatten down to 15px card scale',
+  );
   assert.equal(
     resolveSectionHeadingScale(2, 'eyebrow'),
     'section',
     'level={2} must never collapse down to 12px eyebrow scale',
   );
   assert.equal(resolveSectionHeadingScale(3), 'card');
+  assert.equal(
+    resolveSectionHeadingScale(3, 'eyebrow'),
+    'card',
+    'level={3} must never collapse down to 12px eyebrow scale',
+  );
   assert.equal(resolveSectionHeadingScale(4), 'eyebrow');
 
   assert.equal(
@@ -666,11 +675,11 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
   const hardenedMarkup = renderToStaticMarkup(
     React.createElement(
       SectionHeading,
-      { level: 2, scale: 'card', className: 'type-label text-sm text-white truncate' },
+      { level: 3, scale: 'card', className: 'type-label text-sm text-white truncate' },
       'Card Title',
     ),
   );
-  assert.match(hardenedMarkup, /<h2 class="heading-card text-white truncate">Card Title<\/h2>/);
+  assert.match(hardenedMarkup, /<h3 class="heading-card text-white truncate">Card Title<\/h3>/);
 
   // R475 static check: reject any <SectionHeading className=...> passing font-size or typography-role overrides
   const { parseSync } = await import('oxc-parser');
@@ -705,9 +714,34 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
         const nameNode = node.name as Record<string, unknown> | undefined;
         if (nameNode?.type !== 'JSXIdentifier' || nameNode.name !== 'SectionHeading') return;
         const attrs = (node.attributes as Array<Record<string, unknown>> | undefined) ?? [];
+        let headingLevel: number | null = null;
+        let headingScale: string | null = null;
         for (const attr of attrs) {
           if (attr.type !== 'JSXAttribute' || !attr.value) continue;
           const propName = (attr.name as Record<string, unknown> | undefined)?.name;
+          const attrVal = attr.value as Record<string, unknown>;
+          if (propName === 'level') {
+            if (
+              attrVal.type === 'JSXExpressionContainer' &&
+              (attrVal.expression as Record<string, unknown> | undefined)?.type === 'Literal' &&
+              typeof (attrVal.expression as Record<string, unknown>).value === 'number'
+            ) {
+              headingLevel = (attrVal.expression as Record<string, unknown>).value as number;
+            }
+            continue;
+          }
+          if (propName === 'scale') {
+            if (attrVal.type === 'Literal' && typeof attrVal.value === 'string') {
+              headingScale = attrVal.value;
+            } else if (
+              attrVal.type === 'JSXExpressionContainer' &&
+              (attrVal.expression as Record<string, unknown> | undefined)?.type === 'Literal' &&
+              typeof (attrVal.expression as Record<string, unknown>).value === 'string'
+            ) {
+              headingScale = (attrVal.expression as Record<string, unknown>).value as string;
+            }
+            continue;
+          }
           if (propName !== 'className') continue;
           const literals: string[] = [];
           walkAst(attr.value, (strNode) => {
@@ -730,6 +764,17 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
             );
           }
         }
+        // R537 strict heading hierarchy contract: h2 cannot flatten to card/eyebrow, h3 cannot collapse to eyebrow
+        if (
+          (headingLevel === 2 && (headingScale === 'card' || headingScale === 'eyebrow')) ||
+          (headingLevel === 3 && headingScale === 'eyebrow')
+        ) {
+          const start = typeof node.start === 'number' ? node.start : 0;
+          const line = src.slice(0, start).split('\n').length;
+          overrideViolations.push(
+            `${rel}:${line}: <SectionHeading level={${headingLevel}} scale="${headingScale}"> violates strict heading hierarchy (h2 requires page/section, h3 requires card)`,
+          );
+        }
       });
     }
   };
@@ -739,30 +784,20 @@ test('R235 unified heading scale: type-section-title and type-card-title are rem
 
 test('R235 raw-heading ratchet: no new raw h1-h4 elements outside SectionHeading.tsx and legacy allowlist', () => {
   const LEGACY_RAW_HEADING_CAPS: Record<string, number> = {
-    'src/components/ClubGovernanceBanner.tsx': 1,
-    'src/components/DataQualityPanel.tsx': 4,
-    'src/components/Fm27BinaryCalibrationLab.tsx': 9,
     'src/components/KnowledgeBasePanel.tsx': 2,
     'src/components/LastMatchTacticBlueprintCard.tsx': 1,
     'src/components/MatchdayCompanionView.tsx': 1,
     'src/components/MobileMoreSheet.tsx': 3,
-    'src/components/PlayVsInstructionsCard.tsx': 1,
     'src/components/PlayerDetailModal.tsx': 1,
     'src/components/SaveCompatibilityPanel.tsx': 1,
     'src/components/ScoutTargetDetailModal.tsx': 1,
-    'src/components/ShareReportModal.tsx': 5,
-    'src/components/SharedReportView.tsx': 4,
     'src/components/StaffDetailModal.tsx': 1,
-    'src/components/analyst/AnalystChatFeed.tsx': 3,
     'src/components/analyst/NextMatchBriefingCard.tsx': 1,
-    'src/components/calibration/CalibrationGovernanceTab.tsx': 4,
     'src/components/mobile/QuickCompareSheet.tsx': 2,
     'src/components/pitch/PitchPositionCoverSheet.tsx': 1,
-    'src/components/player-detail/OverviewTab.tsx': 1,
     'src/components/recruitment/AgentQuoteEditorModal.tsx': 1,
     'src/components/recruitment/FilteredEmptyState.tsx': 1,
     'src/components/recruitment/SelectionCompareDock.tsx': 1,
-    'src/components/shell/AppHeader.tsx': 1,
     'src/components/shell/MobileClubHome.tsx': 2,
     'src/components/squad/SquadCompareView.tsx': 1,
     'src/components/staff/StaffOrgChartView.tsx': 2,
@@ -990,18 +1025,18 @@ test('R327: DetailEntitySwitcherBar, CommandPaletteModal, AppHeader, and Analyst
   assert.match(composer, /tabIndex=\{-1\}/);
 });
 
-test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and HeadToHeadPanel adopt SectionHeading with valid hierarchy and E2E heading-order gate', () => {
-  // Tactics Team Instructions promoted to level={2}
+test('R363/R537: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and HeadToHeadPanel adopt SectionHeading with strict hierarchy and E2E heading-order gate', () => {
+  // Tactics Team Instructions promoted to level={2} scale="section" (18px desktop > 15px Tactical Guardrails)
   const teamInstructions = read('src/components/pitch/PresetTeamInstructionsEditor.tsx');
-  assert.match(teamInstructions, /<SectionHeading\s+level=\{2\}\s+scale="card"/);
+  assert.match(teamInstructions, /<SectionHeading\s+level=\{2\}\s+scale="section"/);
   assert.doesNotMatch(teamInstructions, /<SectionHeading\s+level=\{3\}/);
 
-  // Backroom Action Plan promoted to level={2} scale="card" (15px desktop / 14px mobile)
+  // Backroom Action Plan promoted to level={2} scale="section"
   const staffPlan = read('src/components/staff/StaffActionPlanPanel.tsx');
-  assert.match(staffPlan, /<SectionHeading\s+level=\{2\}\s+scale="card"/);
+  assert.match(staffPlan, /<SectionHeading\s+level=\{2\}\s+scale="section"/);
   assert.doesNotMatch(staffPlan, /<h2\b/);
 
-  // Squad Training sibling cards share uniform SectionHeading level={2} scale="card"
+  // Squad Training sibling cards share uniform SectionHeading level={2} scale="section"
   for (const rel of [
     'src/components/MentoringOptimizerCard.tsx',
     'src/components/squad/SquadTrainingView.tsx',
@@ -1019,8 +1054,8 @@ test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and H
     const src = read(rel);
     assert.match(
       src,
-      /<SectionHeading\s+level=\{2\}\s+scale="card"/,
-      `Expected level=2 card SectionHeading in ${rel}`,
+      /<SectionHeading\s+level=\{2\}\s+scale="section"/,
+      `Expected level=2 section SectionHeading in ${rel}`,
     );
     assert.doesNotMatch(src, /<h[1-4]\b/, `Expected zero raw headings in ${rel}`);
   }
@@ -1046,10 +1081,10 @@ test('R363: populated views, StaffActionPlanPanel, PlayerDetailModal tabs, and H
     assert.doesNotMatch(src, /<h[1-4]\b/, `Expected zero raw headings in ${rel}`);
   }
 
-  // HeadToHeadPanel exposes semantic SectionHeading titles (default level 3, level 2 in SquadCompareView)
+  // HeadToHeadPanel exposes semantic SectionHeading titles (default level 3 card, level 2 section in SquadCompareView)
   const h2h = read('src/components/HeadToHeadPanel.tsx');
   assert.match(h2h, /headingLevel\?:\s*2\s*\|\s*3/);
-  assert.match(h2h, /level:\s*2,\s*scale:\s*'card'/);
+  assert.match(h2h, /level:\s*2,\s*scale:\s*'section'/);
   assert.match(h2h, /<SectionHeading\s+\{\.\.\.headingProps\}/);
   const compareView = read('src/components/squad/SquadCompareView.tsx');
   assert.match(compareView, /<HeadToHeadPanel[\s\S]{0,120}headingLevel=\{2\}/);

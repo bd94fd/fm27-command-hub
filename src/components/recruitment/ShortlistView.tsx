@@ -1483,7 +1483,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-white flex items-center gap-1.5 min-w-0"
                   >
                     <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -1517,7 +1517,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-white flex flex-wrap items-center gap-2"
                   >
                     <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
@@ -1552,7 +1552,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-white flex flex-wrap items-center gap-1.5"
                   >
                     <Bookmark className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />

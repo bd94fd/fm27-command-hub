@@ -58,7 +58,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+            <SectionHeading level={3} scale="card" className="text-slate-400">
               Season Production
             </SectionHeading>
             {analysis.seasonProduction.hasPlayed && player.statsSource && (
@@ -137,7 +137,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2 text-xs">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Contract &amp; Squad Standing
           </SectionHeading>
           <div className="flex items-baseline justify-between gap-2">
@@ -246,7 +246,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
         return (
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+              <SectionHeading level={3} scale="card" className="text-slate-400">
                 Contract Clauses &amp; Match Bonuses
               </SectionHeading>
               {player.contractDetails?.promisedPlayingTime && (
@@ -362,7 +362,7 @@ export function ContractTab({ player, analysis }: ContractTabProps) {
       {/* Career Season History */}
       {seasonHistory.length > 0 && (
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             Career Season History ({seasonHistory.length} Seasons)
           </SectionHeading>
           {/* Mobile cards (< sm) — zero horizontal scrolling at 360px */}

@@ -410,7 +410,7 @@ export const InteractiveScatterExplorer: React.FC<InteractiveScatterExplorerProp
     <div className="rounded-xl border surface-elevated p-4 space-y-3 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <SectionHeading level={2} scale="card" className="text-white">
+          <SectionHeading level={2} scale="section" className="text-white">
             Interactive Squad Scatter Explorer
           </SectionHeading>
           <p className="type-body text-slate-400">
@@ -1146,7 +1146,7 @@ export const SquadDepthAndPlannerChart: React.FC<SquadDepthAndPlannerChartProps>
     <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <SectionHeading level={2} scale="card" className="text-white">
+          <SectionHeading level={2} scale="section" className="text-white">
             Primary Positional Depth &amp; FM27 Squad Planner
           </SectionHeading>
           <p className="type-body text-slate-400">

@@ -153,6 +153,80 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
   assert.equal(tsHelper.violations.length, 1);
   assert.match(tsHelper.violations[0], /forbidden non-pitch text-3xs/);
 
+  // R537 Check 1: local string-constant indirection (including default parameter fallback)
+  const constIndirection = scanSourceTypography(
+    'src/components/FakeFormField.tsx',
+    `const DEFAULT_LABEL_CLASS = 'block text-micro font-medium';
+     export const Fake = ({ labelClassName = DEFAULT_LABEL_CLASS }) => (
+       <label className={labelClassName}>Name</label>
+     );`,
+  );
+  assert.equal(constIndirection.sub12Count, 1);
+  assert.ok(
+    constIndirection.violations.some((v: string) =>
+      /<label> uses sub-12px typography token/.test(v),
+    ),
+    `Expected local-constant indirection violation, got: ${JSON.stringify(constIndirection.violations)}`,
+  );
+
+  // R537 Check 2: container-level inheritance and table-body *ClassName props
+  const containerInherit = scanSourceTypography(
+    'src/components/FakeContainer.tsx',
+    'export const Fake = () => <div className="text-micro"><button type="button">Run</button></div>;',
+  );
+  assert.ok(
+    containerInherit.violations.some((v: string) =>
+      /<div> container inherits sub-12px typography onto nested <button>/.test(v),
+    ),
+    `Expected container inheritance violation, got: ${JSON.stringify(containerInherit.violations)}`,
+  );
+
+  const toggleContainer = scanSourceTypography(
+    'src/components/FakeToggleWrap.tsx',
+    'export const Fake = () => <div className="text-2xs"><ToggleButton>On</ToggleButton></div>;',
+  );
+  assert.ok(
+    toggleContainer.violations.some((v: string) =>
+      /<div> container inherits sub-12px typography onto nested <ToggleButton>/.test(v),
+    ),
+    `Expected ToggleButton container inheritance violation, got: ${JSON.stringify(toggleContainer.violations)}`,
+  );
+
+  const tableProp = scanSourceTypography(
+    'src/components/FakeTable.tsx',
+    'export const Fake = () => <DataTable tbodyClassName="divide-y text-micro" />;',
+  );
+  assert.ok(
+    tableProp.violations.some((v: string) =>
+      /tbodyClassName on <DataTable> uses sub-12px typography token/.test(v),
+    ),
+    `Expected tbodyClassName violation, got: ${JSON.stringify(tableProp.violations)}`,
+  );
+
+  // R537 Check 3: custom desktop-shell / compact-shell / short-viewport variant prefixes
+  const customVariants = scanSourceTypography(
+    'src/components/FakeShellVariants.tsx',
+    `export const Fake = () => (
+      <div>
+        <button className="desktop-shell:text-micro">A</button>
+        <span className="compact-shell:text-2xs short-viewport:text-micro">B</span>
+        <span className="desktop-shell:text-3xs">C</span>
+      </div>
+    );`,
+  );
+  assert.equal(customVariants.sub12Count, 4);
+  assert.equal(customVariants.text3xsCount, 1);
+  assert.ok(
+    customVariants.violations.some((v: string) =>
+      /<button> uses sub-12px typography token/.test(v),
+    ),
+    `Expected desktop-shell:text-micro button violation, got: ${JSON.stringify(customVariants.violations)}`,
+  );
+  assert.ok(
+    customVariants.violations.some((v: string) => /forbidden non-pitch text-3xs/.test(v)),
+    `Expected desktop-shell:text-3xs violation, got: ${JSON.stringify(customVariants.violations)}`,
+  );
+
   // Verify baseline-freshness check fails when a baseline cap exceeds actual count or references a missing file
   const baseline = JSON.parse(read('scripts/typography-baseline.json')) as {
     files: Record<string, number>;
@@ -262,6 +336,19 @@ test('R235/R366 AST typography ratchet: 0 non-pitch text-3xs, 0 non-pitch sub-12
     'src/components/player-detail/EngineTab.tsx',
     'src/components/player-detail/RolesTab.tsx',
     'src/components/PitchInspectStrip.tsx',
+    // R537 Remaining 11 non-pitch desktop files + QuickCompareSheet
+    'src/components/MatchdayCompanionView.tsx',
+    'src/components/TacticalWarRoom.tsx',
+    'src/components/MatchLogArchive.tsx',
+    'src/components/pitch/PitchPositionCoverSheet.tsx',
+    'src/components/calibration/CalibrationGovernanceTab.tsx',
+    'src/components/meta/MetaRatingBadge.tsx',
+    'src/components/DetailEntitySwitcherBar.tsx',
+    'src/components/PlayVsInstructionsCard.tsx',
+    'src/components/MatchPrepCard.tsx',
+    'src/components/form/FormField.tsx',
+    'src/components/InlineAiErrorBanner.tsx',
+    'src/components/mobile/QuickCompareSheet.tsx',
   ]) {
     assert.equal(
       baseline.files[migrated] ?? 0,

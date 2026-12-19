@@ -75,7 +75,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
         bodyClassName="p-3.5 sm:p-4 space-y-4"
         header={
           <div className="min-w-0">
-            <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <div className="type-label text-emerald-400 flex items-center gap-1.5">
               <Shield aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Position Depth &amp; Cover · {slot.label}
             </div>
@@ -137,11 +137,11 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
             className="pt-3 border-t border-slate-800 space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+              <div className="type-label text-sky-400 flex items-center gap-1.5">
                 <UserPlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                 Shortlist Fits ({shortlistCandidates.length})
               </div>
-              <span className="text-2xs text-slate-400 truncate">
+              <span className="type-meta text-slate-400 truncate">
                 {slot.ipRole} / {slot.oopRole}
               </span>
             </div>
@@ -168,12 +168,12 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                             <span className="text-xs font-bold text-white truncate">
                               {target.name}
                             </span>
-                            <span className="text-2xs font-mono text-slate-400">
+                            <span className="type-meta font-mono text-slate-400">
                               {target.primaryPosition}
                               {target.age !== null ? ` · ${target.age}y` : ''}
                             </span>
                           </div>
-                          <div className="mt-0.5 text-2xs text-slate-400 truncate">
+                          <div className="mt-0.5 type-meta text-slate-400 truncate">
                             {target.currentClub || 'Free Agent'} · {item.dealLabel} ·{' '}
                             {item.wageLabel}
                           </div>
@@ -183,7 +183,7 @@ export const PitchPositionCoverSheet: React.FC<PitchPositionCoverSheetProps> = (
                             {item.isNaturalPosition ? 'Natural' : 'Cover'} · {item.combinedFitPct}%
                           </StatusBadge>
                           {item.fitDeltaVsStarter !== null && item.fitDeltaVsStarter > 0 && (
-                            <span className="text-2xs font-semibold text-emerald-400">
+                            <span className="type-meta font-semibold text-emerald-400">
                               +{item.fitDeltaVsStarter}% vs Starter
                             </span>
                           )}

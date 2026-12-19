@@ -262,7 +262,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <h2 className="text-base sm:text-lg font-bold text-white">
                 Matchday Touchline Companion
               </h2>
-              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 text-micro font-mono font-bold text-emerald-300">
+              <span className="rounded-md bg-emerald-500/20 border border-emerald-500/40 px-2 py-0.5 type-meta font-mono font-bold text-emerald-300">
                 {activeShape}
               </span>
             </div>
@@ -365,7 +365,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-micro font-bold text-emerald-300">
+                    <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-emerald-300">
                       {slot.label}
                     </span>
                     <span className="text-sm font-bold text-white truncate">
@@ -379,7 +379,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                           ? 'Injury-Prone — manage workload and sub early'
                           : 'Stamina & Natural Fitness (Durability)'
                       }
-                      className={`rounded-md border px-1.5 py-0.5 font-mono text-2xs font-bold shrink-0 ${durCls}`}
+                      className={`rounded-md border px-1.5 py-0.5 font-mono type-meta font-bold shrink-0 ${durCls}`}
                     >
                       Sta {stamina}
                       {natFit !== null ? ` · NF ${natFit}` : ''}
@@ -388,7 +388,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1 text-micro">
+                <div className="flex flex-wrap items-center gap-1 type-meta">
                   <span className="rounded-md bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0.5 text-emerald-300 font-semibold">
                     IP: {slot.ipRole}
                   </span>
@@ -397,7 +397,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between text-2xs font-mono text-slate-400 pt-0.5">
+                <div className="flex items-center justify-between type-meta font-mono text-slate-400 pt-0.5">
                   <span>{restCat.categoryLabel}</span>
                   <span>Fit {slot.combinedFitPct}%</span>
                 </div>
@@ -458,7 +458,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
               <Timer className="w-4 h-4" />
               Live Touchline &amp; 62&apos;/75&apos; Substitution Checklist
             </div>
-            <span className="text-micro font-mono text-slate-400">Tap to check off in-game</span>
+            <span className="type-meta font-mono text-slate-400">Tap to check off in-game</span>
           </div>
 
           <div className="space-y-2">
@@ -487,7 +487,7 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   )}
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-2xs font-bold text-emerald-300">
+                      <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono type-meta font-bold text-emerald-300">
                         {step.minute}
                       </span>
                       <span

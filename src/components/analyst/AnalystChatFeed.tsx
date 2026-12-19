@@ -27,6 +27,7 @@ import {
 import { checkFm27ResponseWarnings } from '../../utils/fm27AccuracyCheck';
 import { ScrollableTableRegion } from '../ScrollableTableRegion';
 import { StatusBanner } from '../StatusBanner';
+import { SectionHeading } from '../ui/SectionHeading';
 
 export function buildMarkdownTableLabel(headers: string[]): string {
   const cleaned = headers
@@ -356,32 +357,38 @@ export const AnalystChatFeed: React.FC<AnalystChatFeedProps> = ({
                     }
                     if (block.type === 'h2') {
                       return (
-                        <h2
+                        <SectionHeading
                           key={blockIdx}
-                          className="text-sm font-bold text-emerald-700 dark:text-emerald-300 pt-1"
+                          level={2}
+                          scale="section"
+                          className="text-emerald-700 dark:text-emerald-300 pt-1"
                         >
                           {renderInlineMarkdown(block.text)}
-                        </h2>
+                        </SectionHeading>
                       );
                     }
                     if (block.type === 'h3') {
                       return (
-                        <h3
+                        <SectionHeading
                           key={blockIdx}
-                          className="text-sm font-bold text-emerald-700 dark:text-emerald-400 pt-1.5"
+                          level={3}
+                          scale="card"
+                          className="text-emerald-700 dark:text-emerald-400 pt-1.5"
                         >
                           {renderInlineMarkdown(block.text)}
-                        </h3>
+                        </SectionHeading>
                       );
                     }
                     if (block.type === 'h4') {
                       return (
-                        <h4
+                        <SectionHeading
                           key={blockIdx}
-                          className="text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-slate-100 pt-1.5"
+                          level={4}
+                          scale="eyebrow"
+                          className="text-slate-900 dark:text-slate-100 pt-1.5"
                         >
                           {renderInlineMarkdown(block.text)}
-                        </h4>
+                        </SectionHeading>
                       );
                     }
                     if (block.type === 'blockquote') {

@@ -197,7 +197,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="flex items-center gap-1">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
             Cash &amp; Runway
           </SectionHeading>
           <MetricInfoPopover metricId="cash_runway" />
@@ -275,11 +275,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       {ledger.monthCount > 0 && (
         <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <SectionHeading
-              level={3}
-              scale="eyebrow"
-              className="text-slate-500 dark:text-slate-400"
-            >
+            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
               Money In vs Money Out{latest ? ` · ${latest.monthLabel}` : ''}
             </SectionHeading>
             {ledger.months.length > 1 && (
@@ -483,7 +479,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
 
       <div className="space-y-2">
         <div className="space-y-0.5">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
             Weekly Payroll Breakdown
           </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -577,7 +573,7 @@ export const HubFinancesPanel: React.FC<HubFinancesPanelProps> = ({
       </div>
 
       <div className="space-y-2">
-        <SectionHeading level={3} scale="eyebrow" className="text-slate-500 dark:text-slate-400">
+        <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
           Sponsorship Deals
         </SectionHeading>
         {financesPanel.sponsorships.length === 0 ? (

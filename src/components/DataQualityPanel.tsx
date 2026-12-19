@@ -4,6 +4,7 @@ import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { buildSaveDataQualityReport, type SaveDataQualityReport } from '../utils/saveDataQuality';
 import { CANONICAL_LABELS } from '../utils/sectionLabels';
 import { DisclosureButton } from './DisclosureButton';
+import { SectionHeading } from './ui/SectionHeading';
 
 interface DataQualityPanelProps {
   report?: SaveDataQualityReport | null;
@@ -63,13 +64,15 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3
+          <SectionHeading
+            level={3}
+            scale="card"
             id="hub-data-quality-heading"
-            className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2"
+            className="text-slate-900 dark:text-white flex items-center gap-2"
           >
             <ShieldCheck className="h-4 w-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
             {CANONICAL_LABELS.diagnostics}
-          </h3>
+          </SectionHeading>
           <p className="text-xs text-slate-400 mt-0.5">
             Missing wages, ages, contracts, staff roles and sections — the same report the Analyst
             receives.
@@ -123,9 +126,9 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         </p>
       ) : (
         <div className="space-y-2">
-          <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
             Gaps to review
-          </h4>
+          </SectionHeading>
           <ul className="space-y-1.5">
             {gaps.slice(0, expanded ? gaps.length : 5).map((gap) => (
               <li
@@ -185,9 +188,9 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
         <div id="hub-data-quality-details" className="space-y-3">
           {infoGaps.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
+              <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
                 Optional gaps
-              </h4>
+              </SectionHeading>
               <ul className="space-y-1">
                 {infoGaps.map((gap) => (
                   <li
@@ -208,9 +211,9 @@ export const DataQualityPanel: React.FC<DataQualityPanelProps> = ({
 
           {report.warnings.length > 0 && (
             <div className="space-y-1.5">
-              <h4 className="type-label font-bold uppercase tracking-wider text-slate-400">
+              <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
                 Reader notes
-              </h4>
+              </SectionHeading>
               <ul className="space-y-1">
                 {report.warnings.map((warning, index) => (
                   <li

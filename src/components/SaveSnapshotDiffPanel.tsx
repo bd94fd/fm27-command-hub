@@ -105,9 +105,11 @@ export type DiffTab =
   | 'departed';
 type TimelineMetric = 'avgAbility' | 'totalWagePw' | 'xgDiff' | 'leaguePosition';
 
+const EMPTY_LIVE_MATCHES: MatchLogEntry[] = [];
+
 export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   refreshToken,
-  liveMatches = [],
+  liveMatches = EMPTY_LIVE_MATCHES,
   activeBuild = null,
   onJourneyReportChange,
   onAskAnalyst,
@@ -164,13 +166,22 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
   const aiBriefingRef = useRef<AiJourneyBriefingResult | null>(null);
   aiBriefingRef.current = aiBriefing;
 
+  const isMountedRef = useRef<boolean>(true);
   const loadRequestIdRef = useRef<number>(0);
+  const aiBriefingRequestIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const loadSnapshots = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
     setLoading(true);
     const items = await listSaveHistoryPoints();
-    if (requestId !== loadRequestIdRef.current) return;
+    if (!isMountedRef.current || requestId !== loadRequestIdRef.current) return;
     setSnapshots(items);
     const topKey = items[0]?.cacheKey ?? '';
     const hasNewTopSnapshot = Boolean(topKey && topKey !== latestSeenTopKeyRef.current);
@@ -202,6 +213,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
 
   useEffect(() => {
     void loadSnapshots();
+    return () => {
+      loadRequestIdRef.current += 1;
+    };
   }, [loadSnapshots, refreshToken]);
 
   useEffect(() => {
@@ -262,6 +276,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     async (forceRefresh = false, silentOnFailure = false) => {
       if (!journey || !fromSnapshot || !toSnapshot) return;
       if (!forceRefresh && aiBriefingRef.current) return;
+      const requestId = ++aiBriefingRequestIdRef.current;
       const trigger: 'auto' | 'manual' = silentOnFailure ? 'auto' : 'manual';
       setAiLoading(true);
       setAiError(null);
@@ -352,6 +367,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
             : {}),
           generatedAtIso: new Date().toISOString(),
         };
+        if (!isMountedRef.current || requestId !== aiBriefingRequestIdRef.current) return;
         setAiBriefing(withTime);
         captureEvent('ai_journey_briefing_completed', {
           trigger,
@@ -362,6 +378,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           await putCachedJourneyBriefing(fromSnapshot.cacheKey, toSnapshot.cacheKey, withTime);
         }
       } catch (err) {
+        if (!isMountedRef.current || requestId !== aiBriefingRequestIdRef.current) return;
         const classified = classifyAiFailure(err);
         captureEvent('ai_journey_briefing_failed', {
           trigger,
@@ -372,7 +389,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
           setAiError(formatAiErrorMessage(err, { surface: 'journey' }));
         }
       } finally {
-        setAiLoading(false);
+        if (isMountedRef.current && requestId === aiBriefingRequestIdRef.current) {
+          setAiLoading(false);
+        }
       }
     },
     [journey, fromSnapshot, toSnapshot, currencySymbol, activeBuild, isDemoMode],
@@ -404,6 +423,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     });
     return () => {
       active = false;
+      aiBriefingRequestIdRef.current += 1;
     };
   }, [fromSnapshot, toSnapshot, journey, handleGenerateAiBriefing, isDemoMode]);
 
@@ -725,7 +745,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <SectionHeading level={2} scale="card" className="text-white flex items-center gap-2">
+            <SectionHeading
+              level={2}
+              scale="section"
+              className="text-white flex items-center gap-2"
+            >
               <Database className="h-4 w-4 text-sky-400" />
               Save-to-Save Deep Journey Report
             </SectionHeading>

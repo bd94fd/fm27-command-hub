@@ -676,7 +676,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
               className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
               aria-hidden="true"
             />
-            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               Mentoring Group Optimiser
             </SectionHeading>
             <span className="rounded-md border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900/70 px-2 py-0.5 type-meta font-semibold text-slate-700 dark:text-slate-300">

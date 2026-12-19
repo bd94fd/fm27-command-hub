@@ -32,6 +32,7 @@ import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
 import { DisclosureButton } from '../DisclosureButton';
+import { SectionHeading } from '../ui/SectionHeading';
 
 const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
 
@@ -767,9 +768,13 @@ export function AppHeader({
                     >
                       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                     </svg>
-                    <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">
+                    <SectionHeading
+                      level={2}
+                      scale="section"
+                      className="text-slate-900 dark:text-white"
+                    >
                       {PRIVACY_COPY.title}
-                    </h2>
+                    </SectionHeading>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 py-1">

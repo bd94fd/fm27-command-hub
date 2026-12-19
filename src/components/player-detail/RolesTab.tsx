@@ -25,7 +25,7 @@ function RoleList({
 }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4 space-y-2.5">
-      <SectionHeading level={3} scale="eyebrow" className={accent}>
+      <SectionHeading level={3} scale="card" className={accent}>
         {title}
       </SectionHeading>
       <div className="space-y-1.5">
@@ -53,7 +53,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
       <div className="rounded-xl border border-emerald-900/50 bg-gradient-to-b from-emerald-950/40 to-slate-950 p-3.5 sm:p-4 space-y-3">
-        <SectionHeading level={3} scale="eyebrow" className="text-emerald-300 text-center">
+        <SectionHeading level={3} scale="card" className="text-emerald-300 text-center">
           FM27 Positional Familiarity Map
         </SectionHeading>
         <div className="space-y-2.5">
@@ -94,7 +94,7 @@ export function RolesTab({ player, analysis }: RolesTabProps) {
         />
 
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 sm:p-4">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-1.5">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-1.5">
             Scout &amp; Tactical Notes
           </SectionHeading>
           <p className="text-xs text-slate-300 leading-relaxed">

@@ -54,7 +54,7 @@ describe('AnchoredListboxPicker (via AnalystLevelPicker and MobileViewLensPicker
     const dialog = screen.getByRole('dialog');
     const heading = dialog.querySelector('h3');
     assert.ok(heading);
-    assert.match(heading.className, /heading-eyebrow/);
+    assert.match(heading.className, /heading-card/);
     assert.equal(heading.textContent, 'Analyst Reasoning Level');
 
     const options = screen.getAllByRole('option');

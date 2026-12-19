@@ -70,7 +70,7 @@ export const FinishingDumbbellChart: React.FC<FinishingDumbbellChartProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               Finishing &amp; Creativity Dumbbells
             </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />

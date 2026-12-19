@@ -2174,7 +2174,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-slate-900 dark:text-slate-100"
                   >
                     How to export a squad view
@@ -2719,7 +2719,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             ) : (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 space-y-3">
                 <div className="space-y-1.5">
-                  <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-white"
+                  >
                     {CANONICAL_LABELS.diagnostics} &amp; Compatibility
                   </SectionHeading>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
@@ -2759,7 +2763,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
             {onOpenCalibrationLab && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+                  <SectionHeading
+                    level={2}
+                    scale="section"
+                    className="text-slate-900 dark:text-white"
+                  >
                     FM27 Binary Calibration Lab
                   </SectionHeading>
                   <p className="type-body text-slate-600 dark:text-slate-400 mt-0.5">

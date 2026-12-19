@@ -37,7 +37,7 @@ Rules:
 - Prefer `<SectionHeading>` (`heading-*`) for headings and semantic `type-*` utilities below for all new and migrated UI.
 - No `text-[13px]`, no `text-[9.5px]`. Pixel-literal font sizes are banned.
 - `text-3xs` is forbidden outside `InteractivePitchBuilder.tsx` and `PitchBenchRail.tsx`.
-- Sub-12px tokens (`text-3xs`, `text-2xs`, `text-micro`) are banned on `h1`–`h4`, `p`, and `td` everywhere, and on `th`, `dt`, `label`, and `button` outside pitch canvas files (enforced by `npm run verify:gate`).
+- Sub-12px tokens (`text-3xs`, `text-2xs`, `text-micro`) are banned on `h1`–`h4`, `p`, and `td` everywhere, and on `th`, `dt`, `label`, `button`, `select`, `input`, and `a` outside pitch canvas files (enforced by `npm run verify:gate`).
 - Inputs are forced to 16px below 1024px or on coarse pointers so Android and iOS do not zoom on focus. That rule lives in `src/index.css` and is not part of the scale.
 
 ## Surfaces

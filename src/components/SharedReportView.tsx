@@ -20,6 +20,7 @@ import {
 import { SharedTacticsPitchView } from './share/SharedTacticsPitchView';
 import { SharedShortlistView } from './share/SharedShortlistView';
 import { StatusBadge } from './ui/StatusBadge';
+import { SectionHeading } from './ui/SectionHeading';
 
 interface SharedReportViewProps {
   /** Optional pre-decoded payload (used in unit/SSR tests); decoded from rawToken when omitted. */
@@ -55,13 +56,15 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
     return (
       <main className="min-h-[100dvh] bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-8">
         <div className="w-full max-w-xl rounded-xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
-          <h1
+          <SectionHeading
+            level={1}
+            scale="page"
             ref={invalidHeadingRef}
             tabIndex={-1}
-            className="text-lg font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-md"
+            className="text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-md"
           >
             This link is not valid
-          </h1>
+          </SectionHeading>
           <p className="text-sm text-slate-300">
             The shared report could not be read. It may have been cut short by the app it was sent
             through. Ask the sender for a fresh link.
@@ -136,7 +139,9 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
           >
             Shared report · read only
           </StatusBadge>
-          <h1 className="text-xl font-bold tracking-tight text-white mt-1">{clubSummary.club}</h1>
+          <SectionHeading level={1} scale="page" className="text-white mt-1">
+            {clubSummary.club}
+          </SectionHeading>
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>
               {clubSummary.saveDate || 'Save date not shared'}
@@ -165,7 +170,9 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
         {clubSummary.tactic && (
           <section aria-label="Active tactic" className="space-y-2">
-            <h2 className="heading-card uppercase tracking-wider text-slate-400">Active tactic</h2>
+            <SectionHeading level={2} scale="section" className="text-slate-300">
+              Active tactic
+            </SectionHeading>
             <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-sm font-semibold text-white">
@@ -193,9 +200,9 @@ export const SharedReportView: React.FC<SharedReportViewProps> = ({
 
         {clubSummary.top.length > 0 && (
           <section aria-label="Highest rated players" className="space-y-2">
-            <h2 className="heading-card uppercase tracking-wider text-slate-400">
+            <SectionHeading level={2} scale="section" className="text-slate-300">
               Highest rated players
-            </h2>
+            </SectionHeading>
             <ul className="divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/70">
               {clubSummary.top.map((player) => (
                 <li

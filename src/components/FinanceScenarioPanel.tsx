@@ -169,8 +169,8 @@ export const FinanceScenarioPanel: React.FC<FinanceScenarioPanelProps> = ({
         <div className="min-w-0">
           <SectionHeading
             level={3}
-            scale="eyebrow"
-            className="text-slate-500 dark:text-slate-400 flex items-center gap-1.5"
+            scale="card"
+            className="text-slate-900 dark:text-white flex items-center gap-1.5"
           >
             <Calculator className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             What if…

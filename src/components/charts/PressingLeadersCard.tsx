@@ -31,7 +31,7 @@ export const PressingLeadersCard: React.FC<PressingLeadersCardProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               Pressing Leaders (Per 90)
             </SectionHeading>
             <MetricInfoPopover metricId="xg_xa_pressures" />

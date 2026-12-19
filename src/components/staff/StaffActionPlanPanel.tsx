@@ -50,7 +50,7 @@ export const StaffActionPlanPanel: React.FC<StaffActionPlanPanelProps> = ({
   const planLabel = (
     <div className="flex items-center gap-2 min-w-0">
       <Wrench className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
-      <SectionHeading level={2} scale="card" className="text-white whitespace-nowrap">
+      <SectionHeading level={2} scale="section" className="text-white whitespace-nowrap">
         Backroom Action Plan
       </SectionHeading>
       {plan.totalActionCount > 0 && (

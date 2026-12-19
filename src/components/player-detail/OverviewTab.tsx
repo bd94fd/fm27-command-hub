@@ -16,6 +16,7 @@ import { formatAge } from '../../utils/squadViewHelpers';
 import { MISSING_VALUE, formatStarRating } from '../../utils/formatting';
 import { formatPlayerTrainingPlanBadge } from '../../utils/clubGovernanceAndTactics';
 import { StatusBadge } from '../ui/StatusBadge';
+import { SectionHeading } from '../ui/SectionHeading';
 import type { PlayerCardAnalysis, RankedRoleFit } from '../../utils/playerCardAnalysis';
 import type { CardIntelligenceSummary } from '../../utils/cardIntelligenceEngine';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
@@ -96,9 +97,9 @@ export function OverviewTab({
       {/* Scouting Verdict */}
       <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+          <SectionHeading level={3} scale="card" className="text-emerald-300">
             Scouting Verdict
-          </h3>
+          </SectionHeading>
           {analysis.squadDepth && (
             <StatusBadge tone="neutral">{analysis.squadDepth.summary}</StatusBadge>
           )}

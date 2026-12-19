@@ -67,7 +67,7 @@ export const AgeMinutesCurveChart: React.FC<AgeMinutesCurveChartProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
             Age-Curve &amp; Peak-Window Strip
           </SectionHeading>
           <p className="type-body text-slate-500 dark:text-slate-400">

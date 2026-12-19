@@ -2897,7 +2897,7 @@ export const InteractivePitchBuilder: React.FC<InteractivePitchBuilderProps> = (
                   </span>
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-slate-900 dark:text-slate-100"
                   >
                     {selectedSlot.player ? selectedSlot.player.name : 'Unassigned Slot'}

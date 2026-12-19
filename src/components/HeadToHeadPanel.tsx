@@ -78,8 +78,8 @@ export const HeadToHeadPanel: React.FC<HeadToHeadPanelProps> = ({
   const edgeChips = useMemo(() => buildCompactEdgeChips(model.edges), [model.edges]);
   const headingProps =
     headingLevel === 2
-      ? ({ level: 2, scale: 'card' } as const)
-      : ({ level: 3, scale: 'eyebrow' } as const);
+      ? ({ level: 2, scale: 'section' } as const)
+      : ({ level: 3, scale: 'card' } as const);
 
   return (
     <div className="space-y-3.5">
