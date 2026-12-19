@@ -102,7 +102,7 @@ async function triggerBrowserStorageClear(client, profileName) {
   const openedSheet = Boolean(
     await client.evaluate(`(() => {
       if (document.getElementById('mobile-more-sheet')) return true;
-      const btn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const btn = document.querySelector('button[aria-label="Open navigation menu"]');
       if (!btn || btn.getClientRects().length === 0) return false;
       btn.click();
       return true;

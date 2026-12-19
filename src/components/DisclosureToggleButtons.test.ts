@@ -57,7 +57,7 @@ function extractButtonAccessibleName(attrs: string, innerHtml: string): string {
     .trim();
 }
 
-test('DisclosureButton sets aria-expanded, optional aria-controls, and native button type', () => {
+test('DisclosureButton sets aria-expanded, conditional aria-controls (with alwaysMounted opt-in), and native button type', () => {
   const collapsedHtml = renderToStaticMarkup(
     React.createElement(
       DisclosureButton,
@@ -71,8 +71,41 @@ test('DisclosureButton sets aria-expanded, optional aria-controls, and native bu
   );
   assert.equal(extractAttr(collapsedHtml, 'button', 'type'), 'button');
   assert.equal(extractAttr(collapsedHtml, 'button', 'aria-expanded'), 'false');
-  assert.equal(extractAttr(collapsedHtml, 'button', 'aria-controls'), 'panel-sync-status');
+  assert.equal(extractAttr(collapsedHtml, 'button', 'aria-controls'), null);
   assert.equal(extractAttr(collapsedHtml, 'button', 'class'), 'min-h-[36px] px-3');
+
+  const collapsedAlwaysMountedHtml = renderToStaticMarkup(
+    React.createElement(
+      DisclosureButton,
+      {
+        expanded: false,
+        controlsId: 'panel-sync-status',
+        alwaysMounted: true,
+      },
+      'Sync Status',
+    ),
+  );
+  assert.equal(extractAttr(collapsedAlwaysMountedHtml, 'button', 'aria-expanded'), 'false');
+  assert.equal(
+    extractAttr(collapsedAlwaysMountedHtml, 'button', 'aria-controls'),
+    'panel-sync-status',
+  );
+
+  const expandedWithControlsHtml = renderToStaticMarkup(
+    React.createElement(
+      DisclosureButton,
+      {
+        expanded: true,
+        controlsId: 'panel-sync-status',
+      },
+      'Sync Status',
+    ),
+  );
+  assert.equal(extractAttr(expandedWithControlsHtml, 'button', 'aria-expanded'), 'true');
+  assert.equal(
+    extractAttr(expandedWithControlsHtml, 'button', 'aria-controls'),
+    'panel-sync-status',
+  );
 
   const expandedNoControlsHtml = renderToStaticMarkup(
     React.createElement(

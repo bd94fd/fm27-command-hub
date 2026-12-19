@@ -4,6 +4,7 @@ import { getStatusTextClass } from '../../design/statusTokens';
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport';
 import { usePopoverDialog } from '../../hooks/usePopoverDialog';
 import { FM_IMPORT_ACCEPT } from '../../utils/sectionLabels';
+import { DisclosureButton } from '../DisclosureButton';
 
 export const ANALYST_COMPOSER_MOBILE_PLACEHOLDER = 'Ask tactics or attach a .fm save / view…';
 export const ANALYST_COMPOSER_DESKTOP_PLACEHOLDER =
@@ -154,15 +155,14 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
 
         {/* Mobile (< sm): single 44x44px attach menu collapsing Import .fm / View / Image + Paste */}
         <div className="relative sm:hidden shrink-0">
-          <button
+          <DisclosureButton
             ref={attachTriggerRef}
-            type="button"
             onClick={() => setAttachMenuOpen((prev) => !prev)}
             aria-label="Attach .fm save, squad view, image, or paste"
             title="Attach .fm save, exported squad view (.html, .rtf, .csv), image, or paste"
             aria-haspopup="menu"
-            aria-expanded={attachMenuOpen}
-            aria-controls="analyst-composer-attach-menu"
+            expanded={attachMenuOpen}
+            controlsId="analyst-composer-attach-menu"
             className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
               attachMenuOpen
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
@@ -177,7 +177,7 @@ export const AnalystComposer: React.FC<AnalystComposerProps> = ({
                   : 'text-emerald-600 dark:text-emerald-400'
               }`}
             />
-          </button>
+          </DisclosureButton>
 
           {attachMenuOpen && (
             <div

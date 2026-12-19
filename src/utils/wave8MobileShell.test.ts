@@ -18,7 +18,7 @@ test('Wave 8 (R80) & R92: mobile shell has slim 1-tap header section bar, Club H
   assert.match(baseline, /hidden desktop-shell:block/);
   assert.match(main, /<MobileClubHome\b/);
   assert.doesNotMatch(main, /MOBILE_SECTION_TITLES/);
-  assert.match(header, /aria-controls="mobile-more-sheet"/);
+  assert.match(header, /controlsId="mobile-more-sheet"/);
   assert.match(header, /aria-label="Mobile sections"/);
   assert.match(home, /Ask Analyst/);
   assert.match(home, /FM27 Playbook/);

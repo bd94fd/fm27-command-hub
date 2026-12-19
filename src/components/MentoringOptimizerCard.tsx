@@ -921,7 +921,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
 
           {/* 2b. Lifecycle Alerts (Visible FM27 Data Only) */}
           {plan.lifecycleAlerts.length > 0 && (
-            <div
+            <section
               aria-label="Lifecycle Alerts"
               className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"
             >
@@ -950,7 +950,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
           {/* 3. Recommended / Editable First-Team Groups */}

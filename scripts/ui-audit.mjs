@@ -329,7 +329,7 @@ async function clickTab(evaluate, label) {
   // Mobile uses the top-left Menu quick-switcher drawer (aria-controls="mobile-more-sheet").
   const opened = await evaluate(`(() => {
     if (document.getElementById('mobile-more-sheet')) return true;
-    const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+    const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
     if (menuBtn && menuBtn.getClientRects().length > 0) {
       menuBtn.click();
       return true;

@@ -317,7 +317,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               id="plan-player"
               value={playerId}
               onChange={(e) => setPlayerId(e.target.value)}
-              aria-describedby="plan-player-hint"
+              aria-describedby={selectedPlayer ? 'plan-player-hint' : undefined}
               className={inputClass}
             >
               <option value="">Choose a player…</option>
@@ -368,6 +368,7 @@ export const TransferPlanSandbox: React.FC<TransferPlanSandboxProps> = ({ squad,
               autoComplete="off"
               value={fee}
               onChange={(e) => setFee(e.target.value)}
+              aria-describedby="plan-fee-hint"
               placeholder="0"
               className={`${inputClass} font-mono tabular-nums`}
             />

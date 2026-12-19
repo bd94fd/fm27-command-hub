@@ -88,11 +88,11 @@ test('R189: AnalystComposer renders a 44x44px mobile attach menu button beside 1
     }),
   );
 
-  // Mobile attach menu trigger with ARIA attributes and 44x44px target
+  // Mobile attach menu trigger with ARIA attributes and 44x44px target (aria-controls omitted while collapsed)
   assert.match(html, /aria-label="Attach \.fm save, squad view, image, or paste"/);
   assert.match(html, /aria-haspopup="menu"/);
   assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /aria-controls="analyst-composer-attach-menu"/);
+  assert.doesNotMatch(html, /aria-controls="analyst-composer-attach-menu"/);
 
   // Textarea preserves 16px mobile font size to prevent iOS Safari focus zoom
   assert.match(html, /id="analyst-chat-input"/);

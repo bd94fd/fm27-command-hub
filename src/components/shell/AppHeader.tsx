@@ -31,6 +31,7 @@ import { CANONICAL_LABELS, FM_IMPORT_ACCEPT, TAB_LABELS } from '../../utils/sect
 import { buildVisiblePrefixAriaLabel } from '../../utils/accessibleName';
 import { PRIVACY_COPY } from '../../utils/privacyCopy';
 import { hasPrivacyOptOutSignal, isUsageSignalsEnabled } from '../../utils/usageSignals';
+import { DisclosureButton } from '../DisclosureButton';
 
 const DemoModeBanner = lazy(() => import('./DemoModeBanner'));
 
@@ -265,12 +266,11 @@ export function AppHeader({
           }}
         >
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-32 flex-1 desktop-shell:min-w-0 desktop-shell:flex-initial desktop-shell:shrink-0">
-            <button
-              type="button"
+            <DisclosureButton
               onClick={onToggleMenu}
               aria-label="Open navigation menu"
-              aria-expanded={isMenuOpen}
-              aria-controls="mobile-more-sheet"
+              expanded={isMenuOpen}
+              controlsId="mobile-more-sheet"
               className={`desktop-shell:hidden inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl border transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 isSecondaryMobileSection
                   ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -278,7 +278,7 @@ export function AppHeader({
               }`}
             >
               <Menu className="w-5 h-5" />
-            </button>
+            </DisclosureButton>
             <a
               href="#top"
               onClick={(e) => {
