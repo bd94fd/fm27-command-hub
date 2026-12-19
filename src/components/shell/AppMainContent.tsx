@@ -20,7 +20,13 @@ import { BackgroundSyncPill } from './BackgroundSyncPill';
 import { ClubBaselineStrip } from './ClubBaselineStrip';
 import { MobileSectionBanner } from '../mobile/MobileSectionBanner';
 import type { ActiveTab } from '../../hooks/useAppNavigation';
-import type { HubPanel, TacticsPanel } from '../../utils/navigationUrl';
+import type {
+  HubPanel,
+  RecruitmentPanel,
+  SelectTabHandler,
+  SquadPanel,
+  TacticsPanel,
+} from '../../utils/navigationUrl';
 import type { AnalystPromptSourceValue } from '../../utils/telemetry';
 import type { HydratedSaveState } from '../../utils/fmSaveHydrator';
 import type { FormationPresetKey, SolvedSlot } from '../../utils/bestXiSolver';
@@ -149,6 +155,8 @@ export interface AppMainContentProps {
   applyToAnalystOnly: boolean;
   sandboxDraftChangeCount?: number;
   tacticsSubTab: TacticsPanel;
+  recruitmentPanelRequest?: { view: RecruitmentPanel; requestId: number } | null;
+  squadPanelRequest?: { view: SquadPanel; requestId: number } | null;
   dictionaryVersion: number;
   hubPanel: HubPanel;
   latestJourneyReport: DeepJourneyReport | null;
@@ -159,9 +167,9 @@ export interface AppMainContentProps {
   externalFmFile: File | null;
   externalFmFileEntryPoint?: ImportEntryPoint;
   getLatestJourneyReportAsync: () => Promise<DeepJourneyReport | null>;
-  onSelectTab: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
+  onSelectTab: SelectTabHandler;
   onOpenHome: () => void;
-  onOpenMobileSection: (tab: ActiveTab, panel?: HubPanel | TacticsPanel) => void;
+  onOpenMobileSection: (tab: ActiveTab, hubPanel?: HubPanel) => void;
   onQuickSync: () => void;
   onTrySampleClub?: () => void;
   onExitDemoMode?: () => void;
@@ -176,6 +184,7 @@ export interface AppMainContentProps {
   onToggleMobileDetails: () => void;
   onSelectPlayer: (player: PlayerRecord | null) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onSelectStaff: (staff: StaffRecord | null) => void;
   onBusyStateChange: ComponentProps<typeof AutoSyncWorkspace>['onBusyStateChange'];
   onAddMatch: ComponentProps<typeof AutoSyncWorkspace>['onAddMatch'];
@@ -268,6 +277,8 @@ function AppMainContentInner(props: AppMainContentProps) {
     applyToAnalystOnly,
     sandboxDraftChangeCount = 0,
     tacticsSubTab,
+    recruitmentPanelRequest = null,
+    squadPanelRequest = null,
     dictionaryVersion,
     hubPanel,
     latestJourneyReport,
@@ -295,6 +306,7 @@ function AppMainContentInner(props: AppMainContentProps) {
     onToggleMobileDetails: _onToggleMobileDetails,
     onSelectPlayer,
     onFindSimilar,
+    onOpenShortlistTarget,
     onSelectStaff,
     onBusyStateChange,
     onAddMatch,
@@ -937,6 +949,7 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onCreateShortlist={onCreateShortlist}
                 onAddPlayersToShortlist={onAddPlayersToShortlist}
                 recruitmentTargets={shortlistOverlayTargets}
+                externalViewRequest={squadPanelRequest}
                 snapshotResetNonce={snapshotResetNonce}
               />
             </Suspense>
@@ -1003,7 +1016,9 @@ function AppMainContentInner(props: AppMainContentProps) {
                 onRemovePlayersFromShortlist={onRemovePlayersFromShortlist}
                 onSelectPlayer={onSelectPlayer}
                 onFindSimilar={onFindSimilar}
+                onOpenShortlistTarget={onOpenShortlistTarget}
                 onViewSaveDiff={handleViewSaveDiff}
+                externalViewRequest={recruitmentPanelRequest}
                 externalShortlistDrilldown={pendingShortlistDrilldown}
                 snapshotResetNonce={snapshotResetNonce}
               />

@@ -8,7 +8,13 @@
  * backups (`companionStores.ts`) without pulling analysis engines into backup chunks.
  */
 
-import { resolveBrowserStorage } from './browserStorage';
+import { publishCrossTabUpdate } from '../services/crossTabSync';
+import {
+  isMemoryStorage,
+  resolveBrowserStorage,
+  writeJsonStorage,
+  type StorageWriteResult,
+} from './browserStorage';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -137,6 +143,42 @@ export function readShortlistAgentQuotes(
   } catch {
     return {};
   }
+}
+
+export function writeShortlistAgentQuotes(
+  quotes: ShortlistAgentQuoteMap,
+  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
+): StorageWriteResult {
+  const result = writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
+  if (result.ok && !isMemoryStorage(storage)) {
+    publishCrossTabUpdate('shortlistAgentQuotes');
+  }
+  return result;
+}
+
+export function upsertShortlistAgentQuote(
+  quotes: ShortlistAgentQuoteMap,
+  quote: ShortlistAgentQuote,
+): ShortlistAgentQuoteMap {
+  const dismissReason = normalizeDismissReason(quote.dismissReason);
+  const cleanQuote = normalizeSingleAgentQuote({
+    ...quote,
+    dismissedAt:
+      dismissReason && !(typeof quote.dismissedAt === 'string' && quote.dismissedAt.trim())
+        ? new Date().toISOString().slice(0, 10)
+        : quote.dismissedAt,
+  });
+  if (!cleanQuote) return quotes;
+  return { ...quotes, [String(cleanQuote.targetUid)]: cleanQuote };
+}
+
+export function removeShortlistAgentQuote(
+  quotes: ShortlistAgentQuoteMap,
+  targetUid: number,
+): ShortlistAgentQuoteMap {
+  const next = { ...quotes };
+  delete next[String(targetUid)];
+  return next;
 }
 
 export function formatAgentQuoteBadge(

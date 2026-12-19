@@ -927,13 +927,9 @@ const TacticalWarRoomInner: React.FC<TacticalWarRoomProps> = ({
         {subTab === 'setpieces' && (
           <div {...tacticsTablist.getPanelProps('setpieces')}>
             <LazyBoundary
-              scopeLabel="Set Pieces & Training"
+              scopeLabel="Set Pieces"
               fallback={
-                <WorkspaceCardSkeleton
-                  label="Set Pieces & Training"
-                  heightClass="min-h-[360px]"
-                  rows={4}
-                />
+                <WorkspaceCardSkeleton label="Set Pieces" heightClass="min-h-[360px]" rows={4} />
               }
             >
               <SetPiecesAndTraining

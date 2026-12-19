@@ -69,6 +69,7 @@ interface KnowledgeBasePanelProps {
   initialQuery?: string;
   saveCompatibility?: SaveCompatibilityResolution | null;
   saveMeta?: SaveCompatibilityMetaInput | null;
+  developerDiagnosticsEnabled?: boolean;
 }
 
 type DrawerTab = 'mechanics' | 'roles' | 'playbook';
@@ -143,6 +144,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   initialQuery = '',
   saveCompatibility = null,
   saveMeta = null,
+  developerDiagnosticsEnabled = false,
 }) => {
   const { currencySymbol } = useCurrency();
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('mechanics');
@@ -157,10 +159,25 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
   const filtersPanelId = useId();
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
+  useEffect(() => {
+    if (!developerDiagnosticsEnabled) {
+      setSelectedTier('All');
+      setSelectedStatus('active');
+      setVerifyInput('');
+    }
+  }, [developerDiagnosticsEnabled]);
+
+  const effectiveTier: 'All' | VerificationTier = developerDiagnosticsEnabled
+    ? selectedTier
+    : 'All';
+  const effectiveStatus: LifecycleStatusFilter = developerDiagnosticsEnabled
+    ? selectedStatus
+    : 'active';
+
   const activeFilterCount =
     (selectedCategory !== 'All' ? 1 : 0) +
-    (selectedTier !== 'All' ? 1 : 0) +
-    (selectedStatus !== 'active' ? 1 : 0);
+    (effectiveTier !== 'All' ? 1 : 0) +
+    (effectiveStatus !== 'active' ? 1 : 0);
 
   const activeCompatibility = useMemo<SaveCompatibilityResolution | null>(() => {
     if (saveCompatibility) return saveCompatibility;
@@ -206,10 +223,10 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       : FM27_KNOWLEDGE_BASE;
     const filtered = base.filter((e) => {
       if (selectedCategory !== 'All' && e.category !== selectedCategory) return false;
-      if (selectedTier !== 'All' && e.verificationTier !== selectedTier) return false;
+      if (effectiveTier !== 'All' && e.verificationTier !== effectiveTier) return false;
       const deprecated = isEntryDeprecatedForBuild(e, activeCompatibility);
-      if (selectedStatus === 'active' && deprecated) return false;
-      if (selectedStatus === 'deprecated' && !deprecated) return false;
+      if (effectiveStatus === 'active' && deprecated) return false;
+      if (effectiveStatus === 'deprecated' && !deprecated) return false;
       return true;
     });
     return [...filtered].sort((a, b) => {
@@ -217,7 +234,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       const bDeprecated = isEntryDeprecatedForBuild(b, activeCompatibility) ? 1 : 0;
       return aDeprecated - bDeprecated;
     });
-  }, [query, selectedCategory, selectedTier, selectedStatus, activeCompatibility]);
+  }, [query, selectedCategory, effectiveTier, effectiveStatus, activeCompatibility]);
 
   useEffect(() => {
     if (!highlightedEntryId) return;
@@ -264,8 +281,8 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         onRemove: () => setSelectedCategory('All'),
       });
     }
-    if (selectedTier !== 'All') {
-      const tierLabel = TIER_META[selectedTier].shortLabel;
+    if (effectiveTier !== 'All') {
+      const tierLabel = TIER_META[effectiveTier].shortLabel;
       pills.push({
         id: 'tier',
         label: tierLabel,
@@ -273,9 +290,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
         onRemove: () => setSelectedTier('All'),
       });
     }
-    if (selectedStatus !== 'active') {
+    if (effectiveStatus !== 'active') {
       const statusLabel =
-        STATUS_FILTERS.find((opt) => opt.id === selectedStatus)?.label ?? selectedStatus;
+        STATUS_FILTERS.find((opt) => opt.id === effectiveStatus)?.label ?? effectiveStatus;
       pills.push({
         id: 'status',
         label: `Status: ${statusLabel}`,
@@ -284,7 +301,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
       });
     }
     return pills;
-  }, [selectedCategory, selectedTier, selectedStatus]);
+  }, [selectedCategory, effectiveTier, effectiveStatus]);
 
   const filteredRoles = useMemo(() => {
     const q = roleSearch.trim().toLowerCase();
@@ -358,9 +375,11 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                   FM27 Knowledge Hub &amp; Dual-Phase Encyclopedia
                 </SectionHeading>
                 <p className="text-xs text-slate-400">
-                  {activeCompatibility
-                    ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
-                    : `Verified through FM27 ${VERIFIED_FM27_PATCH} · Pure IP/OOP role catalogue (zero legacy duties)`}
+                  {developerDiagnosticsEnabled
+                    ? activeCompatibility
+                      ? `Active save build: ${activeCompatibility.build} (${activeCompatibility.level}) · Pure IP/OOP role catalogue`
+                      : `Verified through FM27 ${VERIFIED_FM27_PATCH} · Pure IP/OOP role catalogue (zero legacy duties)`
+                    : `FM27 ${VERIFIED_FM27_PATCH} tactical roles, match engine guides, and playbook`}
                 </p>
               </div>
             </div>
@@ -537,59 +556,61 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       );
                     })}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                    <div
-                      className="flex flex-wrap items-center gap-1.5"
-                      role="group"
-                      aria-label="Filter by verification tier"
-                    >
-                      <span className="type-meta font-medium text-slate-400">Tier:</span>
-                      {TIER_FILTERS.map((tier) => {
-                        const active = selectedTier === tier;
-                        const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
-                        return (
-                          <button
-                            key={tier}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setSelectedTier(tier)}
-                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                              active
-                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
+                  {developerDiagnosticsEnabled && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label="Filter by verification tier"
+                      >
+                        <span className="type-meta font-medium text-slate-400">Tier:</span>
+                        {TIER_FILTERS.map((tier) => {
+                          const active = selectedTier === tier;
+                          const label = tier === 'All' ? 'All tiers' : TIER_META[tier].shortLabel;
+                          return (
+                            <button
+                              key={tier}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setSelectedTier(tier)}
+                              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                                active
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div
+                        className="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        aria-label="Filter by lifecycle status"
+                      >
+                        <span className="type-meta font-medium text-slate-400">Status:</span>
+                        {STATUS_FILTERS.map((opt) => {
+                          const active = selectedStatus === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setSelectedStatus(opt.id)}
+                              className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                                active
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                  : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                    <div
-                      className="flex flex-wrap items-center gap-1.5"
-                      role="group"
-                      aria-label="Filter by lifecycle status"
-                    >
-                      <span className="type-meta font-medium text-slate-400">Status:</span>
-                      {STATUS_FILTERS.map((opt) => {
-                        const active = selectedStatus === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setSelectedStatus(opt.id)}
-                            className={`min-h-[44px] min-w-[44px] desktop-shell:min-h-[24px] desktop-shell:min-w-[24px] inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-medium border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
-                              active
-                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                                : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -668,8 +689,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       No matching FM27 knowledge entries
                     </p>
                     <p className="text-xs text-slate-400">
-                      Try a broader search term or clear your category, verification tier, and
-                      status filters.
+                      {developerDiagnosticsEnabled
+                        ? 'Try a broader search term or clear your category, verification tier, and status filters.'
+                        : 'Try a broader search term or clear your category filter.'}
                     </p>
                     <button
                       type="button"
@@ -786,73 +808,81 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                 )}
               </div>
 
-              {/* Collapsible FM27 Accuracy Checker (closed by default below player guides) */}
-              <details className="group rounded-xl border border-sky-500/30 bg-sky-950/20">
-                <summary
-                  id={accuracyCheckerHeadingId}
-                  className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-sky-300 [&::-webkit-details-marker]:hidden"
-                >
-                  <span className="flex items-center gap-2">
-                    <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    FM27 Accuracy Checker (Verify any tactic or AI reply)
-                  </span>
-                  <span className="type-meta font-normal text-slate-400 group-open:hidden">
-                    Open checker
-                  </span>
-                  <span className="type-meta font-normal text-slate-400 hidden group-open:inline">
-                    Hide checker
-                  </span>
-                </summary>
-                <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-sky-500/20">
-                  <LabeledTextarea
-                    label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
-                    labelledById={accuracyCheckerHeadingId}
-                    rows={2}
-                    value={verifyInput}
-                    onChange={(e) => setVerifyInput(e.target.value)}
-                    placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
-                  />
-                  {verification && (
-                    <div
-                      className={`rounded-lg border p-3 text-xs ${
-                        verification.passed
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                          : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 font-semibold">
-                        {verification.passed ? (
-                          <>
-                            <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-emerald-400" />
-                            Verified FM27-Compliant
-                          </>
-                        ) : (
-                          <>
-                            <AlertTriangle aria-hidden="true" className="h-4 w-4 text-amber-400" />
-                            {verification.warnings.length} FM27 Accuracy Warning(s)
-                          </>
+              {/* Collapsible FM27 Accuracy Checker (developer diagnostics only) */}
+              {developerDiagnosticsEnabled && (
+                <details className="group rounded-xl border border-sky-500/30 bg-sky-950/20">
+                  <summary
+                    id={accuracyCheckerHeadingId}
+                    className="flex min-h-[44px] list-none cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-bold text-sky-300 [&::-webkit-details-marker]:hidden"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      FM27 Accuracy Checker (Verify any tactic or AI reply)
+                    </span>
+                    <span className="type-meta font-normal text-slate-400 group-open:hidden">
+                      Open checker
+                    </span>
+                    <span className="type-meta font-normal text-slate-400 hidden group-open:inline">
+                      Hide checker
+                    </span>
+                  </summary>
+                  <div className="px-4 pb-4 pt-2 space-y-2.5 border-t border-sky-500/20">
+                    <LabeledTextarea
+                      label="FM27 Accuracy Checker (Verify any tactic or AI reply)"
+                      labelledById={accuracyCheckerHeadingId}
+                      rows={2}
+                      value={verifyInput}
+                      onChange={(e) => setVerifyInput(e.target.value)}
+                      placeholder="Paste any tactical advice or AI answer to check for retired FM24 roles, legacy duties, or raw CA/PA leaks…"
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2 text-xs text-slate-200 placeholder:text-slate-400 focus-visible:border-sky-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/60"
+                    />
+                    {verification && (
+                      <div
+                        className={`rounded-lg border p-3 text-xs ${
+                          verification.passed
+                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                            : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          {verification.passed ? (
+                            <>
+                              <CheckCircle2
+                                aria-hidden="true"
+                                className="h-4 w-4 text-emerald-400"
+                              />
+                              Verified FM27-Compliant
+                            </>
+                          ) : (
+                            <>
+                              <AlertTriangle
+                                aria-hidden="true"
+                                className="h-4 w-4 text-amber-400"
+                              />
+                              {verification.warnings.length} FM27 Accuracy Warning(s)
+                            </>
+                          )}
+                        </div>
+                        {verification.warnings.length > 0 && (
+                          <ul className="mt-1.5 list-disc pl-4 space-y-0.5 type-meta">
+                            {verification.warnings.map((w, idx) => (
+                              <li key={idx}>{w}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {verification.citedVerifiedRoles.length > 0 && (
+                          <div className="mt-1.5 type-meta text-slate-300">
+                            Verified FM27 roles detected:{' '}
+                            <span className="font-mono text-emerald-300">
+                              {verification.citedVerifiedRoles.join(', ')}
+                            </span>
+                          </div>
                         )}
                       </div>
-                      {verification.warnings.length > 0 && (
-                        <ul className="mt-1.5 list-disc pl-4 space-y-0.5 type-meta">
-                          {verification.warnings.map((w, idx) => (
-                            <li key={idx}>{w}</li>
-                          ))}
-                        </ul>
-                      )}
-                      {verification.citedVerifiedRoles.length > 0 && (
-                        <div className="mt-1.5 type-meta text-slate-300">
-                          Verified FM27 roles detected:{' '}
-                          <span className="font-mono text-emerald-300">
-                            {verification.citedVerifiedRoles.join(', ')}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </details>
+                    )}
+                  </div>
+                </details>
+              )}
             </>
           ) : drawerTab === 'roles' ? (
             <div className="space-y-4">

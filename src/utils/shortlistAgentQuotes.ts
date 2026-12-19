@@ -10,21 +10,10 @@
  */
 
 import type { RecruitmentTarget } from '../types/fmSave';
-import { publishCrossTabUpdate } from '../services/crossTabSync';
-import {
-  isMemoryStorage,
-  resolveBrowserStorage,
-  writeJsonStorage,
-  type StorageWriteResult,
-} from './browserStorage';
 import { DEFAULT_CURRENCY_SYMBOL, formatClubMoney, type CurrencySymbol } from './formatting';
 import {
   AGENT_QUOTE_DISMISS_REASON_LABELS,
   formatAgentQuoteBadge,
-  MAX_AGENT_QUOTE_NOTES_LENGTH,
-  MAX_AGENT_QUOTE_UPDATED_AT_LENGTH,
-  normalizeDismissReason,
-  parseOptionalNonNegInt,
   SHORTLIST_AGENT_QUOTES_KEY,
   type AgentQuoteDealType,
   type AgentQuoteDismissReason,
@@ -170,57 +159,12 @@ export function validateAgentQuoteDraft(draft: AgentQuoteDraftInput): AgentQuote
   };
 }
 
-export { readShortlistAgentQuotes } from './shortlistAgentQuotesSchema';
-
-export function writeShortlistAgentQuotes(
-  quotes: ShortlistAgentQuoteMap,
-  storage: Pick<Storage, 'setItem'> | null = resolveBrowserStorage(),
-): StorageWriteResult {
-  const result = writeJsonStorage(SHORTLIST_AGENT_QUOTES_KEY, quotes, storage);
-  if (result.ok && !isMemoryStorage(storage)) {
-    publishCrossTabUpdate('shortlistAgentQuotes');
-  }
-  return result;
-}
-
-export function upsertShortlistAgentQuote(
-  quotes: ShortlistAgentQuoteMap,
-  quote: ShortlistAgentQuote,
-): ShortlistAgentQuoteMap {
-  const dismissReason = normalizeDismissReason(quote.dismissReason);
-  const dismissedAt =
-    dismissReason && typeof quote.dismissedAt === 'string' && quote.dismissedAt.trim()
-      ? quote.dismissedAt.trim().slice(0, MAX_AGENT_QUOTE_UPDATED_AT_LENGTH)
-      : dismissReason
-        ? new Date().toISOString().slice(0, 10)
-        : undefined;
-  const cleanQuote: ShortlistAgentQuote = {
-    targetUid: Math.round(quote.targetUid),
-    interest: quote.interest,
-    dealType: quote.dealType,
-    quotedWagePw: parseOptionalNonNegInt(quote.quotedWagePw),
-    quotedFee: parseOptionalNonNegInt(quote.quotedFee),
-    notes: quote.notes?.trim()
-      ? quote.notes.trim().slice(0, MAX_AGENT_QUOTE_NOTES_LENGTH)
-      : undefined,
-    updatedAt: quote.updatedAt || new Date().toISOString().slice(0, 10),
-    ...(dismissReason ? { dismissReason } : {}),
-    ...(dismissedAt ? { dismissedAt } : {}),
-  };
-  return {
-    ...quotes,
-    [String(cleanQuote.targetUid)]: cleanQuote,
-  };
-}
-
-export function removeShortlistAgentQuote(
-  quotes: ShortlistAgentQuoteMap,
-  targetUid: number,
-): ShortlistAgentQuoteMap {
-  const next = { ...quotes };
-  delete next[String(targetUid)];
-  return next;
-}
+export {
+  readShortlistAgentQuotes,
+  removeShortlistAgentQuote,
+  upsertShortlistAgentQuote,
+  writeShortlistAgentQuotes,
+} from './shortlistAgentQuotesSchema';
 
 export function getAgentQuoteForTarget(
   quotes: ShortlistAgentQuoteMap,
