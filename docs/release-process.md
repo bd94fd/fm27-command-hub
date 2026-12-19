@@ -1,6 +1,6 @@
 # Linting, formatting and releases
 
-Last updated: 19 December 2026. Roadmap: R569.
+Last updated: 19 December 2026. Roadmap: R570.
 
 ## The local gate
 
@@ -132,12 +132,17 @@ Pyodide `.fm` decoding works cleanly in production too):
     `Dockerfile`, or `render.yaml`).
   - Changes to frontend production paths — `index.html`, `src/**` (excluding
     `src/test/**`, `**/*.test.ts`, and `**/*.test.tsx`), `public/**`,
-    `vite.config.ts`, `tsconfig.json`, `package.json`, `package-lock.json`,
-    `vercel.json`, `.nvmrc`, and `scripts/vercel-ignore-build.mjs` — exit `1`
-    and proceed to `npm ci` + `vite build`.
+    `vite.config.ts`, `tsconfig.json`, `package-lock.json`, `vercel.json`,
+    `.nvmrc`, and `scripts/vercel-ignore-build.mjs` — exit `1` and proceed to
+    `npm ci` + `vite build`.
+  - When `package.json` is the only matched frontend file, the script compares
+    `baseRef:package.json` and `HEAD:package.json` and skips the build (exit
+    `0`) for scripts-only or metadata-only edits unless a build- or
+    runtime-relevant field (`dependencies`, `devDependencies`, `overrides`,
+    `engines`, `type`, or `scripts.build`) changed.
   - **Fail-open fallback:** If git history is shallow, missing (such as an
-    initial deploy), or unreadable, the script exits `1` so frontend releases
-    are never silently skipped.
+    initial deploy), unreadable, or `package.json` cannot be parsed, the script
+    exits `1` so frontend releases are never silently skipped.
 - **Branch deployment gate (`git.deploymentEnabled`):** `vercel.json` sets
   `git.deploymentEnabled` (`"**": false`, `"main": true`) so feature-branch pull
   requests and temporary GitHub Merge Queue branches
@@ -157,7 +162,7 @@ Pyodide `.fm` decoding works cleanly in production too):
 Vercel project dashboard overrides take precedence over `vercel.json` (for
 `installCommand`) and protect branches that predate `vercel.json` updates (for
 `Ignored Build Step`). Keep the live `fm27-command-hub` project
-(`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`) aligned with these three manual settings:
+(`prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ`) aligned with these manual settings:
 
 1. **Clear the dashboard `Install Command` override:** In **Settings -> General
    -> Build & Development Settings -> Install Command**, turn off any dashboard
@@ -175,13 +180,57 @@ Vercel project dashboard overrides take precedence over `vercel.json` (for
    non-`main` branch (such as `stitch/pr-assets`). Every long-lived non-`main`
    branch should also retain `git.deploymentEnabled` (`"**": false`,
    `"main": true`) in its own `vercel.json`.
+4. **Keep Node.js Version aligned with `.nvmrc`:** In **Settings -> General ->
+   Node.js Version**, keep `26.x` selected to match `.nvmrc` (`26`).
+
+To audit live Vercel dashboard settings against these guardrails (read-only;
+never prints token or environment variable values, and skips cleanly when
+`VERCEL_TOKEN` is unset or offline):
+
+```sh
+VERCEL_TOKEN=<read-only-token> npm run check:vercel:config
+```
+
+`.github/workflows/weekly-upstream-check.yml` also runs `npm run check:vercel:config`
+when a read-only `VERCEL_TOKEN` repository secret is configured (and skips
+cleanly with exit `0` when absent).
+
+## GitHub branch ruleset parity (`27718811`)
+
+Main-branch protection is enforced by GitHub Ruleset `27718811` on
+`~DEFAULT_BRANCH` (`main`). Because automation tokens lack ruleset write
+permissions (`docs/github-repository-health.md`), the repository owner applies
+and maintains these settings in **Settings -> Rules -> Rulesets** and
+**Settings -> General -> Pull Requests**:
+
+1. **Enforcement:** `active` on `~DEFAULT_BRANCH` (`main`).
+2. **Required status checks (`required_status_checks`):** require `roadmap`,
+   `verify`, and `browser-audits` (the aggregator job in
+   `.github/workflows/ci.yml` covering `e2e-seeded`, `a11y-audit`, `ui-audit`,
+   and `device-matrix`).
+3. **Merge Queue (`merge_queue`):** enable the Merge Queue rule using the
+   `SQUASH` merge method (matching `allow_squash_merge: true`) so concurrent PRs
+   run `.github/workflows/ci.yml` on `merge_group` against the latest `main`
+   without manual rebasing. Keep `vercel.json` `git.deploymentEnabled`
+   restricted to `main` so temporary `gh-readonly-queue/main/*` branches never
+   trigger Vercel preview builds.
+4. **Repository auto-merge (`allow_auto_merge`):** enable **Allow auto-merge**
+   in repository settings so `.github/workflows/auto-merge.yml` enqueues
+   verified PRs with `gh pr merge --auto --squash --match-head-commit`.
+
+Run the read-only parity audit locally (requires authenticated `gh` CLI) to
+confirm live Ruleset `27718811` has not drifted:
+
+```sh
+npm run check:ruleset:parity
+```
 
 ## Render deployments
 
-Render deploys the Docker web service (`fm27-command-hub`) automatically from `main` using `Dockerfile` and the blueprint in `render.yaml`. To avoid burning free-tier build minutes on non-runtime merges, `render.yaml` declares `buildFilter.ignoredPaths` covering `docs/**`, `scripts/**`, `tests/**`, `evals/**`, `.github/**`, `.agents/**`, `.agent/**`, `.devcontainer/**`, `.githooks/**`, `src/test/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.md`, and `vercel.json`. `render.yaml` itself is intentionally kept out of `ignoredPaths` so future Blueprint updates continue to sync.
+Render deploys the Docker web service (`fm27-command-hub`) automatically from `main` using `Dockerfile` and the blueprint in `render.yaml`. To avoid burning free-tier build minutes on non-runtime merges, `render.yaml` declares `buildFilter.ignoredPaths` covering `docs/**`, `scripts/**`, `tests/**`, `evals/**`, `.github/**`, `.agents/**`, `.agent/**`, `.devcontainer/**`, `.githooks/**`, `src/test/**`, `**/*.test.ts`, `**/*.test.tsx`, `**/*.md`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt`. `render.yaml` itself is intentionally kept out of `ignoredPaths` so future Blueprint updates continue to sync, while `Dockerfile` keeps its `fmsave` pin synced with `requirements-fmsave.txt` via `npm run check:fmsave:sync`.
 
 - **Manual service dashboard sync:** Services that were provisioned manually in Render rather than synced from a Blueprint — including the live `fm27-command-hub` service (`srv-dc080uom7kps73d6j630`) — do not automatically inherit `buildFilter` changes from `render.yaml`. After updating `render.yaml`, apply the matching **Ignored Paths** list in the Render dashboard (`Settings -> Build & Deploy -> Build Filters`) as a one-time sync step unless the service is managed via Blueprint sync.
-- **Docker build context hardening:** `.dockerignore` excludes `src/**/*.test.ts`, `src/**/*.test.tsx`, `server/**/*.test.ts`, `server/**/*.test.tsx`, `src/test`, `server/__fixtures__`, `docs`, `scripts`, `tests`, `evals`, `.github`, `.agent`, `.agents`, `.devcontainer`, `.githooks`, `*.md`, `README.md`, `render.yaml`, and `vercel.json` so test files and non-runtime assets stay out of the Docker build context and production runtime image.
+- **Docker build context hardening:** `.dockerignore` excludes `src/**/*.test.ts`, `src/**/*.test.tsx`, `server/**/*.test.ts`, `server/**/*.test.tsx`, `src/test`, `server/__fixtures__`, `docs`, `scripts`, `tests`, `evals`, `.github`, `.agent`, `.agents`, `.devcontainer`, `.githooks`, `*.md`, `README.md`, `render.yaml`, `vercel.json`, `.oxlintrc.json`, `.prettierignore`, `.prettierrc.json`, `.git-blame-ignore-revs`, `.antigravityignore`, `.geminiignore`, `.env.example`, `skills-lock.json`, and `requirements-fmsave.txt` so test files and non-runtime assets stay out of the Docker build context and production runtime image.
 
 ## Releases
 

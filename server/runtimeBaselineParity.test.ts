@@ -1001,6 +1001,18 @@ test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while 
     .filter(Boolean)
     .map((line) => line.replace(/^-\s+/, '').replace(/^["']|["']$/g, ''));
 
+  const expectedNonRuntimeRootFiles = [
+    '.oxlintrc.json',
+    '.prettierignore',
+    '.prettierrc.json',
+    '.git-blame-ignore-revs',
+    '.antigravityignore',
+    '.geminiignore',
+    '.env.example',
+    'skills-lock.json',
+    'requirements-fmsave.txt',
+  ];
+
   const expectedIgnoredPaths = [
     'docs/**',
     'scripts/**',
@@ -1016,6 +1028,7 @@ test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while 
     '**/*.test.tsx',
     '**/*.md',
     'vercel.json',
+    ...expectedNonRuntimeRootFiles,
   ];
 
   for (const expectedPath of expectedIgnoredPaths) {
@@ -1029,6 +1042,18 @@ test('render.yaml declares buildFilter.ignoredPaths for non-runtime paths while 
     !ignoredPaths.includes('render.yaml'),
     'render.yaml must stay out of buildFilter.ignoredPaths so future Blueprint updates still sync',
   );
+
+  const dockerignoreLines = read('.dockerignore')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+
+  for (const rootFile of expectedNonRuntimeRootFiles) {
+    assert.ok(
+      dockerignoreLines.includes(rootFile),
+      `.dockerignore must exclude non-runtime root file ${rootFile}`,
+    );
+  }
 });
 
 test('check-peer-deps-contract passes on the repository and fails when --legacy-peer-deps is added to active files', () => {
@@ -1522,4 +1547,373 @@ test('R569: dist-server is excluded from static analysis/formatting and verify-g
   assert.match(releaseDoc, /all 16 non-browser checks/);
   assert.match(releaseDoc, /npm run build:server/);
   assert.match(releaseDoc, /node dist-server\/server\.mjs/);
+});
+
+test('R570: check-ruleset-parity.mjs verifies Ruleset 27718811 enforcement, required checks, and active merge_queue', async () => {
+  const {
+    EXPECTED_REPO,
+    EXPECTED_REQUIRED_CHECKS,
+    EXPECTED_RULESET_ID,
+    evaluateRulesetParity,
+    runRulesetParityCheck,
+  } = await import('../scripts/check-ruleset-parity.mjs');
+
+  assert.equal(EXPECTED_REPO, 'bd94fd/fm27-command-hub');
+  assert.equal(EXPECTED_RULESET_ID, 27718811);
+  assert.deepEqual(EXPECTED_REQUIRED_CHECKS, ['roadmap', 'verify', 'browser-audits']);
+
+  const alignedRuleset = {
+    id: 27718811,
+    enforcement: 'active',
+    rules: [
+      {
+        type: 'required_status_checks',
+        parameters: {
+          required_status_checks: [
+            { context: 'roadmap' },
+            { context: 'verify' },
+            { context: 'browser-audits' },
+          ],
+        },
+      },
+      {
+        type: 'merge_queue',
+        parameters: {
+          merge_method: 'SQUASH',
+        },
+      },
+    ],
+  };
+
+  const passResult = evaluateRulesetParity(alignedRuleset);
+  assert.equal(passResult.ok, true);
+  assert.deepEqual(passResult.violations, []);
+  assert.equal(passResult.summary.hasMergeQueue, true);
+  assert.equal(passResult.summary.mergeMethod, 'SQUASH');
+
+  // Missing browser-audits and merge_queue must fail
+  const driftedRuleset = {
+    id: 27718811,
+    enforcement: 'active',
+    rules: [
+      {
+        type: 'required_status_checks',
+        parameters: {
+          required_status_checks: [{ context: 'roadmap' }, { context: 'verify' }],
+        },
+      },
+    ],
+  };
+  const driftResult = evaluateRulesetParity(driftedRuleset);
+  assert.equal(driftResult.ok, false);
+  assert.ok(driftResult.violations.some((v) => v.includes('browser-audits')));
+  assert.ok(driftResult.violations.some((v) => v.includes('merge_queue')));
+
+  // Disabled enforcement and non-squash merge_method must fail
+  const badEnforcement = evaluateRulesetParity({
+    enforcement: 'evaluate',
+    rules: [
+      {
+        type: 'required_status_checks',
+        parameters: {
+          required_status_checks: [
+            { context: 'roadmap' },
+            { context: 'verify' },
+            { context: 'browser-audits' },
+          ],
+        },
+      },
+      {
+        type: 'merge_queue',
+        parameters: { merge_method: 'MERGE' },
+      },
+    ],
+  });
+  assert.equal(badEnforcement.ok, false);
+  assert.ok(badEnforcement.violations.some((v) => v.includes('enforcement')));
+  assert.ok(badEnforcement.violations.some((v) => v.includes('SQUASH')));
+
+  // runRulesetParityCheck handles gh success and errors cleanly
+  let queriedEndpoint = '';
+  const cliPass = runRulesetParityCheck({
+    runGhApi: (endpoint) => {
+      queriedEndpoint = endpoint;
+      return {
+        status: 0,
+        stdout: JSON.stringify(alignedRuleset),
+        stderr: '',
+        error: undefined,
+      };
+    },
+  });
+  assert.equal(queriedEndpoint, 'repos/bd94fd/fm27-command-hub/rulesets/27718811');
+  assert.equal(cliPass.ok, true);
+  assert.equal(cliPass.exitCode, 0);
+
+  const cliMissingGh = runRulesetParityCheck({
+    runGhApi: () => ({
+      status: null,
+      stdout: '',
+      stderr: '',
+      error: new Error('spawnSync gh ENOENT'),
+    }),
+  });
+  assert.equal(cliMissingGh.ok, false);
+  assert.equal(cliMissingGh.exitCode, 1);
+  assert.ok(cliMissingGh.violations[0].includes('ENOENT'));
+
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  assert.equal(pkg.scripts['check:ruleset:parity'], 'node scripts/check-ruleset-parity.mjs');
+});
+
+test('R570: check-vercel-live-config.mjs detects drift without leaking secrets and skips cleanly when offline or unauthenticated', async () => {
+  const {
+    DEFAULT_VERCEL_PROJECT_ID,
+    EXPECTED_IGNORED_BUILD_STEP,
+    evaluateVercelLiveConfig,
+    readExpectedNodeMajor,
+    runVercelLiveConfigCheck,
+  } = await import('../scripts/check-vercel-live-config.mjs');
+
+  assert.equal(DEFAULT_VERCEL_PROJECT_ID, 'prj_6VPjJ6YrN8CGiyNsD3kFnmnE9EmZ');
+  assert.equal(readExpectedNodeMajor(REPO_ROOT), '26');
+
+  const alignedProject = {
+    id: DEFAULT_VERCEL_PROJECT_ID,
+    installCommand: null,
+    commandForIgnoringBuildStep: EXPECTED_IGNORED_BUILD_STEP,
+    nodeVersion: '26.x',
+    env: [{ key: 'VITE_POSTHOG_HOST', value: 'https://eu.i.posthog.com', target: ['production'] }],
+  };
+
+  const passEval = evaluateVercelLiveConfig(alignedProject, { expectedNodeMajor: '26' });
+  assert.equal(passEval.ok, true);
+  assert.deepEqual(passEval.violations, []);
+
+  const secretValue = 'super-secret-do-not-print-12345';
+  const driftedProject = {
+    id: DEFAULT_VERCEL_PROJECT_ID,
+    installCommand: 'npm install --legacy-peer-deps',
+    commandForIgnoringBuildStep: null,
+    nodeVersion: '22.x',
+    env: [{ key: 'NPM_CONFIG_LEGACY_PEER_DEPS', value: secretValue, target: ['production'] }],
+  };
+
+  const driftEval = evaluateVercelLiveConfig(driftedProject, { expectedNodeMajor: '26' });
+  assert.equal(driftEval.ok, false);
+  assert.equal(driftEval.violations.length, 4);
+  const combinedViolations = driftEval.violations.join('\n');
+  assert.match(combinedViolations, /installCommand/);
+  assert.match(combinedViolations, /NPM_CONFIG_LEGACY_PEER_DEPS/);
+  assert.match(combinedViolations, /commandForIgnoringBuildStep/);
+  assert.match(combinedViolations, /nodeVersion/);
+  assert.ok(
+    !combinedViolations.includes(secretValue),
+    'Drift violations must never leak environment variable values',
+  );
+
+  // Unset VERCEL_TOKEN skips cleanly with exit 0
+  const skippedNoToken = await runVercelLiveConfigCheck({
+    env: {},
+    repoRoot: REPO_ROOT,
+  });
+  assert.equal(skippedNoToken.status, 'skipped');
+  assert.equal(skippedNoToken.ok, true);
+  assert.equal(skippedNoToken.exitCode, 0);
+
+  // Offline / network failure skips cleanly by default (and fails in --strict mode)
+  const offlineSkip = await runVercelLiveConfigCheck({
+    env: { VERCEL_TOKEN: 'dummy-read-only-token' },
+    repoRoot: REPO_ROOT,
+    fetchImpl: async () => {
+      throw new TypeError('fetch failed');
+    },
+  });
+  assert.equal(offlineSkip.status, 'skipped');
+  assert.equal(offlineSkip.ok, true);
+  assert.equal(offlineSkip.exitCode, 0);
+
+  const offlineStrict = await runVercelLiveConfigCheck({
+    env: { VERCEL_TOKEN: 'dummy-read-only-token' },
+    repoRoot: REPO_ROOT,
+    strict: true,
+    fetchImpl: async () => {
+      throw new TypeError('fetch failed');
+    },
+  });
+  assert.equal(offlineStrict.ok, false);
+  assert.equal(offlineStrict.exitCode, 1);
+
+  // Live API pass via mocked fetch
+  const apiPass = await runVercelLiveConfigCheck({
+    env: { VERCEL_TOKEN: 'dummy-read-only-token' },
+    repoRoot: REPO_ROOT,
+    fetchImpl: async () =>
+      new Response(JSON.stringify(alignedProject), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(apiPass.status, 'ok');
+  assert.equal(apiPass.ok, true);
+  assert.equal(apiPass.exitCode, 0);
+
+  // Live API drift via mocked fetch exits 1 and never echoes VERCEL_TOKEN
+  const apiDrift = await runVercelLiveConfigCheck({
+    env: { VERCEL_TOKEN: 'tok_secret_never_log_me' },
+    repoRoot: REPO_ROOT,
+    fetchImpl: async () =>
+      new Response(JSON.stringify(driftedProject), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(apiDrift.status, 'drift');
+  assert.equal(apiDrift.ok, false);
+  assert.equal(apiDrift.exitCode, 1);
+  assert.ok(!JSON.stringify(apiDrift).includes('tok_secret_never_log_me'));
+  assert.ok(!JSON.stringify(apiDrift).includes(secretValue));
+
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  assert.equal(pkg.scripts['check:vercel:config'], 'node scripts/check-vercel-live-config.mjs');
+});
+
+test('R570: scripts/vercel-ignore-build.mjs skips scripts-only package.json edits and builds runtime/build-relevant package.json changes', async () => {
+  const { evaluateVercelIgnoreBuild, hasBuildRelevantPackageJsonChange } =
+    await import('../scripts/vercel-ignore-build.mjs');
+  const scriptPath = path.join(REPO_ROOT, 'scripts', 'vercel-ignore-build.mjs');
+
+  const basePkg = {
+    name: 'fm27-command-hub',
+    type: 'module',
+    engines: { node: '>=26 <27' },
+    scripts: {
+      build: 'vite build',
+      lint: 'tsc --noEmit',
+    },
+    dependencies: { express: '^5.3.0' },
+    devDependencies: { vite: '^8.4.4' },
+    overrides: { glob: '^14.0.9' },
+  };
+
+  // Scripts-only edit (non-build script added/changed) -> no build-relevant change
+  const scriptsOnlyPkg = {
+    ...basePkg,
+    scripts: {
+      ...basePkg.scripts,
+      'check:ruleset:parity': 'node scripts/check-ruleset-parity.mjs',
+    },
+  };
+  assert.deepEqual(
+    hasBuildRelevantPackageJsonChange(JSON.stringify(basePkg), JSON.stringify(scriptsOnlyPkg)),
+    { changed: false, changedFields: [] },
+  );
+
+  // Each build-relevant field change must trigger a build
+  const relevantMutations: Array<{ field: string; mutate: (p: typeof basePkg) => unknown }> = [
+    {
+      field: 'dependencies',
+      mutate: (p) => ({ ...p, dependencies: { ...p.dependencies, helmet: '^9.0.0' } }),
+    },
+    {
+      field: 'devDependencies',
+      mutate: (p) => ({ ...p, devDependencies: { ...p.devDependencies, vite: '^8.5.0' } }),
+    },
+    {
+      field: 'overrides',
+      mutate: (p) => ({ ...p, overrides: { ...p.overrides, minimatch: '^11.0.13' } }),
+    },
+    {
+      field: 'engines',
+      mutate: (p) => ({ ...p, engines: { node: '>=26.5 <27' } }),
+    },
+    {
+      field: 'type',
+      mutate: (p) => ({ ...p, type: 'commonjs' }),
+    },
+    {
+      field: 'scripts.build',
+      mutate: (p) => ({ ...p, scripts: { ...p.scripts, build: 'vite build --mode production' } }),
+    },
+  ];
+  for (const { field, mutate } of relevantMutations) {
+    const res = hasBuildRelevantPackageJsonChange(
+      JSON.stringify(basePkg),
+      JSON.stringify(mutate(basePkg)),
+    );
+    assert.equal(res.changed, true, `Changing ${field} must trigger a Vercel build`);
+    assert.ok(res.changedFields.includes(field), `changedFields must include ${field}`);
+  }
+
+  // Invalid JSON fails open
+  assert.equal(
+    hasBuildRelevantPackageJsonChange('{invalid', JSON.stringify(basePkg)).changed,
+    true,
+  );
+
+  // evaluateVercelIgnoreBuild fails open if git show fails
+  const gitShowFail = evaluateVercelIgnoreBuild({
+    env: { VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: 'abc123' },
+    runGitDiff: () => ({ status: 0, stdout: 'package.json\n', stderr: '', error: undefined }),
+    runGitShow: () => ({ status: 128, stdout: '', stderr: 'fatal: bad object', error: undefined }),
+  });
+  assert.equal(gitShowFail.exitCode, 1, 'git show failure on package.json must fail open');
+
+  // End-to-end real temporary git repository test for package.json edits
+  const tempRepo = mkdtempSync(path.join(tmpdir(), 'fm27-vercel-pkg-ignore-'));
+  try {
+    const git = (args: string[]): string => {
+      const res = spawnSync('git', args, { cwd: tempRepo, encoding: 'utf8' });
+      assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+      return (res.stdout ?? '').trim();
+    };
+
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test User']);
+
+    writeFileSync(path.join(tempRepo, 'package.json'), JSON.stringify(basePkg, null, 2));
+    git(['add', '.']);
+    git(['commit', '-m', 'initial package.json']);
+    const sha1 = git(['rev-parse', 'HEAD']);
+
+    // Commit 2: scripts-only package.json edit -> skip (0)
+    writeFileSync(path.join(tempRepo, 'package.json'), JSON.stringify(scriptsOnlyPkg, null, 2));
+    git(['add', '.']);
+    git(['commit', '-m', 'add audit npm script']);
+    const sha2 = git(['rev-parse', 'HEAD']);
+
+    const skipDecision = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: sha1 },
+      encoding: 'utf8',
+    });
+    assert.equal(
+      skipDecision.status,
+      0,
+      `Scripts-only package.json edit must exit 0, got ${skipDecision.status}: ${skipDecision.stdout}`,
+    );
+
+    // Commit 3: scripts.build changed -> build (1)
+    const buildChangedPkg = {
+      ...scriptsOnlyPkg,
+      scripts: { ...scriptsOnlyPkg.scripts, build: 'vite build --sourcemap' },
+    };
+    writeFileSync(path.join(tempRepo, 'package.json'), JSON.stringify(buildChangedPkg, null, 2));
+    git(['add', '.']);
+    git(['commit', '-m', 'update scripts.build']);
+
+    const buildDecision = spawnSync(process.execPath, [scriptPath], {
+      cwd: tempRepo,
+      env: { ...process.env, VERCEL_GIT_COMMIT_REF: 'main', VERCEL_GIT_PREVIOUS_SHA: sha2 },
+      encoding: 'utf8',
+    });
+    assert.equal(
+      buildDecision.status,
+      1,
+      `scripts.build edit must exit 1, got ${buildDecision.status}: ${buildDecision.stdout}`,
+    );
+  } finally {
+    rmSync(tempRepo, { recursive: true, force: true });
+  }
 });

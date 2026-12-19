@@ -83,6 +83,11 @@ jobs:
           npm run audit:security
           npm run licenses:check
 
+      - name: Check Vercel live-config parity (when VERCEL_TOKEN is configured)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npm run check:vercel:config
+
       - name: Fail on upstream pin mismatch or unexpected check error
         env:
           UPSTREAM_EXIT_CODE: ${{ steps.upstream.outputs.check_exit_code }}
