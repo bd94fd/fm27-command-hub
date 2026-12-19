@@ -2916,7 +2916,7 @@ def extract_club_injuries_fast(
 ) -> list[dict[str, Any]] | None:
     """Club-scoped direct injury_manager reader: checks squad pindex / club team_id BEFORE
     decoding dates or building 100k global InjuryRecord objects (~0.04s instead of 3.7s)."""
-    _ = (club_uid, squad_uids)
+    _ = club_uid
     ctx = getattr(save, "_context", None)
     pindex_map = state.get("squad_pindex_map")
     if ctx is None or not pindex_map:
@@ -2962,6 +2962,8 @@ def extract_club_injuries_fast(
                 pidx = fv[sel_idx] - 1
                 sp = pindex_map.get(pidx)
                 if sp is None:
+                    continue
+                if squad_uids and sp.uid not in squad_uids:
                     continue
                 inj_date = decode_date(section, row_off + layout.date_offset)
                 # Typed rows store expected return date; active if return date >= game_date
@@ -4192,6 +4194,105 @@ def extract_club_team_match_stats_fast(
         return None
 
 
+CONTINENTAL_COMPETITION_DB_IDS: frozenset[int] = frozenset({
+    1301394,  # UEFA Champions League
+    1301395,  # UEFA Europa League
+    85060711,  # UEFA Conference League
+})
+
+_CONTINENTAL_COMPETITION_NAME_RE = re.compile(
+    r"\b(?:champions|europa|conference|continental|uefa|libertadores|sudamericana)\b",
+    re.IGNORECASE,
+)
+
+
+def is_continental_competition(
+    comp_id: int | None,
+    comp_name: str | None = None,
+    *,
+    continental_comp_ids: frozenset[int] | set[int] | tuple[int, ...] = CONTINENTAL_COMPETITION_DB_IDS,
+) -> bool:
+    """Return True when a competition ID or name identifies a continental competition."""
+    cid = _to_int(comp_id, None)
+    if cid is not None and cid in continental_comp_ids:
+        return True
+    if isinstance(comp_name, str) and comp_name.strip():
+        return bool(_CONTINENTAL_COMPETITION_NAME_RE.search(comp_name))
+    return False
+
+
+def select_best_club_league_table(
+    tables: Any,
+    club_uid: int | None,
+    *,
+    club_division_id: int | None = None,
+    comp_name_by_id: dict[int, str] | None = None,
+    continental_comp_ids: frozenset[int] | set[int] | tuple[int, ...] = CONTINENTAL_COMPETITION_DB_IDS,
+) -> tuple[Any | None, Any | None]:
+    """Select the best league table and managed-club row with domestic-first ranking.
+
+    Ranking priority:
+    1. Table whose competition_id matches club_division_id.
+    2. Domestic competitions ahead of continental competitions (by ID or name).
+    3. Larger table club_count (so full season tables beat smaller playoff/group tables).
+    4. Higher managed-club played count.
+    """
+    if club_uid is None or tables is None:
+        return None, None
+    target_div_id = _to_int(club_division_id, None)
+    comp_map = comp_name_by_id or {}
+    best_lt: Any | None = None
+    best_row: Any | None = None
+    best_rank: tuple[int, int, int, int] | None = None
+
+    for lt in tables:
+        if lt is None:
+            continue
+        rows = getattr(lt, "rows", None) or ()
+        if not rows:
+            continue
+        my_row = next(
+            (
+                r
+                for r in rows
+                if getattr(r, "club_uid", None) == club_uid
+                and getattr(r, "team_slot", None) in (None, 0)
+            ),
+            None,
+        )
+        if my_row is None:
+            continue
+        comp_id = _to_int(getattr(lt, "competition_id", None), None)
+        comp_name = getattr(lt, "competition_name", None)
+        if not comp_name and comp_id is not None:
+            comp_name = comp_map.get(comp_id)
+        matches_club_div = (
+            1
+            if target_div_id is not None and comp_id is not None and comp_id == target_div_id
+            else 0
+        )
+        is_domestic = (
+            0
+            if is_continental_competition(
+                comp_id,
+                comp_name,
+                continental_comp_ids=continental_comp_ids,
+            )
+            else 1
+        )
+        lt_size = _to_int(getattr(lt, "club_count", None), None)
+        if not lt_size or lt_size <= 0:
+            lt_size = len(rows)
+        played = _to_int(getattr(my_row, "played", 0), 0) or 0
+        rank = (matches_club_div, is_domestic, lt_size, played)
+        if best_rank is None or rank > best_rank:
+            best_rank = rank
+            best_lt = lt
+            best_row = my_row
+
+    return best_lt, best_row
+
+
 def extract_club_league_table_and_rules_fast(
     save: Any,
     club_uid: int | None,
@@ -4302,8 +4403,9 @@ def extract_club_league_table_and_rules_fast(
             )
 
         name_for = competition_index.name_for
-        best_lt = None
-        best_row = None
+        comp_map = state.get("comp_name_by_id") or {}
+        club_div_id = _to_int(state.get("club_division_id"), None)
+        candidate_tables: list[Any] = []
         for group in candidate_groups:
             rows, _counts = _rows_for(group, club_index, layout)
             my_row = next(
@@ -4319,14 +4421,14 @@ def extract_club_league_table_and_rules_fast(
                 club_count=len(rows),
                 rows=rows,
             )
-            lt_size = len(rows)
-            best_size = len(best_lt.rows) if best_lt is not None else -1
-            if lt_size > best_size or (
-                lt_size == best_size
-                and int(getattr(my_row, "played", 0)) > int(getattr(best_row, "played", 0))
-            ):
-                best_lt = lt
-                best_row = my_row
+            candidate_tables.append(lt)
+
+        best_lt, best_row = select_best_club_league_table(
+            candidate_tables,
+            club_uid,
+            club_division_id=club_div_id,
+            comp_name_by_id=comp_map,
+        )
 
         resolved_rules: dict[str, Any] | None = None
         if best_lt is not None and state.get("defer_competition_rules"):

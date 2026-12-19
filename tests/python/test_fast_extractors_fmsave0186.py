@@ -577,6 +577,188 @@ class TestFastExtractorsFmsave0186Parity(unittest.TestCase):
         self.assertEqual([r["date"] for r in rows], ["15/11/2026", "01/12/2026"])
         self.assertTrue(all(r["playerUid"] == 1001 and r["typeName"] == "Hamstring Strain" for r in rows))
 
+    def test_injuries_fast_excludes_loaned_out_player_in_squad_pindex_map(self) -> None:
+        import fmsave._scan as fmsave_scan
+        import fmsave.readers.injuries as injuries_reader
+        from fmsave._save import FM27_27_2_0_BUILD, INJURY_MANAGER_SECTION
+
+        fallbacks = self._capture_fallbacks()
+        layout = injuries_reader.find_injury_manager_layout(None, FM27_27_2_0_BUILD)
+        typed_stride = layout.array_strides[layout.typed_array_index]
+
+        # Row 0: managed player (pidx=7 -> selector=8, uid=1001)
+        # Row 1: loaned-out player present in squad_pindex_map (pidx=8 -> selector=9, uid=202)
+        typed_offset = 16
+        section = bytearray(typed_offset + 2 * typed_stride + 16)
+        for idx, (selector, type_id, rdate) in enumerate((
+            (8, 42, datetime.date(2026, 11, 15)),
+            (9, 43, datetime.date(2026, 12, 10)),
+        )):
+            base = typed_offset + idx * typed_stride
+            section[base + layout.date_offset : base + layout.date_offset + 4] = _encode_fm_date(rdate)
+            struct.pack_into("<I", section, base + layout.selector_offset, selector)
+            struct.pack_into("<H", section, base + layout.typed_type_offset, type_id)
+
+        fake_walk = types.SimpleNamespace(typed_offset=typed_offset, typed_rows=2)
+        managed_player = types.SimpleNamespace(uid=1001, name="Quinten Boudry")
+        loaned_out_player = types.SimpleNamespace(uid=202, name="Loaned Striker")
+
+        @contextlib.contextmanager
+        def _section(_name: str) -> Any:
+            yield bytes(section)
+
+        ctx = types.SimpleNamespace(
+            info=types.SimpleNamespace(
+                build=FM27_27_2_0_BUILD,
+                game="FM27",
+                file_name="test.fm",
+                section_schemas={INJURY_MANAGER_SECTION: None},
+            ),
+            section=_section,
+        )
+        fake_save = types.SimpleNamespace(
+            _context=ctx,
+            injury_types=lambda: (
+                types.SimpleNamespace(id=42, name="Hamstring Strain"),
+                types.SimpleNamespace(id=43, name="Torn Hamstring"),
+            ),
+        )
+
+        orig_pindex_map = mapper._STATE.get("squad_pindex_map")
+        mapper._STATE["squad_pindex_map"] = {7: managed_player, 8: loaned_out_player}
+        try:
+            with (
+                mock.patch.object(injuries_reader, "walk_injury_manager", return_value=fake_walk),
+                mock.patch.object(fmsave_scan, "decode_date", wraps=fmsave_scan.decode_date) as decode_spy,
+            ):
+                rows = mapper._extract_club_injuries_fast(
+                    fake_save, 50, {1001}, datetime.date(2026, 10, 20)
+                )
+        finally:
+            if orig_pindex_map is None:
+                mapper._STATE.pop("squad_pindex_map", None)
+            else:
+                mapper._STATE["squad_pindex_map"] = orig_pindex_map
+
+        self.assertEqual(fallbacks, [])
+        self.assertIsNotNone(rows)
+        assert rows is not None
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["playerUid"], 1001)
+        self.assertEqual(rows[0]["typeName"], "Hamstring Strain")
+        # Loaned-out player row must be skipped BEFORE decode_date is invoked
+        self.assertEqual(decode_spy.call_count, 1)
+
+    def test_league_table_and_rules_fast_prefers_domestic_over_36_team_uefa(self) -> None:
+        import fmsave.readers.league_tables as lt_reader
+        import fmsave.readers.rules as rules_reader
+        from fmsave._save import FM27_27_2_0_BUILD
+
+        fallbacks = self._capture_fallbacks()
+
+        # Team 1001 belongs to managed club_uid=100
+        uefa_team_ids = [1001] + [2000 + i for i in range(35)]
+        domestic_team_ids = [1001] + [3000 + i for i in range(19)]
+
+        uefa_group = tuple(types.SimpleNamespace(team_id=tid) for tid in uefa_team_ids)
+        domestic_group = tuple(types.SimpleNamespace(team_id=tid) for tid in domestic_team_ids)
+
+        def _make_rows(team_ids: list[int], played: int) -> list[Any]:
+            out = []
+            for idx, tid in enumerate(team_ids, start=1):
+                cid = 100 if tid == 1001 else tid
+                out.append(
+                    types.SimpleNamespace(
+                        position=idx,
+                        team_id=tid,
+                        club_uid=cid,
+                        team_slot=0,
+                        club_name="Managed FC" if cid == 100 else f"Club {cid}",
+                        played=played,
+                        won=played // 2,
+                        drawn=0,
+                        lost=played - (played // 2),
+                        goals_for=played * 2,
+                        goals_against=played,
+                        points=(played // 2) * 3,
+                    )
+                )
+            return out
+
+        uefa_rows = _make_rows(uefa_team_ids, played=6)
+        domestic_rows = _make_rows(domestic_team_ids, played=10)
+
+        # Fixtures so _vote_group_comp resolves UEFA group -> 1301394 and domestic group -> 11
+        fixtures = []
+        for tid in uefa_team_ids:
+            fixtures.append(types.SimpleNamespace(home_team_id=tid, away_team_id=1001, stage_id=900))
+        for tid in domestic_team_ids:
+            fixtures.append(types.SimpleNamespace(home_team_id=tid, away_team_id=1001, stage_id=100))
+
+        stage_index = types.SimpleNamespace(
+            stage_by_id={
+                900: types.SimpleNamespace(competition_id=1301394),
+                100: types.SimpleNamespace(competition_id=11),
+            }
+        )
+        comp_names = {1301394: "UEFA Champions League", 11: "Premier League"}
+        comp_index = types.SimpleNamespace(name_for=lambda cid: comp_names.get(cid))
+        club_index = types.SimpleNamespace(team_to_club={1001: (100, 0)})
+
+        uefa_rule_block = types.SimpleNamespace(
+            rounds=[1] * 8, promotion_places=8, playoff_places=16, relegation_places=0, prize_money=10_000_000
+        )
+        domestic_rule_block = types.SimpleNamespace(
+            rounds=[1] * 38, promotion_places=0, playoff_places=0, relegation_places=3, prize_money=50_000_000
+        )
+        span_records = types.SimpleNamespace(
+            table_blocks=list(uefa_group) + list(domestic_group),
+            fixtures=fixtures,
+            rules_blocks=[uefa_rule_block, domestic_rule_block],
+        )
+        ctx = types.SimpleNamespace(
+            info=types.SimpleNamespace(build=FM27_27_2_0_BUILD, game="FM27", file_name="test.fm"),
+            club_index=lambda: club_index,
+            stage_index=lambda: stage_index,
+            competition_index=lambda: comp_index,
+            span_records=lambda: span_records,
+        )
+        fake_save = types.SimpleNamespace(_context=ctx)
+
+        def _fake_rows_for(group: tuple[Any, ...], _ci: Any, _layout: Any) -> tuple[list[Any], dict[str, int]]:
+            if len(group) == 36:
+                return uefa_rows, {}
+            return domestic_rows, {}
+
+        fake_runs = [frozenset(uefa_team_ids), frozenset(domestic_team_ids)]
+
+        for club_div_id in (11, None):
+            mapper.step_close()
+            mapper._STATE["club_division_id"] = club_div_id
+            mapper._STATE["first_team_id"] = 1001
+            mapper._STATE["defer_competition_rules"] = True
+            mapper._STATE["comp_name_by_id"] = dict(comp_names)
+            with (
+                mock.patch.object(lt_reader, "distinct_blocks", return_value=(span_records.table_blocks, 0)),
+                mock.patch.object(lt_reader, "group_blocks", return_value=[uefa_group, domestic_group]),
+                mock.patch.object(lt_reader, "drop_superseded_groups", return_value=([uefa_group, domestic_group], 0)),
+                mock.patch.object(lt_reader, "_rows_for", side_effect=_fake_rows_for),
+                mock.patch.object(rules_reader, "_table_run_after_each_block", return_value=fake_runs),
+            ):
+                best_lt, best_row, rules = mapper._extract_club_league_table_and_rules_fast(fake_save, 100)
+
+            self.assertEqual(fallbacks, [])
+            self.assertIsNotNone(best_lt)
+            self.assertIsNotNone(best_row)
+            self.assertIsNotNone(rules)
+            assert best_lt is not None and rules is not None
+            self.assertEqual(best_lt.competition_id, 11)
+            self.assertEqual(best_lt.competition_name, "Premier League")
+            self.assertEqual(best_lt.club_count, 20)
+            self.assertEqual(rules["competitionName"], "Premier League")
+            self.assertEqual(rules["relegationPlaces"], 3)
+            self.assertEqual(rules["fixturesPerClub"], 38)
+
 
 if __name__ == "__main__":
     unittest.main()
