@@ -54,6 +54,7 @@ const coverageIncludeArgs = coverage
       '--test-coverage-include=src/**/*.tsx',
       '--test-coverage-include=server/**/*.ts',
       '--test-coverage-include=server.ts',
+      '--test-coverage-include=public/fm-save-worker.js',
       '--test-coverage-exclude=**/*.test.ts',
       '--test-coverage-exclude=**/*.test.tsx',
       '--test-coverage-exclude=src/test/**',

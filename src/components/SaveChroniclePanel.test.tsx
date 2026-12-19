@@ -367,27 +367,83 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
     fireEvent.click(recapBtn);
 
     await waitFor(() => {
-      assert.ok(screen.getByText(/Export Season Recap HTML/i));
-      assert.ok(screen.getByText(/Export Season Recap Markdown/i));
+      const htmlBtn = screen.getByRole('button', {
+        name: /Export Season Recap HTML/i,
+      }) as HTMLButtonElement;
+      const mdBtn = screen.getByRole('button', {
+        name: /Export Season Recap Markdown/i,
+      }) as HTMLButtonElement;
+      assert.equal(htmlBtn.disabled, false);
+      assert.equal(mdBtn.disabled, false);
     });
 
-    fireEvent.click(screen.getByText(/Export Season Recap HTML/i));
-    fireEvent.click(screen.getByText(/Export Season Recap Markdown/i));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export Season Recap HTML/i }));
+      await harness.flushMicrotasks(8);
+    });
+    await waitFor(() => {
+      assert.ok(toasts.some((t) => /Season Recap HTML saved/i.test(t)));
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Season Recap HTML/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export Season Recap Markdown/i }));
+      await harness.flushMicrotasks(8);
+    });
+    await waitFor(() => {
+      assert.ok(toasts.some((t) => /Season Recap Markdown saved/i.test(t)));
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Season Recap Markdown/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
 
     const chronicleBtn = screen.getByRole('button', { name: 'Save Chronicle' });
     fireEvent.click(chronicleBtn);
 
     await waitFor(() => {
-      assert.ok(screen.getByText(/Export Save Chronicle HTML/i));
-      assert.ok(screen.getByText(/Export Save Chronicle Markdown/i));
+      const htmlBtn = screen.getByRole('button', {
+        name: /Export Save Chronicle HTML/i,
+      }) as HTMLButtonElement;
+      const mdBtn = screen.getByRole('button', {
+        name: /Export Save Chronicle Markdown/i,
+      }) as HTMLButtonElement;
+      assert.equal(htmlBtn.disabled, false);
+      assert.equal(mdBtn.disabled, false);
     });
 
-    fireEvent.click(screen.getByText(/Export Save Chronicle HTML/i));
-    fireEvent.click(screen.getByText(/Export Save Chronicle Markdown/i));
-
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle HTML/i }));
+      await harness.flushMicrotasks(8);
+    });
     await waitFor(() => {
-      assert.ok(toasts.some((t) => /Season Recap HTML saved/i.test(t)));
+      assert.ok(toasts.some((t) => /Save Chronicle HTML saved/i.test(t)));
+      assert.equal(
+        (screen.getByRole('button', { name: /Export Save Chronicle HTML/i }) as HTMLButtonElement)
+          .disabled,
+        false,
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export Save Chronicle Markdown/i }));
+      await harness.flushMicrotasks(8);
+    });
+    await waitFor(() => {
       assert.ok(toasts.some((t) => /Save Chronicle Markdown saved/i.test(t)));
+      assert.equal(
+        (
+          screen.getByRole('button', {
+            name: /Export Save Chronicle Markdown/i,
+          }) as HTMLButtonElement
+        ).disabled,
+        false,
+      );
     });
   });
 
@@ -1286,6 +1342,25 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
       return 'blob:mock-r487';
     };
 
+    let financesLoadSettled = false;
+    let chronicleStorageLoads = 0;
+    const loaders = {
+      loadFinances: async () => {
+        const mod = await import('../utils/clubFinances');
+        financesLoadSettled = true;
+        return mod;
+      },
+      loadChronicleStorage: async () => {
+        chronicleStorageLoads += 1;
+        return import('../services/chronicleStorage');
+      },
+    };
+
+    const getExportMarkdownButton = () =>
+      screen.getByRole('button', {
+        name: /Export Save Chronicle Markdown/i,
+      }) as HTMLButtonElement;
+
     try {
       render(
         <WorkspaceSessionProvider isDemoMode={false} clubKey="club:ajax" sessionResetNonce={1}>
@@ -1298,12 +1373,23 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
             staff={[]}
             matches={[makeMatch()]}
             initialKind="save_chronicle"
+            loaders={loaders}
           />
         </WorkspaceSessionProvider>,
       );
 
+      // Deterministically wait for all initial ShareReportModal async effects
+      // (finances, season_recap, save_chronicle IDB load, and crossTabSync subscription)
+      // to settle before mutating IndexedDB.
       await waitFor(() => {
-        assert.ok(screen.getByText(/Export Save Chronicle Markdown/i));
+        assert.equal(financesLoadSettled, true);
+        assert.equal(chronicleStorageLoads, 1);
+        assert.equal(getExportMarkdownButton().disabled, false);
+        assert.equal(screen.queryByText(/Loading Save Chronicle report/i), null);
+      });
+      await act(async () => {
+        await import('../services/crossTabSync');
+        await harness.flushMicrotasks(4);
       });
 
       await putChronicleChapter(ch2);
@@ -1320,12 +1406,23 @@ describe('R370 SaveChroniclePanel, SeasonRecapAwardsCard, and ShareReportModal D
             }),
           }),
         );
-        // Wait briefly for the modal's cross-tab reload to settle, then export Markdown
-        await new Promise((r) => setTimeout(r, 40));
+        await harness.flushMicrotasks(8);
       });
-      fireEvent.click(screen.getByText(/Export Save Chronicle Markdown/i));
+
+      // Deterministically wait for the cross-tab chronicle reload to settle
+      await waitFor(() => {
+        assert.ok(chronicleStorageLoads >= 2);
+        assert.equal(getExportMarkdownButton().disabled, false);
+        assert.equal(screen.queryByText(/Loading Save Chronicle report/i), null);
+      });
+
+      await act(async () => {
+        fireEvent.click(getExportMarkdownButton());
+        await harness.flushMicrotasks(8);
+      });
 
       await waitFor(() => {
+        assert.equal(getExportMarkdownButton().disabled, false);
         assert.ok(
           downloadedContents.some((txt) => txt.includes('Added In Sibling Tab')),
           'ShareReportModal export must include chapter added in sibling tab without reopening modal',

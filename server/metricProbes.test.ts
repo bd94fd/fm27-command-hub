@@ -237,3 +237,130 @@ test('probe:visual-hierarchy exports seeded desktop contract, aggregator, and CL
   assert.equal(helpCli.status, 0, `CLI --help exited ${helpCli.status}: ${helpCli.stderr}`);
   assert.match(helpCli.stdout, /probe-visual-hierarchy\.mjs/);
 });
+
+test('R513: probe:visual-hierarchy parseArgs handles flags/errors and aggregateTabMeasurements handles empty and zero-element inputs', () => {
+  const helpLong = parseArgs(['node', 'script.mjs', '--help']);
+  assert.equal(helpLong.help, true);
+  assert.equal(helpLong.url, null);
+
+  const helpShort = parseArgs(['node', 'script.mjs', '-h']);
+  assert.equal(helpShort.help, true);
+
+  assert.throws(
+    () => parseArgs(['node', 'script.mjs', '--unknown-flag']),
+    /Unknown argument: --unknown-flag/,
+  );
+  assert.throws(() => parseArgs(['node', 'script.mjs', '--url']), /Unknown argument: --url/);
+  assert.throws(() => parseArgs(['node', 'script.mjs', '--cdp=']), /Unknown argument: --cdp=/);
+
+  const emptyAgg = aggregateTabMeasurements([]);
+  assert.equal(emptyAgg.totalTextElements, 0);
+  assert.equal(emptyAgg.sub12Count, 0);
+  assert.equal(emptyAgg.sub12pxTextSharePct, 0);
+  assert.equal(emptyAgg.headingHierarchyViolations, 0);
+  assert.deepEqual(emptyAgg.tabs, []);
+
+  const zeroElemAgg = aggregateTabMeasurements([
+    {
+      tab: 'Hub',
+      sub12Count: 0,
+      totalTextElements: 0,
+      axeHeadingViolations: 0,
+      visualHeadingInversions: 0,
+    },
+  ]);
+  assert.equal(zeroElemAgg.sub12pxTextSharePct, 0);
+  assert.equal(zeroElemAgg.tabs[0]?.sub12pxTextSharePct, 0);
+  assert.deepEqual(zeroElemAgg.tabs[0]?.axeViolations, []);
+  assert.deepEqual(zeroElemAgg.tabs[0]?.visualInversions, []);
+  assert.deepEqual(zeroElemAgg.tabs[0]?.sub12Samples, []);
+});
+
+test('R513: probe:config-baselines handles missing files, malformed manifest/tables, and workflow edge cases', () => {
+  // 1) Empty directory: missing Dockerfile, worker, workflows, and TOOLING-WATCHLIST.md
+  const emptyRoot = mkdtempSync(path.join(tmpdir(), 'fm27-probe-empty-'));
+  try {
+    const emptyReport = runConfigBaselinesProbe(emptyRoot);
+    assert.equal(emptyReport.passed, false);
+    assert.ok(emptyReport.totalMismatches >= 4);
+    const byId = new Map(emptyReport.checks.map((c) => [c.id, c]));
+    assert.match(
+      byId.get('fmsave_pins')?.details.join('\n') ?? '',
+      /Unable to determine baseline fmsave version/,
+    );
+    assert.match(
+      byId.get('node_version_parity')?.details.join('\n') ?? '',
+      /missing FROM node:<major> stage/,
+    );
+    assert.match(
+      byId.get('python_version_parity')?.details.join('\n') ?? '',
+      /missing --python <major\.minor> pin/,
+    );
+    assert.match(
+      byId.get('watchlist_repo_sync')?.details.join('\n') ?? '',
+      /no ecosystem watchlist repo slugs found/,
+    );
+  } finally {
+    rmSync(emptyRoot, { recursive: true, force: true });
+  }
+
+  // 2) Malformed fmsave-release.json falls back to Dockerfile pin, missing worker constants,
+  //    inconsistent Dockerfile node stages, .nvmrc mismatch, and missing workflow files
+  const edgeRoot = mkdtempSync(path.join(tmpdir(), 'fm27-probe-edge-'));
+  try {
+    mkdirSync(path.join(edgeRoot, 'config'), { recursive: true });
+    mkdirSync(path.join(edgeRoot, 'public'), { recursive: true });
+    mkdirSync(path.join(edgeRoot, '.github', 'workflows'), { recursive: true });
+
+    writeFileSync(path.join(edgeRoot, 'config', 'fmsave-release.json'), '{not-valid-json');
+    writeFileSync(
+      path.join(edgeRoot, 'Dockerfile'),
+      'FROM node:26-slim AS build\nFROM node:24-slim AS runtime\nRUN uv venv --python 3.14 && uv pip install fmsave==0.18.7\n',
+    );
+    writeFileSync(path.join(edgeRoot, '.nvmrc'), '22\n');
+    writeFileSync(path.join(edgeRoot, 'public', 'fm-save-worker.js'), '// empty worker\n');
+    writeFileSync(path.join(edgeRoot, 'requirements-fmsave.txt'), 'fmsave==0.18.5\n');
+    writeFileSync(
+      path.join(edgeRoot, '.github', 'workflows', 'ci.yml'),
+      "uses: actions/setup-node@v7\nwith:\n  node-version-file: '.nvmrc'\nrun: echo no pin\n",
+    );
+    writeFileSync(
+      path.join(edgeRoot, '.github', 'workflows', 'extra.yml'),
+      'uses: actions/setup-node@v7\n',
+    );
+
+    const edgeReport = runConfigBaselinesProbe(edgeRoot);
+    assert.equal(edgeReport.passed, false);
+    const byId = new Map(edgeReport.checks.map((c) => [c.id, c]));
+    const fmsaveMsg = byId.get('fmsave_pins')?.details.join('\n') ?? '';
+    assert.match(fmsaveMsg, /missing FMSAVE_VERSION/);
+    assert.match(fmsaveMsg, /missing FMSAVE_WHEEL_URL/);
+    assert.match(fmsaveMsg, /requirements-fmsave\.txt: fmsave==0\.18\.5 !== 0\.18\.7/);
+    assert.match(fmsaveMsg, /ci\.yml: missing fmsave==<version> pin/);
+    assert.match(fmsaveMsg, /smoke-e2e\.yml: file missing/);
+
+    const nodeMsg = byId.get('node_version_parity')?.details.join('\n') ?? '';
+    assert.match(nodeMsg, /inconsistent node stage major 24 !== 26/);
+    assert.match(nodeMsg, /\.nvmrc major \(22\) !== Dockerfile 26/);
+    assert.match(nodeMsg, /extra\.yml: actions\/setup-node has no node-version or \.nvmrc/);
+  } finally {
+    rmSync(edgeRoot, { recursive: true, force: true });
+  }
+
+  // 3) extractEcosystemWatchlistTableSlugs handles malformed tables, duplicates, URLs, and section end
+  assert.deepEqual(extractEcosystemWatchlistTableSlugs(''), []);
+  const tableMd = [
+    '## Unrelated section',
+    '| `ignored/repo` | Should not match |',
+    '## FM27 ecosystem GitHub watchlist',
+    '| Repository | Link |',
+    '| --- | --- |',
+    '| `owner/Alpha` | primary |',
+    '| `OWNER/alpha` | duplicate case-insensitive |',
+    '| no slug here | https://github.com/org/Beta.git |',
+    '| malformed row without slug | nothing |',
+    '## Next section',
+    '| `after/section` | ignored |',
+  ].join('\n');
+  assert.deepEqual(extractEcosystemWatchlistTableSlugs(tableMd), ['owner/Alpha', 'org/Beta']);
+});
