@@ -14,10 +14,11 @@ import type {
   SquadAudit,
 } from '../components/recruitment/recruitmentTypes';
 
-export type DecisionQueueId = 'expiring' | 'move_on' | 'loans' | 'gaps';
+export type DecisionQueueId = 'expiring' | 'sell_high' | 'move_on' | 'loans' | 'gaps';
 
 export interface TransferDecisionsSummary {
   expiringCount: number;
+  sellHighCount?: number;
   moveOnItems: PlayerAdviceItem[];
   moveOnWeeklySavings: number;
   loansCount: number;
@@ -33,6 +34,8 @@ export function buildTransferDecisionsSummary(params: {
   audit: SquadAudit;
   /** R158: club-owned players currently away on loan (Loan Watch). */
   loansOutCount?: number;
+  /** R521: owned players flagged by the multi-signal sell-high timing engine. */
+  sellHighCount?: number;
   expiringPlayerCount: number;
   expiringStaffCount: number;
   thinPositions: readonly PositionalNeed[];
@@ -48,6 +51,7 @@ export function buildTransferDecisionsSummary(params: {
   } = params;
 
   const expiringCount = Math.max(0, expiringPlayerCount) + Math.max(0, expiringStaffCount);
+  const sellHighCount = Math.max(0, params.sellHighCount ?? 0);
 
   const moveOnItems = scopedPlayerAdvice
     .filter((item) => MOVE_ON_VERDICTS.has(item.verdict))
@@ -69,16 +73,19 @@ export function buildTransferDecisionsSummary(params: {
   for (const pos of successionGapPositions) gapCodes.add(pos.code);
   const gapsCount = gapCodes.size;
 
-  const totalActionableCount = expiringCount + moveOnItems.length + loansCount + gapsCount;
+  const totalActionableCount =
+    expiringCount + sellHighCount + moveOnItems.length + loansCount + gapsCount;
 
   let defaultOpenQueue: DecisionQueueId = 'expiring';
   if (expiringCount > 0) defaultOpenQueue = 'expiring';
+  else if (sellHighCount > 0) defaultOpenQueue = 'sell_high';
   else if (moveOnItems.length > 0) defaultOpenQueue = 'move_on';
   else if (loansCount > 0) defaultOpenQueue = 'loans';
   else if (gapsCount > 0) defaultOpenQueue = 'gaps';
 
   return {
     expiringCount,
+    sellHighCount,
     moveOnItems,
     moveOnWeeklySavings,
     loansCount,

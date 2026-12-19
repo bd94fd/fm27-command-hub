@@ -183,9 +183,9 @@ test('R372: computeGamePhaseVerticalShift returns deterministic role-aware shift
   assert.equal(lineHolderFinal, -3);
 });
 
-test('R372: applyGamePhaseToNodes keeps all 4 FORMATION_PRESETS within pitch bounds across all 3 game phases', () => {
+test('R372: applyGamePhaseToNodes keeps all 7 FORMATION_PRESETS within pitch bounds across all 3 game phases', () => {
   const shapes = Object.keys(FORMATION_PRESETS) as FormationPresetKey[];
-  assert.equal(shapes.length, 4);
+  assert.equal(shapes.length, 7);
   assert.equal(GAME_PHASE_STAGES.length, 3);
 
   for (const shape of shapes) {

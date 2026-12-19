@@ -359,17 +359,60 @@ export function OverviewTab({
           <div className="type-meta text-slate-300">
             Focus:{' '}
             <span className="text-emerald-300">
-              {analysis.development.trainingFocus.join(', ')}
+              {analysis.development.audit.recommendedFocus.length > 0
+                ? analysis.development.audit.recommendedFocus
+                    .map((item) => `${item.label} (${item.value})`)
+                    .join(', ')
+                : analysis.development.trainingFocus.join(', ')}
             </span>
           </div>
-          {(() => {
-            const livePlan = formatPlayerTrainingPlanBadge(player);
-            return livePlan ? (
-              <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 type-meta font-medium text-emerald-300">
-                Live Plan: {livePlan}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(() => {
+              const livePlan =
+                analysis.development.audit.intensity.livePlanLabel ??
+                formatPlayerTrainingPlanBadge(player);
+              return livePlan ? (
+                <div className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 type-meta font-medium text-emerald-300">
+                  Live Plan: {livePlan}
+                </div>
+              ) : null;
+            })()}
+            {analysis.development.audit.intensity.isMismatch && (
+              <div
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 type-meta font-semibold ${
+                  analysis.development.audit.intensity.severity === 'critical'
+                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                    : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                }`}
+                title={analysis.development.audit.intensity.reasons.join(' · ')}
+              >
+                <AlertTriangle aria-hidden="true" className="h-3 w-3 shrink-0" />
+                <span>{analysis.development.audit.intensity.statusLabel}</span>
               </div>
-            ) : null;
-          })()}
+            )}
+          </div>
+          {analysis.development.audit.hasTraitActions && (
+            <div className="flex flex-wrap gap-1.5">
+              {analysis.development.audit.traitsToLearn.map((rec) => (
+                <span
+                  key={`overview-learn-${rec.trait}`}
+                  title={`Learn (${rec.reason})`}
+                  className="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 type-meta font-semibold text-emerald-300"
+                >
+                  + {rec.trait}
+                </span>
+              ))}
+              {analysis.development.audit.traitsToUnlearn.map((rec) => (
+                <span
+                  key={`overview-unlearn-${rec.trait}`}
+                  title={`Unlearn (${rec.reason})`}
+                  className="inline-flex items-center rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 type-meta font-semibold text-rose-300"
+                >
+                  - {rec.trait}
+                </span>
+              ))}
+            </div>
+          )}
           <p className="type-body text-slate-400 leading-relaxed">{analysis.development.note}</p>
         </div>
 

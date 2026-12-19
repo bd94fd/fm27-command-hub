@@ -129,6 +129,7 @@ interface SquadAnalyticsTableProps {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   squadPlanner?: SquadPlannerSlot[] | null;
   mentoringGroups?: DecodedMentoringGroup[];
+  activeInjuries?: DecodedFmSavePayload['activeInjuries'];
   upcomingFixtures?: DecodedFmSavePayload['upcomingFixtures'];
   importedTrainingSchedule?: PersistedImportedTrainingSchedule | null;
   onChangeImportedTrainingSchedule?: (schedule: PersistedImportedTrainingSchedule | null) => void;
@@ -170,6 +171,7 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
   lastMatchTactic = null,
   squadPlanner = null,
   mentoringGroups = [],
+  activeInjuries = [],
   upcomingFixtures = [],
   importedTrainingSchedule,
   onChangeImportedTrainingSchedule,
@@ -806,12 +808,14 @@ export const SquadAnalyticsTable: React.FC<SquadAnalyticsTableProps> = ({
               <SquadTrainingView
                 players={players}
                 mentoringGroups={mentoringGroups}
+                activeInjuries={activeInjuries}
                 clubName={clubName}
                 snapshotResetNonce={snapshotResetNonce}
                 saveDate={saveDate}
                 upcomingFixtures={upcomingFixtures}
                 importedSchedule={importedTrainingSchedule}
                 onChangeImportedSchedule={onChangeImportedTrainingSchedule}
+                onSelectPlayer={onSelectPlayer}
                 onRequestImport={onRequestImport}
                 onTrySampleClub={onTrySampleClub}
                 isLoadingSampleClub={isLoadingSampleClub}

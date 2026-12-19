@@ -51,6 +51,8 @@ import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
 import { buildTransferDecisionsSummary } from '../utils/transferDecisionsQueues';
 import { buildLoanWatchSummary } from '../utils/loanWatch';
+import { evaluateSellHighTiming } from '../utils/sellHighTiming';
+import { loadProgressionArchive } from '../utils/progressionDiff';
 import { isActiveClubPlayer } from '../utils/loanSemantics';
 import { buildContractExpiryCentre, ContractDecision } from '../utils/contractExpiryCentre';
 import {
@@ -161,6 +163,7 @@ interface RecruitmentWorkspaceProps {
   onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
+  onViewSaveDiff?: () => void;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
 }
@@ -207,6 +210,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   onRemovePlayersFromShortlist,
   onSelectPlayer,
   onFindSimilar,
+  onViewSaveDiff,
   externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
 }) => {
@@ -792,12 +796,24 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
     [players, loansOut, saveDate, fastSync],
   );
 
+  const sellHighReport = useMemo(() => {
+    void snapshotResetNonce;
+    const archive = loadProgressionArchive(sessionStorage);
+    return evaluateSellHighTiming({
+      players,
+      saveDate,
+      progressionArchive: archive,
+      clubName,
+    });
+  }, [players, saveDate, clubName, sessionStorage, snapshotResetNonce]);
+
   const decisionsSummary = useMemo(
     () =>
       buildTransferDecisionsSummary({
         scopedPlayerAdvice,
         audit,
         loansOutCount: loanWatch.loansOut.length,
+        sellHighCount: sellHighReport.candidates.length,
         expiringPlayerCount: contractCentre.playerCount,
         expiringStaffCount: contractCentre.staffCount,
         thinPositions,
@@ -807,6 +823,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       scopedPlayerAdvice,
       audit,
       loanWatch.loansOut.length,
+      sellHighReport.candidates.length,
       contractCentre.playerCount,
       contractCentre.staffCount,
       thinPositions,
@@ -914,6 +931,8 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
                   }}
                   onAskAnalyst={onAskAnalyst}
                   loanWatch={loanWatch}
+                  sellHighReport={sellHighReport}
+                  onViewSaveDiff={onViewSaveDiff}
                 />
               )}
 

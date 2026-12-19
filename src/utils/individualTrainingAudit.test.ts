@@ -1,0 +1,459 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { PlayerRecord } from '../types/fm27';
+import {
+  VISIBLE_TRAIT_RULES,
+  auditPlayerIndividualTraining,
+  auditSquadIndividualTraining,
+  evaluateVisibleTraitRules,
+  selectRecommendedFocusAttributes,
+} from './individualTrainingAudit';
+import { analyzePlayerCard, evaluateDevelopmentAdvice } from './playerCardAnalysis';
+
+function makePlayer(overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  const { attributes: attrOverrides, ...rest } = overrides;
+  return {
+    id: 'p-audit-1',
+    uid: 1001,
+    number: 9,
+    name: 'Marcus Rashford',
+    position: 'STC',
+    apps: '20 (2)',
+    minutes: 1750,
+    rating: 7.2,
+    goals: 12,
+    xG: 10.5,
+    xGPer90: 0.54,
+    assists: 4,
+    xA: 3.2,
+    xAPer90: 0.16,
+    drbPer90: 2.1,
+    prPassesPer90: 3.4,
+    hdrPct: 45,
+    intPer90: 0.6,
+    tckPct: 60,
+    personality: 'Resolute',
+    age: 26,
+    ability: 3.5,
+    potential: 4.0,
+    expires: '30/06/2028',
+    nation: 'ENG',
+    wagePw: 50000,
+    status: 'Starter',
+    squadUnit: 'First Team',
+    traits: [],
+    ipRole: 'Inside Forward',
+    oopRole: 'Pressing Forward',
+    individualTrainingIntensity: 'normal',
+    weakerFootTraining: false,
+    notes: '',
+    attributes: {
+      pace: 16,
+      acceleration: 16,
+      stamina: 14,
+      naturalFitness: 15,
+      jumpingReach: 12,
+      strength: 12,
+      agility: 14,
+      balance: 13,
+      determination: 14,
+      passing: 13,
+      finishing: 14,
+      tackling: 8,
+      firstTouch: 11,
+      decisions: 12,
+      workRate: 13,
+      offTheBall: 15,
+      composure: 12,
+      anticipation: 14,
+      dribbling: 15,
+      technique: 14,
+      vision: 13,
+      longShots: 11,
+      crossing: 12,
+      heading: 11,
+      marking: 7,
+      positioning: 9,
+      concentration: 12,
+      ...attrOverrides,
+    },
+    ...rest,
+  };
+}
+
+describe('individualTrainingAudit rule engine (R519)', () => {
+  test('selects up to 3 weakest key visible attributes strictly below 20 for primary role', () => {
+    const striker = makePlayer({
+      position: 'STC',
+      ipRole: 'Centre Forward',
+      attributes: {
+        finishing: 20,
+        offTheBall: 20,
+        composure: 11,
+        firstTouch: 10,
+        decisions: 12,
+        anticipation: 16,
+        pace: 17,
+        acceleration: 17,
+        dribbling: 15,
+        technique: 15,
+        strength: 14,
+        stamina: 14,
+        naturalFitness: 15,
+      },
+    });
+
+    const audit = auditPlayerIndividualTraining(striker);
+    assert.equal(audit.recommendedFocus.length, 3);
+    assert.ok(
+      audit.recommendedFocus.every((attr) => attr.value < 20),
+      'Must never recommend attributes already at 20',
+    );
+    assert.ok(
+      audit.recommendedFocus[0].value <= audit.recommendedFocus[1].value &&
+        audit.recommendedFocus[1].value <= audit.recommendedFocus[2].value,
+      'Must sort recommended focus attributes ascending by value',
+    );
+    assert.ok(
+      audit.recommendedFocus.some((attr) => attr.key === 'firstTouch' && attr.value === 10),
+    );
+  });
+
+  test('falls back to position core attributes when role is unrecognized', () => {
+    const gk = makePlayer({
+      position: 'GK',
+      ipRole: 'Unknown Custom Role',
+      attributes: {
+        reflexes: 10,
+        handling: 11,
+        oneOnOnes: 12,
+        commandOfArea: 14,
+        aerialReach: 15,
+        positioning: 16,
+        naturalFitness: 14,
+      },
+    });
+
+    const focus = selectRecommendedFocusAttributes(gk, null);
+    assert.equal(focus.length, 3);
+    assert.deepEqual(
+      focus.map((f) => f.key),
+      ['reflexes', 'handling', 'oneOnOnes'],
+    );
+  });
+
+  test('flags double intensity mismatch for veteran age >= 32', () => {
+    const veteran = makePlayer({
+      name: 'Virgil van Dijk',
+      position: 'DC',
+      ipRole: 'Ball-Playing Centre-Back',
+      age: 32,
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 14 },
+    });
+
+    const audit = auditPlayerIndividualTraining(veteran);
+    assert.equal(audit.intensity.isMismatch, true);
+    assert.equal(audit.intensity.severity, 'warning');
+    assert.equal(audit.intensity.recommendedIntensity, 'normal');
+    assert.equal(audit.intensity.statusLabel, 'Lower to Normal · Age 32');
+    assert.equal(audit.isFlagged, true);
+  });
+
+  test('flags double intensity mismatch for low naturalFitness < 11', () => {
+    const lowFit = makePlayer({
+      name: 'Thiago Alcantara',
+      position: 'MC',
+      age: 31,
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 9 },
+    });
+
+    const audit = auditPlayerIndividualTraining(lowFit);
+    assert.equal(audit.intensity.isMismatch, true);
+    assert.equal(audit.intensity.severity, 'warning');
+    assert.equal(audit.intensity.recommendedIntensity, 'normal');
+    assert.equal(audit.intensity.statusLabel, 'Lower to Normal · Nat Fit 9');
+    assert.equal(audit.intensity.isLowNaturalFitness, true);
+  });
+
+  test('flags critical mismatch (Lower to Half) for double intensity with active injury status or activeInjuries match', () => {
+    const injuredByStatus = makePlayer({
+      name: 'Marcus Rashford',
+      age: 27,
+      status: 'Injured',
+      individualTrainingIntensity: 'double',
+      weakerFootTraining: true,
+      attributes: { naturalFitness: 9 },
+    });
+
+    const statusAudit = auditPlayerIndividualTraining(injuredByStatus);
+    assert.equal(statusAudit.intensity.isMismatch, true);
+    assert.equal(statusAudit.intensity.severity, 'critical');
+    assert.equal(statusAudit.intensity.recommendedIntensity, 'half');
+    assert.equal(statusAudit.intensity.statusLabel, 'Lower to Half · Injured');
+    assert.equal(statusAudit.intensity.livePlanLabel, 'Double intensity · Weaker foot');
+    assert.equal(statusAudit.intensity.weakerFootTraining, true);
+
+    const injuredByList = makePlayer({
+      uid: 777,
+      name: 'Luke Shaw',
+      age: 28,
+      status: 'Starter',
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 14 },
+    });
+    const listAudit = auditPlayerIndividualTraining(injuredByList, {
+      activeInjuries: [{ playerUid: 777, playerName: 'Luke Shaw', typeName: 'Hamstring strain' }],
+    });
+    assert.equal(listAudit.intensity.isMismatch, true);
+    assert.equal(listAudit.intensity.hasActiveInjury, true);
+    assert.equal(listAudit.intensity.severity, 'critical');
+    assert.equal(listAudit.intensity.recommendedIntensity, 'half');
+  });
+
+  test('flags recurring injuries by count >= 2 or recurring keyword', () => {
+    const recurringPlayer = makePlayer({
+      uid: 888,
+      name: 'Reece James',
+      age: 25,
+      status: 'Starter',
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 13 },
+    });
+
+    const audit = auditPlayerIndividualTraining(recurringPlayer, {
+      activeInjuries: [
+        { playerUid: 888, playerName: 'Reece James', typeName: 'Recurring hamstring tightness' },
+      ],
+    });
+    assert.equal(audit.intensity.hasRecurringInjury, true);
+    assert.equal(audit.intensity.isMismatch, true);
+
+    const byNameCount = auditPlayerIndividualTraining(
+      makePlayer({
+        uid: undefined,
+        name: 'Mason Mount',
+        age: 26,
+        status: 'Starter',
+        individualTrainingIntensity: 'double',
+        attributes: { naturalFitness: 14 },
+      }),
+      {
+        activeInjuries: [
+          { playerName: 'Mason Mount', typeName: 'Calf strain' },
+          { playerName: 'mason mount', typeName: 'Groin strain' },
+        ],
+      },
+    );
+    assert.equal(byNameCount.intensity.hasRecurringInjury, true);
+    assert.equal(byNameCount.intensity.isMismatch, true);
+  });
+
+  test('handles missing/null individualTrainingIntensity and empty traits with neutral fallback', () => {
+    const player = makePlayer({
+      age: 34,
+      status: 'Injured',
+      individualTrainingIntensity: null,
+      weakerFootTraining: null,
+      traits: [],
+      attributes: {
+        naturalFitness: 8,
+        finishing: 12,
+        composure: 12,
+        passing: 12,
+        vision: 12,
+        decisions: 12,
+        technique: 12,
+        longShots: 12,
+        offTheBall: 12,
+        anticipation: 12,
+        stamina: 12,
+        dribbling: 12,
+        agility: 12,
+        firstTouch: 12,
+      },
+    });
+
+    const audit = auditPlayerIndividualTraining(player);
+    assert.equal(audit.intensity.liveIntensity, null);
+    assert.equal(audit.intensity.isMismatch, false);
+    assert.equal(audit.intensity.severity, 'neutral');
+    assert.equal(audit.intensity.statusLabel, 'Not set');
+    assert.equal(audit.intensity.livePlanLabel, null);
+    assert.deepEqual(audit.traitsToLearn, []);
+    assert.deepEqual(audit.traitsToUnlearn, []);
+  });
+
+  test('marks safe double/normal intensity as Optimal when no risk factors apply', () => {
+    const youngFit = makePlayer({
+      name: 'Jude Bellingham',
+      age: 21,
+      status: 'Starter',
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 17 },
+    });
+
+    const audit = auditPlayerIndividualTraining(youngFit);
+    assert.equal(audit.intensity.isMismatch, false);
+    assert.equal(audit.intensity.severity, 'optimal');
+    assert.equal(audit.intensity.statusLabel, 'Optimal');
+  });
+
+  test('evaluates all 8 visible-attribute trait rules for learn (>= 15) and unlearn (< 13)', () => {
+    assert.equal(VISIBLE_TRAIT_RULES.length, 8);
+
+    const eliteOutfield = makePlayer({
+      position: 'MC',
+      traits: [],
+      attributes: {
+        finishing: 16,
+        composure: 15,
+        longShots: 15,
+        technique: 16,
+        vision: 16,
+        passing: 17,
+        decisions: 15,
+        offTheBall: 15,
+        anticipation: 15,
+        stamina: 16,
+        dribbling: 15,
+        agility: 15,
+        firstTouch: 16,
+      },
+    });
+
+    const allLearn = evaluateVisibleTraitRules(eliteOutfield);
+    assert.equal(allLearn.traitsToLearn.length, 8);
+    assert.equal(allLearn.traitsToUnlearn.length, 0);
+    assert.ok(
+      allLearn.traitsToLearn.some(
+        (t) => t.trait === 'Places Shots' && t.reason.includes('Finishing 16'),
+      ),
+    );
+
+    const unlearnPlayer = makePlayer({
+      position: 'STC',
+      traits: ['Places Shots', 'Shoots From Distance', 'Tries Killer Balls Often'],
+      attributes: {
+        finishing: 16,
+        composure: 16,
+        longShots: 10,
+        technique: 12,
+        vision: 11,
+        passing: 12,
+        decisions: 13,
+        offTheBall: 13,
+        anticipation: 13,
+        stamina: 13,
+        dribbling: 13,
+        agility: 13,
+        firstTouch: 13,
+      },
+    });
+
+    const mixed = evaluateVisibleTraitRules(unlearnPlayer);
+    assert.equal(
+      mixed.traitsToLearn.some((t) => t.trait === 'Places Shots'),
+      false,
+      'Must not suggest learning an already-owned trait',
+    );
+    assert.deepEqual(
+      mixed.traitsToUnlearn.map((t) => t.trait),
+      ['Shoots From Distance', 'Tries Killer Balls Often'],
+    );
+    assert.ok(mixed.traitsToUnlearn[0].reason.includes('Long Shots 10'));
+  });
+
+  test('does not recommend outfield traits to learn for goalkeepers', () => {
+    const sweeperGk = makePlayer({
+      position: 'GK',
+      traits: [],
+      attributes: {
+        finishing: 16,
+        composure: 16,
+        passing: 16,
+        vision: 16,
+        firstTouch: 16,
+        decisions: 16,
+        technique: 16,
+      },
+    });
+
+    const gkTraits = evaluateVisibleTraitRules(sweeperGk);
+    assert.deepEqual(gkTraits.traitsToLearn, []);
+  });
+
+  test('auditSquadIndividualTraining sorts flagged critical alerts first and aggregates counts', () => {
+    const injured = makePlayer({
+      id: 'p1',
+      name: 'Zed Injured',
+      status: 'Injured',
+      individualTrainingIntensity: 'double',
+      traits: ['Shoots From Distance'],
+      attributes: { finishing: 16, composure: 16, longShots: 9, technique: 14 },
+    });
+    const veteran = makePlayer({
+      id: 'p2',
+      name: 'Aaron Veteran',
+      age: 34,
+      individualTrainingIntensity: 'double',
+      attributes: { naturalFitness: 12 },
+    });
+    const optimal = makePlayer({
+      id: 'p3',
+      name: 'Ben Optimal',
+      age: 22,
+      individualTrainingIntensity: 'normal',
+      attributes: { naturalFitness: 16 },
+    });
+
+    const result = auditSquadIndividualTraining([optimal, veteran, injured]);
+    assert.equal(result.summary.totalAudited, 3);
+    assert.equal(result.summary.intensityAlertCount, 2);
+    assert.equal(result.summary.flaggedCount, 2);
+    assert.ok(result.summary.traitActionCount >= 2);
+    assert.deepEqual(
+      result.rows.map((r) => r.player.id),
+      ['p1', 'p2', 'p3'],
+    );
+  });
+
+  test('evaluateDevelopmentAdvice and analyzePlayerCard stay synced with auditPlayerIndividualTraining', () => {
+    const player = makePlayer({
+      uid: 501,
+      name: 'Sync Striker',
+      age: 33,
+      individualTrainingIntensity: 'double',
+      traits: ['Shoots From Distance'],
+      attributes: {
+        finishing: 16,
+        composure: 15,
+        longShots: 10,
+        technique: 14,
+        naturalFitness: 10,
+      },
+    });
+    const activeInjuries = [{ playerUid: 501, playerName: 'Sync Striker', typeName: 'Knee knock' }];
+
+    const card = analyzePlayerCard(player, [player], null, undefined, '15/02/2027', activeInjuries);
+    const direct = evaluateDevelopmentAdvice(player, card.bestIpRole, activeInjuries);
+
+    assert.equal(card.development.audit.intensity.isMismatch, true);
+    assert.equal(card.development.audit.intensity.severity, 'critical');
+    assert.deepEqual(card.development.trainingFocus, direct.trainingFocus);
+    assert.deepEqual(
+      card.development.audit.traitsToLearn.map((t) => t.trait),
+      direct.audit.traitsToLearn.map((t) => t.trait),
+    );
+    assert.deepEqual(
+      card.development.audit.traitsToUnlearn.map((t) => t.trait),
+      direct.audit.traitsToUnlearn.map((t) => t.trait),
+    );
+  });
+});

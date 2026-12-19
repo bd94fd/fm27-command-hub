@@ -1,6 +1,7 @@
 import fm27RolesData from '../data/fm27Roles.json';
 import { PlayerRecord } from '../types/fm27';
 import {
+  FM27_ATTRIBUTE_LABELS,
   FM27_LEGACY_ATTR_MAP,
   resolveCanonicalAttributeKey,
   type PlayerAttributeKey,
@@ -10,7 +11,11 @@ import {
   parseFmPositionSet,
   type CanonicalFmPositionCode,
 } from './fmPositionParser';
-import { computeWeightedAttributeFit, type RoleAttributeSpec } from './roleAttributeFit';
+import {
+  computeWeightedAttributeFit,
+  roundToOneDecimal,
+  type RoleAttributeSpec,
+} from './roleAttributeFit';
 
 export interface Fm27RoleItem {
   positionGroup: string;
@@ -651,6 +656,112 @@ export function scorePlayerForFm27Role(
   }
 
   return Math.round(Math.min(99, Math.max(1, baseScore)));
+}
+
+export interface VisibleAttributeHighlight {
+  readonly key: PlayerAttributeKey;
+  readonly label: string;
+  readonly value: number;
+}
+
+export interface PureVisibleAttributeFitResult {
+  /** Unweighted mean of visible 1–20 key attributes for the role (rounded to 1 decimal place). */
+  readonly keyAttrAvg: number;
+  /** 0–99 fit percentage derived solely from visible 1–20 key attributes with zero familiarity weighting. */
+  readonly fitPct: number;
+  /** Up to 3 highest-scoring visible attributes supporting this role. */
+  readonly topAttributes: readonly VisibleAttributeHighlight[];
+}
+
+/**
+ * Pure visible 1–20 attribute scorer for cross-position retraining audits.
+ * Evaluates unweighted familiarity fit (no positional familiarity bonus or penalty)
+ * and strictly isolates goalkeepers from outfield roles (returns null if GK status mismatches).
+ * Uses only visible 1–20 attributes; never reads CA/PA or hidden attributes.
+ */
+export function scorePlayerPureVisibleAttributeFit(
+  player: Pick<PlayerRecord, 'position' | 'attributes'>,
+  role: Fm27RoleItem,
+  precomputed?: {
+    primaryPositionCodes?: ReadonlySet<CanonicalFmPositionCode>;
+  },
+): PureVisibleAttributeFitResult | null {
+  const isGkPlayer = (precomputed?.primaryPositionCodes ?? parseFmPositionSet(player.position)).has(
+    'GK',
+  );
+  const isGkRole = getRolePositionGroups(role).some(isGoalkeeperPositionGroup);
+  if (isGkPlayer !== isGkRole) {
+    return null;
+  }
+
+  const spec = COMPILED_ROLE_ATTRIBUTES.get(role) ?? compileRoleAttributeSpec(role);
+  if (spec.primary.length === 0 && spec.secondary.length === 0) return null;
+
+  const attrs = player.attributes;
+  if (!attrs) return null;
+
+  const primaryEntries: Array<VisibleAttributeHighlight & { isPrimary: boolean }> = [];
+  let primarySum = 0;
+  for (let i = 0; i < spec.primary.length; i++) {
+    const key = spec.primary[i];
+    const rawVal = attrs[key];
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) {
+      const clamped = Math.min(20, Math.max(1, rawVal));
+      primarySum += clamped;
+      primaryEntries.push({
+        key,
+        label: FM27_ATTRIBUTE_LABELS[key] ?? key,
+        value: clamped,
+        isPrimary: true,
+      });
+    }
+  }
+
+  const secondaryEntries: Array<VisibleAttributeHighlight & { isPrimary: boolean }> = [];
+  let secondarySum = 0;
+  for (let i = 0; i < spec.secondary.length; i++) {
+    const key = spec.secondary[i];
+    const rawVal = attrs[key];
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 0) {
+      const clamped = Math.min(20, Math.max(1, rawVal));
+      secondarySum += clamped;
+      secondaryEntries.push({
+        key,
+        label: FM27_ATTRIBUTE_LABELS[key] ?? key,
+        value: clamped,
+        isPrimary: false,
+      });
+    }
+  }
+
+  if (primaryEntries.length === 0 && secondaryEntries.length === 0) {
+    return null;
+  }
+
+  const rawAvg =
+    primaryEntries.length > 0
+      ? primarySum / primaryEntries.length
+      : secondarySum / secondaryEntries.length;
+  const keyAttrAvg = roundToOneDecimal(rawAvg);
+  const fitPct = Math.round(Math.min(99, Math.max(1, ((rawAvg - 1) / 19) * 100)));
+
+  const candidateAttrs =
+    primaryEntries.length >= 3 ? primaryEntries : [...primaryEntries, ...secondaryEntries];
+  candidateAttrs.sort((a, b) => {
+    if (b.value !== a.value) return b.value - a.value;
+    if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+    return a.label.localeCompare(b.label);
+  });
+
+  const topAttributes: VisibleAttributeHighlight[] = candidateAttrs
+    .slice(0, 3)
+    .map(({ key, label, value }) => ({ key, label, value }));
+
+  return {
+    keyAttrAvg,
+    fitPct,
+    topAttributes,
+  };
 }
 
 export interface RankedRoleCandidate {
