@@ -680,7 +680,9 @@ export function migratePersistedState(raw: unknown): FmHubPersistedState | null 
     ...(Object.keys(customSlotsByShape).length > 0 ? { customSlotsByShape } : {}),
     customTacticPresets,
     activeTacticPresetId,
-    ...(importedTrainingSchedule ? { importedTrainingSchedule } : {}),
+    ...(importedTrainingSchedule || parsed.importedTrainingSchedule === null
+      ? { importedTrainingSchedule }
+      : {}),
     applyToAnalystOnly: Boolean(parsed.applyToAnalystOnly),
     archivedSaveSnapshots,
     ...(parsed.localStorageCompacted ? { localStorageCompacted: true } : {}),
@@ -782,11 +784,7 @@ export async function savePersistedFmState(
     state.activeTacticPresetId,
   );
   const normalizedTraining = normalizeImportedTrainingSchedule(state.importedTrainingSchedule);
-  const {
-    customSlotsByShape: _ignoredByShape,
-    importedTrainingSchedule: _ignoredTraining,
-    ...restState
-  } = state;
+  const { customSlotsByShape: _ignoredByShape, ...restState } = state;
   const basePayload: Omit<FmHubPersistedState, 'hydratedFmSave'> = {
     ...restState,
     version: 1,
@@ -798,7 +796,7 @@ export async function savePersistedFmState(
     ...(Object.keys(normalizedByShape).length > 0 ? { customSlotsByShape: normalizedByShape } : {}),
     customTacticPresets: normalizedPresets,
     activeTacticPresetId: resolvedActivePresetId,
-    ...(normalizedTraining ? { importedTrainingSchedule: normalizedTraining } : {}),
+    importedTrainingSchedule: normalizedTraining ?? null,
     applyToAnalystOnly: Boolean(state.applyToAnalystOnly),
     archivedSaveSnapshots: Array.isArray(state.archivedSaveSnapshots)
       ? state.archivedSaveSnapshots
@@ -1267,10 +1265,7 @@ function loadRecruitmentTargetList(
     const raw = storage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : null;
     return Array.isArray(parsed)
-      ? parsed.filter(
-          (item): item is RecruitmentTarget =>
-            Boolean(item) && typeof item === 'object' && typeof item.name === 'string',
-        )
+      ? parsed.filter((item): item is RecruitmentTarget => isPlainObject(item) && isStr(item.name))
       : [];
   } catch (err) {
     warnStorage(`load ${label}`, err);
@@ -1324,20 +1319,23 @@ export function saveTrackedScoutTargets(
   ).ok;
 }
 
-const matchesScoutTarget = (
-  t: RecruitmentTarget,
+const findScoutTargetIndex = (
+  targets: RecruitmentTarget[],
   target: Pick<RecruitmentTarget, 'uid' | 'name'>,
-  normName: string,
-) =>
-  (typeof target.uid === 'number' && target.uid > 0 && t.uid === target.uid) ||
-  t.name.trim().toLowerCase() === normName;
+): number => {
+  const normName = target.name.trim().toLowerCase();
+  return targets.findIndex(
+    (t) =>
+      (typeof target.uid === 'number' && target.uid > 0 && t.uid === target.uid) ||
+      t.name.trim().toLowerCase() === normName,
+  );
+};
 
 export function isScoutTargetTracked(
   targets: RecruitmentTarget[],
   target: Pick<RecruitmentTarget, 'uid' | 'name'>,
 ): boolean {
-  const normName = target.name.trim().toLowerCase();
-  return targets.some((t) => matchesScoutTarget(t, target, normName));
+  return findScoutTargetIndex(targets, target) >= 0;
 }
 
 /**
@@ -1350,8 +1348,7 @@ export function toggleTrackedScoutTarget(
   storage: StorageLike | null = resolveBrowserStorage(),
 ): { targets: RecruitmentTarget[]; tracked: boolean } {
   const existing = Array.isArray(currentList) ? currentList : loadTrackedScoutTargets(storage);
-  const normName = target.name.trim().toLowerCase();
-  const matchIdx = existing.findIndex((t) => matchesScoutTarget(t, target, normName));
+  const matchIdx = findScoutTargetIndex(existing, target);
   const tracked = matchIdx < 0;
   const next = tracked ? [target, ...existing] : existing.filter((_, idx) => idx !== matchIdx);
   saveTrackedScoutTargets(next, storage);

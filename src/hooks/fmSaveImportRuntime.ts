@@ -59,6 +59,7 @@ export interface FmSaveImportDeps {
   showGlobalToast: (message: string) => void;
   pauseAutosave?: () => void;
   resumeAutosave?: (options?: { flush?: boolean }) => void;
+  cancelPendingRestore?: () => void;
   /**
    * Supplied by the shell when another hook also needs to wait for the pending
    * Journey report; otherwise the hook owns the ref itself.
@@ -195,6 +196,7 @@ export function createFmSaveImportController(
     }
     preSyncBaselineRef.current = null;
     const d = depsRef.current;
+    d.cancelPendingRestore?.();
     const kept = d.isDemoMode ? capturePreSyncBaseline(d) : null;
     if (kept) {
       d.onExitDemoForRealImport?.();
@@ -380,6 +382,7 @@ export function createFmSaveImportController(
     }
 
     if (!isInterim) {
+      d.cancelPendingRestore?.();
       if (isReplacingDemo) {
         d.onExitDemoForRealImport?.();
       } else {

@@ -2988,6 +2988,524 @@ test('R574: IndexedDB-only autosave, forceKeepLocal, and cross-tab listener stay
   }
 });
 
+test('R576: early edits during cold-start hydration flush automatically after IDB settles or rejects, and cancelPendingRestore opens autosave immediately while blocking late IDB overwrite', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+
+  const createRunner = () => {
+    const hooks: Array<
+      | { kind: 'state'; value: unknown }
+      | { kind: 'ref'; current: unknown }
+      | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+      | { kind: 'effect'; entry: EffectEntry }
+    > = [];
+    return {
+      render(props: Parameters<typeof useSavePersistence>[0]) {
+        let cursor = 0;
+        const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+        const prev = internals.H;
+        internals.H = {
+          useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+            const idx = cursor++;
+            if (!hooks[idx]) {
+              const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+              hooks[idx] = { kind: 'state', value };
+            }
+            const slot = hooks[idx] as { kind: 'state'; value: T };
+            const setState = (next: T | ((prev: T) => T)) => {
+              slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+            };
+            return [slot.value, setState];
+          },
+          useRef<T>(initial: T): { current: T } {
+            const idx = cursor++;
+            if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+            return hooks[idx] as { current: T };
+          },
+          useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+              return existing.fn as T;
+            }
+            hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+            return fn;
+          },
+          useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+            const idx = cursor++;
+            const nextDeps = deps ? [...deps] : null;
+            const existing = hooks[idx];
+            if (
+              !existing ||
+              existing.kind !== 'effect' ||
+              !depsEqual(existing.entry.deps, nextDeps)
+            ) {
+              pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+            }
+          },
+        };
+        try {
+          return useSavePersistence(props);
+        } finally {
+          internals.H = prev;
+          for (const { idx, entry } of pendingEffects) {
+            const prevHook = hooks[idx];
+            if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+              prevHook.entry.cleanup();
+            }
+            entry.cleanup = entry.effect();
+            hooks[idx] = { kind: 'effect', entry };
+          }
+        }
+      },
+      unmount() {
+        for (const slot of hooks) {
+          if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+            slot.entry.cleanup();
+          }
+        }
+      },
+    };
+  };
+
+  const runLifecycleScenario = async (mode: 'resolve' | 'reject' | 'cancel') => {
+    const localMap = new Map<string, string>();
+    const scheduledTimers = new Map<number, () => void>();
+    let nextTimerId = 1;
+    let releaseIdb: ((outcome: { record?: unknown; fail?: boolean }) => void) | null = null;
+    let persistedCount = 0;
+    const restored: FmHubPersistedState[] = [];
+    const settled: boolean[] = [];
+
+    const mockLocalStorage = {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+    };
+    const mockIndexedDb = {
+      open: () => {
+        const req: Record<string, unknown> = {};
+        queueMicrotask(() => {
+          if (mode === 'reject' && !releaseIdb) {
+            releaseIdb = () => {
+              req.error = new Error('IDB unavailable');
+              (req.onerror as (() => void) | undefined)?.();
+            };
+            return;
+          }
+          req.result = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => {},
+            transaction: () => {
+              const tx: Record<string, unknown> = {
+                objectStore: () => ({
+                  get: () => {
+                    const getReq: Record<string, unknown> = {};
+                    if (!releaseIdb) {
+                      releaseIdb = ({ record, fail }) => {
+                        if (fail) {
+                          getReq.error = new Error('IDB read failed');
+                          (getReq.onerror as (() => void) | undefined)?.();
+                        } else {
+                          getReq.result = record;
+                          (getReq.onsuccess as (() => void) | undefined)?.();
+                        }
+                      };
+                    } else {
+                      queueMicrotask(() => {
+                        getReq.result = undefined;
+                        (getReq.onsuccess as (() => void) | undefined)?.();
+                      });
+                    }
+                    return getReq;
+                  },
+                  put: () => {
+                    const putReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      (putReq.onsuccess as (() => void) | undefined)?.();
+                      (tx.oncomplete as (() => void) | undefined)?.();
+                    });
+                    return putReq;
+                  },
+                  delete: () => {
+                    const delReq: Record<string, unknown> = {};
+                    queueMicrotask(() => {
+                      (delReq.onsuccess as (() => void) | undefined)?.();
+                      (tx.oncomplete as (() => void) | undefined)?.();
+                    });
+                    return delReq;
+                  },
+                }),
+              };
+              return tx;
+            },
+            close: () => {},
+          };
+          (req.onsuccess as (() => void) | undefined)?.();
+        });
+        return req;
+      },
+    };
+
+    (globalThis as { window?: unknown }).window = {
+      localStorage: mockLocalStorage,
+      indexedDB: mockIndexedDb,
+      setTimeout: (cb: () => void) => {
+        const id = nextTimerId++;
+        scheduledTimers.set(id, cb);
+        return id;
+      },
+      clearTimeout: (id: number) => {
+        scheduledTimers.delete(id);
+      },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    (globalThis as { document?: unknown }).document = {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+
+    const runner = createRunner();
+    const baseHandlers = {
+      onRestore: (saved: FmHubPersistedState) => restored.push(saved),
+      onJourneyReport: () => {},
+      onPersisted: () => {
+        persistedCount += 1;
+      },
+      onColdStartSettled: (hasExistingSave: boolean) => settled.push(hasExistingSave),
+    };
+
+    try {
+      const mountApi = runner.render({ ...baseHandlers, snapshot: empty() });
+      assert.equal(mountApi.isColdStartHydrated, false);
+
+      // Early user edit committed while IndexedDB hydration is still pending
+      const earlyEdit: PersistableSnapshot = {
+        ...empty(),
+        players: [
+          { uid: 'e1', name: 'Early Edit' } as unknown as PersistableSnapshot['players'][0],
+        ],
+      };
+      const duringHydration = runner.render({ ...baseHandlers, snapshot: earlyEdit });
+      assert.equal(scheduledTimers.size, 0, 'autosave must wait while hydrating');
+
+      await new Promise((r) => setTimeout(r, 10));
+
+      if (mode === 'cancel') {
+        duringHydration.cancelPendingRestore();
+        const afterCancel = runner.render({ ...baseHandlers, snapshot: earlyEdit });
+        assert.equal(afterCancel.isColdStartHydrated, true);
+        assert.equal(
+          scheduledTimers.size,
+          1,
+          'cancelPendingRestore must open autosave and flush pending edit immediately',
+        );
+        // Late IDB snapshot resolving after cancel must be ignored
+        (releaseIdb as ((o: { record?: unknown }) => void) | null)?.({
+          record: {
+            version: 1,
+            lastSyncedAt: '2026-12-18T10:00:00.000Z',
+            syncRevision: 3,
+            saveDate: '18 Dec 2026',
+            nextFixture: 'vs Stale',
+            leagueStandingSub: '1st',
+            wageSpend: '£100k',
+            balance: '£5m',
+            players: [{ uid: 'stale', name: 'Stale Player' }],
+            matches: [],
+            staff: [],
+            recruitmentCases: [],
+            shortlists: [],
+            hydratedFmSave: null,
+          },
+        });
+        await new Promise((r) => setTimeout(r, 10));
+        assert.equal(restored.length, 0, 'late IDB snapshot must not overwrite after cancel');
+      } else {
+        (releaseIdb as ((o: { record?: unknown; fail?: boolean }) => void) | null)?.({
+          record: undefined,
+          fail: mode === 'reject',
+        });
+        await new Promise((r) => setTimeout(r, 15));
+        const afterSettle = runner.render({ ...baseHandlers, snapshot: earlyEdit });
+        assert.equal(afterSettle.isColdStartHydrated, true);
+        assert.equal(
+          scheduledTimers.size,
+          1,
+          `early edit must flush automatically after IDB ${mode}`,
+        );
+      }
+
+      for (const cb of [...scheduledTimers.values()]) cb();
+      scheduledTimers.clear();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(persistedCount, 1, `early edit must persist in mode=${mode}`);
+      assert.equal(settled.length, 1, `onColdStartSettled must fire once in mode=${mode}`);
+    } finally {
+      runner.unmount();
+    }
+  };
+
+  try {
+    await runLifecycleScenario('resolve');
+    await runLifecycleScenario('reject');
+    await runLifecycleScenario('cancel');
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
+test('R576: cross-tab sync passes replaceNullableFields so sibling tabs clear stale hydratedFmSave and importedTrainingSchedule', async () => {
+  const { resetCrossTabSyncForTests } = await import('../services/crossTabSync.ts');
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  const localMap = new Map<string, string>();
+  const channels: Array<{ onmessage: ((ev: { data: unknown }) => void) | null }> = [];
+  class FakeBroadcastChannel {
+    onmessage: ((ev: { data: unknown }) => void) | null = null;
+    constructor() {
+      channels.push(this);
+    }
+    postMessage() {}
+    close() {}
+  }
+
+  const initialPersisted: FmHubPersistedState = {
+    version: 1,
+    schemaVersion: 3,
+    lastSyncedAt: '2027-09-18T10:00:00.000Z',
+    syncRevision: 1,
+    saveDate: '18/09/2027',
+    nextFixture: 'vs Alpha',
+    leagueStandingSub: '1st',
+    wageSpend: '£100k',
+    balance: '£5m',
+    players: [{ uid: 'p1', name: 'Player One' } as unknown as FmHubPersistedState['players'][0]],
+    matches: [],
+    staff: [],
+    recruitmentCases: [],
+    shortlists: [],
+    hydratedFmSave: {
+      decodedPayload: { meta: { clubName: 'Old Club' } },
+    } as unknown as FmHubPersistedState['hydratedFmSave'],
+    importedTrainingSchedule: {
+      sourceLabel: 'Preseason',
+      days: [
+        {
+          dayIndex: 0,
+          dayShort: 'Mon',
+          dayFull: 'Monday',
+          slots: [
+            { label: 'General', category: 'tactics', intensity: 'medium' },
+            { label: 'Attacking', category: 'attacking', intensity: 'medium' },
+            { label: 'Rest', category: 'rest', intensity: 'rest' },
+          ],
+        },
+      ],
+    },
+  };
+  localMap.set(FM27_STORAGE_KEY, JSON.stringify(initialPersisted));
+
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        localMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        localMap.delete(k);
+      },
+    },
+    BroadcastChannel: FakeBroadcastChannel,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  (globalThis as { document?: unknown }).document = {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  resetCrossTabSyncForTests('tab-r576-nullable');
+
+  type EffectEntry = {
+    effect: () => void | (() => void);
+    deps: readonly unknown[] | null;
+    cleanup?: (() => void) | void;
+  };
+  const internals = (
+    React as unknown as {
+      __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown };
+    }
+  ).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  const depsEqual = (a: readonly unknown[] | null, b: readonly unknown[] | null) =>
+    Boolean(a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
+  const hooks: Array<
+    | { kind: 'state'; value: unknown }
+    | { kind: 'ref'; current: unknown }
+    | { kind: 'callback'; fn: unknown; deps: readonly unknown[] | null }
+    | { kind: 'effect'; entry: EffectEntry }
+  > = [];
+  const render = (props: Parameters<typeof useSavePersistence>[0]) => {
+    let cursor = 0;
+    const pendingEffects: Array<{ idx: number; entry: EffectEntry }> = [];
+    const prev = internals.H;
+    internals.H = {
+      useState<T>(initial: T | (() => T)): [T, (next: T | ((prev: T) => T)) => void] {
+        const idx = cursor++;
+        if (!hooks[idx]) {
+          const value = typeof initial === 'function' ? (initial as () => T)() : initial;
+          hooks[idx] = { kind: 'state', value };
+        }
+        const slot = hooks[idx] as { kind: 'state'; value: T };
+        return [
+          slot.value,
+          (next: T | ((prev: T) => T)) => {
+            slot.value = typeof next === 'function' ? (next as (prev: T) => T)(slot.value) : next;
+          },
+        ];
+      },
+      useRef<T>(initial: T): { current: T } {
+        const idx = cursor++;
+        if (!hooks[idx]) hooks[idx] = { kind: 'ref', current: initial };
+        return hooks[idx] as { current: T };
+      },
+      useCallback<T>(fn: T, deps?: readonly unknown[]): T {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (existing?.kind === 'callback' && depsEqual(existing.deps, nextDeps)) {
+          return existing.fn as T;
+        }
+        hooks[idx] = { kind: 'callback', fn, deps: nextDeps };
+        return fn;
+      },
+      useEffect(effect: () => void | (() => void), deps?: readonly unknown[]): void {
+        const idx = cursor++;
+        const nextDeps = deps ? [...deps] : null;
+        const existing = hooks[idx];
+        if (!existing || existing.kind !== 'effect' || !depsEqual(existing.entry.deps, nextDeps)) {
+          pendingEffects.push({ idx, entry: { effect, deps: nextDeps } });
+        }
+      },
+    };
+    try {
+      return useSavePersistence(props);
+    } finally {
+      internals.H = prev;
+      for (const { idx, entry } of pendingEffects) {
+        const prevHook = hooks[idx];
+        if (prevHook?.kind === 'effect' && typeof prevHook.entry.cleanup === 'function') {
+          prevHook.entry.cleanup();
+        }
+        entry.cleanup = entry.effect();
+        hooks[idx] = { kind: 'effect', entry };
+      }
+    }
+  };
+
+  try {
+    const restoreCalls: Array<{
+      saved: FmHubPersistedState;
+      options?: { replaceNullableFields?: boolean };
+    }> = [];
+    let currentSnapshot = empty();
+    const handlers = {
+      onRestore: (saved: FmHubPersistedState, options?: { replaceNullableFields?: boolean }) => {
+        restoreCalls.push({ saved, options });
+        currentSnapshot = {
+          ...currentSnapshot,
+          players: saved.players,
+          hydratedFmSave: saved.hydratedFmSave,
+          importedTrainingSchedule: saved.importedTrainingSchedule ?? null,
+        };
+      },
+      onJourneyReport: () => {},
+      onPersisted: () => {},
+    };
+
+    render({ ...handlers, snapshot: currentSnapshot });
+    render({ ...handlers, snapshot: currentSnapshot });
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Sibling tab writes rev 2 with cleared hydratedFmSave and importedTrainingSchedule
+    const updatedPersisted: FmHubPersistedState = {
+      ...initialPersisted,
+      syncRevision: 2,
+      lastSyncedAt: '2027-09-18T11:00:00.000Z',
+      hydratedFmSave: null,
+      importedTrainingSchedule: null,
+    };
+    localMap.set(FM27_STORAGE_KEY, JSON.stringify(updatedPersisted));
+    for (const ch of channels) {
+      ch.onmessage?.({
+        data: {
+          sourceTabId: 'sibling-tab',
+          storeId: 'campaign',
+          revision: 2,
+          syncedAt: updatedPersisted.lastSyncedAt,
+          action: 'update',
+        },
+      });
+    }
+    await new Promise((r) => setTimeout(r, 25));
+
+    const crossTabRestore = restoreCalls.at(-1);
+    assert.ok(crossTabRestore, 'expected cross-tab onRestore call');
+    assert.deepEqual(crossTabRestore.options, { replaceNullableFields: true });
+    assert.equal(crossTabRestore.saved.hydratedFmSave, null);
+    assert.equal(crossTabRestore.saved.importedTrainingSchedule, null);
+  } finally {
+    for (const slot of hooks) {
+      if (slot?.kind === 'effect' && typeof slot.entry.cleanup === 'function') {
+        slot.entry.cleanup();
+      }
+    }
+    resetCrossTabSyncForTests();
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  }
+});
+
 test('R577: resumeAutosave({ flush: true }) schedules and persists the current snapshot without further edits', async () => {
   const prevWindow = (globalThis as { window?: unknown }).window;
   const prevDocument = (globalThis as { document?: unknown }).document;

@@ -2253,3 +2253,48 @@ test('R574: readLatestStoredCampaignRevision reads only FM27_STORAGE_KEY, preven
     (globalThis as { window: unknown }).window = prevWindow;
   }
 });
+
+test('R576: savePersistedFmState persists explicit null importedTrainingSchedule and round-trips through migratePersistedState', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const storageMap = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (key: string) => storageMap.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storageMap.set(key, value);
+    },
+    removeItem: (key: string) => {
+      storageMap.delete(key);
+    },
+  };
+
+  (globalThis as { window: unknown }).window = {
+    localStorage: mockLocalStorage,
+  };
+
+  try {
+    const saved = await savePersistedFmState({
+      saveDate: '20/09/2027',
+      nextFixture: 'vs Rival',
+      leagueStandingSub: '#1',
+      wageSpend: '£10K',
+      balance: '£500K',
+      players: [samplePlayer],
+      matches: [sampleMatch],
+      hydratedFmSave: null,
+      importedTrainingSchedule: null,
+    });
+    assert.equal(saved, true);
+
+    const raw = storageMap.get(FM27_STORAGE_KEY);
+    assert.ok(raw, 'expected persisted payload in localStorage');
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    assert.equal('importedTrainingSchedule' in parsed, true);
+    assert.equal(parsed.importedTrainingSchedule, null);
+
+    const loaded = loadPersistedFmState();
+    assert.ok(loaded);
+    assert.equal(loaded.importedTrainingSchedule, null);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});

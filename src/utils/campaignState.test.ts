@@ -447,3 +447,55 @@ test('preset mentality and teamInstructions survive update, switch, sync, and du
   assert.equal(resetCopy?.mentality, undefined);
   assert.equal(resetCopy?.teamInstructions, undefined);
 });
+
+test('R576: restorePersistedCampaign with replaceNullableFields clears hydratedFmSave and importedTrainingSchedule while protecting compacted shells', () => {
+  const existingSchedule: NonNullable<CampaignState['importedTrainingSchedule']> = {
+    sourceLabel: 'Preseason Week 1',
+    days: [
+      {
+        dayIndex: 0,
+        dayShort: 'Mon',
+        dayFull: 'Monday',
+        slots: [
+          { label: 'General', category: 'tactics', intensity: 'medium' },
+          { label: 'Attacking', category: 'attacking', intensity: 'medium' },
+          { label: 'Rest', category: 'rest', intensity: 'rest' },
+        ],
+      },
+    ],
+  };
+  const current = campaign({
+    hydratedFmSave: save('Northbridge FC'),
+    importedTrainingSchedule: existingSchedule,
+  });
+
+  // Authoritative replace mode clears both hydratedFmSave and importedTrainingSchedule when null/undefined
+  const replaced = restorePersistedCampaign(
+    current,
+    snapshot({ hydratedFmSave: null, importedTrainingSchedule: null }),
+    { replaceNullableFields: true },
+  );
+  assert.equal(replaced.hydratedFmSave, null);
+  assert.equal(replaced.importedTrainingSchedule, null);
+
+  const replacedUndefinedSchedule = restorePersistedCampaign(
+    current,
+    snapshot({ hydratedFmSave: null, importedTrainingSchedule: undefined }),
+    { replaceNullableFields: true },
+  );
+  assert.equal(replacedUndefinedSchedule.hydratedFmSave, null);
+  assert.equal(replacedUndefinedSchedule.importedTrainingSchedule, null);
+
+  // Compacted localStorage shell with hydratedFmSave: null preserves current.hydratedFmSave
+  const compacted = restorePersistedCampaign(
+    current,
+    snapshot({
+      hydratedFmSave: null,
+      localStorageCompacted: true,
+      importedTrainingSchedule: null,
+    }),
+    { replaceNullableFields: true },
+  );
+  assert.equal(compacted.hydratedFmSave, current.hydratedFmSave);
+  assert.equal(compacted.importedTrainingSchedule, null);
+});

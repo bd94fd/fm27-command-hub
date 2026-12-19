@@ -79,6 +79,14 @@ export function setCustomSlotsForShape(
   return next;
 }
 
+const cloneSlots = (slots: PersistedCustomSlot[]): PersistedCustomSlot[] =>
+  slots.map((slot) => ({ ...slot }));
+
+const normalizePresetName = (name: string): string => name.replace(/\s+/g, ' ').trim().slice(0, 32);
+
+const isSlotMap = (v: unknown): v is PersistedCustomSlotsByShape =>
+  Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
 function clonePresetTeamInstructions(
   instructions?: PresetTeamInstructions,
 ): PresetTeamInstructions | undefined {
@@ -107,7 +115,7 @@ export function syncActiveTacticPreset(
       ? {
           ...preset,
           shape,
-          slots: slots.map((slot) => ({ ...slot })),
+          slots: cloneSlots(slots),
           ...(preset.teamInstructions
             ? { teamInstructions: clonePresetTeamInstructions(preset.teamInstructions) }
             : {}),
@@ -136,7 +144,7 @@ export function updateTacticPresetInstructions(
       id: preset.id,
       name: preset.name,
       shape: preset.shape,
-      slots: preset.slots.map((slot) => ({ ...slot })),
+      slots: cloneSlots(preset.slots),
     };
     const rawMentality = hasMentality ? update.mentality : preset.mentality;
     const cleanedMentality =
@@ -203,7 +211,7 @@ export function selectTacticPresetState(
     current.activeShape,
     current.customSlots,
   );
-  const nextSlots = target.slots.map((slot) => ({ ...slot }));
+  const nextSlots = cloneSlots(target.slots);
   const nextByShape = setCustomSlotsForShape(withOutgoing, target.shape, nextSlots);
   return {
     activeShape: target.shape,
@@ -222,7 +230,7 @@ export function renameTacticPreset(
   presetId: string,
   nextName: string,
 ): CustomTacticPreset[] {
-  const trimmed = nextName.replace(/\s+/g, ' ').trim().slice(0, 32);
+  const trimmed = normalizePresetName(nextName);
   if (!trimmed) return [...presets];
   return presets.map((preset) => (preset.id === presetId ? { ...preset, name: trimmed } : preset));
 }
@@ -251,12 +259,12 @@ export function duplicateTacticPreset(
     suffix += 1;
     nextId = `${baseSlug}-${suffix}`;
   }
-  const rawName = (customName ?? `${source.name} Copy`).replace(/\s+/g, ' ').trim().slice(0, 32);
+  const rawName = normalizePresetName(customName ?? `${source.name} Copy`);
   const created: CustomTacticPreset = {
     id: nextId,
     name: rawName || `Preset ${presets.length + 1}`,
     shape: source.shape,
-    slots: source.slots.map((slot) => ({ ...slot })),
+    slots: cloneSlots(source.slots),
     ...(source.mentality !== undefined ? { mentality: source.mentality } : {}),
     ...(source.teamInstructions !== undefined
       ? { teamInstructions: clonePresetTeamInstructions(source.teamInstructions) }
@@ -305,6 +313,10 @@ export function clearedCampaignState(): CampaignState {
   };
 }
 
+export interface RestorePersistedCampaignOptions {
+  replaceNullableFields?: boolean;
+}
+
 /**
  * Restores a snapshot read back from storage. A field the snapshot does not
  * carry keeps whatever is on screen, so an older snapshot written before a
@@ -314,12 +326,11 @@ export function clearedCampaignState(): CampaignState {
 export function restorePersistedCampaign(
   current: CampaignState,
   saved: FmHubPersistedState,
+  options?: RestorePersistedCampaignOptions,
 ): CampaignState {
+  const replaceNullable = Boolean(options?.replaceNullableFields);
   const nextShape = saved.activeShape || current.activeShape;
-  const hasSavedByShape =
-    Boolean(saved.customSlotsByShape) &&
-    typeof saved.customSlotsByShape === 'object' &&
-    !Array.isArray(saved.customSlotsByShape);
+  const hasSavedByShape = isSlotMap(saved.customSlotsByShape);
 
   let nextCustomSlots = current.customSlots;
   let nextCustomSlotsByShape = current.customSlotsByShape;
@@ -368,14 +379,17 @@ export function restorePersistedCampaign(
     wageSpend: saved.wageSpend || current.wageSpend,
     balance: saved.balance || current.balance,
     clubName: saved.clubName || current.clubName,
-    hydratedFmSave: saved.hydratedFmSave || current.hydratedFmSave,
+    hydratedFmSave:
+      replaceNullable && !(saved.localStorageCompacted && saved.hydratedFmSave === null)
+        ? (saved.hydratedFmSave ?? null)
+        : saved.hydratedFmSave || current.hydratedFmSave,
     activeShape: nextShape,
     customSlots: nextCustomSlots,
     customSlotsByShape: nextCustomSlotsByShape,
     customTacticPresets: nextPresets,
     activeTacticPresetId: nextActivePresetId,
     importedTrainingSchedule:
-      saved.importedTrainingSchedule !== undefined
+      replaceNullable || saved.importedTrainingSchedule !== undefined
         ? (saved.importedTrainingSchedule ?? null)
         : current.importedTrainingSchedule,
     applyToAnalystOnly:
@@ -397,12 +411,9 @@ export function campaignFromBackup(
   restoredTrackedTargets?: RecruitmentTarget[],
 ): CampaignState {
   const nextShape = imported.activeShape || current.activeShape;
-  const importedByShape: PersistedCustomSlotsByShape =
-    imported.customSlotsByShape &&
-    typeof imported.customSlotsByShape === 'object' &&
-    !Array.isArray(imported.customSlotsByShape)
-      ? { ...imported.customSlotsByShape }
-      : {};
+  const importedByShape: PersistedCustomSlotsByShape = isSlotMap(imported.customSlotsByShape)
+    ? { ...imported.customSlotsByShape }
+    : {};
   const nextCustomSlots = imported.customSlots ?? importedByShape[nextShape] ?? [];
   const nextCustomSlotsByShape = setCustomSlotsForShape(
     importedByShape,
