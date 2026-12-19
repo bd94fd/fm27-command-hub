@@ -295,6 +295,7 @@ export const PresetTeamInstructionsEditor: React.FC<PresetTeamInstructionsEditor
         <DisclosureButton
           expanded={showAllGroups}
           controlsId={expandedGroupsId}
+          alwaysMounted
           onClick={() => setShowAllGroups((prev) => !prev)}
           className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1 px-3 py-1 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
         >

@@ -340,7 +340,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/]SectionHeading|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|fmDate|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
+                    /[\\/]src[\\/](?:context[\\/](?:CurrencyContext|CompareTrayContext|WorkspaceSessionContext)\.tsx|components[\\/](?:ui[\\/]SectionHeading|DisclosureButton|WorkspaceSkeletons|mobile[\\/]MobileSectionBanner)\.tsx|hooks[\\/](?:useIsMobileViewport|useInlineConfirm|useHistoryNavigation|useMobileSwipeNav)\.ts|data[\\/](?:fm27PatchVersion|squadData)\.ts|utils[\\/](?:browserStorage|clubKey|feedbackBus|fmDate|dateFormat|formatting|moneyFormat|displayValue|sectionLabels|navigationUrl|mobileSwipeNav|privacyCopy|viewPreferences|matchScopeHelpers|pwaUpdateCheck|viewportBreakpoints|compareTray)\.ts)$/.test(
                       moduleId,
                     )
                   ) {
@@ -551,7 +551,7 @@ for arg in sys.argv[1:]:
                 includeDependenciesRecursively: false,
                 name(moduleId) {
                   if (
-                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|DisclosureButton|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog|squadPoolSummary|viewportScrollOffsets)\.ts)$/.test(
+                    /[\\/]src[\\/](?:components[\\/](?:AnchoredListboxPicker|MetricInfoPopover|ChartRankedListToggle|CompactListToolbar|BulkSelectionBar|KpiTile|DataTable|StatusPillOverflow|IconButton|StatusBanner|ToggleButton|InlineAiErrorBanner|FixtureRunInStrip)\.tsx|components[\\/]form[\\/]FormField\.tsx|components[\\/]shell[\\/](?:WorkspaceViewShell|InlineMetricStrip)\.tsx|components[\\/]mobile[\\/](?:MobileSubTabBar|MobileSummaryBar|MobileViewLensPicker)\.tsx|components[\\/]charts[\\/](?:chartScaleHelpers\.ts|ChartPointInspector\.tsx|ResponsiveChartFrame\.tsx)|hooks[\\/](?:useAnchoredPopover|useRowSelection|useViewportScrollOffset)\.ts|utils[\\/](?:mobileChartHelpers|emptyStateCopy|listWindow|playerCopyCatalog|squadPoolSummary|viewportScrollOffsets)\.ts)$/.test(
                       moduleId,
                     )
                   ) {

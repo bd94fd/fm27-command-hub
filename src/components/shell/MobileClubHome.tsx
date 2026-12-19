@@ -514,7 +514,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             return 'border-slate-200 dark:border-slate-800';
           };
           return (
-            <div className="space-y-2" aria-label="Club sections">
+            <nav className="space-y-2" aria-label="Club sections">
               <div className="grid grid-cols-2 gap-2">
                 {adminTiles.map((tile) => (
                   <button
@@ -565,11 +565,11 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
                   <span className="truncate">Share &amp; Export</span>
                 </button>
               </div>
-            </div>
+            </nav>
           );
         })()
       ) : (
-        <div className="space-y-2" aria-label="Club sections">
+        <nav className="space-y-2" aria-label="Club sections">
           <button
             type="button"
             onClick={onOpenKnowledgeBase}
@@ -578,7 +578,7 @@ export const MobileClubHome: React.FC<MobileClubHomeProps> = ({
             <BookOpen aria-hidden="true" className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
             <span className="whitespace-nowrap">FM27 Playbook</span>
           </button>
-        </div>
+        </nav>
       )}
     </section>
   );

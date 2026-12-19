@@ -979,7 +979,7 @@ export async function clickTab(evaluate, sleep, label) {
     const sheetLabel = target.sheet || target.nav;
     const opened = await evaluate(`(() => {
       if (document.getElementById('mobile-more-sheet')) return true;
-      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
       if (menuBtn && menuBtn.getClientRects().length > 0) {
         menuBtn.click();
         return true;

@@ -493,7 +493,7 @@ async function sweepSection(client, args, tab, results, check) {
   } else {
     // Staff and secondary workspaces sit inside the Menu quick-switcher drawer on mobile.
     const reached = await client.evaluate(`(() => {
-      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
       if (menuBtn && menuBtn.getClientRects().length > 0) {
         menuBtn.focus();
         return true;
@@ -1120,7 +1120,7 @@ async function runProfile(client, browserSend, profile, args, savePath, results)
   // Navigate to Hub (desktop) or Save Diagnostics / data view (mobile) to reach Calibration Lab.
   if (profile.mobile) {
     await client.evaluate(`(() => {
-      const menuBtn = document.querySelector('button[aria-controls="mobile-more-sheet"]');
+      const menuBtn = document.querySelector('button[aria-label="Open navigation menu"]');
       if (menuBtn && menuBtn.getClientRects().length > 0) {
         menuBtn.focus();
         menuBtn.click();

@@ -522,6 +522,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                             <DisclosureButton
                               expanded={isExpanded}
                               controlsId={deltasPanelId}
+                              alwaysMounted
                               onClick={() =>
                                 setExpandedMinorUids((prev) => ({
                                   ...prev,

@@ -1369,7 +1369,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       </select>
       <DisclosureButton
         expanded={filtersOpen}
-        controlsId={filtersOpen ? 'shortlist-filter-drawer' : undefined}
+        controlsId="shortlist-filter-drawer"
         onClick={() => setFiltersOpen((open) => !open)}
         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition cursor-pointer shrink-0 ${
           filtersOpen || activeAdvancedFilterCount > 0

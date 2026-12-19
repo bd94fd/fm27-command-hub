@@ -507,14 +507,15 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
       'Opening Opposition popover must move focus inside the popover panel',
     );
 
-    // Opponent shape overlay ToggleButton keeps a stable accessible name across pressed states
+    // Opponent shape overlay ToggleButton keeps a stable visible label matching its accessible name across pressed states
     const overlayToggle = screen.getByRole('button', {
-      name: 'Opponent shape overlay',
+      name: 'Show Overlay',
     }) as HTMLButtonElement;
     assert.equal(overlayToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(overlayToggle.getAttribute('aria-label'), null);
     fireEvent.click(overlayToggle);
     assert.equal(overlayToggle.getAttribute('aria-pressed'), 'true');
-    assert.equal(overlayToggle.getAttribute('aria-label'), 'Opponent shape overlay');
+    assert.equal(overlayToggle.textContent?.trim(), 'Show Overlay');
 
     // Pressing Escape closes the popover and restores focus to the Opposition trigger button
     fireEvent.keyDown(harness.window, { key: 'Escape' });
@@ -561,7 +562,7 @@ describe('InteractivePitchBuilder interactive DOM tests (R410)', () => {
     assert.ok(panel.className.includes('max-h-[calc(100dvh-8rem)]'));
     assert.ok(panel.className.includes('overflow-y-auto'));
 
-    const overlayToggle = screen.getByRole('button', { name: 'Opponent shape overlay' });
+    const overlayToggle = screen.getByRole('button', { name: 'Show Overlay' });
     assert.ok(overlayToggle.className.includes('min-h-[44px]'));
     assert.ok(overlayToggle.className.includes('min-w-[44px]'));
     assert.ok(overlayToggle.className.includes('desktop-shell:min-w-0'));
