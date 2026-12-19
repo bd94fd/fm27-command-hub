@@ -1118,16 +1118,6 @@ export function CommandHubApp({
     onSelectTab: handleSelectTab,
     onSelectPlayer: setSelectedPlayer,
   });
-  const handleAddRecruitmentCase = recruitment.addCase;
-  const handleTrackPlayerInRecruitment = recruitment.trackPlayer;
-  const handleUpdateRecruitmentCase = recruitment.updateCase;
-  const handleDeleteRecruitmentCase = recruitment.deleteCase;
-  const handleCreateShortlist = recruitment.createShortlist;
-  const handleDeleteShortlist = recruitment.deleteShortlist;
-  const handleAddPlayerToShortlist = recruitment.addPlayerToShortlist;
-  const handleAddPlayersToShortlist = recruitment.addPlayersToShortlist;
-  const handleRemovePlayerFromShortlist = recruitment.removePlayerFromShortlist;
-  const handleRemovePlayersFromShortlist = recruitment.removePlayersFromShortlist;
   const hydratedRecruitmentTargets =
     hydratedFmSave?.recruitmentTargets ??
     hydratedFmSave?.decodedPayload?.recruitmentTargets ??
@@ -1205,34 +1195,36 @@ export function CommandHubApp({
           byName.set(key, merged.length);
           merged.push(next);
         } else {
-          const current = merged[existingIdx];
-          merged[existingIdx] = {
-            ...current,
-            age: next.age ?? current.age,
-            nationality: next.nationality || current.nationality,
+          const cur = merged[existingIdx];
+          const updated: RecruitmentTarget = {
+            ...cur,
+            nationality: next.nationality || cur.nationality,
             primaryPosition:
               next.primaryPosition && next.primaryPosition !== 'UTL'
                 ? next.primaryPosition
-                : current.primaryPosition,
+                : cur.primaryPosition,
             secondaryPositions: next.secondaryPositions?.length
               ? next.secondaryPositions
-              : current.secondaryPositions,
-            currentClub: next.currentClub ?? current.currentClub,
-            personality: next.personality ?? current.personality,
-            currentWagePw: next.currentWagePw ?? current.currentWagePw,
-            transferValue: next.transferValue ?? current.transferValue,
+              : cur.secondaryPositions,
             transferValueState:
-              next.transferValue != null ? next.transferValueState : current.transferValueState,
-            isFreeAgent: next.isFreeAgent || current.isFreeAgent,
+              next.transferValue != null ? next.transferValueState : cur.transferValueState,
+            isFreeAgent: next.isFreeAgent || cur.isFreeAgent,
             contractExpiryMonths:
-              next.contractExpiryMonths > 0
-                ? next.contractExpiryMonths
-                : current.contractExpiryMonths,
-            expires: next.expires ?? current.expires,
-            demandedWageEur:
-              next.demandedWageEur > 0 ? next.demandedWageEur : current.demandedWageEur,
-            attributes: { ...current.attributes, ...next.attributes },
+              next.contractExpiryMonths > 0 ? next.contractExpiryMonths : cur.contractExpiryMonths,
+            demandedWageEur: next.demandedWageEur > 0 ? next.demandedWageEur : cur.demandedWageEur,
+            attributes: { ...cur.attributes, ...next.attributes },
           };
+          for (const k of [
+            'age',
+            'currentClub',
+            'personality',
+            'currentWagePw',
+            'transferValue',
+            'expires',
+          ] as const) {
+            if (next[k] != null) (updated as unknown as Record<string, unknown>)[k] = next[k];
+          }
+          merged[existingIdx] = updated;
         }
       }
       const writeResult = saveImportedScoutingTargets(merged, sessionStorage);
@@ -1510,15 +1502,15 @@ export function CommandHubApp({
               onToggleTrackTarget={handleToggleTrackTarget}
               onSetTargetsTrackedBulk={handleSetTargetsTrackedBulk}
               onImportScoutingTargets={handleImportScoutingTargets}
-              onAddCase={handleAddRecruitmentCase}
-              onUpdateCase={handleUpdateRecruitmentCase}
-              onDeleteCase={handleDeleteRecruitmentCase}
-              onCreateShortlist={handleCreateShortlist}
-              onDeleteShortlist={handleDeleteShortlist}
-              onAddToShortlist={handleAddPlayerToShortlist}
-              onAddPlayersToShortlist={handleAddPlayersToShortlist}
-              onRemoveFromShortlist={handleRemovePlayerFromShortlist}
-              onRemovePlayersFromShortlist={handleRemovePlayersFromShortlist}
+              onAddCase={recruitment.addCase}
+              onUpdateCase={recruitment.updateCase}
+              onDeleteCase={recruitment.deleteCase}
+              onCreateShortlist={recruitment.createShortlist}
+              onDeleteShortlist={recruitment.deleteShortlist}
+              onAddToShortlist={recruitment.addPlayerToShortlist}
+              onAddPlayersToShortlist={recruitment.addPlayersToShortlist}
+              onRemoveFromShortlist={recruitment.removePlayerFromShortlist}
+              onRemovePlayersFromShortlist={recruitment.removePlayersFromShortlist}
             />
 
             <footer className="hidden desktop-shell:flex px-6 py-4 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex-row items-center justify-between gap-2">
@@ -1613,9 +1605,9 @@ export function CommandHubApp({
               onResetHubAccessToken={handleResetHubAccessToken}
               onClearMemory={requestClear}
               onToast={showGlobalToast}
-              onTrackPlayer={handleTrackPlayerInRecruitment}
+              onTrackPlayer={recruitment.trackPlayer}
               onToggleTrack={handleToggleTrackPlayerFromModal}
-              onAddToShortlist={handleAddPlayerToShortlist}
+              onAddToShortlist={recruitment.addPlayerToShortlist}
               onOpenRecentView={handleOpenRecentView}
               onChangeShape={setActiveShape}
               onDictionaryChanged={handleDictionaryChanged}

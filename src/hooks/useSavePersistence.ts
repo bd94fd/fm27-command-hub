@@ -561,8 +561,9 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
     let unsubscribeSnapshotHistory: (() => void) | null = null;
     void import('../services/crossTabSync').then(({ subscribeCrossTabStore }) => {
       if (!active) return;
+      const isStale = () => !active || isDemoModeRef.current;
       const handleCampaignMessage = (message: CrossTabSyncMessage) => {
-        if (!active || isDemoModeRef.current) return;
+        if (isStale()) return;
         if (coldStartPhaseRef.current === 'hydrating') {
           pendingCrossTabMessageRef.current = message;
           return;
@@ -593,17 +594,13 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
         }
 
         void readLatestStoredCampaignRevision().then((storedMeta) => {
-          if (
-            !active ||
-            isDemoModeRef.current ||
-            requestId !== campaignMessageRequestIdRef.current
-          ) {
+          if (isStale() || requestId !== campaignMessageRequestIdRef.current) {
             return;
           }
 
           const rehydrateFromStorage = (minRevision = 0, allowRollback = false) => {
             void readLatestPersistedCampaign().then((latest) => {
-              if (!active || isDemoModeRef.current) return;
+              if (isStale()) return;
               if (!latest) {
                 if (hasUnsavedEditsRef.current) pauseCleared();
                 else applyExternalClear();
@@ -690,11 +687,11 @@ export function useSavePersistence(options: SavePersistenceOptions): SavePersist
       }
 
       unsubscribeSnapshotHistory = subscribeCrossTabStore('snapshotHistory', () => {
-        if (!active || isDemoModeRef.current) return;
+        if (isStale()) return;
         const requestId = ++journeyRefreshRequestId;
         void resolveJourneyReport(
           loadJourneyModules,
-          () => !active || isDemoModeRef.current || requestId !== journeyRefreshRequestId,
+          () => isStale() || requestId !== journeyRefreshRequestId,
           latestSnapshotRef.current.matches ?? [],
         )
           .then((report) => {
