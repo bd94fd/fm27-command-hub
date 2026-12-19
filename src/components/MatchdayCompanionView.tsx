@@ -468,6 +468,8 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                 <button
                   key={step.id}
                   type="button"
+                  role="checkbox"
+                  aria-checked={done}
                   onClick={() => toggleCheck(step.id)}
                   className={`w-full text-left rounded-xl border p-3 transition flex items-start gap-2.5 cursor-pointer ${
                     done
@@ -476,9 +478,12 @@ export const MatchdayCompanionView: React.FC<MatchdayCompanionViewProps> = ({
                   }`}
                 >
                   {done ? (
-                    <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <CheckSquare
+                      className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
                   ) : (
-                    <Square className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                    <Square className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
                   )}
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

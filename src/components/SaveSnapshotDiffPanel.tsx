@@ -4,6 +4,7 @@ import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse
 import { captureEvent, classifyAiFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
+import { ToggleButton } from './ToggleButton';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
@@ -606,9 +607,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 { id: 'leaguePosition', label: 'League Pos' },
               ] as const
             ).map((m) => (
-              <button
+              <ToggleButton
                 key={m.id}
-                type="button"
+                pressed={timelineMetric === m.id}
                 onClick={() => setTimelineMetric(m.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[28px] px-3 sm:px-2 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   timelineMetric === m.id
@@ -617,7 +618,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                 }`}
               >
                 {m.label}
-              </button>
+              </ToggleButton>
             ))}
           </div>
         </div>
@@ -1321,9 +1322,9 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                     const Icon = tab.icon;
                     const active = activeTab === tab.id;
                     return (
-                      <button
+                      <ToggleButton
                         key={tab.id}
-                        type="button"
+                        pressed={active}
                         onClick={() => setActiveTab(tab.id)}
                         className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                           active
@@ -1333,7 +1334,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" />
                         {tab.label}
-                      </button>
+                      </ToggleButton>
                     );
                   })}
                 </div>

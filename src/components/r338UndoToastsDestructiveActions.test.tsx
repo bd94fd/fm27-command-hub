@@ -570,8 +570,8 @@ describe('R338 undo toasts for all four destructive actions', () => {
         assert.ok(screen.getByRole('button', { name: 'Reset Match Checklist' }));
       });
 
-      const step1 = screen.getByRole('button', { name: /00' Kickoff/i });
-      const step2 = screen.getByRole('button', { name: /62' Window 1/i });
+      const step1 = screen.getByRole('checkbox', { name: /00' Kickoff/i });
+      const step2 = screen.getByRole('checkbox', { name: /62' Window 1/i });
       fireEvent.click(step1);
       fireEvent.click(step2);
       assert.match(step1.className, /border-emerald-500\/40/);
@@ -626,8 +626,8 @@ describe('R338 undo toasts for all four destructive actions', () => {
         />,
       );
 
-      const step1 = screen.getByRole('button', { name: /00' Kickoff/i });
-      const step2 = screen.getByRole('button', { name: /62' Window 1/i });
+      const step1 = screen.getByRole('checkbox', { name: /00' Kickoff/i });
+      const step2 = screen.getByRole('checkbox', { name: /62' Window 1/i });
       fireEvent.click(step1);
       fireEvent.click(step2);
       assert.match(step1.className, /border-emerald-500\/40/);

@@ -23,6 +23,7 @@ import {
   type ChartViewMode,
 } from '../../utils/mobileChartHelpers';
 import { ChartRankedListToggle, useCompactChartViewport } from '../ChartRankedListToggle';
+import { ToggleButton } from '../ToggleButton';
 import { doesDateRangeSpanYears, formatShortChartDate } from './chartScaleHelpers';
 import { ResponsiveChartFrame } from './ResponsiveChartFrame';
 
@@ -286,9 +287,9 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
         {seasons.length > 1 && (
           <div className="flex flex-wrap items-center gap-1 type-meta">
             {seasons.map((s) => (
-              <button
+              <ToggleButton
                 key={s}
-                type="button"
+                pressed={activeSeason === s}
                 onClick={() => setSelectedSeason(s)}
                 className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-mono font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeSeason === s
@@ -297,10 +298,10 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 }`}
               >
                 {s}
-              </button>
+              </ToggleButton>
             ))}
-            <button
-              type="button"
+            <ToggleButton
+              pressed={activeSeason === 'ALL'}
               onClick={() => setSelectedSeason('ALL')}
               className={`min-h-[44px] desktop-shell:min-h-[30px] px-2.5 rounded-md border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 activeSeason === 'ALL'
@@ -309,7 +310,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
               }`}
             >
               All Seasons
-            </button>
+            </ToggleButton>
           </div>
         )}
 
@@ -317,9 +318,9 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
           <div className="flex flex-wrap gap-1">
             {scopeTabs.map((tab) => (
-              <button
+              <ToggleButton
                 key={tab.id}
-                type="button"
+                pressed={activeScope === tab.id}
                 onClick={() => setScope(tab.id)}
                 className={`min-h-[44px] desktop-shell:min-h-[32px] px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   activeScope === tab.id
@@ -328,7 +329,7 @@ export const MatchXgMomentumChart: React.FC<MatchXgMomentumChartProps> = ({
                 }`}
               >
                 {tab.label} <span className="font-mono type-meta">({tab.count})</span>
-              </button>
+              </ToggleButton>
             ))}
           </div>
           {effectiveViewMode === 'chart' && (

@@ -16,6 +16,7 @@ import {
 import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { StatusBanner } from './StatusBanner';
+import { ToggleButton } from './ToggleButton';
 import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -578,9 +579,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
           {tactics.length > 1 && (activeTab === 'roles' || activeTab === 'instructions') && (
             <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-900 border border-slate-800 text-xs">
               {tactics.slice(0, 3).map((tac, idx) => (
-                <button
+                <ToggleButton
                   key={`${tac.name}-${idx}`}
-                  type="button"
+                  pressed={selectedTacticIdx === idx}
                   onClick={() => setSelectedTacticIdx(idx)}
                   className={`min-h-[32px] px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                     selectedTacticIdx === idx
@@ -589,7 +590,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   }`}
                 >
                   Slot {idx + 1}: {tac.name}
-                </button>
+                </ToggleButton>
               ))}
             </div>
           )}
@@ -954,9 +955,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                       const isDecoded = b.decodedLabels.length > 0;
                       const isNonZero = b.value !== 0;
                       return (
-                        <button
+                        <ToggleButton
                           key={b.index}
-                          type="button"
+                          pressed={isSelected}
                           onClick={() => setSelectedTiByteIdx(b.index)}
                           className={`text-left rounded-lg border p-2.5 transition-colors ${
                             isSelected
@@ -988,7 +989,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           >
                             {isDecoded ? b.decodedLabels[0] : isNonZero ? 'Unmapped' : 'Zero'}
                           </div>
-                        </button>
+                        </ToggleButton>
                       );
                     })}
                   </div>
@@ -1136,8 +1137,8 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                         ))}
                       </LabeledSelect>
                       <div className="inline-flex rounded-md border border-slate-800 bg-slate-900 p-0.5">
-                        <button
-                          type="button"
+                        <ToggleButton
+                          pressed={selectedPiPhase === 'ip'}
                           onClick={() => setSelectedPiPhase('ip')}
                           className={`px-2.5 py-1 rounded-md text-xs font-medium ${
                             selectedPiPhase === 'ip'
@@ -1146,9 +1147,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           }`}
                         >
                           IP Units
-                        </button>
-                        <button
-                          type="button"
+                        </ToggleButton>
+                        <ToggleButton
+                          pressed={selectedPiPhase === 'oop'}
                           onClick={() => setSelectedPiPhase('oop')}
                           className={`px-2.5 py-1 rounded-md text-xs font-medium ${
                             selectedPiPhase === 'oop'
@@ -1157,7 +1158,7 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                           }`}
                         >
                           OOP Units
-                        </button>
+                        </ToggleButton>
                       </div>
                     </div>
                   )}

@@ -27,6 +27,7 @@ import {
   getPositionRelevantAttributes,
 } from '../../utils/recruitmentHelpers';
 import { formatAge, formatNation } from '../../utils/squadViewHelpers';
+import { ToggleButton } from '../ToggleButton';
 import { MOBILE_LIST_PAGE_SIZE, nextWindowLimit, takeLeadingWindow } from '../../utils/listWindow';
 import {
   getDefaultSortDir,
@@ -1839,8 +1840,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         )}
 
                         <div className="relative z-10 grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800/80">
-                          <button
-                            type="button"
+                          <ToggleButton
+                            pressed={inCompareTray}
+                            aria-label={`Tray for ${target.name}`}
                             onClick={() => handleToggleCompareTray(target)}
                             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                               inCompareTray
@@ -1849,7 +1851,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             }`}
                           >
                             {inCompareTray ? 'In Tray' : '+ Tray'}
-                          </button>
+                          </ToggleButton>
                           <button
                             type="button"
                             onClick={() => setCompareTarget(target)}
@@ -1945,8 +1947,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         </div>
 
                         <div className="relative z-10 grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-800/80">
-                          <button
-                            type="button"
+                          <ToggleButton
+                            pressed={inCompareTray}
+                            aria-label={`Tray for ${player.name}`}
                             onClick={() => handleToggleCompareTray(compareTarget)}
                             className={`min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center justify-center rounded-lg border px-2 py-1 text-xs font-semibold transition cursor-pointer ${
                               inCompareTray
@@ -1955,7 +1958,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                             }`}
                           >
                             {inCompareTray ? 'In Tray' : '+ Tray'}
-                          </button>
+                          </ToggleButton>
                           {onRemoveFromShortlist && (
                             <button
                               type="button"
@@ -2590,8 +2593,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         onLogAgentQuote ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
                       } gap-1.5 pt-1 border-t border-slate-800/80`}
                     >
-                      <button
-                        type="button"
+                      <ToggleButton
+                        pressed={inCompareTray}
+                        aria-label={`Tray for ${target.name}`}
                         onClick={() => handleToggleCompareTray(target)}
                         className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
                           inCompareTray
@@ -2600,7 +2604,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         }`}
                       >
                         {inCompareTray ? 'In Tray' : '+ Tray'}
-                      </button>
+                      </ToggleButton>
                       <button
                         type="button"
                         onClick={() => setCompareTarget(target)}
@@ -2622,8 +2626,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                           <span>{quote ? 'Edit Quote' : 'Agent Quote'}</span>
                         </button>
                       )}
-                      <button
-                        type="button"
+                      <ToggleButton
+                        pressed={isPinned}
+                        aria-label={`Pin ${target.name}`}
                         onClick={() => handleToggleTrack(target)}
                         className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1 type-meta font-semibold transition cursor-pointer ${
                           isPinned
@@ -2633,12 +2638,13 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                       >
                         {isPinned ? (
                           <>
-                            <BookmarkCheck className="h-3 w-3 shrink-0" /> ★ Pinned
+                            <BookmarkCheck className="h-3 w-3 shrink-0" aria-hidden="true" /> ★
+                            Pinned
                           </>
                         ) : (
                           <>★ Pin</>
                         )}
-                      </button>
+                      </ToggleButton>
                     </div>
                   </article>
                 );

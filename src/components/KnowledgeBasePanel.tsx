@@ -23,6 +23,7 @@ import {
   verifyFm27Accuracy,
   type Fm27KnowledgeEntry,
 } from '../data/fm27KnowledgeBase';
+import { ToggleButton } from './ToggleButton';
 import { VERIFIED_FM27_PATCH } from '../data/fm27PatchVersion';
 import { SectionHeading } from './ui/SectionHeading';
 import { PlayerRecord } from '../types/fm27';
@@ -886,9 +887,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         },
                       ] as const
                     ).map((ph) => (
-                      <button
+                      <ToggleButton
                         key={ph.id}
-                        type="button"
+                        pressed={phaseFilter === ph.id}
                         onClick={() => setPhaseFilter(ph.id)}
                         className={`target-min inline-flex items-center justify-center rounded-lg px-3 py-1 type-meta font-semibold border transition cursor-pointer ${
                           phaseFilter === ph.id
@@ -899,7 +900,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                         }`}
                       >
                         {ph.label}
-                      </button>
+                      </ToggleButton>
                     ))}
                   </div>
                   <span className="type-meta text-slate-400 font-mono">
@@ -909,9 +910,9 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
 
                 <div className="flex flex-wrap gap-1.5">
                   {POSITION_GROUPS.map((grp) => (
-                    <button
+                    <ToggleButton
                       key={grp}
-                      type="button"
+                      pressed={posGroupFilter === grp}
                       onClick={() => setPosGroupFilter(grp)}
                       className={`target-min inline-flex items-center justify-center rounded-md px-2 py-0.5 type-meta font-mono font-semibold border transition cursor-pointer ${
                         posGroupFilter === grp
@@ -920,7 +921,7 @@ export const KnowledgeBasePanel: React.FC<KnowledgeBasePanelProps> = ({
                       }`}
                     >
                       {grp}
-                    </button>
+                    </ToggleButton>
                   ))}
                 </div>
               </div>
