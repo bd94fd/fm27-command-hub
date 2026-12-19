@@ -267,12 +267,13 @@ test('all companion UI callers check write results and emit deduplicated warning
     /for \(const rowKey of Object\.keys\(contractDecisions\)\)/,
     'RecruitmentWorkspace must use single-write clearContractPlan instead of looping per row',
   );
-  assert.match(
-    recruitment,
-    /const result = writeShortlistAgentQuotes\(next(?:,\s*sessionStorage)?\);/,
-  );
   const recruitmentWarnings = recruitment.match(/emitStorageQuotaWarning\(/g) ?? [];
-  assert.equal(recruitmentWarnings.length, 4);
+  assert.equal(recruitmentWarnings.length, 2);
+
+  const dossierState = read('src/hooks/useRecruitmentDossierState.ts');
+  assert.match(dossierState, /const result = writeShortlistAgentQuotes\(next(?:,\s*storage)?\);/);
+  const dossierWarnings = dossierState.match(/emitStorageQuotaWarning\(/g) ?? [];
+  assert.ok(dossierWarnings.length >= 2);
 
   const autoSync = read('src/components/AutoSyncWorkspace.tsx');
   assert.match(

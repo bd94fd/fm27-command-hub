@@ -38,12 +38,7 @@ import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
 import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import { computeTargetBestRoleFit } from '../utils/recruitmentHelpers';
-import {
-  isScoutTargetTracked,
-  loadTrackedScoutTargets,
-  toggleTrackedScoutTarget,
-} from '../services/fmStorage';
-import { ClubDnaPillarWeights, loadPersistedClubDnaWeights } from '../utils/clubDnaEngine';
+import { loadTrackedScoutTargets, toggleTrackedScoutTarget } from '../services/fmStorage';
 import { RecruitmentHeader } from './recruitment/RecruitmentHeader';
 import { WorkspaceViewShell } from './shell/WorkspaceViewShell';
 import { TransferDecisionsView } from './recruitment/TransferDecisionsView';
@@ -65,6 +60,7 @@ import type { StorageWriteResult } from '../utils/browserStorage';
 import { emitFeedback } from '../utils/feedbackBus';
 import { captureEvent } from '../utils/telemetry';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { useWorkspaceRecruitmentDossier } from '../context/RecruitmentDossierContext';
 
 const SquadAdviceView = lazy(() =>
   import('./recruitment/SquadAdviceView').then((m) => ({
@@ -81,22 +77,7 @@ const AgentQuoteEditorModal = lazy(() =>
     default: m.AgentQuoteEditorModal,
   })),
 );
-const ScoutTargetDetailModal = lazy(() =>
-  import('./ScoutTargetDetailModal').then((m) => ({
-    default: m.ScoutTargetDetailModal,
-  })),
-);
-import {
-  SHORTLIST_AGENT_QUOTES_KEY,
-  applyAgentQuotesToTargets,
-  getAgentQuoteForTarget,
-  readShortlistAgentQuotes,
-  removeShortlistAgentQuote,
-  upsertShortlistAgentQuote,
-  writeShortlistAgentQuotes,
-  type ShortlistAgentQuote,
-  type ShortlistAgentQuoteMap,
-} from '../utils/shortlistAgentQuotes';
+import { applyAgentQuotesToTargets, getAgentQuoteForTarget } from '../utils/shortlistAgentQuotes';
 import { SelectionCompareDock } from './recruitment/SelectionCompareDock';
 import { useCompareTray } from '../context/CompareTrayContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -164,7 +145,9 @@ interface RecruitmentWorkspaceProps {
   onRemovePlayersFromShortlist?: (shortlistId: string, playerIds: readonly string[]) => void;
   onSelectPlayer: (player: PlayerRecord) => void;
   onFindSimilar?: (player: PlayerRecord) => void;
+  onOpenShortlistTarget?: (target: RecruitmentTarget) => void;
   onViewSaveDiff?: () => void;
+  externalViewRequest?: { view: AuditView; requestId: number } | null;
   externalShortlistDrilldown?: ShortlistDrilldownState | null;
   snapshotResetNonce?: number;
 }
@@ -214,7 +197,9 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   onRemovePlayersFromShortlist,
   onSelectPlayer,
   onFindSimilar,
+  onOpenShortlistTarget,
   onViewSaveDiff,
+  externalViewRequest = null,
   externalShortlistDrilldown = null,
   snapshotResetNonce = 0,
 }) => {
@@ -222,8 +207,17 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   const [view, setView] = useState<AuditView>(() =>
     externalShortlistDrilldown && externalShortlistDrilldown.requestId > 0
       ? 'shortlist'
-      : coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
+      : externalViewRequest && externalViewRequest.requestId > 0
+        ? externalViewRequest.view
+        : coerceAuditView(readViewPreference(browserViewStorage(), 'recruitmentView')),
   );
+  const lastHandledViewRequestIdRef = useRef<number>(externalViewRequest?.requestId ?? 0);
+  useEffect(() => {
+    if (!externalViewRequest || externalViewRequest.requestId === 0) return;
+    if (externalViewRequest.requestId === lastHandledViewRequestIdRef.current) return;
+    lastHandledViewRequestIdRef.current = externalViewRequest.requestId;
+    setView(externalViewRequest.view);
+  }, [externalViewRequest]);
   useInnerTabSwipe(['decisions', 'shortlist', 'audit'] as const, view, setView);
 
   useEffect(() => {
@@ -253,9 +247,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     sessionResetNonce,
     storage: sessionStorage,
   } = useWorkspaceSession();
-  const [clubDnaWeights, setClubDnaWeights] = useState<ClubDnaPillarWeights>(() =>
-    loadPersistedClubDnaWeights(sessionStorage),
-  );
+  const {
+    agentQuotes,
+    clubDnaWeights,
+    saveAgentQuote: handleSaveAgentQuote,
+    clearAgentQuote: clearSharedAgentQuote,
+  } = useWorkspaceRecruitmentDossier(snapshotResetNonce);
   const [contractHorizonTier, setContractHorizonTier] = useState<
     'ALL' | 'CRITICAL_6M' | 'WARNING_12M' | 'WATCH_18M' | 'SECURE_18M_PLUS'
   >('ALL');
@@ -265,7 +262,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
   useEffect(() => {
     setLocalTrackedTargets(loadTrackedScoutTargets(sessionStorage));
   }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
-  const [deepScoutTarget, setDeepScoutTarget] = useState<RecruitmentTarget | null>(null);
 
   const compareTray = useCompareTray();
 
@@ -341,9 +337,12 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     }
   };
 
-  const handleOpenTargetCard = (target: RecruitmentTarget) => {
-    setDeepScoutTarget(target);
-  };
+  const handleOpenTargetCard = useCallback(
+    (target: RecruitmentTarget) => {
+      onOpenShortlistTarget?.(target);
+    },
+    [onOpenShortlistTarget],
+  );
 
   const financesBalanceNum = finances?.balanceNum;
   const financesWagePayrollWeekly = finances?.wagePayrollWeekly;
@@ -650,81 +649,14 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
     [audit.positionalNeeds],
   );
 
-  const [agentQuotes, setAgentQuotes] = useState<ShortlistAgentQuoteMap>(() =>
-    readShortlistAgentQuotes(sessionStorage),
-  );
-  const agentQuotesRef = useRef<ShortlistAgentQuoteMap>(agentQuotes);
-  agentQuotesRef.current = agentQuotes;
-  useEffect(() => {
-    setClubDnaWeights(loadPersistedClubDnaWeights(sessionStorage));
-    setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
-  }, [sessionStorage, snapshotResetNonce, sessionResetNonce]);
-
-  useEffect(() => {
-    if (isSessionDemoMode) return;
-    const unsubQuotes = subscribeCrossTabStore('shortlistAgentQuotes', () => {
-      setAgentQuotes(readShortlistAgentQuotes(sessionStorage));
-      emitFeedback({ text: 'Shortlist agent quotes updated from another tab.', tone: 'info' });
-    });
-    const unsubDna = subscribeCrossTabStore('clubDnaWeights', () => {
-      setClubDnaWeights(loadPersistedClubDnaWeights(sessionStorage));
-      emitFeedback({ text: 'Club DNA weights updated from another tab.', tone: 'info' });
-    });
-    return () => {
-      unsubQuotes();
-      unsubDna();
-    };
-  }, [isSessionDemoMode, sessionStorage]);
   const [quoteTarget, setQuoteTarget] = useState<RecruitmentTarget | null>(null);
-
-  const handleSaveAgentQuote = useCallback(
-    (quote: ShortlistAgentQuote) => {
-      setAgentQuotes((prev) => {
-        const next = upsertShortlistAgentQuote(prev, quote);
-        const result = writeShortlistAgentQuotes(next, sessionStorage);
-        if (!result.ok) {
-          emitStorageQuotaWarning({
-            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-            featureLabel: 'Shortlist agent quotes',
-            quotaExceeded: result.quotaExceeded,
-          });
-        }
-        return next;
-      });
-    },
-    [sessionStorage],
-  );
 
   const handleClearAgentQuote = useCallback(
     (targetUid: number) => {
-      const existing = agentQuotesRef.current[String(targetUid)];
-      const priorQuote: ShortlistAgentQuote | null = existing ? { ...existing } : null;
-      const targetStorage = sessionStorage;
-      setAgentQuotes((prev) => {
-        const next = removeShortlistAgentQuote(prev, targetUid);
-        const result = writeShortlistAgentQuotes(next, targetStorage);
-        if (!result.ok) {
-          emitStorageQuotaWarning({
-            storeKey: SHORTLIST_AGENT_QUOTES_KEY,
-            featureLabel: 'Shortlist agent quotes',
-            quotaExceeded: result.quotaExceeded,
-          });
-        }
-        return next;
-      });
-      if (!priorQuote) return;
       const targetName = scoutedTargets.find((t) => t.uid === targetUid)?.name;
-      const toastLabel = targetName
-        ? `Cleared agent quote for ${targetName}`
-        : 'Cleared agent quote';
-      let undone = false;
-      feedback.undo(toastLabel, () => {
-        if (undone) return;
-        undone = true;
-        handleSaveAgentQuote(priorQuote);
-      });
+      clearSharedAgentQuote(targetUid, targetName);
     },
-    [handleSaveAgentQuote, scoutedTargets, sessionStorage],
+    [clearSharedAgentQuote, scoutedTargets],
   );
 
   const prevScoutedTargetsRef = useRef<readonly RecruitmentTarget[] | null>(null);
@@ -1074,30 +1006,6 @@ const RecruitmentWorkspaceInner: React.FC<RecruitmentWorkspaceProps> = ({
         onToggleTrack={handleToggleTrack}
         onAskAnalyst={onAskAnalyst}
       />
-
-      {/* Deep Shortlist Player Profile & Squad Fit Dossier */}
-      {deepScoutTarget && (
-        <OverlayBoundary
-          scopeLabel="Scout Target Dossier"
-          size="lg"
-          onClose={() => setDeepScoutTarget(null)}
-        >
-          <ScoutTargetDetailModal
-            target={deepScoutTarget}
-            shortlistAdvice={shortlistAdviceByUid.get(deepScoutTarget.uid) ?? null}
-            agentQuote={getAgentQuoteForTarget(agentQuotes, deepScoutTarget.uid)}
-            squadPlayers={players}
-            divisionBenchmarks={divisionBenchmarks}
-            lastMatchTactic={lastMatchTactic}
-            governance={governance}
-            clubDnaWeights={clubDnaWeights}
-            isTracked={isScoutTargetTracked(trackedTargets, deepScoutTarget)}
-            onToggleTrack={handleToggleTrack}
-            onAskAnalyst={onAskAnalyst}
-            onClose={() => setDeepScoutTarget(null)}
-          />
-        </OverlayBoundary>
-      )}
     </div>
   );
 };

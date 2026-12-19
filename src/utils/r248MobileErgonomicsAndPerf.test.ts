@@ -146,6 +146,7 @@ test('R248: KnowledgeBasePanel uses 44px IconButton close, 3-col ARIA tablist wi
     React.createElement(KnowledgeBasePanel, {
       isOpen: true,
       onClose: () => {},
+      developerDiagnosticsEnabled: true,
     }),
   );
 

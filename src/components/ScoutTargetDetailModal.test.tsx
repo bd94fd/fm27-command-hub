@@ -14,6 +14,7 @@ import {
 } from '../test/domTestHarness';
 import { makeComponentPlayer, makeComponentSquad } from '../test/componentFixtures';
 import type { RecruitmentTarget } from '../types/fmSave';
+import { DEFAULT_CLUB_DNA_WEIGHTS } from '../utils/clubDnaWeightsSchema';
 import { buildTargetVsStarterComparison } from '../utils/recruitmentHelpers';
 import type { ShortlistTargetAdvice } from '../utils/shortlistAdviceEngine';
 import type { ShortlistAgentQuote } from '../utils/shortlistAgentQuotes';
@@ -143,9 +144,12 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     const { container } = render(
       <ScoutTargetDetailModal
         target={null}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={makeComponentSquad()}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
@@ -161,9 +165,12 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
       <ScoutTargetDetailModal
         target={target}
         shortlistAdvice={advice}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={squad}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
@@ -211,9 +218,12 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     rerender(
       <ScoutTargetDetailModal
         target={freeAgentTarget}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={squad}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
@@ -251,9 +261,12 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     render(
       <ScoutTargetDetailModal
         target={gkTarget}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={makeComponentSquad()}
         isTracked={false}
         onToggleTrack={() => {}}
+        onAskAnalyst={() => {}}
         onClose={() => {}}
       />,
     );
@@ -276,6 +289,8 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
     const { rerender } = render(
       <ScoutTargetDetailModal
         target={target}
+        agentQuote={null}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={makeComponentSquad()}
         isTracked={false}
         onToggleTrack={(t) => trackedCalls.push(t)}
@@ -314,6 +329,7 @@ describe('ScoutTargetDetailModal interactive DOM tests (R415)', () => {
       <ScoutTargetDetailModal
         target={target}
         agentQuote={quote}
+        clubDnaWeights={DEFAULT_CLUB_DNA_WEIGHTS}
         squadPlayers={makeComponentSquad()}
         isTracked
         onToggleTrack={(t) => trackedCalls.push(t)}

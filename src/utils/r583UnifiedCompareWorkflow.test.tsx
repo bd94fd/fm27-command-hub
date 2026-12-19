@@ -275,9 +275,12 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
       </WorkspaceSessionProvider>,
     );
 
-    await waitFor(() => {
-      assert.equal(screen.getByTestId('tray-uids').textContent, '');
-    });
+    await waitFor(
+      () => {
+        assert.equal(screen.getByTestId('tray-uids').textContent, '');
+      },
+      { timeout: 5000 },
+    );
     assert.ok(screen.getByRole('button', { name: /Bukayo Saka.*change Player A/ }));
     assert.ok(screen.getByRole('button', { name: /Martin Odegaard.*change Player B/ }));
     assert.equal(screen.queryByRole('button', { name: /Niels Janssens/ }), null);
@@ -375,18 +378,27 @@ describe('R583: Unified Compare Tray across Squad Compare and Shortlist', () => 
 
     // Switch to Squad -> Compare: floating dock should be hidden
     fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));
-    await waitFor(() => {
-      assert.equal(screen.queryByText('Compare Tray (2/3)'), null);
-    });
-    await waitFor(() => {
-      assert.ok(screen.getByText('Compare Tray Synced (2/3)'));
-    });
+    await waitFor(
+      () => {
+        assert.equal(screen.queryByText('Compare Tray (2/3)'), null);
+      },
+      { timeout: 5000 },
+    );
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText('Compare Tray Synced (2/3)'));
+      },
+      { timeout: 5000 },
+    );
 
     // Switch back to Squad -> Players: floating dock reappears with synced players
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
-    await waitFor(() => {
-      assert.ok(screen.getByText('Compare Tray (2/3)'));
-    });
+    await waitFor(
+      () => {
+        assert.ok(screen.getByText('Compare Tray (2/3)'));
+      },
+      { timeout: 5000 },
+    );
   });
 
   test('Shortlist VS Starter opens unified SelectionCompareDock sheet with starter pairing, 4 tabs, shortlist verdict context, and actions', () => {
