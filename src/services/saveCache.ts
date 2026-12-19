@@ -481,7 +481,7 @@ async function writeSaveHistoryPointsWithQuotaRetry(
 
       return tx;
     },
-    { saveCacheDb: db, preserveHistory: true },
+    { saveCacheDb: db },
   );
 }
 
@@ -523,34 +523,35 @@ export async function putSaveHistoryPointAndList(
   return items;
 }
 
-async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[]> {
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (items: SaveHistoryPoint[]) => {
-      if (settled) return;
-      settled = true;
-      resolve(items);
-    };
+function runSaveCacheTx<T>(
+  fallback: T,
+  executor: (resolve: (value: T) => void) => void,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     try {
-      const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readonly');
-      const req = tx.objectStore(SNAPSHOT_HISTORY_STORE).getAll();
-      req.onsuccess = () => {
-        const items = ((req.result as SaveHistoryPoint[]) || []).filter(
-          (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players),
-        );
-        items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
-        finish(items);
-      };
-      req.onerror = () => finish([]);
-      tx.onabort = () => finish([]);
+      executor(resolve);
     } catch (err) {
       if (isInvalidStateError(err)) {
-        settled = true;
         reject(err);
         return;
       }
-      finish([]);
+      resolve(fallback);
     }
+  });
+}
+
+async function listSaveHistoryPointsFromDb(db: IDBDatabase): Promise<SaveHistoryPoint[]> {
+  return runSaveCacheTx<SaveHistoryPoint[]>([], (resolve) => {
+    const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readonly');
+    const req = tx.objectStore(SNAPSHOT_HISTORY_STORE).getAll();
+    req.onsuccess = () => {
+      const items = ((req.result as SaveHistoryPoint[]) || []).filter(
+        (item) => item && typeof item.cacheKey === 'string' && Array.isArray(item.players),
+      );
+      items.sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
+      resolve(items);
+    };
+    req.onerror = tx.onabort = () => resolve([]);
   });
 }
 
@@ -575,27 +576,11 @@ export async function listSaveHistoryPoints(): Promise<SaveHistoryPoint[]> {
 export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean> {
   const ok = await runWithSaveCacheDb(
     (db) =>
-      new Promise<boolean>((resolve, reject) => {
-        let settled = false;
-        const finish = (deleted: boolean) => {
-          if (settled) return;
-          settled = true;
-          resolve(deleted);
-        };
-        try {
-          const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
-          tx.objectStore(SNAPSHOT_HISTORY_STORE).delete(cacheKey);
-          tx.oncomplete = () => finish(true);
-          tx.onerror = () => finish(false);
-          tx.onabort = () => finish(false);
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            settled = true;
-            reject(err);
-            return;
-          }
-          finish(false);
-        }
+      runSaveCacheTx(false, (resolve) => {
+        const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
+        tx.objectStore(SNAPSHOT_HISTORY_STORE).delete(cacheKey);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = tx.onabort = () => resolve(false);
       }),
     false,
   );
@@ -611,27 +596,11 @@ export async function deleteSaveHistoryPoint(cacheKey: string): Promise<boolean>
 export async function clearSaveHistoryPoints(): Promise<boolean> {
   const ok = await runWithSaveCacheDb(
     (db) =>
-      new Promise<boolean>((resolve, reject) => {
-        let settled = false;
-        const finish = (cleared: boolean) => {
-          if (settled) return;
-          settled = true;
-          resolve(cleared);
-        };
-        try {
-          const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
-          tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
-          tx.oncomplete = () => finish(true);
-          tx.onerror = () => finish(false);
-          tx.onabort = () => finish(false);
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            settled = true;
-            reject(err);
-            return;
-          }
-          finish(false);
-        }
+      runSaveCacheTx(false, (resolve) => {
+        const tx = db.transaction(SNAPSHOT_HISTORY_STORE, 'readwrite');
+        tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = tx.onabort = () => resolve(false);
       }),
     false,
   );
@@ -650,38 +619,22 @@ export async function clearAllSaveCache(): Promise<boolean> {
   let clearedChronicle = false;
   const ok = await runWithSaveCacheDb(
     (db) =>
-      new Promise<boolean>((resolve, reject) => {
-        let settled = false;
-        const finish = (cleared: boolean) => {
-          if (settled) return;
-          settled = true;
-          resolve(cleared);
-        };
-        try {
-          const includeChronicle = hasChronicleStore(db);
-          const storeNames = includeChronicle
-            ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
-            : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
-          const tx = db.transaction(storeNames, 'readwrite');
-          tx.objectStore(SAVE_CACHE_STORE).clear();
-          tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
-          if (includeChronicle) {
-            tx.objectStore(CHRONICLE_CHAPTERS_STORE).clear();
-          }
-          tx.oncomplete = () => {
-            clearedChronicle = includeChronicle;
-            finish(true);
-          };
-          tx.onerror = () => finish(false);
-          tx.onabort = () => finish(false);
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            settled = true;
-            reject(err);
-            return;
-          }
-          finish(false);
+      runSaveCacheTx(false, (resolve) => {
+        const includeChronicle = hasChronicleStore(db);
+        const storeNames = includeChronicle
+          ? [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
+          : [SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE];
+        const tx = db.transaction(storeNames, 'readwrite');
+        tx.objectStore(SAVE_CACHE_STORE).clear();
+        tx.objectStore(SNAPSHOT_HISTORY_STORE).clear();
+        if (includeChronicle) {
+          tx.objectStore(CHRONICLE_CHAPTERS_STORE).clear();
         }
+        tx.oncomplete = () => {
+          clearedChronicle = includeChronicle;
+          resolve(true);
+        };
+        tx.onerror = tx.onabort = () => resolve(false);
       }),
     false,
   );
@@ -717,48 +670,32 @@ export async function getSaveCacheRecordCounts(): Promise<SaveCacheRecordCounts>
   };
   return runWithSaveCacheDb(
     (db) =>
-      new Promise<SaveCacheRecordCounts>((resolve, reject) => {
-        let settled = false;
-        const finish = (counts: SaveCacheRecordCounts) => {
-          if (settled) return;
-          settled = true;
-          resolve(counts);
+      runSaveCacheTx(empty, (resolve) => {
+        const includeChronicle = hasChronicleStore(db);
+        const storeNames = includeChronicle
+          ? [SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
+          : [SNAPSHOT_HISTORY_STORE];
+        const tx = db.transaction(storeNames, 'readonly');
+        const historyCountReq = tx.objectStore(SNAPSHOT_HISTORY_STORE).count();
+        const chronicleCountReq = includeChronicle
+          ? tx.objectStore(CHRONICLE_CHAPTERS_STORE).count()
+          : null;
+        let saveHistoryCount = 0;
+        let chronicleChaptersCount = 0;
+
+        historyCountReq.onsuccess = () => {
+          saveHistoryCount =
+            typeof historyCountReq.result === 'number' ? historyCountReq.result : 0;
         };
-        try {
-          const includeChronicle = hasChronicleStore(db);
-          const storeNames = includeChronicle
-            ? [SNAPSHOT_HISTORY_STORE, CHRONICLE_CHAPTERS_STORE]
-            : [SNAPSHOT_HISTORY_STORE];
-          const tx = db.transaction(storeNames, 'readonly');
-          const historyCountReq = tx.objectStore(SNAPSHOT_HISTORY_STORE).count();
-          const chronicleCountReq = includeChronicle
-            ? tx.objectStore(CHRONICLE_CHAPTERS_STORE).count()
-            : null;
-          let saveHistoryCount = 0;
-          let chronicleChaptersCount = 0;
-
-          historyCountReq.onsuccess = () => {
-            saveHistoryCount =
-              typeof historyCountReq.result === 'number' ? historyCountReq.result : 0;
+        if (chronicleCountReq) {
+          chronicleCountReq.onsuccess = () => {
+            chronicleChaptersCount =
+              typeof chronicleCountReq.result === 'number' ? chronicleCountReq.result : 0;
           };
-          if (chronicleCountReq) {
-            chronicleCountReq.onsuccess = () => {
-              chronicleChaptersCount =
-                typeof chronicleCountReq.result === 'number' ? chronicleCountReq.result : 0;
-            };
-          }
-
-          tx.oncomplete = () => finish({ saveHistoryCount, chronicleChaptersCount });
-          tx.onerror = () => finish(empty);
-          tx.onabort = () => finish(empty);
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            settled = true;
-            reject(err);
-            return;
-          }
-          finish(empty);
         }
+
+        tx.oncomplete = () => resolve({ saveHistoryCount, chronicleChaptersCount });
+        tx.onerror = tx.onabort = () => resolve(empty);
       }),
     empty,
   );
@@ -777,57 +714,41 @@ export async function getSaveCacheStats(): Promise<SaveCacheStats> {
   };
   return runWithSaveCacheDb(
     (db) =>
-      new Promise<SaveCacheStats>((resolve, reject) => {
-        let settled = false;
-        const finish = (stats: SaveCacheStats) => {
-          if (settled) return;
-          settled = true;
-          resolve(stats);
-        };
-        try {
-          const tx = db.transaction([SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE], 'readonly');
-          const keysReq = tx.objectStore(SAVE_CACHE_STORE).getAllKeys();
-          const snapCountReq = tx.objectStore(SNAPSHOT_HISTORY_STORE).count();
-          let cachedSavesCount = 0;
-          let cachedBriefingsCount = 0;
-          let snapshotPointsCount = 0;
+      runSaveCacheTx(empty, (resolve) => {
+        const tx = db.transaction([SAVE_CACHE_STORE, SNAPSHOT_HISTORY_STORE], 'readonly');
+        const keysReq = tx.objectStore(SAVE_CACHE_STORE).getAllKeys();
+        const snapCountReq = tx.objectStore(SNAPSHOT_HISTORY_STORE).count();
+        let cachedSavesCount = 0;
+        let cachedBriefingsCount = 0;
+        let snapshotPointsCount = 0;
 
-          keysReq.onsuccess = () => {
-            const keys = Array.isArray(keysReq.result) ? keysReq.result : [];
-            for (const rawKey of keys) {
-              const key = String(rawKey || '');
-              if (
-                key.startsWith('journey_brief::') ||
-                key.startsWith(JOURNEY_BRIEFING_CACHE_PREFIX)
-              ) {
-                cachedBriefingsCount += 1;
-              } else if (key.length > 0) {
-                cachedSavesCount += 1;
-              }
+        keysReq.onsuccess = () => {
+          const keys = Array.isArray(keysReq.result) ? keysReq.result : [];
+          for (const rawKey of keys) {
+            const key = String(rawKey || '');
+            if (
+              key.startsWith('journey_brief::') ||
+              key.startsWith(JOURNEY_BRIEFING_CACHE_PREFIX)
+            ) {
+              cachedBriefingsCount += 1;
+            } else if (key.length > 0) {
+              cachedSavesCount += 1;
             }
-          };
-
-          snapCountReq.onsuccess = () => {
-            snapshotPointsCount = typeof snapCountReq.result === 'number' ? snapCountReq.result : 0;
-          };
-
-          tx.oncomplete = () =>
-            finish({
-              cachedSavesCount,
-              cachedBriefingsCount,
-              snapshotPointsCount,
-              indexedDbAvailable: true,
-            });
-          tx.onerror = () => finish({ ...empty, indexedDbAvailable: true });
-          tx.onabort = () => finish({ ...empty, indexedDbAvailable: true });
-        } catch (err) {
-          if (isInvalidStateError(err)) {
-            settled = true;
-            reject(err);
-            return;
           }
-          finish(empty);
-        }
+        };
+
+        snapCountReq.onsuccess = () => {
+          snapshotPointsCount = typeof snapCountReq.result === 'number' ? snapCountReq.result : 0;
+        };
+
+        tx.oncomplete = () =>
+          resolve({
+            cachedSavesCount,
+            cachedBriefingsCount,
+            snapshotPointsCount,
+            indexedDbAvailable: true,
+          });
+        tx.onerror = tx.onabort = () => resolve({ ...empty, indexedDbAvailable: true });
       }),
     empty,
   );
@@ -884,44 +805,18 @@ export async function listChronicleChapters(clubName: string): Promise<Chronicle
   const scope = normalizeChronicleClubScope(clubName);
   return runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve([]);
-    return new Promise<ChronicleChapter[]>((resolve, reject) => {
-      let settled = false;
-      const finish = (items: ChronicleChapter[]) => {
-        if (settled) return;
-        settled = true;
-        resolve(sortChronicleChapters(items));
+    return runSaveCacheTx<ChronicleChapter[]>([], (resolve) => {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      const idx = canUseChronicleClubIndex(store)
+        ? store.index(CHRONICLE_CHAPTERS_CLUB_INDEX)
+        : null;
+      const req = idx && typeof idx.getAll === 'function' ? idx.getAll(scope) : store.getAll();
+      req.onsuccess = () => {
+        const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
+        resolve(sortChronicleChapters(rows.filter((row) => row && row.clubScope === scope)));
       };
-      try {
-        const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
-        const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
-        if (canUseChronicleClubIndex(store)) {
-          const idx = store.index(CHRONICLE_CHAPTERS_CLUB_INDEX);
-          if (typeof idx.getAll === 'function') {
-            const req = idx.getAll(scope);
-            req.onsuccess = () => {
-              const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
-              finish(rows.filter((row) => row && row.clubScope === scope));
-            };
-            req.onerror = () => finish([]);
-            tx.onabort = () => finish([]);
-            return;
-          }
-        }
-        const req = store.getAll();
-        req.onsuccess = () => {
-          const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
-          finish(rows.filter((row) => row && row.clubScope === scope));
-        };
-        req.onerror = () => finish([]);
-        tx.onabort = () => finish([]);
-      } catch (err) {
-        if (isInvalidStateError(err)) {
-          settled = true;
-          reject(err);
-          return;
-        }
-        finish([]);
-      }
+      req.onerror = tx.onabort = () => resolve([]);
     });
   }, []);
 }
@@ -940,7 +835,7 @@ export async function putChronicleChapter(chapter: ChronicleChapter): Promise<bo
         tx.objectStore(CHRONICLE_CHAPTERS_STORE).put(normalized, normalized.id);
         return tx;
       },
-      { saveCacheDb: db, preserveHistory: true },
+      { saveCacheDb: db },
     );
   }, false);
   if (ok) {
@@ -1000,7 +895,7 @@ export async function saveChronicleChaptersOrder(
         readReq.onerror = () => finish(false, isQuotaError(readReq.error ?? tx.error));
         return tx;
       },
-      { saveCacheDb: db, preserveHistory: true },
+      { saveCacheDb: db },
     );
     if (saved) {
       committed = true;
@@ -1016,27 +911,11 @@ export async function saveChronicleChaptersOrder(
 export async function deleteChronicleChapter(id: string): Promise<boolean> {
   const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
-    return new Promise<boolean>((resolve, reject) => {
-      let settled = false;
-      const finish = (deleted: boolean) => {
-        if (settled) return;
-        settled = true;
-        resolve(deleted);
-      };
-      try {
-        const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
-        tx.objectStore(CHRONICLE_CHAPTERS_STORE).delete(id);
-        tx.oncomplete = () => finish(true);
-        tx.onerror = () => finish(false);
-        tx.onabort = () => finish(false);
-      } catch (err) {
-        if (isInvalidStateError(err)) {
-          settled = true;
-          reject(err);
-          return;
-        }
-        finish(false);
-      }
+    return runSaveCacheTx(false, (resolve) => {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      tx.objectStore(CHRONICLE_CHAPTERS_STORE).delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = tx.onabort = () => resolve(false);
     });
   }, false);
   if (ok) {
@@ -1046,40 +925,28 @@ export async function deleteChronicleChapter(id: string): Promise<boolean> {
 }
 
 function sortAllChronicleChapters(chapters: ChronicleChapter[]): ChronicleChapter[] {
-  return [...chapters].sort((a, b) => {
-    const scopeCmp = a.clubScope.localeCompare(b.clubScope);
-    if (scopeCmp !== 0) return scopeCmp;
-    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
+  return [...chapters].sort(
+    (a, b) =>
+      a.clubScope.localeCompare(b.clubScope) ||
+      a.sortOrder - b.sortOrder ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 async function listAllChronicleChaptersFromDb(db: IDBDatabase): Promise<ChronicleChapter[]> {
   if (!hasChronicleStore(db)) return [];
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (items: ChronicleChapter[]) => {
-      if (settled) return;
-      settled = true;
-      resolve(sortAllChronicleChapters(items));
+  return runSaveCacheTx<ChronicleChapter[]>([], (resolve) => {
+    const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
+    const req = tx.objectStore(CHRONICLE_CHAPTERS_STORE).getAll();
+    req.onsuccess = () => {
+      const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
+      resolve(
+        sortAllChronicleChapters(
+          rows.filter((row) => row && typeof row.id === 'string' && row.id.trim().length > 0),
+        ),
+      );
     };
-    try {
-      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readonly');
-      const req = tx.objectStore(CHRONICLE_CHAPTERS_STORE).getAll();
-      req.onsuccess = () => {
-        const rows = Array.isArray(req.result) ? (req.result as ChronicleChapter[]) : [];
-        finish(rows.filter((row) => row && typeof row.id === 'string' && row.id.trim().length > 0));
-      };
-      req.onerror = () => finish([]);
-      tx.onabort = () => finish([]);
-    } catch (err) {
-      if (isInvalidStateError(err)) {
-        settled = true;
-        reject(err);
-        return;
-      }
-      finish([]);
-    }
+    req.onerror = tx.onabort = () => resolve([]);
   });
 }
 
@@ -1143,7 +1010,7 @@ export async function replaceSaveHistoryAndChronicleChapters(
         }
         return tx;
       },
-      { saveCacheDb: db, preserveHistory: true },
+      { saveCacheDb: db },
     );
     if (saved) {
       chronicleStoreReplaced = chronicleStoreAvailable;
@@ -1169,66 +1036,45 @@ export async function clearChronicleChapters(clubName?: string): Promise<boolean
   const scope = clubName ? normalizeChronicleClubScope(clubName) : null;
   const ok = await runWithSaveCacheDb((db) => {
     if (!hasChronicleStore(db)) return Promise.resolve(false);
-    return new Promise<boolean>((resolve, reject) => {
-      let settled = false;
-      const finish = (cleared: boolean) => {
-        if (settled) return;
-        settled = true;
-        resolve(cleared);
-      };
-      try {
-        const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
-        const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
-        if (!scope) {
-          store.clear();
-        } else {
-          let usedKeyCursor = false;
-          if (canUseChronicleClubIndex(store)) {
-            const idx = store.index(CHRONICLE_CHAPTERS_CLUB_INDEX);
-            if (typeof idx.openKeyCursor === 'function') {
-              const query =
-                typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.only === 'function'
-                  ? IDBKeyRange.only(scope)
-                  : (scope as unknown as IDBValidKey);
-              const cursorReq = idx.openKeyCursor(query);
-              usedKeyCursor = true;
-              cursorReq.onsuccess = () => {
-                const cursor = cursorReq.result;
-                if (cursor) {
-                  if (typeof cursor.primaryKey === 'string' && cursor.primaryKey) {
-                    store.delete(cursor.primaryKey);
-                  }
-                  cursor.continue();
-                }
-              };
-              cursorReq.onerror = () => finish(false);
-            }
-          }
-          if (!usedKeyCursor) {
-            const allReq = store.getAll();
-            allReq.onsuccess = () => {
-              const rows = Array.isArray(allReq.result)
-                ? (allReq.result as ChronicleChapter[])
-                : [];
-              for (const row of rows) {
-                if (row?.id && row.clubScope === scope) {
-                  store.delete(row.id);
-                }
+    return runSaveCacheTx(false, (resolve) => {
+      const tx = db.transaction(CHRONICLE_CHAPTERS_STORE, 'readwrite');
+      const store = tx.objectStore(CHRONICLE_CHAPTERS_STORE);
+      if (!scope) {
+        store.clear();
+      } else {
+        const idx = canUseChronicleClubIndex(store)
+          ? store.index(CHRONICLE_CHAPTERS_CLUB_INDEX)
+          : null;
+        if (idx && typeof idx.openKeyCursor === 'function') {
+          const query =
+            typeof IDBKeyRange !== 'undefined' && typeof IDBKeyRange.only === 'function'
+              ? IDBKeyRange.only(scope)
+              : (scope as unknown as IDBValidKey);
+          const cursorReq = idx.openKeyCursor(query);
+          cursorReq.onsuccess = () => {
+            const cursor = cursorReq.result;
+            if (cursor) {
+              if (typeof cursor.primaryKey === 'string' && cursor.primaryKey) {
+                store.delete(cursor.primaryKey);
               }
-            };
-          }
+              cursor.continue();
+            }
+          };
+          cursorReq.onerror = () => resolve(false);
+        } else {
+          const allReq = store.getAll();
+          allReq.onsuccess = () => {
+            const rows = Array.isArray(allReq.result) ? (allReq.result as ChronicleChapter[]) : [];
+            for (const row of rows) {
+              if (row?.id && row.clubScope === scope) {
+                store.delete(row.id);
+              }
+            }
+          };
         }
-        tx.oncomplete = () => finish(true);
-        tx.onerror = () => finish(false);
-        tx.onabort = () => finish(false);
-      } catch (err) {
-        if (isInvalidStateError(err)) {
-          settled = true;
-          reject(err);
-          return;
-        }
-        finish(false);
       }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = tx.onabort = () => resolve(false);
     });
   }, false);
   if (ok) {

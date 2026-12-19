@@ -343,11 +343,7 @@ export async function putCachedSavePayloadByKey<T>(key: string, payload: T): Pro
           });
           return tx;
         },
-        {
-          saveCacheDb: db,
-          excludeKey: key,
-          preserveHistory: true,
-        },
+        { saveCacheDb: db, excludeKey: key },
       ),
     false,
   );
