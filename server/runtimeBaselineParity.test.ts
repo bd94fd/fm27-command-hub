@@ -264,6 +264,7 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   const autoMergeIndex = runBlock.indexOf(autoMergeCmd);
   const mergeIndex = runBlock.indexOf(mergeCmd);
   const dispatchIndex = runBlock.indexOf(dispatchCmd);
+  const lastDispatchIndex = runBlock.lastIndexOf(dispatchCmd);
   assert.ok(
     viewIndex !== -1,
     'auto-merge.yml must inspect mergeable, mergeStateStatus, and headRefOid via gh pr view',
@@ -282,11 +283,11 @@ test('auto-merge workflow safely squash-merges verified non-draft same-repo PRs 
   );
   assert.ok(
     dispatchIndex !== -1,
-    'auto-merge.yml must dispatch ci.yml on main after direct squash-merge fallback',
+    'auto-merge.yml must dispatch ci.yml on main after automated merges complete',
   );
   assert.ok(
-    dispatchIndex > mergeIndex,
-    'auto-merge.yml must dispatch ci.yml only after direct gh pr merge succeeds',
+    dispatchIndex > autoMergeIndex && lastDispatchIndex > mergeIndex,
+    'auto-merge.yml must dispatch ci.yml only after immediate --auto merge confirmation or direct gh pr merge succeeds',
   );
   assert.doesNotMatch(
     runBlock,
@@ -1276,12 +1277,12 @@ test('R508: verify-gate.mjs parses --browser=ci, deduplicates --browser=ui, comp
   );
 });
 
-test('R508: verify-gate runs 15 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
+test('R508: verify-gate runs 16 offline steps, workflows deduplicate licenses:check and smoke:analyst-eval, and lint/format cover wired skill scripts', () => {
   const verifyGate = read('scripts/verify-gate.mjs');
   assert.match(
     verifyGate,
-    /const totalSteps = 15 \+ browserSteps\.length;/,
-    'verify-gate.mjs must count 15 unconditional offline steps',
+    /const totalSteps = 16 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 16 unconditional offline steps',
   );
   assert.match(verifyGate, /'licenses:check'/);
   assert.match(verifyGate, /'smoke:analyst-eval'/);
@@ -1356,7 +1357,7 @@ test('R508: verify-gate runs 15 offline steps, workflows deduplicate licenses:ch
 
   // docs/release-process.md parity
   const releaseDoc = read('docs/release-process.md');
-  assert.match(releaseDoc, /all 15 non-browser checks/);
+  assert.match(releaseDoc, /all 16 non-browser checks/);
   assert.match(releaseDoc, /--browser=ci/);
   assert.match(releaseDoc, /browser-audits/);
   assert.match(releaseDoc, /public\/fm-save-worker\.js/);
@@ -1422,4 +1423,103 @@ test('R563: Sentry release IDs standardize on 12-char lowercase commit SHAs and 
     commitIdx > -1 && appVersionIdx > commitIdx,
     'vite.config.ts must prefer platform commit SHAs over VITE_APP_VERSION',
   );
+});
+
+test('R569: dist-server is excluded from static analysis/formatting and verify-gate, CI, and release build and boot dist-server/server.mjs', () => {
+  const tsconfig = JSON.parse(read('tsconfig.json')) as { exclude?: string[] };
+  assert.ok(
+    tsconfig.exclude?.includes('dist-server'),
+    'tsconfig.json exclude must include dist-server',
+  );
+
+  const oxlintrc = JSON.parse(read('.oxlintrc.json')) as { ignorePatterns?: string[] };
+  assert.ok(
+    oxlintrc.ignorePatterns?.includes('dist-server/**'),
+    '.oxlintrc.json ignorePatterns must include dist-server/**',
+  );
+
+  const prettierignore = read('.prettierignore');
+  assert.match(prettierignore, /^dist-server\/$/m, '.prettierignore must exclude dist-server/');
+
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+  assert.equal(pkg.scripts.dev, 'tsx server.ts', 'package.json dev script must remain on tsx');
+  assert.equal(
+    pkg.scripts.start,
+    'node --import tsx server.ts',
+    'package.json start script must remain on tsx',
+  );
+
+  const verifyGate = read('scripts/verify-gate.mjs');
+  assert.match(
+    verifyGate,
+    /const totalSteps = 16 \+ browserSteps\.length;/,
+    'verify-gate.mjs must count 16 unconditional offline steps',
+  );
+  const buildIdx = verifyGate.indexOf("['run', 'build']");
+  const buildServerIdx = verifyGate.indexOf("['run', 'build:server']");
+  const verifyBundleIdx = verifyGate.indexOf("['run', 'verify:bundle']");
+  assert.ok(
+    buildIdx > -1 && buildServerIdx > buildIdx && verifyBundleIdx > buildServerIdx,
+    'verify-gate.mjs must run npm run build:server right after npm run build and before verify:bundle',
+  );
+  const [, afterStartProd = ''] = verifyGate.split('async function startProductionServer()');
+  const startProdBody = afterStartProd.split('\nfunction ')[0];
+  assert.match(
+    startProdBody,
+    /spawn\('node',\s*\['dist-server\/server\.mjs'\]/,
+    'startProductionServer in verify-gate.mjs must spawn node dist-server/server.mjs',
+  );
+  assert.doesNotMatch(
+    startProdBody,
+    /\btsx\b/,
+    'startProductionServer in verify-gate.mjs must not use tsx',
+  );
+
+  const ci = read('.github/workflows/ci.yml');
+  const [, afterBrowserSuite = ''] = ci.split(/^  browser-suite:\s*$/m);
+  const browserSuiteJob = afterBrowserSuite.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    browserSuiteJob,
+    /run:\s*npm run build && npm run build:server/m,
+    'ci.yml browser-suite must run npm run build && npm run build:server',
+  );
+  assert.match(
+    browserSuiteJob,
+    /NODE_ENV=production PORT=12000 node dist-server\/server\.mjs/,
+    'ci.yml browser-suite must boot node dist-server/server.mjs',
+  );
+  assert.doesNotMatch(
+    browserSuiteJob,
+    /\btsx\b/,
+    'ci.yml browser-suite must not reference tsx when booting production server',
+  );
+
+  const release = read('.github/workflows/release.yml');
+  const [, afterBrowserAudits = ''] = release.split(/^  browser-audits:\s*$/m);
+  const browserAuditsJob = afterBrowserAudits.split(/^  [a-z0-9-]+:\s*$/m)[0];
+  assert.match(
+    browserAuditsJob,
+    /run:\s*npm run build && npm run build:server/m,
+    'release.yml browser-audits must run npm run build && npm run build:server',
+  );
+  assert.match(
+    browserAuditsJob,
+    /NODE_ENV=production PORT=12000 node dist-server\/server\.mjs/,
+    'release.yml browser-audits must boot node dist-server/server.mjs',
+  );
+  assert.doesNotMatch(
+    browserAuditsJob,
+    /\btsx\b/,
+    'release.yml browser-audits must not reference tsx when booting production server',
+  );
+
+  const agentsDoc = read('AGENTS.md');
+  assert.match(agentsDoc, /all 16 non-browser checks/);
+  assert.match(agentsDoc, /build:server/);
+  assert.match(agentsDoc, /dist-server\/server\.mjs/);
+
+  const releaseDoc = read('docs/release-process.md');
+  assert.match(releaseDoc, /all 16 non-browser checks/);
+  assert.match(releaseDoc, /npm run build:server/);
+  assert.match(releaseDoc, /node dist-server\/server\.mjs/);
 });

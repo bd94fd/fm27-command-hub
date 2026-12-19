@@ -27,6 +27,9 @@ jobs:
     steps:
       - name: Squash-merge verified pull request
         env:
+          # GITHUB_TOKEN triggers GitHub Actions anti-recursion protection, which suppresses
+          # native `push` workflows on `main` after a merge. We explicitly dispatch `ci.yml`
+          # via `workflow_dispatch` whenever this workflow completes an immediate merge.
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -119,7 +122,51 @@ jobs:
           if [ "$ALLOW_AUTO_MERGE" = "true" ]; then
             if [ "$MERGEABLE" = "MERGEABLE" ] && { [ "$MERGE_STATE_STATUS" = "CLEAN" ] || [ "$MERGE_STATE_STATUS" = "BEHIND" ] || [ "$MERGE_STATE_STATUS" = "HAS_HOOKS" ]; }; then
               if gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --squash --match-head-commit "$HEAD_SHA"; then
-                echo "Enqueued PR #${PR_NUMBER} via GitHub auto-merge / Merge Queue."
+                # Confirm whether GitHub merged the PR immediately or queued it for deferred merging.
+                # A short bounded retry loop absorbs eventual API lag right after `gh pr merge --auto`.
+                MERGE_CHECK_ATTEMPTS=5
+                MERGE_CHECK_SLEEP_SECONDS=2
+                PR_STATE="UNKNOWN"
+                for check_attempt in $(seq 1 "$MERGE_CHECK_ATTEMPTS"); do
+                  PR_STATE="$(
+                    gh pr view "$PR_NUMBER" --repo "$REPO" --json state --jq '.state // "UNKNOWN"' 2>/dev/null || echo "UNKNOWN"
+                  )"
+                  if [ "$PR_STATE" = "MERGED" ] || [ "$PR_STATE" = "CLOSED" ]; then
+                    break
+                  fi
+                  if [ "$check_attempt" -lt "$MERGE_CHECK_ATTEMPTS" ]; then
+                    echo "Waiting to confirm PR #${PR_NUMBER} merge state (attempt ${check_attempt}/${MERGE_CHECK_ATTEMPTS}: state=${PR_STATE}); retrying in ${MERGE_CHECK_SLEEP_SECONDS}s..."
+                    sleep "$MERGE_CHECK_SLEEP_SECONDS"
+                  fi
+                done
+
+                if [ "$PR_STATE" = "MERGED" ]; then
+                  echo "PR #${PR_NUMBER} merged immediately via GitHub auto-merge; dispatching ci.yml on main."
+                  # Native `push` events on `main` are suppressed when merging with `secrets.GITHUB_TOKEN`,
+                  # so manually dispatch `ci.yml` on `main` to run post-merge verification and regressions.
+                  gh workflow run ci.yml --repo "$REPO" --ref main
+                  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                    {
+                      echo "### Auto-merge completed for PR #${PR_NUMBER}"
+                      echo ""
+                      echo "- Result: merged immediately via GitHub auto-merge (\`state=MERGED\`)."
+                      echo "- Post-merge CI: dispatched \`.github/workflows/ci.yml\` on \`main\` via \`workflow_dispatch\` because \`secrets.GITHUB_TOKEN\` suppresses native \`push\` events."
+                    } >> "$GITHUB_STEP_SUMMARY"
+                  fi
+                  exit 0
+                fi
+
+                msg="Enqueued PR #${PR_NUMBER} via GitHub auto-merge / Merge Queue (state=${PR_STATE}); skipping premature ci.yml dispatch."
+                echo "::notice::${msg}"
+                if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                  {
+                    echo "### Auto-merge deferred for PR #${PR_NUMBER}"
+                    echo ""
+                    echo "- Status: PR remains \`${PR_STATE}\` after enabling GitHub auto-merge."
+                    echo "- Post-merge CI: skipped dispatching \`ci.yml\` on \`main\` so CI does not run against the pre-merge commit."
+                    echo "- Note: merges authenticated with \`GITHUB_TOKEN\` suppress native \`push\` workflows on \`main\`; trigger \`ci.yml\` manually via \`workflow_dispatch\` after the deferred merge lands if post-merge verification is needed."
+                  } >> "$GITHUB_STEP_SUMMARY"
+                fi
                 exit 0
               fi
               echo "::notice::gh pr merge --auto --squash did not enqueue PR #${PR_NUMBER}; falling back to direct squash merge if CLEAN."
@@ -128,6 +175,8 @@ jobs:
 
           if [ "$MERGEABLE" = "MERGEABLE" ] && [ "$MERGE_STATE_STATUS" = "CLEAN" ]; then
             gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"
+            # Direct merge with `secrets.GITHUB_TOKEN` also suppresses native `push` events on `main`,
+            # so manually dispatch `ci.yml` via `workflow_dispatch`.
             gh workflow run ci.yml --repo "$REPO" --ref main
             exit 0
           fi

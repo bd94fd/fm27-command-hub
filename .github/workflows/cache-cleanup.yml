@@ -3,17 +3,31 @@ name: Cache cleanup
 on:
   pull_request:
     types: [closed]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions:
   actions: write
+  pull-requests: read
+
+concurrency:
+  group: cache-cleanup
+  cancel-in-progress: false
 
 jobs:
   cleanup:
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: >-
+      ${{
+        github.event_name == 'schedule' ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Delete pull request Actions caches
+      - name: Delete closed pull request Actions caches
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -23,20 +37,133 @@ jobs:
           REF="refs/pull/${PR_NUMBER}/merge"
           echo "Looking up Actions caches for ${REF}..."
           CACHE_IDS="$(
-            gh api --paginate "repos/${REPO}/actions/caches?ref=${REF}" --jq '.actions_caches[].id' 2>/dev/null || true
+            gh api --paginate "repos/${REPO}/actions/caches?ref=${REF}&per_page=100" --jq '.actions_caches[].id' 2>/dev/null || true
           )"
-          if [ -z "$CACHE_IDS" ]; then
-            echo "No Actions caches found for ${REF}."
-            exit 0
-          fi
 
           deleted=0
-          while IFS= read -r cache_id; do
-            [ -z "$cache_id" ] && continue
-            if gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}" >/dev/null 2>&1; then
-              deleted=$((deleted + 1))
-            else
-              echo "Cache ${cache_id} was already evicted or unavailable; continuing."
-            fi
-          done <<< "$CACHE_IDS"
-          echo "Deleted ${deleted} Actions cache(s) for ${REF}."
+          skipped=0
+          if [ -z "$CACHE_IDS" ]; then
+            echo "No Actions caches found for ${REF}."
+          else
+            while IFS= read -r cache_id; do
+              [ -z "$cache_id" ] && continue
+              if gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}" >/dev/null 2>&1; then
+                deleted=$((deleted + 1))
+              else
+                skipped=$((skipped + 1))
+                echo "Cache ${cache_id} was already evicted or unavailable; continuing."
+              fi
+            done <<< "$CACHE_IDS"
+            echo "Deleted ${deleted} Actions cache(s) for ${REF} (${skipped} skipped)."
+          fi
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Cache cleanup summary (\`pull_request\`)"
+              echo ""
+              echo "- Scanned ref: \`${REF}\`"
+              echo "- Deleted caches: ${deleted}"
+              echo "- Skipped caches (already evicted / 404): ${skipped}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Sweep stale closed pull request Actions caches
+        if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+
+          echo "Listing all repository Actions caches..."
+          ALL_CACHES_JSON="$(
+            gh api --paginate "repos/${REPO}/actions/caches?per_page=100" \
+              | jq -s 'map(.actions_caches // []) | add // []'
+          )"
+
+          TOTAL_CACHES="$(printf '%s' "$ALL_CACHES_JSON" | jq 'length')"
+          PR_GROUPS_JSON="$(
+            printf '%s' "$ALL_CACHES_JSON" | jq -c '
+              map(
+                select((.ref // "") | test("^refs/pull/[0-9]+/merge$"))
+                | {
+                    pr: ((.ref | capture("^refs/pull/(?<n>[0-9]+)/merge$").n) | tonumber),
+                    ref: .ref,
+                    id: .id
+                  }
+              )
+              | group_by(.pr)
+              | map({ pr: .[0].pr, ref: .[0].ref, ids: map(.id) })
+            '
+          )"
+
+          PR_CACHE_COUNT="$(printf '%s' "$PR_GROUPS_JSON" | jq '[.[].ids | length] | add // 0')"
+          NON_PR_CACHE_COUNT=$((TOTAL_CACHES - PR_CACHE_COUNT))
+          SCANNED_PR_REFS="$(printf '%s' "$PR_GROUPS_JSON" | jq 'length')"
+
+          echo "Found ${TOTAL_CACHES} total cache(s): ${PR_CACHE_COUNT} across ${SCANNED_PR_REFS} PR ref(s), ${NON_PR_CACHE_COUNT} non-PR cache(s) preserved."
+
+          deleted=0
+          skipped_open=0
+          skipped_unverified=0
+          skipped_evicted=0
+
+          if [ "$SCANNED_PR_REFS" -gt 0 ]; then
+            echo "Fetching open pull requests..."
+            OPEN_PR_NUMBERS_JSON="$(
+              gh api --paginate "repos/${REPO}/pulls?state=open&per_page=100" \
+                | jq -s '(add // []) | map(.number)'
+            )"
+
+            while IFS= read -r group_json; do
+              [ -z "$group_json" ] && continue
+              pr_num="$(printf '%s' "$group_json" | jq -r '.pr')"
+              pr_ref="$(printf '%s' "$group_json" | jq -r '.ref')"
+              cache_count="$(printf '%s' "$group_json" | jq -r '.ids | length')"
+
+              is_open="$(
+                printf '%s' "$OPEN_PR_NUMBERS_JSON" | jq --argjson n "$pr_num" 'index($n) != null'
+              )"
+              if [ "$is_open" = "true" ]; then
+                skipped_open=$((skipped_open + cache_count))
+                echo "Skipping ${cache_count} cache(s) for open PR #${pr_num} (${pr_ref})."
+                continue
+              fi
+
+              pr_state="$(
+                gh api "repos/${REPO}/pulls/${pr_num}" --jq '.state // "unknown"' 2>/dev/null || echo "unknown"
+              )"
+              if [ "$pr_state" != "closed" ]; then
+                skipped_unverified=$((skipped_unverified + cache_count))
+                echo "Skipping ${cache_count} cache(s) for PR #${pr_num} (${pr_ref}): state is '${pr_state}', not confirmed closed."
+                continue
+              fi
+
+              while IFS= read -r cache_id; do
+                [ -z "$cache_id" ] && continue
+                if gh api --method DELETE "repos/${REPO}/actions/caches/${cache_id}" >/dev/null 2>&1; then
+                  deleted=$((deleted + 1))
+                else
+                  skipped_evicted=$((skipped_evicted + 1))
+                  echo "Cache ${cache_id} (${pr_ref}) was already evicted or unavailable; continuing."
+                fi
+              done < <(printf '%s' "$group_json" | jq -r '.ids[]')
+            done < <(printf '%s' "$PR_GROUPS_JSON" | jq -c '.[]')
+          fi
+
+          echo "Sweep complete: deleted ${deleted} stale PR cache(s); skipped ${skipped_open} open-PR, ${skipped_unverified} unverified, ${skipped_evicted} already-evicted; preserved ${NON_PR_CACHE_COUNT} non-PR cache(s)."
+
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Cache cleanup summary (\`${EVENT_NAME}\`)"
+              echo ""
+              echo "- Total repository caches scanned: ${TOTAL_CACHES}"
+              echo "- Scanned \`refs/pull/<number>/merge\` refs: ${SCANNED_PR_REFS} (${PR_CACHE_COUNT} cache(s))"
+              echo "- Preserved non-PR caches (e.g. \`refs/heads/main\`): ${NON_PR_CACHE_COUNT}"
+              echo "- Deleted stale PR caches: ${deleted}"
+              echo "- Skipped open PR caches: ${skipped_open}"
+              echo "- Skipped unverified / non-closed PR caches: ${skipped_unverified}"
+              echo "- Skipped already-evicted / 404 caches: ${skipped_evicted}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
