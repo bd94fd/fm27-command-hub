@@ -1620,7 +1620,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         onDrop={handleDropFiles}
         className={`rounded-2xl border surface-elevated overflow-hidden transition-colors ${
           mobileHubView === 'chat'
-            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] md:h-auto md:min-h-0 md:block'
+            ? 'flex flex-col h-[calc(100dvh-var(--app-header-offset,6.75rem)-1.75rem-env(safe-area-inset-bottom,0px))] min-h-[320px] desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block'
             : ''
         } ${isDraggingFile ? 'border-emerald-500 ring-2 ring-emerald-500/30' : ''}`}
       >
@@ -1800,7 +1800,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 </div>
               </div>
 
-              <div className="hidden md:flex items-center gap-1.5 shrink-0">
+              <div className="hidden desktop-shell:flex items-center gap-1.5 shrink-0">
                 <LazyBoundary
                   scopeLabel="Analyst Level"
                   fallback={
@@ -1818,13 +1818,13 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 </LazyBoundary>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
+              <div className="flex flex-wrap items-center gap-1.5 w-full desktop-shell:w-auto">
                 {showSyncStatusControl && (
                   <DisclosureButton
                     expanded={showSyncDetails}
                     controlsId={syncStatusPanelId}
                     onClick={() => setShowSyncDetails((v) => !v)}
-                    className={`min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
+                    className={`min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium rounded-lg border cursor-pointer transition whitespace-nowrap ${
                       activePreFlightValidation && !activePreFlightValidation.valid
                         ? 'text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-200 bg-amber-500/15 border-amber-500/40'
                         : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-slate-100 bg-slate-100 dark:bg-slate-900 border-slate-300 dark:border-slate-800'
@@ -1869,7 +1869,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       type="button"
                       onClick={handleCopyFullChat}
                       title="Copy the entire Analyst conversation to your clipboard"
-                      className="min-h-[40px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
+                      className="min-h-[44px] desktop-shell:min-h-[32px] inline-flex items-center gap-1 px-3 md:px-2 py-1 type-meta font-medium text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-white bg-emerald-500/10 dark:bg-slate-900 border border-emerald-500/35 rounded-lg cursor-pointer transition whitespace-nowrap"
                     >
                       {copiedId === 'full-chat' ? (
                         <>
@@ -1889,14 +1889,14 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                           ref={clearChatConfirm.confirmRef}
                           type="button"
                           onClick={handleConfirmClearChat}
-                          className={`min-h-[40px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-bold border rounded-lg cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${STATUS_TONE_CLASSES.critical.interactiveBadge}`}
+                          className={`min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-bold border rounded-lg cursor-pointer whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${STATUS_TONE_CLASSES.critical.interactiveBadge}`}
                         >
                           Confirm Clear
                         </button>
                         <button
                           type="button"
                           onClick={disarmClearChat}
-                          className="min-h-[40px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                          className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                         >
                           Cancel
                         </button>
@@ -1906,7 +1906,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                         ref={clearChatConfirm.triggerRef}
                         type="button"
                         onClick={armClearChat}
-                        className="min-h-[40px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                        className="min-h-[44px] desktop-shell:min-h-[32px] px-3 md:px-2 py-1 type-meta font-medium text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                       >
                         Clear Chat
                       </button>
@@ -2134,7 +2134,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                         setCacheHitFile(null);
                         retryImport(fileToRefresh, { forceRefresh: true });
                       }}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
+                      className="inline-flex min-h-[44px] desktop-shell:min-h-[36px] items-center gap-1.5 rounded-lg border border-emerald-600/30 bg-emerald-600/15 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition-colors"
                     >
                       <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Re-decode fresh</span>
@@ -2146,7 +2146,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                       setCacheHitNotice(null);
                       setCacheHitFile(null);
                     }}
-                    className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="inline-flex min-h-[44px] min-w-[44px] desktop-shell:min-h-[36px] desktop-shell:min-w-[36px] items-center justify-center rounded-md text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     aria-label="Dismiss cache notice"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2216,7 +2216,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
 
         {/* CLEAN MOBILE SECTION BANNER FOR LEAGUE, FINANCES, SEASON JOURNEY & SAVE DIAGNOSTICS (R135) */}
         {mobileHubView !== 'chat' && (
-          <div className="md:hidden p-2 border-b surface-recessed">
+          <div className="desktop-shell:hidden p-2 border-b surface-recessed">
             <MobileSectionBanner
               title={
                 mobileHubView === 'league'
@@ -2236,9 +2236,11 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
         {/* MAIN CHAT BODY + COMPOSER + NEXT-MATCH BRIEFING (Analyst sub-tab) */}
         <div
           {...getTabPanelProps('hub', 'analyst')}
-          className={mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col md:block' : 'hidden'}
+          className={
+            mobileHubView === 'chat' ? 'flex-1 min-h-0 flex flex-col desktop-shell:block' : 'hidden'
+          }
         >
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-2.5 sm:space-y-3.5 md:overflow-visible">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-2.5 sm:space-y-3.5 desktop-shell:overflow-visible">
             {/* Dismissible Post-Import Quick-Start Strip */}
             {shouldShowFirstTasksStrip({
               hasLoadedSave,
@@ -2768,7 +2770,7 @@ export const AutoSyncWorkspace: React.FC<AutoSyncWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenCalibrationLab('roles')}
-                  className="min-h-[40px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  className="min-h-[44px] desktop-shell:min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-emerald-500/40 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
                   <Sliders className="w-3.5 h-3.5 shrink-0" />
                   <span>Open Binary Calibration Lab</span>

@@ -258,3 +258,32 @@ test('R330: HubFinancesPanel suppresses duplicate mobile h2, spans odd mobile KP
   assert.doesNotMatch(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Financial Runway/);
   assert.match(fiveTileHtml, /col-span-2 sm:col-span-1[\s\S]{0,400}Scouting Budget/);
 });
+
+test('R531: AutoSyncWorkspace aligns Hub secondary banners, Analyst chat scroll regions, and desktop AnalystLevelPicker to desktop-shell while popovers clamp maxHeight', () => {
+  const workspace = readSrc('src/components/AutoSyncWorkspace.tsx');
+  assert.match(workspace, /desktop-shell:h-auto desktop-shell:min-h-0 desktop-shell:block/);
+  assert.match(workspace, /hidden desktop-shell:flex items-center gap-1\.5 shrink-0/);
+  assert.match(workspace, /flex flex-wrap items-center gap-1\.5 w-full desktop-shell:w-auto/);
+  assert.match(workspace, /desktop-shell:hidden p-2 border-b surface-recessed/);
+  assert.match(
+    workspace,
+    /flex-1 min-h-0 flex flex-col desktop-shell:block[\s\S]{0,200}flex-1 min-h-0 overflow-y-auto[\s\S]{0,120}desktop-shell:overflow-visible/,
+  );
+
+  const levelPicker = readSrc('src/components/analyst/AnalystLevelPicker.tsx');
+  assert.match(levelPicker, /estimatedHeight=\{440\}/);
+
+  for (const relPath of [
+    'src/components/AnchoredListboxPicker.tsx',
+    'src/components/MetricInfoPopover.tsx',
+    'src/components/StatusPillOverflow.tsx',
+  ]) {
+    const src = readSrc(relPath);
+    assert.match(src, /maxHeight:\s*coords\.maxHeight/, `${relPath} must apply coords.maxHeight`);
+    assert.match(
+      src,
+      /min-h-0 flex-1 overflow-y-auto/,
+      `${relPath} must scroll desktop popover body internally`,
+    );
+  }
+});

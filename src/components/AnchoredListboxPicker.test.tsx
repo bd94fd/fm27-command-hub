@@ -14,6 +14,7 @@ import {
 } from '../test/domTestHarness';
 import { AnalystLevelPicker } from './analyst/AnalystLevelPicker';
 import { MobileViewLensPicker, type MobileViewLensOption } from './mobile/MobileViewLensPicker';
+import { COMPACT_SHELL_MEDIA_QUERY } from '../utils/viewportBreakpoints';
 
 const LENS_OPTIONS: readonly MobileViewLensOption<'overview' | 'tactics' | 'depth'>[] = [
   { id: 'overview', label: 'Overview', detail: 'High-level squad summary' },
@@ -73,7 +74,11 @@ describe('AnchoredListboxPicker (via AnalystLevelPicker and MobileViewLensPicker
 
   test('MobileViewLensPicker opens MobileSheetFrame on narrow viewport and selects option', () => {
     harness.cleanup();
-    harness = createComponentTestHarness({ width: 390, height: 844 });
+    harness = createComponentTestHarness({
+      width: 390,
+      height: 844,
+      matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY,
+    });
 
     const selected: string[] = [];
     render(
@@ -125,5 +130,64 @@ describe('AnchoredListboxPicker (via AnalystLevelPicker and MobileViewLensPicker
 
     assert.equal(screen.queryByRole('dialog'), null);
     assert.equal(harness.document.activeElement, trigger);
+  });
+
+  test('R531: AnalystLevelPicker opens MobileSheetFrame on 844x390 landscape touch viewport', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({
+      width: 844,
+      height: 390,
+      matchMedia: (query) => query === COMPACT_SHELL_MEDIA_QUERY,
+    });
+
+    render(<AnalystLevelPicker value="deep_high" onChange={() => {}} />);
+
+    const trigger = screen.getByRole('button', { name: /Analyst Reasoning Depth:/i });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    const heading = dialog.querySelector('h3');
+    assert.ok(heading);
+    assert.match(heading.className, /heading-card/);
+    assert.ok(screen.getByRole('option', { name: /Max Synthesis/i }));
+  });
+
+  test('R531: short desktop viewport (1280x420) clamps dialog maxHeight and enables internal listbox scrolling', () => {
+    harness.cleanup();
+    harness = createComponentTestHarness({
+      width: 1280,
+      height: 420,
+      matchMedia: () => false,
+    });
+
+    render(<AnalystLevelPicker value="deep_high" onChange={() => {}} />);
+
+    const trigger = screen.getByRole('button', { name: /Analyst Reasoning Depth:/i });
+    trigger.getBoundingClientRect = () =>
+      ({
+        top: 60,
+        bottom: 92,
+        left: 900,
+        right: 1020,
+        width: 120,
+        height: 32,
+        x: 900,
+        y: 60,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog') as HTMLElement;
+    assert.equal(dialog.style.maxHeight, '314px');
+    assert.match(dialog.className, /\bflex\b/);
+    assert.match(dialog.className, /\bflex-col\b/);
+
+    const listbox = screen.getByRole('listbox');
+    const scrollWrapper = listbox.parentElement;
+    assert.ok(scrollWrapper);
+    assert.match(scrollWrapper.className, /overflow-y-auto/);
+    assert.match(scrollWrapper.className, /min-h-0/);
   });
 });

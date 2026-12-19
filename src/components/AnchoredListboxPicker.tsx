@@ -194,10 +194,11 @@ export function AnchoredListboxPicker<
                   top: coords.top,
                   left: coords.left,
                   width: coords.width,
+                  maxHeight: coords.maxHeight,
                 }}
-                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl space-y-2 focus:outline-none"
+                className="z-[80] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 p-3 shadow-2xl gap-2 focus:outline-none"
               >
-                <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex shrink-0 items-center justify-between gap-2 px-0.5">
                   <SectionHeading
                     level={3}
                     scale="eyebrow"
@@ -214,7 +215,9 @@ export function AnchoredListboxPicker<
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
-                {optionsList}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  {optionsList}
+                </div>
               </div>
             ) : null,
             document.body,

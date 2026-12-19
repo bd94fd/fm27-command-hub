@@ -181,11 +181,12 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                   top: coords.top,
                   left: coords.left,
                   width: coords.width,
+                  maxHeight: coords.maxHeight,
                 }}
                 onClick={(event) => event.stopPropagation()}
-                className="z-[75] rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2 focus:outline-none"
+                className="z-[75] flex flex-col overflow-hidden rounded-xl border border-slate-300 dark:border-slate-700/90 bg-white dark:bg-slate-900 shadow-2xl p-3 gap-2 focus:outline-none"
               >
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex shrink-0 items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
                   <span className="type-label text-slate-500 dark:text-slate-400">
                     {popoverAriaLabel}
                   </span>
@@ -198,7 +199,9 @@ export const StatusPillOverflow: React.FC<StatusPillOverflowProps> = ({
                     ✕
                   </button>
                 </div>
-                {overflowContent}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  {overflowContent}
+                </div>
               </div>,
               document.body,
             )

@@ -111,7 +111,13 @@ test('the toast anchors below --app-header-offset on mobile with a 44px dismiss 
     toast,
     /desktop-shell:top-auto\s+desktop-shell:bottom-\[calc\(var\(--bottom-dock-offset,0px\)\+1\.5rem\)\]\s+desktop-shell:justify-end\s+desktop-shell:px-6/,
   );
+  assert.match(
+    toast,
+    /short-viewport:top-auto\s+short-viewport:bottom-\[calc\(max\(var\(--bottom-dock-offset,0px\),env\(safe-area-inset-bottom,0px\)\)\+0\.75rem\)\]\s+short-viewport:justify-end\s+short-viewport:px-4/,
+  );
+  assert.match(toast, /short-viewport:py-1\.5/);
   assert.doesNotMatch(toast, /\bmd:(?:top-auto|bottom-|justify-end|px-6)\b/);
+  assert.match(toast, /min-h-\[44px\]\s+shrink-0[\s\S]*?desktop-shell:min-h-\[36px\]/);
   assert.match(
     toast,
     /min-h-\[44px\]\s+min-w-\[44px\][\s\S]*?desktop-shell:min-h-\[36px\]\s+desktop-shell:min-w-\[36px\]/,

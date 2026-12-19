@@ -10,12 +10,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFocusableElements } from '../utils/focusTrap';
+import { isCompactTouchViewport, type ViewportLike } from '../utils/viewportBreakpoints';
 import { isTopModalLayer, pushModalLayer, removeModalLayer } from './useModalDialog';
 
 export interface AnchoredPopoverCoords {
   top: number;
   left: number;
   width: number;
+  maxHeight: number;
 }
 
 export interface ComputeAnchoredPopoverCoordsParams {
@@ -38,6 +40,17 @@ export function isNarrowViewport(
   return viewportWidth < breakpoint;
 }
 
+export function isCompactPopoverViewport(
+  win: ViewportLike | null | undefined = typeof window !== 'undefined' ? window : null,
+  breakpoint?: number,
+): boolean {
+  if (!win) return false;
+  if (typeof breakpoint === 'number') {
+    return isNarrowViewport(win.innerWidth, breakpoint);
+  }
+  return isCompactTouchViewport(win);
+}
+
 export function computeAnchoredPopoverCoords({
   triggerRect,
   viewportWidth,
@@ -53,12 +66,30 @@ export function computeAnchoredPopoverCoords({
   const maxLeft = Math.max(margin, viewportWidth - width - margin);
   const left = Math.min(Math.max(margin, rawLeft), maxLeft);
 
-  const preferBelow = triggerRect.bottom + estimatedHeight <= viewportHeight;
-  const top = preferBelow
-    ? triggerRect.bottom + offset
-    : Math.max(margin, triggerRect.top - estimatedHeight + 20);
+  const viewportMaxHeight = Math.max(0, viewportHeight - margin * 2);
+  const belowTop = triggerRect.bottom + offset;
+  const availableBelow = Math.max(0, viewportHeight - margin - belowTop);
+  const availableAbove = Math.max(0, triggerRect.top - offset - margin);
 
-  return { top, left, width };
+  const fitsBelow =
+    triggerRect.bottom + estimatedHeight <= viewportHeight && availableBelow >= estimatedHeight;
+  const preferBelow =
+    fitsBelow || (availableBelow >= availableAbove && availableAbove < estimatedHeight);
+
+  let top: number;
+  let maxHeight: number;
+  if (preferBelow) {
+    top = Math.min(Math.max(margin, belowTop), Math.max(margin, viewportHeight - margin));
+    maxHeight = Math.min(viewportMaxHeight, Math.max(0, viewportHeight - margin - top));
+  } else if (availableAbove >= estimatedHeight) {
+    top = Math.max(margin, triggerRect.top - estimatedHeight + 20);
+    maxHeight = Math.min(viewportMaxHeight, Math.max(0, viewportHeight - margin - top));
+  } else {
+    top = margin;
+    maxHeight = Math.min(viewportMaxHeight, availableAbove);
+  }
+
+  return { top, left, width, maxHeight };
 }
 
 /**
@@ -231,7 +262,7 @@ export function useAnchoredPopover({
   estimatedHeight = 180,
   offset = 6,
   margin = 8,
-  breakpoint = NARROW_VIEWPORT_BREAKPOINT,
+  breakpoint,
   initialFocusSelector,
 }: UseAnchoredPopoverOptions): UseAnchoredPopoverResult {
   const [open, setOpen] = useState(false);
@@ -242,7 +273,7 @@ export function useAnchoredPopover({
 
   const updatePosition = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const narrow = isNarrowViewport(window.innerWidth, breakpoint);
+    const narrow = isCompactPopoverViewport(window, breakpoint);
     setIsNarrow(narrow);
     if (narrow) {
       setCoords(null);
