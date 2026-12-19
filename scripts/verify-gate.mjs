@@ -6,9 +6,9 @@
  * Single-command local verification gate (`npm run verify:gate`).
  * Runs Python compile + tests (without polluting `public/__pycache__`),
  * TypeScript + Oxlint, Prettier format check, single-pass unit tests + coverage,
- * Vite build, startup bundle integrity check, bundle budget check, precache
- * verification, and optional serial browser gates against a managed production
- * server.
+ * Vite build, server bundle build, startup bundle integrity check, bundle
+ * budget check, precache verification, and optional serial browser gates
+ * against a managed production server.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -286,7 +286,7 @@ async function startProductionServer() {
   if (!env.FMSAVE_PYTHON && existsSync('/tmp/fmsave-venv/bin/python3')) {
     env.FMSAVE_PYTHON = '/tmp/fmsave-venv/bin/python3';
   }
-  const child = spawn('node', ['--import', 'tsx', 'server.ts'], {
+  const child = spawn('node', ['dist-server/server.mjs'], {
     cwd: REPO_ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -371,7 +371,7 @@ async function main() {
   const savePath = args.browser === 'ci' ? null : findSavePath(args.save);
   const browserSteps = buildBrowserSteps(args.browser, savePath);
 
-  const totalSteps = 15 + browserSteps.length;
+  const totalSteps = 16 + browserSteps.length;
   let step = 0;
   const pythonBin = resolvePythonBin();
 
@@ -426,6 +426,14 @@ async function main() {
     const precache = out.match(/precache\s+[^\n]+/);
     return [built?.[0], precache?.[0]].filter(Boolean).join(' · ');
   });
+  runSyncStep(
+    ++step,
+    totalSteps,
+    'build:server (esbuild)',
+    'npm',
+    ['run', 'build:server'],
+    (out, err) => lastNonEmptyLine(err || out) || 'dist-server/server.mjs',
+  );
   runSyncStep(++step, totalSteps, 'verify:bundle', 'npm', ['run', 'verify:bundle'], (out) =>
     lastNonEmptyLine(out),
   );

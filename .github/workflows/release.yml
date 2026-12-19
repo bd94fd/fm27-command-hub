@@ -168,13 +168,13 @@ jobs:
         run: npm ci
 
       - name: Build production bundle
-        run: npm run build
+        run: npm run build && npm run build:server
 
       - name: Run seeded browser audits
         run: |
           set -euo pipefail
           SERVER_LOG="/tmp/fm27-release-browser-audits-server.log"
-          NODE_ENV=production PORT=12000 node --import tsx server.ts > "$SERVER_LOG" 2>&1 &
+          NODE_ENV=production PORT=12000 node dist-server/server.mjs > "$SERVER_LOG" 2>&1 &
           SERVER_PID=$!
           cleanup() {
             if kill -0 "$SERVER_PID" 2>/dev/null; then
