@@ -104,7 +104,7 @@ export function NumericRangeInputs<K extends string>({
     `min-h-[44px] desktop-shell:min-h-[36px] ${layout === 'grid' ? 'w-full min-w-0' : wide ? 'w-20 min-w-[44px]' : 'w-16 min-w-[44px]'} px-2 py-1 rounded-md bg-white dark:bg-slate-900 border font-mono tabular-nums text-center text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
       isActive
         ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-        : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500'
+        : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder:text-slate-400'
     }`;
 
   if (layout === 'grid') {

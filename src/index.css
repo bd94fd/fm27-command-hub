@@ -307,7 +307,11 @@
 }
 
 .dark .placeholder\:text-slate-500::placeholder,
-.dark .placeholder\:text-slate-600::placeholder {
+.dark .placeholder\:text-slate-600::placeholder,
+.dark .placeholder-slate-500::placeholder,
+.dark .placeholder-slate-600::placeholder,
+.dark .dark\:placeholder-slate-500::placeholder,
+.dark .dark\:placeholder-slate-600::placeholder {
   color: #94a3b8;
 }
 

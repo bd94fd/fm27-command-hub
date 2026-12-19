@@ -240,7 +240,7 @@ export const BulkSelectionBar: React.FC<BulkSelectionBarProps> = ({
                   onChange={(e) => setNewListName(e.target.value)}
                   placeholder="New shortlist name…"
                   aria-label="New shortlist name"
-                  className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 min-w-[160px] min-h-[44px] desktop-shell:min-h-[36px] rounded-lg border border-slate-700 bg-slate-950/85 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <button
                   type="submit"

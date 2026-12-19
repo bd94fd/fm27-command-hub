@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
+import { useState } from 'react';
 import {
   createComponentTestHarness,
   fireEvent,
@@ -564,5 +565,66 @@ describe('R371: SetPiecesAndTraining 10-category hub and FMF v8 export', () => {
       URL.createObjectURL = origCreateObjectURL;
       URL.revokeObjectURL = origRevokeObjectURL;
     }
+  });
+
+  test('R525: SetPieceImportAuditDrawer manages initial focus, Tab/Shift+Tab wrapping, Escape dismissal, and focus restoration', () => {
+    const cornerRoutine = buildDynamicSetPieceRoutines(SAMPLE_SQUAD).routines.find(
+      (r) => r.category === 'attacking_corners',
+    );
+    assert.ok(cornerRoutine);
+    const exported = serializeSetPieceRoutineFmf(cornerRoutine, 'AFC Ajax');
+    const parsed = parseFmfV8Archive(exported.bytes);
+    const audited = auditImportedFmfRoutine(parsed, SAMPLE_SQUAD, 'near-post-overload.acspr');
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Routine Audit
+          </button>
+          <SetPieceImportAuditDrawer
+            open={open}
+            audit={audited}
+            error={null}
+            clubName="AFC Ajax"
+            onClose={() => setOpen(false)}
+            onImportAnother={() => {}}
+          />
+        </div>
+      );
+    }
+
+    render(<Harness />);
+
+    const opener = screen.getByRole('button', { name: 'Open Routine Audit' });
+    opener.focus();
+    assert.equal(harness.document.activeElement === opener, true);
+
+    fireEvent.click(opener);
+    harness.animationFrame.flush();
+
+    const dialog = screen.getByRole('dialog', { name: /Imported Routine Audit/i });
+    assert.equal(dialog.getAttribute('aria-modal'), 'true');
+    assert.equal(dialog.getAttribute('tabindex'), '-1');
+
+    const closeHeaderBtn = screen.getByRole('button', { name: 'Close audit drawer' });
+    const closeFooterBtn = screen.getByRole('button', { name: 'Close Audit' });
+
+    // Initial focus lands inside the drawer on the first focusable control
+    assert.equal(harness.document.activeElement === closeHeaderBtn, true);
+
+    // Shift+Tab from first control wraps to the last focusable control
+    fireEvent.keyDown(closeHeaderBtn, { key: 'Tab', shiftKey: true });
+    assert.equal(harness.document.activeElement === closeFooterBtn, true);
+
+    // Tab from last control wraps back to the first focusable control
+    fireEvent.keyDown(closeFooterBtn, { key: 'Tab', shiftKey: false });
+    assert.equal(harness.document.activeElement === closeHeaderBtn, true);
+
+    // Pressing Escape closes the drawer and restores focus to the opener button
+    fireEvent.keyDown(harness.window, { key: 'Escape' });
+    assert.equal(screen.queryByRole('dialog', { name: /Imported Routine Audit/i }) === null, true);
+    assert.equal(harness.document.activeElement === opener, true);
   });
 });
