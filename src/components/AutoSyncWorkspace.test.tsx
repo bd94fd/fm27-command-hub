@@ -1529,4 +1529,108 @@ describe('AutoSyncWorkspace interactive component tests', () => {
       __resetFeedbackBusForTests();
     }
   });
+
+  test('R531: enforces 44px mobile touch targets with desktop-shell overrides on Analyst toolbar, cache-hit notice, and Calibration Lab buttons, plus desktop-shell MobileSectionBanner on secondary views', async () => {
+    harness.fetchStub.respondJson('/api/fm27/decode-status', { serverDecodeAvailable: true });
+    harness.fetchStub.respondJson('/api/fm27/tactical-chat', {
+      analysisMarkdown: 'Keep the defensive line compact.',
+      immediateClicks: [],
+    });
+
+    const players = makeComponentSquad();
+    const hydrated = makeComponentHydratedSave({ updatedSquad: players });
+    const { container, rerender } = render(
+      <AutoSyncWorkspace
+        matches={hydrated.updatedMatches}
+        players={players}
+        staff={hydrated.updatedStaff}
+        currentSaveDate={hydrated.saveDateLabel}
+        clubName={hydrated.decodedPayload?.meta.clubName}
+        hydratedFmSave={hydrated}
+        panel="analyst"
+        onAddMatch={() => {}}
+        onOpenCalibrationLab={() => {}}
+      />,
+    );
+
+    // Send one message so Copy Chat and Clear Chat / Confirm Clear / Cancel buttons mount
+    const composer = screen.getByLabelText('Message your FM27 Tactical Analyst');
+    fireEvent.change(composer, { target: { value: 'Check defensive line' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await screen.findByText(/Keep the defensive line compact/);
+
+    const syncStatusBtn = screen.getByRole('button', { name: /^Sync Status/i });
+    const copyChatBtn = screen.getByRole('button', { name: /Copy Chat/i });
+    const clearChatBtn = screen.getByRole('button', { name: 'Clear Chat' });
+    for (const btn of [syncStatusBtn, copyChatBtn, clearChatBtn]) {
+      assert.ok(
+        btn.classList.contains('min-h-[44px]'),
+        `${btn.textContent} should have min-h-[44px]`,
+      );
+      assert.ok(
+        btn.classList.contains('desktop-shell:min-h-[32px]'),
+        `${btn.textContent} should have desktop-shell:min-h-[32px]`,
+      );
+    }
+
+    fireEvent.click(clearChatBtn);
+    const confirmClearBtn = screen.getByRole('button', { name: 'Confirm Clear' });
+    const cancelClearBtn = screen.getByRole('button', { name: 'Cancel' });
+    for (const btn of [confirmClearBtn, cancelClearBtn]) {
+      assert.ok(
+        btn.classList.contains('min-h-[44px]'),
+        `${btn.textContent} should have min-h-[44px]`,
+      );
+      assert.ok(
+        btn.classList.contains('desktop-shell:min-h-[32px]'),
+        `${btn.textContent} should have desktop-shell:min-h-[32px]`,
+      );
+    }
+    fireEvent.click(cancelClearBtn);
+
+    // Switch to Diagnostics (quality) sub-tab -> Open Binary Calibration Lab + Back to Hub banner
+    rerender(
+      <AutoSyncWorkspace
+        matches={[]}
+        players={players}
+        currentSaveDate="14/03/2027"
+        clubName="KVV Zelzate"
+        panel="quality"
+        developerDiagnosticsEnabled
+        onAddMatch={() => {}}
+        onOpenCalibrationLab={() => {}}
+        onOpenHome={() => {}}
+      />,
+    );
+
+    const calibrationBtn = screen.getByRole('button', { name: /Open Binary Calibration Lab/i });
+    assert.ok(calibrationBtn.classList.contains('min-h-[44px]'));
+    assert.ok(calibrationBtn.classList.contains('desktop-shell:min-h-[36px]'));
+
+    const backToHubBtn = screen.getByRole('button', { name: /Back to Hub/i });
+    assert.ok(backToHubBtn.classList.contains('min-h-[44px]'));
+    const bannerWrapper = backToHubBtn.closest('.border-b.surface-recessed');
+    assert.ok(bannerWrapper);
+    assert.ok(bannerWrapper.classList.contains('desktop-shell:hidden'));
+    assert.equal(bannerWrapper.classList.contains('md:hidden'), false);
+
+    // Verify cache-hit notice action classes directly from source for Re-decode fresh & Dismiss cache notice
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const source = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/AutoSyncWorkspace.tsx'),
+      'utf8',
+    );
+    assert.match(
+      source,
+      /inline-flex min-h-\[44px\] desktop-shell:min-h-\[36px\][\s\S]{0,450}Re-decode fresh/,
+    );
+    assert.match(
+      source,
+      /inline-flex min-h-\[44px\] min-w-\[44px\] desktop-shell:min-h-\[36px\] desktop-shell:min-w-\[36px\][\s\S]{0,300}aria-label="Dismiss cache notice"/,
+    );
+
+    // Prevent unused variable warning on container
+    assert.ok(container.firstChild);
+  });
 });

@@ -144,10 +144,11 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                   top: coords.top,
                   left: coords.left,
                   width: coords.width,
+                  maxHeight: coords.maxHeight,
                 }}
-                className="z-[80] rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl space-y-1.5 focus:outline-none"
+                className="z-[80] flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900/95 p-3.5 text-left shadow-2xl gap-1.5 focus:outline-none"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex shrink-0 items-start justify-between gap-2">
                   <SectionHeading
                     level={2}
                     scale="card"
@@ -164,26 +165,28 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
                 </div>
-                {(tierMeta || patchNote) && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {tierMeta && (
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
-                      >
-                        {tierMeta.label}
-                      </span>
-                    )}
-                    {patchNote && (
-                      <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
-                    )}
-                  </div>
-                )}
-                <p className="type-body text-slate-200 leading-relaxed">{description}</p>
-                {howToRead && (
-                  <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
-                    {howToRead}
-                  </p>
-                )}
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-1.5">
+                  {(tierMeta || patchNote) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {tierMeta && (
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold ${tierMeta.badgeClass}`}
+                        >
+                          {tierMeta.label}
+                        </span>
+                      )}
+                      {patchNote && (
+                        <span className="type-meta text-slate-400 leading-snug">{patchNote}</span>
+                      )}
+                    </div>
+                  )}
+                  <p className="type-body text-slate-200 leading-relaxed">{description}</p>
+                  {howToRead && (
+                    <p className="type-body text-emerald-300 leading-relaxed pt-1 border-t border-slate-800">
+                      {howToRead}
+                    </p>
+                  )}
+                </div>
               </div>
             ) : null,
             document.body,

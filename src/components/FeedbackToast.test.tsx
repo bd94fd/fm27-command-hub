@@ -198,4 +198,35 @@ describe('FeedbackToast persistent undo and dismissal behavior (R465)', () => {
       fakeTimers.restore();
     }
   });
+
+  test('R531: rendered wrapper includes short-viewport bottom-right anchor classes alongside desktop-shell classes and compact card padding', () => {
+    const undoMessage = feedback.undo('Removed preset "U23 Midfielders"', () => {});
+    render(<FeedbackToast message={undoMessage} onDismiss={() => {}} />);
+
+    const toastCard = screen.getByRole('status');
+    const wrapper = toastCard.parentElement;
+    assert.ok(wrapper);
+
+    assert.ok(wrapper.classList.contains('desktop-shell:top-auto'));
+    assert.ok(
+      wrapper.classList.contains(
+        'desktop-shell:bottom-[calc(var(--bottom-dock-offset,0px)+1.5rem)]',
+      ),
+    );
+    assert.ok(wrapper.classList.contains('short-viewport:top-auto'));
+    assert.ok(
+      wrapper.classList.contains(
+        'short-viewport:bottom-[calc(max(var(--bottom-dock-offset,0px),env(safe-area-inset-bottom,0px))+0.75rem)]',
+      ),
+    );
+    assert.ok(wrapper.classList.contains('short-viewport:justify-end'));
+    assert.ok(wrapper.classList.contains('short-viewport:px-4'));
+    assert.ok(toastCard.classList.contains('short-viewport:py-1.5'));
+
+    const undoBtn = screen.getByRole('button', { name: 'Undo' });
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss message' });
+    assert.ok(undoBtn.classList.contains('min-h-[44px]'));
+    assert.ok(dismissBtn.classList.contains('min-h-[44px]'));
+    assert.ok(dismissBtn.classList.contains('min-w-[44px]'));
+  });
 });

@@ -4,8 +4,10 @@ import {
   attachAnchoredPopoverHandlers,
   computeAnchoredPopoverCoords,
   findAdjacentFocusable,
+  isCompactPopoverViewport,
   isNarrowViewport,
 } from './useAnchoredPopover.ts';
+import { COMPACT_SHELL_MEDIA_QUERY } from '../utils/viewportBreakpoints.ts';
 import {
   attachModalDialogHandlers,
   getModalStackDepth,
@@ -128,7 +130,28 @@ test('isNarrowViewport matches Tailwind sm breakpoint (< 640px)', () => {
   assert.equal(isNarrowViewport(1440), false);
 });
 
-test('computeAnchoredPopoverCoords clamps horizontally and flips above near bottom edge', () => {
+test('isCompactPopoverViewport uses compact-shell by default and honors explicit pixel breakpoint overrides', () => {
+  const makeWin = (innerWidth: number, innerHeight: number, compactMatch: boolean) => ({
+    innerWidth,
+    innerHeight,
+    matchMedia: (query: string) => ({
+      matches: query === COMPACT_SHELL_MEDIA_QUERY ? compactMatch : false,
+    }),
+  });
+
+  // Landscape phone (844x390) and portrait tablet (768x1024) default to compact sheet
+  assert.equal(isCompactPopoverViewport(makeWin(844, 390, true)), true);
+  assert.equal(isCompactPopoverViewport(makeWin(768, 1024, true)), true);
+  // Fine-pointer desktop (including short 1280x420 window) stays anchored popover
+  assert.equal(isCompactPopoverViewport(makeWin(1280, 420, false)), false);
+  assert.equal(isCompactPopoverViewport(null), false);
+
+  // Explicit pixel breakpoint override takes precedence over compact-shell media query
+  assert.equal(isCompactPopoverViewport(makeWin(844, 390, true), 640), false);
+  assert.equal(isCompactPopoverViewport(makeWin(600, 900, false), 640), true);
+});
+
+test('computeAnchoredPopoverCoords clamps horizontally, flips above near bottom edge, and bounds maxHeight', () => {
   const leftAligned = computeAnchoredPopoverCoords({
     triggerRect: { top: 100, bottom: 132, left: 40, right: 68 },
     viewportWidth: 1280,
@@ -136,7 +159,7 @@ test('computeAnchoredPopoverCoords clamps horizontally and flips above near bott
     maxWidth: 300,
     align: 'left',
   });
-  assert.deepEqual(leftAligned, { top: 138, left: 32, width: 300 });
+  assert.deepEqual(leftAligned, { top: 138, left: 32, width: 300, maxHeight: 654 });
 
   const rightAligned = computeAnchoredPopoverCoords({
     triggerRect: { top: 60, bottom: 92, left: 900, right: 1020 },
@@ -145,7 +168,7 @@ test('computeAnchoredPopoverCoords clamps horizontally and flips above near bott
     maxWidth: 320,
     align: 'right',
   });
-  assert.deepEqual(rightAligned, { top: 98, left: 700, width: 320 });
+  assert.deepEqual(rightAligned, { top: 98, left: 700, width: 320, maxHeight: 694 });
 
   // Near right edge clamps to viewportWidth - width - margin
   const clampedRight = computeAnchoredPopoverCoords({
@@ -156,8 +179,9 @@ test('computeAnchoredPopoverCoords clamps horizontally and flips above near bott
     align: 'left',
   });
   assert.equal(clampedRight.left, 972);
+  assert.equal(clampedRight.maxHeight, 654);
 
-  // Near bottom edge flips above trigger
+  // Near bottom edge flips above trigger and stays within viewport bounds
   const flippedAbove = computeAnchoredPopoverCoords({
     triggerRect: { top: 720, bottom: 752, left: 120, right: 148 },
     viewportWidth: 1280,
@@ -166,6 +190,33 @@ test('computeAnchoredPopoverCoords clamps horizontally and flips above near bott
     estimatedHeight: 180,
   });
   assert.equal(flippedAbove.top, 560);
+  assert.equal(flippedAbove.maxHeight, 232);
+
+  // Short desktop window (1280x420) clamps below when below has more room than above
+  const shortDesktopBelow = computeAnchoredPopoverCoords({
+    triggerRect: { top: 60, bottom: 92, left: 900, right: 1020 },
+    viewportWidth: 1280,
+    viewportHeight: 420,
+    maxWidth: 320,
+    align: 'right',
+    estimatedHeight: 440,
+  });
+  assert.equal(shortDesktopBelow.top, 98);
+  assert.equal(shortDesktopBelow.maxHeight, 314);
+  assert.ok(shortDesktopBelow.top + shortDesktopBelow.maxHeight <= 420 - 8);
+
+  // Short desktop window (1280x420) clamps above when above has more room than below
+  const shortDesktopAbove = computeAnchoredPopoverCoords({
+    triggerRect: { top: 340, bottom: 372, left: 900, right: 1020 },
+    viewportWidth: 1280,
+    viewportHeight: 420,
+    maxWidth: 320,
+    align: 'right',
+    estimatedHeight: 440,
+  });
+  assert.equal(shortDesktopAbove.top, 8);
+  assert.equal(shortDesktopAbove.maxHeight, 326);
+  assert.ok(shortDesktopAbove.top + shortDesktopAbove.maxHeight <= 340);
 });
 
 test('findAdjacentFocusable locates next and previous controls inside body or enclosing modal', () => {
