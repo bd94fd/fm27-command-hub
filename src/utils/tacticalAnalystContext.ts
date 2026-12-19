@@ -6,6 +6,7 @@ import {
 } from './fixtureRunIn';
 import { loadPersistedClubDnaWeights } from './clubDnaEngine';
 import { isIpOnlyFm27Role, isOopOnlyFm27Role, isRetiredFm24Role } from './fm27AccuracyCheck';
+import { isSurplusPlayer } from './fm27RoleMatcher';
 import { buildDynamicSetPieceRoutines, computeCompetitiveSummary } from './fmSyncEngine';
 import { ClubGovernanceState, LastMatchTacticBlueprint, RecruitmentTarget } from '../types/fmSave';
 import { HydratedSaveState } from './fmSaveHydrator';
@@ -1361,9 +1362,6 @@ export function buildLiveTacticalAnalystContext(state: LiveAnalystStateInput): s
   }
 
   // 5b. Authoritative Transfers & Squad Advice Action Plan (exact match with Transfers -> Squad Advice tab)
-  const isSurplusPlayer = (p: PlayerRecord): boolean =>
-    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
-
   const adviceById = new Map(transferAudit.playerAdvice.map((a) => [a.player.id, a]));
 
   const positionByName = new Map<string, string>(

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { MatchLogEntry } from '../types/fm27.ts';
 import {
+  aggregateCompetitiveMatchRecord,
   buildBucketRecord,
   buildFormationSplits,
   buildVenueSplits,
@@ -26,6 +27,7 @@ import {
   matchesVenueFilter,
   normalizeMatchFormation,
   parseScoreGoals,
+  parseScorePair,
   removeMatchFromList,
   restoreMatchAtIndex,
   sortMatchesChronologically,
@@ -799,4 +801,79 @@ test('R396: compareMatchesChronologically and sortMatchesChronologically order m
       1,
     ) < 0,
   );
+});
+
+test('R548: parseScorePair parses valid score separators and returns null for unparseable scores', () => {
+  assert.deepEqual(parseScorePair('3-1'), [3, 1]);
+  assert.deepEqual(parseScorePair('2 – 0'), [2, 0]);
+  assert.deepEqual(parseScorePair('4—2'), [4, 2]);
+  assert.deepEqual(parseScorePair('1−0'), [1, 0]);
+  assert.deepEqual(parseScorePair('5:2'), [5, 2]);
+  assert.equal(parseScorePair(''), null);
+  assert.equal(parseScorePair(null), null);
+  assert.equal(parseScorePair(undefined), null);
+  assert.equal(parseScorePair('TBD'), null);
+  assert.equal(parseScorePair('--'), null);
+});
+
+test('R548: aggregateCompetitiveMatchRecord ignores unparseable scores, tracks clean sheets and unbeaten runs, and supports both biggestWin tie-break modes', () => {
+  const empty = aggregateCompetitiveMatchRecord([]);
+  assert.equal(empty.played, 0);
+  assert.equal(empty.ppg, null);
+  assert.equal(empty.cleanSheets, 0);
+  assert.equal(empty.longestUnbeatenRun, 0);
+  assert.equal(empty.biggestWin, null);
+
+  const matches: MatchLogEntry[] = [
+    makeMatch({ id: 'm1', opponent: 'Home Tied', venue: 'H', result: 'W', score: '3-0' }),
+    makeMatch({ id: 'm2', opponent: 'Away Tied', venue: 'A', result: 'W', score: '3-0' }),
+    makeMatch({ id: 'm3', opponent: 'Malformed Win', venue: 'A', result: 'W', score: 'TBD' }),
+    makeMatch({ id: 'm4', opponent: 'Draw FC', venue: 'H', result: 'D', score: '0-0' }),
+    makeMatch({ id: 'm5', opponent: 'Loss Utd', venue: 'A', result: 'L', score: '1-2' }),
+    makeMatch({ id: 'm6', opponent: 'High Scoring Home', venue: 'H', result: 'W', score: '4-1' }),
+  ];
+
+  // Default mode (preferAwayWinOnMarginTie: false): 4-1 beats 3-0 on higher goalsFor; 3-0 away does not beat 3-0 home
+  const defaultAgg = aggregateCompetitiveMatchRecord(matches);
+  assert.equal(defaultAgg.played, 6);
+  assert.equal(defaultAgg.wins, 4);
+  assert.equal(defaultAgg.draws, 1);
+  assert.equal(defaultAgg.losses, 1);
+  assert.equal(defaultAgg.goalsFor, 11);
+  assert.equal(defaultAgg.goalsAgainst, 3);
+  // Malformed score ('TBD') is NOT counted as a clean sheet (3-0, 3-0, 0-0 -> 3 clean sheets)
+  assert.equal(defaultAgg.cleanSheets, 3);
+  assert.equal(defaultAgg.longestUnbeatenRun, 4);
+  assert.equal(defaultAgg.ppg, 2.17);
+  assert.equal(defaultAgg.biggestWin?.match.id, 'm6');
+  assert.equal(defaultAgg.biggestWin?.margin, 3);
+  assert.equal(defaultAgg.biggestWin?.goalsFor, 4);
+
+  // Equal margin + equal goalsFor: home vs away under both modes
+  const equalScoreMatches: MatchLogEntry[] = [
+    makeMatch({ id: 'home-3-0', opponent: 'Home Rival', venue: 'H', result: 'W', score: '3-0' }),
+    makeMatch({ id: 'away-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
+  ];
+  const keepHome = aggregateCompetitiveMatchRecord(equalScoreMatches, {
+    preferAwayWinOnMarginTie: false,
+  });
+  assert.equal(keepHome.biggestWin?.match.id, 'home-3-0');
+
+  const preferAway = aggregateCompetitiveMatchRecord(equalScoreMatches, {
+    preferAwayWinOnMarginTie: true,
+  });
+  assert.equal(preferAway.biggestWin?.match.id, 'away-3-0');
+  assert.equal(preferAway.biggestWin?.margin, 3);
+  assert.equal(preferAway.biggestWin?.goalsFor, 3);
+
+  // Even when preferAwayWinOnMarginTie is true, higher goalsFor on equal margin still wins
+  const awayThenHigherGoals: MatchLogEntry[] = [
+    makeMatch({ id: 'away-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
+    makeMatch({ id: 'home-4-1', opponent: 'Home GoalFest', venue: 'H', result: 'W', score: '4-1' }),
+  ];
+  const preferAwayHigherGf = aggregateCompetitiveMatchRecord(awayThenHigherGoals, {
+    preferAwayWinOnMarginTie: true,
+  });
+  assert.equal(preferAwayHigherGf.biggestWin?.match.id, 'home-4-1');
+  assert.equal(preferAwayHigherGf.biggestWin?.goalsFor, 4);
 });

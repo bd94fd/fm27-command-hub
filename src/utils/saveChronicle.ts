@@ -19,7 +19,7 @@ import { normalizeChronicleClubScope } from '../services/saveCache';
 import type { SeasonRecapReport } from './seasonRecapAwards';
 import { parseSaveDateMs } from './saveJourneyTimeline';
 import { formatDisplayDate } from './dateFormat';
-import { classifyMatchEntryBucket } from './matchScopeHelpers';
+import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
 import {
   DEFAULT_CURRENCY_SYMBOL,
   formatClubMoney,
@@ -101,15 +101,6 @@ export interface EnrichChronicleInput {
   recapReport?: SeasonRecapReport | null;
   currencySymbol?: CurrencySymbol;
   indexed?: IndexedChronicleData;
-}
-
-function parseScorePair(score: string): [number, number] | null {
-  const m = (score || '').match(/(\d+)\s*[-–:]\s*(\d+)/);
-  if (!m) return null;
-  const a = Number.parseInt(m[1] ?? '', 10);
-  const b = Number.parseInt(m[2] ?? '', 10);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return [a, b];
 }
 
 export function formatOrdinal(n: number): string {
@@ -208,54 +199,21 @@ function buildEnrichedChronicleChapter(
   const latestSnap = matchedSnapshots[matchedSnapshots.length - 1] ?? null;
 
   // Compute competitive match record, biggest win, clean sheets, and longest unbeaten run
-  let wins = 0;
-  let draws = 0;
-  let losses = 0;
-  let goalsFor = 0;
-  let goalsAgainst = 0;
-  let cleanSheets = 0;
-  let currentUnbeaten = 0;
-  let longestUnbeatenRun = 0;
-  let biggestWin: ChronicleBiggestWin | null = null;
-  let biggestWinGf = 0;
-
-  for (const m of matchedMatches) {
-    if (m.result === 'W') {
-      wins += 1;
-      currentUnbeaten += 1;
-    } else if (m.result === 'D') {
-      draws += 1;
-      currentUnbeaten += 1;
-    } else if (m.result === 'L') {
-      losses += 1;
-      currentUnbeaten = 0;
-    }
-    if (currentUnbeaten > longestUnbeatenRun) {
-      longestUnbeatenRun = currentUnbeaten;
-    }
-
-    const pair = parseScorePair(m.score);
-    if (pair) {
-      const [gf, ga] = pair;
-      goalsFor += gf;
-      goalsAgainst += ga;
-      if (ga === 0) cleanSheets += 1;
-      if (m.result === 'W') {
-        const margin = gf - ga;
-        if (
-          !biggestWin ||
-          margin > biggestWin.margin ||
-          (margin === biggestWin.margin && gf > biggestWinGf)
-        ) {
-          biggestWinGf = gf;
-          const { opponent, score, venue, competition, date } = m;
-          biggestWin = { opponent, score, venue, competition, date, margin };
-        }
+  const aggregated = aggregateCompetitiveMatchRecord(matchedMatches, {
+    preferAwayWinOnMarginTie: false,
+  });
+  let { played, wins, draws, losses, goalsFor, goalsAgainst, cleanSheets } = aggregated;
+  const { longestUnbeatenRun } = aggregated;
+  const biggestWin: ChronicleBiggestWin | null = aggregated.biggestWin
+    ? {
+        opponent: aggregated.biggestWin.match.opponent,
+        score: aggregated.biggestWin.match.score,
+        venue: aggregated.biggestWin.match.venue,
+        competition: aggregated.biggestWin.match.competition,
+        date: aggregated.biggestWin.match.date,
+        margin: aggregated.biggestWin.margin,
       }
-    }
-  }
-
-  let played = matchedMatches.length;
+    : null;
   // Fallback to latest matched snapshot totals when individual matches are outside the log window
   if (
     played === 0 &&

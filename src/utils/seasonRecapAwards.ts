@@ -16,7 +16,7 @@ import {
   formatWeeklyWage,
   type CurrencySymbol,
 } from './formatting';
-import { classifyMatchEntryBucket } from './matchScopeHelpers';
+import { aggregateCompetitiveMatchRecord, classifyMatchEntryBucket } from './matchScopeHelpers';
 
 export interface SeasonRecapLeagueSnapshot {
   competitionName: string;
@@ -69,15 +69,6 @@ export interface SeasonRecapReport {
   awards: SeasonAwardCard[];
 }
 
-function parseScorePair(score: string): [number, number] | null {
-  const m = (score || '').match(/(\d+)\s*[-–:]\s*(\d+)/);
-  if (!m) return null;
-  const a = Number.parseInt(m[1] ?? '', 10);
-  const b = Number.parseInt(m[2] ?? '', 10);
-  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return [a, b];
-}
-
 export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapReport {
   const clubName = input.clubName || 'Your Club';
   const saveDate = input.saveDate || '--';
@@ -85,46 +76,8 @@ export function buildSeasonRecapReport(input: SeasonRecapInput): SeasonRecapRepo
     (m) => classifyMatchEntryBucket(m, input.matches) !== 'friendly',
   );
 
-  let wins = 0;
-  let draws = 0;
-  let losses = 0;
-  let goalsFor = 0;
-  let goalsAgainst = 0;
-  let cleanSheets = 0;
-
-  let biggestWin: {
-    match: MatchLogEntry;
-    margin: number;
-    gf: number;
-  } | null = null;
-
-  for (const m of competitive) {
-    if (m.result === 'W') wins++;
-    else if (m.result === 'D') draws++;
-    else if (m.result === 'L') losses++;
-
-    const pair = parseScorePair(m.score);
-    if (pair) {
-      const [gf, ga] = pair;
-      goalsFor += gf;
-      goalsAgainst += ga;
-      if (ga === 0) cleanSheets++;
-      if (m.result === 'W') {
-        const margin = gf - ga;
-        if (
-          !biggestWin ||
-          margin > biggestWin.margin ||
-          (margin === biggestWin.margin && m.venue === 'A' && biggestWin.match.venue === 'H') ||
-          (margin === biggestWin.margin && gf > biggestWin.gf)
-        ) {
-          biggestWin = { match: m, margin, gf };
-        }
-      }
-    }
-  }
-
-  const played = competitive.length;
-  const ppg = played > 0 ? Math.round(((wins * 3 + draws) / played) * 100) / 100 : null;
+  const { played, wins, draws, losses, goalsFor, goalsAgainst, cleanSheets, ppg, biggestWin } =
+    aggregateCompetitiveMatchRecord(competitive, { preferAwayWinOnMarginTie: true });
 
   const minMinutesThreshold = played >= 6 ? 270 : 90;
   const ratedPlayers = input.players.filter(

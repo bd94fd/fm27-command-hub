@@ -300,9 +300,115 @@ export function formatCompetitionFilterLabel(filter: MatchCompetitionFilter): st
   }
 }
 
-export function parseScoreGoals(score?: string | null): [number, number] {
+export function parseScorePair(score?: string | null): [number, number] | null {
   const m = (score || '').match(/(\d+)\s*[-\u2013\u2014\u2212:]\s*(\d+)/);
-  return m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  if (!m) return null;
+  const a = Number.parseInt(m[1] ?? '', 10);
+  const b = Number.parseInt(m[2] ?? '', 10);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return [a, b];
+}
+
+export function parseScoreGoals(score?: string | null): [number, number] {
+  return parseScorePair(score) ?? [0, 0];
+}
+
+export interface CompetitiveBiggestWin {
+  match: MatchLogEntry;
+  margin: number;
+  goalsFor: number;
+}
+
+export interface CompetitiveMatchAggregation {
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  cleanSheets: number;
+  ppg: number | null;
+  longestUnbeatenRun: number;
+  biggestWin: CompetitiveBiggestWin | null;
+}
+
+export interface AggregateCompetitiveMatchOptions {
+  preferAwayWinOnMarginTie?: boolean;
+}
+
+/**
+ * Shared competitive match aggregation for Save Chronicle and Season Recap (R548).
+ * Tracks W/D/L, goals, clean sheets, PPG, longest unbeaten run, and biggest win
+ * without re-parsing score strings on tie-breaks.
+ */
+export function aggregateCompetitiveMatchRecord(
+  matches: ReadonlyArray<MatchLogEntry>,
+  options?: AggregateCompetitiveMatchOptions,
+): CompetitiveMatchAggregation {
+  const preferAwayWinOnMarginTie = options?.preferAwayWinOnMarginTie ?? false;
+  let wins = 0;
+  let draws = 0;
+  let losses = 0;
+  let goalsFor = 0;
+  let goalsAgainst = 0;
+  let cleanSheets = 0;
+  let currentUnbeaten = 0;
+  let longestUnbeatenRun = 0;
+  let biggestWin: CompetitiveBiggestWin | null = null;
+
+  for (const m of matches) {
+    if (m.result === 'W') {
+      wins += 1;
+      currentUnbeaten += 1;
+    } else if (m.result === 'D') {
+      draws += 1;
+      currentUnbeaten += 1;
+    } else if (m.result === 'L') {
+      losses += 1;
+      currentUnbeaten = 0;
+    }
+    if (currentUnbeaten > longestUnbeatenRun) {
+      longestUnbeatenRun = currentUnbeaten;
+    }
+
+    const pair = parseScorePair(m.score);
+    if (pair) {
+      const [gf, ga] = pair;
+      goalsFor += gf;
+      goalsAgainst += ga;
+      if (ga === 0) cleanSheets += 1;
+      if (m.result === 'W') {
+        const margin = gf - ga;
+        if (
+          !biggestWin ||
+          margin > biggestWin.margin ||
+          (margin === biggestWin.margin &&
+            preferAwayWinOnMarginTie &&
+            m.venue === 'A' &&
+            biggestWin.match.venue === 'H') ||
+          (margin === biggestWin.margin && gf > biggestWin.goalsFor)
+        ) {
+          biggestWin = { match: m, margin, goalsFor: gf };
+        }
+      }
+    }
+  }
+
+  const played = matches.length;
+  const ppg = played > 0 ? Math.round(((wins * 3 + draws) / played) * 100) / 100 : null;
+
+  return {
+    played,
+    wins,
+    draws,
+    losses,
+    goalsFor,
+    goalsAgainst,
+    cleanSheets,
+    ppg,
+    longestUnbeatenRun,
+    biggestWin,
+  };
 }
 
 export function buildBucketRecord(matches: MatchLogEntry[]): CompetitionBucketRecord {

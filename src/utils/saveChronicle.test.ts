@@ -718,3 +718,69 @@ test('R541: binary-search date slicing handles exact boundaries, open bounds, in
   assert.equal(inverted.snapshotCount, 0);
   assert.equal(inverted.record.played, 0);
 });
+
+test('R548: enrichChronicleChapters breaks equal-margin biggestWin ties by higher goalsFor without preferring away wins', () => {
+  const chapter: ChronicleChapter = {
+    id: 'ch-tie',
+    clubScope: 'ajax',
+    title: 'Tie-Break Chapter',
+    kicker: '2026/27',
+    pullQuote: '',
+    body: '',
+    startDate: '01/08/2026',
+    endDate: '31/12/2026',
+    sortOrder: 0,
+    createdAt: '2026-08-01T00:00:00Z',
+    updatedAt: '2026-12-31T00:00:00Z',
+  };
+
+  // Same margin (3) and same goalsFor (3): keeps earlier home win (preferAwayWinOnMarginTie: false)
+  const sameGfMatches: MatchLogEntry[] = [
+    makeMatch({
+      id: 'h1',
+      date: '10/09/2026',
+      opponent: 'Home Victim',
+      venue: 'H',
+      score: '3-0',
+      result: 'W',
+    }),
+    makeMatch({
+      id: 'a1',
+      date: '20/09/2026',
+      opponent: 'Away Victim',
+      venue: 'A',
+      score: '3-0',
+      result: 'W',
+    }),
+  ];
+  const [resSameGf] = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters: [chapter],
+    snapshots: [],
+    matches: sameGfMatches,
+  });
+  assert.equal(resSameGf.biggestWin?.opponent, 'Home Victim');
+  assert.equal(resSameGf.biggestWin?.margin, 3);
+
+  // Same margin (3), higher goalsFor (4-1 vs 3-0): higher goalsFor wins
+  const higherGfMatches: MatchLogEntry[] = [
+    ...sameGfMatches,
+    makeMatch({
+      id: 'h2',
+      date: '30/09/2026',
+      opponent: 'High Score FC',
+      venue: 'H',
+      score: '4-1',
+      result: 'W',
+    }),
+  ];
+  const [resHigherGf] = enrichChronicleChapters({
+    clubName: 'Ajax',
+    chapters: [chapter],
+    snapshots: [],
+    matches: higherGfMatches,
+  });
+  assert.equal(resHigherGf.biggestWin?.opponent, 'High Score FC');
+  assert.equal(resHigherGf.biggestWin?.score, '4-1');
+  assert.equal(resHigherGf.biggestWin?.margin, 3);
+});

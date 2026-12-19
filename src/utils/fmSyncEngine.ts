@@ -1,6 +1,7 @@
 import { PlayerRecord, SetPieceRoutine, TrainingSessionDay } from '../types/fm27';
 import { DOUBLE_GW_CONGESTION_DAYS, FM27_GUIDANCE_REGISTRY } from '../data/fm27GuidanceRegistry';
 import { isGoalkeeperPlayer } from './goalkeeperHelpers';
+import { isSurplusPlayer } from './fm27RoleMatcher';
 import { readValidAttribute } from './attributeValidity';
 import { MISSING_VALUE } from './formatting';
 export { computeCompetitiveSummary } from './competitiveSummary';
@@ -220,9 +221,6 @@ export function buildDynamicSetPieceRoutines(players: PlayerRecord[]): DynamicSe
       penaltyTakers: [],
     };
   }
-
-  const isSurplusPlayer = (p: PlayerRecord) =>
-    p.status === 'Surplus' || /surplus/i.test(p.contractDetails?.promisedPlayingTime || '');
 
   const nonSurplusOutfield = players.filter(
     (p) => !isGoalkeeperPlayer(p) && p.status !== 'Injured' && !isSurplusPlayer(p),

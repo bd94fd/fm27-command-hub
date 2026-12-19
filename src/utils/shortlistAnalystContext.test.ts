@@ -139,6 +139,25 @@ test('readShortlistTargetAttribute & formatShortlistTargetAttributes never inven
   });
   assert.equal(readShortlistTargetAttribute(legacyKeyTarget, 'stamina'), 16);
   assert.equal(formatShortlistTargetAttributes(legacyKeyTarget), 'P14S16D13');
+
+  // R548: zero direct value falls back to valid legacy key, fractional values round, and out-of-range values return null
+  const edgeTarget = makeShortlistTarget(9003, 'Edge Attrs', {
+    attributes: {
+      pace: 0,
+      keyPace: 15.6,
+      stamina: 25,
+      keyStamina: 14.4,
+      vision: 21,
+      keyVision: 24,
+      passing: 16.5,
+      finishing: 0.5,
+    },
+  });
+  assert.equal(readShortlistTargetAttribute(edgeTarget, 'pace'), 16);
+  assert.equal(readShortlistTargetAttribute(edgeTarget, 'stamina'), 14);
+  assert.equal(readShortlistTargetAttribute(edgeTarget, 'vision'), null);
+  assert.equal(readShortlistTargetAttribute(edgeTarget, 'passing'), 17);
+  assert.equal(readShortlistTargetAttribute(edgeTarget, 'finishing'), null);
 });
 
 test('buildShortlistAnalystBlock promotes to P0, ranks by stamina, and includes all tiers on shortlist and follow-up turns (BUG-010)', () => {

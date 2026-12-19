@@ -200,3 +200,31 @@ test('R332: buildSeasonRecapReport handles statement result matches with undefin
   assert.ok(biggestWin);
   assert.equal(biggestWin.rationale, 'Largest competitive winning margin of the campaign.');
 });
+
+test('R548: buildSeasonRecapReport breaks equal-margin biggestWin ties by preferring away wins and higher goalsFor', () => {
+  const awayBeatsHome = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [],
+    matches: [
+      mkMatch({ id: 'h-3-0', opponent: 'Home Rival', venue: 'H', result: 'W', score: '3-0' }),
+      mkMatch({ id: 'a-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
+    ],
+  });
+  const awayAward = awayBeatsHome.awards.find((a) => a.id === 'biggest_win');
+  assert.ok(awayAward);
+  assert.equal(awayAward.winnerName, '3-0 vs Away Rival (A)');
+
+  const higherGoalsWins = buildSeasonRecapReport({
+    clubName: 'KVV Zelzate',
+    saveDate: '2026-11-20',
+    players: [],
+    matches: [
+      mkMatch({ id: 'a-3-0', opponent: 'Away Rival', venue: 'A', result: 'W', score: '3-0' }),
+      mkMatch({ id: 'h-4-1', opponent: 'GoalFest FC', venue: 'H', result: 'W', score: '4-1' }),
+    ],
+  });
+  const goalsAward = higherGoalsWins.awards.find((a) => a.id === 'biggest_win');
+  assert.ok(goalsAward);
+  assert.equal(goalsAward.winnerName, '4-1 vs GoalFest FC (H)');
+});
