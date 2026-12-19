@@ -16,6 +16,7 @@ import type { AttributeFilterRule, RoleMatchMode } from '../../utils/playerFilte
 import type {
   ShortlistNumericRangeFilters,
   ShortlistPreferredFootFilter,
+  ShortlistSigningRealismFilter,
 } from '../../utils/shortlistFilterEngine';
 import type { ShortlistFilterPreset } from '../../utils/shortlistFilterPresets';
 import {
@@ -37,6 +38,8 @@ export interface ShortlistFilterDrawerProps {
   setNationalityFilter: Dispatch<SetStateAction<string>>;
   hasReleaseClauseOnly: boolean;
   setHasReleaseClauseOnly: Dispatch<SetStateAction<boolean>>;
+  signingRealism?: ShortlistSigningRealismFilter;
+  setSigningRealism?: Dispatch<SetStateAction<ShortlistSigningRealismFilter>>;
   ipRoleFilter: string;
   setIpRoleFilter: Dispatch<SetStateAction<string>>;
   oopRoleFilter: string;
@@ -68,6 +71,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
   setNationalityFilter,
   hasReleaseClauseOnly,
   setHasReleaseClauseOnly,
+  signingRealism = 'ALL',
+  setSigningRealism,
   ipRoleFilter,
   setIpRoleFilter,
   oopRoleFilter,
@@ -157,6 +162,28 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
       minPlaceholder: 'Min',
       maxPlaceholder: 'e.g. 15M',
       compactMoney: true,
+    },
+    {
+      key: 'minutes',
+      label: 'Minutes',
+      ariaBase: 'Season Minutes',
+      inputMode: 'numeric',
+      min: 0,
+      max: 6000,
+      step: 90,
+      minPlaceholder: '450',
+      maxPlaceholder: 'Max',
+    },
+    {
+      key: 'averageRating',
+      label: 'Avg Rating',
+      ariaBase: 'Season Average Rating',
+      inputMode: 'decimal',
+      min: 0,
+      max: 10,
+      step: 0.1,
+      minPlaceholder: '7.0',
+      maxPlaceholder: 'Max',
     },
   ];
 
@@ -343,8 +370,8 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
         layout="grid"
       />
 
-      {/* 2b. Physical, Nationality & Clause Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
+      {/* 2b. Physical, Nationality, Realism & Clause Controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2.5 border-t border-slate-200/80 dark:border-slate-800/80 text-xs">
         <div className="flex flex-col gap-1 min-w-0">
           <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
             Preferred Foot
@@ -379,9 +406,30 @@ export const ShortlistFilterDrawer: React.FC<ShortlistFilterDrawerProps> = ({
             className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
               nationalityFilter.trim().length > 0
                 ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
-                : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500'
+                : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-400'
             }`}
           />
+        </div>
+
+        <div className="flex flex-col gap-1 min-w-0">
+          <span className="type-label text-slate-600 dark:text-slate-400 font-medium whitespace-nowrap">
+            Signing Realism
+          </span>
+          <select
+            aria-label="Signing Realism"
+            value={signingRealism}
+            onChange={(e) => setSigningRealism?.(e.target.value as ShortlistSigningRealismFilter)}
+            className={`min-h-[44px] desktop-shell:min-h-[36px] w-full px-3 py-1 rounded-md bg-white dark:bg-slate-900 border text-base desktop-shell:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+              signingRealism !== 'ALL'
+                ? 'border-emerald-500/60 text-emerald-800 dark:text-emerald-300 font-semibold'
+                : 'border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100'
+            }`}
+          >
+            <option value="ALL">All Realism</option>
+            <option value="LIKELY">Likely Only</option>
+            <option value="LIKELY_OR_POSSIBLE">Likely + Possible</option>
+            <option value="UNLIKELY">Unlikely Only</option>
+          </select>
         </div>
 
         <div className="flex flex-col gap-1 min-w-0 justify-end">

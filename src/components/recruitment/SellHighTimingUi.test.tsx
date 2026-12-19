@@ -264,8 +264,18 @@ describe('R521 Sell-High Timing UI components', () => {
 
     const demoStorage = createMemoryStorage();
     demoStorage.setItem(`${DEMO_SNAPSHOT_HISTORY_STORAGE_KEY}::0`, JSON.stringify([snap2, snap1]));
+    harness.fetchStub.respondJson('/api/fm27/journey-report', {
+      headline: 'Journey briefing ready',
+      journeyArc: 'Squad valuation shifted across the window.',
+      whatImproved: [],
+      whatWorsened: [],
+      thingsToNote: [],
+      tacticalEvolution: 'Stable tactical base.',
+      governanceAndPromisesAudit: 'No active promise risks.',
+      priorityNextActions: [],
+    });
 
-    const { getByRole, getByText } = render(
+    const { findByText, getByRole, getByText } = render(
       <WorkspaceSessionProvider
         isDemoMode={true}
         clubKey="club:test-fc"
@@ -281,6 +291,7 @@ describe('R521 Sell-High Timing UI components', () => {
     const sellHighTab = await waitFor(() =>
       getByRole('button', { name: /Sell-High Timing \(2\)/ }),
     );
+    await findByText('Journey briefing ready');
     fireEvent.click(sellHighTab);
 
     assert.ok(getByText('Marcus Bellamy'));

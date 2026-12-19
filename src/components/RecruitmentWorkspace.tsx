@@ -34,6 +34,7 @@ import {
   TransferActionVerdict,
 } from '../utils/transferAudit';
 import { evaluateInGameShortlist } from '../utils/shortlistAdviceEngine';
+import { attachBidRealismToShortlistAudit } from '../utils/shortlistBidRealism';
 import { formatWeeklyWage } from '../utils/squadViewHelpers';
 import {
   buildTargetVsStarterComparison,
@@ -128,6 +129,7 @@ interface RecruitmentWorkspaceProps {
   wageSpend?: string;
   balance?: string;
   clubName?: string;
+  clubReputation?: number | null;
   finances?: ClubFinancialInput | null;
   leagueContext?: ClubLeagueContextInput | null;
   financialRunway?: FinancialRunway | null;
@@ -181,6 +183,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
   wageSpend = MISSING_VALUE,
   balance = MISSING_VALUE,
   clubName,
+  clubReputation = null,
   finances,
   leagueContext = null,
   financialRunway = null,
@@ -732,15 +735,22 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
 
   const shortlistAudit = useMemo(
     () =>
-      evaluateInGameShortlist({
-        shortlistTargets: targetsWithQuotes,
-        squadPlayers: players,
-        audit,
-        divisionBenchmarks,
-        lastMatchTactic,
-        clubDnaWeights,
-        transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
-      }),
+      attachBidRealismToShortlistAudit(
+        evaluateInGameShortlist({
+          shortlistTargets: targetsWithQuotes,
+          squadPlayers: players,
+          audit,
+          divisionBenchmarks,
+          lastMatchTactic,
+          clubDnaWeights,
+          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+        }),
+        {
+          audit,
+          transferBudgetRemaining: normalizedFinances.transferBudgetRemaining ?? null,
+          managedClubReputation: clubReputation,
+        },
+      ),
     [
       targetsWithQuotes,
       players,
@@ -749,6 +759,7 @@ export const RecruitmentWorkspace: React.FC<RecruitmentWorkspaceProps> = ({
       lastMatchTactic,
       clubDnaWeights,
       normalizedFinances.transferBudgetRemaining,
+      clubReputation,
     ],
   );
 

@@ -201,6 +201,7 @@ export interface DecodedFmSavePayload {
     gameDateDmy: string | null;
     clubUid: number | null;
     clubName: string;
+    clubReputation?: number | null;
     managerName: string;
     balance: number | null;
     scoutingBudget?: number | null;
@@ -351,6 +352,7 @@ export interface HydratedSaveState {
   wageComplianceLabel: string | null;
   balanceLabel: string | null;
   canonicalBalanceNum: number | null;
+  clubReputation?: number | null;
   financialRunway: FinancialRunway | null;
   recruitmentTargets: RecruitmentTarget[];
   activeSuspensions: ActiveSuspensionRecord[];
@@ -493,6 +495,12 @@ export function hydrateAppFromDecodedFmSave(
     wageComplianceLabel,
     balanceLabel,
     canonicalBalanceNum,
+    clubReputation:
+      typeof decoded.meta?.clubReputation === 'number' &&
+      Number.isFinite(decoded.meta.clubReputation) &&
+      decoded.meta.clubReputation > 0
+        ? decoded.meta.clubReputation
+        : null,
     financialRunway,
     recruitmentTargets,
     activeSuspensions: activeSuspensionsList,

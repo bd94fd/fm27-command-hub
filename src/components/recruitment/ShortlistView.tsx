@@ -47,6 +47,7 @@ import {
   computeShortlistRoleFitMaps,
   countActiveShortlistAdvancedFilters,
   countShortlistBosman6m,
+  countShortlistProvenPerformers,
   countShortlistQuickFilters,
   EMPTY_SHORTLIST_NUMERIC_RANGES,
   findShortlistNearMisses,
@@ -63,6 +64,7 @@ import {
   type ShortlistNumericRangeFilters,
   type ShortlistPreferredFootFilter,
   type ShortlistRelaxAction,
+  type ShortlistSigningRealismFilter,
 } from '../../utils/shortlistFilterEngine';
 import { type AttributeFilterRule, type RoleMatchMode } from '../../utils/playerFilterPredicates';
 import {
@@ -115,6 +117,7 @@ const SHORTLIST_PAGE_SIZE = MOBILE_LIST_PAGE_SIZE;
 const SHORTLIST_TIER_LABELS: Record<ShortlistFilterKey, string> = {
   ALL: 'All',
   direct_xi_upgrade: 'Upgrades for XI',
+  PROVEN_PERFORMERS: 'Proven Performers',
   FREE_AGENT: 'Free Agents',
   BOSMAN_6M: 'Bosman ≤6m',
   EXPIRING_12M: 'Expiring ≤12m',
@@ -326,6 +329,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     useState<ShortlistPreferredFootFilter>('ALL');
   const [nationalityFilter, setNationalityFilter] = useState<string>('');
   const [hasReleaseClauseOnly, setHasReleaseClauseOnly] = useState<boolean>(false);
+  const [signingRealismFilter, setSigningRealismFilter] =
+    useState<ShortlistSigningRealismFilter>('ALL');
   const [ipRoleFilter, setIpRoleFilter] = useState<string>(drilldown?.ipRole || 'ALL');
   const [oopRoleFilter, setOopRoleFilter] = useState<string>(drilldown?.oopRole || 'ALL');
   const [roleMatchMode, setRoleMatchMode] = useState<RoleMatchMode>('fit');
@@ -436,6 +441,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       preferredFoot: preferredFootFilter,
       nationality: nationalityFilter,
       hasReleaseClause: hasReleaseClauseOnly,
+      signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
@@ -447,6 +453,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       preferredFootFilter,
       nationalityFilter,
       hasReleaseClauseOnly,
+      signingRealismFilter,
       ipRoleFilter,
       oopRoleFilter,
       roleMatchMode,
@@ -474,6 +481,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     setPreferredFootFilter('ALL');
     setNationalityFilter('');
     setHasReleaseClauseOnly(false);
+    setSigningRealismFilter('ALL');
     setIpRoleFilter('ALL');
     setOopRoleFilter('ALL');
     setRoleMatchMode('fit');
@@ -502,10 +510,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         min: preset.ranges.releaseClause?.min ?? null,
         max: preset.ranges.releaseClause?.max ?? null,
       },
+      minutes: {
+        min: preset.ranges.minutes?.min ?? null,
+        max: preset.ranges.minutes?.max ?? null,
+      },
+      averageRating: {
+        min: preset.ranges.averageRating?.min ?? null,
+        max: preset.ranges.averageRating?.max ?? null,
+      },
     });
     setPreferredFootFilter(preset.preferredFoot ?? 'ALL');
     setNationalityFilter(preset.nationality ?? '');
     setHasReleaseClauseOnly(preset.hasReleaseClause === true);
+    setSigningRealismFilter(preset.signingRealism ?? 'ALL');
     setIpRoleFilter(preset.ipRole);
     setOopRoleFilter(preset.oopRole);
     setRoleMatchMode(preset.roleMatchMode);
@@ -525,6 +542,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
       preferredFoot: preferredFootFilter,
       nationality: nationalityFilter,
       hasReleaseClause: hasReleaseClauseOnly,
+      signingRealism: signingRealismFilter,
       ipRole: ipRoleFilter,
       oopRole: oopRoleFilter,
       roleMatchMode,
@@ -570,6 +588,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         expiryMonths: { ...entry.ranges.expiryMonths },
         heightCm: { ...entry.ranges.heightCm },
         releaseClause: { ...entry.ranges.releaseClause },
+        minutes: { ...entry.ranges.minutes },
+        averageRating: { ...entry.ranges.averageRating },
       },
       attributeRules: entry.attributeRules.map((rule) => ({ ...rule })),
     }));
@@ -1046,6 +1066,9 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     } else if (action.kind === 'clear_has_release_clause') {
       setHasReleaseClauseOnly(false);
       setActivePresetId(null);
+    } else if (action.kind === 'clear_signing_realism') {
+      setSigningRealismFilter('ALL');
+      setActivePresetId(null);
     } else if (action.kind === 'clear_attribute_rule') {
       setAttributeRules((prev) => prev.filter((rule) => rule.id !== action.ruleId));
       setActivePresetId(null);
@@ -1067,6 +1090,7 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
     () => ({
       ...countShortlistQuickFilters(visibleSourceItems),
       bosman6m: countShortlistBosman6m(visibleSourceItems),
+      provenPerformers: countShortlistProvenPerformers(visibleSourceItems),
     }),
     [visibleSourceItems],
   );
@@ -1114,12 +1138,20 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
               id: 'direct_xi_upgrade' as const,
               label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
             },
+            {
+              id: 'PROVEN_PERFORMERS' as const,
+              label: `Proven Performers (${quickCounts.provenPerformers})`,
+            },
             { id: 'ACTIONABLE' as const, label: `Budget-Ready (${activeTierCounts.actionable})` },
           ]
         : [
             {
               id: 'direct_xi_upgrade' as const,
               label: `Upgrades for XI (${activeTierCounts.directUpgrades})`,
+            },
+            {
+              id: 'PROVEN_PERFORMERS' as const,
+              label: `Proven Performers (${quickCounts.provenPerformers})`,
             },
             { id: 'FREE_AGENT' as const, label: `Free Agents (${quickCounts.freeAgents})` },
             { id: 'EXPIRING_12M' as const, label: `Expiring ≤12m (${quickCounts.expiring12m})` },
@@ -1387,6 +1419,8 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
         setNationalityFilter={withPresetReset(setNationalityFilter)}
         hasReleaseClauseOnly={hasReleaseClauseOnly}
         setHasReleaseClauseOnly={withPresetReset(setHasReleaseClauseOnly)}
+        signingRealism={signingRealismFilter}
+        setSigningRealism={withPresetReset(setSigningRealismFilter)}
         ipRoleFilter={ipRoleFilter}
         setIpRoleFilter={withPresetReset(setIpRoleFilter)}
         oopRoleFilter={oopRoleFilter}
@@ -2327,6 +2361,19 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                         {target.transferValueState === 'capped' && (
                           <StatusBadge tone="warning">Not For Sale</StatusBadge>
                         )}
+                        {item.willingness && item.willingness.verdict !== 'Unknown' && (
+                          <StatusBadge
+                            tone={
+                              item.willingness.verdict === 'Likely'
+                                ? 'positive'
+                                : item.willingness.verdict === 'Possible'
+                                  ? 'warning'
+                                  : 'critical'
+                            }
+                          >
+                            Rep: {item.willingness.verdict}
+                          </StatusBadge>
+                        )}
                         {diffBadges.map((badge, idx) => (
                           <StatusBadge key={`${badge.kind}-${idx}`} tone={badge.tone}>
                             {badge.label}
@@ -2445,6 +2492,64 @@ export const ShortlistView: React.FC<ShortlistViewProps> = ({
                               {wageLabel}
                             </div>
                           </div>
+                        </div>
+
+                        <div className="hidden desktop-shell:flex desktop-shell:flex-wrap desktop-shell:items-center desktop-shell:justify-between gap-2 surface-recessed rounded-lg px-3 py-2 type-meta font-mono tabular-nums">
+                          {target.seasonStats ? (
+                            <>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-200">
+                                <span className="text-slate-400 font-sans">Season:</span>
+                                <span>{target.seasonStats.minutes.toLocaleString()}m</span>
+                                <span className="text-slate-400">·</span>
+                                <span className="font-semibold text-white">
+                                  {target.seasonStats.averageRating !== null
+                                    ? `${target.seasonStats.averageRating.toFixed(2)} rtg`
+                                    : MISSING_VALUE}
+                                </span>
+                                {target.seasonStats.minutes >= 450 &&
+                                  target.seasonStats.ratingVsLeaguePeer !== null && (
+                                    <span
+                                      className={
+                                        target.seasonStats.ratingVsLeaguePeer >= 0
+                                          ? 'text-emerald-300'
+                                          : 'text-amber-300'
+                                      }
+                                    >
+                                      ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
+                                      {target.seasonStats.ratingVsLeaguePeer.toFixed(2)})
+                                    </span>
+                                  )}
+                                <span className="text-slate-400">·</span>
+                                <span className="text-slate-300">
+                                  {target.seasonStats.goalsPer90 !== null
+                                    ? `${target.seasonStats.goalsPer90.toFixed(2)} G/90`
+                                    : MISSING_VALUE}{' '}
+                                  ·{' '}
+                                  {target.seasonStats.assistsPer90 !== null
+                                    ? `${target.seasonStats.assistsPer90.toFixed(2)} A/90`
+                                    : MISSING_VALUE}
+                                </span>
+                              </div>
+                              {target.seasonStats.minutes >= 450 &&
+                                target.seasonStats.goalsMinusXg !== null &&
+                                Math.abs(target.seasonStats.goalsMinusXg) >= 0.5 && (
+                                  <span
+                                    className={`rounded-md border px-2 py-1 font-semibold ${
+                                      target.seasonStats.goalsMinusXg > 0
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                                        : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                                    }`}
+                                  >
+                                    {target.seasonStats.goalsMinusXg > 0 ? '+' : ''}
+                                    {target.seasonStats.goalsMinusXg.toFixed(1)} vs xG
+                                  </span>
+                                )}
+                            </>
+                          ) : (
+                            <span className="text-slate-400 font-sans">
+                              Season: {MISSING_VALUE} mins · {MISSING_VALUE} rtg
+                            </span>
+                          )}
                         </div>
 
                         <div className="hidden sm:grid sm:grid-cols-4 divide-x divide-slate-800/80 surface-strip text-center font-mono">

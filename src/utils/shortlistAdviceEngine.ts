@@ -70,6 +70,14 @@ export interface ShortlistCharacterEvaluation {
   hasSeriousRedFlag: boolean;
 }
 
+import type {
+  ShortlistBidEstimate,
+  ShortlistWillingnessEvaluation,
+  SigningWillingnessVerdict,
+} from './shortlistBidRealism';
+
+export type { ShortlistBidEstimate, ShortlistWillingnessEvaluation, SigningWillingnessVerdict };
+
 export interface ShortlistTargetAdvice {
   target: RecruitmentTarget;
   syntheticPlayer: PlayerRecord;
@@ -93,6 +101,8 @@ export interface ShortlistTargetAdvice {
   comparison: TargetVsStarterComparison | null;
   footballDelta: number | null; // positive = target outperforms incumbent on holistic role+DNA+character
   budget: ShortlistBudgetEvaluation;
+  bidEstimate?: ShortlistBidEstimate;
+  willingness?: ShortlistWillingnessEvaluation;
   character: ShortlistCharacterEvaluation;
   /** Which positional need or succession gap this player addresses, if any. */
   matchedNeed: PositionalSigningNeed | null;
@@ -129,6 +139,7 @@ export interface EvaluateShortlistOptions {
   lastMatchTactic?: LastMatchTacticBlueprint | null;
   clubDnaWeights?: ClubDnaPillarWeights;
   transferBudgetRemaining?: number | null;
+  managedClubReputation?: number | null;
 }
 
 export function mapExactSlotToBucketCode(slot: ExactPositionSlot): PositionBucketCode {
@@ -434,6 +445,13 @@ function evaluateBudgetGate(
   let feeLabel = 'Fee Required';
 
   const zeroFeeLabel = formatExactMoney(0, currencySymbol);
+  const availableTransferCash =
+    typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
+      ? Math.max(0, transferBudgetRemaining)
+      : isInDebt
+        ? 0
+        : Math.max(0, Math.round((clubProfile.balanceNum ?? 0) * 0.25));
+
   if (target.isFreeAgent) {
     dealRoute = 'free_agent';
     expectedWagePw = Math.max(
@@ -469,13 +487,13 @@ function evaluateBudgetGate(
       loanAdvice.incomingLoanPriorities[0]?.maxWeeklyWageSharePw ?? Math.round(currentWage * 0.35),
       Math.round(currentWage * 0.35),
     );
-    feeLabel = `Loan Enquiry · 1-Yr Cover (Val ${estimatedFee ? formatClubMoney(estimatedFee, currencySymbol) : 'Club'} · terms unverified)`;
+    feeLabel = `Loan Enquiry · 1-Yr Cover (${estimatedFee ? `Val ${formatClubMoney(estimatedFee, currencySymbol)}` : 'Club'} · terms unverified)`;
   } else {
     dealRoute = 'cash_fee';
     if (minReleaseClause && estimatedFee === minReleaseClause) {
       feeLabel = `Clause ${formatClubMoney(minReleaseClause, currencySymbol)}`;
     } else if (estimatedFee !== null && estimatedFee > 0) {
-      feeLabel = `Val ${formatClubMoney(estimatedFee, currencySymbol)} (asking price unverified)`;
+      feeLabel = `Est. ${formatClubMoney(estimatedFee, currencySymbol)}`;
     } else {
       feeLabel = 'Transfer Fee Required';
     }
@@ -484,12 +502,6 @@ function evaluateBudgetGate(
   const netWeeklyWageDelta = incumbent ? expectedWagePw - incumbentWage : null;
 
   // Strict Club Budget Gate — 1) Fee Check
-  const availableTransferCash =
-    typeof transferBudgetRemaining === 'number' && Number.isFinite(transferBudgetRemaining)
-      ? Math.max(0, transferBudgetRemaining)
-      : isInDebt
-        ? 0
-        : Math.max(0, Math.round((clubProfile.balanceNum ?? 0) * 0.25));
 
   let feePasses = true;
   let feeBlockReason: string | null = null;
@@ -1154,7 +1166,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
       whyUpgradeOrHold = `${character.riskSignals.length > 0 ? `Flagged: ${character.riskSignals.join(', ')}. ` : ''}${budget.budgetSummary}.`;
     }
 
-    // Deal Structure Advice (R141: honest FM27 in-game verification steps)
+    // Deal Structure Advice (base guidance; enriched with deterministic bid anchors in shortlistBidRealism.ts)
     if (!budget.passesBudgetGate) {
       dealStructureAdvice =
         budget.whenViableNote ||
@@ -1173,7 +1185,7 @@ export function evaluateInGameShortlist(options: EvaluateShortlistOptions): Shor
     } else if (budget.dealRoute === 'loan_option') {
       dealStructureAdvice = `1-season stopgap enquiry only — check Scout Report for interest & Ask Agent / ${target.currentClub || 'parent club'} in FM27 for loan listing, wage %, monthly fees, and playing-time promises.`;
     } else {
-      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify real asking price and wage demands.`;
+      dealStructureAdvice = `Check Scout Report for interest & sell-on clauses, then Ask Agent About Availability in FM27 to verify wage demands.`;
     }
 
     const tierBaseScore: Record<ShortlistRecommendationTier, number> = {

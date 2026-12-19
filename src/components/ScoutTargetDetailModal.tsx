@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ToggleButton } from './ToggleButton';
 import { useCurrency } from '../context/CurrencyContext';
-import { formatExactWeeklyWage } from '../utils/formatting';
+import { formatExactWeeklyWage, MISSING_VALUE } from '../utils/formatting';
 import {
   AlertTriangle,
   Bookmark,
@@ -415,6 +415,272 @@ export const ScoutTargetDetailModal: React.FC<ScoutTargetDetailModalProps> = ({
               },
             ]}
           />
+
+          {/* Bid Estimator & Signing Realism (Rep vs You) */}
+          {shortlistAdvice && (shortlistAdvice.bidEstimate || shortlistAdvice.willingness) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {shortlistAdvice.bidEstimate && (
+                <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                      Bid Estimator
+                    </span>
+                    <span className="type-meta text-slate-400">Deterministic Estimate</span>
+                  </div>
+                  {(shortlistAdvice.bidEstimate.openingBidLabel ||
+                    shortlistAdvice.bidEstimate.askingRangeLabel ||
+                    shortlistAdvice.bidEstimate.walkAwayLabel) && (
+                    <div className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta font-sans text-slate-400">Opening Bid</div>
+                        <div className="mt-0.5 text-xs font-bold text-emerald-300">
+                          {shortlistAdvice.bidEstimate.openingBidLabel ?? MISSING_VALUE}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta font-sans text-slate-400">Est. Asking</div>
+                        <div className="mt-0.5 text-xs font-bold text-white">
+                          {shortlistAdvice.bidEstimate.askingRangeLabel ?? MISSING_VALUE}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2">
+                        <div className="type-meta font-sans text-slate-400">Walk-Away Cap</div>
+                        <div className="mt-0.5 text-xs font-bold text-amber-300">
+                          {shortlistAdvice.bidEstimate.walkAwayLabel ?? MISSING_VALUE}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <p className="type-meta text-slate-300 leading-relaxed">
+                    {shortlistAdvice.bidEstimate.basisNote}
+                  </p>
+                  {shortlistAdvice.bidEstimate.instalmentTip && (
+                    <p className="type-meta text-sky-300 leading-relaxed">
+                      {shortlistAdvice.bidEstimate.instalmentTip}
+                    </p>
+                  )}
+                  {shortlistAdvice.bidEstimate.sellOnTip && (
+                    <p className="type-meta text-slate-300 leading-relaxed">
+                      {shortlistAdvice.bidEstimate.sellOnTip}
+                    </p>
+                  )}
+                  {shortlistAdvice.bidEstimate.u24TribunalWarning && (
+                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200 type-meta leading-relaxed flex items-start gap-2">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <span>{shortlistAdvice.bidEstimate.u24TribunalWarning}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {shortlistAdvice.willingness && (
+                <div className="rounded-xl border surface-recessed p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="type-label font-bold uppercase tracking-wider text-slate-300">
+                      Rep vs You · Signing Realism
+                    </span>
+                    <span
+                      className={`rounded-md border px-2 py-0.5 type-meta font-bold ${
+                        shortlistAdvice.willingness.verdict === 'Likely'
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : shortlistAdvice.willingness.verdict === 'Possible'
+                            ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                            : shortlistAdvice.willingness.verdict === 'Unlikely'
+                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                              : 'border-slate-700 bg-slate-800/70 text-slate-300'
+                      }`}
+                    >
+                      {shortlistAdvice.willingness.verdict}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 type-meta font-mono tabular-nums text-slate-300">
+                    {shortlistAdvice.willingness.repDelta !== null && (
+                      <span>
+                        Rep Gap vs You:{' '}
+                        <strong
+                          className={
+                            shortlistAdvice.willingness.repDelta < 500
+                              ? 'text-emerald-300'
+                              : shortlistAdvice.willingness.repDelta < 1500
+                                ? 'text-amber-300'
+                                : 'text-rose-300'
+                          }
+                        >
+                          {shortlistAdvice.willingness.repDelta >= 0 ? '+' : ''}
+                          {shortlistAdvice.willingness.repDelta.toLocaleString()}
+                        </strong>
+                      </span>
+                    )}
+                    {target.squadStatus && (
+                      <span className="font-sans text-slate-400">
+                        · Squad Status:{' '}
+                        <strong className="text-slate-200">{target.squadStatus}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <ul className="space-y-1 type-meta text-slate-300 list-disc pl-4">
+                    {shortlistAdvice.willingness.reasons.map((reason, idx) => (
+                      <li key={idx} className="leading-relaxed">
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Season Output Breakdown Panel */}
+          <div className="rounded-xl border surface-recessed p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="type-label font-bold uppercase tracking-wider text-slate-200">
+                  Season Output
+                </div>
+                {target.seasonStats ? (
+                  <div className="type-meta font-mono tabular-nums text-slate-400 mt-0.5">
+                    {target.seasonStats.minutes.toLocaleString()} mins · {target.seasonStats.starts}{' '}
+                    ({target.seasonStats.subApps}) apps
+                  </div>
+                ) : null}
+              </div>
+              {target.seasonStats && (
+                <div className="text-right font-mono tabular-nums">
+                  <div className="text-sm font-bold text-white">
+                    {target.seasonStats.averageRating !== null
+                      ? `${target.seasonStats.averageRating.toFixed(2)} Avg Rating`
+                      : `${MISSING_VALUE} Avg Rating`}
+                    {target.seasonStats.minutes >= 450 &&
+                      target.seasonStats.ratingVsLeaguePeer !== null && (
+                        <span
+                          className={`ml-1.5 text-xs font-semibold ${
+                            target.seasonStats.ratingVsLeaguePeer >= 0
+                              ? 'text-emerald-300'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          ({target.seasonStats.ratingVsLeaguePeer >= 0 ? '+' : ''}
+                          {target.seasonStats.ratingVsLeaguePeer.toFixed(2)} vs peers)
+                        </span>
+                      )}
+                  </div>
+                  {target.seasonStats.minutes >= 450 &&
+                    target.seasonStats.leaguePeerMedianRating !== null && (
+                      <div className="type-meta text-slate-400">
+                        {target.seasonStats.leaguePeerMedianRating.toFixed(2)} League Peer Median
+                      </div>
+                    )}
+                </div>
+              )}
+            </div>
+
+            {target.seasonStats ? (
+              <>
+                {target.seasonStats.minutes >= 450 &&
+                  target.seasonStats.averageRating !== null &&
+                  target.seasonStats.leaguePeerMedianRating !== null &&
+                  (() => {
+                    const playerPct = Math.max(
+                      0,
+                      Math.min(100, ((target.seasonStats.averageRating - 6.0) / 2.0) * 100),
+                    );
+                    const medianPct = Math.max(
+                      0,
+                      Math.min(
+                        100,
+                        ((target.seasonStats.leaguePeerMedianRating - 6.0) / 2.0) * 100,
+                      ),
+                    );
+                    return (
+                      <div className="space-y-1">
+                        <div className="relative h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500"
+                            style={{ width: `${playerPct}%` }}
+                          />
+                          <div
+                            className="absolute top-0 bottom-0 w-0.5 bg-sky-300"
+                            style={{ left: `${medianPct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between type-meta font-mono tabular-nums text-slate-400">
+                          <span>6.00</span>
+                          <span className="text-sky-300">
+                            {target.seasonStats.leaguePeerMedianRating.toFixed(2)} Median
+                          </span>
+                          <span className="text-emerald-300">
+                            {target.seasonStats.averageRating.toFixed(2)}{' '}
+                            {target.name.split(' ').slice(-1)[0]}
+                          </span>
+                          <span>8.00</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums">
+                  {[
+                    { label: 'G/90', value: target.seasonStats.goalsPer90 },
+                    { label: 'xG/90', value: target.seasonStats.xGPer90 },
+                    { label: 'A/90', value: target.seasonStats.assistsPer90 },
+                    { label: 'xA/90', value: target.seasonStats.xAPer90 },
+                    { label: 'Key Passes/90', value: target.seasonStats.keyPassesPer90 },
+                    { label: 'Tck+Int/90', value: target.seasonStats.tacklesIntPer90 },
+                  ].map((stat) => (
+                    <div
+                      key={stat.label}
+                      className="rounded-lg border border-slate-700/80 bg-slate-900/70 p-2 text-center"
+                    >
+                      <div className="type-meta font-sans text-slate-400">{stat.label}</div>
+                      <div className="mt-0.5 text-sm font-bold text-white">
+                        {stat.value !== null ? stat.value.toFixed(2) : MISSING_VALUE}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {target.seasonStats.minutes >= 450 &&
+                  (target.seasonStats.goalsMinusXg !== null ||
+                    target.seasonStats.assistsMinusXa !== null) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80 type-meta font-mono tabular-nums">
+                      {target.seasonStats.goalsMinusXg !== null && (
+                        <span
+                          className={
+                            target.seasonStats.goalsMinusXg >= 0
+                              ? 'text-emerald-300 font-semibold'
+                              : 'text-amber-300 font-semibold'
+                          }
+                        >
+                          {target.seasonStats.goalsMinusXg >= 0 ? '+' : ''}
+                          {target.seasonStats.goalsMinusXg.toFixed(1)} Goals vs xG (
+                          {target.seasonStats.goals}G /{' '}
+                          {target.seasonStats.expectedGoals?.toFixed(1) ?? MISSING_VALUE} xG)
+                        </span>
+                      )}
+                      {target.seasonStats.assistsMinusXa !== null && (
+                        <span
+                          className={
+                            target.seasonStats.assistsMinusXa >= 0
+                              ? 'text-sky-300 font-semibold'
+                              : 'text-amber-300 font-semibold'
+                          }
+                        >
+                          {target.seasonStats.assistsMinusXa >= 0 ? '+' : ''}
+                          {target.seasonStats.assistsMinusXa.toFixed(1)} Assists vs xA (
+                          {target.seasonStats.assists}A /{' '}
+                          {target.seasonStats.expectedAssists?.toFixed(1) ?? MISSING_VALUE} xA)
+                        </span>
+                      )}
+                    </div>
+                  )}
+              </>
+            ) : (
+              <p className="type-meta text-slate-400">
+                No current-season match output decoded for this target yet (run Full Sync to load
+                external season stats).
+              </p>
+            )}
+          </div>
 
           {/* Personality, Scout Badges & Traits */}
           <div className="rounded-xl border surface-recessed p-4 space-y-2 text-xs">

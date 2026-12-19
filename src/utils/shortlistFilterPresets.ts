@@ -19,6 +19,7 @@ import type {
   ShortlistFilterKey,
   ShortlistNumericRangeFilters,
   ShortlistPreferredFootFilter,
+  ShortlistSigningRealismFilter,
 } from './shortlistFilterEngine';
 import {
   SHORTLIST_FILTER_PRESETS_STORAGE_KEY,
@@ -27,6 +28,7 @@ import {
   normalizeShortlistPreferredFoot,
   normalizeShortlistPresetName,
   normalizeShortlistRanges,
+  normalizeShortlistSigningRealism,
   type ShortlistFilterPreset,
 } from './shortlistFilterPresetsSchema';
 
@@ -44,6 +46,7 @@ export interface CreateShortlistFilterPresetInput {
   preferredFoot?: ShortlistPreferredFootFilter;
   nationality?: string;
   hasReleaseClause?: boolean;
+  signingRealism?: ShortlistSigningRealismFilter;
   ipRole: string;
   oopRole: string;
   roleMatchMode: RoleMatchMode;
@@ -90,6 +93,7 @@ export function createShortlistFilterPreset(
     preferredFoot: normalizeShortlistPreferredFoot(input.preferredFoot),
     nationality: normalizeShortlistNationality(input.nationality),
     hasReleaseClause: input.hasReleaseClause === true,
+    signingRealism: normalizeShortlistSigningRealism(input.signingRealism),
     ipRole: input.ipRole || 'ALL',
     oopRole: input.oopRole || 'ALL',
     roleMatchMode: input.roleMatchMode,

@@ -894,6 +894,11 @@ export function AppMainContent(props: AppMainContentProps) {
                 wageSpend={hydratedFmSave?.wageComplianceLabel || wageSpend}
                 balance={hydratedFmSave?.balanceLabel || balance}
                 clubName={hydratedFmSave?.decodedPayload?.meta?.clubName}
+                clubReputation={
+                  hydratedFmSave?.clubReputation ??
+                  hydratedFmSave?.decodedPayload?.meta?.clubReputation ??
+                  null
+                }
                 finances={finances}
                 financialRunway={hydratedFmSave?.financialRunway ?? null}
                 leagueContext={leagueContext}
