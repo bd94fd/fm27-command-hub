@@ -9,11 +9,21 @@
  */
 
 import React, { useState } from 'react';
-import { CalendarClock, ChevronDown, ChevronUp, Layers, Target, TrendingDown } from 'lucide-react';
+import {
+  ArrowRight,
+  CalendarClock,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Target,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 import type { PlayerRecord } from '../../types/fm27';
 import type { RecruitmentTarget } from '../../types/fmSave';
 import type { ContractCentreSummary, ContractDecision } from '../../utils/contractExpiryCentre';
 import type { ShortlistTargetAdvice } from '../../utils/shortlistAdviceEngine';
+import type { SellHighCandidate, SellHighTimingReport } from '../../utils/sellHighTiming';
 import type {
   ContractHorizonSummary,
   ContractHorizonTier,
@@ -25,7 +35,8 @@ import type {
   TransferDecisionsSummary,
 } from '../../utils/transferDecisionsQueues';
 import type { LoanWatchSummary } from '../../utils/loanWatch';
-import { formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatAge, formatWeeklyWage } from '../../utils/squadViewHelpers';
+import { formatCompactCurrency, formatStarRating } from '../../utils/formatting';
 import { MobilePlayerCard } from '../mobile/MobilePlayerCard';
 import { ContractExpiryCentre } from './ContractExpiryCentre';
 import { ContractHorizonView } from './ContractHorizonView';
@@ -59,6 +70,8 @@ export interface TransferDecisionsViewProps {
   onJumpToLoanTargets: (bucketCode?: string) => void;
   onAskAnalyst?: (prompt: string) => void;
   loanWatch?: LoanWatchSummary | null;
+  sellHighReport?: SellHighTimingReport | null;
+  onViewSaveDiff?: () => void;
 }
 
 export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
@@ -84,10 +97,14 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   onJumpToLoanTargets,
   onAskAnalyst,
   loanWatch = null,
+  sellHighReport = null,
+  onViewSaveDiff,
 }) => {
   const { currencySymbol } = useCurrency();
+  const [sellHighFilter, setSellHighFilter] = useState<'all' | 'multi'>('all');
   const [openQueues, setOpenQueues] = useState<Record<DecisionQueueId, boolean>>(() => ({
     expiring: decisions.defaultOpenQueue === 'expiring',
+    sell_high: decisions.defaultOpenQueue === 'sell_high',
     move_on: decisions.defaultOpenQueue === 'move_on',
     loans: decisions.defaultOpenQueue === 'loans',
     gaps: decisions.defaultOpenQueue === 'gaps',
@@ -96,6 +113,12 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
   const toggleQueue = (id: DecisionQueueId) => {
     setOpenQueues((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const sellHighAllCandidates = sellHighReport?.candidates ?? [];
+  const sellHighMultiCandidates = sellHighReport?.multiSaveCandidates ?? [];
+  const sellHighVisibleCandidates: SellHighCandidate[] =
+    sellHighFilter === 'multi' ? sellHighMultiCandidates : sellHighAllCandidates;
+  const sellHighTotalSignals = sellHighReport?.totalSignalsEvaluated ?? 4;
 
   const queues: readonly {
     id: DecisionQueueId;
@@ -140,6 +163,178 @@ export const TransferDecisionsView: React.FC<TransferDecisionsViewProps> = ({
             setContractHorizonTier={setContractHorizonTier}
             onSelectPlayer={onSelectPlayer}
           />
+        </div>
+      ),
+    },
+    {
+      id: 'sell_high',
+      title: 'Sell-High Timing',
+      subtitle:
+        sellHighAllCandidates.length > 0
+          ? `${sellHighAllCandidates.length} peaking ${sellHighAllCandidates.length === 1 ? 'player' : 'players'} flagged across ${sellHighTotalSignals} ${sellHighReport?.hasMultiSaveHistory ? 'single-save and multi-save' : 'single-save'} signals`
+          : 'No peak-value sell-high timing signals right now',
+      count: sellHighAllCandidates.length,
+      tone: sellHighAllCandidates.length > 0 ? 'warning' : 'neutral',
+      icon: <TrendingUp aria-hidden="true" className="h-4 w-4 text-amber-400 shrink-0" />,
+      renderBody: () => (
+        <div className="space-y-3" data-testid="sell-high-timing-queue">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              role="group"
+              aria-label="Sell-high signal filter"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700/80 surface-recessed p-1"
+            >
+              <button
+                type="button"
+                aria-pressed={sellHighFilter === 'all'}
+                onClick={() => setSellHighFilter('all')}
+                className={`min-h-[36px] desktop-shell:min-h-[28px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
+                  sellHighFilter === 'all'
+                    ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                All {sellHighTotalSignals} Signals
+              </button>
+              <button
+                type="button"
+                aria-pressed={sellHighFilter === 'multi'}
+                onClick={() => setSellHighFilter('multi')}
+                className={`min-h-[36px] desktop-shell:min-h-[28px] rounded-md px-3 text-xs font-medium transition cursor-pointer ${
+                  sellHighFilter === 'multi'
+                    ? 'bg-sky-500/20 text-sky-800 dark:text-sky-300 border border-sky-500/40'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                Multi-Save Only
+              </button>
+            </div>
+
+            {onViewSaveDiff && (
+              <button
+                type="button"
+                onClick={onViewSaveDiff}
+                className="min-h-[36px] desktop-shell:min-h-[28px] inline-flex items-center gap-1 rounded-lg px-3 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
+              >
+                <span>View in Save Diff</span>
+                <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            )}
+          </div>
+
+          {sellHighVisibleCandidates.length === 0 ? (
+            <div className="rounded-xl surface-recessed p-4 text-center text-xs text-slate-600 dark:text-slate-400">
+              {sellHighFilter === 'multi'
+                ? sellHighReport?.hasMultiSaveHistory
+                  ? 'No owned players currently have a cross-snapshot value drawdown or stalled-growth spike.'
+                  : 'Import at least two saves with owned-player values to unlock multi-save drawdown and stalled-growth signals.'
+                : 'No permanent owned players currently trigger sell-high timing signals.'}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 divide-y divide-slate-200/80 dark:divide-slate-800/80 overflow-hidden">
+              {sellHighVisibleCandidates.map((candidate, idx) => {
+                const rankLabel = String(idx + 1).padStart(2, '0');
+                const visibleSignals = candidate.signals.slice(0, 3);
+                const extraSignalCount = Math.max(
+                  0,
+                  candidate.signals.length - visibleSignals.length,
+                );
+                return (
+                  <div
+                    key={candidate.player.id}
+                    className="px-4 py-3 grid grid-cols-1 lg:grid-cols-12 items-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+                  >
+                    <div className="lg:col-span-4 flex items-center gap-3 min-w-0">
+                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400 w-5 shrink-0 tabular-nums">
+                        {rankLabel}
+                      </span>
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(candidate.player)}
+                          className="min-h-[36px] desktop-shell:min-h-[24px] inline-flex items-center text-left text-sm font-semibold text-slate-900 dark:text-white hover:text-sky-700 dark:hover:text-sky-300 truncate max-w-full cursor-pointer"
+                        >
+                          {candidate.player.name}
+                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
+                          <span>{candidate.player.position}</span>
+                          <span aria-hidden="true" className="text-slate-400 dark:text-slate-400">
+                            |
+                          </span>
+                          <span>Age {formatAge(candidate.player.age)}</span>
+                          <span aria-hidden="true" className="text-slate-400 dark:text-slate-400">
+                            |
+                          </span>
+                          <span className="text-amber-600 dark:text-amber-300">
+                            {formatStarRating(candidate.player.ability)}/
+                            {formatStarRating(candidate.player.potential)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-2 lg:text-right font-mono text-xs tabular-nums">
+                      <div className="font-semibold text-slate-900 dark:text-white">
+                        {formatCompactCurrency(candidate.currentValue, currencySymbol)}
+                      </div>
+                      {candidate.drawdownPct !== null && candidate.peakValue !== null ? (
+                        <div className="text-rose-600 dark:text-rose-400 mt-0.5">
+                          Peak {formatCompactCurrency(candidate.peakValue, currencySymbol)} (-
+                          {candidate.drawdownPct}%)
+                        </div>
+                      ) : candidate.stalledDays !== null &&
+                        candidate.stalledValueRisePct !== null ? (
+                        <div className="text-amber-600 dark:text-amber-300 mt-0.5">
+                          +{candidate.stalledValueRisePct}% · Stalled {candidate.stalledDays}d
+                        </div>
+                      ) : candidate.contractMonthsLeft !== null &&
+                        candidate.contractMonthsLeft <= 12 ? (
+                        <div className="text-slate-600 dark:text-slate-400 mt-0.5">
+                          Exp {candidate.contractMonthsLeft}m ·{' '}
+                          {formatWeeklyWage(candidate.player.wagePw, currencySymbol)}
+                        </div>
+                      ) : (
+                        <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                          {formatWeeklyWage(candidate.player.wagePw, currencySymbol)}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-4 flex flex-wrap items-center gap-1.5">
+                      {visibleSignals.map((sig) => (
+                        <StatusBadge key={sig.id} tone={sig.tone} size="sm">
+                          {sig.label}
+                        </StatusBadge>
+                      ))}
+                      {extraSignalCount > 0 && (
+                        <StatusBadge tone="neutral" size="sm">
+                          +{extraSignalCount}
+                        </StatusBadge>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-2 flex items-center justify-between lg:justify-end gap-2">
+                      <span
+                        className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        title={`${candidate.signalCount} of ${sellHighTotalSignals} sell-high timing signals triggered`}
+                      >
+                        {candidate.signalCount}/{sellHighTotalSignals}
+                      </span>
+                      {onFindSimilar && (
+                        <button
+                          type="button"
+                          onClick={() => onFindSimilar(candidate.player)}
+                          className="min-h-[36px] desktop-shell:min-h-[28px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-900 dark:text-slate-100 transition whitespace-nowrap cursor-pointer"
+                        >
+                          Find Similar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ),
     },
