@@ -20,6 +20,15 @@ const MAX_MEMFS_BUFFER_BYTES = 64 * 1024 * 1024;
 let pyodide = null;
 let bootPromise = null;
 let mapperModule = null;
+const activeBootReplies = new Set();
+let latestBootStage = null;
+
+function emitBootStage(stagePayload) {
+  latestBootStage = stagePayload;
+  for (const notify of activeBootReplies) {
+    notify(stagePayload);
+  }
+}
 
 const yieldTick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -56,9 +65,13 @@ async function readValidatedPythonScript(resp, scriptName) {
 
 async function ensureBooted(reply, origin) {
   if (pyodide && mapperModule) return pyodide;
+  activeBootReplies.add(reply);
+  if (bootPromise && latestBootStage) {
+    reply(latestBootStage);
+  }
   if (!bootPromise) {
     bootPromise = (async () => {
-      reply({
+      emitBootStage({
         type: 'stage',
         stage: 'boot',
         stageCode: 'boot',
@@ -68,9 +81,9 @@ async function ensureBooted(reply, origin) {
       });
 
       const resolvedOrigin = origin || self.location.origin;
-      const patcherUrl = new URL('/fm_layout_patcher.py?v=84', resolvedOrigin).href;
-      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=84', resolvedOrigin).href;
-      const mapperUrl = new URL('/fm-save-mapper.py?v=84', resolvedOrigin).href;
+      const patcherUrl = new URL('/fm_layout_patcher.py?v=85', resolvedOrigin).href;
+      const adapterUrl = new URL('/fm_fmsave_adapter.py?v=85', resolvedOrigin).href;
+      const mapperUrl = new URL('/fm-save-mapper.py?v=85', resolvedOrigin).href;
 
       // Kick off independent asset fetches (wheel + SHA-256 verification and the
       // three versioned Python scripts) immediately so they run in parallel with
@@ -158,7 +171,7 @@ async function ensureBooted(reply, origin) {
         }
       };
 
-      reply({
+      emitBootStage({
         type: 'stage',
         stage: 'install',
         stageCode: 'install',
@@ -200,15 +213,21 @@ async function ensureBooted(reply, origin) {
       mapperModule = instance.pyimport('fm_save_mapper');
 
       pyodide = instance;
+      latestBootStage = null;
       return instance;
     })().catch((err) => {
       bootPromise = null;
       pyodide = null;
       mapperModule = null;
+      latestBootStage = null;
       throw err;
     });
   }
-  return bootPromise;
+  try {
+    return await bootPromise;
+  } finally {
+    activeBootReplies.delete(reply);
+  }
 }
 
 function safeUnmount(instance) {

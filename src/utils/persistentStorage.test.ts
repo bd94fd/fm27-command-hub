@@ -3,8 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  FM_PYODIDE_CACHE_NAME,
+  FM_PYTHON_WHEELS_CACHE_NAME,
   FM_RUNTIME_ASSETS_CACHE_NAME,
+  PINNED_FMSAVE_VERSION,
+  PINNED_PYODIDE_VERSION,
   purgeStaleDecoderRuntimeCache,
+  purgeStalePinnedDecoderCaches,
   WORKER_CACHE_BUSTER,
 } from './decoderVersion';
 import {
@@ -132,7 +137,7 @@ function createFakeIndexedDb() {
   };
 }
 
-test('R263/R484: vite.config.ts aligns all three runtime decoder caches to a 30-day TTL and precaches local decoder scripts', () => {
+test('R263/R484/R572: vite.config.ts keeps durable version-pinned Pyodide and wheel caches (no 30-day TTL, purgeOnQuotaError) and precaches local decoder scripts', () => {
   const viteSrc = readFileSync(path.join(repoRoot, 'vite.config.ts'), 'utf8');
 
   const runtimeAssetsBlock = viteSrc.match(
@@ -147,19 +152,30 @@ test('R263/R484: vite.config.ts aligns all three runtime decoder caches to a 30-
   assert.ok(pyodideBlock, 'fm-pyodide Workbox config must exist');
   assert.ok(wheelsBlock, 'fm-python-wheels Workbox config must exist');
 
-  for (const [name, block] of [
-    ['fm-runtime-assets', runtimeAssetsBlock[0]],
-    ['fm-pyodide', pyodideBlock[0]],
-    ['fm-python-wheels', wheelsBlock[0]],
+  assert.match(
+    runtimeAssetsBlock[0],
+    /maxAgeSeconds:\s*60 \* 60 \* 24 \* 30/,
+    'fm-runtime-assets must retain its 30-day maxAgeSeconds',
+  );
+  assert.match(runtimeAssetsBlock[0], /maxEntries:\s*16/);
+
+  for (const [name, block, expectedMaxEntries] of [
+    ['fm-pyodide', pyodideBlock[0], 80],
+    ['fm-python-wheels', wheelsBlock[0], 16],
   ] as const) {
+    assert.doesNotMatch(
+      block,
+      /maxAgeSeconds/,
+      `${name} must not configure a time-based maxAgeSeconds TTL`,
+    );
     assert.match(
       block,
-      /maxAgeSeconds:\s*60 \* 60 \* 24 \* 30/,
-      `${name} must configure a 30-day maxAgeSeconds`,
+      new RegExp(`maxEntries:\\s*${expectedMaxEntries}`),
+      `${name} must keep maxEntries: ${expectedMaxEntries}`,
     );
+    assert.match(block, /purgeOnQuotaError:\s*true/, `${name} must set purgeOnQuotaError: true`);
   }
 
-  assert.match(runtimeAssetsBlock[0], /maxEntries:\s*16/);
   assert.match(viteSrc, /globPatterns:\s*\['\*\*\/\*\.\{[^}]*\bpy\b[^}]*\}'\]/);
   assert.match(viteSrc, /ignoreURLParametersMatching:\s*\[\s*\/\^v\$\/\s*\]/);
   const globIgnoresMatch = viteSrc.match(/globIgnores:\s*\[([\s\S]*?)\]/);
@@ -183,14 +199,31 @@ test('R263/R484: vite.config.ts aligns all three runtime decoder caches to a 30-
   }
   if (existsSync(swPath)) {
     const swSrc = readFileSync(swPath, 'utf8');
-    for (const cacheName of ['fm-runtime-assets', 'fm-pyodide', 'fm-python-wheels']) {
-      const pattern = new RegExp(
-        `cacheName:["']${cacheName}["'][\\s\\S]{0,220}maxAgeSeconds:(?:2592e3|2592000)`,
+    assert.match(
+      swSrc,
+      /cacheName:["']fm-runtime-assets["'][\s\S]{0,220}maxAgeSeconds:(?:2592e3|2592000)/,
+      'dist/sw.js must emit a 30-day (2592e3 / 2592000s) TTL for fm-runtime-assets',
+    );
+    for (const [cacheName, maxEntries] of [
+      ['fm-pyodide', 80],
+      ['fm-python-wheels', 16],
+    ] as const) {
+      const routeMatch = swSrc.match(new RegExp(`cacheName:["']${cacheName}["'][\\s\\S]{0,220}`));
+      assert.ok(routeMatch, `dist/sw.js must include ${cacheName} runtime cache`);
+      assert.doesNotMatch(
+        routeMatch[0],
+        /maxAgeSeconds/,
+        `dist/sw.js must not emit maxAgeSeconds for ${cacheName}`,
       );
       assert.match(
-        swSrc,
-        pattern,
-        `dist/sw.js must emit a 30-day (2592e3 / 2592000s) TTL for ${cacheName}`,
+        routeMatch[0],
+        new RegExp(`maxEntries:${maxEntries}`),
+        `dist/sw.js must keep maxEntries:${maxEntries} for ${cacheName}`,
+      );
+      assert.match(
+        routeMatch[0],
+        /purgeOnQuotaError:(?:!0|true)/,
+        `dist/sw.js must emit purgeOnQuotaError for ${cacheName}`,
       );
     }
   }
@@ -366,6 +399,113 @@ test('R263: purgeStaleDecoderRuntimeCache removes outdated ?v= decoder scripts w
     },
     async () => {
       assert.equal(await purgeStaleDecoderRuntimeCache(), 0);
+    },
+  );
+});
+
+test('R572: purgeStalePinnedDecoderCaches prunes older Pyodide and fmsave wheel versions only once active versions are cached online', async () => {
+  const manifest = JSON.parse(
+    readFileSync(path.join(repoRoot, 'config/fmsave-release.json'), 'utf8'),
+  ) as { pyodideVersion: string; fmsaveVersion: string };
+  assert.equal(PINNED_PYODIDE_VERSION, manifest.pyodideVersion);
+  assert.equal(PINNED_FMSAVE_VERSION, manifest.fmsaveVersion);
+
+  const deletedByCache = new Map<string, string[]>();
+  const buckets: Record<string, Array<{ url: string }>> = {
+    [FM_PYODIDE_CACHE_NAME]: [
+      { url: 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs' },
+      { url: 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.asm.wasm' },
+      { url: `https://cdn.jsdelivr.net/pyodide/v${PINNED_PYODIDE_VERSION}/full/pyodide.mjs` },
+      { url: 'https://other.cdn.example/pyodide/v0.1.0/full/pyodide.mjs' },
+    ],
+    [FM_PYTHON_WHEELS_CACHE_NAME]: [
+      { url: 'https://files.pythonhosted.org/packages/aa/fmsave-0.18.7-py3-none-any.whl' },
+      {
+        url: `https://files.pythonhosted.org/packages/bb/fmsave-${PINNED_FMSAVE_VERSION}-py3-none-any.whl`,
+      },
+      { url: 'https://files.pythonhosted.org/packages/cc/otherpkg-1.0.0-py3-none-any.whl' },
+    ],
+  };
+
+  await withMockedCaches(
+    {
+      open: async (name: string) => ({
+        keys: async () => buckets[name] ?? [],
+        delete: async (req: { url: string }) => {
+          const list = deletedByCache.get(name) ?? [];
+          list.push(req.url);
+          deletedByCache.set(name, list);
+          return true;
+        },
+      }),
+    },
+    async () => {
+      const removed = await purgeStalePinnedDecoderCaches();
+      assert.equal(removed, 3);
+      assert.deepEqual(deletedByCache.get(FM_PYODIDE_CACHE_NAME), [
+        'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs',
+        'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.asm.wasm',
+      ]);
+      assert.deepEqual(deletedByCache.get(FM_PYTHON_WHEELS_CACHE_NAME), [
+        'https://files.pythonhosted.org/packages/aa/fmsave-0.18.7-py3-none-any.whl',
+      ]);
+    },
+  );
+
+  // Must not prune stale entries if the active pinned version is not yet cached.
+  const coldDeleted: string[] = [];
+  await withMockedCaches(
+    {
+      open: async (name: string) => ({
+        keys: async () =>
+          name === FM_PYODIDE_CACHE_NAME
+            ? [{ url: 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs' }]
+            : [
+                {
+                  url: 'https://files.pythonhosted.org/packages/aa/fmsave-0.18.7-py3-none-any.whl',
+                },
+              ],
+        delete: async (req: { url: string }) => {
+          coldDeleted.push(req.url);
+          return true;
+        },
+      }),
+    },
+    async () => {
+      const removed = await purgeStalePinnedDecoderCaches();
+      assert.equal(removed, 0);
+      assert.deepEqual(coldDeleted, []);
+    },
+  );
+
+  // Offline or missing/throwing Cache Storage returns 0 safely.
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { onLine: false },
+  });
+  try {
+    assert.equal(await purgeStalePinnedDecoderCaches(), 0);
+  } finally {
+    if (originalNavigator) {
+      Object.defineProperty(globalThis, 'navigator', originalNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
+
+  await withMockedCaches(undefined, async () => {
+    assert.equal(await purgeStalePinnedDecoderCaches(), 0);
+  });
+
+  await withMockedCaches(
+    {
+      open: async () => {
+        throw new Error('CacheStorage unavailable');
+      },
+    },
+    async () => {
+      assert.equal(await purgeStalePinnedDecoderCaches(), 0);
     },
   );
 });
