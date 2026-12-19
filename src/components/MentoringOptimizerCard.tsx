@@ -352,6 +352,9 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
     });
   }, [draftGroups, players]);
 
+  const formatGroupOptionLabel = (label: string, index: number): string =>
+    label.trim() || `Group ${index + 1}`;
+
   const persistGroups = (nextGroups: EditableMentoringGroup[], showToast: boolean): boolean => {
     const result = writeClubMentoringPlan(sessionStorage, clubKey, {
       groups: editableToSavedGroups(nextGroups),
@@ -365,7 +368,21 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
       });
       return false;
     }
-    setHasSavedCustomPlan(nextGroups.length > 0);
+    if (nextGroups.length === 0) {
+      setDraftGroups(recommendedToEditable(plan.recommendedGroups));
+      setHasSavedCustomPlan(false);
+      setHasUnsavedChanges(false);
+      setShowUnsavedExitPrompt(false);
+      draftVersionRef.current += 1;
+      if (showToast) {
+        emitFeedback({
+          text: 'Cleared custom mentoring plan and restored auto recommendations',
+          tone: 'success',
+        });
+      }
+      return true;
+    }
+    setHasSavedCustomPlan(true);
     setHasUnsavedChanges(false);
     setShowUnsavedExitPrompt(false);
     draftVersionRef.current += 1;
@@ -981,7 +998,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                   {resolvedGroups.map((g, idx) => {
                     const detRange = getGroupDetRange(g.mentors, g.mentees);
-                    const displayLabel = g.label.trim() || `Group ${idx + 1}`;
+                    const displayLabel = formatGroupOptionLabel(g.label, idx);
                     return (
                       <article
                         key={g.id}
@@ -1126,7 +1143,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                                           >
                                             {resolvedGroups.map((opt, optIdx) => (
                                               <option key={opt.id} value={opt.id}>
-                                                Group {optIdx + 1}
+                                                {formatGroupOptionLabel(opt.label, optIdx)}
                                               </option>
                                             ))}
                                             <option value="unassigned">Unassigned</option>
@@ -1240,7 +1257,7 @@ export const MentoringOptimizerCard: React.FC<MentoringOptimizerCardProps> = ({
                             <option value="unassigned">Assign...</option>
                             {resolvedGroups.map((opt, optIdx) => (
                               <option key={opt.id} value={opt.id}>
-                                Group {optIdx + 1}
+                                {formatGroupOptionLabel(opt.label, optIdx)}
                               </option>
                             ))}
                           </select>

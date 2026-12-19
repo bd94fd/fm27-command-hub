@@ -1282,4 +1282,159 @@ describe('R373: MentoringOptimizerCard inline editor & SquadProgressionView ment
     assert.match(multiWarningText, /No senior mentor assigned/);
     assert.match(multiWarningText, /No youngster assigned/);
   });
+
+  test('R579: custom mentoring group names appear in Reassign and Assign dropdowns with Group N fallback, and saving 0 groups restores auto recommendations', () => {
+    const toasts: FeedbackMessage[] = [];
+    const unsubscribe = subscribeFeedback((msg) => {
+      toasts.push(msg);
+    });
+
+    try {
+      const squad: PlayerRecord[] = [
+        makeSquadPlayer({
+          id: 'm-1',
+          uid: 901,
+          name: 'Captain Leader',
+          position: 'MC',
+          age: 29,
+          personality: 'Model Professional',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 17,
+            leadership: 16,
+          },
+        }),
+        makeSquadPlayer({
+          id: 'm-2',
+          uid: 902,
+          name: 'Backline Anchor',
+          position: 'DC',
+          age: 28,
+          personality: 'Fairly Professional',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 15,
+            leadership: 15,
+          },
+        }),
+        makeSquadPlayer({
+          id: 'y-1',
+          uid: 903,
+          name: 'Midfield Prospect',
+          position: 'MC',
+          age: 19,
+          personality: 'Balanced',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 13,
+            leadership: 8,
+          },
+        }),
+        makeSquadPlayer({
+          id: 'y-2',
+          uid: 904,
+          name: 'Academy Wing',
+          position: 'MC',
+          age: 18,
+          personality: 'Balanced',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 12,
+            leadership: 7,
+          },
+        }),
+        makeSquadPlayer({
+          id: 'y-3',
+          uid: 905,
+          name: 'Defender Kid',
+          position: 'DC',
+          age: 19,
+          personality: 'Balanced',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 12,
+            leadership: 7,
+          },
+        }),
+        makeSquadPlayer({
+          id: 'y-4',
+          uid: 906,
+          name: 'Fullback Kid',
+          position: 'DC',
+          age: 18,
+          personality: 'Balanced',
+          attributes: {
+            ...makeSquadPlayer({ id: 'x', uid: 1, name: 'x' }).attributes,
+            determination: 12,
+            leadership: 7,
+          },
+        }),
+      ];
+
+      render(<MentoringOptimizerCard players={squad} clubName="Custom Labels FC" />);
+      fireEvent.click(screen.getByRole('button', { name: /Edit groups/i }));
+
+      // Move one player to Unassigned Pool so both Reassign and Assign selects are visible
+      const initialReassign = screen.getByLabelText(/Reassign Academy Wing/i) as HTMLSelectElement;
+      fireEvent.change(initialReassign, { target: { value: 'unassigned' } });
+
+      // Rename Group 1 to a custom name
+      const group1Input = screen.getByLabelText(/Group 1 name/i) as HTMLInputElement;
+      fireEvent.change(group1Input, { target: { value: 'Midfield Engine' } });
+
+      const reassignSelect = screen.getByLabelText(
+        /Reassign Midfield Prospect/i,
+      ) as HTMLSelectElement;
+      const assignSelect = screen.getByLabelText(/Assign Academy Wing/i) as HTMLSelectElement;
+      assert.ok(
+        Array.from(reassignSelect.options).some((opt) => opt.textContent === 'Midfield Engine'),
+        'Expected Reassign select to show custom group name',
+      );
+      assert.ok(
+        Array.from(assignSelect.options).some((opt) => opt.textContent === 'Midfield Engine'),
+        'Expected Assign select to show custom group name',
+      );
+
+      // Blank/whitespace group name falls back to Group 1
+      fireEvent.change(group1Input, { target: { value: '   ' } });
+      assert.ok(
+        Array.from(reassignSelect.options).some((opt) => opt.textContent === 'Group 1'),
+        'Expected blank group name to fall back to Group 1 in Reassign select',
+      );
+      assert.ok(
+        Array.from(assignSelect.options).some((opt) => opt.textContent === 'Group 1'),
+        'Expected blank group name to fall back to Group 1 in Assign select',
+      );
+
+      // Delete all groups and save -> restores auto recommendations and emits accurate toast
+      while (screen.queryAllByRole('button', { name: /Delete group/i }).length > 0) {
+        fireEvent.click(screen.getAllByRole('button', { name: /Delete group/i })[0]!);
+      }
+      assert.equal(screen.queryAllByLabelText(/Group \d+ name/i).length, 0);
+
+      fireEvent.click(screen.getByRole('button', { name: /Save my plan/i }));
+
+      const clubKey = normalizeMentoringClubKey('Custom Labels FC');
+      assert.equal(readClubMentoringPlan(window.localStorage, clubKey), null);
+      assert.equal(screen.queryByText(/Custom Plan Saved/i), null);
+      assert.ok(
+        screen.queryAllByLabelText(/Group \d+ name/i).length > 0,
+        'Expected auto-recommended groups to be restored into draftGroups',
+      );
+      assert.ok(
+        toasts.some(
+          (t) =>
+            t.tone === 'success' &&
+            t.text === 'Cleared custom mentoring plan and restored auto recommendations',
+        ),
+        'Expected clear-and-restore toast copy instead of 0 groups saved',
+      );
+      assert.equal(
+        toasts.some((t) => /0 groups/i.test(t.text)),
+        false,
+      );
+    } finally {
+      unsubscribe();
+    }
+  });
 });
