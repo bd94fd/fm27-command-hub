@@ -130,7 +130,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" aria-hidden="true" />
-              <SectionHeading level={2} scale="card" className="text-white truncate">
+              <SectionHeading level={2} scale="section" className="text-white truncate">
                 {subtitleParts.join(' · ')}
               </SectionHeading>
             </div>
@@ -268,7 +268,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
               className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 flex flex-col gap-4"
             >
               <div className="flex items-center justify-between gap-2">
-                <SectionHeading level={2} scale="card" className="text-slate-300">
+                <SectionHeading level={2} scale="section" className="text-slate-300">
                   Selected slot
                 </SectionHeading>
                 <span className="rounded-md border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-xs font-semibold text-slate-100">
@@ -333,7 +333,7 @@ export const SharedTacticsPitchView: React.FC<SharedTacticsPitchViewProps> = ({
             aria-label="Team instructions"
             className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 flex flex-col gap-3"
           >
-            <SectionHeading level={2} scale="card" className="text-slate-300">
+            <SectionHeading level={2} scale="section" className="text-slate-300">
               Team instructions
             </SectionHeading>
             {instructionGroups.length === 0 ? (

@@ -16,6 +16,7 @@ import { VERIFIED_FM27_PATCH } from '../../data/fm27GuidanceRegistry';
 import { formatDisplayDate } from '../../utils/formatting';
 import { DataTable } from '../DataTable';
 import { useWorkspaceSession } from '../../context/WorkspaceSessionContext';
+import { SectionHeading } from '../ui/SectionHeading';
 
 const PATCH_SECTION_CHIP_STYLES: Record<PatchCompatibilitySectionStatus, string> = {
   clean: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
@@ -90,9 +91,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
       <div className="space-y-2 rounded-lg border border-slate-800 bg-slate-900/50 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-white">
+            <SectionHeading level={3} scale="card" className="text-white">
               Patch Compatibility Self-Diagnostics
-            </h3>
+            </SectionHeading>
             <p className="text-xs text-slate-400">
               Detects future FM27 builds and shows which sections decoded cleanly versus through a
               runtime fallback.
@@ -138,7 +139,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               {patchCompat.sections.map((section) => (
                 <span
                   key={section.id}
-                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-mono ${
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 type-meta font-mono ${
                     PATCH_SECTION_CHIP_STYLES[section.status] ??
                     PATCH_SECTION_CHIP_STYLES.unavailable
                   }`}
@@ -162,7 +163,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
       <div className="space-y-3 pb-5 border-b border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-white">Shareable FM27 JSON ID Dictionary</h3>
+            <SectionHeading level={3} scale="card" className="text-white">
+              Shareable FM27 JSON ID Dictionary
+            </SectionHeading>
             <p className="text-xs text-slate-400 font-mono tabular-nums">
               Roles: {mappingCounts.roles} · Team Instr: {mappingCounts.teamInstructions} · Styles:{' '}
               {mappingCounts.styleCodes} · Player Instr: {mappingCounts.playerInstructions} ·
@@ -363,9 +366,9 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
       {/* .fm Section Schema Inventory & Binary Probes */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
             .fm Archive Section Inventory ({forensics?.sections?.length ?? 0})
-          </h4>
+          </SectionHeading>
           {!forensics || forensics.sections.length === 0 ? (
             <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
               Re-import your <span className="font-mono">.fm</span> save with v19 to populate the
@@ -376,7 +379,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
               label="Archive section inventory"
               dense
               containerClassName="overflow-x-auto rounded-lg border border-slate-800 max-h-60 overflow-y-auto"
-              tbodyClassName="divide-y divide-slate-800/70 text-micro"
+              tbodyClassName="divide-y divide-slate-800/70 type-meta"
               rows={forensics.sections}
               getRowKey={(sec) => sec.name}
               columns={[
@@ -410,10 +413,10 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
         </div>
 
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={4} scale="eyebrow" className="text-slate-400">
             Anchored Governance Probes ({forensics?.governanceProbes?.length ?? 0}) &amp; Promise
             Candidates ({forensics?.promiseCandidates?.length ?? 0})
-          </h4>
+          </SectionHeading>
           {!forensics ||
           (forensics.governanceProbes.length === 0 && forensics.promiseCandidates.length === 0) ? (
             <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4 text-xs text-slate-400">
@@ -424,13 +427,13 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
             <div className="rounded-lg border border-slate-800 divide-y divide-slate-800/80 max-h-60 overflow-y-auto text-xs">
               {forensics.governanceProbes.map((pr) => (
                 <div key={pr.id} className="p-2.5 space-y-1">
-                  <div className="flex items-center justify-between font-mono text-micro tabular-nums">
+                  <div className="flex items-center justify-between font-mono type-meta tabular-nums">
                     <span className="text-sky-300">
                       {pr.section}.{pr.anchorLabel}
                     </span>
                     <span className="text-slate-500">@{pr.anchorOffset}</span>
                   </div>
-                  <div className="text-micro text-slate-400">
+                  <div className="type-meta text-slate-400">
                     {pr.u8Values.length}B window
                     {pr.candidateDates?.length
                       ? ` · Dates: ${pr.candidateDates
@@ -446,7 +449,7 @@ export const CalibrationGovernanceTab: React.FC<CalibrationGovernanceTabProps> =
                   <div className="font-medium text-amber-200">
                     Promise Candidate · {pc.playerName || `UID ${pc.playerUid}`}
                   </div>
-                  <div className="font-mono text-micro text-slate-400 tabular-nums">
+                  <div className="font-mono type-meta text-slate-400 tabular-nums">
                     {pc.section}@{pc.anchorOffset} · Due {pc.dueDateDmy || '--'} · type=
                     {pc.typeCode ?? '--'} · status={pc.statusCode ?? '--'}
                   </div>

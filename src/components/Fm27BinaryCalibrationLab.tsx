@@ -17,6 +17,7 @@ import { PlayerRecord } from '../types/fm27';
 import { DataTable, type DataTableColumn } from './DataTable';
 import { StatusBanner } from './StatusBanner';
 import { ToggleButton } from './ToggleButton';
+import { SectionHeading } from './ui/SectionHeading';
 import { DeepTacticRecord, RawTacticSettingUnit, TacticSlotAssignment } from '../types/fmSave';
 import type { DecodedFmSavePayload } from '../utils/fmSaveHydrator';
 import { MISSING_VALUE } from '../utils/formatting';
@@ -482,9 +483,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
         {/* Top Header */}
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 pt-5 pb-4 border-b border-slate-800/80 bg-slate-900/70">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-semibold text-white tracking-tight">
+            <SectionHeading level={2} scale="section" className="text-white">
               {PLAYER_COPY.calibration.title}
-            </h2>
+            </SectionHeading>
             <p className="mt-0.5 text-xs text-slate-400">
               <span>FM27 Build {decodedPayload?.meta?.build || dict.fmBuild}</span>
               <span aria-hidden="true"> · </span>
@@ -633,9 +634,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               className="rounded-xl bg-slate-900/50 border border-slate-800/80 p-5 sm:p-6 space-y-5"
             >
               <div className="max-w-3xl space-y-1.5">
-                <h3 className="text-sm font-semibold text-white">
+                <SectionHeading level={3} scale="card" className="text-white">
                   {PLAYER_COPY.calibration.rolesHeading}
-                </h3>
+                </SectionHeading>
                 <p className="text-xs leading-relaxed text-slate-400">
                   {PLAYER_COPY.calibration.rolesDescription}
                 </p>
@@ -902,9 +903,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               {/* Style Code Binder */}
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">
+                  <SectionHeading level={3} scale="card" className="text-white">
                     Tactical Preset Style Code &amp; 19-Byte Team Instruction Matrix
-                  </h3>
+                  </SectionHeading>
                   <p className="text-xs text-slate-400">
                     Click any byte in <span className="font-mono text-slate-300">TI[00..18]</span>{' '}
                     below to bind its exact value or bitmask to an FM27 Team Instruction.
@@ -1113,9 +1114,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
               <div className="pt-4 border-t border-slate-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-semibold text-white">
+                    <SectionHeading level={4} scale="eyebrow" className="text-white">
                       Decomposed Slot Player Instructions (TacticSettingUnits)
-                    </h4>
+                    </SectionHeading>
                     <p className="text-xs text-slate-400">
                       Each slot&apos;s raw binary setting units are exposed separately—bind any unit
                       signature to its exact FM27 Player Instruction.
@@ -1256,9 +1257,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
             <div {...calibrationTablist.getPanelProps('diff')} className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-800">
                 <div className="space-y-1 max-w-2xl">
-                  <h3 className="text-sm font-semibold text-white">
+                  <SectionHeading level={3} scale="card" className="text-white">
                     Pure .fm-to-.fm Binary Diff Engine
-                  </h3>
+                  </SectionHeading>
                   <p className="text-xs text-slate-400">
                     Compare any two <span className="font-mono">.fm</span> saves (e.g., before and
                     after changing one role, team instruction, player instruction, or after a board
@@ -1362,9 +1363,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {/* 1. Changed Role Bitfields */}
                   {diffReport.roleBitDiffs.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                      <SectionHeading level={4} scale="eyebrow" className="text-emerald-300">
                         Changed Slot Role Bitfields ({diffReport.roleBitDiffs.length})
-                      </h4>
+                      </SectionHeading>
                       <div className="divide-y divide-slate-800 rounded-lg border border-slate-800">
                         {diffReport.roleBitDiffs.map((d, i) => (
                           <div
@@ -1420,9 +1421,9 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {/* 2. Pure Player Instruction SettingUnit Deltas */}
                   {diffReport.settingUnitDiffs.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                      <SectionHeading level={4} scale="eyebrow" className="text-sky-300">
                         Changed TacticSettingUnits ({diffReport.settingUnitDiffs.length})
-                      </h4>
+                      </SectionHeading>
                       <div className="divide-y divide-slate-800 rounded-lg border border-slate-800 max-h-60 overflow-y-auto">
                         {diffReport.settingUnitDiffs.map((uDiff, i) => (
                           <div
@@ -1468,10 +1469,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {/* 3. Changed Team Instruction Bytes */}
                   {diffReport.teamInstructionByteDiffs.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                      <SectionHeading level={4} scale="eyebrow" className="text-amber-300">
                         Changed Team Instruction Bytes ({diffReport.teamInstructionByteDiffs.length}
                         )
-                      </h4>
+                      </SectionHeading>
                       <div className="divide-y divide-slate-800 rounded-lg border border-slate-800">
                         {diffReport.teamInstructionByteDiffs.map((td, i) => (
                           <div
@@ -1508,10 +1509,10 @@ export const Fm27BinaryCalibrationLab: React.FC<Fm27BinaryCalibrationLabProps> =
                   {/* 4. Changed Governance Probe Offsets */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      <SectionHeading level={4} scale="eyebrow" className="text-slate-300">
                         Changed Governance Binary Probe Offsets (
                         {diffReport.governanceByteDiffs.length})
-                      </h4>
+                      </SectionHeading>
                       <div className="flex items-center gap-2 text-xs">
                         <LabeledSelect
                           label="Governance probe target field"

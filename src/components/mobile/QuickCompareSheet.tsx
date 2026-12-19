@@ -96,7 +96,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
         bodyClassName="p-4 sm:p-5 space-y-4"
         header={
           <div className="min-w-0">
-            <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+            <div className="type-label text-emerald-400 flex items-center gap-1.5">
               <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
               Head-to-Head Compare
             </div>
@@ -126,14 +126,14 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-2.5 min-w-0">
             <div className="text-xs font-bold text-emerald-300 truncate">{h2hModel.left.name}</div>
-            <div className="mt-0.5 text-2xs font-mono text-slate-300">
+            <div className="mt-0.5 type-meta font-mono text-slate-300">
               {h2hModel.left.position} · {h2hModel.left.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.left.starsLabel} · {h2hModel.left.wageLabel}
             </div>
           </div>
           <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
             <div className="text-xs font-bold text-sky-300 truncate">{h2hModel.right.name}</div>
-            <div className="mt-0.5 text-2xs font-mono text-slate-300">
+            <div className="mt-0.5 type-meta font-mono text-slate-300">
               {h2hModel.right.position} · {h2hModel.right.age ?? MISSING_VALUE}y ·{' '}
               {h2hModel.right.starsLabel} · {h2hModel.right.wageLabel}
             </div>
@@ -193,7 +193,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
       bodyClassName="p-4 sm:p-5 space-y-4"
       header={
         <div className="min-w-0">
-          <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+          <div className="type-label text-sky-400 flex items-center gap-1.5">
             <GitCompare aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             {headerSubtitle}
           </div>
@@ -255,25 +255,21 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
           {/* Compact 2-Column VS Summary Header */}
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl border border-emerald-500/35 bg-slate-900 p-2.5 min-w-0">
-              <div className="text-2xs font-semibold uppercase tracking-wider text-emerald-400">
-                Target
-              </div>
+              <div className="type-label text-emerald-400">Target</div>
               <div className="text-xs font-bold text-emerald-200 truncate">
                 {activeComparison.target.name}
               </div>
-              <div className="mt-0.5 text-2xs font-mono text-slate-300">
+              <div className="mt-0.5 type-meta font-mono text-slate-300">
                 {activeComparison.target.primaryPosition} · {formatAge(activeComparison.target.age)}{' '}
                 · {formatWeeklyWage(targetWage, currencySymbol)}
               </div>
             </div>
             <div className="rounded-xl border border-sky-500/35 bg-slate-900 p-2.5 min-w-0">
-              <div className="text-2xs font-semibold uppercase tracking-wider text-sky-400">
-                {incumbentLabel}
-              </div>
+              <div className="type-label text-sky-400">{incumbentLabel}</div>
               <div className="text-xs font-bold text-sky-200 truncate">
                 {activeComparison.starter.name}
               </div>
-              <div className="mt-0.5 text-2xs font-mono text-slate-300">
+              <div className="mt-0.5 type-meta font-mono text-slate-300">
                 {activeComparison.starter.position} · {formatAge(activeComparison.starter.age)} ·{' '}
                 {formatWeeklyWage(starterWage, currencySymbol)}
               </div>
@@ -284,18 +280,18 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-2.5 text-xs">
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-                <div className="text-2xs text-slate-400">Age Comparison</div>
+                <div className="type-meta text-slate-400">Age Comparison</div>
                 <div className="font-mono font-bold text-white mt-0.5">
                   {formatAge(activeComparison.target.age)} vs{' '}
                   {formatAge(activeComparison.starter.age)}
                 </div>
                 {activeComparison.comparison.ageDelta === null ? (
-                  <div className="text-2xs font-mono font-semibold text-slate-400">
+                  <div className="type-meta font-mono font-semibold text-slate-400">
                     Age gap unknown
                   </div>
                 ) : (
                   <div
-                    className={`text-2xs font-mono font-semibold ${
+                    className={`type-meta font-mono font-semibold ${
                       activeComparison.comparison.ageDelta <= 0
                         ? 'text-emerald-300'
                         : 'text-amber-300'
@@ -308,21 +304,21 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
               </div>
 
               <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-                <div className="text-2xs text-slate-400">Weekly Wage</div>
+                <div className="type-meta text-slate-400">Weekly Wage</div>
                 <div className="font-mono font-bold text-white mt-0.5">
                   {formatWeeklyWage(targetWage, currencySymbol)} vs{' '}
                   {formatWeeklyWage(starterWage, currencySymbol)}
                 </div>
                 {knownBothWages ? (
                   <div
-                    className={`text-2xs font-mono font-semibold ${
+                    className={`type-meta font-mono font-semibold ${
                       wageDelta <= 0 ? 'text-emerald-300' : 'text-rose-300'
                     }`}
                   >
                     {formatSignedWeeklyWageDelta(wageDelta, currencySymbol, 'exact')}
                   </div>
                 ) : (
-                  <div className="text-2xs font-mono font-semibold text-slate-400">
+                  <div className="type-meta font-mono font-semibold text-slate-400">
                     Wage gap unknown
                   </div>
                 )}
@@ -330,7 +326,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-              <span className="text-2xs text-slate-300">
+              <span className="type-meta text-slate-300">
                 Playbook Archetype:{' '}
                 <strong className="text-white">{activeComparison.comparison.archetype.name}</strong>
               </span>
@@ -347,7 +343,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
 
             {shortlistAdvice && (
               <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 type-meta">
                   <span className="text-slate-400">Deal / Budget Gate</span>
                   <span
                     className={`font-mono font-semibold ${
@@ -382,7 +378,7 @@ export const QuickCompareSheet: React.FC<QuickCompareSheetProps> = (props) => {
                   <span className="text-slate-500">/</span>
                   <span className="text-sky-300">{ax.starterVal}</span>
                   <span
-                    className={`rounded-md px-1.5 py-0.5 text-2xs font-bold ${
+                    className={`rounded-md px-1.5 py-0.5 type-meta font-bold ${
                       ax.delta > 0
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : ax.delta < 0

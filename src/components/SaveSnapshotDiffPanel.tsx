@@ -725,7 +725,11 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>
-            <SectionHeading level={2} scale="card" className="text-white flex items-center gap-2">
+            <SectionHeading
+              level={2}
+              scale="section"
+              className="text-white flex items-center gap-2"
+            >
               <Database className="h-4 w-4 text-sky-400" />
               Save-to-Save Deep Journey Report
             </SectionHeading>

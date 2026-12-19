@@ -15,10 +15,29 @@ export const SVG_CHART_FILES = new Set([
 
 const STRICT_TEXT_TAGS = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'td']);
 const STRICT_NON_PITCH_TAGS = new Set(['th', 'dt', 'label', 'button', 'select', 'input', 'a']);
-const SUB12_TOKEN_RX =
-  /\b(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover):)*text-(?:3xs|2xs|micro)\b/g;
-const TEXT_3XS_RX =
-  /\b(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover):)*text-3xs\b/g;
+const STRICT_INHERITING_CONTAINER_TAGS = new Set(['table', 'thead', 'tbody', 'tr', 'dl']);
+const STRICT_NON_PITCH_COMPONENTS = new Set(['ToggleButton']);
+const STRICT_CLASSNAME_PROPS = new Set([
+  'tbodyClassName',
+  'theadClassName',
+  'tableClassName',
+  'rowClassName',
+  'trClassName',
+  'cellClassName',
+  'tdClassName',
+  'thClassName',
+  'labelClassName',
+  'buttonClassName',
+  'inputClassName',
+  'selectClassName',
+  'linkClassName',
+  'headingClassName',
+  'titleClassName',
+]);
+const VARIANT_PREFIX_PATTERN =
+  '(?:(?:sm|md|lg|xl|2xl|dark|hover|focus|focus-visible|group-hover|desktop-shell|compact-shell|short-viewport):)*';
+const SUB12_TOKEN_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-(?:3xs|2xs|micro)\\b`, 'g');
+const TEXT_3XS_RX = new RegExp(`\\b${VARIANT_PREFIX_PATTERN}text-3xs\\b`, 'g');
 
 function buildLineStarts(text) {
   const starts = [0];
@@ -66,21 +85,115 @@ function walkAst(node, visitor) {
   }
 }
 
-function collectStringSegments(node, out) {
-  walkAst(node, (n) => {
-    if (n.type === 'Literal' && typeof n.value === 'string') {
-      out.push({ text: n.value, offset: n.start ?? 0 });
-    } else if (n.type === 'TemplateElement') {
-      const text = n.value?.cooked ?? n.value?.raw ?? '';
-      out.push({ text, offset: n.start ?? 0 });
+function collectLocalStringBindings(program) {
+  const bindings = new Map();
+  const addBinding = (name, expr) => {
+    if (!name || !expr) return;
+    const list = bindings.get(name);
+    if (list) list.push(expr);
+    else bindings.set(name, [expr]);
+  };
+
+  walkAst(program, (node) => {
+    if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier' && node.init) {
+      addBinding(node.id.name, node.init);
+    } else if (
+      node.type === 'AssignmentPattern' &&
+      node.left?.type === 'Identifier' &&
+      node.right
+    ) {
+      addBinding(node.left.name, node.right);
     }
   });
+  return bindings;
+}
+
+function collectStringSegments(node, out, bindings = null, visited = new Set()) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectStringSegments(item, out, bindings, visited);
+    return;
+  }
+
+  if (node.type === 'Literal' && typeof node.value === 'string') {
+    out.push({ text: node.value, offset: node.start ?? 0 });
+    return;
+  }
+  if (node.type === 'TemplateElement') {
+    const text = node.value?.cooked ?? node.value?.raw ?? '';
+    out.push({ text, offset: node.start ?? 0 });
+    return;
+  }
+  if (
+    node.type === 'Identifier' &&
+    bindings &&
+    bindings.has(node.name) &&
+    !visited.has(node.name)
+  ) {
+    visited.add(node.name);
+    for (const expr of bindings.get(node.name)) {
+      collectStringSegments(expr, out, bindings, visited);
+    }
+    return;
+  }
+  if (node.type === 'MemberExpression') {
+    collectStringSegments(node.object, out, bindings, visited);
+    if (node.computed) {
+      collectStringSegments(node.property, out, bindings, visited);
+    }
+    return;
+  }
+  if (node.type === 'Property' || node.type === 'ObjectProperty') {
+    if (node.computed) {
+      collectStringSegments(node.key, out, bindings, visited);
+    }
+    collectStringSegments(node.value, out, bindings, visited);
+    return;
+  }
+
+  for (const key of Object.keys(node)) {
+    if (key === 'type' || key === 'start' || key === 'end' || key === 'loc') continue;
+    const value = node[key];
+    if (value && typeof value === 'object') {
+      collectStringSegments(value, out, bindings, visited);
+    }
+  }
+}
+
+function attrHasSub12Token(attrValue, bindings) {
+  const segments = [];
+  collectStringSegments(attrValue, segments, bindings, new Set());
+  for (const seg of segments) {
+    if (countRegexMatches(seg.text, SUB12_TOKEN_RX) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function findStrictDescendantTag(children, isPitchFile) {
+  let found = null;
+  walkAst(children, (child) => {
+    if (found) return;
+    if (child.type !== 'JSXOpeningElement') return;
+    const childTag = child.name?.type === 'JSXIdentifier' ? child.name.name : '';
+    if (
+      STRICT_TEXT_TAGS.has(childTag) ||
+      (!isPitchFile &&
+        (STRICT_NON_PITCH_TAGS.has(childTag) || STRICT_NON_PITCH_COMPONENTS.has(childTag)))
+    ) {
+      found = childTag;
+    }
+  });
+  return found;
 }
 
 /**
  * Parses a single TypeScript / TSX source file into an AST and audits sub-12px
  * typography token usage without regex tag-boundary blind spots (such as arrow
- * functions inside JSX attributes).
+ * functions inside JSX attributes), local constant indirection, container
+ * inheritance onto strict elements, or desktop-shell/compact-shell/short-viewport
+ * variant prefixes.
  */
 export function scanSourceTypography(relPath, sourceText) {
   const normalizedRel = relPath.replace(/\\/g, '/');
@@ -95,6 +208,7 @@ export function scanSourceTypography(relPath, sourceText) {
     violations.push(`${normalizedRel}: AST parse error (${parsed.errors[0].message})`);
   }
 
+  const localBindings = collectLocalStringBindings(parsed.program);
   let sub12Count = 0;
   let text3xsCount = 0;
 
@@ -134,27 +248,47 @@ export function scanSourceTypography(relPath, sourceText) {
       return;
     }
 
-    if (node.type === 'JSXOpeningElement') {
-      const tagName = node.name?.type === 'JSXIdentifier' ? node.name.name : '';
+    if (node.type === 'JSXElement') {
+      const opening = node.openingElement;
+      const tagName = opening?.name?.type === 'JSXIdentifier' ? opening.name.name : '';
       const isStrictTag =
-        STRICT_TEXT_TAGS.has(tagName) || (!isPitchFile && STRICT_NON_PITCH_TAGS.has(tagName));
+        STRICT_TEXT_TAGS.has(tagName) ||
+        (!isPitchFile &&
+          (STRICT_NON_PITCH_TAGS.has(tagName) || STRICT_NON_PITCH_COMPONENTS.has(tagName)));
 
-      for (const attr of node.attributes ?? []) {
+      for (const attr of opening?.attributes ?? []) {
         if (attr.type !== 'JSXAttribute' || !attr.value) continue;
         const propName = attr.name?.type === 'JSXIdentifier' ? attr.name.name : '';
 
-        if (propName === 'className' && isStrictTag) {
-          const segments = [];
-          collectStringSegments(attr.value, segments);
-          for (const seg of segments) {
-            if (countRegexMatches(seg.text, SUB12_TOKEN_RX) > 0) {
-              const lineNo = getLineNumber(lineStarts, node.start ?? 0);
+        if (propName === 'className' && attrHasSub12Token(attr.value, localBindings)) {
+          const lineNo = getLineNumber(lineStarts, opening.start ?? 0);
+          if (isStrictTag) {
+            violations.push(
+              `${normalizedRel}:${lineNo}: <${tagName}> uses sub-12px typography token`,
+            );
+          } else if (!isPitchFile && STRICT_INHERITING_CONTAINER_TAGS.has(tagName)) {
+            violations.push(
+              `${normalizedRel}:${lineNo}: <${tagName}> container inherits sub-12px typography onto strict descendants`,
+            );
+          } else if (node.children && node.children.length > 0) {
+            const strictDescendant = findStrictDescendantTag(node.children, isPitchFile);
+            if (strictDescendant) {
               violations.push(
-                `${normalizedRel}:${lineNo}: <${tagName}> uses sub-12px typography token`,
+                `${normalizedRel}:${lineNo}: <${tagName}> container inherits sub-12px typography onto nested <${strictDescendant}>`,
               );
-              break;
             }
           }
+        }
+
+        if (
+          !isPitchFile &&
+          STRICT_CLASSNAME_PROPS.has(propName) &&
+          attrHasSub12Token(attr.value, localBindings)
+        ) {
+          const lineNo = getLineNumber(lineStarts, attr.start ?? 0);
+          violations.push(
+            `${normalizedRel}:${lineNo}: ${propName} on <${tagName || 'Component'}> uses sub-12px typography token`,
+          );
         }
 
         if (isSvgChartFile && propName === 'fontSize') {

@@ -100,14 +100,8 @@ const MetaExplainer: React.FC<{
     <div className="space-y-3 text-slate-200">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-micro font-bold uppercase tracking-wider text-emerald-400">
-            Meta rating explained
-          </div>
-          <SectionHeading
-            level={summaryHeadingLevel}
-            scale="card"
-            className="text-white mt-0.5 break-words"
-          >
+          <div className="type-label text-emerald-400">Meta rating explained</div>
+          <SectionHeading level={summaryHeadingLevel} className="text-white mt-0.5 break-words">
             {showPlayerName ? `${player.name}: ` : ''}
             {current.toFixed(1)} now
             {potential > current ? `, up to ${potential.toFixed(1)} at full potential` : ''}
@@ -131,7 +125,7 @@ const MetaExplainer: React.FC<{
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
+          <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
             What the score measures
           </SectionHeading>
           <span
@@ -153,7 +147,7 @@ const MetaExplainer: React.FC<{
           {GK_WEIGHT_SUMMARY}.
         </p>
         {topWeights.length > 0 && (
-          <ul className="mt-1.5 space-y-0.5 text-micro text-slate-400">
+          <ul className="mt-1.5 space-y-0.5 type-meta text-slate-400">
             {topWeights.map((entry) => (
               <li key={entry.key} className="flex items-center justify-between gap-2">
                 <span className="capitalize truncate">{entry.label}</span>
@@ -182,10 +176,10 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
+        <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
           How it differs from other scores
         </SectionHeading>
-        <dl className="mt-1 space-y-1.5 text-micro leading-snug">
+        <dl className="mt-1 space-y-1.5 type-meta leading-snug">
           <div>
             <dt className="font-semibold text-sky-300">Best Fit %</dt>
             <dd className="text-slate-400">
@@ -205,10 +199,10 @@ const MetaExplainer: React.FC<{
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
-        <SectionHeading level={sectionHeadingLevel} scale="eyebrow" className="text-slate-300">
+        <SectionHeading level={sectionHeadingLevel} className="text-slate-300">
           Tier legend
         </SectionHeading>
-        <ul className="mt-1 space-y-1 text-micro">
+        <ul className="mt-1 space-y-1 type-meta">
           {META_TIER_LEGEND.map((entry) => {
             const isCurrent = entry.tier === meta.tier;
             return (
@@ -397,12 +391,10 @@ export const MetaRatingBadge: React.FC<MetaRatingBadgeProps> = ({ player, classN
                 bodyClassName="p-4"
                 header={
                   <div className="min-w-0">
-                    <div className="text-micro font-semibold uppercase tracking-wider text-emerald-400">
-                      Meta rating
-                    </div>
+                    <div className="type-label text-emerald-400">Meta rating</div>
                     <SectionHeading
                       level={2}
-                      scale="card"
+                      scale="section"
                       className="text-white mt-0.5 break-words"
                     >
                       {player.name}

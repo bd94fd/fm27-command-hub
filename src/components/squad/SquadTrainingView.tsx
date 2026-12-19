@@ -329,7 +329,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <SectionHeading
                         level={2}
-                        scale="card"
+                        scale="section"
                         className="text-slate-900 dark:text-slate-100"
                       >
                         7-Day Training Planner &amp; Recovery ({saveDate})
@@ -580,7 +580,7 @@ export const SquadTrainingView: React.FC<SquadTrainingViewProps> = ({
                 <div>
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-slate-900 dark:text-slate-100"
                   >
                     FM27 Tactical Effectiveness — 4-Pillar Training Guide

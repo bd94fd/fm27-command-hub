@@ -170,7 +170,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
           <UserPlus className="h-5 w-5" aria-hidden="true" />
         </div>
-        <SectionHeading level={2} scale="card" className="text-white">
+        <SectionHeading level={2} scale="section" className="text-white">
           Full Sync Unlocks Free-Agent &amp; Expiring Staff Targets
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
@@ -203,7 +203,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
         <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 border border-slate-700 text-slate-300">
           <UserPlus className="h-5 w-5" aria-hidden="true" />
         </div>
-        <SectionHeading level={2} scale="card" className="text-white">
+        <SectionHeading level={2} scale="section" className="text-white">
           No Staff Market Candidates Cached
         </SectionHeading>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
@@ -353,7 +353,7 @@ export const HireTargetsPanel: React.FC<HireTargetsPanelProps> = ({
       <section className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <SectionHeading level={2} scale="card" className="text-white truncate">
+            <SectionHeading level={2} scale="section" className="text-white truncate">
               Bounded Staff Market Pool
             </SectionHeading>
             <span className="rounded-md bg-slate-800 px-2 py-1 font-mono type-meta text-slate-300 tabular-nums shrink-0">

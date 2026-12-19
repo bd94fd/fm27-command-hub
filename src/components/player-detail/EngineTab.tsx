@@ -78,7 +78,7 @@ export function EngineTab({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionHeading
             level={3}
-            scale="eyebrow"
+            scale="card"
             className="inline-flex items-center gap-1.5 text-emerald-300"
           >
             <Sparkles aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -209,7 +209,7 @@ export function EngineTab({
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 sm:p-4 flex flex-col items-center justify-center space-y-2 min-w-0">
             <div className="w-full flex flex-wrap items-center justify-between gap-2">
-              <SectionHeading level={3} scale="eyebrow" className="text-slate-200">
+              <SectionHeading level={3} scale="card" className="text-slate-200">
                 6-Axis Comparison Radar
               </SectionHeading>
               {compareCandidates.length > 0 && (

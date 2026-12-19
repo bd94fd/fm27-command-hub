@@ -88,7 +88,7 @@ export const InlineAiErrorBanner: React.FC<InlineAiErrorBannerProps> = ({
                 )}
               </button>
               {showTechnicalDetails && (
-                <div className="mt-1 rounded-md border border-rose-500/25 dark:border-rose-900/60 bg-rose-100/70 dark:bg-rose-950/60 px-2.5 py-1.5 font-mono text-2xs text-rose-900 dark:text-rose-200 break-words">
+                <div className="mt-1 rounded-md border border-rose-500/25 dark:border-rose-900/60 bg-rose-100/70 dark:bg-rose-950/60 px-2.5 py-1.5 font-mono type-meta text-rose-900 dark:text-rose-200 break-words">
                   {trimmedDetail}
                 </div>
               )}

@@ -354,11 +354,11 @@ test('R326: StaffDetailModal uses sequential h2 to h3 eyebrow headings with no s
   );
 
   assert.match(html, /<h2[^>]*>Elena Scout<\/h2>/);
-  const h3Matches = html.match(/<h3 class="heading-eyebrow[^"]*"[^>]*>/g) ?? [];
+  const h3Matches = html.match(/<h3 class="heading-card[^"]*"[^>]*>/g) ?? [];
   assert.equal(
     h3Matches.length,
     5,
-    `Expected all 5 StaffDetailModal section headings to render as <h3 class="heading-eyebrow ...">, found ${h3Matches.length}`,
+    `Expected all 5 StaffDetailModal section headings to render as <h3 class="heading-card ...">, found ${h3Matches.length}`,
   );
   assert.doesNotMatch(html, /<h4\b/, 'StaffDetailModal must not skip from h2 to h4');
 });

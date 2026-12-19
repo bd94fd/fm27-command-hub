@@ -79,7 +79,7 @@ export const SquadDepthVerdictCard: React.FC<SquadDepthVerdictCardProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-1">
-            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               3-Tier Squad Depth Verdicts
             </SectionHeading>
             <MetricInfoPopover metricId="three_tier_depth" />

@@ -18,8 +18,8 @@ export const DEFAULT_SCALE_BY_LEVEL: Record<SectionHeadingLevel, SectionHeadingS
 export const ALLOWED_SCALES_BY_LEVEL: Record<SectionHeadingLevel, readonly SectionHeadingScale[]> =
   {
     1: ['page'],
-    2: ['page', 'section', 'card'],
-    3: ['card', 'eyebrow'],
+    2: ['page', 'section'],
+    3: ['card'],
     4: ['eyebrow'],
   };
 
@@ -61,6 +61,8 @@ export function resolveSectionHeadingScale(
 
 interface SectionHeadingBaseProps {
   id?: string;
+  ref?: React.Ref<HTMLHeadingElement>;
+  tabIndex?: number;
   className?: string;
   children?: React.ReactNode;
 }
@@ -68,9 +70,9 @@ interface SectionHeadingBaseProps {
 export type SectionHeadingProps = SectionHeadingBaseProps &
   (
     | { level: 1; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
-    | { level: 2; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
-    | { level: 3; scale?: SectionHeadingScale }
-    | { level: 4; scale?: SectionHeadingScale }
+    | { level: 2; scale?: 'page' | 'section' }
+    | { level: 3; scale?: 'card' }
+    | { level: 4; scale?: 'eyebrow' }
     | { level: SectionHeadingLevel; scale?: Exclude<SectionHeadingScale, 'eyebrow'> }
   );
 
@@ -78,6 +80,8 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
   level,
   scale,
   id,
+  ref,
+  tabIndex,
   className = '',
   children,
 }) => {
@@ -90,25 +94,25 @@ export const SectionHeading: React.FC<SectionHeadingProps> = ({
   switch (level) {
     case 1:
       return (
-        <h1 id={id} className={mergedClass}>
+        <h1 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
           {children}
         </h1>
       );
     case 2:
       return (
-        <h2 id={id} className={mergedClass}>
+        <h2 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
           {children}
         </h2>
       );
     case 3:
       return (
-        <h3 id={id} className={mergedClass}>
+        <h3 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
           {children}
         </h3>
       );
     case 4:
       return (
-        <h4 id={id} className={mergedClass}>
+        <h4 id={id} ref={ref} tabIndex={tabIndex} className={mergedClass}>
           {children}
         </h4>
       );

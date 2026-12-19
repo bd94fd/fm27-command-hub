@@ -11,6 +11,7 @@ import {
   buildPlayVsInstructionsReport,
   type InstructionCheckStatus,
 } from '../utils/tacticalPlayAndDepth';
+import { SectionHeading } from './ui/SectionHeading';
 
 export interface PlayVsInstructionsCardProps {
   matches: MatchLogEntry[];
@@ -61,18 +62,18 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <SectionHeading level={3} scale="card" className="text-slate-900 dark:text-white">
               Play vs Instructions
-            </h3>
+            </SectionHeading>
             <span
-              className={`rounded-md border px-2 py-0.5 text-2xs font-semibold ${statusPillClass(
+              className={`rounded-md border px-2 py-0.5 type-meta font-semibold ${statusPillClass(
                 report.overallStatus,
               )}`}
             >
               {statusLabel(report.overallStatus)}
             </span>
             {report.hasEnoughData && (
-              <span className="text-2xs text-slate-500 dark:text-slate-400">
+              <span className="type-meta text-slate-500 dark:text-slate-400">
                 {report.sampleSize} competitive matches
               </span>
             )}
@@ -140,14 +141,14 @@ export const PlayVsInstructionsCard: React.FC<PlayVsInstructionsCardProps> = ({
                   {check.title}
                 </span>
                 <span
-                  className={`rounded-md border px-1.5 py-0.5 text-2xs font-semibold shrink-0 ${statusPillClass(
+                  className={`rounded-md border px-1.5 py-0.5 type-meta font-semibold shrink-0 ${statusPillClass(
                     check.status,
                   )}`}
                 >
                   {statusLabel(check.status)}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-micro font-mono text-slate-500 dark:text-slate-400">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 type-meta font-mono text-slate-500 dark:text-slate-400">
                 <span>Set: {check.instructionLabel}</span>
                 <span>·</span>
                 <span className="text-slate-700 dark:text-slate-200">

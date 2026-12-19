@@ -22,6 +22,7 @@ import { MISSING_VALUE, formatWeeklyWage } from '../utils/formatting';
 import { useCurrency } from '../context/CurrencyContext';
 import { PLAYER_COPY } from '../utils/playerCopyCatalog';
 import { InlineMetricStrip } from './shell/InlineMetricStrip';
+import { SectionHeading } from './ui/SectionHeading';
 
 interface ClubGovernanceBannerProps {
   governance: ClubGovernanceState | null | undefined;
@@ -84,9 +85,9 @@ export const ClubGovernanceBanner: React.FC<ClubGovernanceBannerProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Briefcase className="h-4 w-4 text-emerald-400 shrink-0" />
-          <h2 className="text-sm font-semibold text-white">
+          <SectionHeading level={2} scale="section" className="text-white">
             Manager Mandate, Board Standing &amp; Promises
-          </h2>
+          </SectionHeading>
           <span className="type-meta text-slate-400">{PLAYER_COPY.governance.loadedFromSave}</span>
         </div>
 

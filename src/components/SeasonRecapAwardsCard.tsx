@@ -112,7 +112,7 @@ export const SeasonRecapAwardsCard: React.FC<SeasonRecapAwardsCardProps> = ({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
-            <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-white">
+            <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-white">
               Season Recap &amp; Awards
             </SectionHeading>
             <span className="rounded-md border border-slate-700 bg-slate-900/70 px-2 py-0.5 font-mono type-meta text-slate-300">

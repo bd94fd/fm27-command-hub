@@ -140,10 +140,10 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
               >
                 <span className="min-w-0">
                   <span className="block text-xs truncate">{item.name}</span>
-                  <span className="block text-2xs text-slate-400 truncate">{item.subtitle}</span>
+                  <span className="block type-meta text-slate-400 truncate">{item.subtitle}</span>
                 </span>
                 {item.badge && (
-                  <span className="font-mono text-2xs text-amber-300 shrink-0 tabular-nums">
+                  <span className="font-mono type-meta text-amber-300 shrink-0 tabular-nums">
                     {item.badge}
                   </span>
                 )}
@@ -214,13 +214,13 @@ export const DetailEntitySwitcherBar: React.FC<DetailEntitySwitcherBarProps> = (
                 {contextHint && (
                   <span
                     aria-hidden="true"
-                    className="hidden sm:inline text-2xs text-emerald-300 font-medium shrink-0"
+                    className="hidden sm:inline type-meta text-emerald-300 font-medium shrink-0"
                   >
                     · {contextHint}
                   </span>
                 )}
               </span>
-              <span className="inline-flex items-center gap-1 shrink-0 text-2xs font-mono tabular-nums text-slate-400">
+              <span className="inline-flex items-center gap-1 shrink-0 type-meta font-mono tabular-nums text-slate-400">
                 <span>
                   {' '}
                   {neighbors.index + 1}/{neighbors.total}

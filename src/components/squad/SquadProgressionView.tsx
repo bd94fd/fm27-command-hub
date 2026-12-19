@@ -76,7 +76,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
       {progressionArchive.length < 2 || !progressionDiff ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-6 text-center space-y-3">
           <TrendingUp className="w-6 h-6 text-emerald-500 mx-auto" />
-          <SectionHeading level={2} scale="card" className="text-slate-900 dark:text-slate-100">
+          <SectionHeading level={2} scale="section" className="text-slate-900 dark:text-slate-100">
             Awaiting Multi-Save Progression Baseline
           </SectionHeading>
           <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
@@ -233,7 +233,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <SectionHeading
                         level={2}
-                        scale="card"
+                        scale="section"
                         className="text-amber-700 dark:text-amber-400 flex items-center gap-1.5"
                       >
                         <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -265,7 +265,7 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <SectionHeading
                         level={2}
-                        scale="card"
+                        scale="section"
                         className="text-slate-900 dark:text-slate-100"
                       >
                         Mentoring Progress &amp; Personality Shifts
@@ -558,7 +558,11 @@ export const SquadProgressionView: React.FC<SquadProgressionViewProps> = ({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <SectionHeading level={2} scale="card" className="text-sky-700 dark:text-sky-400">
+                <SectionHeading
+                  level={2}
+                  scale="section"
+                  className="text-sky-700 dark:text-sky-400"
+                >
                   Youth Intake &amp; Newgen Radar (Ranked by Stars · Club DNA Fit % · Physical
                   Score)
                 </SectionHeading>

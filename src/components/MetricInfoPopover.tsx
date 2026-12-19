@@ -102,7 +102,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                 header={
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     id={headingId}
                     className="text-white leading-snug"
                   >
@@ -151,7 +151,7 @@ export const MetricInfoPopover: React.FC<MetricInfoPopoverProps> = (props) => {
                 <div className="flex shrink-0 items-start justify-between gap-2">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     id={headingId}
                     className="text-white leading-snug"
                   >

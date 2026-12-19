@@ -94,7 +94,7 @@ export const HubAccessModal: React.FC<HubAccessModalProps> = ({
             </div>
             <SectionHeading
               level={2}
-              scale="card"
+              scale="section"
               id="hub-access-modal-title"
               className="text-white truncate"
             >

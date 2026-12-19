@@ -30,6 +30,7 @@ import type { SeasonRecapInput, SeasonRecapReport } from '../utils/seasonRecapAw
 import type { ChronicleChapter, SaveHistoryPoint } from '../services/saveCache';
 import type { EnrichedChronicleChapter, enrichChronicleChapters } from '../utils/saveChronicle';
 import { useWorkspaceSession } from '../context/WorkspaceSessionContext';
+import { SectionHeading } from './ui/SectionHeading';
 import {
   REPORT_KINDS,
   REPORT_LABELS,
@@ -1179,7 +1180,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
       alignTopDesktop
       header={
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-slate-100">Share &amp; export</h2>
+          <SectionHeading level={2} scale="section" className="text-slate-100">
+            Share &amp; export
+          </SectionHeading>
           <p className="type-body text-slate-400">
             Pick a report below — CSV, PNG, Print and read-only links match your selection.
           </p>
@@ -1188,9 +1191,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
     >
       <div className="space-y-4">
         <section className="space-y-2" aria-label="Choose a report">
-          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-200">
             1. Choose report
-          </h3>
+          </SectionHeading>
           <div
             role="group"
             aria-label="Report to export"
@@ -1258,9 +1261,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
           aria-label="Export actions"
           aria-busy={isActiveReportLoading}
         >
-          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-200">
             2. Export {REPORT_LABELS[kind]}
-          </h3>
+          </SectionHeading>
           {activeReportError && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
               <div
@@ -1393,9 +1396,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
         </section>
 
         <section className="space-y-2" aria-label="Report card preview">
-          <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-200">
             {cardModel.title} preview
-          </h3>
+          </SectionHeading>
           <div className="flex items-start gap-3">
             <img
               src={previewSrc}
@@ -1422,9 +1425,9 @@ export const ShareReportModal: React.FC<ShareReportModalProps> = ({
 
         <section className="space-y-2" aria-label="What the shared link contains">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="type-label font-semibold uppercase tracking-wider text-slate-400">
+            <SectionHeading level={3} scale="card" className="text-slate-200">
               {linkMeta.disclosureHeading}
-            </h3>
+            </SectionHeading>
             <span
               data-testid="share-link-length-guardrail"
               className="text-xs font-medium text-slate-400 tabular-nums"

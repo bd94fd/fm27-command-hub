@@ -511,7 +511,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-1.5 h-5 rounded-full bg-sky-500 shrink-0" aria-hidden="true" />
-          <SectionHeading level={2} scale="card" className="text-sky-700 dark:text-sky-300">
+          <SectionHeading level={2} scale="section" className="text-sky-700 dark:text-sky-300">
             Save Chronicle
           </SectionHeading>
           <StatusBadge tone="neutral">
@@ -694,11 +694,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
               {/* Chapter Editor Form */}
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
-                  <SectionHeading
-                    level={3}
-                    scale="eyebrow"
-                    className="text-sky-700 dark:text-sky-300"
-                  >
+                  <SectionHeading level={3} scale="card" className="text-sky-700 dark:text-sky-300">
                     Chapter Editor — {draft.title || 'Untitled Chapter'}
                   </SectionHeading>
                   <div className="flex items-center gap-2">
@@ -903,7 +899,7 @@ export const SaveChroniclePanel: React.FC<SaveChroniclePanelProps> = ({
                     />
                     <SectionHeading
                       level={3}
-                      scale="eyebrow"
+                      scale="card"
                       className="text-sky-700 dark:text-sky-300"
                     >
                       Save Milestones

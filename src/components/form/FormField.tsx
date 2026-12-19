@@ -6,7 +6,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 
-const DEFAULT_LABEL_CLASS = 'block text-micro font-medium text-slate-400';
+const DEFAULT_LABEL_CLASS = 'block type-meta font-medium text-slate-400';
 
 export interface FormFieldControlProps {
   id: string;

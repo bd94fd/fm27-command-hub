@@ -518,7 +518,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <SectionHeading
                   level={2}
-                  scale="card"
+                  scale="section"
                   className="text-slate-900 dark:text-slate-100"
                 >
                   {card.title}
@@ -564,7 +564,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
               <div>
                 <SectionHeading
                   level={2}
-                  scale="card"
+                  scale="section"
                   className="text-slate-900 dark:text-slate-100"
                 >
                   {displayClub} · Penalty Taker Ladder (Synced with Matchday)
@@ -677,7 +677,7 @@ export const SetPiecesAndTraining: React.FC<SetPiecesAndTrainingProps> = ({
                 <div className="flex flex-wrap items-center gap-3 min-w-0">
                   <SectionHeading
                     level={2}
-                    scale="card"
+                    scale="section"
                     className="text-slate-900 dark:text-slate-100"
                   >
                     {displayClub} · {activeRoutine.name.split('—')[0]?.trim() || activeRoutine.name}

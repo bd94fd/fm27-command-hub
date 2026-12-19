@@ -885,14 +885,14 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                 <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-micro font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
+                      <span className="type-label font-mono text-emerald-600 dark:text-emerald-400">
                         Match Momentum &amp; xG Story
                       </span>
-                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
+                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-600 dark:text-slate-300">
                         {activeScopeLabel}
                       </span>
                     </div>
-                    <span className="text-micro font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="type-meta font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {momentumSummary.actualPoints} pts vs {momentumSummary.expectedPoints} xPts (
                       {momentumSummary.pointsDelta >= 0 ? '+' : ''}
                       {momentumSummary.pointsDelta})
@@ -926,14 +926,14 @@ export const MatchLogArchive: React.FC<MatchLogArchiveProps> = ({
                   <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-micro font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400 font-semibold">
+                        <span className="type-label font-mono text-sky-600 dark:text-sky-400">
                           Season Chronicle
                         </span>
-                        <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 text-2xs font-mono text-slate-600 dark:text-slate-300">
+                        <span className="rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-1.5 py-0.5 type-meta font-mono text-slate-600 dark:text-slate-300">
                           {formatCompetitionFilterLabel(chronicleScope)}
                         </span>
                       </div>
-                      <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 text-2xs font-semibold">
+                      <div className="inline-flex flex-wrap items-center rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 p-0.5 type-meta font-semibold">
                         {(
                           [
                             { id: 'competitive', label: 'Comp' },

@@ -278,7 +278,7 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'primary' ? 'hidden md:block' : ''
           }`}
         >
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             {isGoalkeeper ? 'Goalkeeping (11)' : 'Technical (14)'}
           </SectionHeading>
           {(isGoalkeeper ? gkAttrs : technicalAttrs).map(renderAttrRow)}
@@ -288,7 +288,7 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'mental' ? 'hidden md:block' : ''
           }`}
         >
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Mental (14)
           </SectionHeading>
           {mentalAttrs.map(renderAttrRow)}
@@ -298,7 +298,7 @@ export function AttributesTab({
             mobileAttrGroup !== 'all' && mobileAttrGroup !== 'physical' ? 'hidden md:block' : ''
           }`}
         >
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400 mb-2">
+          <SectionHeading level={3} scale="card" className="text-slate-400 mb-2">
             Physical (8)
           </SectionHeading>
           {physicalAttrs.map(renderAttrRow)}
@@ -324,7 +324,7 @@ export function AttributesTab({
 
       {isGoalkeeper && (
         <div className="pt-2 border-t border-slate-800 space-y-2">
-          <SectionHeading level={3} scale="eyebrow" className="text-slate-400">
+          <SectionHeading level={3} scale="card" className="text-slate-400">
             Technical Outfield Attributes (14)
           </SectionHeading>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
