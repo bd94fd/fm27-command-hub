@@ -1,6 +1,6 @@
 # FM27 tooling watchlist
 
-Last updated: 15 December 2026
+Last updated: 18 December 2026
 Purpose: remember tools and skills worth adding later, so we do not search for them again.
 
 ## How to use this list
@@ -76,10 +76,10 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 | Repository | Role / Why track it | Source | Safety / Adoption note |
 | --- | --- | --- | --- |
-| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.18.7` via R452 across `config/fmsave-release.json`, `Dockerfile`, Pyodide `?v=74`, `ci.yml`, `smoke-e2e.yml`, and `release.yml` — adding FM27 `27.2.0+2531741` & `27.2.1+2536568` layouts, `27.2.1` objective & stadium fixes, compact competition tail decoding, `#152` club captain/vice-captain, `#151` player individual training intensity & weaker-foot training, plain-int `0..20` training/youth facilities, staff `scouting_knowledge`, loan `playing_wage_percent`/`unused_wage_percent`, and `SponsorType.OTHER_INCOME`; still tracking `#143` Inbox, `#141` Board/Supporter confidence, and confirmed agreed future transfers limit). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
+| `rhiever/fmsave` | Core `.fm` save decoder (pinned `0.20.0` via R514 across `config/fmsave-release.json`, `Dockerfile`, `requirements-fmsave.txt`, Pyodide `?v=79`, `ci.yml`, `smoke-e2e.yml`, and `release.yml` — adding `ClubLayouts.fallback` (`LayoutMatch`), FM27 `27.2.0` stadium short-row recovery, player name recovery, `27.2.0+2531741` & `27.2.1+2536568` layouts, `27.2.1` objective & stadium fixes, compact competition tail decoding, `#152` club captain/vice-captain, `#151` player individual training intensity & weaker-foot training, plain-int `0..20` training/youth facilities, staff `scouting_knowledge`, loan `playing_wage_percent`/`unused_wage_percent`, and `SponsorType.OTHER_INCOME`; still tracking `#143` Inbox, `#141` Board/Supporter confidence, and confirmed agreed future transfers limit). | https://github.com/rhiever/fmsave | Direct dependency; review release notes before bumping (`npm run check:upstream`). |
 | `iinatee/half-space` | Browser-based FM27 tactics, squad & scouting board (pure JS + `fzstd`). | https://github.com/iinatee/half-space | Reference only (Watch); never adopt raw CA/PA columns. Inspired R107 read-only tactical & depth verdicts. |
 | `ziwtir/fm-mentor-optimizer` | Open-source FM27 mentoring group optimiser built on `fmsave` (v0.3.1). | https://github.com/ziwtir/fm-mentor-optimizer | Reference only; never adopt hidden attributes or raw CA/PA. Inspired R108 visible-personality Mentoring Group Optimiser. |
-| `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod (v5.17.11, prepping for FM27 `27.2.0`). | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
+| `YagoBi123/FM27-Season-Recap-KR` | Magazine-style FM27 season recap & AI review mod (v6.0.36, prepping for FM27 `27.2.0`). | https://github.com/YagoBi123/FM27-Season-Recap-KR | Reference only (uses BepInEx plugin); inspired R109 read-only Season Recap & Awards Card. |
 | `tmdavid/dugout` | Browser scouting, league report & season story built on `fmsave`, aimed at small clubs (MIT). | https://github.com/tmdavid/dugout | Reference only (Watch, R145/R146); read-only inspiration for small-club quick searches & "What's coming" snapshot; never adopt raw CA/PA. |
 | `j4ckwinter/mezzala` | FM27 MCP server answering natural-language save questions (MIT). | https://github.com/j4ckwinter/mezzala | Reference only (Watch, R145/R146); read-only inspiration for "near misses" search feedback & post-leaver wage room; never adopt hidden attributes. |
 | `aitester2025tgl-collab/fm27-explorer` | Browser tactic-aware scouting built on `fmsave` (MIT). | https://github.com/aitester2025tgl-collab/fm27-explorer | Reference only (Watch); read-only role-fit scouting reference; never adopt raw CA/PA or hidden attributes. |
@@ -87,7 +87,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 | `PolygonPhaseAbyss/fm27-contract-hunter-2026` | Read-only FM27 save reader for expiring contracts and high-potential youngsters. | https://github.com/PolygonPhaseAbyss/fm27-contract-hunter-2026 | Reference only; compare against Transfers → Contracts. |
 | `osnsyc/FMMatchLens` | Match-data analytics dashboard. Reference for post-match visuals. | https://github.com/osnsyc/FMMatchLens | Reference only (uses BepInEx plugin; we stay `.fm` save-only). |
 | `caiograco289/Fm-Match-Lab` | FM27 match engine lab and `.fmf` tactic/set-piece parser. | https://github.com/caiograco289/Fm-Match-Lab | Reference only; macOS local simulator. |
-| `barak14/fm-editor` | Detailed FM27 contract and staff layout documentation (v0.5.1, Steam/Game Pass `27.1.1`). | https://github.com/barak14/fm-editor | Docs reference only if a future FM27 patch shifts fields; never adopt memory writing. |
+| `barak14/fm-editor` | Detailed FM27 contract and staff layout documentation (v0.5.2, Steam/Game Pass `27.1.1`). | https://github.com/barak14/fm-editor | Docs reference only if a future FM27 patch shifts fields; never adopt memory writing. |
 
 ## MCP status (Google Antigravity)
 
@@ -98,7 +98,7 @@ External Football Manager 26/27 repositories tracked for decoder updates, schema
 
 - 25 Nov 2026: added Playwright, the addyosmani web quality set and the small UI/UX audit rubric.
 - 25 Nov 2026: made `fm27-ui-ux-review`, `accessibility` and `web-quality-audit` the primary UI path. Kept `ui-ux-audit` as a supporting rubric.
-- 25 Nov 2026: reviewed `pbakaus/impeccable`. It is popular and capable, so it was added with a pinned engine, checksum verification, no hook and no live mode. See `.agents/skills/impeccable/FM27-SETUP.md`.
+- 25 Nov 2026: reviewed `pbakaus/impeccable`. It is popular and capable, so it was added with a pinned engine, checksum verification, no hook and no live mode (its separate setup note is no longer present in `.agents/skills/`).
 - 25 Nov 2026: trialled Impeccable on the loaded Staff and Hub screens. Staff had 135 mobile and 106 desktop findings, mostly the same 9px card labels repeated. Hub had 12 findings. Verdict: useful for targeted audits with JSON and dedupe, not yet a blocking CI gate.
 - 25 Nov 2026: searched for regression-test skills while starting R03. Added `verify-regression-tests` to the candidate list. It was not installed because the real-save fingerprint guard needed a small manual known-bad check, not a new runtime dependency.
 - 26 Nov 2026: enabled Playwright MCP and Chrome DevTools MCP for new conversations. Pinned both versions, disabled Chrome DevTools CrUX/usage reporting, and documented the selection rule in `AGENTS.md` and `docs/mcp-setup.md`.

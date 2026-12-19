@@ -28,13 +28,13 @@ Troubleshooting and local bypass:
 
 ### Full pre-push gate
 
-Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `licenses:check` and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against a local production server on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which already includes `licenses:check` and `smoke:analyst-eval`) in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`). Workflows install `fmsave==0.18.7` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
+Run `npm run verify:gate` on the Node version pinned in `.nvmrc` (Node 26, matching `package.json` `engines.node`) before pushing. In CI (`.github/workflows/ci.yml`), `verify` runs `npm run verify:gate` (which includes `licenses:check` and `smoke:analyst-eval`) alongside `npm run audit:security` and `npm run check:fmsave`, while a parallel 4-way `browser-suite` matrix (`fail-fast: false`, without Python/`fmsave`) runs `npm run e2e:seeded`, `npm run a11y:audit -- --seed=builtin`, `npm run ui:audit -- --seed=builtin`, and `npm run device:matrix` concurrently against a local production server on port `12000`, aggregated by the `browser-audits` job (`needs: [browser-suite]`, `if: always()`). In releases (`.github/workflows/release.yml`), `build-and-verify` invokes `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which already includes `licenses:check` and `smoke:analyst-eval`) in parallel with a `browser-audits` job (`a11y:audit`, `ui:audit`, `device:matrix`). Workflows install `fmsave==0.20.0` from `requirements-fmsave.txt` with `actions/setup-python@v7` pip caching keyed on `requirements-fmsave.txt`, and `.github/workflows/cache-cleanup.yml` prunes stale `refs/pull/<number>/merge` Actions caches on PR close for same-repository pull requests.
 
 `npm run verify:gate` runs all 15 non-browser checks in order:
 
 ```sh
 python -m py_compile public/*.py scripts/*.py   # 1. Python syntax check (with PYTHONPYCACHEPREFIX=/tmp/fm27-pycache)
-python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.18.7)
+python scripts/run-python-tests.py              # 2. Python unit tests + line coverage floors (CI provisions Python 3.14 + fmsave==0.20.0)
 npm run lint                                    # 3. TypeScript and oxlint
 npm run format:check                            # 4. Prettier on src, scripts, server, workflows, configs, and wired skill scripts
 # 5. Static typography audit (runStaticTypographyCheck in scripts/verify-gate.mjs)
@@ -198,7 +198,7 @@ To rehearse the full build, verification, browser audits, release notes, and arc
 1. **`build-and-verify` (read-only):**
    - checks out the full history (`fetch-depth: 0`) so the previous tag and `origin/main` are visible,
    - validates tag pushes against `package.json` (`github.ref_name == "v" + version`) and `git merge-base --is-ancestor HEAD origin/main` (or validates/defaults `dry_run_tag` on `workflow_dispatch`),
-   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.18.7`),
+   - provisions Node from `.nvmrc` (Node 26) and Python 3.14 with pip cache keyed on `requirements-fmsave.txt` (`fmsave==0.20.0`),
    - runs `npm run audit:security` and `npm run verify:gate -- --browser=browser-e2e` (which includes `licenses:check` and `smoke:analyst-eval`, with `PYTHONPYCACHEPREFIX=/tmp/fm27-pycache`),
    - uploads hidden source maps to Sentry on tag pushes (when configured) and strips `.map` files before packaging,
    - builds `RELEASE_NOTES.md` from the commits since the previous `v*` tag,

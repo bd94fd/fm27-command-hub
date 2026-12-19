@@ -617,6 +617,49 @@ class TestFmsavePrivateSurface(unittest.TestCase):
                 f"_fm27_manager_humans_layout failed on {target_build}",
             )
 
+        # R514: Patched find_club_layouts must return a valid ClubLayouts with non-null fallback
+        # LayoutMatch across all verified FM27 builds and synthetic 27.2.2+9999999 (fmsave 0.20.0+).
+        patcher.reset_patch_telemetry()
+        for club_build in (
+            "27.1.0+2505117",
+            "27.1.1+2511875",
+            "27.2.0+2531741",
+            "27.2.1+2536568",
+            "27.2.2+9999999",
+        ):
+            club_layouts = clubs_reader.find_club_layouts(None, club_build)
+            self.assertIsInstance(
+                club_layouts,
+                clubs_reader.ClubLayouts,
+                f"find_club_layouts must return ClubLayouts on {club_build}",
+            )
+            if hasattr(club_layouts, "fallback"):
+                self.assertIsNotNone(
+                    club_layouts.fallback,
+                    f"find_club_layouts returned None fallback on {club_build}",
+                )
+                self.assertIsInstance(
+                    club_layouts.fallback,
+                    layouts_mod.LayoutMatch,
+                    f"find_club_layouts.fallback must be LayoutMatch on {club_build}",
+                )
+                self.assertIs(
+                    club_layouts.fallback.layout,
+                    fm27_27_0_0.CLUB_TABLE
+                    if club_layouts.table is fm27_27_1_0.CLUB_TABLE
+                    else fm27_27_1_0.CLUB_TABLE,
+                )
+            else:
+                self.assertIsNotNone(
+                    getattr(club_layouts, "fallback_table", None),
+                    f"find_club_layouts returned None fallback_table on {club_build}",
+                )
+        self.assertEqual(
+            patcher._PATCH_TELEMETRY["fallbacks"],
+            {},
+            "Preventive ClubLayouts fallback must not record calibration fallback events",
+        )
+
         # R452: Patched _fm27_manager_humans_layout must forward keyword-only additional_builds (fmsave 0.18.7+)
         stub_2721 = types.SimpleNamespace(
             _info=types.SimpleNamespace(

@@ -184,12 +184,12 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
-      'Update 27.2.1 (rolling out 15 December 2026, save-compatible) fixes reloaded match highlights, an Instant Result match-outcome edge case, and a Start Screen legacy-save soft lock, and is verified on build 27.2.1+2536568 with fmsave 0.18.7.',
+      'Update 27.2.1 (rolling out 15 December 2026, save-compatible) fixes reloaded match highlights, an Instant Result match-outcome edge case, and a Start Screen legacy-save soft lock, and is verified on build 27.2.1+2536568 with fmsave 0.20.0.',
     keyFacts: [
       'Resolved an error causing some previous matches to display incorrect details and highlights when reloaded (applies to existing saves).',
       'Resolved rare instances of a match outcome being altered when selecting Instant Result at specific moments during a match.',
       'Resolved instances of a soft lock on the Start Screen when selecting the option to load saved games from previous versions.',
-      'Verified on FM27 build 27.2.1+2536568 (and 27.2.0+2531741) with fmsave 0.18.7 on the native 27.2 save layout (184-byte StadiumTable rows, 27.2 weekly training records, compact competition ID pairs, and 63-marker Tactics schema 27).',
+      'Verified on FM27 build 27.2.1+2536568 (and 27.2.0+2531741) with fmsave 0.20.0 on the native 27.2 save layout (184-byte StadiumTable rows, 27.2 weekly training records, compact competition ID pairs, and 63-marker Tactics schema 27).',
     ],
     tags: [
       'patch',
@@ -200,7 +200,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'highlights',
       'save compatibility',
       'fmsave',
-      '0.18.7',
+      '0.20.0',
       'match engine',
     ],
   },
@@ -415,8 +415,8 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     verificationTier: 'reproducible-test',
     sources: [
       {
-        label: 'fmsave 0.18.7 Release & FM27 27.1.1 Schema Verification',
-        url: 'https://pypi.org/project/fmsave/0.18.7/',
+        label: 'fmsave 0.20.0 Release & FM27 27.1.1 Schema Verification',
+        url: 'https://pypi.org/project/fmsave/0.20.0/',
         retrievedAt: '2026-12-18',
       },
     ],
@@ -425,7 +425,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
     lastVerifiedBuild: '27.2.1',
     status: 'active',
     summary:
-      'FM27 27.1.1 (verified with fmsave 0.18.7 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
+      'FM27 27.1.1 (verified with fmsave 0.20.0 on build 27.1.1+2511875) preserves the 27.1 tactical layout while exposing individual training intensity, weaker-foot training, scouting knowledge, captaincy, board competition objectives, and plain-integer 1–20 facility grades.',
     keyFacts: [
       'Individual training intensity (`individualTrainingIntensity`) and weaker-foot training (`weakerFootTraining`) decode directly on 27.1.1+ saves with fmsave 0.18.0+.',
       'Player scouting knowledge (`scoutingKnowledge`), club captaincy (`isCaptain` / `isViceCaptain`), and board competition objectives (`boardObjectives`) decode cleanly on 27.1.1.',
@@ -436,7 +436,7 @@ export const FM27_KNOWLEDGE_BASE: Fm27KnowledgeEntry[] = [
       'patch',
       '27.1.1',
       'fmsave',
-      '0.18.7',
+      '0.20.0',
       'training intensity',
       'weaker foot',
       'scouting knowledge',

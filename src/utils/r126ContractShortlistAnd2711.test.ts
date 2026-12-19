@@ -432,11 +432,23 @@ class MatchRecordLayout:
     position_bits: tuple
 
 @dataclasses.dataclass(frozen=True)
+class LayoutMatch:
+    layout: object
+    exact: bool
+    source_build: str
+    source_schema: int | None
+
+@dataclasses.dataclass(frozen=True)
 class ClubTableLayout:
     tail_bytes: int
 
 @dataclasses.dataclass(frozen=True)
 class ClubLayouts:
+    table: ClubTableLayout
+    fallback: LayoutMatch | None = None
+
+@dataclasses.dataclass(frozen=True)
+class LegacyClubLayouts:
     table: ClubTableLayout
     fallback_table: object = None
 
@@ -485,6 +497,7 @@ fm27_27_2_1.LAYOUTS = (
 
 layouts_mod = types.ModuleType("fmsave._layouts")
 layouts_mod.LayoutEntry = LayoutEntry
+layouts_mod.LayoutMatch = LayoutMatch
 layouts_mod.fm27_27_0_0 = fm27_27_0_0
 layouts_mod.fm27_27_1_0 = fm27_27_1_0
 layouts_mod.fm27_27_1_1 = fm27_27_1_1
@@ -500,7 +513,7 @@ scan_mod = types.ModuleType("fmsave._scan")
 scan_mod.decode_date = lambda *_a, **_kw: None
 readers_pkg = types.ModuleType("fmsave.readers")
 clubs_mod = types.ModuleType("fmsave.readers.clubs")
-clubs_mod.find_club_layouts = lambda _s, _b: ClubLayouts(table=fm27_27_1_0.CLUB_TABLE)
+clubs_mod.find_club_layouts = lambda s, _b: LegacyClubLayouts(table=fm27_27_1_0.CLUB_TABLE) if s == 3999 else ClubLayouts(table=fm27_27_1_0.CLUB_TABLE)
 tactics_mod = types.ModuleType("fmsave.readers.tactics")
 tactics_mod._read_selection_part = lambda *_a, **_kw: None
 planner_mod = types.ModuleType("fmsave.readers.squad_planner")
@@ -535,6 +548,18 @@ spec.loader.exec_module(patcher)
 assert patcher.apply_fmsave_runtime_patches() is True
 assert patcher.register_dynamic_fm27_build("27.1.1+2511875") is True
 assert patcher.register_dynamic_fm27_build("27.2.2+9999999") is True
+
+# Verify patched find_club_layouts supports fmsave 0.19.0+/0.20.0 ClubLayouts.fallback (LayoutMatch)
+club_layouts_2711 = clubs_mod.find_club_layouts(None, "27.1.1+2511875")
+assert isinstance(club_layouts_2711.fallback, LayoutMatch)
+assert club_layouts_2711.fallback.layout is fm27_27_0_0.CLUB_TABLE
+assert club_layouts_2711.fallback.exact is False
+assert club_layouts_2711.fallback.source_build == fm27_27_0_0.BUILD
+assert club_layouts_2711.fallback.source_schema == 4000
+
+# Verify legacy fmsave 0.18.7 ClubLayouts.fallback_table schema remains supported
+legacy_club_layouts = clubs_mod.find_club_layouts(3999, "27.1.1+2511875")
+assert legacy_club_layouts.fallback_table is fm27_27_0_0.CLUB_TABLE
 
 # Verify _find_fm27_layout invariant: unique MatchRecordLayout for 27.1.1+2511875 schema 4000
 match_entries_2711 = [
