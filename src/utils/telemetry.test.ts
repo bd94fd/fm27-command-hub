@@ -13,6 +13,7 @@ import {
   isAllowListedAnalyticsEvent,
   normalizeEnvValue,
   normalizeSentryRelease,
+  reportWorkflowFailure,
   resetTelemetryStateForTests,
   sanitizeAnalyticsProperties,
   SENTRY_QUEUE_LIMIT,
@@ -2077,5 +2078,190 @@ describe('telemetry', () => {
       },
     );
     assert.equal(capturedRelease, '8bc6674e34f1');
+  });
+
+  test('R565: reportWorkflowFailure routes caught and synthetic failures through Sentry + allow-listed events with redaction, opt-out, and share-link suppression', async () => {
+    const sentryCalls: Array<{ exception: unknown; context?: SentryCaptureContext }> = [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r565_workflow',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    // 1. Allow-listed failure events and properties
+    assert.equal(isAllowListedAnalyticsEvent('report_export_failed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('share_link_failed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('storage_write_failed'), true);
+    assert.equal(isAllowListedAnalyticsEvent('training_schedule_import_failed'), true);
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('campaign_backup_export_failed', {
+        reason: 'runtime_load_failed',
+        clubName: 'Ajax',
+      }),
+      { reason: 'runtime_load_failed' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('squad_view_import_failed', {
+        file_format: 'csv',
+        failure_reason: 'unexpected_error',
+        fileName: 'secret-shortlist.csv',
+      }),
+      { file_format: 'csv', failure_reason: 'unexpected_error' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('report_export_failed', {
+        report_kind: 'squad',
+        format: 'html',
+        stage: 'prepare',
+        clubName: 'Arsenal FC',
+      }),
+      { report_kind: 'squad', format: 'html', stage: 'prepare' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('share_link_failed', {
+        mode: 'tactics',
+        reason: 'payload_too_large',
+        playerName: 'Bukayo Saka',
+      }),
+      { mode: 'tactics', reason: 'payload_too_large' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('storage_write_failed', {
+        store: 'save_chronicle',
+        operation: 'reorder',
+        chapterTitle: 'Title Race',
+      }),
+      { store: 'save_chronicle', operation: 'reorder' },
+    );
+    assert.deepEqual(
+      sanitizeAnalyticsProperties('training_schedule_import_failed', {
+        reason: 'parse_error',
+        fileName: 'my_schedule.csv',
+      }),
+      { reason: 'parse_error' },
+    );
+
+    // 2. Caught error with PII is sanitized before Sentry + allow-listed analytics emitted
+    reportWorkflowFailure({
+      scope: 'recruitment.shortlist_import',
+      stage: 'parse_file',
+      error: new Error(
+        'Failed to parse ajax_scouts.csv for club "Arsenal FC" player "Bukayo Saka" api_key=sk-1234567890abcdef1234',
+      ),
+      context: { fileType: 'csv', clubName: 'Arsenal FC' },
+      event: {
+        name: 'squad_view_import_failed',
+        properties: { file_format: 'csv', failure_reason: 'parse_error' },
+      },
+    });
+    assert.equal(sentryCalls.length, 1);
+    const firstErr = sentryCalls[0].exception as Error;
+    assert.doesNotMatch(firstErr.message, /ajax_scouts\.csv|Arsenal FC|Bukayo Saka|sk-123456/);
+    assert.equal(sentryCalls[0].context?.tags?.scope, 'recruitment.shortlist_import');
+    assert.equal(sentryCalls[0].context?.tags?.stage, 'parse_file');
+    assert.equal(sentryCalls[0].context?.tags?.fileType, 'csv');
+    assert.equal(sentryCalls[0].context?.tags?.clubName, undefined);
+    assert.deepEqual(posthogCalls[0], {
+      event: 'squad_view_import_failed',
+      properties: { file_format: 'csv', failure_reason: 'parse_error' },
+    });
+
+    // 3. Synthetic failure descriptor (no caught error) builds safe Error with scope/stage
+    reportWorkflowFailure({
+      scope: 'save_chronicle.storage',
+      stage: 'save_chapter',
+      message: 'Failed to save chronicle chapter in browser storage',
+      event: {
+        name: 'storage_write_failed',
+        properties: { store: 'save_chronicle', operation: 'put' },
+      },
+    });
+    assert.equal(sentryCalls.length, 2);
+    assert.equal(
+      (sentryCalls[1].exception as Error).message,
+      'Failed to save chronicle chapter in browser storage',
+    );
+    assert.equal(sentryCalls[1].context?.tags?.scope, 'save_chronicle.storage');
+    assert.equal(sentryCalls[1].context?.tags?.stage, 'save_chapter');
+    assert.deepEqual(posthogCalls[1], {
+      event: 'storage_write_failed',
+      properties: { store: 'save_chronicle', operation: 'put' },
+    });
+
+    // 4. Never throws even if custom sinks throw
+    assert.doesNotThrow(() =>
+      reportWorkflowFailure({
+        scope: 'test.safe',
+        stage: 'throw_sink',
+        error: new Error('boom'),
+        event: {
+          name: 'storage_write_failed',
+          properties: { store: 'save_history', operation: 'put' },
+        },
+        captureExceptionFn: () => {
+          throw new Error('sentry sink failed');
+        },
+        captureEventFn: () => {
+          throw new Error('posthog sink failed');
+        },
+      }),
+    );
+
+    // 5. Silent no-op when opted out
+    setUsageSignalsEnabled(false, storage);
+    reportWorkflowFailure({
+      scope: 'report.export',
+      stage: 'download',
+      message: 'opted out failure',
+      event: {
+        name: 'report_export_failed',
+        properties: { report_kind: 'squad', format: 'csv', stage: 'download' },
+      },
+    });
+    assert.equal(sentryCalls.length, 2);
+    assert.equal(posthogCalls.length, 2);
+
+    // 6. Silent no-op in ?share= link session
+    setUsageSignalsEnabled(true, storage);
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = {
+      location: { search: '?share=v1.eyJ2IjoxfQ' },
+    };
+    try {
+      reportWorkflowFailure({
+        scope: 'report.share_link',
+        stage: 'share_failed',
+        message: 'share session failure',
+        event: {
+          name: 'share_link_failed',
+          properties: { mode: 'club', reason: 'share_failed' },
+        },
+      });
+      assert.equal(sentryCalls.length, 2);
+      assert.equal(posthogCalls.length, 2);
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
   });
 });

@@ -16,7 +16,7 @@ import {
   type SaveRevisionConflictReason,
 } from '../services/fmStorage';
 import { hasPersistedContent, isIndexedDbSnapshotNewer } from '../utils/persistedStateRecency';
-import { captureException } from '../utils/telemetry';
+import { captureException, reportWorkflowFailure } from '../utils/telemetry';
 import type { DeepJourneyReport, SaveHistoryPoint } from '../services/saveCache';
 import type { CrossTabSyncMessage } from '../services/crossTabSync';
 
@@ -126,6 +126,53 @@ export async function persistSnapshotWithFeedback(
     }
     return false;
   }
+}
+
+export interface ColdStartJourneyLoadDeps {
+  loadModules?: () => Promise<{
+    listSaveHistoryPoints: () => Promise<SaveHistoryPoint[]>;
+    buildDeepJourneyReport: typeof import('../services/saveCache').buildDeepJourneyReport;
+    selectJourneyPair: typeof import('../utils/saveJourneyTimeline').selectJourneyPair;
+  }>;
+  isCancelled: () => boolean;
+  matches: PersistableSnapshot['matches'];
+  onJourneyReport: (report: DeepJourneyReport) => void;
+  reportException?: typeof captureException;
+}
+
+export function loadColdStartJourneyReport({
+  loadModules = () =>
+    Promise.all([import('../services/saveCache'), import('../utils/saveJourneyTimeline')]).then(
+      ([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) => ({
+        listSaveHistoryPoints,
+        buildDeepJourneyReport,
+        selectJourneyPair,
+      }),
+    ),
+  isCancelled,
+  matches,
+  onJourneyReport,
+  reportException = captureException,
+}: ColdStartJourneyLoadDeps): Promise<void> {
+  return Promise.resolve()
+    .then(() => loadModules())
+    .then(({ listSaveHistoryPoints, buildDeepJourneyReport, selectJourneyPair }) =>
+      listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
+        if (isCancelled()) return;
+        const pair = selectJourneyPair(items);
+        if (!pair) return;
+        const report = buildDeepJourneyReport(pair.previous, pair.latest, pair.sameClub, matches);
+        if (report) onJourneyReport(report);
+      }),
+    )
+    .catch((err) => {
+      reportWorkflowFailure({
+        scope: 'save_persistence.history_load',
+        stage: 'cold_start',
+        error: err,
+        captureExceptionFn: reportException,
+      });
+    });
 }
 
 export interface SavePersistenceOptions {
@@ -433,25 +480,12 @@ export function useSavePersistence({
           settleColdStart(hasPersistedContent(activeSnapshot));
         }
         if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) return;
-        void Promise.all([
-          import('../services/saveCache'),
-          import('../utils/saveJourneyTimeline'),
-        ]).then(([{ listSaveHistoryPoints, buildDeepJourneyReport }, { selectJourneyPair }]) =>
-          listSaveHistoryPoints().then((items: SaveHistoryPoint[]) => {
-            if (restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId) {
-              return;
-            }
-            const pair = selectJourneyPair(items);
-            if (!pair) return;
-            const report = buildDeepJourneyReport(
-              pair.previous,
-              pair.latest,
-              pair.sameClub,
-              activeSnapshot?.matches ?? [],
-            );
-            if (report) callbacksRef.current.onJourneyReport(report);
-          }),
-        );
+        void loadColdStartJourneyReport({
+          isCancelled: () =>
+            restoreCancelledRef.current || restoreRequestIdRef.current !== mountRequestId,
+          matches: activeSnapshot?.matches ?? [],
+          onJourneyReport: (report) => callbacksRef.current.onJourneyReport(report),
+        });
       })
       .catch((err) => {
         captureException(err, {

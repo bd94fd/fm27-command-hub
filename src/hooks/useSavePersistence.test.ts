@@ -2359,3 +2359,57 @@ test('cold-start cross-tab clear race: queued clear event and missed-event stora
     }
   }
 });
+
+test('R565: loadColdStartJourneyReport reports dynamic import and listSaveHistoryPoints rejections without unhandled promise rejections', async () => {
+  const { loadColdStartJourneyReport } = await import('./useSavePersistence.ts');
+  const captured: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on('unhandledRejection', onUnhandled);
+
+  try {
+    const chunkErr = new Error('Failed to load saveCache chunk');
+    await loadColdStartJourneyReport({
+      loadModules: async () => {
+        throw chunkErr;
+      },
+      isCancelled: () => false,
+      matches: [],
+      onJourneyReport: () => {},
+      reportException: (error, context) => {
+        captured.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+
+    const idbErr = new Error('IndexedDB history cursor aborted');
+    await loadColdStartJourneyReport({
+      loadModules: async () => ({
+        listSaveHistoryPoints: async () => {
+          throw idbErr;
+        },
+        buildDeepJourneyReport: () => null as never,
+        selectJourneyPair: () => null,
+      }),
+      isCancelled: () => false,
+      matches: [],
+      onJourneyReport: () => {},
+      reportException: (error, context) => {
+        captured.push({ error, context: context as Record<string, unknown> | undefined });
+      },
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(unhandled.length, 0);
+    assert.equal(captured.length, 2);
+    assert.equal(captured[0].error, chunkErr);
+    assert.equal(captured[0].context?.scope, 'save_persistence.history_load');
+    assert.equal(captured[0].context?.stage, 'cold_start');
+    assert.equal(captured[1].error, idbErr);
+    assert.equal(captured[1].context?.scope, 'save_persistence.history_load');
+    assert.equal(captured[1].context?.stage, 'cold_start');
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});

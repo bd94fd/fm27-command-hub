@@ -1,7 +1,7 @@
 import { feedback } from '../utils/feedbackBus';
 import { hubAuthFetch } from '../utils/hubAuth';
 import { formatAiErrorMessage, parseJsonApiResponse } from '../utils/apiResponse';
-import { captureEvent, classifyAiFailure } from '../utils/telemetry';
+import { captureEvent, classifyAiFailure, reportWorkflowFailure } from '../utils/telemetry';
 import { InlineAiErrorBanner } from './InlineAiErrorBanner';
 import { SectionHeading } from './ui/SectionHeading';
 import { PrimaryButton } from './ui/PrimaryButton';
@@ -428,11 +428,23 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     };
   }, [fromSnapshot, toSnapshot, journey, handleGenerateAiBriefing, isDemoMode]);
 
+  const reportSnapshotStorageFailure = (stage: string, operation: 'delete' | 'restore' | 'clear') =>
+    reportWorkflowFailure({
+      scope: 'save_history.storage',
+      stage,
+      message: `Save history ${stage} failed in browser storage`,
+      event: {
+        name: 'storage_write_failed',
+        properties: { store: 'save_history', operation },
+      },
+    });
+
   const handleDeleteSnapshot = async (cacheKey: string) => {
     const removed = snapshots.find((point) => point.cacheKey === cacheKey);
     const ok = await deleteSaveHistoryPoint(cacheKey);
     await loadSnapshots();
     if (!ok) {
+      reportSnapshotStorageFailure('delete_snapshot', 'delete');
       feedback.error('Could not delete that snapshot — storage is unavailable.');
       return;
     }
@@ -441,6 +453,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
         const restored = await putSaveHistoryPoint(removed);
         await loadSnapshots();
         if (!restored) {
+          reportSnapshotStorageFailure('undo_restore_snapshot', 'restore');
           feedback.error('Could not restore that snapshot.');
         }
       });
@@ -462,6 +475,7 @@ export const SaveSnapshotDiffPanel: React.FC<SaveSnapshotDiffPanelProps> = ({
     const ok = await clearSaveHistoryPoints();
     if (!ok) {
       clearAllConfirm.cancel({ restoreFocus: false, silent: true });
+      reportSnapshotStorageFailure('clear_snapshots', 'clear');
       feedback.error('Could not clear snapshot history — storage is unavailable.');
       return;
     }

@@ -134,3 +134,110 @@ describe('SquadTrainingView mobile touch targets and slot header wrapping (R535)
     }
   });
 });
+
+describe('SquadTrainingView error reporting (R565)', () => {
+  let harness: ComponentTestHarness;
+
+  beforeEach(() => {
+    harness = createComponentTestHarness({ width: 1280, height: 800 });
+  });
+
+  afterEach(() => {
+    harness.cleanup();
+  });
+
+  test('reports parse failures and file-read exceptions to Sentry and failure telemetry without leaking file names', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../../utils/usageSignals');
+    const { act, waitFor } = await import('../../test/domTestHarness');
+
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    try {
+      await initTelemetry(
+        {
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+          posthogKey: 'phc_r565_training',
+        },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (exception, context) => {
+              sentryCalls.push({ exception, context });
+            },
+          }),
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              posthogCalls.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      const { container } = render(
+        <SquadTrainingView
+          players={[makeComponentPlayer({ id: 'p-1', name: 'Test Player', position: 'MC' })]}
+          saveDate="15/02/2027"
+          upcomingFixtures={[]}
+          onChangeImportedSchedule={() => {}}
+        />,
+      );
+
+      const input = container.querySelector('#fm27-trainer-import') as HTMLInputElement;
+      assert.ok(input, 'Training schedule file input should render');
+
+      // 1. Unparseable schedule content -> synthetic Sentry error + training_schedule_import_failed(parse_error)
+      const invalidFile = {
+        name: 'secret_ajax_schedule.csv',
+        text: async () => 'not a valid schedule',
+      } as unknown as File;
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [invalidFile] } });
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Could not read that schedule/i));
+      });
+
+      // 2. File read rejection -> caught Sentry error + training_schedule_import_failed(file_read_error)
+      const unreadableFile = {
+        name: 'secret_corrupt_schedule.csv',
+        text: async () => {
+          throw new Error('Failed reading secret_corrupt_schedule.csv');
+        },
+      } as unknown as File;
+      await act(async () => {
+        fireEvent.change(input, { target: { files: [unreadableFile] } });
+        await harness.flushMicrotasks(8);
+      });
+      await waitFor(() => {
+        assert.ok(screen.getByText(/Failed to read the selected training schedule file/i));
+      });
+
+      assert.equal(sentryCalls.length, 2);
+      assert.equal(sentryCalls[0].context?.tags?.scope, 'training.schedule_import');
+      assert.equal(sentryCalls[0].context?.tags?.stage, 'parse_schedule');
+      assert.equal(sentryCalls[1].context?.tags?.scope, 'training.schedule_import');
+      assert.equal(sentryCalls[1].context?.tags?.stage, 'read_file');
+
+      const serialized = JSON.stringify({
+        messages: sentryCalls.map((c) => (c.exception as Error).message),
+        tags: sentryCalls.map((c) => c.context?.tags),
+        events: posthogCalls,
+      });
+      assert.doesNotMatch(serialized, /secret_ajax_schedule\.csv|secret_corrupt_schedule\.csv/);
+      assert.deepEqual(posthogCalls, [
+        { event: 'training_schedule_import_failed', properties: { reason: 'parse_error' } },
+        { event: 'training_schedule_import_failed', properties: { reason: 'file_read_error' } },
+      ]);
+    } finally {
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
+  });
+});

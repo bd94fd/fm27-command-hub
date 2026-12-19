@@ -613,3 +613,137 @@ test('R310: save-history persistence builds Journey reports, handles storage-ful
     __resetFeedbackBusForTests();
   }
 });
+
+test('R565: save history persistence failure reports to Sentry and emits storage_write_failed telemetry', async () => {
+  const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry.ts');
+  const { resetUsageSignalStateForTests } = await import('../utils/usageSignals.ts');
+  const { __resetFeedbackBusForTests } = await import('../utils/feedbackBus.ts');
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const memStore = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => memStore.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memStore.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memStore.delete(k);
+      },
+    },
+    location: { search: '' },
+  };
+
+  const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+    [];
+  const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+  resetTelemetryStateForTests();
+  resetUsageSignalStateForTests();
+
+  try {
+    await initTelemetry(
+      {
+        sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+        posthogKey: 'phc_r565_fmsave',
+      },
+      {
+        loadSentry: async () => ({
+          init: () => {},
+          captureException: (exception, context) => {
+            sentryCalls.push({ exception, context });
+          },
+        }),
+        loadPostHog: async () => ({
+          init: () => {},
+          capture: (event, properties) => {
+            posthogCalls.push({ event, properties });
+          },
+        }),
+      },
+    );
+
+    const latestJourneyPromiseRef: { current: Promise<DeepJourneyReport | null> | null } = {
+      current: null,
+    };
+    const { state } = makeHarness();
+    const depsRef = {
+      current: {
+        players: state.players,
+        staff: [],
+        matches: [],
+        saveDate: '10/03/2027',
+        nextFixture: '--',
+        leagueStandingSub: '--',
+        wageSpend: '--',
+        balance: '--',
+        hydratedFmSave: null,
+        setPlayers: () => {},
+        setStaff: () => {},
+        setMatches: () => {},
+        setSaveDate: () => {},
+        setNextFixture: () => {},
+        setLeagueStandingSub: () => {},
+        setWageSpend: () => {},
+        setBalance: () => {},
+        setHydratedFmSave: () => {},
+        setSnapshotResetNonce: () => {},
+        setLatestJourneyReport: () => {},
+        setBackgroundSyncStatus: () => {},
+        showGlobalToast: () => {},
+        pauseAutosave: () => {},
+        resumeAutosave: () => {},
+      } as FmSaveImportDeps,
+    };
+
+    const controller = createFmSaveImportController(
+      depsRef,
+      { current: null },
+      latestJourneyPromiseRef,
+      { current: 0 },
+      {
+        saveCache: {
+          createSaveHistoryPoint: () =>
+            ({
+              cacheKey: 'k-1',
+              clubName: 'Arsenal',
+              saveDate: '14/03/2027',
+              inGameDate: '14/03/2027',
+              capturedAt: '2027-03-14T12:00:00.000Z',
+            }) as unknown as Awaited<
+              ReturnType<typeof import('../services/saveCache.ts').listSaveHistoryPoints>
+            >[number],
+          putSaveHistoryPoint: async () => {
+            throw new Error('IDBQuotaExceededError while saving arsenal_save.fm');
+          },
+          listSaveHistoryPoints: async () => [],
+          buildDeepJourneyReport: () => ({}) as unknown as DeepJourneyReport,
+        },
+      },
+    );
+
+    await controller.applyDecodedSave(makeDecodedPayload('Arsenal', 'Bukayo Saka', '14/03/2027'));
+    assert.equal(await latestJourneyPromiseRef.current, null);
+
+    assert.equal(sentryCalls.length, 1);
+    assert.equal(sentryCalls[0].context?.tags?.scope, 'fm_save.history_persist');
+    assert.equal(sentryCalls[0].context?.tags?.stage, 'put');
+    assert.doesNotMatch((sentryCalls[0].exception as Error).message, /arsenal_save\.fm/);
+    assert.deepEqual(posthogCalls, [
+      {
+        event: 'storage_write_failed',
+        properties: { store: 'save_history', operation: 'put' },
+      },
+    ]);
+  } finally {
+    console.warn = originalWarn;
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+    __resetFeedbackBusForTests();
+  }
+});

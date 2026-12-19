@@ -82,7 +82,7 @@ type FmSaveFailureReasonValue =
 type SquadViewFormatValue = 'csv' | 'html' | 'htm' | 'rtf' | 'txt';
 type SquadViewDestinationValue = 'managed_squad' | 'recruitment_shortlist';
 type SquadViewFailureReasonValue =
-  'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota';
+  'missing_columns' | 'no_player_rows' | 'parse_error' | 'storage_quota' | 'unexpected_error';
 type BackupImportFailureReasonValue =
   | 'file_read_error'
   | 'empty_file'
@@ -90,7 +90,12 @@ type BackupImportFailureReasonValue =
   | 'invalid_schema'
   | 'storage_write_failed'
   | 'runtime_load_failed';
-type BackupExportFailureReasonValue = 'download_failed' | 'export_error';
+type BackupExportFailureReasonValue = 'download_failed' | 'export_error' | 'runtime_load_failed';
+type ReportExportFailureStageValue = 'prepare' | 'download' | 'render' | 'print';
+type ShareLinkFailureReasonValue = 'payload_too_large' | 'copy_failed' | 'share_failed';
+type StorageWriteStoreValue = 'save_history' | 'save_chronicle';
+type StorageWriteOperationValue = 'put' | 'delete' | 'restore' | 'reorder' | 'clear';
+type TrainingScheduleFailureReasonValue = 'parse_error' | 'file_read_error';
 type PwaInstallPromptOutcomeValue = 'accepted' | 'dismissed' | 'unavailable';
 type MatchSourceValue = 'MANUAL' | 'FM_SAVE' | 'BASELINE' | 'CHAT';
 type ReportKindValue =
@@ -166,11 +171,16 @@ const RULE_ENUMS: Record<string, readonly string[]> = {
   U: E(
     'not_fm_save|unsupported_game|corrupt_save|out_of_memory|memfs_limit|worker_init_failed|server_unauthorized|server_timeout|server_unreachable|unknown_error|offline_server_route|cancelled_by_user',
   ),
-  W: E('missing_columns|no_player_rows|parse_error|storage_quota'),
+  W: E('missing_columns|no_player_rows|parse_error|storage_quota|unexpected_error'),
   BF: E(
     'file_read_error|empty_file|invalid_json|invalid_schema|storage_write_failed|runtime_load_failed',
   ),
-  BE: E('download_failed|export_error'),
+  BE: E('download_failed|export_error|runtime_load_failed'),
+  RE: E('prepare|download|render|print'),
+  SL: E('payload_too_large|copy_failed|share_failed'),
+  ST: E('save_history|save_chronicle'),
+  SO: E('put|delete|restore|reorder|clear'),
+  TS: E('parse_error|file_read_error'),
   D2: E('managed_squad|recruitment_shortlist'),
   PO: E('accepted|dismissed|unavailable'),
   M: E('MANUAL|FM_SAVE|BASELINE|CHAT'),
@@ -204,8 +214,12 @@ const CATALOG_SPEC = [
   'campaign_backup_restore_failed:reason=BF',
   'match_logged:source=M',
   'report_exported:report_kind=N,format=X',
+  'report_export_failed:report_kind=N,format=X,stage=RE',
   'club_summary_link_shared:method=H,mode=C',
+  'share_link_failed:mode=C,reason=SL',
   'share_link_converted:mode=C,action=SA',
+  'storage_write_failed:store=ST,operation=SO',
+  'training_schedule_import_failed:reason=TS',
   'analyst_prompt_submitted:reasoning_mode=R,image_count=i,fm_file_count=i,is_fm_save_import=b,is_journey_comparison=b',
   'analyst_response_received:reasoning_mode=R,player_updates_applied=i,is_match_result=b',
   'analyst_request_aborted:reasoning_mode=R,stage=J',
@@ -297,8 +311,16 @@ export type AnalyticsEventProperties = {
   campaign_backup_restore_failed: { reason?: BackupImportFailureReasonValue };
   match_logged: { source: MatchSourceValue };
   report_exported: { report_kind: ReportKindValue; format: ReportFormatValue };
+  report_export_failed: {
+    report_kind: ReportKindValue;
+    format: ReportFormatValue;
+    stage?: ReportExportFailureStageValue;
+  };
   club_summary_link_shared: { method: ShareLinkMethodValue; mode: ShareLinkModeValue };
+  share_link_failed: { mode: ShareLinkModeValue; reason: ShareLinkFailureReasonValue };
   share_link_converted: { mode: ShareLinkModeValue; action: ShareLinkConversionActionValue };
+  storage_write_failed: { store: StorageWriteStoreValue; operation: StorageWriteOperationValue };
+  training_schedule_import_failed: { reason: TrainingScheduleFailureReasonValue };
   analyst_prompt_submitted: {
     reasoning_mode: AnalystReasoningModeValue;
     image_count: number;
@@ -793,6 +815,61 @@ export function captureEvent<E extends AnalyticsEventName>(
     posthogClient.capture(event, sanitizedProperties);
   } catch {
     // Analytics must never interrupt the user's action.
+  }
+}
+
+export interface WorkflowFailureEventSpec<E extends AnalyticsEventName = AnalyticsEventName> {
+  name: E;
+  properties?: AnalyticsEventProperties[E];
+}
+
+export interface ReportWorkflowFailureOptions<E extends AnalyticsEventName = AnalyticsEventName> {
+  scope: string;
+  stage: string;
+  error?: unknown;
+  message?: string;
+  context?: Omit<CaptureExceptionContext, 'scope' | 'stage'>;
+  event?: WorkflowFailureEventSpec<E>;
+  captureExceptionFn?: typeof captureException;
+  captureEventFn?: typeof captureEvent;
+}
+
+/**
+ * Shared privacy-safe workflow error-reporting helper on top of
+ * `captureException` and `captureEvent`. Accepts either a caught error or a
+ * synthetic failure descriptor (for boolean-return storage/export adapters)
+ * with explicit `scope` and `stage` tags. Respects usage-signal opt-out,
+ * share-link suppression, and `errorRedaction.ts` sanitization, and never
+ * throws or blocks UI recovery.
+ */
+export function reportWorkflowFailure<E extends AnalyticsEventName = AnalyticsEventName>({
+  scope,
+  stage,
+  error,
+  message,
+  context,
+  event,
+  captureExceptionFn = captureException,
+  captureEventFn = captureEvent,
+}: ReportWorkflowFailureOptions<E>): void {
+  const usingDefaultExceptionSink = captureExceptionFn === captureException;
+  const usingDefaultEventSink = captureEventFn === captureEvent;
+  const privacyBlocked = !isUsageSignalsEnabled() || isShareLinkSession();
+  if (!usingDefaultExceptionSink || !privacyBlocked) {
+    try {
+      const exception =
+        error !== undefined ? error : new Error(message || `${scope} failed (${stage})`);
+      captureExceptionFn(exception, { ...context, scope, stage });
+    } catch {
+      // Error reporting must never throw or block UI recovery.
+    }
+  }
+  if (!event) return;
+  if (usingDefaultEventSink && privacyBlocked) return;
+  try {
+    captureEventFn(event.name, event.properties);
+  } catch {
+    // Analytics must never throw or block UI recovery.
   }
 }
 

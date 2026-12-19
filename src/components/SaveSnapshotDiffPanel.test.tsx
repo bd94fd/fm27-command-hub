@@ -30,7 +30,14 @@ import { resetUsageSignalStateForTests } from '../utils/usageSignals';
  * Minimal deterministic in-memory IndexedDB stub supporting the `saveCache.ts`
  * transaction/store/index operations (`get`, `getAll`, `put`, `delete`, `clear`).
  */
-function installInMemoryIndexedDb(initialSnapshots: SaveHistoryPoint[] = []): () => void {
+function installInMemoryIndexedDb(
+  initialSnapshots: SaveHistoryPoint[] = [],
+  options: {
+    failPut?: () => boolean;
+    failDelete?: () => boolean;
+    failClear?: () => boolean;
+  } = {},
+): () => void {
   const stores = new Map<string, Map<string, unknown>>([
     [SAVE_CACHE_STORE, new Map()],
     [SNAPSHOT_HISTORY_STORE, new Map()],
@@ -59,7 +66,14 @@ function installInMemoryIndexedDb(initialSnapshots: SaveHistoryPoint[] = []): ()
     return req as unknown as IDBRequest<T>;
   }
 
-  function makeObjectStore(name: string) {
+  function makeObjectStore(
+    name: string,
+    tx?: {
+      failed?: boolean;
+      error: DOMException | null;
+      onerror: ((ev: Event) => void) | null;
+    },
+  ) {
     if (!stores.has(name)) {
       stores.set(name, new Map());
     }
@@ -76,17 +90,41 @@ function installInMemoryIndexedDb(initialSnapshots: SaveHistoryPoint[] = []): ()
       getAll: () => makeRequest(() => [...map.values()].map((v) => structuredClone(v))),
       put: (value: unknown) =>
         makeRequest(() => {
+          if (options.failPut?.()) {
+            const err = new DOMException('Simulated put failure', 'QuotaExceededError');
+            if (tx) {
+              tx.failed = true;
+              tx.error = err;
+            }
+            throw err;
+          }
           const k = extractKey(value);
           map.set(k, structuredClone(value));
           return k;
         }),
       delete: (key: string) =>
         makeRequest(() => {
+          if (options.failDelete?.()) {
+            const err = new DOMException('Simulated delete failure', 'UnknownError');
+            if (tx) {
+              tx.failed = true;
+              tx.error = err;
+            }
+            throw err;
+          }
           map.delete(String(key));
           return undefined;
         }),
       clear: () =>
         makeRequest(() => {
+          if (options.failClear?.()) {
+            const err = new DOMException('Simulated clear failure', 'UnknownError');
+            if (tx) {
+              tx.failed = true;
+              tx.error = err;
+            }
+            throw err;
+          }
           map.clear();
           return undefined;
         }),
@@ -104,18 +142,23 @@ function installInMemoryIndexedDb(initialSnapshots: SaveHistoryPoint[] = []): ()
     transaction: (storeNames: string | string[]) => {
       const names = Array.isArray(storeNames) ? storeNames : [storeNames];
       const tx = {
+        failed: false,
         oncomplete: null as ((ev: Event) => void) | null,
         onerror: null as ((ev: Event) => void) | null,
         onabort: null as ((ev: Event) => void) | null,
         error: null as DOMException | null,
-        objectStore: (name: string) => makeObjectStore(name),
+        objectStore: (name: string) => makeObjectStore(name, tx),
       };
       for (const n of names) {
         if (!stores.has(n)) stores.set(n, new Map());
       }
       queueMicrotask(() => {
         queueMicrotask(() => {
-          tx.oncomplete?.({ target: tx } as unknown as Event);
+          if (tx.failed) {
+            tx.onerror?.({ target: tx } as unknown as Event);
+          } else {
+            tx.oncomplete?.({ target: tx } as unknown as Event);
+          }
         });
       });
       return tx;
@@ -580,5 +623,140 @@ describe('SaveSnapshotDiffPanel interactive component tests', () => {
     fireEvent.click(raidButtons[0]);
     assert.equal(analystPrompts.length, 1);
     assert.match(analystPrompts[0], /Millbrook FC|Thornton United/);
+  });
+
+  test('R565: snapshot delete, undo restore, and clear-all IndexedDB failures report to Sentry and storage_write_failed telemetry', async () => {
+    const { initTelemetry, resetTelemetryStateForTests } = await import('../utils/telemetry');
+    const { resetUsageSignalStateForTests } = await import('../utils/usageSignals');
+    const { subscribeFeedback } = await import('../utils/feedbackBus');
+
+    const sentryCalls: Array<{ exception: unknown; context?: { tags?: Record<string, string> } }> =
+      [];
+    const posthogCalls: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    const feedbackMessages: Array<{
+      text: string;
+      action?: { run: () => void | Promise<void> };
+    }> = [];
+    const unsubscribe = subscribeFeedback((m) =>
+      feedbackMessages.push({ text: m.text, action: m.action }),
+    );
+    resetTelemetryStateForTests();
+    resetUsageSignalStateForTests();
+
+    let shouldFailDelete = false;
+    let shouldFailPut = false;
+    let shouldFailClear = false;
+    const [older, newer] = makeComponentSaveHistoryPoints();
+    restoreIdb = installInMemoryIndexedDb([newer, older], {
+      failDelete: () => shouldFailDelete,
+      failPut: () => shouldFailPut,
+      failClear: () => shouldFailClear,
+    });
+
+    try {
+      await initTelemetry(
+        {
+          sentryDsn: 'https://public@o123.ingest.sentry.io/456',
+          posthogKey: 'phc_r565_snapshots',
+        },
+        {
+          loadSentry: async () => ({
+            init: () => {},
+            captureException: (exception, context) => {
+              sentryCalls.push({ exception, context });
+            },
+          }),
+          loadPostHog: async () => ({
+            init: () => {},
+            capture: (event, properties) => {
+              posthogCalls.push({ event, properties });
+            },
+          }),
+        },
+      );
+
+      render(
+        <CurrencyProvider currencySymbol="£">
+          <SaveSnapshotDiffPanel refreshToken="r565-storage-failures" />
+        </CurrencyProvider>,
+      );
+
+      await screen.findByLabelText('Baseline snapshot');
+
+      // 1. Delete snapshot failure
+      shouldFailDelete = true;
+      const deleteButtons = screen.getAllByRole('button', { name: /Delete/i });
+      const deleteSnapshotBtn = deleteButtons.find((btn: HTMLElement) =>
+        /Delete baseline snapshot|Delete latest snapshot/i.test(
+          btn.getAttribute('aria-label') ?? btn.textContent ?? '',
+        ),
+      );
+      assert.ok(deleteSnapshotBtn, 'Expected snapshot delete button');
+      await act(async () => {
+        fireEvent.click(deleteSnapshotBtn);
+        await harness.flushMicrotasks(12);
+      });
+
+      // 2. Delete succeeds, then Undo restore fails
+      shouldFailDelete = false;
+      shouldFailPut = true;
+      await act(async () => {
+        fireEvent.click(deleteSnapshotBtn);
+        await harness.flushMicrotasks(12);
+      });
+      const undoMsg = [...feedbackMessages].reverse().find((m) => m.action);
+      assert.ok(undoMsg?.action, 'Expected undo action after snapshot delete');
+      await act(async () => {
+        await undoMsg.action!.run();
+        await harness.flushMicrotasks(12);
+      });
+
+      // 3. Clear all snapshots fails (two-click arm + confirm)
+      shouldFailClear = true;
+      const clearBtn = screen.getByRole('button', { name: /Clear Snapshots/i });
+      await act(async () => {
+        fireEvent.click(clearBtn);
+        await harness.flushMicrotasks(4);
+      });
+      const confirmClearBtn = screen.getByRole('button', { name: /Tap Again to Clear All/i });
+      await act(async () => {
+        fireEvent.click(confirmClearBtn);
+        await harness.flushMicrotasks(12);
+      });
+
+      const stages = sentryCalls.map((c) => `${c.context?.tags?.scope}:${c.context?.tags?.stage}`);
+      assert.ok(stages.includes('save_history.storage:delete_snapshot'));
+      assert.ok(stages.includes('save_history.storage:undo_restore_snapshot'));
+      assert.ok(stages.includes('save_history.storage:clear_snapshots'));
+
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'save_history' &&
+            e.properties?.operation === 'delete',
+        ),
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'save_history' &&
+            e.properties?.operation === 'restore',
+        ),
+      );
+      assert.ok(
+        posthogCalls.some(
+          (e) =>
+            e.event === 'storage_write_failed' &&
+            e.properties?.store === 'save_history' &&
+            e.properties?.operation === 'clear',
+        ),
+      );
+    } finally {
+      unsubscribe();
+      resetTelemetryStateForTests();
+      resetUsageSignalStateForTests();
+    }
   });
 });
